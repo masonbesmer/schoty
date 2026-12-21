@@ -10,6 +10,7 @@ import { IssueRows } from "./IssueRows.tsx";
 import { projectOfView, workflowStatus, useEpics, useKey, useProjectTypes, useScope, useViews, type Issue, type Project } from "./issues.ts";
 import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
+import { Loading } from "./loading.tsx";
 
 /** Done child issues out of all, as a bar and as text. */
 function Progress({ issue }: { issue: Issue }) {
@@ -31,7 +32,7 @@ export function ProjectBoard({ project }: { project: Project }) {
   return <>
     <ProjectTabs project={project} current="board" />
     {views.error && <Alert>{message(views.error)}</Alert>}
-    {!views.data ? !views.error && <p role="status">Loading board…</p> : <p className="muted">This project has no board.</p>}
+    {!views.data ? !views.error && <Loading>Loading board…</Loading> : <p className="muted">This project has no board.</p>}
   </>;
 }
 
@@ -62,7 +63,7 @@ export function Epics({ project }: { project: Project }) {
     <ProjectTabs project={project} current="epics" />
     <section aria-labelledby="tab-epics">
       {epics.error && <Alert>{message(epics.error)}</Alert>}
-      {epics.isPending && <p role="status">Loading epics…</p>}
+      {epics.isPending && <Loading>Loading epics…</Loading>}
       {epics.data && epics.data.length === 0 && <p className="muted">This project has no epics yet. Create an issue of type Epic to start one.</p>}
       {/* Rows (ADR 0091, BRD-14): epic icon, key, title, status as icon and text, one progress bar with "done/total", then the date. */}
       {epics.data && epics.data.length > 0 && <ul className="epic-rows">{epics.data.map((epic) => {
@@ -123,7 +124,7 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
         <a href={href({ workspace, project: project.id, epic: item.id })} onClick={(event) => { follow(event, { workspace, project: project.id, epic: item.id }); }}>Show on the board</a></span>
       </div>
       {children.error && <Alert>{message(children.error)}</Alert>}
-      {children.isPending && <p role="status">Loading child issues…</p>}
+      {children.isPending && <Loading>Loading child issues…</Loading>}
       {children.data && children.data.length === 0 && <p className="muted">This epic has no child issues yet.</p>}
       {children.data && children.data.length > 0 && <IssueRows issues={children.data} grouping="status" categories />}
     </section>}

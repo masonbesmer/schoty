@@ -5,6 +5,7 @@ import { Alert, CopyButton, val } from "../forms.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
 import { useAdminAction } from "./common.tsx";
+import { Loading } from "../loading.tsx";
 
 type User = components["schemas"]["AdminUser"];
 
@@ -37,7 +38,7 @@ export function Users({ self }: { self: string }) {
     <p className="muted">Every change is recorded in the instance audit log.</p>
     <Alert>{error || action.error}</Alert>
     {notice && <p role="status" className="notice">{notice}</p>}
-    {!users ? !error && <p role="status">Loading people…</p> : <div className="table-scroll"><table className="table">
+    {!users ? !error && <Loading>Loading people…</Loading> : <div className="table-scroll"><table className="table">
       <thead><tr><th scope="col">Person</th><th scope="col">Status</th><th scope="col">Sign-in</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{users.map((u) => <tr key={u.id}>
         <td>{u.displayName}{u.isInstanceAdmin && <span className="badge"> admin</span>}<br /><span className="muted">{u.email}</span></td>

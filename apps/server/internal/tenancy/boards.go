@@ -83,7 +83,7 @@ func closedHiding(row sqlcdb.SavedView) ClosedHiding {
 // entered that status more than days ago (ADR 0112): the latest status change, or creation for
 // an issue that never changed status.
 func (b *issueQueryBuilder) recentlyClosed(days int32) string {
-	return "NOT (schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status) IN ('done','canceled') AND " +
+	return "NOT (" + b.statusCategoryIn("done", "canceled") + " AND " +
 		"COALESCE((SELECT max(s.changed_at) FROM issue_status_changes s WHERE s.workspace_id=i.workspace_id AND s.issue_id=i.id),i.created_at)" +
 		"<statement_timestamp()-make_interval(days=>" + b.arg(days, "int") + "))"
 }
@@ -91,7 +91,7 @@ func (b *issueQueryBuilder) recentlyClosed(days int32) string {
 // unreleasedOrOpen keeps an issue unless its status is in the done or canceled category and its
 // milestone is released (ADR 0119).
 func (b *issueQueryBuilder) unreleasedOrOpen() string {
-	return "NOT (schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status) IN ('done','canceled') AND " +
+	return "NOT (" + b.statusCategoryIn("done", "canceled") + " AND " +
 		"EXISTS (SELECT FROM milestones m WHERE m.workspace_id=i.workspace_id AND m.id=i.milestone_id AND m.released_at IS NOT NULL))"
 }
 
@@ -112,7 +112,7 @@ func (b *issueQueryBuilder) rankOrder(view uuid.UUID, column *uuid.UUID) issueOr
 
 // backlogCondition matches a project's backlog: issues whose status is in the backlog category.
 func (b *issueQueryBuilder) backlogCondition(project uuid.UUID) string {
-	return "i.project_id=" + b.arg(project, "uuid") + " AND schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status)='backlog'"
+	return "i.project_id=" + b.arg(project, "uuid") + " AND " + b.statusCategoryIn("backlog")
 }
 
 func viewQuery(row sqlcdb.SavedView) (api.IssueQuery, error) {

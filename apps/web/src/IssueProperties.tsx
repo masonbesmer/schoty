@@ -25,6 +25,7 @@ import { formatDateTime, formatDay } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
 import { plainText, sameDoc } from "./richtext.ts";
 import { useRoute } from "./route.ts";
+import { Loading } from "./loading.tsx";
 
 /** A date as the chips show it ("Dec 12, 2026"), or nothing. */
 const shortDay = (day: string) => day ? formatDay(day) : "";
@@ -262,7 +263,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
     };
   }, []);
   return <div className="description-field">
-    <Suspense fallback={<p role="status">Loading editor…</p>}>
+    <Suspense fallback={<Loading>Loading editor…</Loading>}>
       <DescriptionEditor revision={editorKey} doc={draft ?? base.description} editable={editable} insert people={people} onAttach={attach}
         imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
         issueRoute={(key) => ({ ...route, issue: key })} placeholder={editable ? "Add a description…" : undefined}

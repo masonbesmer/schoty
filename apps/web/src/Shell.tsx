@@ -2,7 +2,7 @@ import { Workspaces } from "./Workspaces.tsx";
 import { ProjectsHome } from "./ProjectsHome.tsx";
 import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { AuthFrame, type Me } from "./Auth.tsx";
 import { useSessionEnded } from "./session.ts";
@@ -18,16 +18,12 @@ import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Milestones } from "./Milestones.tsx";
 import { NavIcon } from "@schoty/design-tokens";
 import { Approvals } from "./AgentRuns.tsx";
-import { Agents } from "./AgentDashboard.tsx";
 import { usePendingApprovals } from "./agents.ts";
 import { Home, Inbox, useUnread } from "./Personal.tsx";
 import { ViewList } from "./ViewList.tsx";
-import { Calendar, Timeline } from "./Schedule.tsx";
-import { Dashboards } from "./Dashboards.tsx";
 import { SearchBox, SearchResults } from "./Search.tsx";
 import { ExportCsv } from "./CsvImport.tsx";
-import { Settings } from "./admin/Settings.tsx";
-import { RealtimeProvider, StreamIndicator, useStreamStatus } from "./realtime.tsx";
+import { RealtimeProvider, StreamIndicator, trackFetchStarts, useStreamStatus } from "./realtime.tsx";
 import { CommandPalette, usePaletteShortcut } from "./CommandPalette.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ariaKeys, ShortcutList, useShortcuts, type ShortcutAction } from "./shortcuts.tsx";
@@ -41,6 +37,15 @@ import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useScope, useVie
 import { href, navigate, useRoute, type Route, follow } from "./route.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
 import "./css/navigator.css";
+import { Loading } from "./loading.tsx";
+import { lazyComponent } from "./chunk.tsx";
+
+// Pages away from the board and lists load when first opened, so the first page downloads less (ADR 0164).
+const Agents = lazyComponent(() => import("./AgentDashboard.tsx").then((m) => m.Agents));
+const Calendar = lazyComponent(() => import("./Schedule.tsx").then((m) => m.Calendar));
+const Timeline = lazyComponent(() => import("./Schedule.tsx").then((m) => m.Timeline));
+const Dashboards = lazyComponent(() => import("./Dashboards.tsx").then((m) => m.Dashboards));
+const Settings = lazyComponent(() => import("./admin/Settings.tsx").then((m) => m.Settings));
 
 type Workspace = components["schemas"]["Workspace"];
 
@@ -284,7 +289,7 @@ function ViewPage({ id }: { id: string }) {
   const route = useRoute();
   const view = useView(id);
   if (view.error) return <Alert>{view.error instanceof APIError && view.error.status === 404 ? "This view is not available." : message(view.error)}</Alert>;
-  if (!view.data) return <p role="status">Loading view…</p>;
+  if (!view.data) return <Loading>Loading view…</Loading>;
   const modes = [{ as: undefined, label: view.data.display.layout === "list" ? "List" : "Board" }, { as: "calendar", label: "Calendar" }, { as: "timeline", label: "Timeline" }] as const;
   // ADR 0091's header with the view's name (A06-7): the view's display modes where a project page has its switcher.
   const chrome = {
@@ -295,7 +300,9 @@ function ViewPage({ id }: { id: string }) {
   if (route.as === "calendar" || route.as === "timeline") {
     return <>
       <ViewHead top nav={chrome.modes} title={<h1 className="view-page-name">{view.data.name}</h1>} actions={chrome.extra} />
-      {route.as === "calendar" ? <Calendar key={view.data.id} view={view.data} /> : <Timeline key={view.data.id} view={view.data} />}
+      <Suspense fallback={<Loading>Loading {route.as}…</Loading>}>
+        {route.as === "calendar" ? <Calendar key={view.data.id} view={view.data} /> : <Timeline key={view.data.id} view={view.data} />}
+      </Suspense>
     </>;
   }
   return view.data.display.layout === "list" ? <ViewList key={view.data.id} view={view.data} chrome={chrome} /> : <Board key={view.data.id} view={view.data} chrome={chrome} />;
@@ -386,7 +393,8 @@ function Main({ workspace }: { workspace: Workspace }) {
           onClick={(event) => { follow(event, { workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
       </ol></nav>}
       {!projectPage && !landing && <div className="page-title"><h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? workspace.name}</h1></div>}
-      {content}
+      {/* A page loaded on first use (ADR 0164) shows its loading state here, under the page title. */}
+      <Suspense fallback={<Loading>Loading page…</Loading>}>{content}</Suspense>
       </Behind>
       {route.issue && <IssueView key={route.issue} reference={route.issue} />}
       <Announcer />
@@ -423,7 +431,7 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
     return <article className="workspace-main" id="main-content">
       <h1>{workspace.name}</h1>
       {projects.error ? <><Alert>{message(projects.error)}</Alert><button onClick={() => void projects.refetch()}>Retry</button></> :
-        <p role="status">Loading projects…</p>}
+        <Loading>Loading projects…</Loading>}
     </article>;
   }
   const scope: Scope = { user: user.id, workspace: workspace.id, role: workspace.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
@@ -507,7 +515,11 @@ function UpgradeNotice({ user, workspace }: { user: string; workspace: string | 
 }
 
 export function Shell({ user }: { user: Me }) {
-  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } }));
+  const [client] = useState(() => {
+    const created = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } });
+    trackFetchStarts(created);
+    return created;
+  });
   // A query, so workspace and access events refresh the caller's role and two-factor state (realtime.tsx).
   const workspaceList = useQuery({
     queryKey: ["schoty", user.id, "workspaces"],
@@ -632,7 +644,7 @@ export function Shell({ user }: { user: Me }) {
           <h1>Workspace</h1>
           <Alert>{error}</Alert>
           {error ? <button onClick={() => void workspaceList.refetch()}>Retry</button> :
-            !workspaces ? <p role="status">Loading workspaces…</p> :
+            !workspaces ? <Loading>Loading workspaces…</Loading> :
             workspaces.length === 0 ? <><p>You haven’t joined a workspace. Create one below, or <a href="/invite">accept an invitation</a>.</p><Workspaces user={user} /></> :
               <p>This workspace is unavailable. Choose another workspace to continue.</p>}
         </article>}

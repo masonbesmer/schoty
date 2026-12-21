@@ -6,6 +6,7 @@ import { Alert, focusSoon, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
+import { Loading } from "../loading.tsx";
 
 type Publication = components["schemas"]["Publication"];
 type PublicationField = components["schemas"]["PublicationField"];
@@ -216,7 +217,7 @@ function PublicationForm({ project, existing, onSaved, onCancel }: {
       <fieldset aria-describedby={errors.issues.length > 0 ? `${id}-issues` : undefined}>
         <legend>Issues to publish</legend>
         {issues.error && <Alert>{message(issues.error)}</Alert>}
-        {issues.isPending && <p role="status">Loading issues…</p>}
+        {issues.isPending && <Loading>Loading issues…</Loading>}
         {issues.data?.length === 0 && <p className="muted">This project has no issues.</p>}
         <div className="publication-issues">{(issues.data ?? []).map((issue) => <label key={issue.id} className="check">
           <input type="checkbox" name="issue" value={issue.id} defaultChecked={existing?.issueIds.includes(issue.id)} /> <code>{issue.key}</code> {issue.title}

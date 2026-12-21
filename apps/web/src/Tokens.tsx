@@ -5,6 +5,7 @@ import { Alert, val } from "./forms.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { ask } from "./confirm.tsx";
 import { formatDate, formatDateTime } from "./time.ts";
+import { Loading } from "./loading.tsx";
 
 type Token = components["schemas"]["APIToken"];
 type Scope = components["schemas"]["APITokenScope"];
@@ -66,7 +67,7 @@ export function Tokens({ owner, load, create, revoke }: {
         <button type="button" className="secondary" onClick={() => { setSecret(undefined); setCopied(false); }}>Done</button>
       </div>
     </div>}
-    {tokens === undefined && !loadError && <p role="status">Loading tokens…</p>}
+    {tokens === undefined && !loadError && <Loading>Loading tokens…</Loading>}
     {tokens?.length === 0 && <p className="muted">No tokens yet.</p>}
     {tokens && tokens.length > 0 && <ul className="records" aria-label={`Tokens of ${owner}`}>{tokens.map((token) => <li key={token.id} className="trash-row">
       <span><strong>{token.name}</strong> <code>{token.prefix}…</code> · {token.scopes.join(", ")} · {state(token)}

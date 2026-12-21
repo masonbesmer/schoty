@@ -1,0 +1,65 @@
+{
+ "label": "before",
+ "results": {
+  "lan home": {
+   "ms": 708,
+   "all": [
+    947,
+    694,
+    708
+   ],
+   "requests": 22,
+   "kB": 537
+  },
+  "lan board": {
+   "ms": 12719,
+   "all": [
+    13632,
+    12712,
+    12719
+   ],
+   "requests": 37,
+   "kB": 587
+  },
+  "lan issues": {
+   "ms": 991,
+   "all": [
+    991,
+    1011,
+    950
+   ],
+   "requests": 39,
+   "kB": 665
+  },
+  "remote home": {
+   "ms": 1087,
+   "all": [
+    1153,
+    1069,
+    1087
+   ],
+   "requests": 22,
+   "kB": 537
+  },
+  "remote board": {
+   "ms": 13894,
+   "all": [
+    14064,
+    13894,
+    12989
+   ],
+   "requests": 37,
+   "kB": 587
+  },
+  "remote issues": {
+   "ms": 1455,
+   "all": [
+    1670,
+    1403,
+    1455
+   ],
+   "requests": 39,
+   "kB": 665
+  }
+ }
+}

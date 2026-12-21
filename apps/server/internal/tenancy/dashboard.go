@@ -21,13 +21,12 @@ type Dashboard struct {
 
 const dashboardAssignedLimit, dashboardCreatedLimit = 100, 10
 
-// openIssues selects open, non-trashed issues in readable projects ($2) that match cond.
-const openIssues = `SELECT i.id FROM issues i
-	JOIN project_type_configs t ON (t.workspace_id, t.project_id, t.type_key) = (i.workspace_id, i.project_id, i.type_key)
-	LEFT JOIN workflow_versions v ON (v.workspace_id, v.workflow_id, v.version) = (t.workspace_id, t.workflow_id, t.workflow_version)
-	LEFT JOIN LATERAL jsonb_to_recordset(v.definition->'statuses') AS s(id text, category text) ON s.id = i.status
+// openIssues selects open, non-trashed issues in readable projects ($2) that match cond. An
+// issue is open unless its status is in the done or canceled category; the closed statuses
+// are looked up once per query (a hashed subplan), not per issue.
+var openIssues = `SELECT i.id FROM issues i
 	WHERE i.workspace_id = $1 AND i.project_id = ANY($2::uuid[]) AND i.deleted_at IS NULL
-	AND COALESCE(s.category, CASE WHEN t.workflow_id IS NULL THEN i.status ELSE '' END) NOT IN ('done', 'canceled') AND `
+	AND (i.project_id, i.type_key, i.status) NOT IN (` + categorizedStatuses("$1") + ` AND s.category IN ('done', 'canceled')) AND `
 
 func (m issueMutation) dashboardIssues(ctx context.Context, prefixes map[uuid.UUID]string, query string, args ...any) ([]Issue, error) {
 	rows, err := m.q.tx.Query(ctx, query, args...)

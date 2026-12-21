@@ -10,6 +10,7 @@ import { Alert } from "./forms.tsx";
 import { useKey, usePeople, useScope } from "./issues.ts";
 import { href, type Route, follow } from "./route.ts";
 import { formatDateTime } from "./time.ts";
+import { Loading } from "./loading.tsx";
 
 type State = AgentRun["state"];
 const states = Object.keys(runStateLabel) as State[];
@@ -61,7 +62,7 @@ function RunList() {
         <option value="">Any agent</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>
     </form>
     {runs.error && <Alert>{message(runs.error)}</Alert>}
-    {runs.isPending && <p role="status">Loading runs…</p>}
+    {runs.isPending && <Loading>Loading runs…</Loading>}
     {runs.data && items.length === 0 && <p className="muted">No agent runs match.</p>}
     {items.length > 0 && <div className="table-scroll" tabIndex={0} role="region" aria-label="Runs table"><table className="runs">
       <thead><tr><th scope="col">Issue</th><th scope="col">Agent and pipeline</th><th scope="col">State</th><th scope="col">Requested by</th><th scope="col">Pull request</th><th scope="col">Updated</th></tr></thead>
@@ -103,7 +104,7 @@ function RunDetail({ id }: { id: string }) {
   });
   const back = <p className="run-back"><Go to={{ workspace, page: "agents" }}><NavIcon name="expand" />All runs</Go></p>;
   if (query.error) return <>{back}<Alert>{message(query.error)}</Alert></>;
-  if (!run) return <>{back}<p role="status">Loading run…</p></>;
+  if (!run) return <>{back}<Loading>Loading run…</Loading></>;
   const definition = versions.data?.find((v) => v.number === run.pipelineVersion)?.definition;
   const stages = (run.stages ?? []).map((s) => ({ ...s, needs: definition?.stages.find((d) => d.id === s.id)?.needs ?? [] }));
   const pending = (run.approvals ?? []).filter((a) => a.state === "pending");

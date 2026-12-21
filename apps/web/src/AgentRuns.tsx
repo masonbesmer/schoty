@@ -11,6 +11,7 @@ import { useStreamStatus } from "./realtime.tsx";
 import { href, follow } from "./route.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
 import { formatDateTime } from "./time.ts";
+import { Loading } from "./loading.tsx";
 
 const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" || s === "waiting_approval";
 
@@ -168,7 +169,7 @@ function IssuesAwaitingApproval() {
     <p className="muted">Workflow steps that need approvals you can give. Approving counts for the issue's current status only,
       and only for someone else's move: an issue you move yourself needs approvals from other people.</p>
     {list.error && <Alert>{message(list.error)}</Alert>}
-    {list.isPending && <p role="status">Loading issues…</p>}
+    {list.isPending && <Loading>Loading issues…</Loading>}
     {list.data && items.length === 0 && <p className="muted">No issue waits for your approval.</p>}
     <Alert>{action.error}</Alert>
     {items.length > 0 && <ul className="records" aria-label="Issues waiting for your approval">{items.map((issue) => {

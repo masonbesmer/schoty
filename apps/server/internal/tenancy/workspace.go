@@ -150,6 +150,23 @@ type tenantTx struct {
 	push   bool // push notifications are delivered (V5-3)
 	// statuses caches workflow statuses by project and type for displaying references (ADR 0060).
 	statuses map[[2]string][]api.WorkflowStatus
+	// sharedLock marks a transaction under the shared workspace lock (inWorkspace without write).
+	// Project access changes (grants, projects, member roles) take the exclusive lock, so access
+	// cannot change while it holds the shared one: issueProjects answers each question once (ADR 0164).
+	sharedLock bool
+	projects   map[projectAccessKey]projectAccess
+}
+
+type projectAccessKey struct {
+	actor, workspace uuid.UUID
+	policy           access.Workspace
+	project          uuid.UUID
+	trashed          bool
+}
+
+type projectAccess struct {
+	ids      []uuid.UUID
+	prefixes map[uuid.UUID]string
 }
 
 func (s *Service) tenantTx(tx pgx.Tx) *tenantTx {
@@ -356,6 +373,7 @@ func (s *Service) inWorkspace(ctx context.Context, user, workspace uuid.UUID, wr
 	}
 	return db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
+		q.sharedLock = !write
 		if _, err := authorize(ctx, q, user, workspace); err != nil {
 			return err
 		}

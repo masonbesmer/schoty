@@ -21,6 +21,7 @@ import { Avatar, Chip, Dot, priorityOrder } from "./PropertyChip.tsx";
 import { SelectPopup } from "./SelectPopup.tsx";
 import "./css/new-issue.css";
 import { formatDay } from "./time.ts";
+import { Loading } from "./loading.tsx";
 
 const DescriptionEditor = lazyChunk(() => import("./Editor.tsx"));
 
@@ -237,7 +238,7 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
           event.preventDefault(); event.currentTarget.form?.requestSubmit();
         }} />
       <div className="new-issue-description">
-        <Suspense fallback={<p role="status">Loading editor…</p>}>
+        <Suspense fallback={<Loading>Loading editor…</Loading>}>
           {/* The editor reads its placeholder once, so a template change remounts it (the text is the draft's). */}
           <DescriptionEditor key={templateId} doc={draft.description ?? textDoc("")} people={people} onChange={(doc) => { update({ description: doc }); }}
             resolveIssueKey={resolveIssueKey} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add description…"} />

@@ -114,3 +114,68 @@ test("another person's edits a few in a row refetch at once; a long stream at mo
     vi.useRealTimers();
   }
 });
+
+/** A WebSocket stand-in: the test plays the server's messages. */
+class FakeSocket {
+  static last: FakeSocket | undefined;
+  static readonly OPEN = 1;
+  readyState = 1;
+  sent: unknown[] = [];
+  onmessage: ((event: { data: string }) => void) | undefined;
+  onclose: ((event: { code: number }) => void) | undefined;
+  constructor() { FakeSocket.last = this; }
+  send(data: string) { this.sent.push(JSON.parse(data)); }
+  close() { this.onclose?.({ code: 1000 }); }
+  receive(message: object) { this.onmessage?.({ data: JSON.stringify(message) }); }
+}
+
+async function gatedPage(subscribeAfterMs: number | undefined) {
+  vi.useFakeTimers();
+  vi.stubGlobal("location", new URL("http://localhost/"));
+  vi.stubGlobal("WebSocket", FakeSocket);
+  const { Stream, trackFetchStarts, SUBSCRIBE_WAIT_MS } = await import("./realtime.tsx");
+  const client = new QueryClient();
+  trackFetchStarts(client);
+  const stream = new Stream(client, "u", "w");
+  stream.start();
+  const sent: string[] = [];
+  // A page's query: its request goes through the stream's gate, as api's middleware sends it.
+  const observer = new QueryObserver(client, {
+    queryKey: ["schoty", "u", "w", "projects"],
+    queryFn: async () => {
+      const request = new Request("http://localhost/api/v2/workspaces/w/projects");
+      await stream.gateReads.onRequest({ request });
+      sent.push(request.url);
+      return sent.length;
+    },
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  // Another workspace's reads and this workspace's writes never wait.
+  const passed: string[] = [];
+  void stream.gateReads.onRequest({ request: new Request("http://localhost/api/v2/workspaces/x/projects") }).then(() => { passed.push("other"); });
+  void stream.gateReads.onRequest({ request: new Request("http://localhost/api/v2/workspaces/w/issues", { method: "POST" }) }).then(() => { passed.push("write"); });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(passed.sort()).toEqual(["other", "write"]);
+  expect(sent).toEqual([]);
+  if (subscribeAfterMs !== undefined) await vi.advanceTimersByTimeAsync(subscribeAfterMs);
+  else await vi.advanceTimersByTimeAsync(SUBSCRIBE_WAIT_MS);
+  const socket = FakeSocket.last;
+  socket?.receive({ type: "hello" });
+  socket?.receive({ type: "subscribed", workspace: "w", reason: "subscribed", cursor: "c1" });
+  await vi.advanceTimersByTimeAsync(50);
+  const result = { sent: sent.length, data: observer.getCurrentResult().data };
+  unsubscribe();
+  stream.close();
+  client.clear();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  return result;
+}
+
+test("a page's first reads wait for the stream to subscribe and then run once (ADR 0164)", async () => {
+  expect(await gatedPage(20)).toEqual({ sent: 1, data: 1 });
+});
+
+test("reads that could not wait for the subscription are fetched again once it starts (ADR 0164)", async () => {
+  expect(await gatedPage(undefined)).toEqual({ sent: 2, data: 2 });
+});

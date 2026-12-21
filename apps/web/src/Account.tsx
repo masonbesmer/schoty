@@ -14,6 +14,7 @@ import { Picker } from "./Picker.tsx";
 import { QrCode } from "./QrCode.tsx";
 import { describeClient, signInMethod } from "./sessions.ts";
 import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, timeZones, zoneAliases, zoneLabel } from "./time.ts";
+import { Loading } from "./loading.tsx";
 
 type Security = {
   enabled: boolean;
@@ -133,7 +134,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
     {recentAuth && <p className="muted">Password confirmed. Changes here do not ask for it again for the next few minutes.</p>}
     {!security && (loadError
       ? <button onClick={() => { setLoadError(""); void action.run(refresh); }}>Retry</button>
-      : <p role="status">Loading account security…</p>)}
+      : <Loading>Loading account security…</Loading>)}
     {security && <>
       <section className="panel">
         <h2>Two-step verification</h2>
@@ -345,7 +346,7 @@ function Appearance() {
         </label>)}
       </fieldset>
       <TimeZoneSetting value={prefs.timeZone ?? null} disabled={action.busy} onChange={(timeZone) => { save({ timeZone }); }} />
-    </> : !loadError && <p role="status">Loading appearance…</p>}
+    </> : !loadError && <Loading>Loading appearance…</Loading>}
     <Alert>{action.error || loadError}</Alert>
   </section>;
 }

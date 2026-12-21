@@ -19,6 +19,7 @@ import { tip } from "./tooltip.ts";
 import { formatDateTime, formatDay } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
 import { blank, plainText } from "./richtext.ts";
+import { Loading } from "./loading.tsx";
 
 const CommentEditor = lazyChunk(() => import("./Editor.tsx"));
 type Comment = components["schemas"]["IssueComment"];
@@ -152,7 +153,7 @@ function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comme
       });
     }}>
       <div className="field"><span>Comment</span>
-        <Suspense fallback={<p role="status">Loading editor…</p>}>
+        <Suspense fallback={<Loading>Loading editor…</Loading>}>
           <CommentEditor doc={comment.body ?? textDoc("")} label="Comment" autoFocus onChange={setBody} imageSource={imageSource(workspace, issue.id)}
             ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey} />
         </Suspense>
@@ -289,7 +290,7 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
   }}>
     <fieldset disabled={action.busy}>
       <div className="composer-box">
-        <Suspense fallback={<p role="status" className="muted">Loading editor…</p>}>
+        <Suspense fallback={<Loading className="muted">Loading editor…</Loading>}>
           <CommentEditor key={round} doc={commentDrafts.get(draft) ?? textDoc("")} label={label} placeholder="Start typing… Enter sends, Shift+Enter starts a new line" insert people={people}
             autoFocus={onDone !== undefined || round > 0} onChange={change} onAttach={attach ? files.attach : undefined}
             imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
@@ -509,7 +510,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
     </div>
     {can.comment && <CommentForm key={issue.id} issue={issue} label="Add a comment" people={options} attach={can.attach} />}
     {error && <Alert>{message(error)}</Alert>}
-    {(comments.isPending || history.isPending) && <p role="status" className="muted">Loading activity…</p>}
+    {(comments.isPending || history.isPending) && <Loading className="muted">Loading activity…</Loading>}
     <ol className="activity-list" aria-label={label}>
       {shown.map((row) => "comment" in row
         ? <CommentItem key={row.id} issue={issue} comment={row.comment} can={can} people={options} onOpen={setOpen} />

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 
 	"schoty/internal/access"
@@ -102,6 +104,32 @@ func (s *Service) ListIssues(ctx context.Context, actor, workspace uuid.UUID, pr
 }
 
 func issueProjects(ctx context.Context, q *tenantTx, actor, workspace uuid.UUID, policy access.Workspace, project *uuid.UUID, trashed bool) ([]uuid.UUID, map[uuid.UUID]string, error) {
+	if !q.sharedLock {
+		return loadIssueProjects(ctx, q, actor, workspace, policy, project, trashed)
+	}
+	// A request asks this once per saved view, filter or issue it checks (a view list asked it
+	// dozens of times); under the shared workspace lock the answer cannot change.
+	key := projectAccessKey{actor: actor, workspace: workspace, policy: policy, trashed: trashed}
+	if project != nil {
+		key.project = *project
+	}
+	cached, ok := q.projects[key]
+	if !ok {
+		ids, prefixes, err := loadIssueProjects(ctx, q, actor, workspace, policy, project, trashed)
+		if err != nil {
+			return nil, nil, err
+		}
+		if q.projects == nil {
+			q.projects = map[projectAccessKey]projectAccess{}
+		}
+		cached = projectAccess{ids: ids, prefixes: prefixes}
+		q.projects[key] = cached
+	}
+	// Copies: callers may extend what they are given.
+	return slices.Clone(cached.ids), maps.Clone(cached.prefixes), nil
+}
+
+func loadIssueProjects(ctx context.Context, q *tenantTx, actor, workspace uuid.UUID, policy access.Workspace, project *uuid.UUID, trashed bool) ([]uuid.UUID, map[uuid.UUID]string, error) {
 	prefixes := map[uuid.UUID]string{}
 	var ids []uuid.UUID
 	const batch = 100

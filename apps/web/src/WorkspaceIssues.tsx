@@ -13,6 +13,7 @@ import { navigate, useRoute } from "./route.ts";
 import { parseSort, sortLabel, sorts } from "./display.ts";
 import "./css/board.css";
 import { issueCount } from "./naming.ts";
+import { Loading } from "./loading.tsx";
 
 type IssuePage = { items: Issue[]; nextCursor?: string | undefined; total?: number | undefined };
 
@@ -55,7 +56,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
       <ModeSwitch mode={mode} />
     </ViewHead>
     {issues.error && <Alert>{message(issues.error)}</Alert>}
-    {issues.isPending && <p role="status">Loading issues…</p>}
+    {issues.isPending && <Loading>Loading issues…</Loading>}
     {issues.data && items.length === 0 && <p className="muted">{filter || mode !== "all" ? "No issues match." : mine ? "Nothing is assigned to you." : "No issues yet."}</p>}
     {items.length > 0 && <IssueRows issues={items} grouping="status" categories label={title} />}
     {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
@@ -113,7 +114,7 @@ export function Labels() {
     </form>
     <p className="muted">{scope ? "A project’s label is offered only in that project." : "A workspace label is offered in every project, also to CSV imports."}</p>
     <Alert>{action.error}</Alert>
-    {lists.some((list) => list.isPending) && <p role="status">Loading labels…</p>}
+    {lists.some((list) => list.isPending) && <Loading>Loading labels…</Loading>}
     {groups.filter((group) => group.labels.length > 0).map((group) => <section key={group.id || "workspace"} className="labels-group" aria-label={group.name}>
       <h2>{group.name} <span className="count">{group.labels.length}</span></h2>
       <ul className="labels-list">{group.labels.map((label) => <li key={label.id} className="card-label"><Dot name={label.name} />{label.name}</li>)}</ul>

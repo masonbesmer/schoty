@@ -17,6 +17,7 @@ import { IssueTable } from "./IssueTable.tsx";
 import { cardFieldsOf, defaultColumns, rowColumns } from "./display.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter } from "./filters.ts";
+import { Loading } from "./loading.tsx";
 
 type Page = components["schemas"]["IssueQueryPage"];
 
@@ -124,7 +125,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
       {results.data && <span className="muted view-count">{results.data.pages[0]?.total ?? 0} issues</span>}
     </ViewHead>
     {results.error && <Alert>{message(results.error)}</Alert>}
-    {results.isPending && <p role="status">Loading view…</p>}
+    {results.isPending && <Loading>Loading view…</Loading>}
     {results.data && items.length === 0 && <p>{filter ? "No issues match these filters." : "No issues match this view."}</p>}
     {items.length > 0 && (route.display === "table"
       ? <IssueTable issues={items} columns={columns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />

@@ -6,6 +6,7 @@ import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { useMembers } from "./Access.tsx";
 import { formatDateTime, fromZonedInput, useTimeZone } from "../time.ts";
+import { Loading } from "../loading.tsx";
 
 type Page = components["schemas"]["AuditEventPage"];
 type Filters = { actor?: string; action?: string; targetType?: string; from?: string; to?: string };
@@ -93,7 +94,7 @@ export function AuditLog() {
       the target type matches exactly, as listed.</p>
     <Alert>{filterError}</Alert>
     {events.error && <Alert>{message(events.error)}</Alert>}
-    {events.isPending && <p role="status">Loading events…</p>}
+    {events.isPending && <Loading>Loading events…</Loading>}
     {events.data && items.length === 0 && <p className="muted">{Object.keys(filters).length > 0 ? "No events match these filters. A target type must match exactly." : "No events yet."}</p>}
     {items.length > 0 && <div className="table-scroll" tabIndex={0} role="region" aria-label="Audit events"><table className="issues audit">
       <caption className="visually-hidden">Audit events, newest first</caption>
@@ -115,6 +116,6 @@ export function AuditLog() {
     </table></div>}
     {events.hasNextPage && <button className="secondary" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>
       {events.isFetchingNextPage ? "Loading…" : "Load more"}</button>}
-    {events.isFetchingNextPage && <p role="status" className="visually-hidden">Loading more events…</p>}
+    {events.isFetchingNextPage && <Loading className="visually-hidden">Loading more events…</Loading>}
   </section>;
 }
