@@ -111,27 +111,22 @@ test("board and issue panel", async ({ page }) => {
     }
   }
 
-  // The navigator's rail with the panel shown and collapsed, the project's pages under it, and the project tabs (ADR 0086).
+  // The navigator's areas, the project's pages under it, and the project tabs (ADR 0086, ADR 0168).
   // Only this fixture's parts are captured: other suites add projects and boards to the navigator.
   const nav = page.getByRole("complementary", { name: "Workspace navigation" });
   const personal = nav.getByRole("navigation", { name: "Areas" });
   const entry = nav.locator(".nav-project").filter({ has: page.getByRole("button", { name: "Pages of Visual fixtures", exact: true }) });
-  const toggle = page.getByRole("button", { name: "Sidebar", exact: true });
   for (const theme of themes) {
     await page.emulateMedia({ colorScheme: theme });
     await page.goto(list);
     await expect(entry.getByRole("link", { name: "Milestones of Visual fixtures" })).toBeVisible();
-    await expect(personal).toHaveScreenshot(`nav-personal-${theme}.png`, { mask: [nav.locator(".badge")] });
+    await expect(personal).toHaveScreenshot(`nav-personal-${theme}.png`, { mask: [nav.locator(".nav-count")] });
     await expect(entry).toHaveScreenshot(`nav-project-${theme}.png`);
     await expect(page.getByRole("navigation", { name: "Project pages" })).toHaveScreenshot(`project-tabs-${theme}.png`);
     // The whole shell (ADR 0084, ADR 0086): grey page, top bar, navigator and the one white content panel. The project and board
     // lists are masked, since other suites add to them.
     await expect(page).toHaveScreenshot(`shell-${theme}.png`, {
-      mask: [nav.locator(".badge, [aria-labelledby='nav-projects'], [aria-labelledby='nav-views']")],
+      mask: [nav.locator(".nav-count, .nav-version, [aria-labelledby='nav-projects'], [aria-labelledby='nav-views']")],
     });
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(personal).toHaveScreenshot(`nav-personal-collapsed-${theme}.png`, { mask: [nav.locator(".badge")] });
-    await toggle.click();
   }
 });
