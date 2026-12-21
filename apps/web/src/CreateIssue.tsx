@@ -4,7 +4,7 @@ import { Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from
 import { flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey } from "./api.ts";
-import { lazyChunk } from "./chunk.tsx";
+import { LazyEditor as DescriptionEditor } from "./chunk.tsx";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
 import { missingRequired } from "./fieldErrors.ts";
 import { Dialog } from "./Dialog.tsx";
@@ -23,7 +23,6 @@ import "./css/new-issue.css";
 import { formatDay } from "./time.ts";
 import { Loading } from "./loading.tsx";
 
-const DescriptionEditor = lazyChunk(() => import("./Editor.tsx"));
 
 type Draft = { project?: string; title?: string; description?: RichTextDoc };
 type Ref = { id: string; key: string };

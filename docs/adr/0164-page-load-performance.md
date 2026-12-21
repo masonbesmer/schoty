@@ -58,6 +58,16 @@ instance with the QA seed kit and 3,000 more issues (`cmd/pagebench`, one reques
    waiting for its cards shows placeholder cards; a project's issue list shows placeholder rows. Placeholders are
    hidden from assistive technology; the status beside them names what is loading. Under `prefers-reduced-motion` the
    spinner and placeholders stand still (the existing rule stops all animation).
+7. **A shell that keeps its shape on first load** (added 2026-12-21). After a refresh the page went through four
+   layouts: a centred "Connecting…" card, a top bar without its controls over a full-width "Loading workspaces…", the
+   same without a navigator over "Loading projects…", then the navigator pushing the content 280px right and growing
+   rows as saved views arrived. Now `ShellOutline` (Shell.tsx) draws the top bar, the navigator (its fixed rows,
+   placeholder project rows) and the content card where they will be, sized from the stored navigator preferences,
+   from the first render of `/` until the workspaces and the upgrade notice are known; then `NavigatorOutline` keeps
+   the navigator until the projects, the saved views and a saved view opened by address have loaded, all in parallel.
+   The outline's controls are `inert`; the content card's `Loading` names what is loading. The editor chunk is
+   fetched once the workspace shows (`LazyEditor.preload()`), and a chunk already loaded draws at once instead of a
+   Suspense fallback, so an issue's description no longer grows from a loading line into the editor.
 
 ## Consequences
 
