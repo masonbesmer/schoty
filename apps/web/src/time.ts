@@ -134,6 +134,13 @@ export const dayIn = (value: Instant, zone = timeZone()): string => dayOf(wall(i
 /** Today's calendar date (YYYY-MM-DD) in the display zone. */
 export const today = (zone = timeZone(), now = new Date()): string => dayIn(now, zone);
 
+/** An instant as briefly as a list row needs: the time today ("6:52 PM"), else the day ("Dec 19", "Dec 19, 2025" in another year). */
+export function formatWhen(value: Instant, zone = timeZone(), now = new Date()): string {
+  const day = dayIn(value, zone);
+  if (day === today(zone, now)) return formatDateTime(value, { timeStyle: "short" }, zone);
+  return formatDay(day, { month: "short", day: "numeric", ...(day.slice(0, 4) !== today(zone, now).slice(0, 4) && { year: "numeric" }) });
+}
+
 /** Milliseconds the zone is ahead of UTC at that instant. */
 function offset(at: number, zone: string): number {
   const w = wall(new Date(at), zone);

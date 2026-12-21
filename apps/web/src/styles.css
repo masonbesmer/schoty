@@ -321,20 +321,10 @@ kbd { font: 500 var(--text-xs)/1.6 var(--mono); border: 1px solid var(--line); b
 .bulk-bar p { margin-block: 0 .5rem; }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem 1rem; border: 0; padding: 0; }
 .badge { margin-inline-start: auto; min-width: 1.4rem; padding: 0 .4rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: .75rem; font-weight: 700; text-align: center; }
-.inbox li.unread { border-inline-start: 3px solid var(--accent); padding-inline-start: .6rem; }
-.inbox li.read a { color: var(--muted); }
-/* A17-13: a notification is one line where it fits, its time and Mark read at the end; a group opens to its issues. */
-.records.inbox > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; padding-block: .5rem; }
-.records.inbox > li > :first-child { flex: 1 1 24rem; min-width: 0; }
-.records.inbox > li p { margin: 0; max-width: none; }
-.records.inbox .inbox-meta { flex: none; }
-.records.inbox .inbox-message { flex-basis: 100%; }
 /* A group's toggle is at least 24px tall (WCAG 2.5.8) and a full touch target under a finger, the text centred in it;
-   it stays a list item so it keeps its disclosure marker. */
+   the row's dot and title say what it is (ADR 0167). */
 .inbox-group summary { --toggle: calc(24 * var(--px)); cursor: pointer; min-block-size: var(--toggle); padding-block: max(0px, calc((var(--toggle) - 1lh) / 2)); }
 @media (pointer: coarse) { .inbox-group summary { --toggle: var(--target); } }
-.inbox-group ul { list-style: none; margin: .25rem 0 0; padding-inline-start: 1rem; }
-.inbox-group li { padding-block: .125rem; }
 /* A17-14 (d): text in descriptions and comments uses the column's width like the title and code above it. */
 :is(.ProseMirror, .rich-text) p { max-width: none; }
 button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: none; cursor: pointer; font: inherit; }
@@ -371,14 +361,13 @@ details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 .stage { border: 1px solid var(--divider); border-radius: var(--radius); padding: .75rem 1rem; }
 .badge.warn { margin-inline-start: 0; background: var(--danger); color: var(--panel); white-space: nowrap; }
 .run-state { font-weight: 600; }
-.filters { flex-wrap: wrap; gap: 1rem; }
 /* relative: a visually hidden header label inside is clipped with the table instead of widening the page (A15-20). */
 .table-scroll { overflow-x: auto; max-width: 100%; position: relative; }
 /* Long ids and archive names wrap instead of widening the page (A15-3). */
 .table-scroll table.issues code { overflow-wrap: anywhere; }
-table.runs, table.events { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-table.runs th, table.runs td, table.events th, table.events td { text-align: start; padding: .35rem .5rem; border-block-end: 1px solid var(--divider); vertical-align: top; }
-table.runs th, table.events th { font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
+table.events { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+table.events th, table.events td { text-align: start; padding: .35rem .5rem; border-block-end: 1px solid var(--divider); vertical-align: top; }
+table.events th { font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
 table.events td.message { white-space: pre-wrap; overflow-wrap: anywhere; }
 table.events td.when, table.events td.event-stage { white-space: nowrap; color: var(--muted); }
 .event-links { display: inline-flex; flex-wrap: wrap; gap: .25rem .75rem; }
@@ -392,7 +381,6 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .tone-canceled { --status-bg: var(--status-canceled-bg); --status-fg: var(--status-canceled-fg); --mark: var(--cat-canceled); }
 .tone-failed { --status-bg: var(--danger-subtle); --status-fg: var(--danger); --mark: var(--danger); }
 .lozenge .run-state { font-weight: inherit; }
-table.runs .badge { white-space: nowrap; }
 /* Run page: outcome and next action first; the work in the main column, reference facts beside it (as the issue view). */
 .run-detail { container-type: inline-size; display: grid; gap: 1.25rem; }
 .run-back { margin: -.75rem 0 0; font-size: var(--text-sm); }
