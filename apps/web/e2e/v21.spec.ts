@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { base, expectSwitcher, login, projectAction, viewOptions } from "./helpers.ts";
+import { base, expectSwitcher, login, projectAction, toDocumentEnd, viewOptions } from "./helpers.ts";
 
 // v2.1 journeys (docs/28-v2.1.md, ADR 0084). V21-3: the project toolbar and the moved actions (X01, X02).
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -936,7 +936,7 @@ test("V21-10: QA fixes in the editor, comments and attachments (A05, A14-2, A15-
   await expect(editor).toContainText(`last second ${run}`);
   const current = await read();
   await editor.click();
-  await page.keyboard.press("ControlOrMeta+End");
+  await toDocumentEnd(page);
   await page.keyboard.type(` mine ${run}`);
   const theirs = await page.request.fetch(`/api/v2/workspaces/${workspace}/issues/${issue.id}`, {
     method: "PATCH", headers: { Origin: base, "If-Match": `"${String(current.version)}"` },

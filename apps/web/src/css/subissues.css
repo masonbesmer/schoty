@@ -48,7 +48,7 @@
 .subissue-group > .subissue-rows:first-child > .subissue-row:first-child { border-radius: var(--radius-md) var(--radius-md) 0 0; }
 .subissue-row:last-child { border-block-end-color: transparent; border-radius: 0 0 var(--radius-md) var(--radius-md); }
 .subissue-group > .subissue-rows:first-child > .subissue-row:only-child { border-radius: var(--radius-md); }
-@media (hover: hover) { .subissue-row:hover { background: var(--hover); } }
+@media (hover: hover) { .subissue-row:hover { background: var(--hover); --faint: var(--muted); } }
 .subissue-priority { flex: none; display: inline-grid; place-items: center; inline-size: calc(16 * var(--px)); color: var(--muted); }
 /* The key is never cut (A17-6): it takes at least 63px and grows for a longer key; the chips give way first, then the title. */
 .subissue-key { flex: none; min-inline-size: calc(63 * var(--px)); font: var(--text-md) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }

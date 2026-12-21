@@ -32,7 +32,7 @@ h2.plan-group-head { margin: 0; border-block-end: 1px solid var(--line); font-si
 .feed-rows { list-style: none; margin: 0; padding: 0; }
 .feed-row { position: relative; display: flex; align-items: center; gap: .75rem; min-block-size: 3.75rem; margin: 0; padding: .625rem .75rem; border-block-end: 1px solid var(--divider); }
 .feed-row:last-child { border-block-end: 0; }
-@media (hover: hover) { .feed-row:hover { background: var(--hover); } }
+@media (hover: hover) { .feed-row:hover { background: var(--hover); --faint: var(--muted); } }
 .feed-lead { flex: none; display: grid; place-items: center; inline-size: .5rem; align-self: start; block-size: 1.375rem; }
 .feed-main { flex: 1 1 0; display: grid; gap: .1875rem; min-inline-size: 0; }
 .feed-title { display: block; overflow: hidden; color: var(--ink); font-size: var(--text-base); font-weight: 500; line-height: 1.375rem; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }

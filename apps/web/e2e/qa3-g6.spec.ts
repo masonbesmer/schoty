@@ -101,6 +101,8 @@ test("A15-16: View options and Card properties keep focus on the control just ch
   await expect(first).toBeFocused();
   // Restore defaults stays focused although nothing is left to restore.
   const restore = props.getByRole("button", { name: "Restore defaults" });
+  // The controls ignore input while the switch above is still saving.
+  await expect(restore).toHaveAttribute("aria-disabled", "false");
   await restore.focus();
   await page.keyboard.press("Enter");
   await expect(first).toBeChecked({ checked: was });

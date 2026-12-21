@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { Suspense, useState } from "react";
-import { lazyChunk } from "../chunk.tsx";
+import { LazyEditor as DescriptionEditor } from "../chunk.tsx";
 import { FieldInputs, type FieldValues } from "../CustomFields.tsx";
 import { Dialog } from "../Dialog.tsx";
 import { api, check, data, versionTag } from "../api.ts";
@@ -15,7 +15,6 @@ type RichTextDoc = components["schemas"]["RichTextDoc"];
 
 const offset = (value: string) => value === "" ? undefined : Number(value);
 const picked = (select: HTMLSelectElement) => [...select.selectedOptions].map((option) => option.value);
-const DescriptionEditor = lazyChunk(() => import("../Editor.tsx"));
 
 /**
  * Creates or edits a template. A template PUT replaces, so the form never sends less than it holds (A04-1, ADR 0160): the

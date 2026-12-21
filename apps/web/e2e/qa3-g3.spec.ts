@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, login, toDocumentEnd } from "./helpers.ts";
 
 // Fixes of the third 2026-12-15 QA run, batch G3: the New issue dialog with a long description (A05-20), pasted colours,
 // table spans and oversized pastes (A05-21, A05-22, A05-23), the description's live update (A17-1) and an issue of an
@@ -108,7 +108,7 @@ test("A05-21, A05-23, A05-22: pasted colours stay, wide spans do not widen the t
 
     // A list nested 35 levels and a 400 × 8 table: neither is pasted, the announcement says why, and typing still saves.
     await description.click();
-    await page.keyboard.press("ControlOrMeta+End");
+    await toDocumentEnd(page);
     await paste(page, `${"<ul><li><p>level</p>".repeat(35)}${"</li></ul>".repeat(35)}`);
     await expect(page.getByRole("status").filter({ hasText: "Not pasted: it is nested more deeply" })).toBeVisible();
     await paste(page, `<table>${`<tr>${"<td>cell</td>".repeat(8)}</tr>`.repeat(400)}</table>`);
@@ -135,7 +135,7 @@ test("A17-1: a colleague's save while the description is focused keeps the focus
       200, { "If-Match": `"${String(issue.version)}"` });
     await expect(description).toContainText("Colleague text.");
     await expect(description).toBeFocused();
-    await page.keyboard.press("ControlOrMeta+End");
+    await toDocumentEnd(page);
     await page.keyboard.type(" MINE-LATE");
     await page.keyboard.press("Tab");
     await expect.poll(async () => JSON.stringify((await call<Issue>(page, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).description)).toContain("Colleague text. MINE-LATE");

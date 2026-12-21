@@ -1,7 +1,7 @@
 import { Workspaces } from "./Workspaces.tsx";
 import { ProjectsHome } from "./ProjectsHome.tsx";
 import type { components } from "@schoty/sdk";
-import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, queryOptions, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { AuthFrame, type Me } from "./Auth.tsx";
@@ -33,12 +33,12 @@ import { applyTheme, usePreference, type Theme } from "./prefs.ts";
 import { APIError, api, check, data, message, pages, safeNext } from "./api.ts";
 import { Alert, CopyButton, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
-import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useScope, useViews, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
+import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useScope, useViews, viewsQuery, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
 import { href, navigate, useRoute, type Route, follow } from "./route.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
 import "./css/navigator.css";
 import { Loading } from "./loading.tsx";
-import { lazyComponent } from "./chunk.tsx";
+import { LazyEditor, lazyComponent } from "./chunk.tsx";
 
 // Pages away from the board and lists load when first opened, so the first page downloads less (ADR 0164).
 const Agents = lazyComponent(() => import("./AgentDashboard.tsx").then((m) => m.Agents));
@@ -48,16 +48,21 @@ const Dashboards = lazyComponent(() => import("./Dashboards.tsx").then((m) => m.
 const Settings = lazyComponent(() => import("./admin/Settings.tsx").then((m) => m.Settings));
 
 type Workspace = components["schemas"]["Workspace"];
+type Notice = components["schemas"]["UpgradeNotice"];
 
 type NavIconName = Parameters<typeof NavIcon>[0]["name"];
 
-/** A navigator row (ADR 0086): a 16px icon and a 14px label; `name` adds a count to the link's name (ADR 0168). */
-function Link({ to, current, icon, label, name, children }: {
-  to: Route; current: boolean; icon: NavIconName; label: string; name?: string | undefined; children?: ReactNode;
+/** A navigator row (ADR 0086): a 16px icon and a 14px label. A count is read as part of the link's name (NavCount). */
+function Link({ to, current, icon, label, children }: {
+  to: Route; current: boolean; icon: NavIconName; label: string; children?: ReactNode;
 }) {
-  return <a className="nav-row" href={href(to)} aria-current={current ? "page" : undefined} aria-label={name} title={label}
+  return <a className="nav-row" href={href(to)} aria-current={current ? "page" : undefined} title={label}
     onClick={(event) => { follow(event, to); }}><NavIcon name={icon} /><span className="nav-label">{label}</span>{children}</a>;
 }
+
+/** A row's count pill (ADR 0168): seen as the number, read as "3 unread" after the label. An aria-label on the link would not match its text. */
+const NavCount = ({ count, what }: { count: number; what: string }) => count > 0 && <>
+  <span className="visually-hidden"> {count} {what}</span><span className="nav-count" aria-hidden="true">{count}</span></>;
 
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
 
@@ -213,13 +218,8 @@ function Sidebar({ open, collapsed, badge, account, onNewIssue }: {
       <div className="nav-scroll">
         <nav aria-label="Areas">
           <Link to={{ workspace, page: "home" }} current={route.page === "home"} icon="my-work" label="My work" />
-          <Link to={{ workspace, page: "inbox" }} current={route.page === "inbox"} icon="inbox" label="Inbox" name={unread > 0 ? `Inbox ${String(unread)} unread` : undefined}>
-            {unread > 0 && <span className="nav-count" aria-hidden="true">{unread}</span>}
-          </Link>
-          <Link to={{ workspace, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals"
-            name={pending > 0 ? `Approvals ${String(pending)} pending` : undefined}>
-            {pending > 0 && <span className="nav-count" aria-hidden="true">{pending}</span>}
-          </Link>
+          <Link to={{ workspace, page: "inbox" }} current={route.page === "inbox"} icon="inbox" label="Inbox"><NavCount count={unread} what="unread" /></Link>
+          <Link to={{ workspace, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals"><NavCount count={pending} what="pending" /></Link>
           <Link to={{ workspace, page: "agents" }} current={route.page === "agents"} icon="agents" label="Agents" />
           <Link to={{ workspace, page: "dashboards" }} current={route.page === "dashboards"} icon="dashboards" label="Dashboards" />
         </nav>
@@ -258,16 +258,77 @@ function Sidebar({ open, collapsed, badge, account, onNewIssue }: {
   </aside>;
 }
 
+/** A navigator row's box before its link exists. */
+const RowOutline = ({ icon, label }: { icon: NavIconName; label: string }) => <span className="nav-row"><NavIcon name={icon} /><span className="nav-label">{label}</span></span>;
+
+/**
+ * The navigator while the workspace, its projects and saved views load (ADR 0164): Sidebar's fixed rows in their places
+ * and placeholder project rows, so nothing moves when it fills in. Keep it in step with Sidebar. The rows are a picture
+ * (inert) until then; the content card says what is loading.
+ */
+function NavigatorOutline({ open, collapsed, badge, account }: { open: boolean; collapsed: boolean; badge?: ReactNode; account?: ReactNode }) {
+  return <aside className="navigator" id="workspace-nav" aria-label="Workspace navigation" data-open={open} data-collapsed={collapsed}>
+    <div className="nav-panel" id="nav-panel">
+      <div className="nav-head">{badge ?? <button type="button" className="workspace-badge" inert><span className="workspace-tile" /><span className="skeleton-line" /></button>}</div>
+      <div className="new-issue-split" inert><button type="button" className="new-issue"><NavIcon name="plus" />New issue</button></div>
+      <div className="nav-scroll" inert>
+        <RowOutline icon="my-work" label="My work" /><RowOutline icon="inbox" label="Inbox" /><RowOutline icon="approvals" label="Approvals" />
+        <RowOutline icon="agents" label="Agents" /><RowOutline icon="dashboards" label="Dashboards" />
+        <hr className="nav-divider" />
+        <RowOutline icon="my-issues" label="My issues" /><RowOutline icon="all-issues" label="All issues" />
+        <hr className="nav-divider" />
+        <RowOutline icon="projects" label="All projects" /><RowOutline icon="labels" label="Labels" />
+        <hr className="nav-divider" />
+        <div className="nav-group-head"><span className="nav-group-toggle"><NavIcon name="expand" /><span className="nav-pill">Your projects</span></span></div>
+        {[70, 55, 62].map((width) => <div key={width} className="nav-project-row"><span className="project-tile" /><span className="skeleton-line" style={{ inlineSize: `${String(width)}%` }} /></div>)}
+      </div>
+      <div className="nav-foot">
+        <span inert><RowOutline icon="settings" label="Settings" /></span>
+        <div className="nav-foot-row">{account ?? <button type="button" className="quiet account-button" inert><span className="avatar" /></button>}</div>
+      </div>
+    </div>
+  </aside>;
+}
+
+/** The content card while the shell loads: what is loading, or why it failed. */
+const ContentOutline = ({ children }: { children: ReactNode }) =>
+  <div className="content"><article className="workspace-main" id="main-content">{children}</article></div>;
+
+/**
+ * The whole shell before the session or the workspace list is known (ADR 0164): the top bar, navigator and content card
+ * where they will be, sized from the stored navigator preferences, instead of a centred card or a page without a navigator.
+ */
+export function ShellOutline({ account, label }: { account?: ReactNode; label: string }) {
+  const [sidebar] = usePreference("sidebar-width", "280");
+  const [collapsedPreference] = usePreference("sidebar-collapsed", "false");
+  const collapsed = useMedia(DRAWER_QUERY) || collapsedPreference === "true";
+  const inNav = !useMedia("(max-width: 650px)") && !collapsed;
+  return <div className="shell">
+    <header className="toolbar">
+      <button type="button" className="quiet menu-toggle" inert><NavIcon name="menu" />Menu</button>
+      <button type="button" className="quiet nav-collapse" inert><MenuIcon /></button>
+      <a className="brand" href="/"><span className="mark" aria-hidden="true">S</span>Schoty</a>
+      <div className="search" inert><span className="search-icon"><NavIcon name="search" /></span><input type="search" placeholder="Search issues, projects, people" /></div>
+      <div className="toolbar-actions">{!inNav && account}</div>
+    </header>
+    <div className="workspace-layout" style={{ "--navigator-width": collapsed ? "0px" : `${sidebar}px` } as CSSProperties}>
+      <NavigatorOutline open={false} collapsed={collapsed} account={inNav ? account : undefined} />
+      <ContentOutline><Loading>{label}</Loading></ContentOutline>
+    </div>
+  </div>;
+}
+
 const ProjectMilestones = ({ project }: { project: Project }) => <Milestones project={project} page />;
 
+const viewQuery = (user: string, workspace: string, id: string | undefined) => queryOptions({
+  queryKey: ["schoty", user, workspace, "view", id ?? ""],
+  queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/views/{view}", { params: { path: { workspace, view: id ?? "" } }, signal })),
+  enabled: id !== undefined,
+});
+
 function useView(id: string | undefined) {
-  const { workspace } = useScope();
-  const key = useKey();
-  return useQuery({
-    queryKey: key("view", id ?? ""),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/views/{view}", { params: { path: { workspace, view: id ?? "" } }, signal })),
-    enabled: id !== undefined,
-  });
+  const { user, workspace } = useScope();
+  return useQuery(viewQuery(user, workspace, id));
 }
 
 function ViewPage({ id }: { id: string }) {
@@ -404,6 +465,16 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
     }))),
   });
 
+  // The navigator lists saved views under their projects: loaded together, it arrives whole instead of growing rows.
+  const views = useQuery(viewsQuery(user.id, workspace.id));
+  // A saved view opened by address titles the page: loaded with them, its page draws its header at once.
+  const [firstView] = useState(useRoute().view);
+  const opened = useQuery(viewQuery(user.id, workspace.id, firstView));
+  const waiting = !projects.data || views.isPending || (firstView !== undefined && opened.isPending);
+  // The editor is the chunk most visits need next (an issue's description): fetched once the workspace shows, an issue
+  // opened later draws its description at once instead of a loading line that grows into the editor.
+  useEffect(() => { if (!waiting) LazyEditor.preload(); }, [waiting]);
+
   const stream = useStreamStatus();
   if (stream === "revoked") {
     return <article className="workspace-main" id="main-content">
@@ -413,12 +484,12 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
       <UnsentTexts texts={unsentTexts()} />
     </article>;
   }
-  if (!projects.data) {
-    return <article className="workspace-main" id="main-content">
-      <h1>{workspace.name}</h1>
-      {projects.error ? <><Alert>{message(projects.error)}</Alert><button onClick={() => void projects.refetch()}>Retry</button></> :
-        <Loading>Loading projects…</Loading>}
-    </article>;
+  if (waiting) {
+    return <>
+      <NavigatorOutline open={layout.navOpen} collapsed={layout.collapsed} badge={layout.badge} account={layout.account} />
+      <ContentOutline>{projects.error ? <><Alert>{message(projects.error)}</Alert><button onClick={() => void projects.refetch()}>Retry</button></> :
+        <Loading>Loading projects…</Loading>}</ContentOutline>
+    </>;
   }
   const scope: Scope = { user: user.id, workspace: workspace.id, role: workspace.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
   return <ScopeContext value={scope}>
@@ -474,11 +545,7 @@ function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout })
  * The 2.0 upgrade notice (ADR 0083), above the content until the person dismisses it or the server stops
  * listing it after 30 days.
  */
-function UpgradeNotice({ user, workspace }: { user: string; workspace: string | undefined }) {
-  const notices = useQuery({
-    queryKey: ["schoty", user, "notices"],
-    queryFn: async ({ signal }) => data(await api.GET("/me/notices", { signal })).items,
-  });
+function UpgradeNotice({ notices, workspace }: { notices: UseQueryResult<Notice[]>; workspace: string | undefined }) {
   const action = useAction();
   const notice = notices.data?.find((item) => item.key === "workspaces-2.0");
   if (!notice) return null;
@@ -515,6 +582,12 @@ export function Shell({ user }: { user: Me }) {
   }, client);
   const workspaces = workspaceList.data;
   const error = workspaceList.error && !workspaces ? message(workspaceList.error) : "";
+  // The upgrade notice sits above the content, so the shell waits for it rather than push the page down when it lands.
+  const notices = useQuery({
+    queryKey: ["schoty", user.id, "notices"],
+    queryFn: async ({ signal }) => data(await api.GET("/me/notices", { signal })).items,
+  }, client);
+  const pending = (!workspaces && !error) || notices.isPending;
   const action = useAction();
   const route = useRoute();
   const workspace = route.workspace ? workspaces?.find((item) => item.id === route.workspace) : workspaces?.[0];
@@ -600,13 +673,14 @@ export function Shell({ user }: { user: Me }) {
     };
   }, [drawerOpen]);
   // One account button at a time: the navigator's when it shows on a wide screen, the top bar's otherwise.
-  const accountInNav = Boolean(workspace) && !refused && !narrow && !collapsed;
+  const accountInNav = (Boolean(workspace) || pending) && !refused && !narrow && !collapsed;
   const account = <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !refused ? openPalette : undefined} signOut={signOut} busy={action.busy} beside={accountInNav} />;
   // A data request answered "sign in required": the whole tab says so, drops its cached data and ends its event stream
   // (the provider unmounts), instead of an alert on every panel under a "Live" badge (A01-1, A09-3).
   const ended = useSessionEnded();
   useEffect(() => { if (ended) client.clear(); }, [ended, client]);
   if (ended) return <SessionEnded />;
+  if (pending) return <ShellOutline account={account} label="Loading workspaces…" />;
 
   const shell = <div className="shell">
     <header className="toolbar">
@@ -625,7 +699,7 @@ export function Shell({ user }: { user: Me }) {
       </nav>
     </header>
     <Alert>{action.error}</Alert>
-    <UpgradeNotice user={user.id} workspace={workspace?.id} />
+    <UpgradeNotice notices={notices} workspace={workspace?.id} />
     <div className="workspace-layout" style={{ "--navigator-width": collapsed ? "0px" : `${sidebar}px` } as CSSProperties}>
       {workspace && refused ? <TwoFactorRequired user={user.id} workspace={workspace} recheck={() => workspaceList.refetch()} /> : workspace ? <ShellContents key={`${user.id}:${workspace.id}`} user={user} workspace={workspace}
         layout={{ navOpen, collapsed, overlay, palette, closePalette, setTheme, sidebar: Number(sidebar),

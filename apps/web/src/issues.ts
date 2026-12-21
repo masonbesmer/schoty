@@ -1,5 +1,5 @@
 import type { components, Issue, RichTextDoc } from "@schoty/sdk";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { api, data, pages } from "./api.ts";
 import { filterProjects } from "./filters.ts";
@@ -112,16 +112,18 @@ export function projectOfView(view: SavedView) {
   return named.length === 1 ? named[0] : undefined;
 }
 
+/** Saved views the caller can read; the shell loads them beside the projects, so the navigator arrives whole. */
+export const viewsQuery = (user: string, workspace: string) => queryOptions({
+  queryKey: ["schoty", user, workspace, "views"],
+  queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/views", {
+    params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
+  }))),
+});
+
 /** Saved views the caller can read, shared by the sidebar and the command palette. */
 export function useViews() {
-  const { workspace } = useScope();
-  const key = useKey();
-  return useQuery({
-    queryKey: key("views"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/views", {
-      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
-    }))),
-  });
+  const { user, workspace } = useScope();
+  return useQuery(viewsQuery(user, workspace));
 }
 
 export type IssueTemplate = components["schemas"]["IssueTemplate"];

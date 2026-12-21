@@ -114,13 +114,14 @@ tasks:
       - pnpm --filter @schoty/sdk test
       - cd {{.SWIFT_SDK}} && swift test
 
+  # internal/httpserver takes 5 to 10 minutes on a CI runner; go test's own limit is 10 minutes per package.
   test-integration:
     desc: Server integration tests on a disposable PostgreSQL (log in .build/test-integration.log)
     cmds:
       - '{{.TEST_COMPOSE}} up -d --wait'
       - |
         cd {{.SERVER}} && SCHOTY_TEST_DATABASE_URL='{{.TEST_DATABASE_URL}}' SCHOTY_TEST_S3_ENDPOINT=http://127.0.0.1:57070 \
-          go test -tags integration -count=1 -v ./... 2>&1 | tee ../../.build/test-integration.log && status=0 || status=$?
+          go test -tags integration -count=1 -timeout 20m -v ./... 2>&1 | tee ../../.build/test-integration.log && status=0 || status=$?
         cd ../.. && {{.TEST_COMPOSE}} down; exit $status
 
   # Reference adapter (V4-5, C07): unit tests, then the real server binary on its own

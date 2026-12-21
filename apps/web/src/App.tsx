@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from "react";
 import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me } from "./Auth.tsx";
-import { Shell } from "./Shell.tsx";
+import { Shell, ShellOutline } from "./Shell.tsx";
 import { Confirmer } from "./confirm.tsx";
 import { api, data, message, safeNext } from "./api.ts";
 import { Alert } from "./forms.tsx";
@@ -57,6 +57,8 @@ export function App() {
   let view;
   if (error) view = <AuthFrame title="Schoty unavailable"><Alert>{error}</Alert>
     <button onClick={() => { setError(""); setRetry(retry + 1); }}>Retry</button></AuthFrame>;
+  // The workspace page (the usual first page) keeps its shape from the first paint (ADR 0164); other pages are cards.
+  else if (!context && path === "/") view = <ShellOutline label="Connecting…" />;
   else if (!context || redirect) view = <AuthFrame title="Schoty"><Loading>Connecting…</Loading></AuthFrame>;
   else {
     const { instance, user, mfaPending } = context;

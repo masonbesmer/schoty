@@ -132,3 +132,6 @@ export async function expectSwitcher(page: Page, current: "Issues" | "Board") {
   await expect(links.nth(1)).toHaveAccessibleName("Board");
   await expect(links.nth(current === "Issues" ? 0 : 1)).toHaveAttribute("aria-current", "page");
 }
+
+/** Moves the caret to the end of the focused editor. Cmd+End does nothing on macOS; Cmd+Down is its key. */
+export const toDocumentEnd = (page: Page) => page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");

@@ -7,7 +7,7 @@ import "./css/code.css";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { ActivityIcon, type ActivityIconName } from "./icons/activity.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
-import { lazyChunk } from "./chunk.tsx";
+import { LazyEditor as CommentEditor } from "./chunk.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
@@ -21,7 +21,6 @@ import { holdUnsaved } from "./unsaved.ts";
 import { blank, plainText } from "./richtext.ts";
 import { Loading } from "./loading.tsx";
 
-const CommentEditor = lazyChunk(() => import("./Editor.tsx"));
 type Comment = components["schemas"]["IssueComment"];
 type Entry = components["schemas"]["IssueActivity"];
 type ActivityPage = components["schemas"]["IssueActivityPage"];
