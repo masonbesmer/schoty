@@ -9,10 +9,15 @@ import { useKey, useMilestones, useProjectTypes, useRefresh, useScope, workflowS
 import { MarkDone } from "./Transitions.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { ask } from "./confirm.tsx";
-import { dayIn, formatDay, timeZone, today } from "./time.ts";
+import { dayIn, formatDay, formatDayRange, timeZone, today } from "./time.ts";
+import { daysBetween } from "./dates.ts";
+import { NavIcon } from "@schoty/design-tokens";
+import { ProjectHeader } from "./ProjectHeader.tsx";
+import { tip } from "./tooltip.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 import { href, navigate, type Route } from "./route.ts";
 import { Loading } from "./loading.tsx";
+import "./css/lists.css";
 
 type Milestone = components["schemas"]["Milestone"];
 
@@ -171,8 +176,27 @@ function Notes({ project, milestone, onClose }: { project: Project; milestone: M
   </Dialog>;
 }
 
-/** Project settings: milestones with progress, release, and release notes. */
-export function Milestones({ project, hideTitle = false }: { project: Project; hideTitle?: boolean }) {
+/** How far a milestone's dates have run, in words and as a marker position (0–100) on its bar while it is under way. */
+function schedule(m: Milestone, now: string): { text: string; late: boolean; at?: number } {
+  if (m.startDate && m.startDate > now) {
+    const days = daysBetween(now, m.startDate);
+    return { text: days === 1 ? "Starts tomorrow" : `Starts in ${String(days)} days`, late: false };
+  }
+  if (!m.targetDate) return { text: "No target date", late: false };
+  const left = daysBetween(now, m.targetDate);
+  if (left < 0) return { text: left === -1 ? "1 day overdue" : `${String(-left)} days overdue`, late: true };
+  const text = left === 0 ? "Due today" : left === 1 ? "1 day left" : `${String(left)} days left`;
+  if (!m.startDate) return { text, late: false };
+  const length = daysBetween(m.startDate, m.targetDate);
+  return { text, late: false, at: length > 0 ? Math.round(daysBetween(m.startDate, now) / length * 100) : 100 };
+}
+
+/**
+ * A project's milestones (ADR 0166), on its Milestones page (`page`, under the project header with New milestone) and in
+ * Settings › Projects: a one-line summary, then Open milestones (by target date, each with a bar of done and canceled
+ * issues, a marker at today and the days left) and Released and closed ones, quieter. A milestone's name opens its issues.
+ */
+export function Milestones({ project, page = false }: { project: Project; page?: boolean }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
@@ -190,57 +214,92 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
   // The project's Issues page filtered to the milestone, done and canceled issues included.
   const issuesOf = (m: Milestone): Route => ({ workspace, project: project.id, tab: "issues", filter: JSON.stringify({ kind: "milestone", id: m.id }) });
   const now = today();
-  return <section className={hideTitle ? "panel milestones-page" : "panel"} aria-labelledby="milestones-title">
-    {action.dialog}
-    {/* On the project's Milestones page the tab names it: the heading stays for screen readers, one level under the project. */}
-    {hideTitle ? <h2 id="milestones-title" className="visually-hidden">Milestones</h2> : <h3 id="milestones-title">Milestones</h3>}
-    <Alert>{action.error}</Alert>
-    {milestones.data?.length === 0 && <p className="muted">No milestones yet.</p>}
-    {/* One row per milestone (BRD-15): name and date, a bar that takes the free width with its counts, then quiet actions. */}
-    {milestones.data && milestones.data.length > 0 && <ul className="records milestone-list">{milestones.data.map((m) => {
-      const done = m.progress.done + m.progress.canceled;
-      const overdue = !m.releasedAt && m.state === "open" && m.targetDate !== undefined && m.targetDate < now;
-      return <li key={m.id} className="milestone-row" aria-label={m.name}>
-        <div>
-          <p className="milestone-name">{m.releaseName ?? m.name}{m.releaseName && m.releaseName !== m.name && <span className="muted"> ({m.name})</span>}</p>
-          <p className="milestone-when">{m.releasedAt ? `Released ${formatDay(dayIn(m.releasedAt))}`
-            : m.state === "closed" ? "Closed"
-            : m.targetDate ? <span className={overdue ? "overdue" : undefined}>{`Due ${formatDay(m.targetDate)}`}{overdue && " · Overdue"}</span> : "Open"}</p>
+  const all = milestones.data ?? [];
+  const open = all.filter((m) => m.state === "open" && !m.releasedAt).sort((a, b) => (a.targetDate ?? "9999").localeCompare(b.targetDate ?? "9999"));
+  const finished = all.filter((m) => !open.includes(m));
+  const late = open.filter((m) => schedule(m, now).late).length;
+  const create = () => { opening(); setEditing("new"); };
+  const Head = page ? "h3" : "h4";
+  const row = (m: Milestone) => {
+    const { done, canceled, total } = m.progress;
+    const live = m.state === "open" && !m.releasedAt;
+    const when = live ? schedule(m, now) : undefined;
+    const share = (count: number) => total > 0 ? `${String(count / total * 100)}%` : "0%";
+    return <li key={m.id} className={live ? "milestone-row" : "milestone-row finished"} aria-label={m.name}>
+      <div className="milestone-head">
+        <p className="milestone-name"><a href={href(issuesOf(m))} aria-label={`Issues in ${m.name}`} {...tip("Show its issues")}
+          onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}>{m.releaseName ?? m.name}</a>
+          {m.releaseName && m.releaseName !== m.name && <span className="muted"> ({m.name})</span>}</p>
+        <p className="milestone-when">{m.releasedAt ? `Released ${formatDay(dayIn(m.releasedAt))}`
+          : m.state === "closed" ? "Closed"
+          : m.startDate && m.targetDate ? formatDayRange(m.startDate, m.targetDate, { month: "short", day: "numeric", year: "numeric" })
+          : m.targetDate ? `Due ${formatDay(m.targetDate)}` : "Open"}</p>
+      </div>
+      <div className="milestone-progress">
+        <div className="milestone-track" aria-hidden="true">
+          <span className="milestone-done" style={{ inlineSize: share(done) }} />
+          <span className="milestone-canceled" style={{ inlineSize: share(canceled) }} />
+          {when?.at !== undefined && <span className="milestone-today" style={{ insetInlineStart: `${String(Math.min(100, Math.max(0, when.at)))}%` }} />}
         </div>
-        <div className="milestone-progress">
-          <progress max={Math.max(1, m.progress.total)} value={done} aria-label={`${m.name} progress`} />
-          <p>{String(m.progress.done)} of {String(m.progress.total)} done{m.progress.canceled > 0 && `, ${String(m.progress.canceled)} canceled`}</p>
-        </div>
-        <div className="actions milestone-actions">
-          <a href={href(issuesOf(m))} aria-label={`Issues in ${m.name}`} onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}>Issues</a>
-          <button className="quiet" onClick={() => { opening(); setNotes(m); }}>Release notes</button>
-          {manage && <>
-            {m.state === "open" && <button className="quiet milestone-release" onClick={() => { opening(); setReleasing(m); }}>Release…</button>}
-            {m.state === "closed" && <button className="quiet" disabled={action.busy} onClick={() => {
+        <p><span>{String(done)} of {String(total)} done{canceled > 0 && `, ${String(canceled)} canceled`}</span>
+          {when && <span className={when.late ? "milestone-left late" : "milestone-left"}>{when.late && <NavIcon name="clock" />}{when.text}</span>}</p>
+      </div>
+      <div className="actions milestone-actions">
+        {manage && live && <button className={total > 0 && done + canceled === total ? "quiet milestone-release ready" : "quiet milestone-release"} onClick={() => { opening(); setReleasing(m); }}>Release…</button>}
+        <button className="quiet" onClick={() => { opening(); setNotes(m); }}>Release notes</button>
+        {manage && <>
+          {m.state === "closed" && <button className="quiet" disabled={action.busy} onClick={() => {
+            action.run(async () => {
+              data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
+                params: { path: { workspace, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } },
+                body: { name: m.name, description: m.description, state: "open", ...(m.startDate && { startDate: m.startDate }), ...(m.targetDate && { targetDate: m.targetDate }) } }));
+              await refresh();
+            });
+          }}>Reopen</button>}
+          <button className="quiet milestone-more" onClick={() => { opening(); setEditing(m); }}>Edit</button>
+          <button className="quiet danger milestone-more" disabled={action.busy} onClick={() => {
+            ask({ title: `Delete ${m.name}?`, detail: "Its issues stay and lose the milestone.", action: "Delete" }, () => {
               action.run(async () => {
-                data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
-                  params: { path: { workspace, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } },
-                  body: { name: m.name, description: m.description, state: "open", ...(m.startDate && { startDate: m.startDate }), ...(m.targetDate && { targetDate: m.targetDate }) } }));
+                check(await api.DELETE("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
+                  params: { path: { workspace, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } } }));
                 await refresh();
               });
-            }}>Reopen</button>}
-            <button className="quiet" onClick={() => { opening(); setEditing(m); }}>Edit</button>
-            <button className="quiet danger" disabled={action.busy} onClick={() => {
-              ask({ title: `Delete ${m.name}?`, detail: "Its issues stay and lose the milestone.", action: "Delete" }, () => {
-                action.run(async () => {
-                  check(await api.DELETE("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
-                    params: { path: { workspace, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } } }));
-                  await refresh();
-                });
-              });
-            }}>Delete</button>
-          </>}
-        </div>
-      </li>;
-    })}</ul>}
-    {manage && <button className="secondary" onClick={() => { opening(); setEditing("new"); }}>New milestone</button>}
+            });
+          }}>Delete</button>
+        </>}
+      </div>
+    </li>;
+  };
+  const list = <section className={page ? "milestones-page plan-page" : "panel"} aria-labelledby="milestones-title">
+    {action.dialog}
+    {/* On the project's Milestones page the header names it: the heading stays for screen readers, one level under the project. */}
+    {page ? <h2 id="milestones-title" className="visually-hidden">Milestones</h2> : <h3 id="milestones-title">Milestones</h3>}
+    <Alert>{action.error}</Alert>
+    {milestones.isPending && <Loading>Loading milestones…</Loading>}
+    {milestones.data?.length === 0 && <div className="plan-empty">
+      <span className="plan-empty-icon"><NavIcon name="milestones" /></span>
+      <p><strong>No milestones yet.</strong> A milestone is a date the work aims for, such as a release or a sprint; it tracks how much of its work is done.</p>
+    </div>}
+    {all.length > 0 && <p className="plan-summary">
+      <span><strong>{open.length}</strong> open</span>
+      {late > 0 && <span className="late"><NavIcon name="clock" /><strong>{late}</strong> overdue</span>}
+      {finished.length > 0 && <span><strong>{finished.length}</strong> released or closed</span>}
+    </p>}
+    {open.length > 0 && <div className="plan-group">
+      <Head className="plan-group-head">Open <span className="count">{open.length}</span></Head>
+      <ul className="records milestone-list" aria-label="Open milestones">{open.map(row)}</ul>
+    </div>}
+    {finished.length > 0 && <div className="plan-group">
+      <Head className="plan-group-head">Released and closed <span className="count">{finished.length}</span></Head>
+      <ul className="records milestone-list" aria-label="Released and closed milestones">{finished.map(row)}</ul>
+    </div>}
+    {manage && !page && <button className="secondary" onClick={create}>New milestone</button>}
     {editing !== undefined && <MilestoneForm project={project} milestone={editing === "new" ? undefined : editing} onClose={closing(() => { setEditing(undefined); })} />}
     {releasingNow && <ReleaseForm project={project} milestone={releasingNow} onClose={closing(() => { setReleasing(undefined); })} />}
     {notes && <Notes project={project} milestone={notes} onClose={closing(() => { setNotes(undefined); })} />}
   </section>;
+  return page ? <>
+    <ProjectHeader project={project} current="milestones" actions={manage && <button type="button" className="head-primary" onClick={create}>New milestone</button>} />
+    {list}
+  </> : list;
 }
