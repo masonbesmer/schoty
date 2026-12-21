@@ -9,6 +9,7 @@ import { priorities, priorityLabel, textDoc, useAssignable, useProjectLabels, us
 import { templateFieldValues } from "./templateValues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
+import { Loading } from "../loading.tsx";
 
 type RichTextDoc = components["schemas"]["RichTextDoc"];
 
@@ -91,7 +92,7 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
           </select></label>
         </div>
         <div className="field"><span>Description</span>
-          <Suspense fallback={<p role="status">Loading editor…</p>}>
+          <Suspense fallback={<Loading>Loading editor…</Loading>}>
             <DescriptionEditor doc={template?.description ?? textDoc("")} label="Description" onChange={setDescription} />
           </Suspense>
         </div>

@@ -1,14 +1,18 @@
-import { useEffect, useState } from "react";
-import { Account } from "./Account.tsx";
-import { InstanceAdmin } from "./InstanceAdmin.tsx";
+import { Suspense, useEffect, useState } from "react";
 import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me } from "./Auth.tsx";
-import { Seed } from "./Seed.tsx";
 import { Shell } from "./Shell.tsx";
 import { Confirmer } from "./confirm.tsx";
 import { api, data, message, safeNext } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { showAccent } from "./accent.ts";
 import { setTimeZonePreference, useTimeZone } from "./time.ts";
+import { Loading } from "./loading.tsx";
+import { lazyComponent } from "./chunk.tsx";
+
+// Signed-in pages other than the workspace load when opened (ADR 0164).
+const Account = lazyComponent(() => import("./Account.tsx").then((m) => m.Account));
+const InstanceAdmin = lazyComponent(() => import("./InstanceAdmin.tsx").then((m) => m.InstanceAdmin));
+const Seed = lazyComponent(() => import("./Seed.tsx").then((m) => m.Seed));
 
 type Context = { instance: Instance; user?: Me | undefined; mfaPending: boolean };
 
@@ -53,7 +57,7 @@ export function App() {
   let view;
   if (error) view = <AuthFrame title="Schoty unavailable"><Alert>{error}</Alert>
     <button onClick={() => { setError(""); setRetry(retry + 1); }}>Retry</button></AuthFrame>;
-  else if (!context || redirect) view = <AuthFrame title="Schoty"><p role="status">Connecting…</p></AuthFrame>;
+  else if (!context || redirect) view = <AuthFrame title="Schoty"><Loading>Connecting…</Loading></AuthFrame>;
   else {
     const { instance, user, mfaPending } = context;
     switch (path) {
@@ -70,7 +74,8 @@ export function App() {
       default: view = <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>;
     }
   }
-  return <><a className="skip" href="#main-content">Skip to content</a>{view}<Confirmer /></>;
+  return <><a className="skip" href="#main-content">Skip to content</a>
+    <Suspense fallback={<AuthFrame title="Schoty"><Loading>Loading…</Loading></AuthFrame>}>{view}</Suspense><Confirmer /></>;
 }
 
 function routeRedirect({ instance, user, mfaPending }: Context, path: string) {

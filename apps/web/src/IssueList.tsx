@@ -26,6 +26,7 @@ import { groupableFields, projectFields, type FieldDefinition } from "./grouping
 import { FieldInput, fieldText } from "./CustomFields.tsx";
 import { columnsParam, groupParam, parseColumns, parseFieldColumns, parseFieldSort, parseGroup, parseSort, rowColumns, sortLabel, sortableKinds, sorts } from "./display.ts";
 import { issueCount } from "./naming.ts";
+import { Loading, SkeletonRows } from "./loading.tsx";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
 
@@ -327,7 +328,7 @@ function Trash({ project }: { project: Project }) {
     })).items,
   });
   if (trash.error) return <Alert>{message(trash.error)}</Alert>;
-  if (!trash.data) return <p role="status">Loading trash…</p>;
+  if (!trash.data) return <Loading>Loading trash…</Loading>;
   if (trash.data.length === 0) return <p>Trash is empty.</p>;
   return <>
     <Alert>{action.error}</Alert>
@@ -680,7 +681,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       {reorderOff && <p className="muted view-note">{reorderOff}</p>}
       {list.error && <Alert>{message(list.error)}</Alert>}
       <Alert>{actions.error}</Alert>
-      {list.pending && <p role="status">Loading issues…</p>}
+      {list.pending && <SkeletonRows label="Loading issues…" />}
       {bulk && <BulkSummary outcome={bulk} keys={new Map(items.map((issue) => [issue.id, issue.key]))} />}
       {selected.size > 0 && <BulkBar project={project} issues={items.filter((issue) => selected.has(issue.id))}
         onAll={selected.size < items.length ? () => { select(items.map((issue) => issue.id), true); } : undefined}

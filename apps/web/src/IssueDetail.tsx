@@ -20,6 +20,7 @@ import { AsideIcon, CloseIcon, LinkIcon } from "./icons/issue-chrome.tsx";
 import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import "./css/issue-chrome.css";
 import "./css/issue-view.css";
+import { Loading } from "./loading.tsx";
 
 type IssueBacklinkPage = components["schemas"]["IssueBacklinkPage"];
 
@@ -57,7 +58,7 @@ function ReferencedBy({ issue }: { issue: Issue }) {
     })),
   });
   const items = sources.data?.pages.flatMap((page) => page.items) ?? [];
-  if (sources.isPending) return <p role="status" className="muted">Loading references…</p>;
+  if (sources.isPending) return <Loading className="muted">Loading references…</Loading>;
   if (items.length === 0) return sources.error ? <Alert>{message(sources.error)}</Alert> : null;
   return <section aria-labelledby="referenced-by-title">
     <h3 id="referenced-by-title">Referenced by</h3>
@@ -273,7 +274,7 @@ export function IssueView({ reference }: { reference: string }) {
       {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />}
     </div> : <div className="issue-column">
       {issue.error && <Alert>{gone ? "This issue is not available. It was moved to the trash or deleted, or you can no longer see it." : message(issue.error)}</Alert>}
-      {issue.isPending && <p role="status">Loading issue…</p>}
+      {issue.isPending && <Loading>Loading issue…</Loading>}
     </div>}
   </section>;
 }

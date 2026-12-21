@@ -7,6 +7,7 @@ import { useKey, useProjectTypes, useScope, workflowStatus, type Issue } from ".
 import { Chip } from "./PropertyChip.tsx";
 import { SelectPopup, type SelectItem } from "./SelectPopup.tsx";
 import { blockedMessage, unmetNote } from "./rules.ts";
+import { Loading } from "./loading.tsx";
 
 /** The issue's valid workflow transitions: only those the server offers, and whether open blockers need acknowledging. */
 export function useTransitions(issue: Issue | undefined) {
@@ -109,7 +110,7 @@ function StatusChoices({ issue, onPick, onClose }: { issue: Issue; onPick: (move
   const [acknowledge, setAcknowledge] = useState(false);
   const transitions = useTransitions(issue);
   if (!transitions.data) return <div className="select-popup status-popup">
-    {transitions.error ? <Alert>{message(transitions.error)}</Alert> : <p role="status" className="select-empty">Loading statuses…</p>}
+    {transitions.error ? <Alert>{message(transitions.error)}</Alert> : <Loading className="select-empty">Loading statuses…</Loading>}
   </div>;
   const { items, statuses, warnings, directStatuses = [], openTransitions = false, unavailable = [] } = transitions.data;
   const warned = warnings.includes("blocked");

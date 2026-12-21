@@ -16,6 +16,7 @@ import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import { formatDay, formatDayRange } from "./time.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 import { tip } from "./tooltip.ts";
+import { Loading } from "./loading.tsx";
 
 export type Schedule = components["schemas"]["Schedule"];
 type Item = components["schemas"]["ScheduleIssue"];
@@ -332,7 +333,7 @@ export function Calendar({ view }: { view: SavedView }) {
         touch="Tap a day’s number to list its issues below and change their dates." />}
     {s && <ScheduleFlags schedule={s} />}
     {schedule.error && <Alert>{message(schedule.error)}</Alert>}
-    {!s && !schedule.error && <p role="status">Loading calendar…</p>}
+    {!s && !schedule.error && <Loading>Loading calendar…</Loading>}
     {reschedule.status}
     {narrow ? s && (agendaEmpty
       ? <p className="muted agenda-empty">No issues between {formatDay(shown.from, { day: "numeric", month: "short" })} and {formatDay(shown.to, { day: "numeric", month: "short", year: "numeric" })}.</p>
@@ -511,7 +512,7 @@ export function Timeline({ view }: { view: SavedView }) {
       touch="Tap a bar to change its dates, or drag it to move the issue." />
     {s && <ScheduleFlags schedule={s} />}
     {schedule.error && <Alert>{message(schedule.error)}</Alert>}
-    {!s && !schedule.error && <p role="status">Loading timeline…</p>}
+    {!s && !schedule.error && <Loading>Loading timeline…</Loading>}
     {reschedule.status}
     {s && rows.length === 0 && <p>No dated issues in this period.</p>}
     {rows.length > 0 && <div className="timeline" ref={trackRef} style={{ "--track": `${String(width)}px`, "--row": `${String(ROW)}px` } as CSSProperties} aria-busy={schedule.isFetching || reschedule.busy}>

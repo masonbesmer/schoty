@@ -58,6 +58,30 @@ func (b *issueQueryBuilder) arg(value any, kind string) string {
 	return fmt.Sprintf("$%d::%s", len(b.args), kind)
 }
 
+// statusCategoryIn is schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status) IN
+// (categories), NULL included where the function gives NULL (a status its workflow lacks), so
+// NOT and OR around it behave the same. Calling the function per row cost about 70 µs each,
+// and a board column's plan could call it for every issue of the project once per status
+// mapping (seconds per column). These two lookups are uncorrelated: PostgreSQL builds each
+// once per query as a hash table and probes it per row.
+func (b *issueQueryBuilder) statusCategoryIn(categories ...string) string {
+	known := categorizedStatuses(b.arg(b.workspace, "uuid"))
+	return "(CASE WHEN (i.project_id,i.type_key,i.status) IN (" + known + " AND s.category=ANY(" + b.arg(categories, "text[]") + ")) THEN true " +
+		"WHEN (i.project_id,i.type_key,i.status) IN (" + known + ") THEN false END)"
+}
+
+// categorizedStatuses selects (project_id, type_key, status id) for every status of every
+// type of the workspace that has a category, with that category as s.category: a bound
+// workflow's statuses, or the built-in workflow's (whose ids are their categories), as
+// schoty_status_category decides them. Callers may add conditions on s.category.
+func categorizedStatuses(workspace string) string {
+	return "SELECT t.project_id,t.type_key,s.id FROM project_type_configs t " +
+		"LEFT JOIN workflow_versions v ON (v.workspace_id,v.workflow_id,v.version)=(t.workspace_id,t.workflow_id,t.workflow_version) " +
+		"CROSS JOIN LATERAL (SELECT x->>'id',x->>'category' FROM jsonb_array_elements(v.definition->'statuses') x WHERE t.workflow_id IS NOT NULL " +
+		"UNION ALL SELECT d,d FROM unnest('{backlog,todo,active,done,canceled}'::text[]) d WHERE t.workflow_id IS NULL) s(id,category) " +
+		"WHERE t.workspace_id=" + workspace + " AND s.id IS NOT NULL AND s.category IS NOT NULL"
+}
+
 func (b *issueQueryBuilder) unavailable(err error) (string, error) {
 	if !b.saved {
 		return "", err
@@ -169,7 +193,7 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 		if node.Id != nil || node.Operator != nil || node.Value == nil || !api.StatusCategory(*node.Value).Valid() {
 			return "", ErrInvalidFilter
 		}
-		return "schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status)=" + b.arg(*node.Value, "text"), nil
+		return b.statusCategoryIn(*node.Value), nil
 	case "epic":
 		// The issues below a readable epic: its children, their children, and so on (ADR 0083).
 		if node.Id == nil || *node.Id == uuid.Nil || node.Value != nil || node.Operator != nil {

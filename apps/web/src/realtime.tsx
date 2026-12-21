@@ -27,8 +27,8 @@ const deferred = new WeakSet<Query>();
  * nor restarted: it is refetched once after it lands, so a "Load more" in flight keeps its page, and a burst of events keeps
  * at most one request in flight and one waiting per query (A08-2).
  */
-export function invalidateScope(client: QueryClient, scope: QueryKey, segments?: Set<string>) {
-  const matches = (query: Query) => !segments || segments.has(String(query.queryKey[3]));
+export function invalidateScope(client: QueryClient, scope: QueryKey, segments?: Set<string>, current?: (query: Query) => boolean) {
+  const matches = (query: Query) => (!segments || segments.has(String(query.queryKey[3]))) && !current?.(query);
   for (const query of client.getQueryCache().findAll({ queryKey: scope, predicate: (query) => matches(query) && fetching(query) })) {
     if (deferred.has(query)) continue;
     deferred.add(query);
@@ -40,6 +40,22 @@ export function invalidateScope(client: QueryClient, scope: QueryKey, segments?:
   }
   void client.invalidateQueries({ queryKey: scope, predicate: (query) => matches(query) && !fetching(query) }, { cancelRefetch: false });
 }
+
+/** When each query's latest fetch began (performance.now()), for queries of clients that trackFetchStarts watches. */
+const fetchStarts = new WeakMap<Query, number>();
+
+/**
+ * Records when each of the client's queries starts a fetch. Call it as the client is created, before any query runs: a
+ * stream then knows which data was read after it subscribed and so needs no refetch (ADR 0164).
+ */
+export function trackFetchStarts(client: QueryClient) {
+  client.getQueryCache().subscribe((event) => {
+    if (event.type === "updated" && event.action.type === "fetch") fetchStarts.set(event.query as Query, performance.now());
+  });
+}
+
+/** How long a workspace's first reads wait for its event stream to subscribe before they go ahead anyway (ADR 0164). */
+export const SUBSCRIBE_WAIT_MS = 400;
 
 /** How often, at most, a burst of events refetches what is on screen once its first few refetches are spent (A08-2). */
 export const COALESCE_MS = 1_000;
@@ -89,7 +105,7 @@ export function coalescer(flush: (segments: Set<string> | undefined) => void, ev
  * events into query refetches. Events carry no issue content; the client always
  * refetches canonical state, ignoring duplicates and stale versions.
  */
-class Stream {
+export class Stream {
   status: StreamStatus = "connecting";
   private socket: WebSocket | undefined;
   private cursor: string | undefined;
@@ -104,8 +120,44 @@ class Stream {
   private presenceEvery = 20_000;
   private listeners = new Set<() => void>();
   private refetches = coalescer((segments) => { invalidateScope(this.client, this.key(), segments); });
+  /**
+   * The workspace's reads wait (gated) until the first subscription, so the data they bring is newer than the stream's
+   * start and needs no refetch then; without that, every query of a page load ran twice (ADR 0164). `synced` is undefined
+   * while they wait, true once the subscription let them go, and false when they went ahead without it (a slow or
+   * failed connection), which keeps the refetch of everything on subscribing.
+   */
+  private readonly created = performance.now();
+  private synced: boolean | undefined;
+  private openGate: () => void = () => undefined;
+  private readonly gate = new Promise<void>((resolve) => { this.openGate = resolve; });
+  private gateTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly client: QueryClient, private readonly user: string, private readonly workspace: string) {}
+  constructor(private readonly client: QueryClient, private readonly user: string, private readonly workspace: string) {
+    // Installed now, as the provider first renders and before any child's query starts; removed when the gate opens.
+    api.use(this.gateReads);
+    this.gateTimer = setTimeout(() => { this.release(false); }, SUBSCRIBE_WAIT_MS);
+  }
+
+  /** Holds a read of this workspace until the first subscription, or SUBSCRIBE_WAIT_MS. */
+  readonly gateReads = {
+    onRequest: async ({ request }: { request: Request }) => {
+      if (this.synced !== undefined || (request.method !== "GET" && !request.url.includes("/issues/query"))) return undefined;
+      if (!new URL(request.url, location.origin).pathname.startsWith(`/api/v2/workspaces/${this.workspace}/`)) return undefined;
+      await this.gate;
+      return undefined;
+    },
+  };
+
+  private release(synced: boolean) {
+    if (this.synced !== undefined) return;
+    this.synced = synced;
+    clearTimeout(this.gateTimer);
+    api.eject(this.gateReads);
+    this.openGate();
+  }
+
+  /** Data read before this stream existed: what the first subscription must refetch once reads were gated. */
+  private readBefore = (query: Query) => (fetchStarts.get(query) ?? -1) < this.created;
 
   start() {
     if (this.status === "revoked") return;
@@ -138,6 +190,7 @@ class Stream {
       if (this.socket !== socket) return;
       this.socket = undefined;
       clearInterval(this.presenceTimer);
+      this.release(false);
       if (this.closed || this.status === "revoked") return;
       if (event.code === 4403) { this.revoke(); return; }
       this.setStatus("offline");
@@ -163,6 +216,7 @@ class Stream {
   }
 
   private revoke() {
+    this.release(false);
     // A revoked stream may mean the session ended: asking who is signed in answers 401 then, which switches the tab to
     // the "session ended" screen with its sign-in link (A09-3) instead of the general "Access changed" one.
     void api.GET("/me").catch(() => undefined);
@@ -181,8 +235,12 @@ class Stream {
       case "subscribed":
         this.attempts = 0;
         this.cursor = m.cursor;
-        // Without a usable cursor, the stream starts now: refetch the snapshot.
-        if (m.reason !== "resumed") this.invalidate();
+        // Without a usable cursor, the stream starts now: refetch the snapshot. On the first subscription, reads this
+        // stream held back are newer than its start; only data read before it was created is refetched.
+        if (this.synced === undefined) {
+          this.release(true);
+          invalidateScope(this.client, this.key(), undefined, (query) => !this.readBefore(query));
+        } else if (m.reason !== "resumed") this.invalidate();
         this.setStatus("live");
         this.watch(this.watching);
         return;
@@ -240,6 +298,7 @@ class Stream {
   }
 
   close() {
+    this.release(false);
     this.closed = true;
     clearTimeout(this.timer);
     this.refetches.cancel();

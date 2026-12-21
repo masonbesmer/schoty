@@ -26,6 +26,7 @@ import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSo
 import { tip } from "./tooltip.ts";
 import { ColumnStrip, type ColumnHead } from "./ColumnStrip.tsx";
 import { useMedia } from "./swipe.ts";
+import { SkeletonBoard, SkeletonCards } from "./loading.tsx";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Column = components["schemas"]["BoardColumn"];
@@ -242,6 +243,7 @@ function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, o
     <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
       manual={manual} fields={fields} onMove={onMove} />)}</ol>
     {/* An empty lane says so, so an empty board reads as "nothing here yet", not as a page that failed to load (IA-05). */}
+    {total === undefined && !cards.error && <SkeletonCards />}
     {total === 0 && !cards.error && <p className="column-empty">No issues</p>}
     {cards.more && <button className="secondary" onClick={cards.more}>Load more</button>}
   </section>;
@@ -530,7 +532,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {hidden && <p className="muted view-note">{hidden}</p>}
     <Alert>{action.error}</Alert>
     {columns.error && <Alert>{message(columns.error)}</Alert>}
-    {columns.isPending && <p role="status">Loading board…</p>}
+    {columns.isPending && <SkeletonBoard label="Loading board…" />}
     {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
     {/* The columns scroll in their own area; it takes focus so the keyboard can scroll it too (WCAG 2.1.1, A00-1). */}
     {board && board.columns.length > 0 && narrow && <ColumnStrip board={area} heads={[...board.columns, ...heads[UNMAPPED] ? [{ id: UNMAPPED, name: "Unmapped" }] : []]

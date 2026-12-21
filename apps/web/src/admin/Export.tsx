@@ -7,6 +7,7 @@ import { useKey, useScope } from "../issues.ts";
 import { slugify, useAdminAction } from "./common.tsx";
 import { today } from "../time.ts";
 import { href, navigate } from "../route.ts";
+import { Loading } from "../loading.tsx";
 
 /** A link to another Settings tab of this workspace (export and import live on different tabs, A17-2). */
 function SettingsLink({ section, children }: { section: string; children: string }) {
@@ -27,7 +28,7 @@ export function Storage() {
   return <section className="panel" aria-labelledby="storage-title">
     <h2 id="storage-title">Storage</h2>
     {usage.error && <Alert>{message(usage.error)}</Alert>}
-    {!u ? !usage.error && <p role="status">Loading usage…</p> : <>
+    {!u ? !usage.error && <Loading>Loading usage…</Loading> : <>
       <label className="field"><span>Attachments: {mib(u.attachmentBytes)} of {mib(u.attachmentQuotaBytes)}</span>
         <meter min={0} max={u.attachmentQuotaBytes} high={u.attachmentQuotaBytes * 0.9} value={u.attachmentBytes} /></label>
       <p className="muted">Each file can be up to {mib(u.attachmentMaxFileBytes)}. Files being deleted count until cleanup finishes.

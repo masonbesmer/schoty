@@ -11,6 +11,7 @@ import { holdUnsaved } from "../unsaved.ts";
 import { draftProblems, newStatusId } from "./workflowDraft.ts";
 import { Forbidden, roleLabel, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
+import { Loading } from "../loading.tsx";
 
 type Workflow = components["schemas"]["Workflow"];
 type Definition = components["schemas"]["WorkflowDefinition"];
@@ -144,7 +145,7 @@ function PublishedVersion({ id, latest }: { id: string; latest: number }) {
         <option key={number} value={number}>Version {number}{number === latest ? " (in use)" : ""}</option>)}
     </select></label>}
     {version.error && <Alert>{message(version.error)}</Alert>}
-    {!def ? <p role="status">Loading version…</p> : <>
+    {!def ? <Loading>Loading version…</Loading> : <>
       <div className="table-scroll"><table className="issues">
         <thead><tr><th scope="col">Status</th><th scope="col">Category</th></tr></thead>
         <tbody>{def.statuses.map((status) => <tr key={status.id}>
@@ -420,7 +421,7 @@ function WorkflowDetail({ id }: { id: string }) {
   const refresh = () => client.invalidateQueries({ queryKey: key("admin") });
   if (workflow.error) return <Alert>{message(workflow.error)}</Alert>;
   const current = workflow.data;
-  if (!current) return <p role="status">Loading workflow…</p>;
+  if (!current) return <Loading>Loading workflow…</Loading>;
   const publishedRules = hasRules(published.data);
   return <section aria-labelledby="workflow-title">
     {action.dialog}

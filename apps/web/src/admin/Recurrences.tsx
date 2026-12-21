@@ -10,6 +10,7 @@ import { ask } from "../confirm.tsx";
 import { formatStampIn, timeZone, today } from "../time.ts";
 import { MAX_DAY, withFieldErrors } from "../fieldErrors.ts";
 import { follow, href } from "../route.ts";
+import { Loading } from "../loading.tsx";
 
 type Recurrence = components["schemas"]["Recurrence"];
 type Weekday = components["schemas"]["Weekday"];
@@ -141,7 +142,7 @@ function History({ project, rule }: { project: Project; rule: Recurrence }) {
   return <details className="occurrences" onToggle={(event) => { setOpen(event.currentTarget.open); }}>
     <summary>History</summary>
     {occurrences.error ? <Alert>{message(occurrences.error)}</Alert>
-      : !items ? open && <p role="status">Loading…</p>
+      : !items ? open && <Loading>Loading…</Loading>
       : items.length === 0 ? <p className="muted">No occurrences yet.</p>
       : <>
         <ul className="plain" aria-label="Occurrences">{items.map((o) => {

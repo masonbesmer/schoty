@@ -8,6 +8,7 @@ import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
 import { href, navigate, follow, plainClick } from "./route.ts";
 import { formatDateTime, formatDay, useTimeZone } from "./time.ts";
+import { Loading } from "./loading.tsx";
 
 type Notification = components["schemas"]["Notification"];
 type Kind = components["schemas"]["NotificationKind"];
@@ -46,7 +47,7 @@ export function Home() {
   });
   if (dashboard.error) return <Alert>{message(dashboard.error)}</Alert>;
   const d = dashboard.data;
-  if (!d) return <p role="status">Loading your work…</p>;
+  if (!d) return <Loading>Loading your work…</Loading>;
   const assigned = [
     { title: "Overdue", issues: d.overdue, empty: "Nothing overdue." },
     { title: "Due today", issues: d.dueToday, empty: "Nothing due today." },
@@ -78,7 +79,7 @@ export function Preferences({ open = false }: { open?: boolean }) {
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } }, signal })),
   });
   if (prefs.error) return <Alert>{`Notification settings could not be loaded: ${message(prefs.error)}`}</Alert>;
-  if (!prefs.data) return <p role="status">Loading notification settings…</p>;
+  if (!prefs.data) return <Loading>Loading notification settings…</Loading>;
   const push = prefs.data.pushAvailable === true;
   // Only the channel ticked changes: the row is read fresh first, so a tab or device that is out of date cannot turn the
   // other channels back (A09-1). Preference changes raise no event (ADR 0056), so the page also shows what it read.
@@ -140,7 +141,7 @@ export function ProjectLevels() {
             {Object.entries(levelLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
           </select></td>
         </tr>)}</tbody></table></div>)}
-    {rules.isPending && <p role="status">Loading project notifications…</p>}
+    {rules.isPending && <Loading>Loading project notifications…</Loading>}
     <Alert>{action.error}</Alert>
   </section>;
 }
@@ -190,7 +191,7 @@ export function Inbox() {
     </div>
     <Alert>{action.error}</Alert>
     {list.error && <Alert>{message(list.error)}</Alert>}
-    {list.isPending && <p role="status">Loading notifications…</p>}
+    {list.isPending && <Loading>Loading notifications…</Loading>}
     {list.data && items.length === 0 && <p>{unreadOnly ? "You’re all caught up." : "No notifications yet."}</p>}
     {/* One row per notification, its time and Mark read beside it; a run from one import or bulk edit is one row that opens
         to its issues (A17-13). A status change names the status. */}

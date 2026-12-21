@@ -5,6 +5,7 @@ import { Alert, Form, val } from "../forms.tsx";
 import { useKey } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { formatDateTime } from "../time.ts";
+import { Loading } from "../loading.tsx";
 
 type Run = components["schemas"]["BackupRun"];
 
@@ -35,7 +36,7 @@ export function Backups() {
   });
   if (status.error) return <Alert>{message(status.error)}</Alert>;
   const st = status.data;
-  if (!st) return <p role="status">Loading backups…</p>;
+  if (!st) return <Loading>Loading backups…</Loading>;
   const active = st.runs.some((r) => r.state === "queued" || r.state === "running");
   const lastFinished = st.runs.find((r) => r.finishedAt !== undefined);
 

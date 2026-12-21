@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { priorityLabel } from "./issues.ts";
 import { StatusLozenge } from "./Badges.tsx";
 import { issueCount } from "./naming.ts";
+import { Loading } from "./loading.tsx";
 
 type Board = components["schemas"]["PublicBoard"];
 type PublicIssue = components["schemas"]["PublicIssue"];
@@ -40,7 +41,7 @@ export function PublicBoardPage({ source }: { source: string | undefined }) {
 
   let content;
   switch (state.kind) {
-    case "loading": content = <><h1>Public board</h1><p role="status">Loading…</p></>; break;
+    case "loading": content = <><h1>Public board</h1><Loading>Loading…</Loading></>; break;
     case "not-found": content = <><h1>Board not found</h1><p>This public board does not exist or is no longer shared.</p></>; break;
     case "rate-limited": content = <><h1>Slow down</h1><p role="alert">Too many requests from your network. Wait a minute, then try again.</p>
       <button onClick={() => { setState({ kind: "loading" }); setRetry(retry + 1); }}>Try again</button></>; break;

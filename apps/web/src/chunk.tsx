@@ -15,3 +15,8 @@ function ChunkFailed() {
     <div className="actions"><button type="button" onClick={() => { location.reload(); }}>Reload</button></div>
   </div>;
 }
+
+/** A named component of a lazily loaded module, loaded and failing as lazyChunk's (ADR 0164). */
+export function lazyComponent<P extends object>(load: () => Promise<ComponentType<P>>) {
+  return lazyChunk<P>(() => load().then((component) => ({ default: component })));
+}

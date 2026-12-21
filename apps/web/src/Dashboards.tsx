@@ -11,6 +11,7 @@ import { href, navigate, useRoute, follow } from "./route.ts";
 import { useTimeZone } from "./time.ts";
 import { issueCount } from "./naming.ts";
 import { dateRange } from "./dates.ts";
+import { Loading } from "./loading.tsx";
 
 type Dashboard = components["schemas"]["Dashboard"];
 type Widget = components["schemas"]["DashboardWidget"];
@@ -67,7 +68,7 @@ function DashboardList() {
   });
   return <>
     {list.error && <Alert>{message(list.error)}</Alert>}
-    {list.isPending && <p role="status">Loading dashboards…</p>}
+    {list.isPending && <Loading>Loading dashboards…</Loading>}
     {list.data?.length === 0 && <p>No dashboards yet.</p>}
     {list.data && list.data.length > 0 && <ul className="records" aria-label="Dashboards">{list.data.map((d) => <li key={d.id}>
       <a href={href({ workspace, page: "dashboards", item: d.id })} onClick={(event) => { follow(event, { workspace, page: "dashboards", item: d.id }); }}>{d.name}</a>
@@ -127,7 +128,7 @@ function DashboardPage({ id }: { id: string }) {
   if (dashboard.error) {
     return <>{back}<Alert>{dashboard.error instanceof APIError && dashboard.error.status === 404 ? "This dashboard is not available." : message(dashboard.error)}</Alert></>;
   }
-  if (!d) return <p role="status">Loading dashboard…</p>;
+  if (!d) return <Loading>Loading dashboard…</Loading>;
   const title = (w: Widget) => w.viewId ? `${kindLabel[w.kind]} · ${views.data?.find((v) => v.id === w.viewId)?.name ?? "Saved view"}` : kindLabel[w.kind];
   return <section aria-labelledby="dashboard-title">
     <div className="section-head">

@@ -12,6 +12,7 @@ import { ask } from "./confirm.tsx";
 import { dayIn, formatDay, timeZone, today } from "./time.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 import { href, navigate, type Route } from "./route.ts";
+import { Loading } from "./loading.tsx";
 
 type Milestone = components["schemas"]["Milestone"];
 
@@ -153,7 +154,7 @@ function Notes({ project, milestone, onClose }: { project: Project; milestone: M
       params: { path: { workspace, project: project.id, milestone: milestone.id }, query: { timeZone: timeZone() } }, signal })).markdown,
   });
   return <Dialog title={`Release notes: ${milestone.name}`} onClose={onClose}>
-    {notes.data === undefined ? <p role="status">Loading…</p> : <>
+    {notes.data === undefined ? <Loading>Loading…</Loading> : <>
       <pre className="release-notes" tabIndex={0} aria-label="Release notes in Markdown">{notes.data}</pre>
       <div className="actions">
         <CopyButton text={notes.data}>Copy Markdown</CopyButton>

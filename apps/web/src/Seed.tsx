@@ -4,6 +4,7 @@ import { AuthFrame } from "./Auth.tsx";
 import { Alert } from "./forms.tsx";
 import { href } from "./route.ts";
 import { runSeed, seedSizes, type SeedSize } from "./seed.ts";
+import { Loading } from "./loading.tsx";
 
 type Workspace = { id: string; name: string };
 
@@ -81,7 +82,7 @@ export function Seed() {
         {running && <button type="button" className="secondary" onClick={() => { stop.current = true; }}>Stop</button>}
       </div>
     </form>}
-    {!workspaces && !error && <p role="status">Loading workspaces…</p>}
+    {!workspaces && !error && <Loading>Loading workspaces…</Loading>}
     {log.length > 0 && <ol className="seed-log" role="log" aria-label="Progress">{log.map((line, at) => <li key={at}>{line}</li>)}</ol>}
     {done && <p><a href={href({ workspace: done.workspace, project: done.project })}>Open the demo project</a></p>}
   </AuthFrame>;

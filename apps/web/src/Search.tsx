@@ -7,6 +7,7 @@ import { useKey, useScope } from "./issues.ts";
 import { navigate, useRoute, type Route } from "./route.ts";
 import { tip } from "./tooltip.ts";
 import { NavIcon } from "@schoty/design-tokens";
+import { Loading } from "./loading.tsx";
 
 type Result = components["schemas"]["SearchResult"];
 const groups: { kind: Result["kind"]; title: string }[] = [
@@ -76,7 +77,7 @@ export function SearchResults({ q }: { q: string }) {
   return <section aria-labelledby="search-title">
     <h2 id="search-title">Results for “{q}”</h2>
     {results.error && <Alert>{message(results.error)}</Alert>}
-    {results.isPending && <p role="status">Searching…</p>}
+    {results.isPending && <Loading>Searching…</Loading>}
     {results.data && results.data.items.length === 0 && <p>Nothing matches. Search looks at issue keys and numbers, titles, descriptions and comments, and at project, label and people names.</p>}
     {results.data && groups.map(({ kind, title }) => {
       const items = results.data.items.filter((item) => item.kind === kind);
