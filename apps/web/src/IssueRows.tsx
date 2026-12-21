@@ -32,9 +32,9 @@ export function StatusMark({ status }: { status: WorkflowStatus }) {
 }
 
 /**
- * One issue on one line (ADR 0084): priority, key, status, title, then only the properties that are set, then dates and
- * avatars on the right, and the actions menu. Empty values draw nothing. Its label reads key, title and status. In a
- * list 54rem or narrower the same elements make two lines, the title first (css/lists.css); keep this DOM order.
+ * One issue as two lines (ADR 0084, 0165): the priority, then the title over a quieter line of key, status, type, the
+ * title's context and only the properties that are set, then dates and avatars on the right, and the actions menu.
+ * Empty values draw nothing. Its label reads key, title and status.
  */
 function Row({ issue, index, names, properties, fields, blocked, grouped, parents, selection, backlog }: {
   issue: Issue; index: number; names: Names; properties: Column[]; fields: FieldDefinition[]; blocked: boolean; grouped: boolean; parents: Map<string, string>;
@@ -76,25 +76,29 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
       onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></label>}
     <span className="row-priority">{has("priority") && issue.priority !== "none" && <span className={`priority-${issue.priority}`} {...tip(`Priority: ${priority}`)}>
       <PriorityIcon priority={issue.priority} /><span className="visually-hidden">Priority: {priority}</span></span>}</span>
-    <code className="row-key">{issue.key}</code>
-    {/* Inside a status group the header names the status, so the row draws none; the row's label still reads it. */}
-    {has("status") && !(grouped && status) && <span className="row-lozenge"><IssueStatus types={types} issue={issue} /></span>}
-    {/* A type other than Task shows its icon and its name: an icon alone did not say what it meant. */}
-    {has("type") && <span className="row-type">{issue.type !== "task" && <TypeLabel types={types} type={issue.type} />}</span>}
-    <span className="row-title">
-      <a href={href(target)} onClick={(event) => { follow(event, target); }} onKeyDown={keyboard}
-        aria-describedby={reorder ? "backlog-help" : undefined} aria-keyshortcuts={reorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>{issue.title}</a>
-      {blocked && issue.blocked && <BlockedBadge />}
-      {parent && <span className="row-parent" {...tip("Parent issue")}><span className="visually-hidden">Parent: </span>{parent}</span>}
-      {children && children.total > 0 && <span className="row-children" {...tip("Child issues done")}>
-        {children.done}/{children.total}<span className="visually-hidden"> child issues done</span></span>}
-      <Checklist checklist={issue.checklist} />
+    {/* Two lines (ADR 0165): the title leads; under it, quieter, the key, status, type, the title's context, labels and fields. */}
+    <span className="row-main">
+      <span className="row-title">
+        <a href={href(target)} onClick={(event) => { follow(event, target); }} onKeyDown={keyboard}
+          aria-describedby={reorder ? "backlog-help" : undefined} aria-keyshortcuts={reorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>{issue.title}</a>
+        {blocked && issue.blocked && <BlockedBadge />}
+      </span>
+      <span className="row-sub">
+        <code className="row-key">{issue.key}</code>
+        {/* Inside a status group the header names the status, so the row draws none; the row's label still reads it. */}
+        {has("status") && !(grouped && status) && <span className="row-lozenge"><IssueStatus types={types} issue={issue} /></span>}
+        {has("type") && issue.type !== "task" && <span className="row-type"><TypeLabel types={types} type={issue.type} /></span>}
+        {parent && <span className="row-parent" {...tip("Parent issue")}><span className="visually-hidden">Parent: </span>{parent}</span>}
+        {children && children.total > 0 && <span className="row-children" {...tip("Child issues done")}>
+          {children.done}/{children.total}<span className="visually-hidden"> child issues done</span></span>}
+        <Checklist checklist={issue.checklist} />
+        {has("labels") && issue.labelIds.length > 0 && <span className="row-labels"><LabelChips names={issue.labelIds.map(names.label)} limit={3} /></span>}
+        {fields.map((field) => {
+          const text = fieldValueText(issue, field.id, names);
+          return text && <span key={field.id} className="row-field" {...tip(field.definition.name)}><span className="visually-hidden">{field.definition.name}: </span>{text}</span>;
+        })}
+      </span>
     </span>
-    {has("labels") && issue.labelIds.length > 0 && <span className="row-labels"><LabelChips names={issue.labelIds.map(names.label)} limit={3} /></span>}
-    {fields.map((field) => {
-      const text = fieldValueText(issue, field.id, names);
-      return text && <span key={field.id} className="row-field" {...tip(field.definition.name)}><span className="visually-hidden">{field.definition.name}: </span>{text}</span>;
-    })}
     {/* Each shown property keeps its slot, empty or not, so dates and avatars line up down the list (BRD-09); a row with none hides it. */}
     <span className="row-meta">
       {has("start-date") && <span className="row-start">{issue.startDate && <><span className="visually-hidden">Start: </span><DateText value={issue.startDate} /></>}</span>}

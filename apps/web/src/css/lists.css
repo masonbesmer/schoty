@@ -11,31 +11,34 @@
 .row-status.status-done { color: var(--cat-done); }
 .row-status.status-canceled { color: var(--cat-canceled); }
 
-/* Group headers: no fill, sticky under the bulk bar, 12px/600 with a muted count and a hairline below. */
-/* Groups part with space, not lines: a generous gap above each header, and no divider under a group's last row, so
-   where one status ends and the next begins reads at a glance. */
-.issue-list .issue-group + .issue-group { margin-block-start: 1.75rem; }
+/* Group headers (ADR 0165): the status icon, name and a faint count, sticky under the bulk bar, with a hairline below. */
+.issue-list .issue-group + .issue-group { margin-block-start: 1rem; }
 .issue-list .issue-rows > .issue-row:last-child { border-block-end: 0; }
-.issue-list .group-head { position: sticky; inset-block-start: 0; z-index: 1; min-block-size: 2.25rem; padding-inline: .25rem; border-radius: 0;
+.issue-list .group-head { position: sticky; inset-block-start: 0; z-index: 1; min-block-size: 2.75rem; padding-inline: .5rem; border-radius: 0;
   background: var(--panel); border-block-end: 1px solid var(--line); }
 .issue-list .group-head h3 { margin: 0; font-size: var(--text-base); font-weight: 600; }
-.issue-list .group-toggle { gap: .375rem; min-block-size: 2rem; padding-inline: .25rem .5rem; color: var(--ink); font-weight: 600; }
+.issue-list .group-toggle { gap: .5rem; min-block-size: 2rem; padding-inline: .25rem .5rem; color: var(--ink); font-weight: 600; }
 .issue-list .group-toggle > .icon:first-child { inline-size: 14px; block-size: 14px; color: var(--faint); transition: rotate var(--fast) var(--ease); }
-.issue-list .group-toggle .count { min-inline-size: 1.5rem; padding: 0 .375rem; border-radius: var(--radius-pill, 999px); background: var(--sunken);
-  color: var(--muted); font-size: var(--text-sm); font-weight: 500; line-height: 1.25rem; text-align: center; font-variant-numeric: tabular-nums; }
-.issue-list .group-add { min-inline-size: 1.75rem; min-block-size: 1.75rem; color: var(--faint); }
+.issue-list .group-toggle .count { color: var(--faint); font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
+.issue-list .group-add { min-inline-size: 1.75rem; min-block-size: 1.75rem; margin-inline-start: auto; color: var(--faint); }
 .issue-list .group-add:hover { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) {
   .issue-list .group-head:not(:hover, :focus-within) .group-add:not([aria-expanded="true"]) { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .issue-list .group-toggle > .icon:first-child { transition: none; } }
 /* A status group's own "Show n more" (Issues page), under its last row. */
-.issue-list .group-more { margin-block: .25rem; margin-inline-start: .25rem; color: var(--accent); font-weight: 500; }
+.issue-list .group-more { margin: .25rem .5rem .5rem; color: var(--accent); font-weight: 500; }
 .issue-list .group-more:not(:disabled):hover { color: var(--accent); }
 /* The bulk bar is sticky only on wide, tall screens (styles.css); there the headers stop under it. */
 @media (min-width: 651px) and (min-height: 601px) {
   .issue-list[data-selecting] .group-head { inset-block-start: var(--bulk-bar-size, 0px); }
 }
+/* On a page of issues (the Issues page, a saved list) each group is its own bordered container with a lane-tinted head,
+   so where one status ends and the next begins needs no reading. Lists inside other panels (My work) stay flat. */
+section:has(> .view-head ~ .issue-list) .issue-list .issue-group { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
+section:has(> .view-head ~ .issue-list) .issue-list .group-head { border-start-start-radius: var(--radius-md); border-start-end-radius: var(--radius-md); background: var(--lane); }
+section:has(> .view-head ~ .issue-list) .issue-list .issue-group:not(:has(.issue-row, .row-add)) .group-head { border-block-end: 0; border-radius: var(--radius-md); }
+section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:last-child { border-end-start-radius: var(--radius-md); border-end-end-radius: var(--radius-md); }
 
 /* A page of issue rows (a header, then the list) reads as one centred column at most --list-measure wide, so a wide window
    does not stretch a row's few properties across the screen. The header's dividers still span the panel; its contents and
@@ -51,139 +54,57 @@
   section:has(> .view-head ~ .issue-list) > .view-head { padding-inline: calc(2.5rem + var(--list-edge)); }
 }
 
-/* Rows: fixed slots for priority, key, status and type, then the title with its labels right after it, then dates and avatars on the right. */
-.issue-list .issue-row { gap: .25rem .5rem; min-block-size: 2.5rem; padding: .25rem .5rem .25rem .25rem; }
+/* Rows (ADR 0165): two lines, roomy. The priority mark, then the title over a quieter line of key, status, type, the
+   title's context, labels and fields; dates and avatars sit flush right in fixed slots so they line up down the list. */
+.issue-list .issue-row { flex-wrap: nowrap; gap: .75rem; min-block-size: 3.75rem; padding: .625rem .75rem .625rem .5rem; }
 .issue-list .row-priority { inline-size: 1.25rem; }
-.issue-list .issue-row .row-key { min-inline-size: 4.75rem; font-size: var(--text-sm); color: var(--muted); }
-.issue-list .issue-row > .row-status { inline-size: 1.25rem; }
-.row-lozenge { flex: none; display: inline-flex; min-inline-size: 6.25rem; }
-/* The type's icon and name (Task draws nothing); the slot keeps titles lined up on wide rows. */
-.row-type { flex: none; display: inline-flex; align-items: center; min-inline-size: 4.25rem; max-inline-size: 8rem; overflow: hidden; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
-.row-type .type { min-inline-size: 0; }
-/* The type recedes behind the key and the title: it qualifies the row, it does not lead it. */
-.issue-list .row-type { color: var(--faint); }
-.issue-list .row-title > a { font-weight: 500; }
-/* The parent key is a reference, not more title: a quiet tag, level with the title. The child count stays plain text. */
-.issue-list .row-parent { padding: 0 .375rem; border-radius: var(--radius-sm, 4px); background: var(--sunken); line-height: 1.25rem; font-variant-numeric: tabular-nums; }
-.issue-list .row-children { line-height: 24px; font-variant-numeric: tabular-nums; }
-.row-labels { flex: 0 1 auto; display: flex; justify-content: flex-end; min-inline-size: 0; overflow: hidden; }
-/* Chips that do not fit drop whole onto a second line the slot clips, rather than being cut mid-word (A15-4). */
-.row-labels .label-chips { flex-wrap: wrap; max-block-size: 1.5rem; overflow: hidden; }
-/* An empty first item lets even the first chip drop to the clipped second line when it does not fit, instead of being cut. */
-.row-labels .label-chips::before { content: ""; block-size: 1.5rem; margin-inline-end: -.25rem; }
+.issue-list .row-main { flex: 1 1 0; min-inline-size: 0; display: grid; gap: .1875rem; }
+.issue-list .row-title { display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; min-inline-size: 0; }
+.issue-list .row-title > a { display: block; min-inline-size: 0; min-block-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink); font-size: var(--text-base); font-weight: 500; line-height: 1.375rem; }
+.issue-list .row-title > :not(a) { flex: none; }
+/* The sub line keeps to one line: items that do not fit drop whole onto a clipped second line instead of being cut. */
+.issue-list .row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .875rem; min-inline-size: 0; max-block-size: 1.25rem; overflow: hidden;
+  color: var(--faint); font-size: var(--text-sm); line-height: 1.25rem; white-space: nowrap; }
+.issue-list .row-sub > * { flex: none; display: inline-flex; align-items: center; }
+.issue-list .issue-row .row-key { min-inline-size: 0; color: var(--muted); font-size: var(--text-sm); }
+.issue-list .row-type { gap: .25rem; color: var(--faint); }
+.issue-list .row-type .icon { inline-size: 14px; block-size: 14px; }
+.issue-list .row-lozenge .lozenge { line-height: 1.25; }
+.issue-list :is(.row-parent, .row-children) { color: var(--faint); font-variant-numeric: tabular-nums; }
+/* Labels are their colour dot and name, no outline: a row of pills read as clutter. */
+.issue-list .row-labels .label-chips { flex-wrap: nowrap; gap: .75rem; }
+.issue-list .row-labels .label-chip { padding: 0; border: 0; color: var(--faint); line-height: 1.25rem; }
 /* A custom field shown as a property (QA A17-4): its value, named for the tooltip and assistive tech. */
-.row-field { flex: 0 1 auto; max-inline-size: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--muted); }
-.issue-list .row-meta { gap: .75rem; margin-inline-start: auto; font-size: var(--text-sm); color: var(--muted); }
-/* The title, its context and its labels read as one phrase from the left; the meta columns sit flush right. */
-.issue-list .row-title { flex: 1 1 12rem; }
-.row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 5.5rem; text-align: end; }
+.issue-list .row-field { max-inline-size: 12rem; overflow: hidden; text-overflow: ellipsis; }
+.row-field { white-space: nowrap; }
+/* Only urgent keeps the danger colour in a row; the other priorities are told apart by their icon (One Signal Rule). */
+.issue-list .row-priority > :is(.priority-high, .priority-medium, .priority-low) { color: var(--muted); }
+.issue-list .row-meta { flex: none; gap: 1rem; margin-inline-start: 0; font-size: var(--text-sm); color: var(--muted); }
+.row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 5.5rem; text-align: end; font-variant-numeric: tabular-nums; }
 /* Wide enough for three overlapping avatars and a "+n", so a row with several assignees does not push its dates left. */
 .row-meta > :is(.avatars, .row-people) { min-inline-size: 4.25rem; justify-content: flex-end; }
 .row-people { display: inline-block; }
+.issue-list .avatar { inline-size: 1.75rem; block-size: 1.75rem; font-size: .7rem; }
 /* A row with no value in any slot keeps the slots' space but draws (and reads) nothing. */
 .row-meta:not(:has(> :not(:empty))) { visibility: hidden; }
 .row-meta .row-start:has(+ .row-due:empty)::after, .row-meta .row-start:empty::after { content: none; }
-/* The title comes first at every width (R3). Wider than 54rem a row is one line (docs/06): the labels give way (cut at
-   their end) before the title gives up any width, and as the list narrows the type's name and then the status's name
-   shrink to their icons, so the title keeps about 16rem with the default properties. At 54rem or narrower the row is two
-   lines (below). The list's own width decides (a container query, whose rem follows the page's text size), so the
-   sidebar's state and 200% text on a wide window both pick the right layout. */
 .issue-list { container-type: inline-size; }
-@container (min-width: 54.0625rem) {
-  .issue-list .issue-row { flex-wrap: nowrap; }
-  /* The title takes only its text, so the labels follow it rather than waiting at the far edge. The labels give way
-     (whole chips drop) before the title shrinks: their shrink factor is so much larger that the title's share rounds to
-     nothing (a fraction of a pixel would already show an ellipsis), and once they are gone the title takes all of it.
-     (A title factor below 1 would not do: flexbox then shrinks by only that fraction of the overflow.) */
-  .issue-list .row-title { flex: 0 1 auto; flex-wrap: nowrap; min-inline-size: 0; }
-  /* Past that, the title ends in an ellipsis rather than wrapping, and its parent key and counts stay beside it. */
-  .issue-list .row-title > a { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 24px; }
-  .issue-list .row-title > :not(a) { flex: none; }
-  .row-labels { flex: 0 100000 auto; max-inline-size: 14rem; justify-content: flex-start; margin-inline-start: .5rem; }
-}
-/* The type's name is the first to go: its icon stays, and the name is clipped rather than removed so the row still
-   reads it to assistive tech. */
-@container (max-width: 64rem) {
-  .issue-list .row-type { min-inline-size: 0; inline-size: 1.25rem; }
-}
-/* Then the status's name: the lozenge keeps its colour and icon. Its gap is wider than its end padding, so the name
-   starts past the clip edge instead of peeking into the padding. */
-@container (max-width: 58rem) {
-  .issue-list .row-lozenge { min-inline-size: 0; }
-  .issue-list .row-lozenge .lozenge { inline-size: calc(1.1em + .8rem); gap: .5rem; overflow: hidden; }
-}
-/* At 54rem or narrower (an unfolded phone, a window with the sidebar open, a folded phone) a row is two lines, never a
-   title squeezed to a sliver beside its columns (A15-4, Q6). Line 1 is the priority, key, status and the title, which
-   ends in an ellipsis at the line's end; line 2, indented under the title, has the type, the title's context (blocked,
-   parent, counts), the labels, the custom fields and, flush right, the dates and avatars. The checkbox and "…" sit in
-   gutters of their own, centred on the row. The DOM order stays the same (the title's parts join the row's flex lines
-   through display: contents); `order` moves line 2's items after a full-width break. */
-@container (max-width: 54rem) {
-  .issue-list .issue-row { --row-key: 4.25rem; position: relative; flex-wrap: wrap; gap: .125rem .5rem;
-    padding-block: .375rem; padding-inline: .25rem calc(var(--target) + .25rem); }
-  .issue-list .issue-row:has(> .row-check) { padding-inline-start: calc(var(--check-size) + .5rem); }
-  .issue-list .issue-row > .row-check { position: absolute; inset-block: 0; inset-inline-start: .25rem; margin-block: auto; block-size: var(--check-size); }
-  .issue-list .issue-row > .menu-button { position: absolute; inset-block: 0; inset-inline-end: 0; margin-block: auto; }
-  .issue-list .group-more { margin-inline-start: calc(var(--check-size) + .25rem); }
-  .issue-list .issue-row .row-key { min-inline-size: var(--row-key); }
-  .issue-list .row-lozenge { min-inline-size: 0; }
-  .issue-list .row-lozenge .lozenge { inline-size: calc(1.1em + .8rem); gap: .5rem; overflow: hidden; }
-  .issue-list .row-title { display: contents; }
-  .issue-list .row-title > a { display: block; flex: 1 1 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 24px; }
-  /* The break: a full-width empty item after the title, then a spacer as wide as the priority, key and status, so line
-     2 starts under the title. */
-  .issue-list .issue-row::after { content: ""; order: 1; flex-basis: 100%; }
-  .issue-list .issue-row::before { content: ""; order: 2; flex: none; inline-size: calc(1.75rem + var(--row-key)); }
-  .issue-list .issue-row:has(> .row-lozenge)::before { inline-size: calc(2.25rem + var(--row-key) + 1.1 * var(--text-sm) + .8rem); }
-  .issue-list .issue-row > :is(.row-type, .row-labels, .row-field, .row-meta, .row-move), .issue-list .row-title > :not(a) { order: 3; }
-  /* On line 2 there is room for the type's name again. */
-  .issue-list .row-type { min-inline-size: 0; inline-size: auto; }
-  .issue-list .row-type:empty { display: none; }
-  /* The labels take what line 2 leaves, dropping whole chips that do not fit, so the dates and avatars stay flush right. */
-  .issue-list .row-labels { flex: 1 1 0; max-inline-size: none; justify-content: flex-start; margin-inline-start: 0; }
-  .issue-list .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 0; }
-  .issue-list .row-meta > :is(.avatars, .row-people) { min-inline-size: 0; }
-  .issue-list .row-meta { margin-inline-start: auto; }
+/* Narrow lists (a phone, a window with the sidebar open): the dates and avatars join the sub line's end instead of
+   taking a column, so the title keeps the width. The checkbox and "…" keep their own gutters. */
+@container (max-width: 40rem) {
+  .issue-list .issue-row { flex-wrap: wrap; align-items: start; row-gap: .25rem; padding-inline-end: .25rem; }
+  .issue-list .row-priority { margin-block-start: .1875rem; }
+  .issue-list .row-meta { order: 1; flex-basis: 100%; gap: .75rem; padding-inline-start: 2rem; justify-content: flex-start; }
+  .issue-list .issue-row:has(> .row-check) .row-meta { padding-inline-start: calc(2.75rem + var(--check-size)); }
+  .issue-list .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 0; text-align: start; }
+  .issue-list .row-meta > :is(.avatars, .row-people) { min-inline-size: 0; margin-inline-start: auto; }
   .issue-list .row-meta:not(:has(> :not(:empty))) { display: none; }
 }
-/* A list showing more properties (start or updated dates, custom fields) needs about 16rem more for one line, so it takes
-   the same two-line row up to 70rem; the :has() also outranks the one-line rules above. */
-@container (min-width: 54.0625rem) and (max-width: 70rem) {
-  .issue-list:has(.row-start, .row-updated, .row-field) .issue-row { --row-key: 4.25rem; position: relative; flex-wrap: wrap; gap: .125rem .5rem;
-    padding-block: .375rem; padding-inline: .25rem calc(var(--target) + .25rem); }
-  .issue-list:has(.row-start, .row-updated, .row-field) .issue-row:has(> .row-check) { padding-inline-start: calc(var(--check-size) + .5rem); }
-  .issue-list:has(.row-start, .row-updated, .row-field) .issue-row > .row-check { position: absolute; inset-block: 0; inset-inline-start: .25rem; margin-block: auto; block-size: var(--check-size); }
-  .issue-list:has(.row-start, .row-updated, .row-field) .issue-row > .menu-button { position: absolute; inset-block: 0; inset-inline-end: 0; margin-block: auto; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .group-more { margin-inline-start: calc(var(--check-size) + .25rem); }
-  .issue-list:has(.row-start, .row-updated, .row-field) .issue-row .row-key { min-inline-size: var(--row-key); }
-  .issue-list:has(.row-start, .row-updated, .row-field) .row-lozenge { min-inline-size: 0; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .row-lozenge .lozenge { inline-size: calc(1.1em + .8rem); gap: .5rem; overflow: hidden; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .row-title { display: contents; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .row-title > a { display: block; flex: 1 1 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 24px; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .issue-row::after { content: ""; order: 1; flex-basis: 100%; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .issue-row::before { content: ""; order: 2; flex: none; inline-size: calc(1.75rem + var(--row-key)); }
-  .issue-list:has(.row-start, .row-updated, .row-field) .issue-row:has(> .row-lozenge)::before { inline-size: calc(2.25rem + var(--row-key) + 1.1 * var(--text-sm) + .8rem); }
-  .issue-list:has(.row-start, .row-updated, .row-field) .issue-row > :is(.row-type, .row-labels, .row-field, .row-meta, .row-move), .issue-list:has(.row-start, .row-updated, .row-field) .row-title > :not(a) { order: 3; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .row-type { min-inline-size: 0; inline-size: auto; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .row-type:empty { display: none; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .row-labels { flex: 1 1 0; max-inline-size: none; justify-content: flex-start; margin-inline-start: 0; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 0; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .row-meta > :is(.avatars, .row-people) { min-inline-size: 0; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .row-meta { margin-inline-start: auto; }
-  .issue-list:has(.row-start, .row-updated, .row-field) .row-meta:not(:has(> :not(:empty))) { display: none; }
-}
-/* On a folded phone line 1 leaves the title about half the width, so there it may take a second line before its ellipsis:
-   two lines hold about as much as the full width did. Line 2 drops its indent there, so the dates and avatars still fit
-   beside the type and labels instead of taking a line of their own. */
+/* On a folded phone the title may take a second line before its ellipsis. */
 @container (max-width: 30rem) {
-  .issue-list .row-title > a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-block-size: 0;
-    white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
-  .issue-list .issue-row::before, .issue-list .issue-row:has(> .row-lozenge)::before { display: none; }
-}
-/* Narrower still (a phone's list beside an open sidebar) line 1 would leave the title a sliver, so the title takes a line
-   of its own under the key and status, starting at the row's edge. */
-@container (max-width: 24rem) {
-  .issue-list .row-title > a { flex-basis: 100%; }
+  .issue-list .row-title > a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+    white-space: normal; overflow-wrap: anywhere; }
 }
 
 /* My work (IA-10): empty buckets fold into one line above the buckets that have issues. */
