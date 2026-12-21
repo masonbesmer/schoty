@@ -29,7 +29,7 @@ export async function login(page: Page, email = ownerEmail, password = ownerPass
   }
 }
 
-/** Opens the account menu on the person's initials, at the bottom of the rail or in the top bar on narrow screens (ADR 0086). */
+/** Opens the account menu on the person's initials, at the bottom of the navigator or in the top bar on narrow screens (ADR 0168). */
 export async function accountMenu(page: Page) {
   await page.getByRole("button", { name: /^Account: /u }).click();
   return page.getByRole("menu", { name: /^Account: /u });

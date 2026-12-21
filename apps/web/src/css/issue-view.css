@@ -136,6 +136,8 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .issue-view .issue-aside .prop:has(> .prop-value:not(:disabled):hover) { background: var(--hover); box-shadow: 0 0 0 calc(12 * var(--px)) var(--hover);
     clip-path: inset(0 calc(-12 * var(--px)) round var(--radius)); }
   .issue-view .issue-aside .prop:has(> .prop-value:not(:disabled):hover) > .prop-label { color: var(--ink); }
+  /* The faint placeholder ("Set priority", "Add date") falls under 4.5:1 on the hover fill; it darkens to muted with it. */
+  .issue-view .issue-aside .prop:has(> .prop-value:not(:disabled):hover) :is(.placeholder, .prop-value:has(.placeholder) .icon) { color: var(--muted); }
 }
 .issue-view .issue-aside :is(.prop > .prop-static, .prop > .prop-value:disabled) { color: var(--muted); }
 

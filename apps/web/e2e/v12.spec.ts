@@ -1417,18 +1417,16 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await expect(projects.getByRole("link", { name: `Shell board ${run} in Filter core ${run}` })).toBeVisible();
   await noViolations(owner, "sidebar expanded, project boards");
 
-  // Collapsed, only the rail stays, with its named icons; the choice outlives a reload on this device.
+  // Collapsed, the navigator hides and the account button moves to the top bar (ADR 0168); the choice outlives a reload on this device.
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect.poll(async () => (await nav.boundingBox())?.width ?? 0).toBeLessThan(80);
-  await expect(nav.getByRole("link", { name: "My work" })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
-  await expect(projects).toBeHidden();
+  await expect(nav).toBeHidden();
+  await expect(owner.getByRole("banner").getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   await noViolations(owner, "sidebar collapsed");
   await owner.reload();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect.poll(async () => (await nav.boundingBox())?.width ?? 0).toBeLessThan(80);
+  await expect(nav).toBeHidden();
 
   // Narrow screens ignore it: Menu shows the whole sidebar.
   for (const state of ["collapsed", "expanded"]) {

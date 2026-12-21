@@ -1,6 +1,5 @@
 :root {
   /* Colour, spacing, radius and elevation tokens come from @schoty/design-tokens (ADR 0073). */
-  --rail-width: 4.25rem;
   /* One CSS pixel at the default 14px text size: layout sizes are multiples of it, so they follow the reader's text size. */
   --px: calc(1rem / 14);
   /* .875rem follows the reader's browser text size; layout uses rem and em. */
@@ -92,14 +91,16 @@ form button { justify-self: start; }
 .toolbar-actions > a:hover { background: var(--hover); text-decoration: none; }
 .switcher { display: flex; gap: .5rem; align-items: center; color: var(--muted); }
 .switcher select { width: auto; max-width: 100%; border-color: transparent; background-color: var(--hover); font-weight: 500; }
-.workspace-layout { display: grid; grid-template-columns: calc(var(--rail-width) + var(--navigator-width, 0px)) auto minmax(0, 1fr); min-height: calc(100svh - var(--toolbar-size)); }
-/* Mid-width screens: the navigator's panel opens over the content (navigator.css), so its column is the rail alone. */
-@media (min-width: 651px) and (max-width: 1100px) { .workspace-layout { grid-template-columns: var(--rail-width) auto minmax(0, 1fr); } }
+.workspace-layout { display: grid; grid-template-columns: var(--navigator-width, 0px) auto minmax(0, 1fr); min-height: calc(100svh - var(--toolbar-size)); }
+/* Mid-width screens: the navigator opens over the content (navigator.css), so it takes no column. */
+@media (min-width: 651px) and (max-width: 1100px) { .workspace-layout { grid-template-columns: 0 auto minmax(0, 1fr); } }
 .project-link { display: flex; align-items: center; text-align: start; gap: .6rem; margin-block: .3rem; width: 100%; color: var(--ink); background: transparent; }
 .project-link[aria-current] { background: var(--notice); color: var(--accent); }
 code { font-family: var(--mono); }
 .workspace-main { padding: 1.5rem 2.5rem; min-width: 0; }
 .content { grid-column: 3; min-width: 0; margin: 0 .5rem .5rem 0; }
+/* With the navigator hidden or over the content (no splitter beside it), the card keeps the same gutter on both sides. */
+.workspace-layout:not(:has(> .resizer)) > .content { margin-inline-start: .5rem; }
 .workspace-layout > .workspace-main { grid-column: 1 / -1; margin: 0 .5rem .5rem; }
 .content, .workspace-layout > .workspace-main { background: var(--panel); border-radius: var(--radius-lg); }
 .records, .codes { list-style: none; padding: 0; }
@@ -306,6 +307,9 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .stream-offline .dot, .stream-revoked .dot { background: var(--danger); }
 .presence { margin: 0; color: var(--muted); font-size: .857em; }
 .menu-toggle { display: none; }
+.toolbar .nav-collapse { display: grid; place-items: center; inline-size: max(32px, var(--target)); block-size: max(32px, var(--target)); min-height: 0; padding: 0; color: var(--muted); }
+.toolbar .nav-collapse:hover { color: var(--ink); }
+@media (max-width: 650px) { .toolbar .nav-collapse { display: none; } }
 .resizer { width: 6px; cursor: col-resize; background: transparent; border-inline: 1px solid transparent; touch-action: none; }
 .resizer:hover, .resizer:focus-visible { background: var(--focus); }
 .resizer:focus-visible { outline-offset: 0; }

@@ -139,7 +139,7 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   await expect(page.getByRole("option", { name: "Account Sign out" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
 
-  // The workspace switcher is the badge at the top of the rail (ADR 0086): a menu by mouse, and by keyboard with the panel collapsed.
+  // The workspace switcher is at the top of the navigator (ADR 0168): a menu by mouse, and by keyboard.
   const nav = page.getByRole("complementary", { name: "Workspace navigation" });
   const workspaces = page.getByRole("menu", { name: "Workspaces" });
   const target = (await (await page.request.get(`/api/v2/workspaces/${workspace}`)).json() as { name: string }).name;
@@ -148,7 +148,6 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   if (!other) throw new Error("a second workspace is needed");
   await workspaces.getByRole("menuitemradio", { name: other, exact: true }).click();
   await expect(nav.getByRole("button", { name: `Workspace: ${other}`, exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Sidebar", exact: true }).click();
   const switcher = nav.getByRole("button", { name: `Workspace: ${other}` });
   await expect(switcher).toBeVisible();
   await switcher.focus();
@@ -159,8 +158,7 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   await expect(workspaces.getByRole("menuitemradio", { name: target, exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(nav.getByRole("button", { name: `Workspace: ${target}`, exact: true })).toBeVisible();
-  await audit(page, "collapsed navigator with the workspace badge");
-  await page.getByRole("button", { name: "Sidebar", exact: true }).click();
+  await audit(page, "navigator with the workspace menu button");
 
   // Sign out by keyboard: End goes to the last item.
   await account.focus();

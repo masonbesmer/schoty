@@ -130,7 +130,7 @@ test("inbox updates live, opens the issue and marks it read; My work lists it (A
     const created = await response.json() as { key: string };
     const item = member.getByRole("link", { name: new RegExp(`Workspace Owner assigned you to ${created.key} Inbox ping`, "u") });
     await expect(item).toBeVisible();
-    await expect(member.getByRole("link", { name: /Inbox/u }).getByLabel("1 unread")).toBeVisible();
+    await expect(member.getByRole("link", { name: "Inbox 1 unread", exact: true })).toContainText("1");
     await item.click();
     await expect(member.getByRole("region", { name: new RegExp(created.key, "u") })).toBeVisible();
     // The issue view covers the inbox; closing it shows the item was marked read.
