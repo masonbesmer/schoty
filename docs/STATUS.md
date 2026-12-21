@@ -2712,3 +2712,12 @@ QA run 419a3f8a (2026-12-17), fix agent W1: board, issue lists, saved views and 
 - Issue view (`css/issue-view.css`): a hovered property row darkens its faint placeholder ("Set priority", "Add date") to muted; on the hover fill it was 4.19:1. Pre-existing, found by ux.spec once the content moved under the test's resting pointer.
 - Tests: `ux.spec.ts` uses the workspace menu without collapsing; `v12.spec.ts` expects the navigator hidden and the account button in the top bar when collapsed; `v02.spec.ts` reads the Inbox count from the link's name; `visual.spec.ts` drops the collapsed-rail baselines; navigator, shell, board, list and issue-view darwin baselines regenerated (the content is 68px wider).
 - Checks (apps/web): `tsc` 0; `eslint .` 0; `pnpm test` 36 files, 193 tests. E2E (`--no-deps`): auth, v02, v06, v12 passed except `v12.spec.ts:753` (known on `develop`); auth, issues, ux: ux:33, ux:85, ux:217 passed; `ux.spec.ts:172` fails the same on HEAD without this change (its Journey board has no Backlog cards unless specs outside this subset run first); `visual.spec.ts:23` passed with updated baselines; `visual.spec.ts:14` (login, untouched) differs from its Dec 5 baseline before and after. Checked by hand at 1440×900, 1280×720, 900×800 (drawer) and 375×812.
+
+## E2E on develop: 800px issue-view check and login baselines (2026-12-21, Claude Code)
+
+- `v12.spec.ts:753`: at 800px the test expected the properties aside under the description. From 651px to 1100px the navigator is a drawer that takes no width (ADR 0162, ADR 0168), so the aside stays beside it; the check now asserts that. Under 650px it still stacks. The test was stale, not the CSS.
+- `login-light` and `login-dark` baselines refreshed and inspected: ADR 0133's sign-in card (#55), not rendering noise. The other baselines match as #73–#76 left them.
+- Checks (`task test-e2e`, `--no-deps`, no snapshot updates): auth and visual pass; v12 passes except `v12.spec.ts:924`.
+- Open on `develop`, not from this change, both axe `label-content-name-mismatch`:
+  - `v04.spec.ts:150`: a milestone link named "Issues in <milestone>" while it shows the release name (`Milestones.tsx`, #74). It stops the default project chain before v12.
+  - `v12.spec.ts:924`: the navigator's Inbox link with an unread count (`Shell.tsx`, #76).
