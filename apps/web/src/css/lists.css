@@ -40,18 +40,18 @@ section:has(> .view-head ~ .issue-list) .issue-list .group-head { border-start-s
 section:has(> .view-head ~ .issue-list) .issue-list .issue-group:not(:has(.issue-row, .row-add)) .group-head { border-block-end: 0; border-radius: var(--radius-md); }
 section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:last-child { border-end-start-radius: var(--radius-md); border-end-end-radius: var(--radius-md); }
 
-/* A page of issue rows (a header, then the list), and the Epics page (ADR 0166), reads as one centred column at most --list-measure wide, so a wide window
+/* A page of issue rows (a header, then the list), and the Epics and Milestones pages (ADR 0166), read as one centred column at most --list-measure wide, so a wide window
    does not stretch a row's few properties across the screen. The header's dividers still span the panel; its contents and
    the list share the column's edges, so the row checkbox (shown on hover) lines up with the first toolbar button. Below the
    measure, both sit 16px from the panel's edges (the header's own inset) instead of the page's 2.5rem. Narrow pages match. */
 @media (min-width: 651px) {
-  section:is(:has(> .view-head ~ .issue-list), .epics-page) {
+  section:is(:has(> .view-head ~ .issue-list), .epics-page, .milestones-page) {
     --list-measure: 72rem;
     /* Percentages resolve against this section (the containing block of the header and the list) where they are used. */
     --list-edge: max(calc(16rem / 14 - 2.5rem), calc((100% - var(--list-measure)) / 2));
   }
-  section:is(:has(> .view-head ~ .issue-list), .epics-page) > :not(.view-head, dialog, [popover]) { margin-inline: var(--list-edge); }
-  section:is(:has(> .view-head ~ .issue-list), .epics-page) > .view-head { padding-inline: calc(2.5rem + var(--list-edge)); }
+  section:is(:has(> .view-head ~ .issue-list), .epics-page, .milestones-page) > :not(.view-head, dialog, [popover]) { margin-inline: var(--list-edge); }
+  section:is(:has(> .view-head ~ .issue-list), .epics-page, .milestones-page) > .view-head { padding-inline: calc(2.5rem + var(--list-edge)); }
 }
 
 /* Rows (ADR 0165): two lines, roomy. The priority mark, then the title over a quieter line of key, status, type, the
@@ -186,7 +186,6 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 /* Milestones (ADR 0166): rows in an Open and a Released and closed group. Each row's name (a link to its issues) and dates,
    a bar of done and canceled issues with a marker at today and the days left, then quiet actions. The rows share the list's
    three columns (subgrid), so bars and actions line up down the list (A15-7, A17-14 g); below 44rem each row stacks. */
-.milestones-page { padding-block-start: .25rem; }
 .milestone-list { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 19rem; column-gap: 2rem; margin: 0; padding: 0;
   list-style: none; border: 0; border-radius: 0; background: none; }
 .milestone-list > li.milestone-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: .5rem 2rem;

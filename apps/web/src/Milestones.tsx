@@ -270,7 +270,9 @@ export function Milestones({ project, page = false }: { project: Project; page?:
       </div>
     </li>;
   };
-  const list = <section className={page ? "milestones-page plan-page" : "panel"} aria-labelledby="milestones-title">
+  // On the project page the header sits inside the section, as on the Issues page, so both share one centred column (lists.css).
+  return <section className={page ? "milestones-page plan-page" : "panel"} aria-labelledby="milestones-title">
+    {page && <ProjectHeader project={project} current="milestones" actions={manage && <button type="button" className="head-primary" onClick={create}>New milestone</button>} />}
     {action.dialog}
     {/* On the project's Milestones page the header names it: the heading stays for screen readers, one level under the project. */}
     {page ? <h2 id="milestones-title" className="visually-hidden">Milestones</h2> : <h3 id="milestones-title">Milestones</h3>}
@@ -298,8 +300,4 @@ export function Milestones({ project, page = false }: { project: Project; page?:
     {releasingNow && <ReleaseForm project={project} milestone={releasingNow} onClose={closing(() => { setReleasing(undefined); })} />}
     {notes && <Notes project={project} milestone={notes} onClose={closing(() => { setNotes(undefined); })} />}
   </section>;
-  return page ? <>
-    <ProjectHeader project={project} current="milestones" actions={manage && <button type="button" className="head-primary" onClick={create}>New milestone</button>} />
-    {list}
-  </> : list;
 }

@@ -36,7 +36,8 @@ container from ADR 0165).
    text). Under 28rem the bar drops. The page shares the Issues page's centred column (at most 72rem, header contents
    aligned with it), its header inside the page's section as there.
 3. **Milestones** (`Milestones.tsx`, project page and Settings › Projects): on the project page the header ends with a
-   filled **New milestone** (Settings keeps its button under the list). The summary counts open, overdue and released or
+   filled **New milestone** (Settings keeps its button under the list), and the page shares the Issues page's centred
+   column as Epics does. The summary counts open, overdue and released or
    closed milestones. **Open** milestones (by target date) and **Released and closed** ones are separate groups. A
    milestone's name is the link to its issues (accessible name "Issues in <name>", replacing the separate Issues link).
    Its dates read as one range ("Nov 21, 2026 – Jan 4, 2027", or "Due <date>" without a start). The bar shows done
