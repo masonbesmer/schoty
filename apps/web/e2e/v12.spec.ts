@@ -431,9 +431,10 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await expect(urgent.locator(".card-label")).toHaveText([`frontend-${run}`]);
   await expect(urgent.getByText("Blocked", { exact: true })).toBeVisible();
   const due = urgent.locator("time");
-  await expect(due).toHaveText(/^Due Dec 10(, 2026)?$/u);
+  // Past and still open, so it reads as overdue (P07-018).
+  await expect(due).toHaveText(/^Overdue, Dec 10(, 2026)?$/u);
   await expect(due).toHaveAttribute("dateTime", "2026-12-10");
-  await expect(due).toHaveAttribute("data-tooltip", "Thursday, December 10, 2026");
+  await expect(due).toHaveAttribute("data-tooltip", "Overdue, due Thursday, December 10, 2026");
   await expect(card(issues.highLabelled).getByText("Blocked", { exact: true })).toHaveCount(0);
   await expect(card(longTitle)).toBeVisible();
   expect(await movesOverTitles(owner)).toEqual([]);
@@ -484,7 +485,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   const row = owner.locator(".issue-row").filter({ hasText: `Urgent mine ${run}` });
   await expect(row.locator(".avatars")).toContainText("You");
   await expect(row.locator(".label-chip")).toHaveText([`frontend-${run}`]);
-  await expect(row.locator(".row-meta time")).toHaveAttribute("data-tooltip", "Thursday, December 10, 2026");
+  await expect(row.locator(".row-meta time")).toHaveAttribute("data-tooltip", "Overdue, due Thursday, December 10, 2026");
   await expect(row.locator(".blocked")).toBeVisible();
   expect(await wrapped(owner)).toEqual([]);
   await noViolations(owner, "project list rows");
