@@ -1,6 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { announce } from "./announce.tsx";
 import { IssueRows } from "./IssueRows.tsx";
 import { distinctIssues, groupNotifications } from "./inbox.ts";
 import { api, check, data, message } from "./api.ts";
@@ -102,24 +103,18 @@ export function Home() {
 export function Preferences({ page = false }: { page?: boolean }) {
   const { workspace } = useScope();
   const key = useKey();
-  const client = useQueryClient();
-  const action = useAction();
-  const prefs = useQuery({
-    queryKey: key("notifications", "preferences"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } }, signal })),
-  });
+  const read = async (signal?: AbortSignal) => data(await api.GET("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } }, ...signal && { signal } }));
+  const prefs = useQuery({ queryKey: key("notifications", "preferences"), queryFn: ({ signal }) => read(signal) });
+  const saves = useInstantSaves<components["schemas"]["NotificationPreferences"]>(key("notifications", "preferences"), read);
   if (prefs.error) return <Alert>{`Notification settings could not be loaded: ${message(prefs.error)}`}</Alert>;
   if (!prefs.data) return <Loading>Loading notification settings…</Loading>;
   const push = prefs.data.pushAvailable === true;
   // Only the channel ticked changes: the row is read fresh first, so a tab or device that is out of date cannot turn the
   // other channels back (A09-1). Preference changes raise no event (ADR 0056), so the page also shows what it read.
   const set = (kind: Kind, change: { inApp?: boolean; email?: boolean; push?: boolean }) => {
-    void action.run(async () => {
-      const fresh = data(await api.GET("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } } }));
-      const current = fresh.items.find((item) => item.kind === kind);
-      if (!current) { client.setQueryData(key("notifications", "preferences"), fresh); return; }
-      const next = data(await api.PUT("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } }, body: { items: [{ ...current, ...change }] } }));
-      client.setQueryData(key("notifications", "preferences"), next);
+    saves.save((now) => ({ ...now, items: now.items.map((item) => item.kind === kind ? { ...item, ...change } : item) }), async () => {
+      const current = (await read()).items.find((item) => item.kind === kind);
+      if (current) data(await api.PUT("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } }, body: { items: [{ ...current, ...change }] } }));
     });
   };
   const settings = <>
@@ -128,14 +123,40 @@ export function Preferences({ page = false }: { page?: boolean }) {
     <TableScroll label="Notification kinds"><table className="issues"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
       <tbody>{prefs.data.items.map((p) => <tr key={p.kind}>
         <th scope="row">{kindLabel[p.kind]}</th>
-        <td><label className="check-target"><input type="checkbox" aria-label={`${kindLabel[p.kind]} in Schoty`} checked={p.inApp} disabled={action.busy} onChange={(e) => { set(p.kind, { inApp: e.target.checked }); }} /></label></td>
-        <td><label className="check-target"><input type="checkbox" aria-label={`${kindLabel[p.kind]} by email`} checked={p.email} disabled={action.busy} onChange={(e) => { set(p.kind, { email: e.target.checked }); }} /></label></td>
-        {push && <td><label className="check-target"><input type="checkbox" aria-label={`${kindLabel[p.kind]} by push`} checked={p.push ?? false} disabled={action.busy} onChange={(e) => { set(p.kind, { push: e.target.checked }); }} /></label></td>}
+        <td><label className="check-target"><input type="checkbox" aria-label={`${kindLabel[p.kind]} in Schoty`} checked={p.inApp} onChange={(e) => { set(p.kind, { inApp: e.target.checked }); }} /></label></td>
+        <td><label className="check-target"><input type="checkbox" aria-label={`${kindLabel[p.kind]} by email`} checked={p.email} onChange={(e) => { set(p.kind, { email: e.target.checked }); }} /></label></td>
+        {push && <td><label className="check-target"><input type="checkbox" aria-label={`${kindLabel[p.kind]} by push`} checked={p.push ?? false} onChange={(e) => { set(p.kind, { push: e.target.checked }); }} /></label></td>}
       </tr>)}</tbody></table></TableScroll>
-    <Alert>{action.error}</Alert>
+    <Alert>{saves.error}</Alert>
   </>;
   return page ? <section className="panel" aria-labelledby="channels-title"><h2 id="channels-title">Notification channels</h2>{settings}</section>
     : <details className="panel"><summary>Notification settings</summary>{settings}</details>;
+}
+
+/**
+ * Settings saved one by one as they are picked (P22-008): a choice shows at once and nothing is disabled, so focus stays where
+ * it is. Requests go out in order; when the last is done the server's own state replaces what was shown and "Saved." is said,
+ * or the error stays and the refused choice goes back.
+ */
+function useInstantSaves<T>(queryKey: readonly unknown[], read: () => Promise<T>) {
+  const client = useQueryClient();
+  const [error, setError] = useState("");
+  const queue = useRef({ waiting: 0, failed: false, last: Promise.resolve() });
+  const save = (apply: (now: T) => T, send: () => Promise<void>) => {
+    const own = queue.current;
+    if (own.waiting === 0) own.failed = false;
+    own.waiting++;
+    setError("");
+    void client.cancelQueries({ queryKey });
+    client.setQueryData<T>(queryKey, (now) => now && apply(now));
+    own.last = own.last.then(send).catch((reason: unknown) => { own.failed = true; setError(message(reason)); }).then(async () => {
+      own.waiting--;
+      if (own.waiting > 0) return;
+      await read().then((now) => { if (own.waiting === 0) client.setQueryData<T>(queryKey, now); }, () => client.invalidateQueries({ queryKey }));
+      if (!own.failed) announce("Saved.");
+    });
+  };
+  return { error, save };
 }
 
 type Level = components["schemas"]["NotificationLevel"];
@@ -145,35 +166,33 @@ const levelLabel: Record<Level, string> = { participating: "Participating", all:
 export function ProjectLevels() {
   const { workspace, projects } = useScope();
   const key = useKey();
-  const client = useQueryClient();
-  const action = useAction();
-  const rules = useQuery({
-    queryKey: key("notifications", "rules"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/me/notification-rules", { params: { path: { workspace } }, signal })).items,
-  });
-  const set = (project: string, level: Level) => void action.run(async () => {
-    const params = { params: { path: { workspace, project } } };
-    if (level === "participating") check(await api.DELETE("/workspaces/{workspace}/me/notification-rules/projects/{project}", params));
-    else data(await api.PUT("/workspaces/{workspace}/me/notification-rules/projects/{project}", { ...params, body: { level } }));
-    await client.invalidateQueries({ queryKey: key("notifications", "rules") });
-  });
+  const read = async (signal?: AbortSignal) => data(await api.GET("/workspaces/{workspace}/me/notification-rules", { params: { path: { workspace } }, ...signal && { signal } })).items;
+  const rules = useQuery({ queryKey: key("notifications", "rules"), queryFn: ({ signal }) => read(signal) });
+  const saves = useInstantSaves<components["schemas"]["NotificationRule"][]>(key("notifications", "rules"), read);
+  const set = (project: string, level: Level) => {
+    saves.save((now) => [...now.filter((rule) => rule.projectId !== project), ...level === "participating" ? [] : [{ projectId: project, level }]], async () => {
+      const params = { params: { path: { workspace, project } } };
+      if (level === "participating") check(await api.DELETE("/workspaces/{workspace}/me/notification-rules/projects/{project}", params));
+      else data(await api.PUT("/workspaces/{workspace}/me/notification-rules/projects/{project}", { ...params, body: { level } }));
+    });
+  };
   return <section className="panel" aria-labelledby="levels-title">
     <h2 id="levels-title">Project notifications</h2>
     <p className="muted">Participating: issues you created, are assigned to, are mentioned on or watch. All activity: also every new issue, comment and status change
       in the project. Mute: only mentions, assignments and agent approval requests.</p>
     {rules.error && <Alert>{message(rules.error)}</Alert>}
     {rules.data && (projects.length === 0 ? <p>No projects are available to this account.</p> :
-      <TableScroll label="Projects and levels"><table className="issues"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
+      <TableScroll label="Projects and levels"><table className="issues levels"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
         <tbody>{projects.map((project) => <tr key={project.id}>
           <th scope="row">{project.name}</th>
-          <td><select aria-label={`Notifications for ${project.name}`} disabled={action.busy}
+          <td><select aria-label={`Notifications for ${project.name}`}
             value={rules.data.find((rule) => rule.projectId === project.id)?.level ?? "participating"}
             onChange={(event) => { set(project.id, event.target.value as Level); }}>
             {Object.entries(levelLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
           </select></td>
         </tr>)}</tbody></table></TableScroll>)}
     {rules.isPending && <Loading>Loading project notifications…</Loading>}
-    <Alert>{action.error}</Alert>
+    <Alert>{saves.error}</Alert>
   </section>;
 }
 

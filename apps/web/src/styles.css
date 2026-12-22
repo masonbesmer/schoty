@@ -64,7 +64,15 @@ fieldset > :is(.field, .check, button) + p.muted { margin-block-start: -.5rem; }
 form + form { margin-top: 1rem; }
 form button { justify-self: start; }
 .field { display: grid; gap: .375rem; font-weight: 500; font-size: var(--text-sm); color: var(--muted); }
-.field > :not(span) { font-size: 1rem; font-weight: 400; color: var(--ink); }
+.field > :not(span), .password-input > input { font-size: 1rem; font-weight: 400; color: var(--ink); }
+/* The button sits inside the field's end, clear of the text; Caps Lock is said under it. */
+.password-input { position: relative; display: block; }
+.password-input > input { padding-inline-end: 4.25rem; }
+.password-input > input::-ms-reveal { display: none; }
+.password-input > button { position: absolute; inset-block-start: 1px; inset-inline-end: 1px; min-block-size: calc(var(--target) - 2px); font-size: var(--text-sm); }
+.password-input > [aria-live] { display: block; font-size: var(--text-sm); color: var(--warn); }
+.password-input > [aria-live]:not(:empty) { margin-block-start: .375rem; }
+.token-input { font-family: var(--mono); font-size: .9rem; }
 /* A select is as wide as its longest option unless told otherwise (an account's name and email, a view's name). */
 .field { min-inline-size: 0; }
 select { max-inline-size: 100%; }
@@ -101,7 +109,7 @@ fieldset > .notice.error.at-field { margin-block-start: -.5rem; }
 .auth-card h1 { font-size: var(--text-xl); font-weight: 600; text-align: center; margin-block-end: 1.5rem; }
 .auth-card form button[type="submit"] { min-height: 2.5rem; }
 .auth-card > p:not(.error), .instruction { color: var(--muted); }
-.auth-card form button { justify-self: stretch; }
+.auth-card form button[type="submit"], .auth-card form fieldset > button { justify-self: stretch; }
 .actions, .auth-links { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin-block: 1rem; }
 .auth-links { justify-content: center; }
 .auth-links a { display: inline-flex; align-items: center; min-height: max(2.25rem, var(--target)); }
@@ -760,6 +768,40 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .public-foot { margin-block-start: 2rem; }
 .details { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
 /* Details get a readable width; long target ids break instead (A15-8). The table scrolls inside its region when narrow. */
+/* The audit filters fold on a phone, where they would fill the first screen (P20-018). */
+.audit-filter-toggle { display: none; }
+@media (max-width: 650px) {
+  .audit-filter-toggle { display: inline-flex; align-items: center; margin-block-start: .75rem; }
+  .audit-filters:not([data-open]) { display: none; }
+}
+.audit-scope { max-inline-size: 16rem; }
+.panel .audit-filters { max-width: 60rem; }
+/* A date and time field needs this much for its text and its button. */
+.audit-filters > .field:has(> input[type=datetime-local]) { flex-basis: 16rem; }
+.audit td > div > code { font: 500 .857rem var(--body); color: var(--muted); letter-spacing: .02em; }
+.table-scroll td > button { white-space: nowrap; }
+/* States and notes beside a name or in a cell. */
+.chip-off, .chip-note { display: inline-block; padding: .0625rem .4rem; border-radius: var(--radius-sm); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; }
+.chip-off { background: var(--status-canceled-bg); color: var(--status-canceled-fg); }
+.chip-note { background: var(--accent-subtle); color: var(--accent-text); }
+.issues tr.off > td:not(:last-child) { color: var(--muted); }
+.row-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.issues.members select { inline-size: auto; }
+.issues.levels th[scope=row] { color: var(--ink); font-size: inherit; font-weight: 500; }
+.issues.levels select { inline-size: auto; min-inline-size: 12rem; }
+/* The panel that opens under a person's row. */
+.table-scroll .detail-row.detail-row > td { position: static; display: table-cell; padding: 0 0 1rem; background: none; box-shadow: none; white-space: normal; font-weight: 400; }
+.table-scroll .detail-row.detail-row > td::before { content: none; }
+.person-panel { max-inline-size: 40rem; padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--sunken); }
+.person-panel h3 { margin: 0; }
+.person-panel > :is(form, .actions, .token-notice) { margin-block-start: 1.25rem; }
+.token-notice > button { margin-block-start: .75rem; }
+.setup-key { inline-size: fit-content; max-inline-size: 100%; }
+.setup-key > span + span { margin-inline-start: .6ch; }
+/* A form that follows a table starts a part of its own (P22-016). */
+.table-scroll + form { margin-block-start: 1.75rem; }
+.table-scroll + button { margin-block-start: .75rem; }
+.account-page > .section-head { justify-content: space-between; align-items: center; margin-block-end: 1rem; }
 .audit .details { min-width: 16rem; overflow-wrap: break-word; }
 .publication-issues { max-height: 20rem; overflow-y: auto; }
 .plugin-facts { grid-template-columns: minmax(0, 1fr); margin-block: 1rem; }

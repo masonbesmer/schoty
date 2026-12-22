@@ -7,7 +7,7 @@ import { useAdminAction } from "./admin/common.tsx";
 import { useWorkspace } from "./admin/Publications.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { navigate } from "./route.ts";
-import { ask } from "./confirm.tsx";
+import { askToLeave } from "./Workspaces.tsx";
 
 type Workspace = components["schemas"]["Workspace"];
 
@@ -100,14 +100,10 @@ export function TwoFactorRequired({ user, workspace, recheck }: { user: string; 
       <h2 id="leave-title">Leave {workspace.name}</h2>
       <p>You lose access to its projects and issues until someone invites you again.</p>
       <button className="secondary danger" disabled={action.busy} onClick={() => {
-        ask({ title: `Leave ${workspace.name}?`, action: "Leave" }, () => {
-          action.run(async () => {
-            const fresh = data(await api.GET("/workspaces/{workspace}", { params: { path: { workspace: workspace.id } } }));
-            check(await api.DELETE("/workspaces/{workspace}/members/{user}", { params: { path: { workspace: workspace.id, user }, header: { "If-Match": versionTag(fresh.version) } } }));
-            client.removeQueries({ queryKey: ["schoty", user, workspace.id] });
-            await recheck();
-            navigate({});
-          });
+        askToLeave(workspace, user, action.run, async () => {
+          client.removeQueries({ queryKey: ["schoty", user, workspace.id] });
+          await recheck();
+          navigate({});
         });
       }}>Leave workspace</button>
     </section>

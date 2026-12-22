@@ -115,7 +115,7 @@ describe("display time zone", () => {
     expect(zones).not.toContain("Asia/Calcutta");
     expect(currentZone("Asia/Saigon")).toBe("Asia/Ho_Chi_Minh");
     expect(currentZone("Europe/Berlin")).toBe("Europe/Berlin");
-    expect(zoneAliases("Asia/Kolkata")).toEqual(["Asia/Calcutta"]);
+    expect(zoneAliases("Asia/Kolkata")).toEqual(["Asia/Calcutta", "IST", "India"]);
   });
 });
 

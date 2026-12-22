@@ -1,4 +1,4 @@
-import { Workspaces } from "./Workspaces.tsx";
+import { CreateWorkspace } from "./Workspaces.tsx";
 import { ProjectsHome } from "./ProjectsHome.tsx";
 import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, queryOptions, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
@@ -824,7 +824,7 @@ export function Shell({ user, version }: { user: Me; version: string }) {
           <Alert>{error}</Alert>
           {error ? <button onClick={() => void workspaceList.refetch()}>Retry</button> :
             !workspaces ? <Loading>Loading workspaces…</Loading> :
-            workspaces.length === 0 ? <><p>You haven’t joined a workspace. Create one below, or <a href="/invite">accept an invitation</a>.</p><Workspaces user={user} /></> :
+            workspaces.length === 0 ? <><p>You haven’t joined a workspace. Create one below, or <a href="/invite">accept an invitation</a>.</p><CreateWorkspace /></> :
               <p>This workspace is unavailable. Choose another workspace to continue.</p>}
         </main>}
     </div>

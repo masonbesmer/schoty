@@ -25,8 +25,20 @@ export const currentZone = (zone: string): string => {
   return next && isTimeZone(next) ? next : zone;
 };
 
-/** The old names a zone is also known by, for searching a list of zones. */
-export const zoneAliases = (zone: string): string[] => Object.keys(renamed).filter((old) => renamed[old] === zone);
+/** What people call a zone's time, for the zone of most who say it; IANA names have none of these (P01-022). */
+const abbreviations: Record<string, string> = {
+  "America/New_York": "EST EDT ET Eastern", "America/Chicago": "CST CDT CT Central", "America/Denver": "MST MDT MT Mountain", "America/Phoenix": "MST Arizona",
+  "America/Los_Angeles": "PST PDT PT Pacific", "America/Anchorage": "AKST AKDT", "Pacific/Honolulu": "HST Hawaii", "America/Halifax": "AST ADT Atlantic",
+  "America/St_Johns": "NST NDT Newfoundland", "America/Sao_Paulo": "BRT", "America/Argentina/Buenos_Aires": "ART", "UTC": "GMT Z Zulu", "Europe/London": "GMT BST",
+  "Europe/Dublin": "GMT IST", "Europe/Lisbon": "WET WEST", "Europe/Paris": "CET CEST", "Europe/Berlin": "CET CEST", "Europe/Madrid": "CET CEST", "Europe/Rome": "CET CEST",
+  "Europe/Warsaw": "CET CEST", "Europe/Athens": "EET EEST", "Europe/Helsinki": "EET EEST", "Europe/Kyiv": "EET EEST", "Europe/Moscow": "MSK", "Europe/Istanbul": "TRT",
+  "Africa/Johannesburg": "SAST", "Africa/Lagos": "WAT", "Africa/Nairobi": "EAT", "Asia/Jerusalem": "IST IDT", "Asia/Dubai": "GST", "Asia/Karachi": "PKT", "Asia/Kolkata": "IST India",
+  "Asia/Jakarta": "WIB", "Asia/Shanghai": "CST China", "Asia/Hong_Kong": "HKT", "Asia/Singapore": "SGT", "Asia/Manila": "PHT", "Asia/Seoul": "KST", "Asia/Tokyo": "JST",
+  "Australia/Perth": "AWST", "Australia/Adelaide": "ACST ACDT", "Australia/Sydney": "AEST AEDT", "Australia/Brisbane": "AEST", "Pacific/Auckland": "NZST NZDT",
+};
+
+/** Other names a zone is searched by: its old IANA names and the usual abbreviations. */
+export const zoneAliases = (zone: string): string[] => [...Object.keys(renamed).filter((old) => renamed[old] === zone), ...abbreviations[zone]?.split(" ") ?? []];
 
 /** The device's system time zone, e.g. Europe/Berlin (by its current name). */
 export const deviceTimeZone = (): string => currentZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
