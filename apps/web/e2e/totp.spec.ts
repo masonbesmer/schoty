@@ -35,7 +35,7 @@ test("enrolls TOTP and signs in with authenticator and recovery codes", async ({
   await expect(page.getByRole("heading", { name: "Recovery codes" })).toBeVisible();
   const recovery = await page.locator(".codes code").first().innerText();
   await page.getByRole("button", { name: "I’ve saved my codes" }).click();
-  await page.getByRole("link", { name: "Workspace" }).click();
+  await page.getByRole("link", { name: "← Workspace" }).click();
   await signOut(page);
   await login(page);
   await page.getByLabel("Authenticator code").fill(spaced(totp(secret, 1)));

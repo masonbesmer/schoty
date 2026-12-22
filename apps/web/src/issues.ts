@@ -104,12 +104,26 @@ export function docText(doc: RichTextDoc): string {
   return (doc.content as TextNode[]).map(walk).join("\n");
 }
 
-/** The project a board or view belongs to: the project it is shared with, or the project it shows. */
 /** The one project a view belongs to: its project scope, else the only project its filter names (V21-9). */
 export function projectOfView(view: SavedView) {
   if (view.scope === "project") return view.scopeId;
   const named = filterProjects(view.query?.filter);
   return named.length === 1 ? named[0] : undefined;
+}
+
+/**
+ * A project the caller can read, archived or not: from the workspace's list of active projects, else read by id, so an
+ * archived project's pages and issues can still be opened (ADR 0011).
+ */
+export function useProject(id: string | undefined) {
+  const { workspace, projects } = useScope();
+  const key = useKey();
+  const listed = projects.find((item) => item.id === id);
+  const read = useQuery({
+    queryKey: key("project", id ?? ""), enabled: id !== undefined && isUUID(id) && !listed,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: id ?? "" } }, signal })),
+  });
+  return { project: listed ?? (id === undefined ? undefined : read.data), pending: read.isLoading, error: read.error };
 }
 
 /** Saved views the caller can read; the shell loads them beside the projects, so the navigator arrives whole. */
@@ -118,6 +132,8 @@ export const viewsQuery = (user: string, workspace: string) => queryOptions({
   queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/views", {
     params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
   }))),
+  // The navigator, the project page and the palette mount at different moments of one page load and share one read (ADR 0164 §5).
+  staleTime: 5_000,
 });
 
 /** Saved views the caller can read, shared by the sidebar and the command palette. */

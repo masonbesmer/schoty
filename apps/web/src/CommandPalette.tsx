@@ -17,9 +17,10 @@ export function usePageCommands(commands: Command[]) {
   useEffect(() => { pageCommands = commands; return () => { pageCommands = []; }; });
 }
 
-/** Opens on Ctrl+K or Cmd+K anywhere in the workspace. */
-export function usePaletteShortcut(open: () => void) {
+/** Opens on Ctrl+K or Cmd+K anywhere in the workspace; `on` is false where there is none to act on. */
+export function usePaletteShortcut(open: () => void, on: boolean) {
   useEffect(() => {
+    if (!on) return;
     const listener = (event: globalThis.KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -28,11 +29,11 @@ export function usePaletteShortcut(open: () => void) {
     };
     window.addEventListener("keydown", listener);
     return () => { window.removeEventListener("keydown", listener); };
-  }, [open]);
+  }, [open, on]);
 }
 
-export function CommandPalette({ onClose, setTheme, signOut, run: act }: {
-  onClose: () => void; setTheme: (theme: Theme) => void; signOut: () => void; run: (action: ShortcutAction) => void;
+export function CommandPalette({ onClose, theme, setTheme, signOut, run: act }: {
+  onClose: () => void; theme: string; setTheme: (theme: Theme) => void; signOut: () => void; run: (action: ShortcutAction) => void;
 }) {
   const { workspace, role, projects } = useScope();
   const views = useViews();
@@ -64,9 +65,8 @@ export function CommandPalette({ onClose, setTheme, signOut, run: act }: {
       { id: "settings:fields", group: "Settings", label: "Settings: Types and fields", run: go({ workspace, settings: "fields" }) },
       { id: "settings:workflows", group: "Settings", label: "Settings: Workflows", run: go({ workspace, settings: "workflows" }) },
     ] : []),
-    { id: "theme:light", group: "Appearance", label: "Theme: Light", run: () => { setTheme("light"); } },
-    { id: "theme:dark", group: "Appearance", label: "Theme: Dark", run: () => { setTheme("dark"); } },
-    { id: "theme:system", group: "Appearance", label: "Theme: Match system", run: () => { setTheme("system"); } },
+    ...([["light", "Light"], ["dark", "Dark"], ["system", "Match system"]] as const).map(([value, name]) =>
+      ({ id: `theme:${value}`, group: "Appearance", label: `Theme: ${name}${value === theme ? " (current)" : ""}`, run: () => { setTheme(value); } })),
     { id: "account", group: "Account", label: "Account and security", run: () => { location.assign("/account"); } },
     { id: "sign-out", group: "Account", label: "Sign out", run: signOut },
     ...shortcuts.filter((item) => item.action !== "settings" && (item.action !== "new-issue" || projects.some((p) => p.capabilities.mutateIssues)))

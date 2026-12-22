@@ -15,8 +15,15 @@ export function writePreference(key: string, value: string | undefined) {
   } catch { /* Preferences are optional. */ }
 }
 
-export function usePreference(key: string, fallback: string): [string, (value: string) => void] {
+/** `shared`: a change in another tab shows here too (the theme); a panel's width or fold belongs to its own tab until a reload. */
+export function usePreference(key: string, fallback: string, shared = false): [string, (value: string) => void] {
   const [value, setValue] = useState(() => readPreference(key) ?? fallback);
+  useEffect(() => {
+    if (!shared) return;
+    const changed = (event: StorageEvent) => { if (event.key === `schoty:${key}` || event.key === null) setValue(readPreference(key) ?? fallback); };
+    addEventListener("storage", changed);
+    return () => { removeEventListener("storage", changed); };
+  }, [key, fallback, shared]);
   useEffect(() => { writePreference(key, value === fallback ? undefined : value); }, [key, value, fallback]);
   return [value, setValue];
 }

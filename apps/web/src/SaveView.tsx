@@ -25,7 +25,8 @@ export async function copyColumns(workspace: string, columns: components["schema
 export function SaveAsView({ project, save }: { project: string; save: (target: ViewTarget) => Promise<SavedView> }) {
   const { workspace, projects } = useScope();
   // Only the project's administrators may share a view with the project (the server refuses others), so only they are offered it.
-  const share = projects.find((item) => item.id === project)?.capabilities.administer ?? false;
+  const target = projects.find((item) => item.id === project);
+  const share = Boolean(target?.capabilities.administer && !target.archivedAt);
   const refresh = useRefresh();
   const action = useAction();
   const id = useId();

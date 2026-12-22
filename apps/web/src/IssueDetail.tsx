@@ -10,10 +10,13 @@ import { api, data, message, problemCode } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { Attachments } from "./IssueLinks.tsx";
-import { isUUID, useKey, useProjectTypes, useScope, viewOnly, workflowStatus, type Issue } from "./issues.ts";
+import { isUUID, useKey, useProject, useProjectTypes, useScope, viewOnly, workflowStatus, type Issue } from "./issues.ts";
 import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";
 import { usePreference } from "./prefs.ts";
 import { useSettled } from "./settled.ts";
+import { ReadOnlyNote } from "./ProjectHeader.tsx";
+import { Elsewhere } from "./NotAvailable.tsx";
+import { useTitle } from "./title.ts";
 import { href, navigate, samePlace, useRoute, type Route, follow } from "./route.ts";
 import { usePresence } from "./realtime.tsx";
 import { copy, useFollowItems, useIssueMenu } from "./IssueMenu.tsx";
@@ -37,7 +40,7 @@ function PluginLinks({ issue }: { issue: Issue }) {
   const safe = (links.data ?? []).filter((link) => { try { return new URL(link.url).protocol === "https:"; } catch { return false; } });
   if (safe.length === 0) return links.error ? <Alert>{message(links.error)}</Alert> : null;
   return <section aria-labelledby="plugin-links-title">
-    <h3 id="plugin-links-title">Plugin links</h3>
+    <h3 aria-level={2} id="plugin-links-title">Plugin links</h3>
     <ul className="records">{safe.map((link) => <li key={`${link.installId}:${link.url}`}>
       <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
       <span className="muted"> · {link.pluginName}</span>
@@ -62,7 +65,7 @@ function ReferencedBy({ issue }: { issue: Issue }) {
   if (sources.isPending) return <Loading className="muted">Loading references…</Loading>;
   if (items.length === 0) return sources.error ? <Alert>{message(sources.error)}</Alert> : null;
   return <section aria-labelledby="referenced-by-title">
-    <h3 id="referenced-by-title">Referenced by</h3>
+    <h3 aria-level={2} id="referenced-by-title">Referenced by</h3>
     <ul className="records">{items.map((item) => <li key={`${item.issueId}:${item.commentId ?? ""}`}>
       <button className="quiet link" onClick={() => { navigate({ ...route, issue: item.key }); }}><code>{item.key}</code> {item.title}</button>
       <span className="muted"> · {item.statusName ?? item.status} · {item.source === "comment" ? "in a comment" : "in the description"}</span>
@@ -162,17 +165,13 @@ function ParentCard({ issue }: { issue: Issue }) {
   </div>;
 }
 
-/** Why an issue of an archived project cannot be changed (ADR 0009, A03-19). */
-const archivedNote = (name: string) =>
-  `${name} is archived: its issues can be read but not changed or commented on. A project manager can restore it in Settings › Projects.`;
-
 /**
  * The issue as a full view over the content area (docs/26, V12-6; ADR 0073, ADR 0086). The header bar holds close,
  * the breadcrumb and icon buttons for actions, copy link and the properties toggle; the title and description edit
  * in place; properties, status first, sit in an aside that stacks under 650px.
  */
 export function IssueView({ reference }: { reference: string }) {
-  const { workspace, projects, user } = useScope();
+  const { workspace, user } = useScope();
   const key = useKey();
   const route = useRoute();
   const action = useAction();
@@ -181,8 +180,6 @@ export function IssueView({ reference }: { reference: string }) {
     queryFn: async ({ signal }) => isUUID(reference)
       ? data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: reference } }, signal }))
       : data(await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: reference } }, signal })),
-    // A 404 is an answer (trashed, deleted or no longer readable), not a failure to retry.
-    retry: (count, error) => problemCode(error) !== "not_found" && count < 1,
   });
   // An issue someone trashed while it was open: its last data is not shown as if it could still be edited, with an
   // alert on every panel; the view says once that it is gone (A09-2).
@@ -191,14 +188,8 @@ export function IssueView({ reference }: { reference: string }) {
   const viewers = usePresence(current?.id, user);
   // A copied comment link scrolls to its comment as soon as that is drawn, so it does not wait for the other parts.
   const settled = useSettled(current) || location.hash.startsWith("#comment-");
-  const listed = projects.find((item) => item.id === current?.projectId);
-  // The workspace's project list leaves archived projects out; the issue's own project is read when it is not listed, so
-  // an issue of an archived project still names it and says why it cannot be changed (A03-19).
-  const unlisted = useQuery({
-    queryKey: key("project", current?.projectId ?? ""), enabled: Boolean(current) && !listed,
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: current?.projectId ?? "" } }, signal })),
-  });
-  const project = listed ?? unlisted.data;
+  // An issue of an archived project still names it and says why it cannot be changed (A03-19).
+  const { project } = useProject(current?.projectId);
   const archived = Boolean(project?.archivedAt);
   const editable = !archived && (project?.capabilities.mutateIssues ?? false);
   const [aside, setAside] = usePreference("issue-aside", "shown");
@@ -212,6 +203,9 @@ export function IssueView({ reference }: { reference: string }) {
     focused.current = true;
     if (!stepped && !ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true });
   }, [current]);
+  // The key it had, if this tab ever read it: an address can name an issue by id, which says nothing to people (P26-012).
+  const name = current?.key ?? issue.data?.key ?? (isUUID(reference) ? "Issue" : reference);
+  useTitle(current ? `${current.key} ${current.title}` : gone ? "Issue not available" : name);
   const link = current ? new URL(href({ workspace, issue: current.key }), location.origin).href : "";
   // Closing once: a second × or a repeated Escape before the history moves must not go back twice.
   const closing = useRef(false);
@@ -223,7 +217,7 @@ export function IssueView({ reference }: { reference: string }) {
   // Escape closes the view unless something inside it (a field with edits, menu, popover or dialog) is using the key.
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.repeat || event.defaultPrevented || document.querySelector("dialog[open], :popover-open:not(.tooltip), .menu")) return;
+      if (event.key !== "Escape" || event.repeat || event.defaultPrevented || document.querySelector("dialog[open], :popover-open:not(.tooltip, .toast), .menu")) return;
       const target = event.target as HTMLElement;
       if (target.closest("input, textarea, select, [contenteditable='true']") && target.dataset.dirty !== "false") return;
       if (closing.current) return;
@@ -238,28 +232,29 @@ export function IssueView({ reference }: { reference: string }) {
     <header className="issue-head" {...menu.contextProps}>
       <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" data-tooltip="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
       <nav className="crumbs" aria-label="Issue path"><ol>
-        {project && <li>{archived ? <span><NavIcon name="boards" />{project.name}</span>
-          : <a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>
-            <NavIcon name="boards" />{project.name}</a>}</li>}
+        {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>
+          <NavIcon name="boards" />{project.name}</a></li>}
         {current && <ParentCrumb issue={current} />}
-        <li aria-current="page"><span className="crumb-key">{current?.key ?? reference}</span>{current && <CrumbType issue={current} />}</li>
+        <li aria-current="page"><span className="crumb-key">{name}</span>{current && <CrumbType issue={current} />}</li>
       </ol></nav>
       <span className="issue-tools">
         {menu.trigger}
-        <button type="button" className="quiet icon-button" disabled={!current} aria-label="Copy link" data-tooltip="Copy issue URL to clipboard"
-          onClick={() => { copy(link, `Copied the link to ${current?.key ?? ""}.`); }}><LinkIcon /></button>
-        <button type="button" className="quiet icon-button" aria-label="Properties" data-tooltip="Sidebar" aria-pressed={aside === "shown"}
-          aria-controls={aside === "shown" ? "issue-aside" : undefined} onClick={() => { setAside(aside === "shown" ? "hidden" : "shown"); }}><AsideIcon /></button>
+        {!gone && <>
+          <button type="button" className="quiet icon-button" disabled={!current} aria-label="Copy link" data-tooltip="Copy issue URL to clipboard"
+            onClick={() => { copy(link, `Copied the link to ${current?.key ?? ""}.`); }}><LinkIcon /></button>
+          <button type="button" className="quiet icon-button" aria-label="Properties" data-tooltip={aside === "shown" ? "Hide properties" : "Show properties"} aria-pressed={aside === "shown"}
+            aria-controls={current && aside === "shown" ? "issue-aside" : undefined} onClick={() => { setAside(aside === "shown" ? "hidden" : "shown"); }}><AsideIcon /></button>
+        </>}
       </span>
       {menu.element}
     </header>
-    <h1 id="issue-heading" className="visually-hidden">{current ? `${current.key} ${current.title}` : "Issue"}</h1>
+    <h1 id="issue-heading" className="visually-hidden">{current ? `${current.key} ${current.title}` : gone ? "Issue not available" : "Issue"}</h1>
     {current ? <div className="issue-body" data-settling={settled ? undefined : ""}>
       <div className="issue-main">
         <div className="issue-column">
           {viewers.length > 0 && <p className="presence" role="status">Also viewing: {viewers.map((viewer) => viewer.displayName).join(", ")}</p>}
           {/* A viewer sees the issue as text; this says why and what to ask for (A17-3). */}
-          {archived ? <p className="presence">{archivedNote(project?.name ?? "")}</p> : project && !editable && <p className="presence">{viewOnly}</p>}
+          {archived && project ? <ReadOnlyNote project={project} /> : project && !editable && <p className="presence">{viewOnly}</p>}
           <ParentCard issue={current} />
           <TitleField key={`title-${current.id}`} issue={current} save={save} editable={editable} />
           <DescriptionField key={`description-${current.id}`} issue={current} save={save} editable={editable} />
@@ -278,6 +273,7 @@ export function IssueView({ reference }: { reference: string }) {
       {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />}
     </div> : <div className="issue-column">
       {issue.error && <Alert>{gone ? "This issue is not available. It was moved to the trash or deleted, or you can no longer see it." : message(issue.error)}</Alert>}
+      {gone && <Elsewhere issue={reference} />}
       {issue.isPending && <Loading>Loading issue…</Loading>}
     </div>}
   </section>;

@@ -3,7 +3,7 @@ import { api, data, message, versionTag } from "./api.ts";
 import { cardFieldLabel, cardFieldsOf, type CardField } from "./display.ts";
 import { BoardViewIcon, ListViewIcon, PropertiesIcon, ViewOptionsIcon } from "./icons/board.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
-import { useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
+import { useRefresh, useScope, viewOnly, type Project, type SavedView } from "./issues.ts";
 import { Popover } from "./Popover.tsx";
 import { href, navigate, type ProjectTab, type Route, follow } from "./route.ts";
 import "./css/board.css";
@@ -18,10 +18,12 @@ export function ProjectMenu({ project }: { project: Project }) {
   const base = { workspace, project: project.id };
   const name = `Actions for project ${project.name}`;
   const items: { label: string; to: Route }[] = [
-    { label: "Trash", to: { ...base, trash: true } },
+    // An archived project has no trash to restore from (the server answers 404 for it).
+    ...(project.archivedAt ? [] : [{ label: "Trash", to: { ...base, trash: true } }]),
     ...(project.capabilities.mutateIssues ? [{ label: "Import CSV", to: { ...base, csv: true } }] : []),
     ...(project.capabilities.administer ? [{ label: "Project settings", to: { workspace, settings: "projects", item: project.id } }] : []),
   ];
+  if (items.length === 0) return null;
   return <>
     <button {...menu.props} className="quiet menu-button project-menu" aria-label={name}>…</button>
     {menu.at && <Menu label={name} at={menu.at} trigger={menu.button} onClose={menu.close}>
@@ -29,6 +31,18 @@ export function ProjectMenu({ project }: { project: Project }) {
         onClick={(event) => { event.preventDefault(); menu.close(true); navigate(item.to); }}>{item.label}</a>)}
     </Menu>}
   </>;
+}
+
+/**
+ * Why the reader cannot change a project's issues: the project is archived (ADR 0011), with the way to restore it, or
+ * they only have view access (A17-3). Nothing for those who can.
+ */
+export function ReadOnlyNote({ project }: { project: Project }) {
+  const { workspace } = useScope();
+  if (!project.archivedAt) return project.capabilities.mutateIssues ? null : <p className="muted view-note">{viewOnly}</p>;
+  const to = { workspace, settings: "projects", item: project.id };
+  return <p className="notice archived-note">{project.name} is archived: its issues can be read but not changed or commented on. A project manager can restore it in{" "}
+    {project.capabilities.administer ? <a href={href(to)} onClick={(event) => { follow(event, to); }}>Settings › Projects</a> : "Settings › Projects"}.</p>;
 }
 
 /**

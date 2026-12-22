@@ -42,11 +42,11 @@ export function applyAccent(accent: Accent) {
 /** Applies an accent and keeps it on this device, so the next page load starts with it. */
 export function showAccent(accent: Accent) {
   applyAccent(accent);
-  writePreference("accent", accent === "blue" ? undefined : accent);
+  writePreference("accent", accent);
 }
 
-/** The accent this device last showed, before the account preference loads. */
-export function cachedAccent(): Accent {
+/** The accent this device last showed, before the account preference loads; undefined where nobody has signed in yet. */
+export function cachedAccent(): Accent | undefined {
   const value = readPreference("accent");
-  return isAccent(value) ? value : "blue";
+  return isAccent(value) ? value : undefined;
 }

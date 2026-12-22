@@ -1,3 +1,5 @@
+import { leavingSession } from "./session.ts";
+
 /**
  * Text kept only in this tab's memory (a description edit not saved yet, an unsent comment) is lost on reload or when the
  * tab closes. While any is held, the browser asks before leaving the page (A05-2, A05-3); nothing is stored on disk.
@@ -23,6 +25,6 @@ export const unsentTexts = () => [...listers].flatMap((list) => list()).filter((
 export const hasUnsaved = () => [...holders].some((check) => check());
 
 addEventListener("beforeunload", (event) => {
-  if (!hasUnsaved()) return;
+  if (!hasUnsaved() || leavingSession()) return;
   event.preventDefault();
 });

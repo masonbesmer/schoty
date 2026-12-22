@@ -32,6 +32,9 @@ function open(route: Route, workspace: string, result: Result) {
   else if (result.kind === "project") navigate({ workspace, project: result.id });
 }
 
+/** The palette's shortcut as this device writes it. */
+export const commandsKey = typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
+
 /** Toolbar search with live suggestions. Enter opens the full grouped results. */
 /** The top bar's search field; `onCommands` adds the ⌘K hint that opens the command palette (ADR 0133, discoverability). */
 export function SearchBox({ onCommands }: { onCommands?: (() => void) | undefined } = {}) {
@@ -58,7 +61,7 @@ export function SearchBox({ onCommands }: { onCommands?: (() => void) | undefine
       onChange={(event) => { setText(event.target.value); }} onFocus={() => { setFocused(true); }}
       onBlur={() => { setTimeout(() => { setFocused(false); }, 150); }} />
     {onCommands && <button type="button" className="search-commands" aria-keyshortcuts="Control+K Meta+K" {...tip("Commands")}
-      onClick={onCommands}><span className="visually-hidden">Commands</span><kbd aria-hidden="true">{/Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd></button>}
+      onClick={onCommands}><span className="visually-hidden">Commands</span><kbd aria-hidden="true">{commandsKey}</kbd></button>}
     {items.length > 0 && <ul id={list} role="listbox" className="suggestions" aria-label="Suggestions">
       {items.map((item) => <li key={`${item.kind}:${item.id}`} role="option" aria-selected={false}>
         <button type="button" className="quiet" onMouseDown={(event) => { event.preventDefault(); }}

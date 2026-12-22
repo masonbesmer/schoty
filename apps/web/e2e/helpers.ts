@@ -110,8 +110,16 @@ export async function emptyBoard(page: Page, workspace: string, project: string,
   return view.id;
 }
 
+/** Unfolds the navigator's "Your projects" group, which starts folded in the phone menu (P02-022). */
+async function showProjects(page: Page) {
+  const group = page.getByRole("button", { name: "Your projects", exact: true });
+  await group.waitFor();
+  if (await group.getAttribute("aria-expanded") === "false") await group.click();
+}
+
 /** Opens a project's saved view from the sidebar, where it is listed under the project's pages (V21-9). */
 export async function sidebarView(page: Page, project: string, name: string) {
+  await showProjects(page);
   const pages = page.getByRole("button", { name: `Pages of ${project}`, exact: true });
   if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
   await page.getByRole("link", { name: `${name} in ${project}`, exact: true }).click();
@@ -119,6 +127,7 @@ export async function sidebarView(page: Page, project: string, name: string) {
 
 /** Opens a project page from the navigator (ADR 0086: the project row expands its pages, it is not a link). */
 export async function openProject(page: Page, project: string, tab: "Board" | "Issues" | "Epics" | "Milestones" = "Board") {
+  await showProjects(page);
   const pages = page.getByRole("button", { name: `Pages of ${project}`, exact: true });
   if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
   await page.getByRole("link", { name: `${tab} of ${project}`, exact: true }).click();

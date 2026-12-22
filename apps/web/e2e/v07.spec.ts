@@ -516,7 +516,7 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     await page.getByLabel("Verify authenticator code").fill(totp(secret));
     await page.getByRole("button", { name: "Verify and enable" }).click();
     await page.getByRole("button", { name: "I’ve saved my codes" }).click();
-    await page.getByRole("link", { name: "Workspace" }).click();
+    await page.getByRole("link", { name: "← Workspace" }).click();
     await settled(page);
     await expect(page.getByRole("heading", { name: `Secure ${run}` })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Two-step verification required" })).toHaveCount(0);

@@ -45,9 +45,9 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
     await expect(page.locator(".issue-row").first()).toBeVisible();
     await audit(page, `${theme} project list`);
     await sidebarView(page, "Starter", "Journey board");
-    await expect(page.getByRole("region", { name: /^Done \d+ cards$/u })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Done \d+ cards?$/u })).toBeVisible();
     await audit(page, `${theme} board`);
-    await page.getByRole("region", { name: /^Done \d+ cards$/u }).getByRole("link").first().click();
+    await page.getByRole("region", { name: /^Done \d+ cards?$/u }).getByRole("link").first().click();
     await expect(page.locator(".issue-view .description-field")).toBeVisible();
     await audit(page, `${theme} issue panel`);
     await page.goto(`/?workspace=${workspace}&settings=workflows`);
@@ -77,7 +77,7 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
   await expect(menu).toHaveAttribute("aria-expanded", "true");
   await sidebarView(page, "Starter", "Journey board");
   await expect(page.getByRole("complementary", { name: "Workspace navigation" })).toBeHidden();
-  await expect(page.getByRole("region", { name: /^Done \d+ cards$/u })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Done \d+ cards?$/u })).toBeVisible();
   expect(await noHorizontalScroll(page)).toBe(true);
   await audit(page, "phone board");
 });
@@ -189,7 +189,7 @@ test("keyboard-only navigation, moves, and resizing", async ({ page }) => {
   await expect(palette).toHaveCount(0);
 
   // Earlier specs usually leave a Backlog card; run on its own, this one adds it.
-  await expect(page.getByRole("region", { name: /^Backlog \d+ cards$/u })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Backlog \d+ cards?$/u })).toBeVisible();
   if (await page.getByRole("region", { name: "Backlog 0 cards", exact: true }).isVisible()) {
     const projects = await (await page.request.get(`/api/v2/workspaces/${workspace}/projects`)).json() as { items: { id: string; key: string }[] };
     const created = await page.request.post(`/api/v2/workspaces/${workspace}/issues`, {
@@ -201,7 +201,7 @@ test("keyboard-only navigation, moves, and resizing", async ({ page }) => {
   }
 
   // Tab to a card, move it with Alt+Arrow keys, and hear the result announced.
-  const card = page.getByRole("region", { name: /^Backlog \d+ cards$/u }).getByRole("link").first();
+  const card = page.getByRole("region", { name: /^Backlog \d+ cards?$/u }).getByRole("link").first();
   const key = (await card.locator(".card-key").innerText()).trim();
   await tabTo(page, () => card.evaluate((element) => element === document.activeElement));
   await page.keyboard.press("Alt+ArrowRight");
