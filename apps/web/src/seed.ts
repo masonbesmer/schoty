@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { api, APIError, data, message, pages, requestKey, versionTag } from "./api.ts";
 import { textDoc } from "./issues.ts";
 import { dateAfter } from "./dates.ts";
-import { issueCount } from "./naming.ts";
+import { counted, issueCount } from "./naming.ts";
 import { themes } from "./seed-content.ts";
 
 type Priority = components["schemas"]["Priority"];
@@ -107,7 +107,6 @@ const rank: Record<Category, number> = { backlog: 0, todo: 1, active: 2, done: 3
 
 export type SeedLog = (line: string) => void;
 
-const count = (n: number, noun: string) => `${String(n)} ${noun}${n === 1 ? "" : "s"}`;
 
 /** Nothing more can be done for now: no connection, or the session is over. Skipping step after step would only waste the plan (P27-020). */
 const cutOff = (error: unknown) => !(error instanceof APIError) || error.status === 401 || error.status === 503;
@@ -170,7 +169,7 @@ export async function runSeed({ workspace, name, key, size, log, stopped }: {
       const row = await step(`Skipped the label “${label}”`, async () => data(await api.POST("/workspaces/{workspace}/labels", { params: { path: { workspace } }, body: { projectId: project.id, name: label } })));
       if (row) labelIds.set(label, row.id);
     }
-    log(`Created ${count(missing.filter((label) => labelIds.has(label)).length, "label")}.${missing.length < plan.labels.length ? " The workspace already has the others." : ""}`);
+    log(`Created ${counted(missing.filter((label) => labelIds.has(label)).length, "label")}.${missing.length < plan.labels.length ? " The workspace already has the others." : ""}`);
     const milestones: (string | undefined)[] = [];
     for (const milestone of plan.milestones) {
       const row = await step(`Skipped the milestone “${milestone.name}”`, async () => data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", {
@@ -178,7 +177,7 @@ export async function runSeed({ workspace, name, key, size, log, stopped }: {
       })));
       milestones.push(row?.id);
     }
-    log(`Created ${count(milestones.filter(Boolean).length, "milestone")}.`);
+    log(`Created ${counted(milestones.filter(Boolean).length, "milestone")}.`);
 
     const created = () => made.filter(Boolean).length;
     for (const [at, issue] of plan.issues.entries()) {
@@ -209,28 +208,28 @@ export async function runSeed({ workspace, name, key, size, log, stopped }: {
     for (const relation of plan.relations) {
       const from = made[relation.from];
       const to = made[relation.to];
-      sofar = `creating ${issueCount(created())} and adding ${count(related, "relation")}; no comments were added`;
+      sofar = `creating ${issueCount(created())} and adding ${counted(related, "relation")}; no comments were added`;
       if (!from || !to) continue;
       if (await step(`Skipped a relation of ${from.key}`, async () => data(await api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
         params: { path: { workspace, issue: from.id }, header: { "If-Match": versionTag((await fresh(workspace, from.id)).version), "Idempotency-Key": requestKey() } },
         body: { kind: relation.kind, issueId: to.id },
       })))) related++;
     }
-    log(`Added ${count(related, "relation")}.`);
+    log(`Added ${counted(related, "relation")}.`);
 
     let comments = 0;
     for (const [at, issue] of plan.issues.entries()) {
       const row = made[at];
       if (!row) continue;
       for (const text of issue.comments) {
-        sofar = `creating ${issueCount(created())} and adding ${count(comments, "comment")}`;
+        sofar = `creating ${issueCount(created())} and adding ${counted(comments, "comment")}`;
         if (await step(`Skipped a comment on ${row.key}`, async () => data(await api.POST("/workspaces/{workspace}/issues/{issue}/comments", {
           params: { path: { workspace, issue: row.id }, header: { "If-Match": versionTag((await fresh(workspace, row.id)).version), "Idempotency-Key": requestKey() } },
           body: { body: textDoc(text) },
         })))) comments++;
       }
     }
-    log(`Added ${count(comments, "comment")}.`);
+    log(`Added ${counted(comments, "comment")}.`);
 
     sofar = "adding everything but the dashboard";
     if (await step("Skipped the dashboard", () => createDashboard(workspace, project.id, project.name))) log("Created a dashboard.");

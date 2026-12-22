@@ -102,13 +102,13 @@ export function zoneLabel(zone: string, at = new Date()): string {
 type Instant = string | number | Date;
 const instant = (value: Instant) => value instanceof Date ? value : new Date(value);
 
-/** Date and time of an instant in the display zone, e.g. "12/14/2026, 1:55:00 AM". */
-export function formatDateTime(value: Instant, options: Intl.DateTimeFormatOptions = {}, zone = timeZone()): string {
+/** Date and time of an instant in the display zone, e.g. "Dec 14, 2026, 1:55 AM". */
+export function formatDateTime(value: Instant, options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" }, zone = timeZone()): string {
   return instant(value).toLocaleString(undefined, { ...options, timeZone: zone });
 }
 
-/** Date of an instant in the display zone, e.g. "12/14/2026". */
-export function formatDate(value: Instant, options: Intl.DateTimeFormatOptions = {}, zone = timeZone()): string {
+/** Date of an instant in the display zone, e.g. "Dec 14, 2026". */
+export function formatDate(value: Instant, options: Intl.DateTimeFormatOptions = { dateStyle: "medium" }, zone = timeZone()): string {
   return instant(value).toLocaleDateString(undefined, { ...options, timeZone: zone });
 }
 
@@ -165,16 +165,13 @@ export function toZonedInput(value: Instant, zone = timeZone()): string {
   return `${dayOf(w)}T${pad(w.hour)}:${pad(w.minute)}`;
 }
 
-/** An instant as "YYYY-MM-DD HH:mm" in the display zone: the planning screens' date style (QA A08-6). */
-export const formatStamp = (value: Instant, zone = timeZone()): string => toZonedInput(value, zone).replace("T", " ");
-
 /**
- * An instant as a stamp in a zone it belongs to (a recurring rule's), named, followed by the same instant in the display
- * zone when that reads differently (QA A08-5): "2026-12-16 08:00 Europe/Berlin (2026-12-16 01:00 America/Chicago)".
+ * An instant in a zone it belongs to (a recurring rule's), named, followed by the same instant in the display zone when
+ * that reads differently (QA A08-5): "Dec 16, 2026, 8:00 AM Europe/Berlin (Dec 16, 2026, 1:00 AM America/Chicago)".
  */
-export function formatStampIn(value: Instant, zone: string, display = timeZone()): string {
-  const own = formatStamp(value, zone);
-  const shown = formatStamp(value, display);
+export function formatDateTimeIn(value: Instant, zone: string, display = timeZone()): string {
+  const own = formatDateTime(value, undefined, zone);
+  const shown = formatDateTime(value, undefined, display);
   return own === shown ? `${own} ${zone}` : `${own} ${zone} (${shown} ${display})`;
 }
 

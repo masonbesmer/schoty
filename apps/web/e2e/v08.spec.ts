@@ -148,11 +148,11 @@ test("board background: upload an image, see it behind a scrim, refuse an SVG, r
   await viewAction(owner, "View settings");
 
   // An SVG named .png is refused by content; the server's message is shown.
-  await settings.getByLabel(/Upload image/u).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
+  await settings.getByLabel(/background image \(/iu).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
   await expect(settings.getByRole("alert")).toHaveText("Use a PNG, JPEG or WebP image of at most 4096×4096 pixels.");
   await expect(settings.getByRole("img", { name: "Current background image" })).toHaveCount(0);
 
-  await settings.getByLabel(/Upload image/u).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: png });
+  await settings.getByLabel(/background image \(/iu).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: png });
   const preview = settings.getByRole("img", { name: "Current background image" });
   await expect(preview).toBeVisible();
   await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2);
@@ -180,7 +180,7 @@ test("board background: upload an image, see it behind a scrim, refuse an SVG, r
 
   // Choosing a preset while an image is stored removes the image, then saves the preset.
   await viewAction(owner, "View settings");
-  await settings.getByLabel(/Upload image/u).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: png });
+  await settings.getByLabel(/background image \(/iu).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: png });
   await expect(settings.getByRole("img", { name: "Current background image" })).toBeVisible();
   await settings.getByLabel("Board background").selectOption("slate");
   await settings.getByRole("button", { name: "Save view" }).click();

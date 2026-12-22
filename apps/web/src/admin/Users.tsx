@@ -4,6 +4,7 @@ import { api, check, data, message, pages } from "../api.ts";
 import { focusAfter, focusSoon } from "../focus.ts";
 import { Alert, Field, Form, FormError, val } from "../forms.tsx";
 import { ask } from "../confirm.tsx";
+import { counted } from "../naming.ts";
 import { formatDateTime } from "../time.ts";
 import { TokenNotice, useAdminAction } from "./common.tsx";
 import { Loading } from "../loading.tsx";
@@ -25,7 +26,7 @@ export function findPeople(users: User[], query: string, show: Show, sort: Sort)
     : (sort === "newest" ? -1 : 1) * (Date.parse(a.createdAt) - Date.parse(b.createdAt)));
 }
 
-const signIns = (u: User) => [u.hasPassword && "password", u.ssoLinked && "single sign-on", u.totp && "authenticator", u.passkeys > 0 && `${String(u.passkeys)} passkey${u.passkeys === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "none";
+const signIns = (u: User) => [u.hasPassword && "password", u.ssoLinked && "single sign-on", u.totp && "authenticator", u.passkeys > 0 && counted(u.passkeys, "passkey")].filter(Boolean).join(", ") || "none";
 
 /** Every person's account and security settings, for instance administrators (ADR 0081). */
 export function Users({ self }: { self: string }) {
@@ -63,7 +64,7 @@ export function Users({ self }: { self: string }) {
         <label className="field"><span>Sort by</span><select value={sort} onChange={(event) => { setSort(event.target.value as Sort); }}>
           <option value="name">Name</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
       </div>
-      <p className="muted" aria-live="polite">{found.length === users.length ? `${String(users.length)} ${users.length === 1 ? "person" : "people"}` : `${String(found.length)} of ${String(users.length)} people`}</p>
+      <p className="muted" aria-live="polite">{found.length === users.length ? counted(users.length, "person", "people") : `${String(found.length)} of ${String(users.length)} people`}</p>
       {rows.length > 0 && <TableScroll label="Accounts" actions cards><table className="issues people">
         <thead><tr><th scope="col">Person</th><th scope="col">Status</th><th scope="col">Sign-in</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{rows.map((u) => <Fragment key={u.id}>
@@ -176,7 +177,7 @@ function Person({ user: u, self, load, onClose }: { user: User; self: boolean; l
       <div className="actions">
         {!u.importPlaceholder && <button className="secondary" disabled={action.busy} onClick={issueReset}>Issue reset link</button>}
         {!disabled && <button className="secondary" disabled={action.busy} onClick={() => {
-          ask({ title: `Sign ${u.displayName} out everywhere?`, detail: "Ends every session and API token.", action: "Sign out" }, () => {
+          ask({ title: `Sign out ${u.displayName} everywhere?`, detail: "Ends every session and API token of theirs.", action: "Sign out" }, () => {
             act("access", "Signed out everywhere.", async () => { check(await api.POST("/admin/users/{user}/sign-out", path)); });
           });
         }}>Sign out everywhere</button>}

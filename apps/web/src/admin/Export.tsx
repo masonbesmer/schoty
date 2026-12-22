@@ -5,7 +5,7 @@ import { api, data, message } from "../api.ts";
 import { Alert, Field, fieldError, Form, FormError, useSuggested, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { ConfirmPassword, roleLabel, slugify, useAdminAction } from "./common.tsx";
-import { slugPattern, slugRule } from "../naming.ts";
+import { counted, slugPattern, slugRule } from "../naming.ts";
 import { href, navigate } from "../route.ts";
 import { Loading } from "../loading.tsx";
 
@@ -145,8 +145,6 @@ export function Import() {
   </section>;
 }
 
-const people = (count: number) => count === 1 ? "1 person" : `${String(count)} people`;
-
 /** What the import did, and what it left out (P24-005). */
 function Imported({ result }: { result: ImportResult }) {
   const accounts = result.matchedAccounts ?? [];
@@ -154,11 +152,11 @@ function Imported({ result }: { result: ImportResult }) {
   const left = [
     [skipped.workspace_memberships, "membership", "memberships"], [skipped.project_grants, "project role", "project roles"],
     [skipped.issue_assignees, "issue assignment", "issue assignments"], [skipped.issue_field_user_values, "person field value", "person field values"],
-  ].flatMap(([count, one, many]) => typeof count === "number" && count > 0 ? [`${String(count)} ${String(count === 1 ? one : many)}`] : []);
+  ].flatMap(([count, one, many]) => typeof count === "number" && count > 0 ? [counted(count, String(one), String(many))] : []);
   return <div role="status" className="notice import-result">
     <p>Imported <a href={`/?workspace=${result.workspace.id}`}>{result.workspace.name}</a>: {Object.values(result.rows).reduce((a, b) => a + b, 0).toLocaleString("en-US")} records.</p>
     {accounts.length > 0 && <>
-      <p>{people(accounts.length)} with an account here {accounts.length === 1 ? "is" : "are"} now {accounts.length === 1 ? "a member" : "members"}:</p>
+      <p>{counted(accounts.length, "person", "people")} with an account here {accounts.length === 1 ? "is" : "are"} now {accounts.length === 1 ? "a member" : "members"}:</p>
       <ul>{accounts.map((a) => <li key={a.email}>{a.displayName} ({a.email}){a.role && <>: {roleLabel[a.role]}</>}{!a.active && ", but the account is disabled"}</li>)}</ul>
     </>}
     {result.createdAccounts.length > 0 && <>

@@ -441,7 +441,7 @@ function ParentForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
       : [{ parentId: { value: picked.id } }, `Set the parent of ${issue.key} to ${picked.key}.`]);
   }}>
     <p role="status">{shown ? <>Parent: <strong>{shown.key}</strong></> : picked === null || !issue.parentId ? `${issue.key} is a top-level issue.` : "Loading the parent…"}</p>
-    <IssueSearch project={issue.projectId} sameProject exclude={[issue.id]} label="Parent issue" search="Search this project's issues…" value={shown}
+    <IssueSearch project={issue.projectId} sameProject exclude={[issue.id]} label="Parent issue" search="Search this project’s issues…" value={shown}
       clear={issue.parentId || picked ? "No parent" : undefined} onPick={(value) => { setPicked(value ?? null); }} />
   </FieldForm>;
 }
@@ -471,8 +471,8 @@ function Trash({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
     await onDone(`Moved ${issue.key} to the trash.`);
   });
   return <>
-    <p>{children ? `${issue.key} has child issues. Move them to the top level and trash ${issue.key}?`
-      : `Move ${issue.key} “${issue.title}” to the trash? You can restore it from the project's trash.`}</p>
+    <p>{children ? `${issue.key} has sub-issues. Move them to the top level and trash ${issue.key}?`
+      : `Move ${issue.key} “${issue.title}” to the trash? You can restore it from the project’s trash.`}</p>
     <Alert>{action.error}</Alert>
     {/* The shared destructive look (white on the danger fill) and a Cancel, as every other confirmation (A15-1). */}
     <DialogActions safe>
@@ -507,7 +507,7 @@ function Move({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
   const targetType = targetTypes.data?.find((item) => item.type.key === issue.type && item.active);
   const status = sourceType?.statuses?.find((item) => item.id === issue.status);
   // The server keeps the status only if the target workflow has it in the same category.
-  const keepsStatus = targetType?.statuses?.some((item) => item.id === issue.status && item.category === status?.category) ?? false;
+  const kept = targetType?.statuses?.find((item) => item.id === issue.status && item.category === status?.category);
   // The same workflow and version, another version of it, or another workflow (A04-1); no binding is the built-in one.
   const sameWorkflow = targetType?.workflow?.workflowId === sourceType?.workflow?.workflowId
     ? targetType?.workflow?.version === sourceType?.workflow?.version ? "the same workflow as now" : `version ${String(targetType?.workflow?.version)} of the same workflow`
@@ -525,15 +525,15 @@ function Move({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
       });
       if (result.error?.code === "issue_hierarchy_conflict" && !detach) {
         setRefused(true);
-        throw new Error(`${issue.key} has a parent or child issues. Confirm again to detach them and move it.`);
+        throw new Error(`${issue.key} has a parent or sub-issues. Confirm again to detach them and move it.`);
       }
       if (result.response.status === 412) { await renew(); throw changed(issue.key); }
       // A closed destination workflow takes the issue only in a status its rules would let the mover reach (ADR 0114).
       if (result.error?.code === "move_status_unreachable") {
         // A move brings no approvals into another workflow version (ADR 0114 §1, ADR 0121).
         const reasons = ruleReasons(result.error, { approvals: "a transition on the way there needs approvals, which do not move with an issue" });
-        throw new Error(`${project.key}'s ${typeName} workflow doesn't let ${issue.key} arrive in ${statusName}${reasons ? `: ${reasons}` : ""}. `
-          + `Change its status here first, then move it and continue with ${project.key}'s transitions.`);
+        throw new Error(`${project.key}’s ${typeName} workflow doesn’t let ${issue.key} arrive in ${statusName}${reasons ? `: ${reasons}` : ""}. `
+          + `Change its status here first, then move it and continue with ${project.key}’s transitions.`);
       }
       const moved = data(result);
       leave(moved.key);
@@ -544,19 +544,19 @@ function Move({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
       {targets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>
     {project && targetTypes.data && <div className="notice" role="status">
-      {!targetType ? <p>{project.name} has no active {typeName} type, so {issue.key} can't move there.</p> : <>
-        <p>{issue.key} gets a new key in {project.name}: <strong>{project.key}-</strong> and the project's next number. Links to {issue.key} keep working.</p>
-        <p>{keepsStatus
-          ? `It follows ${project.key}'s ${typeName} workflow (${sameWorkflow}) and keeps the status ${statusName}`
+      {!targetType ? <p>{project.name} has no active {typeName} type, so {issue.key} can’t move there.</p> : <>
+        <p>{issue.key} gets a new key in {project.name}: <strong>{project.key}-</strong> and the project’s next number. Links to {issue.key} keep working.</p>
+        <p>{kept
+          ? `It follows ${project.key}’s ${typeName} workflow (${sameWorkflow}) and keeps the status ${statusName}${kept.name === statusName ? "" : `, called ${kept.name} there`}`
             // A bound workflow may be closed: then its rules decide whether the mover could put the issue there (ADR 0121).
-            + (targetType.workflow ? ` if that workflow's rules let you put it there.` : ".")
-          : `${project.key}'s ${typeName} workflow has no ${statusName} status of the same kind, so ${issue.key} can't move there. Change its status first.`}</p>
+            + (targetType.workflow ? ` if that workflow’s rules let you put it there.` : ".")
+          : `${project.key}’s ${typeName} workflow has no ${statusName} status of the same kind, so ${issue.key} can’t move there. Change its status first.`}</p>
         {issue.labelIds.length > 0 && <p>Its labels belong to this project and are removed.</p>}
         {issue.milestoneId && <p>Its milestone belongs to this project and is removed.</p>}
         {detach && <p>{issue.parentId && (refused || children.data?.length) ? "Its links to its parent and to its sub-issues are" : issue.parentId ? "Its link to its parent is" : "Its links to its sub-issues are"} removed: an issue and its parent are always in the same project.</p>}
       </>}
     </div>}
     <FormError />
-    <DialogActions><button type="submit" disabled={!project || !targetType || !keepsStatus || children.isPending}>{detach ? `Detach and move to ${project?.key ?? ""}` : `Move to ${project?.key ?? "project"}`}</button></DialogActions>
+    <DialogActions><button type="submit" disabled={!project || !targetType || !kept || children.isPending}>{detach ? `Detach and move to ${project?.key ?? ""}` : `Move to ${project?.key ?? "project"}`}</button></DialogActions>
   </Form>;
 }

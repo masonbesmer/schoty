@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agenda, isDay, shortDate } from "./dates.ts";
+import { agenda, datesText, isDay, shortDate } from "./dates.ts";
 import { formatDay } from "./time.ts";
 
 describe("shortDate", () => {
@@ -43,6 +43,17 @@ describe("typed dates (A04-1)", () => {
   });
   it("formats a value that is not a date without throwing", () => {
     expect(formatDay("20270-0-01", { month: "long", year: "numeric" })).toBe("20270-0-01");
+  });
+});
+
+describe("datesText", () => {
+  it("reads as the rows do, and names the only date there is (P09-013)", () => {
+    const year = String(new Date().getFullYear());
+    expect(datesText({ startDate: `${year}-12-07`, dueDate: `${year}-12-10` })).toBe("Dec 7 → Dec 10");
+    expect(datesText({ startDate: `${year}-12-07`, dueDate: `${year}-12-07` })).toBe("Dec 7");
+    expect(datesText({ startDate: "2019-12-07" })).toBe("Starts Dec 7, 2019");
+    expect(datesText({ dueDate: `${year}-12-29` }, "Target")).toBe("Target Dec 29");
+    expect(datesText({})).toBe("No dates");
   });
 });
 

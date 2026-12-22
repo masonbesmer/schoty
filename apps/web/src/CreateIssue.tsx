@@ -43,7 +43,7 @@ const isEmpty = (doc: RichTextDoc | undefined) => !doc || doc.content.every((nod
 
 /**
  * The unsent title and description of a New issue dialog (V12-9). It is kept on this device only, per user and
- * workspace (and per parent for a child issue), survives closing the dialog, and is cleared once the issue exists.
+ * workspace (and per parent for a sub-issue), survives closing the dialog, and is cleared once the issue exists.
  */
 function useDraft(parent: Issue | undefined) {
   const { user, workspace } = useScope();
@@ -76,7 +76,7 @@ export function CreateIssue({ project: fixed, parent, type, returnFocus, onClose
   const chipBox = useRef<HTMLSpanElement>(null);
   const [chosen, setChosen] = useState(() => fixed?.id ?? [draft.project, route.project].find((id) => writable.some((item) => item.id === id)) ?? writable[0]?.id);
   const project = fixed ?? writable.find((item) => item.id === chosen);
-  const name = parent ? `New child issue of ${parent.key}` : fixed ? `New issue in ${fixed.name}` : "New issue";
+  const name = parent ? `New sub-issue of ${parent.key}` : fixed ? `New issue in ${fixed.name}` : "New issue";
   const choices = (fixed ? [fixed] : writable).map((item) => ({ id: item.id, label: `${item.key} ${item.name}`, icon: <NavIcon name="boards" /> }));
   // Another project remounts the form and with it this chip; focus goes to the new chip, not the page (A04-6).
   const projectChip = <span className="new-issue-project" ref={chipBox}><Chip label="Project" small text={choices.find((item) => item.id === project?.id)?.label ?? ""} placeholder="Project" icon={<NavIcon name="boards" />}
@@ -253,7 +253,7 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
         <Suspense fallback={<Loading>Loading editor…</Loading>}>
           {/* The editor reads its placeholder once, so a template change remounts it (the text is the draft's). */}
           <DescriptionEditor key={templateId} doc={draft.description ?? textDoc("")} people={mentionable} onChange={(doc) => { update({ description: doc }); }}
-            resolveIssueKey={resolveIssueKey} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add description…"} />
+            resolveIssueKey={resolveIssueKey} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add a description…"} />
         </Suspense>
       </div>
     </fieldset></div>

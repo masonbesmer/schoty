@@ -159,7 +159,7 @@ test("build, publish and dry run an automation, see it run, and export it (B06, 
   await expect(settings.getByLabel("Selected step")).toHaveValue("do1");
   await settings.getByRole("textbox", { name: "Comment", exact: true }).fill("Escalated by automation");
   await settings.getByLabel("Selected step").selectOption("if1");
-  await expect(settings.getByRole("group", { name: "Next steps" })).toContainText("true: do1");
+  await expect(settings.getByRole("group", { name: "Next steps" })).toContainText("If true: Add comment (do1)");
   await panel.getByRole("button", { name: "Save draft" }).click();
   await expect(panel.getByRole("button", { name: "Publish" })).toBeEnabled();
   await panel.getByRole("button", { name: "Publish" }).click();

@@ -16,6 +16,7 @@ import { accents, showAccent, type Accent } from "./accent.ts";
 import { Picker } from "./Picker.tsx";
 import { QrCode } from "./QrCode.tsx";
 import { describeClient, signInMethod } from "./sessions.ts";
+import { counted } from "./naming.ts";
 import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, timeZone, timeZones, zoneAliases, zoneLabel } from "./time.ts";
 import { Loading } from "./loading.tsx";
 import { useTitle } from "./title.ts";
@@ -76,7 +77,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       return;
     }
     const names = security.requiring.join(", ");
-    ask({ title: `Remove your only second factor?`, detail: `${names} ${security.requiring.length === 1 ? "requires" : "require"} two-step verification. Without ${what} you can’t open ${security.requiring.length === 1 ? "it" : "them"} until you set up a factor again.`, action: "Remove anyway" }, remove);
+    ask({ title: "Remove your only second factor?", detail: `${names} ${security.requiring.length === 1 ? "requires" : "require"} two-step verification. Without ${what} you can’t open ${security.requiring.length === 1 ? "it" : "them"} until you set up a factor again.`, action: "Remove anyway" }, remove);
   };
   // Recovery codes are shown once; leaving the page while they are shown asks first (A02-10).
   const showingCodes = recovery.length > 0;
@@ -169,7 +170,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         </div>}
         {!enrollment && !showingCodes && <>
           {/* Count and replace the recovery codes (A02-7, ADR 0102). */}
-          {security.enabled && <p>{security.recoveryLeft === 1 ? "1 recovery code left." : `${String(security.recoveryLeft)} recovery codes left.`}
+          {security.enabled && <p>{counted(security.recoveryLeft, "recovery code")} left.
             {security.recoveryLeft <= 3 && " Make new ones before you run out."} <span className="muted">Making new ones stops the current codes from working.</span></p>}
           <div className="actions">
             {security.enabled && <button type="button" className="secondary" disabled={action.busy} onClick={() => { action.run(() => totp(async () => {
@@ -200,7 +201,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         {security.passkeys.length === 0 ? <p>No passkeys registered.</p> : <ul className="records">
           {security.passkeys.map((key) => <li key={key.id}>
             <strong>{key.name || "Passkey"}</strong>
-            <p className="muted">Added {formatDate(key.createdAt, { dateStyle: "medium" })} · {key.lastUsedAt ? `Last used ${formatDate(key.lastUsedAt, { dateStyle: "medium" })}` : "Not used yet"}</p>
+            <p className="muted">Added {formatDate(key.createdAt)} · {key.lastUsedAt ? `Last used ${formatDate(key.lastUsedAt)}` : "Not used yet"}</p>
             {/* A label only: no password needed (A02-7, ADR 0102). */}
             {renaming === key.id ? <Form action={action} submit={(fields) => { action.run(async () => {
               check(await api.PATCH("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } }, body: { name: val(fields, "name") } }));
@@ -277,7 +278,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         {security.sessions.filter((session) => !session.current).length > 1 && <button className="secondary danger" disabled={action.busy} onClick={() => { action.run(async () => {
           const { revoked } = data(await api.POST("/me/sessions/revoke-others"));
           refocus.current = "sessions-title";
-          setNotice(revoked === 1 ? "Signed out of 1 other session." : `Signed out of ${String(revoked)} other sessions.`);
+          setNotice(`Signed out of ${counted(revoked, "other session")}.`);
           await refresh();
         }); }}>Sign out all other sessions</button>}
       </section>

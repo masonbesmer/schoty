@@ -332,6 +332,7 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
   const config = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
   // Names of everyone a value may hold, a disabled account included (A12-2).
   const people = [...usePeople([issue.projectId])].map(([person, label]) => ({ id: person, label }));
+  const nameless = useUnnamed(issue.projectId)("Person without access");
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
   // The field whose value was pressed: the popover opens on it (P13-006).
@@ -361,7 +362,7 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
       const field = config.definitions.find((item) => item.id === binding.fieldId);
       if (!field) return null;
       const edited = field.id in edits;
-      const text = fieldText(field, edited ? edits[field.id] : current[field.id], people);
+      const text = fieldText(field, edited ? edits[field.id] : current[field.id], people, nameless);
       // An inactive field shows only a value the issue still has (ADR 0015, A07b-1).
       if (!field.definition.active && !text && !edited) return null;
       // A web address reads as a link, so what edits it is a button beside it (P13-007).
@@ -485,7 +486,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
       <Row>
         <Chip label="Milestone" text={shownMilestone ? milestoneItems.find((item) => item.id === shownMilestone)?.label ?? "" : ""} placeholder={editable ? "Add milestone" : "None"} disabled={!editable}
           icon={<NavIcon name="milestones" />}
-          popup={(close) => <SelectPopup label="Milestone" search="Select Milestone" items={milestoneItems} selected={[shownMilestone]}
+          popup={(close) => <SelectPopup label="Milestone" search="Select milestone" items={milestoneItems} selected={[shownMilestone]}
             onPick={(value) => { close(); if (value !== shownMilestone) milestone.send(value); }} />} />
         {milestone.trouble("milestone")}
       </Row>

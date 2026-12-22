@@ -23,7 +23,7 @@ export const Dot = ({ name }: { name: string }) => <span className="select-dot" 
  * or (`over`) over the dialog. `popup` gets a function that closes the popover and returns focus to the chip.
  */
 /** The hover text on the property buttons (ADR 0092; measured in the issue view's side panel and the New issue dialog's chips). */
-const chipTooltip: Record<string, string> = { Status: "Set status…", Priority: "Set priority…", Assignees: "Assign to...", Milestone: "Add to Milestone" };
+const chipTooltip: Record<string, string> = { Status: "Set status…", Priority: "Set priority…", Assignees: "Assign to…", Milestone: "Add to milestone" };
 
 export function Chip({ label, text, placeholder, icon, popup, fixed, disabled = Boolean(fixed), small = false, caret = false, over = false, pill = false, tone }: {
   label: string; text: string; placeholder: string; icon: ReactNode; popup: (close: () => void) => ReactNode; disabled?: boolean;

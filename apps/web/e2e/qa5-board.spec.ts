@@ -263,8 +263,8 @@ test("P10-006, P10-001: an epic's page reads like its row; milestone actions lin
   const section = page.getByRole("region", { name: `${epic.key} Epic ${run}`, exact: true });
   await expect(section.locator(".epic-head")).toContainText("Overdue, due");
   await expect(section.locator(".epic-head .epic-percent")).toHaveText("100%");
-  await section.getByRole("button", { name: "New child issue" }).click();
-  await expect(page.getByRole("dialog", { name: `New child issue of ${epic.key}` })).toBeVisible();
+  await section.getByRole("button", { name: "New sub-issue" }).click();
+  await expect(page.getByRole("dialog", { name: `New sub-issue of ${epic.key}` })).toBeVisible();
   await page.keyboard.press("Escape");
   await section.getByRole("link", { name: "All epics" }).click();
   await expect(page).not.toHaveURL(/item=/u);

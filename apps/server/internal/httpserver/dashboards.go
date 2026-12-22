@@ -18,7 +18,7 @@ func (h *handlers) dashboardProblem(ctx context.Context, err error) (int, api.Pr
 	case errors.As(err, &field):
 		return h.fieldsProblem(ctx, err, dashboardFieldTitle(field))
 	case errors.Is(err, tenancy.ErrVersionStale):
-		return 412, h.prob(ctx, 412, "stale_version", "The dashboard changed. Fetch it again before editing.")
+		return 412, h.prob(ctx, 412, "stale_version", "The dashboard changed since it was loaded. Load it again, then repeat the change.")
 	case errors.Is(err, tenancy.ErrVersionMissing):
 		return 428, h.prob(ctx, 428, "version_required", "Send the dashboard's current ETag in If-Match.")
 	case errors.Is(err, tenancy.ErrVersionInvalid):

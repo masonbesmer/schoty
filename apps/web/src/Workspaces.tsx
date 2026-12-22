@@ -133,7 +133,7 @@ export function AllWorkspaces() {
       <tbody>{all.map((row) => <tr key={row.id} className={row.deletedAt ? "off" : undefined}>
         <td>{row.isMember && !row.deletedAt ? <a href={`/?workspace=${row.id}`}>{row.name}</a> : row.name}</td>
         <td><code>{row.slug}</code></td>
-        <td><span>{row.deletedAt ? <><span className="chip-off">Deleted</span> <span className="muted">{formatDateTime(row.deletedAt, { dateStyle: "medium", timeStyle: "short" })}
+        <td><span>{row.deletedAt ? <><span className="chip-off">Deleted</span> <span className="muted">{formatDateTime(row.deletedAt)}
           {row.deletedByName ? ` by ${row.deletedByName}` : ""}</span></> : row.isMember ? "Active, you are a member" : "Active"}</span></td>
         <td><div className="row-actions">{row.deletedAt ? <>
           <button type="button" className="secondary" disabled={action.busy} onClick={() => {

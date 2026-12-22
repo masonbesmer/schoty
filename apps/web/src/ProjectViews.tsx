@@ -15,12 +15,12 @@ import { href, useRoute, follow } from "./route.ts";
 import { Loading } from "./loading.tsx";
 import { cut } from "./tooltip.ts";
 
-/** An epic's progress at the right of its row and of its own page: a percentage, a bar and done/total child issues. */
+/** An epic's progress at the right of its row and of its own page: a percentage, a bar and done/total sub-issues. */
 function EpicMeasure({ issue }: { issue: Issue }) {
   const { done = 0, total = 0 } = issue.childCounts ?? {};
-  if (total === 0) return <span className="epic-progress-none">No child issues</span>;
+  if (total === 0) return <span className="epic-progress-none">No sub-issues</span>;
   const percent = Math.round(done / total * 100);
-  return <div className="epic-measure" title={`${String(done)} of ${String(total)} child issues done`}>
+  return <div className="epic-measure" title={`${String(done)} of ${String(total)} sub-issues done`}>
     <span className="epic-percent">{percent}%</span>
     <span className="epic-progress"><span className="epic-bar" aria-hidden="true"><span style={{ inlineSize: `${String(percent)}%` }} /></span>{`${String(done)}/${String(total)}`}</span>
   </div>;
@@ -103,7 +103,7 @@ export function Epics({ project }: { project: Project }) {
           <span><strong>{rows.length}</strong> {rows.length === 1 ? "epic" : "epics"}</span>
           {groups.filter((group) => !closedCategory(group.category)).map((group) => <span key={group.category}>
             <span className={`row-status status-${group.category}`}><StatusIcon category={group.category} /></span><strong>{group.rows.length}</strong> {categoryLabel[group.category].toLowerCase()}</span>)}
-          {total > 0 && <span><strong>{done}</strong> of {total} child issues done</span>}
+          {total > 0 && <span><strong>{done}</strong> of {total} sub-issues done</span>}
         </p>
         {groups.map((group) => <details key={group.category} className="plan-group" open={!closedCategory(group.category)}>
           <summary className="plan-group-head">
@@ -160,7 +160,7 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
   // The rows are the header's siblings, as on the Issues page, so they share its column and bordered groups (lists.css).
   return <section aria-labelledby={item ? "epic-key epic-title" : "tab-epics"} className="plan-page epics-page">
     <ProjectHeader project={project} current="epics"
-      actions={canCreate && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New child issue</button>} />
+      actions={canCreate && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New sub-issue</button>} />
     {project.archivedAt && <ReadOnlyNote project={project} />}
     <p className="epic-back"><a href={href(list)} onClick={(event) => { follow(event, list); }}><NavIcon name="expand" />All epics</a></p>
     {epic.error && <Alert>{message(epic.error)}</Alert>}
@@ -180,8 +180,8 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
       <EpicMeasure issue={item} />
     </div>}
     {item && children.error && <Alert>{message(children.error)}</Alert>}
-    {item && children.isPending && <Loading>Loading child issues…</Loading>}
-    {item && children.data && children.data.length === 0 && <p className="muted">This epic has no child issues yet.</p>}
+    {item && children.isPending && <Loading>Loading sub-issues…</Loading>}
+    {item && children.data && children.data.length === 0 && <p className="muted">This epic has no sub-issues yet.</p>}
     {item && children.data && children.data.length > 0 && <IssueRows issues={children.data} grouping="status" categories />}
     {creating && canCreate && <CreateIssue project={project} parent={item} onClose={() => { setCreating(false); }} />}
   </section>;

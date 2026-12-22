@@ -82,7 +82,7 @@ test("A17-7: a sub-issue starts in the epic's milestone; with every sub-issue do
   const epic = await call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Epic two ${run}`, type: "epic", milestoneId: milestone }, 201);
   await page.goto(`/?workspace=${workspace}&project=${project}&issue=${epic.key}`);
   await page.getByRole("button", { name: "Add sub-issue" }).click();
-  const dialog = page.getByRole("dialog", { name: `New child issue of ${epic.key}` });
+  const dialog = page.getByRole("dialog", { name: `New sub-issue of ${epic.key}` });
   await expect(dialog.getByRole("button", { name: `Milestone Spring ${run}` })).toBeVisible();
   await dialog.getByLabel("Title").fill(`Sub ${run}`);
   await dialog.getByRole("button", { name: "Create issue" }).click();

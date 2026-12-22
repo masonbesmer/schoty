@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugify, slugPattern, suggestKey, issueCount } from "./naming.ts";
+import { counted, slugify, slugPattern, suggestKey, issueCount } from "./naming.ts";
 
 describe("slugify", () => {
   it("drops accents instead of splitting words at them (A03-11)", () => {
@@ -44,5 +44,6 @@ describe("issue counts (A01-10)", () => {
     expect(issueCount(0)).toBe("0 issues");
     expect(issueCount(1)).toBe("1 issue");
     expect(issueCount(125)).toBe("125 issues");
+    expect([0, 1, 2].map((count) => counted(count, "person", "people"))).toEqual(["0 people", "1 person", "2 people"]);
   });
 });

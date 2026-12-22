@@ -94,10 +94,11 @@ function RunList() {
     <h2 id="runs-title" className="visually-hidden">Agent runs</h2>
     <div className="feed-head">
       <p className="plan-summary">
-        {pending || error ? null : total === 0 ? <span>No runs</span> : <>
+        {/* Nothing here says so below; a filter leaves out the groups it empties, so "0 in progress" is never about all runs. */}
+        {pending || error || total === 0 ? null : <>
           {attention.count > 0 && <span className="attention"><WarningIcon /><strong>{attention.count}</strong> {attention.count === 1 ? "needs" : "need"} attention</span>}
-          <span><strong>{active.count}</strong> in progress</span>
-          <span><strong>{finished.count}</strong> finished</span>
+          {(active.count > 0 || !filtered) && <span><strong>{active.count}</strong> in progress</span>}
+          {(finished.count > 0 || !filtered) && <span><strong>{finished.count}</strong> finished</span>}
         </>}
       </p>
       <form className="feed-tools" aria-label="Filter runs" onSubmit={(e) => { e.preventDefault(); }}>
@@ -114,7 +115,7 @@ function RunList() {
     {!pending && !error && groups.length === 0 && <div className="plan-empty">
       <span className="plan-empty-icon"><NavIcon name="agents" /></span>
       {filtered ? <p><strong>No agent runs match.</strong> Choose Any in a filter to see more runs.</p>
-        : <p><strong>No agent runs yet.</strong> Runs you and others start from an issue's Agent runs section show here.</p>}
+        : <p><strong>No agent runs yet.</strong> Runs you and others start from an issue’s Agent runs section show here.</p>}
     </div>}
     {!pending && groups.map(({ group, runs: list, count, query }) => {
       const folded = group === "finished" && groups.length > 1;
@@ -144,7 +145,7 @@ function RunRow({ run: r, requester }: { run: AgentRun; requester: string }) {
         {r.budgetBreached && <span className="flag danger">Budget exceeded</span>}
         {r.costUnknown && !r.budgetBreached && <InfoTip className="flag" text="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</InfoTip>}
         <span className="feed-context" aria-hidden="true">{r.agentName} · {r.pipelineName} v{r.pipelineVersion}</span>
-        <span>Requested by {requester}</span>
+        <span>Requested by {requester === "You" ? "you" : requester === "Automation" ? "an automation" : requester}</span>
       </p>
     </div>
     <div className="feed-aside">
