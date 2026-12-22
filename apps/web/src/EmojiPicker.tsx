@@ -1,38 +1,47 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 
-/** Common Unicode emoji with their CLDR names (ADR 0086): characters only, no images or fonts. */
-const EMOJI: [string, string][] = [
-  ["😀", "grinning face"], ["😃", "grinning face with big eyes"], ["😄", "grinning face with smiling eyes"], ["😁", "beaming face with smiling eyes"],
-  ["🙂", "slightly smiling face"], ["🙃", "upside-down face"], ["😉", "winking face"], ["😊", "smiling face with smiling eyes"],
-  ["🤪", "zany face"], ["🤗", "smiling face with open hands"], ["🤔", "thinking face"], ["🤨", "face with raised eyebrow"],
+/** Common Unicode emoji with their CLDR names (ADR 0086), and other words people look for them by: characters only, no images or fonts. */
+export const EMOJI: [string, string, string?][] = [
+  ["😀", "grinning face", "smile happy"], ["😃", "grinning face with big eyes", "smile happy"], ["😄", "grinning face with smiling eyes", "smile laugh happy"], ["😁", "beaming face with smiling eyes", "smile laugh grin"],
+  ["🙂", "slightly smiling face", "smile"], ["🙃", "upside-down face"], ["😉", "winking face"], ["😊", "smiling face with smiling eyes", "smile blush"],
+  ["🤪", "zany face"], ["🤗", "smiling face with open hands", "smile hug"], ["🤔", "thinking face", "hmm"], ["🤨", "face with raised eyebrow"],
   ["😐", "neutral face"], ["😑", "expressionless face"], ["😶", "face without mouth"], ["🙄", "face with rolling eyes"],
-  ["😏", "smirking face"], ["😬", "grimacing face"], ["😌", "relieved face"], ["😔", "pensive face"],
-  ["🤯", "exploding head"], ["🥳", "partying face"], ["😎", "smiling face with sunglasses"], ["🤓", "nerd face"],
-  ["😕", "confused face"], ["😟", "worried face"], ["😮", "face with open mouth"], ["😲", "astonished face"],
-  ["😱", "face screaming in fear"], ["😩", "weary face"], ["😤", "face with steam from nose"], ["😡", "enraged face"],
-  ["😠", "angry face"], ["🤬", "face with symbols on mouth"], ["💀", "skull"], ["💩", "pile of poo"],
-  ["👋", "waving hand"], ["🤚", "raised back of hand"], ["✋", "raised hand"], ["👌", "OK hand"],
-  ["✌️", "victory hand"], ["🤞", "crossed fingers"], ["🤘", "sign of the horns"], ["👈", "backhand index pointing left"],
-  ["👉", "backhand index pointing right"], ["👆", "backhand index pointing up"], ["👇", "backhand index pointing down"], ["👍", "thumbs up"],
-  ["👎", "thumbs down"], ["✊", "raised fist"], ["👊", "oncoming fist"], ["👏", "clapping hands"],
-  ["🙌", "raising hands"], ["🤝", "handshake"], ["🙏", "folded hands"], ["💪", "flexed biceps"],
-  ["👀", "eyes"], ["🧠", "brain"], ["❤️", "red heart"], ["🧡", "orange heart"],
+  ["😏", "smirking face"], ["😬", "grimacing face"], ["😌", "relieved face"], ["😔", "pensive face", "sad"],
+  ["🤯", "exploding head", "mind blown"], ["🥳", "partying face", "celebrate"], ["😎", "smiling face with sunglasses", "smile cool"], ["🤓", "nerd face"],
+  ["😕", "confused face"], ["😟", "worried face", "sad"], ["😮", "face with open mouth"], ["😲", "astonished face"],
+  ["😱", "face screaming in fear", "scared"], ["😩", "weary face"], ["😤", "face with steam from nose"], ["😡", "enraged face", "mad"],
+  ["😠", "angry face", "mad"], ["🤬", "face with symbols on mouth"], ["💀", "skull"], ["💩", "pile of poo", "poop"],
+  ["👋", "waving hand", "hello hi bye"], ["🤚", "raised back of hand"], ["✋", "raised hand"], ["👌", "OK hand", "okay"],
+  ["✌️", "victory hand", "peace"], ["🤞", "crossed fingers", "luck"], ["🤘", "sign of the horns"], ["👈", "backhand index pointing left"],
+  ["👉", "backhand index pointing right"], ["👆", "backhand index pointing up"], ["👇", "backhand index pointing down"], ["👍", "thumbs up", "+1 like yes approve"],
+  ["👎", "thumbs down", "-1 dislike no"], ["✊", "raised fist"], ["👊", "oncoming fist"], ["👏", "clapping hands", "applause"],
+  ["🙌", "raising hands", "hooray"], ["🤝", "handshake"], ["🙏", "folded hands", "thanks please pray"], ["💪", "flexed biceps", "strong"],
+  ["👀", "eyes", "look watch"], ["🧠", "brain"], ["❤️", "red heart", "love"], ["🧡", "orange heart"],
   ["💛", "yellow heart"], ["💚", "green heart"], ["💙", "blue heart"], ["💜", "purple heart"],
-  ["🖤", "black heart"], ["💔", "broken heart"], ["💯", "hundred points"], ["💥", "collision"],
-  ["✨", "sparkles"], ["⭐", "star"], ["🌟", "glowing star"], ["⚡", "high voltage"],
+  ["🖤", "black heart"], ["💔", "broken heart"], ["💯", "hundred points", "100 score"], ["💥", "collision", "boom"],
+  ["✨", "sparkles"], ["⭐", "star"], ["🌟", "glowing star"], ["⚡", "high voltage", "lightning zap"],
   ["☀️", "sun"], ["🌈", "rainbow"], ["☁️", "cloud"], ["❄️", "snowflake"],
-  ["🎉", "party popper"], ["🎊", "confetti ball"], ["🎁", "wrapped gift"], ["🏆", "trophy"],
-  ["🥇", "1st place medal"], ["🎯", "bullseye"], ["🚀", "rocket"], ["✈️", "airplane"],
-  ["🚧", "construction"], ["🚨", "police car light"], ["⏰", "alarm clock"], ["⏳", "hourglass not done"],
-  ["📅", "calendar"], ["📌", "pushpin"], ["📎", "paperclip"], ["📝", "memo"],
-  ["📈", "chart increasing"], ["📉", "chart decreasing"], ["📊", "bar chart"], ["📦", "package"],
-  ["💡", "light bulb"], ["🔍", "magnifying glass tilted left"], ["🔒", "locked"], ["🔑", "key"],
-  ["🔧", "wrench"], ["🔨", "hammer"], ["⚙️", "gear"], ["🐛", "bug"],
-  ["💻", "laptop"], ["🖥️", "desktop computer"], ["📱", "mobile phone"], ["☕", "hot beverage"],
-  ["✅", "check mark button"], ["✔️", "check mark"], ["❌", "cross mark"], ["⚠️", "warning"],
-  ["⛔", "no entry"], ["❓", "red question mark"], ["❗", "red exclamation mark"], ["➕", "plus"],
+  ["🎉", "party popper", "tada celebrate"], ["🎊", "confetti ball"], ["🎁", "wrapped gift", "present"], ["🏆", "trophy", "win award"],
+  ["🥇", "1st place medal", "gold first winner"], ["🎯", "bullseye", "target"], ["🚀", "rocket", "launch ship"], ["✈️", "airplane"],
+  ["🚧", "construction", "wip"], ["🚨", "police car light", "alert siren"], ["⏰", "alarm clock", "time"], ["⏳", "hourglass not done", "wait time"],
+  ["📅", "calendar", "date"], ["📌", "pushpin", "pin"], ["📎", "paperclip", "attachment"], ["📝", "memo", "note write"],
+  ["📈", "chart increasing"], ["📉", "chart decreasing"], ["📊", "bar chart"], ["📦", "package", "box release"],
+  ["💡", "light bulb", "idea"], ["🔍", "magnifying glass tilted left", "search find"], ["🔒", "locked", "lock secure"], ["🔑", "key"],
+  ["🔧", "wrench", "fix tool"], ["🔨", "hammer", "build tool"], ["⚙️", "gear", "settings"], ["🐛", "bug", "insect"],
+  ["💻", "laptop", "computer"], ["🖥️", "desktop computer", "monitor screen"], ["📱", "mobile phone", "phone"], ["☕", "hot beverage", "coffee tea"],
+  ["✅", "check mark button", "done yes tick ok"], ["✔️", "check mark", "done yes tick"], ["❌", "cross mark", "no wrong x"], ["⚠️", "warning", "caution"],
+  ["⛔", "no entry", "stop forbidden"], ["❓", "red question mark", "why what"], ["❗", "red exclamation mark", "important"], ["➕", "plus"],
   ["➖", "minus"], ["🔴", "red circle"], ["🟡", "yellow circle"], ["🟢", "green circle"],
 ];
+
+/** The emoji a text finds, by name or another word for it: those with a word that is the text first ("ok" before "smoke"). */
+export function emojiFor(query: string) {
+  const wanted = query.trim().toLowerCase();
+  const text = ([, name, other = ""]: typeof EMOJI[number]) => `${name} ${other}`.toLowerCase();
+  const found = EMOJI.filter((emoji) => text(emoji).includes(wanted));
+  const whole = (emoji: typeof EMOJI[number]) => text(emoji).split(" ").includes(wanted);
+  return wanted ? [...found.filter(whole), ...found.filter((emoji) => !whole(emoji))] : found;
+}
 
 /** Cells per row of the grid; insert-row.css draws the same number of columns. */
 const COLUMNS = 8;
@@ -45,7 +54,7 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
-  const shown = EMOJI.filter(([, name]) => name.toLowerCase().includes(query.trim().toLowerCase()));
+  const shown = emojiFor(query);
   const go = (index: number) => {
     const next = Math.max(0, Math.min(shown.length - 1, index));
     setActive(next);
@@ -60,7 +69,8 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
     go(target);
   };
   return <div className="emoji-picker">
-    <input type="search" aria-label="Search emoji" placeholder="Search emoji" value={query} data-autofocus
+    {/* Not type="search": there Escape only clears the text, and the picker needed a second one to close (P03-021). */}
+    <input type="text" role="searchbox" aria-label="Search emoji" autoComplete="off" placeholder="Search emoji" value={query} data-autofocus
       onChange={(event) => { setQuery(event.target.value); setActive(0); }}
       onKeyDown={(event) => {
         if (event.key === "ArrowDown" && shown.length) { event.preventDefault(); go(0); }

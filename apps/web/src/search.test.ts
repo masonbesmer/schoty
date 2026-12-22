@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { rank, type Command } from "./commands.ts";
+import { emojiFor } from "./EmojiPicker.tsx";
+import { chord, shortcutKey } from "./keyboard.ts";
+import { marked, resultRoute, searchable, type SearchResult } from "./search.ts";
+
+describe("search text", () => {
+  it("is trimmed, and says why it cannot be sent", () => {
+    expect(searchable("  coupon ")).toEqual({ q: "coupon" });
+    expect(searchable(" \t ").problem).toBe("empty");
+    expect(searchable("a".repeat(201)).problem).toBe("long");
+    // Characters, as the server counts them, not UTF-16 units.
+    expect(searchable("😀".repeat(200)).problem).toBeUndefined();
+  });
+  it("marks the searched words, short ones only as whole words", () => {
+    const matches = (text: string, q: string) => marked(text, q).filter((part) => part.match).map((part) => part.text);
+    expect(marked("Fix the Coupon box", "coupon")).toEqual([{ text: "Fix the ", match: false }, { text: "Coupon", match: true }, { text: " box", match: false }]);
+    expect(matches("ATL-9 Atlas at 99", "atl-9")).toEqual(["ATL", "9", "Atl"]);
+    expect(matches("a (b) + c", "(+)")).toEqual([]);
+    expect(matches("Überblick über", "ÜBER")).toEqual(["Über", "über"]);
+  });
+  it("opens each kind of result where its issues are", () => {
+    const result = (value: Partial<SearchResult>): SearchResult => ({ id: "x", name: "X", kind: "issue" as const, ...value });
+    const from = { workspace: "w", page: "home" as const };
+    expect(resultRoute(from, "w", result({ key: "ATL-1" }))).toEqual({ workspace: "w", page: "home", issue: "ATL-1" });
+    expect(resultRoute(from, "w", result({ kind: "project" }))).toEqual({ workspace: "w", project: "x" });
+    expect(resultRoute(from, "w", result({ kind: "user" }))).toEqual({ workspace: "w", page: "issues", filter: '{"kind":"assignee","id":"x"}' });
+    expect(resultRoute(from, "w", result({ kind: "label" }))).toEqual({ workspace: "w", page: "issues", filter: '{"kind":"label","id":"x"}' });
+    expect(resultRoute(from, "w", result({ kind: "label", projectId: "p" }))).toEqual({ workspace: "w", project: "p", tab: "issues", filter: '{"kind":"label","id":"x"}' });
+  });
+});
+
+describe("palette ranking (P03-012)", () => {
+  const command = (group: string, label: string, aliases?: string): Command => ({ id: label, group, label, aliases, run: () => undefined });
+  const commands = [command("Pages", "My work"), command("Pages", "Dashboards"), command("Views", "Open by assignee"), command("Views", "Atlas: design reviews"),
+    command("Views", "All projects board"), command("Settings", "Settings: Projects"), command("Appearance", "Theme: Dark"), command("Account", "Sign out", "log out"), command("Shortcuts", "Go to Board"), command("Shortcuts", "Go to Settings")];
+  const labels = (text: string, limit?: number) => rank(commands, text, limit).map((item) => item.label);
+  it("puts a word's start before its middle", () => {
+    expect(labels("sign")).toEqual(["Sign out", "Open by assignee", "Atlas: design reviews"]);
+    expect(labels("board").at(-1)).toBe("Dashboards");
+    expect(labels("board", 2)).toEqual(["All projects board", "Go to Board"]);
+  });
+  it("finds groups and other words, and ignores punctuation", () => {
+    expect(labels("views")).toEqual(["Open by assignee", "Atlas: design reviews", "All projects board"]);
+    expect(labels("log out")).toEqual(["Sign out"]);
+    expect(labels("go to settings")).toEqual(["Go to Settings"]);
+    expect(labels("Theme: Dark")).toEqual(["Theme: Dark"]);
+    expect(labels("?")).toEqual([]);
+    expect(labels("nothing")).toEqual([]);
+  });
+  it("lists the first commands without a text, one group's together", () => {
+    expect(labels("", 3)).toEqual(["My work", "Dashboards", "Open by assignee"]);
+    const groups = rank(commands, "o").map((item) => item.group);
+    expect(groups).toEqual([...groups].sort((a, b) => groups.indexOf(a) - groups.indexOf(b)));
+  });
+});
+
+describe("shortcut keys", () => {
+  const key = (value: string, code: string, shiftKey = false) => shortcutKey({ key: value, code, shiftKey });
+  it("fall back to the printed letter only where the layout has none", () => {
+    expect(key("с", "KeyC")).toBe("c"); // Russian
+    expect(key("ψ", "KeyC")).toBe("c"); // Greek
+    expect(key("л", "KeyK")).toBe("k");
+    expect(key("؟", "Slash", true)).toBe("?");
+    expect(key("C", "KeyC", true)).toBe("c");
+    expect(key("c", "KeyI")).toBe("c"); // Dvorak
+    expect(key("é", "Digit2")).toBe("é");
+    expect(key("Escape", "Escape")).toBe("escape");
+  });
+  it("are written as the device writes them", () => {
+    expect(chord("Ctrl Shift S", false)).toBe("Ctrl Shift S");
+    expect(chord("Ctrl Shift S", true)).toBe("⌘⇧S");
+  });
+});
+
+describe("emoji search (P03-021)", () => {
+  it("finds an emoji by another word for it", () => {
+    const found = (query: string) => emojiFor(query).map(([emoji]) => emoji);
+    expect(found("smile")).toContain("😄");
+    expect(found("laugh")).toContain("😄");
+    expect(found("+1")).toEqual(["👍"]);
+    expect(found("ok")[0]).toBe("👌");
+    expect(found("Rocket")).toEqual(["🚀"]);
+    expect(found("zzz")).toEqual([]);
+  });
+});

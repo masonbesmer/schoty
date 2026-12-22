@@ -5859,8 +5859,11 @@ export interface components {
             name: string;
             /** Format: uuid */
             projectId?: string;
+            /** @description The project an issue or a project label belongs to. */
+            projectName?: string;
             key?: string;
-            /** @description Plain text from the readable issue body. Render as text. */
+            status?: components["schemas"]["WorkflowStatus"];
+            /** @description Plain text from the readable issue description, around the first searched word when it has one, with "…" where it is cut. Mentions and issue references read as the caller may see them. Render as text. */
             snippet?: string;
         };
         SearchPage: {

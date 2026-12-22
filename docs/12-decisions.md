@@ -54,6 +54,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | One-line text | ADR 0172 (amends ADR 0058, 0140, 0160): titles and names refuse line breaks, control characters, invisible-only text and direction overrides through REST and MCP, and CSV import cleans them; emoji, right-to-left text and combining marks pass, and text already stored stays editable | Accepted 2026-12-22 |
 | Deleted comments and guests | ADR 0173 (amends ADR 0018, 0031, 0038, 0143): deleting a comment blanks its earlier versions and exports carry none; a guest reads "Name not shown" for everyone else wherever the server sends a name | Accepted 2026-12-22 |
 | How requests are read and refused | ADR 0174 (amends ADR 0042, 0046, 0047, 0052, 0111, 0140, 0167): caller, workspace, readable request, role, then recent sign-in; field errors name the field; an update that changes nothing does nothing; newest-first comments and activity, agent runs by group | Accepted 2026-12-22 |
+| Search and palette | ADR 0175 (amends ADR 0019, 0133): search results carry status and project, snippets show mentions as the reader may see them, label and person results open filtered issues, ⌘K ranks and does nothing over a dialog | Accepted 2026-12-22 |
 
 ## Critical proofs of concept (do not treat as done)
 1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.
