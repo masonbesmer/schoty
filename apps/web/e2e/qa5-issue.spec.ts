@@ -138,6 +138,34 @@ test("P14-003, P14-004: a description edit survives someone else's change of ano
   await expect(editor).toHaveText("Theirs.");
 });
 
+test("a description edit made at the moment an earlier save is answered is saved too", async ({ page, browser }) => {
+  await signIn(page, browser);
+  const item = await make(page, `Autosave ${run}`);
+  // The first save's answer arrives with an edit in the same task, before the page has drawn that edit.
+  await page.addInitScript(() => {
+    const { fetch } = window;
+    let left = 1;
+    window.fetch = async (...args) => {
+      const request = new Request(...args);
+      const response = await fetch(request);
+      if (request.method !== "PATCH" || !left--) return response;
+      const body = await response.text();
+      const late = () => {
+        const field = document.querySelector<HTMLElement & { editor?: { commands: { insertContent: (text: string) => boolean } } }>(".description-field .ProseMirror");
+        field?.editor?.commands.insertContent(" and late");
+        return body;
+      };
+      return Object.assign(new Response(null, response), { text: () => Promise.resolve().then(late), json: () => Promise.resolve().then(() => JSON.parse(late()) as unknown) });
+    };
+  });
+  await go(page, `project=${id}&tab=issues&issue=${item.key}`);
+  const editor = page.getByRole("region", { name: new RegExp(item.key, "u") }).getByRole("textbox", { name: "Description" });
+  await editor.click();
+  await page.keyboard.type("Early");
+  await expect(editor).toHaveText("Early and late");
+  await expect.poll(async () => JSON.stringify((await read(page, item)).description)).toContain("Early and late");
+});
+
 test("P12-006: a field dialog saves over a change of another field, and says what the same field is now", async ({ page, browser }) => {
   await signIn(page, browser);
   const item = await make(page, `Menu ${run}`);
