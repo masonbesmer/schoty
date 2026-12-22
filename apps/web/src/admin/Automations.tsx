@@ -1,16 +1,20 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { Background, Controls, Handle, Position, ReactFlow, type Connection, type Edge as FlowEdge, type Node as FlowNode, type NodeChangeset, type NodeProps } from "@xyflow/react";
+import { Background, Controls, Handle, Position, ReactFlow, type Connection, type Edge as FlowEdge, type Node as FlowNode, type NodeChangeset, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, check, data, message, versionTag } from "../api.ts";
-import { Alert, Form, FormError, val } from "../forms.tsx";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, check, data, message, problemCode, versionTag } from "../api.ts";
+import { Alert, CopyButton, fieldError, Form, FormError, val } from "../forms.tsx";
 import { useMilestones } from "../Milestones.tsx";
-import { isWorkspaceAdmin, priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
+import { isWorkspaceAdmin, priorities, priorityLabel, statusesOf, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAgentProfiles, usePipelines } from "../agents.ts";
 import { useAdminAction } from "./common.tsx";
+import { days, describeRule, weekdayOf, ZoneInput, zoneProblem } from "./schedule.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { ask } from "../confirm.tsx";
+import { announce } from "../announce.tsx";
+import { may } from "../may.ts";
+import { useMedia } from "../swipe.ts";
 import { Conflict } from "../Conflict.tsx";
 import { changedMeanwhile, useEdits } from "../edits.ts";
 import { useLeaveGuard } from "../leave.ts";
@@ -75,7 +79,7 @@ function StepNode({ data: d }: NodeProps<FlowNode<{ node?: AutoNode; trigger?: T
     {d.node && <Handle type="target" position={Position.Top} />}
     <strong>{d.trigger ? `When: ${triggerLabel[d.trigger.type]}` : d.node ? summary(d.node) : ""}</strong>
     {d.node && <span className="muted">{d.node.id}</span>}
-    {d.problem && <span className="danger">{d.problem}</span>}
+    {d.problem && <span className="danger">Needs fixing</span>}
     {isCondition
       ? <><Handle type="source" id="true" position={Position.Bottom} style={{ left: "30%" }} /><Handle type="source" id="false" position={Position.Bottom} style={{ left: "70%" }} />
         <span className="flow-branches"><span>true</span><span>false</span></span></>
@@ -121,12 +125,13 @@ export function Automations({ project }: { project: Project }) {
     if (unsaved.current) ask({ ...leaving, action: "Discard" }, () => { unsaved.current = false; setOpen(id); }); else setOpen(id);
   };
   const [imported, setImported] = useState("");
+  const { manage, configure } = may(project);
   const rules = useQuery({
     queryKey: key("automations", project.id),
-    enabled: project.capabilities.administer,
+    enabled: manage,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/automations", { params: { path: { workspace, project: project.id } }, signal })).items,
   });
-  if (!project.capabilities.administer) return null;
+  if (!manage) return null;
   const path = { workspace, project: project.id };
   const current = rules.data?.find((r) => r.id === open);
   return <section className="panel" aria-labelledby="automations-title">
@@ -142,7 +147,8 @@ export function Automations({ project }: { project: Project }) {
         {r.skippedRuns > 0 && <span className="danger"> · {String(r.skippedRuns)} triggers skipped ({r.lastSkipReason === "depth_limit" ? "loop limit" : "run limit"})</span>}</p>
       <button className="quiet" onClick={() => { show(open === r.id ? undefined : r.id); }} aria-expanded={open === r.id}>{open === r.id ? "Close" : "Open"}<span className="visually-hidden"> {r.name}</span></button>
     </li>)}</ul>
-    <Form className="row" action={action} fieldset={false} submit={(fields, form) => {
+    {rules.data?.length === 0 && <p className="muted">No rules yet. A rule runs steps, such as moving an issue or sending a message, when something happens in this project.</p>}
+    {configure && <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
       const name = val(fields, "name").trim();
       action.run(async () => {
         const created = data(await api.POST("/workspaces/{workspace}/projects/{project}/automations", { params: { path }, body: { name, draft: emptyDefinition() } }));
@@ -154,8 +160,8 @@ export function Automations({ project }: { project: Project }) {
     }}>
       <label className="field"><span>New rule name</span><input name="name" required maxLength={100} /></label>
       <FormError />
-      <button type="submit" disabled={action.busy}>Create rule</button>
-      <label className="field"><span>Import rule (JSON)</span><input type="file" accept="application/json,.json" onChange={(event) => {
+      <button type="submit" className="secondary" disabled={action.busy}>Create rule</button>
+      <label className="field file-field"><span>Import rule (JSON)</span><input type="file" accept="application/json,.json" onChange={(event) => {
         const file = event.target.files?.[0];
         if (!file) return;
         setImported("");
@@ -173,12 +179,15 @@ export function Automations({ project }: { project: Project }) {
         });
         event.target.value = "";
       }} /></label>
-    </Form>
-    {current && <RuleEditor key={current.id} project={project} rule={current} onDirty={onDirty} onClose={() => { setOpen(undefined); }} />}
+    </Form>}
+    {current && <RuleEditor key={current.id} project={project} rule={current} editable={configure} onDirty={onDirty} onClose={() => { setOpen(undefined); }} />}
   </section>;
 }
 
-function RuleEditor({ project, rule, onDirty, onClose }: { project: Project; rule: Rule; onDirty: (dirty: boolean) => void; onClose: () => void }) {
+/** How the graph is placed: beside the zoom buttons, small rules at their own size, long ones down to a fifth (A10-2, P19-015). */
+const fit = { padding: { top: "16px", right: "16px", bottom: "16px", left: "72px" }, minZoom: 0.2, maxZoom: 1 } as const;
+
+function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Project; rule: Rule; editable: boolean; onDirty: (dirty: boolean) => void; onClose: () => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
@@ -198,6 +207,23 @@ function RuleEditor({ project, rule, onDirty, onClose }: { project: Project; rul
   const unchanged = rule.published !== undefined && JSON.stringify(rule.draft) === JSON.stringify(rule.published);
   const path = { workspace, project: project.id, automation: rule.id };
   const header = { "If-Match": versionTag(rule.version) };
+  // Wheel and swipe scroll the page over the graph (P19-004). The wheel zooms with Ctrl or ⌘ held; on a touch screen a tap
+  // turns moving and zooming on until something outside the graph is pressed.
+  const touch = useMedia("(pointer: coarse)");
+  const [held, setHeld] = useState(false);
+  const live = !touch || held;
+  const canvas = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!held) return undefined;
+    const leave = (event: PointerEvent) => { if (!canvas.current?.contains(event.target as Node)) setHeld(false); };
+    document.addEventListener("pointerdown", leave);
+    return () => { document.removeEventListener("pointerdown", leave); };
+  }, [held]);
+  const [flow, setFlow] = useState<ReactFlowInstance>();
+  const steps = def.nodes.length;
+  // A step added or removed changes what fits.
+  useEffect(() => { void flow?.fitView(fit); }, [flow, steps]);
   const problems = useMemo(() => new Map(rule.draftProblems.filter((p) => p.nodeId).map((p) => [p.nodeId ?? "", p.message])), [rule.draftProblems]);
   const pos = positions(def);
   const nodes: FlowNode[] = [
@@ -222,7 +248,14 @@ function RuleEditor({ project, rule, onDirty, onClose }: { project: Project; rul
     update({ edges: [...def.edges, { from, to, ...(when && { when }) }] });
   };
 
+  const zone = def.trigger.schedule ? zoneProblem(def.trigger.schedule.timeZone) : "";
+  // A rule without steps is new, not wrong: it gets a hint instead of an error (P19-014).
+  const empty = rule.draft.nodes.length === 0;
+  const faults = rule.draftProblems.filter((p) => !empty || p.nodeId);
+  const stepName = (id: string) => { const node = rule.draft.nodes.find((n) => n.id === id); return id === "trigger" ? "Trigger" : node ? `${summary(node)} (${id})` : id; };
+
   const save = (version: number) => {
+    if (zone) { setSelected("trigger"); action.fail(zone); return; }
     action.run(async () => {
       const result = await api.PUT("/workspaces/{workspace}/projects/{project}/automations/{automation}", {
         params: { path, header: { "If-Match": versionTag(version) } }, body: { name: name.trim(), draft: def, ...(runAs && { runAs }) },
@@ -231,20 +264,22 @@ function RuleEditor({ project, rule, onDirty, onClose }: { project: Project; rul
       const saved = data(result);
       edits.saved(saved.version, { name: saved.name, runAs: saved.runAs ?? "", def: saved.draft });
       await refresh();
+      announce(saved.draftProblems.length > 0 ? `Draft saved. ${String(saved.draftProblems.length)} ${saved.draftProblems.length === 1 ? "thing needs" : "things need"} fixing before it can be published.` : "Draft saved.");
     });
   };
 
   return <div className="automation-editor">
     {action.dialog}
     <div className="section-head">
-      <label className="field"><span>Rule name</span><input value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} /></label>
-      <RunAs value={runAs} onChange={setRunAs} />
+      <label className="field"><span>Rule name</span><input value={name} maxLength={100} readOnly={!editable} onChange={(e) => { setName(e.target.value); }} /></label>
+      {editable && <RunAs value={runAs} onChange={setRunAs} />}
       <div className="actions">
-        <button disabled={action.busy || !dirty || edits.behind} onClick={() => { save(edits.version); }}>Save draft</button>
+        {editable && <><button disabled={action.busy || !dirty || edits.behind} onClick={() => { save(edits.version); }}>Save draft</button>
         <button className="secondary" disabled={action.busy || dirty || rule.draftProblems.length > 0 || unchanged} onClick={() => {
           action.run(async () => {
-            data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/publish", { params: { path, header } }));
+            const live = data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/publish", { params: { path, header } }));
             await refresh();
+            announce(`Version ${String(live.publishedVersion ?? "")} of ${live.name} published. The rule is ${live.enabled ? "enabled" : "disabled"}.`);
           });
         }}>Publish</button>
         <button className="secondary" disabled={action.busy || dirty || !rule.publishedVersion} onClick={() => {
@@ -252,7 +287,7 @@ function RuleEditor({ project, rule, onDirty, onClose }: { project: Project; rul
             data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/state", { params: { path, header }, body: { enabled: !rule.enabled } }));
             await refresh();
           });
-        }}>{rule.enabled ? "Disable" : "Enable"}</button>
+        }}>{rule.enabled ? "Disable" : "Enable"}</button></>}
         <button className="quiet" onClick={() => {
           action.run(async () => {
             const exported = data(await api.GET("/workspaces/{workspace}/projects/{project}/automations/{automation}/export", { params: { path } }));
@@ -264,7 +299,7 @@ function RuleEditor({ project, rule, onDirty, onClose }: { project: Project; rul
             URL.revokeObjectURL(url);
           });
         }}>Export</button>
-        <button className="quiet danger" disabled={action.busy} onClick={() => {
+        {editable && <button className="quiet danger" disabled={action.busy} onClick={() => {
           ask({ title: `Delete ${rule.name}?`, detail: "Its versions and runs are deleted too.", action: "Delete" }, () => {
             action.run(async () => {
               check(await api.DELETE("/workspaces/{workspace}/projects/{project}/automations/{automation}", { params: { path, header } }));
@@ -272,7 +307,7 @@ function RuleEditor({ project, rule, onDirty, onClose }: { project: Project; rul
               await refresh();
             });
           });
-        }}>Delete</button>
+        }}>Delete</button>}
       </div>
     </div>
     <Alert>{action.error}</Alert>
@@ -280,15 +315,17 @@ function RuleEditor({ project, rule, onDirty, onClose }: { project: Project; rul
     {dirty ? <p className="muted" role="status">Unsaved changes. Save the draft to check it; publishing uses the saved draft.</p>
       : rule.publishedVersion !== undefined && rule.publishedVersion > 0 && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(rule.publishedVersion)}, which is live.`
         : `The saved draft has changes that are not live yet; version ${String(rule.publishedVersion)} is live until you publish.`}</p>}
-    {!dirty && rule.draftProblems.length > 0 && <div className="notice error" role="alert"><p>Fix these before publishing:</p>
-      <ul>{rule.draftProblems.map((p, i) => <li key={i}>{p.nodeId && <code>{p.nodeId}</code>} {p.message}</li>)}</ul></div>}
-    {rule.webhookPath && <p className="muted">Incoming webhook: <code>{location.origin + rule.webhookPath}</code>, signed with the rule's secret.</p>}
-    {secret && <p className="notice" role="status">Secret (shown once): <code className="one-time">{secret}</code></p>}
+    {!dirty && empty && <p className="muted">This rule has no steps yet. Add a condition, an action or a delay after the trigger, then save the draft.</p>}
+    {!dirty && faults.length > 0 && <div className="notice error" role="alert"><p>Fix these before publishing:</p>
+      <ul>{faults.map((p, i) => <li key={i}>{p.nodeId && <strong>{stepName(p.nodeId)}: </strong>}{p.message}</li>)}</ul></div>}
     <div className="automation-layout">
-      <div className="automation-canvas" aria-label="Rule graph">
-        <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView
+      <div ref={canvas} className="automation-canvas" aria-label="Rule graph" data-live={live || undefined} onClick={() => { if (touch) setHeld(true); }}>
+        <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView onInit={setFlow}
           // A long rule fits the canvas: the default minimum zoom (0.5) cut off rules of eight steps (A10-2).
-          minZoom={0.2} fitViewOptions={{ padding: 0.1, minZoom: 0.2 }}
+          minZoom={fit.minZoom} fitViewOptions={fit} proOptions={{ hideAttribution: true }}
+          zoomOnScroll={false} preventScrolling={false} panOnDrag={live} zoomOnPinch={live} zoomOnDoubleClick={!touch}
+          nodesDraggable={editable && live} nodesConnectable={editable} deleteKeyCode={editable ? "Backspace" : null}
+          onNodeClick={() => { if (matchMedia(stacked).matches) panel.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }}
           onNodesChange={(changes: NodeChangeset) => {
             const sel = changes.getByType("select").find((c) => c.selected);
             if (sel) setSelected(sel.id);
@@ -307,31 +344,36 @@ function RuleEditor({ project, rule, onDirty, onClose }: { project: Project; rul
             const ids = new Set(removed.map((n) => n.id));
             update({ nodes: def.nodes.filter((n) => !ids.has(n.id)), edges: def.edges.filter((e) => !ids.has(e.from) && !ids.has(e.to)) });
           }}>
-          <Background /><Controls />
+          <Background /><Controls showInteractive={false} fitViewOptions={fit} />
         </ReactFlow>
+        {touch && !held && <p className="canvas-hint">Tap to move and zoom</p>}
       </div>
-      <aside className="automation-panel" aria-label="Step settings">
-        <div className="actions" role="group" aria-label="Add a step after the selected one">
+      <aside ref={panel} className="automation-panel" aria-label="Step settings">
+        {editable && <div className="actions" role="group" aria-label="Add a step after the selected one">
           <button className="secondary" onClick={() => { add("condition"); }}>Add condition</button>
           <button className="secondary" onClick={() => { add("action"); }}>Add action</button>
           <button className="secondary" onClick={() => { add("delay"); }}>Add delay</button>
-        </div>
+        </div>}
         <label className="field"><span>Selected step</span><select value={selected} onChange={(e) => { setSelected(e.target.value); }}>
           <option value="trigger">Trigger</option>{def.nodes.map((n) => <option key={n.id} value={n.id}>{n.id}: {summary(n)}</option>)}
         </select></label>
+        <fieldset className="plain-fieldset" disabled={!editable}>
         {selected === "trigger"
-          ? <TriggerForm trigger={def.trigger} onChange={(trigger) => { update({ trigger }); }} onSecret={rule.publishedVersion ? () => {
-            action.run(async () => { setSecret(data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/webhook-secret", { params: { path } })).secret); });
-          } : undefined} />
-          : def.nodes.filter((n) => n.id === selected).map((n) => <StepForm key={n.id} project={project} node={n} onChange={setNode} onRemove={() => {
+          ? <TriggerForm trigger={def.trigger} problem={dirty ? undefined : problems.get("trigger")} onChange={(trigger) => { update({ trigger }); }}>
+            <WebhookAccess rule={rule} secret={secret} busy={action.busy} onSecret={() => {
+              action.run(async () => { setSecret(data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/webhook-secret", { params: { path } })).secret); await refresh(); });
+            }} />
+          </TriggerForm>
+          : def.nodes.filter((n) => n.id === selected).map((n) => <StepForm key={n.id} project={project} node={n} problem={dirty ? undefined : problems.get(n.id)} onChange={setNode} onRemove={() => {
             update({ nodes: def.nodes.filter((x) => x.id !== n.id), edges: def.edges.filter((e) => e.from !== n.id && e.to !== n.id) });
             setSelected("trigger");
           }} />)}
         <Connections def={def} from={selected} onConnect={connect} onRemove={(e) => { update({ edges: def.edges.filter((x) => x !== e) }); }} />
+        </fieldset>
       </aside>
     </div>
-    <DryRun project={project} rule={rule} />
-    <Runs project={project} rule={rule} />
+    {editable && <DryRun project={project} rule={rule} />}
+    <Runs project={project} rule={rule} editable={editable} />
   </div>;
 }
 
@@ -372,11 +414,37 @@ function Connections({ def, from, onConnect, onRemove }: { def: Definition; from
   </fieldset>;
 }
 
-function TriggerForm({ trigger, onChange, onSecret }: { trigger: Trigger; onChange: (t: Trigger) => void; onSecret: (() => void) | undefined }) {
+/** Where the step form moves under the graph (styles.css). */
+const stacked = "(max-width: 900px)";
+
+/** What the draft check says about the step whose form this is. */
+const StepProblem = ({ children }: { children: string | undefined }) => children ? <p className="notice error at-field">{children}</p> : null;
+
+/** The address and secret of a rule whose live version starts from an incoming webhook (P19-006). */
+function WebhookAccess({ rule, secret, busy, onSecret }: { rule: Rule; secret: string | undefined; busy: boolean; onSecret: () => void }) {
+  if (!rule.webhookPath) return <p className="hint">Save and publish the rule to get its URL and secret.</p>;
+  const url = location.origin + rule.webhookPath;
+  return <div className="webhook-access">
+    <p>URL: <code className="one-time">{url}</code></p>
+    <CopyButton text={url}>Copy URL</CopyButton>
+    {/* Publishing makes the first secret without showing it, so asking for a new one is also how to get the first (P19-006). */}
+    {secret ? <><p className="notice" role="status">Secret (shown once): <code className="one-time">{secret}</code></p><CopyButton text={secret}>Copy secret</CopyButton></>
+      : <p className="muted">The secret is shown only when it is made. If the sender does not have it, make a new one.</p>}
+    <button type="button" className="secondary" disabled={busy} onClick={() => {
+      ask({ title: `Make a new secret for ${rule.name}?`, detail: "The current secret stops working at once: deliveries are refused until the sender has the new one.", action: "Make new secret" }, onSecret);
+    }}>New secret</button>
+  </div>;
+}
+
+function TriggerForm({ trigger, problem, onChange, children }: { trigger: Trigger; problem: string | undefined; onChange: (t: Trigger) => void; children: ReactNode }) {
   const toggle = <T extends string>(list: T[] | undefined, v: T) => list?.includes(v) ? list.filter((x) => x !== v) : [...(list ?? []), v];
   const schedule = trigger.schedule ?? { frequency: "daily" as const, startDate: today(), time: "09:00", timeZone: timeZone() };
+  const setSchedule = (changes: { [K in keyof typeof schedule]?: (typeof schedule)[K] | undefined }) => { onChange({ ...trigger, schedule: patch(schedule, changes) }); };
+  const weekdays = schedule.byDay?.length ? schedule.byDay : [weekdayOf(schedule.startDate)];
+  const zone = trigger.type === "schedule" ? zoneProblem(schedule.timeZone) : "";
   return <fieldset>
     <legend>Trigger</legend>
+    <StepProblem>{problem}</StepProblem>
     <label className="field"><span>When</span><select value={trigger.type} onChange={(e) => {
       const type = e.target.value as Trigger["type"];
       onChange(type === "git.pull_request" ? { type, states: ["merged"] } : type === "git.ci" ? { type, statuses: ["failure"] } : type === "schedule" ? { type, schedule } : { type });
@@ -386,34 +454,56 @@ function TriggerForm({ trigger, onChange, onSecret }: { trigger: Trigger; onChan
     {trigger.type === "git.ci" && <div className="check-row">{(["success", "failure", "pending"] as const).map((s) =>
       <label key={s} className="check"><input type="checkbox" checked={trigger.statuses?.includes(s) ?? false} onChange={() => { onChange({ ...trigger, statuses: toggle(trigger.statuses, s) }); }} /> {s}</label>)}</div>}
     {trigger.type === "schedule" && <>
-      <label className="field"><span>Repeats</span><select value={schedule.frequency} onChange={(e) => { onChange({ ...trigger, schedule: { ...schedule, frequency: e.target.value as typeof schedule.frequency } }); }}>
+      <label className="field"><span>Repeats</span><select value={schedule.frequency} onChange={(e) => {
+        // The days belong to one frequency: the server refuses weekdays on a monthly rule.
+        setSchedule({ frequency: e.target.value as typeof schedule.frequency, byDay: undefined, byMonthDay: undefined });
+      }}>
         <option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
-      <label className="field"><span>Starting</span><input type="date" value={schedule.startDate} onChange={(e) => { onChange({ ...trigger, schedule: { ...schedule, startDate: e.target.value } }); }} /></label>
-      <label className="field"><span>At</span><input type="time" value={schedule.time} onChange={(e) => { onChange({ ...trigger, schedule: { ...schedule, time: e.target.value } }); }} /></label>
-      <label className="field"><span>Time zone</span><input value={schedule.timeZone} onChange={(e) => { onChange({ ...trigger, schedule: { ...schedule, timeZone: e.target.value } }); }} /></label>
+      {schedule.frequency === "weekly" && <fieldset className="choices"><legend>On</legend>{days.map(([day, label]) => <label key={day}>
+        <input type="checkbox" checked={weekdays.includes(day)} onChange={() => {
+          const next = days.map(([item]) => item).filter((item) => item === day ? !weekdays.includes(day) : weekdays.includes(item));
+          // A weekly rule needs a day: the last one stays.
+          if (next.length > 0) setSchedule({ byDay: next });
+        }} /> {label}</label>)}</fieldset>}
+      {schedule.frequency === "monthly" && <label className="field"><span>Day of the month</span><select value={schedule.byMonthDay?.length === 1 ? schedule.byMonthDay[0] : schedule.byMonthDay?.length ? "several" : Number(schedule.startDate.slice(8))}
+        onChange={(e) => { setSchedule({ byMonthDay: [Number(e.target.value)] }); }}>
+        {(schedule.byMonthDay?.length ?? 0) > 1 && <option value="several">{schedule.byMonthDay?.join(", ")}</option>}
+        {Array.from({ length: 31 }, (_, at) => <option key={at + 1} value={at + 1}>{at + 1}</option>)}<option value={-1}>Last day</option></select></label>}
+      <label className="field"><span>Starting</span><input type="date" value={schedule.startDate} onChange={(e) => { setSchedule({ startDate: e.target.value }); }} /></label>
+      <label className="field"><span>At</span><input type="time" value={schedule.time} onChange={(e) => { setSchedule({ time: e.target.value }); }} /></label>
+      <label className="field"><span>Time zone</span><ZoneInput value={schedule.timeZone} aria-invalid={zone ? true : undefined} onChange={(e) => { setSchedule({ timeZone: e.target.value }); }} /></label>
+      {zone ? <p className="field-error">{zone}</p> : schedule.startDate && <p className="hint">{describeRule(schedule)}.</p>}
     </>}
-    {trigger.type === "webhook" && <p className="muted">POST JSON (optionally {"{\"issueKey\": \"ENG-1\"}"}) with a unique <code>X-Schoty-Delivery</code>, <code>X-Schoty-Timestamp</code> (Unix seconds), and <code>X-Schoty-Signature: sha256=</code>HMAC-SHA256 of <code>inbound.&lt;timestamp&gt;.&lt;delivery&gt;.&lt;body&gt;</code> with the rule's secret.
-      {onSecret && <button className="quiet" onClick={onSecret}>New secret</button>}</p>}
+    {trigger.type === "webhook" && <p className="muted">POST JSON (optionally {"{\"issueKey\": \"ENG-1\"}"}) with a unique <code>X-Schoty-Delivery</code>, <code>X-Schoty-Timestamp</code> (Unix seconds), and <code>X-Schoty-Signature: sha256=</code>HMAC-SHA256 of <code>inbound.&lt;timestamp&gt;.&lt;delivery&gt;.&lt;body&gt;</code> with the rule's secret.</p>}
+    {trigger.type === "webhook" && children}
   </fieldset>;
 }
 
-function StepForm({ project, node, onChange, onRemove }: { project: Project; node: AutoNode; onChange: (n: AutoNode) => void; onRemove: () => void }) {
+function StepForm({ project, node, problem, onChange, onRemove }: { project: Project; node: AutoNode; problem: string | undefined; onChange: (n: AutoNode) => void; onRemove: () => void }) {
   return <fieldset>
     <legend>Step {node.id}</legend>
+    <StepProblem>{problem}</StepProblem>
     <label className="field"><span>Label (optional)</span><input value={node.label ?? ""} maxLength={100} onChange={(e) => { onChange(patch(node, { label: e.target.value || undefined })); }} /></label>
     {node.type === "delay" && <DelayForm node={node} onChange={onChange} />}
     {node.type === "condition" && node.condition && <ConditionForm project={project} condition={node.condition} onChange={(condition) => { onChange({ ...node, condition }); }} />}
-    {node.type === "action" && node.action && <ActionForm project={project} action={node.action} onChange={(a) => { onChange({ ...node, action: a }); }} />}
+    {node.type === "action" && node.action && <ActionForm project={project} action={node.action} refused={Boolean(problem)} onChange={(a) => { onChange({ ...node, action: a }); }} />}
     <button className="quiet danger" onClick={onRemove}>Remove step</button>
   </fieldset>;
 }
 
 function DelayForm({ node, onChange }: { node: AutoNode; onChange: (n: AutoNode) => void }) {
   const seconds = node.delaySeconds ?? 3600;
-  const unit = seconds % 86400 === 0 ? 86400 : seconds % 3600 === 0 ? 3600 : 60;
+  // The unit and the text stay as chosen and typed: 120 minutes does not turn into 2 hours while typing (P19-011).
+  const [unit, setUnit] = useState(seconds % 86400 === 0 ? 86400 : seconds % 3600 === 0 ? 3600 : 60);
+  const [typed, setTyped] = useState<string>();
+  const shown = typed !== undefined && (typed === "" || Math.round(Number(typed) * unit) === seconds) ? typed : String(Number((seconds / unit).toFixed(4)));
   return <div className="row">
-    <label className="field"><span>Wait</span><input type="number" min={1} value={seconds / unit} onChange={(e) => { onChange({ ...node, delaySeconds: Math.max(1, Number(e.target.value)) * unit }); }} /></label>
-    <label className="field"><span>Unit</span><select value={unit} onChange={(e) => { onChange({ ...node, delaySeconds: (seconds / unit) * Number(e.target.value) }); }}>
+    <label className="field"><span>Wait</span><input type="number" min={1 / 60} step="any" value={shown} onChange={(e) => {
+      setTyped(e.target.value);
+      const next = Math.round(Number(e.target.value) * unit);
+      if (next > 0) onChange({ ...node, delaySeconds: next });
+    }} onBlur={() => { setTyped(undefined); }} /></label>
+    <label className="field"><span>Unit</span><select value={unit} onChange={(e) => { setTyped(undefined); setUnit(Number(e.target.value)); }}>
       <option value={60}>minutes</option><option value={3600}>hours</option><option value={86400}>days</option></select></label>
   </div>;
 }
@@ -466,7 +556,7 @@ function useOptions(project: Project): Partial<Record<NonNullable<Condition["fie
   const types = useProjectTypes(project.id).data ?? [];
   const labels = useProjectLabels(project.id).data ?? [];
   const milestones = useMilestones(project.id).data ?? [];
-  const statuses = [...new Map(types.flatMap((t) => t.statuses ?? []).map((s) => [s.id, s.name])).entries()];
+  const statuses = statusesOf(types).map((s): [string, string] => [s.id, s.name]);
   return {
     priority: priorities.map((p) => [p, priorityLabel[p] ?? p]),
     status: statuses,
@@ -477,7 +567,7 @@ function useOptions(project: Project): Partial<Record<NonNullable<Condition["fie
   };
 }
 
-function ActionForm({ project, action: a, onChange }: { project: Project; action: Action; onChange: (a: Action) => void }) {
+function ActionForm({ project, action: a, refused, onChange }: { project: Project; action: Action; refused: boolean; onChange: (a: Action) => void }) {
   const options = useOptions(project);
   const templates = useTemplates(project.id).data ?? [];
   const profiles = useAgentProfiles().data ?? [];
@@ -486,7 +576,7 @@ function ActionForm({ project, action: a, onChange }: { project: Project; action
     <label className="field"><span>Action</span><select value={a.type} onChange={(e) => {
       const type = e.target.value as Action["type"];
       onChange(type === "issue.update" ? { type, priority: "high" } : type === "issue.transition" ? { type, toStatus: options.status?.[0]?.[0] ?? "done" }
-        : type === "notify" ? { type, recipients: ["assignees"], text: "Please take a look." } : type === "webhook" ? { type, url: "https://" }
+        : type === "notify" ? { type, recipients: ["assignees"], text: "Please take a look." } : type === "webhook" ? { type }
         : type === "agent.queue" ? patch<Action>({ type }, { agentProfileId: profiles[0]?.id, pipelineId: pipelines[0]?.id })
         : { type, text: type === "issue.create" ? "New issue" : "Automated note" });
     }}>{Object.entries(actionLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
@@ -522,7 +612,7 @@ function ActionForm({ project, action: a, onChange }: { project: Project; action
       <label className="field"><span>Pipeline</span><select value={a.pipelineId ?? ""} onChange={(e) => { onChange(patch(a, { pipelineId: e.target.value || undefined })); }}>
         <option value="">Choose…</option>{pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     </>}
-    {a.type === "webhook" && <label className="field"><span>URL (https)</span><input type="url" value={a.url ?? ""} onChange={(e) => { onChange({ ...a, url: e.target.value }); }} /></label>}
+    {a.type === "webhook" && <label className="field"><span>URL (https)</span><input type="url" placeholder="https://example.com/hooks/schoty" aria-invalid={refused || undefined} value={a.url ?? ""} onChange={(e) => { onChange(patch(a, { url: e.target.value || undefined })); }} /></label>}
   </>;
 }
 
@@ -538,9 +628,18 @@ function DryRun({ project, rule }: { project: Project; rule: Rule }) {
       setResult(undefined);
       action.run(async () => {
         let issueId: string | undefined;
-        if (issueKey) issueId = data(await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey } } })).id;
-        setResult(data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/dry-run", {
-          params: { path: { workspace, project: project.id, automation: rule.id } }, body: issueId ? { issueId } : {} })));
+        if (issueKey) {
+          const found = await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey } } });
+          if (found.response.status === 404) throw fieldError(`There is no issue ${issueKey} in this workspace.`, "issueKey");
+          issueId = data(found).id;
+        }
+        try {
+          setResult(data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/dry-run", {
+            params: { path: { workspace, project: project.id, automation: rule.id } }, body: issueId ? { issueId } : {} })));
+        } catch (error) {
+          if (problemCode(error) === "validation_failed" || problemCode(error) === "invalid_automation") throw fieldError(issueKey ? `${issueKey} is not in ${project.name}. Choose an issue of this project.` : "Enter the key of an issue to test the rule on.", "issueKey");
+          throw error;
+        }
       });
     }}>
       <label className="field"><span>Issue key</span><input name="issueKey" placeholder={`${project.key}-1`} /></label>
@@ -556,7 +655,7 @@ function DryRun({ project, rule }: { project: Project; rule: Rule }) {
 
 const runStatus: Record<Run["status"], string> = { queued: "Queued", running: "Running", waiting: "Waiting", succeeded: "Succeeded", failed: "Failed", canceled: "Canceled" };
 
-function Runs({ project, rule }: { project: Project; rule: Rule }) {
+function Runs({ project, rule, editable }: { project: Project; rule: Rule; editable: boolean }) {
   const { workspace } = useScope();
   const key = useKey();
   const action = useAdminAction();
@@ -585,10 +684,10 @@ function Runs({ project, rule }: { project: Project; rule: Rule }) {
         <td id={`run-status-${r.id}`} tabIndex={-1} className={r.status === "failed" ? "danger" : undefined}>{runStatus[r.status]}{r.error && <><br /><span className="muted">{r.error}</span></>}</td>
         <td>{r.steps.map((s) => `${s.nodeId}: ${s.status}${s.outcome && s.outcome !== "done" ? ` (${s.outcome})` : ""}`).join(", ") || "—"}</td>
         <td>
-          {r.status === "failed" && <button className="quiet" aria-disabled={action.busy} onClick={() => {
+          {editable && r.status === "failed" && <button className="quiet" aria-disabled={action.busy} onClick={() => {
             action.run(async () => { data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/retry", { params: { path: { ...path, run: r.id } } })); await changed(r.id); });
           }}>Retry</button>}
-          {(r.status === "queued" || r.status === "running" || r.status === "waiting") && <button className="quiet danger" aria-disabled={action.busy} onClick={() => {
+          {editable && (r.status === "queued" || r.status === "running" || r.status === "waiting") && <button className="quiet danger" aria-disabled={action.busy} onClick={() => {
             action.run(async () => { data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/cancel", { params: { path: { ...path, run: r.id } } })); await changed(r.id); });
           }}>Cancel</button>}
         </td>
