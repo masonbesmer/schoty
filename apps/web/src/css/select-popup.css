@@ -54,7 +54,7 @@
 
 /* Due date: a 584px card over the dialog; 24px padding, a 16px/500 title and a 16px close; a 20px typed date; two
    252px months 32px apart (16px/500 names, 16px muted weekday heads, 32px days with a 4px radius, today outlined). */
-.popover.select-pop:has(.due-popup) { max-height: calc(100svh - 16px); overflow-y: auto; }
+.popover.select-pop:has(.due-popup) { max-height: calc(100svh - 16px); overflow-y: auto; scroll-padding-block-end: calc(72 * var(--px)); }
 .due-popup { width: calc(582 * var(--px)); max-width: 100%; color: var(--ink); }
 .due-head { display: flex; align-items: center; justify-content: space-between; padding: calc(24 * var(--px)); }
 .due-head strong { font-size: calc(16 * var(--px)); font-weight: 500; }
@@ -79,8 +79,22 @@
 .due-popup .due-grid button.other-month { color: var(--muted); }
 .due-popup .due-grid button[aria-current="date"] { border-color: var(--control-line); background: var(--hover); font-weight: 600; }
 .due-popup .due-grid button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
-.due-foot { display: flex; justify-content: flex-end; gap: calc(8 * var(--px)); padding: calc(16 * var(--px)) calc(24 * var(--px)); border-block-start: 1px solid var(--line); }
+/* Save stays in sight while the card scrolls. */
+.due-foot { position: sticky; inset-block-end: 0; z-index: 1; background: var(--overlay-bg); display: flex; justify-content: flex-end; gap: calc(8 * var(--px)); padding: calc(16 * var(--px)) calc(24 * var(--px)); border-block-start: 1px solid var(--line); }
 .due-foot button { min-height: calc(36 * var(--px)); padding: 0 calc(16 * var(--px)); font-size: calc(13 * var(--px)); border-radius: calc(6 * var(--px)); }
+/* A phone or a short window shows one month (NewIssuePopups.tsx), in a card of its size; short, the typed date stands beside it (P11-007). */
+.due-popup[data-single] { width: calc(334 * var(--px)); }
+.due-popup[data-single] .due-head { padding-block: calc(12 * var(--px)); }
+.due-popup[data-single] .due-body { padding-block-end: calc(12 * var(--px)); }
+.due-popup[data-single] .due-months { justify-content: center; margin-block-start: calc(8 * var(--px)); }
+.due-popup[data-single] .due-month { width: 100%; }
+.due-popup[data-single] .due-foot { padding-block: calc(8 * var(--px)); }
+@media (max-height: 34rem) and (min-width: 36rem) {
+  .due-popup[data-single] { width: calc(540 * var(--px)); }
+  .due-popup[data-single] .due-body { display: grid; grid-template-columns: minmax(0, 1fr) calc(290 * var(--px)); gap: calc(16 * var(--px)); }
+  .due-popup[data-single] .due-label { align-content: start; }
+  .due-popup[data-single] .due-months { margin-block-start: 0; }
+}
 @media (hover: hover) {
   .due-popup :is(.due-close, .due-arrows button, .due-grid button):not([aria-pressed="true"]):hover { background: var(--hover); filter: none; }
 }
