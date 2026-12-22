@@ -1,5 +1,5 @@
 import type { components } from "@schoty/sdk";
-import { api, APIError, data, message, requestKey, versionTag } from "./api.ts";
+import { api, APIError, data, message, pages, requestKey, versionTag } from "./api.ts";
 import { textDoc } from "./issues.ts";
 import { dateAfter } from "./dates.ts";
 import { issueCount } from "./naming.ts";
@@ -161,12 +161,16 @@ export async function runSeed({ workspace, name, key, size, log, stopped }: {
     const me = data(await api.GET("/me")).id;
     const plan = seedPlan(size, types);
     planned = plan.issues.length;
-    const labelIds = new Map<string, string>();
-    for (const label of plan.labels) {
+    // A workspace label with one of these names already works in the project, and the server refuses a second one.
+    const existing = await pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/labels", {
+      params: { path: { workspace }, query: { projectId: project.id, limit: 100, ...(cursor && { cursor }) } } })));
+    const labelIds = new Map(existing.map((label) => [label.name.toLowerCase(), label.id]));
+    const missing = plan.labels.filter((label) => !labelIds.has(label));
+    for (const label of missing) {
       const row = await step(`Skipped the label “${label}”`, async () => data(await api.POST("/workspaces/{workspace}/labels", { params: { path: { workspace } }, body: { projectId: project.id, name: label } })));
       if (row) labelIds.set(label, row.id);
     }
-    log(`Created ${count(labelIds.size, "label")}.`);
+    log(`Created ${count(missing.filter((label) => labelIds.has(label)).length, "label")}.${missing.length < plan.labels.length ? " The workspace already has the others." : ""}`);
     const milestones: (string | undefined)[] = [];
     for (const milestone of plan.milestones) {
       const row = await step(`Skipped the milestone “${milestone.name}”`, async () => data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", {

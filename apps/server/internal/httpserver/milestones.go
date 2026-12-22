@@ -45,7 +45,13 @@ func milestoneCall[T any](h *handlers, ctx context.Context, fn func(userID uuid.
 	if errors.Is(err, tenancy.ErrMilestoneName) {
 		return fail(409, h.prob(ctx, 409, "milestone_name_taken", "This project already has a milestone with that name.")), nil
 	}
-	if code, pb := h.fieldProblem(ctx, err); code != 0 {
+	if errors.Is(err, tenancy.ErrMilestoneReleased) {
+		return fail(409, h.prob(ctx, 409, "milestone_released", "This milestone is already released. Reopen it first to release it again.")), nil
+	}
+	if errors.Is(err, tenancy.ErrMilestoneClosed) {
+		return fail(409, h.prob(ctx, 409, "milestone_closed", "This milestone is closed. Reopen it first to release it.")), nil
+	}
+	if code, pb := h.fieldsProblem(ctx, err, "Check the milestone fields."); code != 0 {
 		return fail(code, pb), nil
 	} else if err != nil {
 		var zero T

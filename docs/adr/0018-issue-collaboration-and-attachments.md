@@ -1,6 +1,6 @@
 # ADR 0018 — Issue collaboration and attachments
 
-Status: accepted (2026-11-30)
+Status: accepted (2026-11-30); amended by ADR 0173: deleting a comment also blanks its stored revisions, and exports carry none
 
 ## Threads, documents, and activity
 

@@ -98,13 +98,12 @@ func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, targ
 		}
 		name, email, normalized, status, admin := u.DisplayName, u.Email, u.EmailNormalized, u.Status, u.IsInstanceAdmin
 		if in.DisplayName != nil {
-			name = strings.TrimSpace(*in.DisplayName)
-			if name == "" || len([]rune(name)) > 200 {
-				return ErrInvalidName
+			if name, err = personName(*in.DisplayName, u.DisplayName); err != nil {
+				return err
 			}
 		}
-		if in.Email != nil {
-			if email, normalized, err = NormalizeEmail(*in.Email); err != nil {
+		if in.Email != nil && *in.Email != u.Email {
+			if email, normalized, err = newEmail(*in.Email); err != nil {
 				return err
 			}
 		}

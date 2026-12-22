@@ -7,6 +7,11 @@ import (
 	"schoty/internal/tenancy"
 )
 
+// notificationProblem maps an error of the notification operations.
+func (h *handlers) notificationProblem(ctx context.Context, err error) (int, api.Problem) {
+	return h.fieldsProblem(ctx, err, "Check the notification settings.")
+}
+
 func notificationValue(n tenancy.Notification) api.Notification {
 	v := api.Notification{Id: n.ID, Kind: api.NotificationKind(n.Kind), IssueId: n.IssueID, IssueKey: n.IssueKey, IssueTitle: n.IssueTitle,
 		ActorId: n.ActorID, ActorName: n.ActorName, CommentId: n.CommentID, Message: n.Message, CreatedAt: n.CreatedAt.UTC()}
@@ -24,12 +29,12 @@ func (h *handlers) ListNotifications(ctx context.Context, req api.ListNotificati
 	}
 	filter := tenancy.NotificationFilter{UnreadOnly: req.Params.Unread != nil && *req.Params.Unread, Kind: (*string)(req.Params.Kind)}
 	page, err := h.tenancy.ListNotifications(ctx, p.UserID, req.Workspace, filter, req.Params.Cursor, pageLimit(req.Params.Limit))
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.ListNotificationsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
 	}
-	out := api.NotificationPage{Items: make([]api.Notification, len(page.Items)), NextCursor: page.NextCursor, UnreadCount: page.Unread}
+	out := api.NotificationPage{Items: make([]api.Notification, len(page.Items)), NextCursor: page.NextCursor, UnreadCount: page.Unread, KindUnreadCount: page.KindUnread}
 	for i, n := range page.Items {
 		out.Items[i] = notificationValue(n)
 	}
@@ -42,7 +47,7 @@ func (h *handlers) MarkNotification(ctx context.Context, req api.MarkNotificatio
 		return api.MarkNotificationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	n, err := h.tenancy.MarkNotification(ctx, p.UserID, req.Workspace, req.Notification, req.Body.Read)
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.MarkNotificationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
@@ -55,8 +60,8 @@ func (h *handlers) MarkAllNotificationsRead(ctx context.Context, req api.MarkAll
 	if problem != nil {
 		return api.MarkAllNotificationsReaddefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	n, err := h.tenancy.MarkAllNotificationsRead(ctx, p.UserID, req.Workspace)
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	n, err := h.tenancy.MarkAllNotificationsRead(ctx, p.UserID, req.Workspace, (*string)(req.Params.Kind))
+	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.MarkAllNotificationsReaddefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
@@ -70,7 +75,7 @@ func (h *handlers) GetNotificationPreferences(ctx context.Context, req api.GetNo
 		return api.GetNotificationPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	items, err := h.tenancy.NotificationPreferences(ctx, p.UserID, req.Workspace)
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.GetNotificationPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
@@ -84,7 +89,7 @@ func (h *handlers) SetNotificationPreferences(ctx context.Context, req api.SetNo
 		return api.SetNotificationPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	items, err := h.tenancy.SetNotificationPreferences(ctx, p.UserID, req.Workspace, req.Body.Items)
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.SetNotificationPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
@@ -98,7 +103,7 @@ func (h *handlers) ListNotificationRules(ctx context.Context, req api.ListNotifi
 		return api.ListNotificationRulesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	items, err := h.tenancy.NotificationRules(ctx, p.UserID, req.Workspace)
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.ListNotificationRulesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
@@ -112,7 +117,7 @@ func (h *handlers) SetNotificationRule(ctx context.Context, req api.SetNotificat
 		return api.SetNotificationRuledefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	err := h.tenancy.SetNotificationRule(ctx, p.UserID, req.Workspace, req.Project, &req.Body.Level)
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.SetNotificationRuledefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
@@ -126,7 +131,7 @@ func (h *handlers) DeleteNotificationRule(ctx context.Context, req api.DeleteNot
 		return api.DeleteNotificationRuledefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	err := h.tenancy.SetNotificationRule(ctx, p.UserID, req.Workspace, req.Project, nil)
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.DeleteNotificationRuledefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
@@ -140,7 +145,7 @@ func (h *handlers) GetIssueWatch(ctx context.Context, req api.GetIssueWatchReque
 		return api.GetIssueWatchdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	watching, err := h.tenancy.IssueWatch(ctx, p.UserID, req.Workspace, req.Issue, nil)
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.GetIssueWatchdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
@@ -154,7 +159,7 @@ func (h *handlers) WatchIssue(ctx context.Context, req api.WatchIssueRequestObje
 		return api.WatchIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	watching, err := h.tenancy.IssueWatch(ctx, p.UserID, req.Workspace, req.Issue, new(true))
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.WatchIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
@@ -168,7 +173,7 @@ func (h *handlers) UnwatchIssue(ctx context.Context, req api.UnwatchIssueRequest
 		return api.UnwatchIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	watching, err := h.tenancy.IssueWatch(ctx, p.UserID, req.Workspace, req.Issue, new(false))
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.UnwatchIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err

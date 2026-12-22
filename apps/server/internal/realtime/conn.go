@@ -21,6 +21,11 @@ const (
 	writeTimeout  = 5 * time.Second
 	readLimit     = 4 << 10
 	outboundQueue = 32
+	// A client says little: a subscription, then one presence message per issue it opens and per
+	// heartbeat. Each message costs database lookups, so beyond a burst they are read at this pace; the
+	// rest waits in the client's connection (P26-013).
+	inboundBurst = 20
+	inboundEvery = 200 * time.Millisecond
 )
 
 // Handler upgrades GET /api/v2/events. The surrounding middleware has already
@@ -121,7 +126,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Browsers send cookies on cross-site WebSocket handshakes; only the exact
 	// instance origin may use a cookie session. Bearer clients carry no ambient credential.
-	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") && r.Header.Get("Origin") != h.Origin {
+	if scheme, _, found := strings.Cut(r.Header.Get("Authorization"), " "); !(found && strings.EqualFold(scheme, "bearer")) && r.Header.Get("Origin") != h.Origin {
 		http.Error(w, "Cross-site request refused.", http.StatusForbidden)
 		return
 	}
@@ -168,7 +173,11 @@ func (h *Handler) serve(ctx context.Context, conn *websocket.Conn, c *client) er
 	incoming := make(chan clientMessage)
 	readErr := make(chan error, 1)
 	go func() {
+		pace := newPace(inboundBurst, inboundEvery)
 		for {
+			if !pace.wait(ctx) {
+				return
+			}
 			_, raw, err := conn.Read(ctx)
 			if err != nil {
 				readErr <- err
@@ -225,6 +234,41 @@ func (h *Handler) serve(ctx context.Context, conn *websocket.Conn, c *client) er
 	}
 }
 
+// pace is a token bucket for one reader: burst at once, then one every interval.
+type pace struct {
+	tokens, burst float64
+	every         time.Duration
+	last          time.Time
+}
+
+func newPace(burst int, every time.Duration) *pace {
+	return &pace{tokens: float64(burst), burst: float64(burst), every: every, last: time.Now()}
+}
+
+// delay takes a token at now and says how long to wait before using it.
+func (p *pace) delay(now time.Time) time.Duration {
+	p.tokens = min(p.burst, p.tokens+float64(now.Sub(p.last))/float64(p.every))
+	p.last = now
+	p.tokens--
+	return max(0, time.Duration(-p.tokens*float64(p.every)))
+}
+
+// wait takes a token, waiting for one when there is none; false when ctx ended first.
+func (p *pace) wait(ctx context.Context) bool {
+	d := p.delay(time.Now())
+	if d == 0 {
+		return true
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
 func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write func(serverMessage) error) error {
 	switch m.Type {
 	case "subscribe":
@@ -275,9 +319,10 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 		}
 		// A person the two-factor policy has just refused must not join presence before the
 		// next delivery pass notices (AZ-3).
-		if blocked, err := h.Tenancy.TwoFactorBlocked(ctx, c.user, c.workspace, c.secondFactor); err != nil {
+		current, err := h.Tenancy.GetWorkspace(ctx, c.user, c.workspace)
+		if err != nil && !errors.Is(err, tenancy.ErrNotFound) {
 			return err
-		} else if blocked {
+		} else if err == nil && current.SessionBlocked(c.secondFactor) {
 			return h.revokedWith(c, "two_factor_required", write)
 		}
 		if _, err := h.Tenancy.GetIssue(ctx, c.user, c.workspace, *m.IssueID); err != nil {
@@ -287,7 +332,7 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 			}
 			return err
 		}
-		h.Hub.join(c, presenceKey{workspace: c.workspace, issue: *m.IssueID}, c.name)
+		h.Hub.join(c, presenceKey{workspace: c.workspace, issue: *m.IssueID}, c.name, current.IsGuest())
 		c.viewing = *m.IssueID
 		return nil
 	default:

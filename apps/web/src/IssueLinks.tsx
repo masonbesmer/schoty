@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import type { AttachedLink } from "./Editor.tsx";
 import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
 import { announce } from "./announce.tsx";
-import { api, data, message, requestKey, versionTag } from "./api.ts";
+import { api, data, message, pages, requestKey, versionTag } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
@@ -56,13 +56,14 @@ export const imageSource = (workspace: string, issue: string) => (src: string) =
   return id ? `${attachmentPath(workspace, issue, id)}?inline=true` : undefined;
 };
 
-/** The issue's attachments (first 100), shared by the Attachments list and the editors' paste check. */
+/** The issue's attachments, shared by the Attachments list and the editors' paste check. */
 function useAttachmentList(issue: string) {
   const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("issue", issue, "attachments"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/attachments", { params: { path: { workspace, issue }, query: { limit: 100 } }, signal })).items,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/attachments", {
+      params: { path: { workspace, issue }, query: { limit: 100, ...(cursor && { cursor }) } }, signal }))),
   });
 }
 
@@ -310,7 +311,8 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
   const action = useAction();
   const relations = useQuery({
     queryKey: key("issue", issue.id, "relations"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/relations", { params: { path: { workspace, issue: issue.id }, query: { limit: 100 } }, signal })).items,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/relations", {
+      params: { path: { workspace, issue: issue.id }, query: { limit: 100, ...(cursor && { cursor }) } }, signal }))),
   });
   const items = relations.data ?? [];
   const remove = (relation: Relation) => void action.run(async () => {

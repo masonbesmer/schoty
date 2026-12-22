@@ -445,7 +445,8 @@ func TestPublicBoards(t *testing.T) {
 	expect(newBoard, "Published one")
 
 	// Instance setting off (same database): publishing 409 and public URLs 404; owners and
-	// admins still list, read, revoke and delete, others get 409.
+	// admins still list, read, revoke and delete. Someone who could never publish gets the 403
+	// their role gives, not the instance's setting (ADR 0174).
 	disabled := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Version: "t",
 		Identity: identity.New(d.App), Sec: httpserver.Security{BaseURL: mustURL(origin), TrustedProxies: loopback}}))
 	t.Cleanup(disabled.Close)
@@ -454,13 +455,15 @@ func TestPublicBoards(t *testing.T) {
 	for _, call := range []struct {
 		c            *client
 		method, path string
-	}{{off, "POST", pubs}, {off, "PUT", path}, {off, "POST", path + "/rotate-token"}, {offContributor, "GET", pubs}, {offContributor, "GET", path}} {
+	}{{off, "POST", pubs}, {off, "PUT", path}, {off, "POST", path + "/rotate-token"}} {
 		if code, body, _ := call.c.do(call.method, call.path, mustJSON(t, listInput), map[string]string{"Origin": origin, "If-Match": tagOf()}); code != 409 || body["code"] != "public_boards_disabled" {
 			t.Fatalf("%s %s with the instance setting off: %d %v", call.method, call.path, code, body)
 		}
 	}
 	issueRequest(t, off, 200, "GET", pubs, nil, "", "")
 	issueRequest(t, off, 200, "GET", path, nil, "", "")
+	issueRequest(t, offContributor, 403, "GET", pubs, nil, "", "")
+	issueRequest(t, offContributor, 403, "GET", path, nil, "", "")
 	listInput["active"] = false
 	issueRequest(t, off, 200, "PUT", path, listInput, tagOf(), "")
 	expect(newBoard)

@@ -9,13 +9,14 @@ import (
 )
 
 func (h *handlers) ExportWorkspace(ctx context.Context, req api.ExportWorkspaceRequestObject) (api.ExportWorkspaceResponseObject, error) {
-	p, pr, status := h.signedIn(ctx)
+	p, pr, status := h.recentlySignedIn(ctx)
 	if pr != nil {
 		return api.ExportWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *pr}, nil
 	}
-	if err := h.Identity.RequireRecentAuth(p); err != nil {
-		code, pb := h.tenancyProblem(ctx, err)
-		return api.ExportWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
+	if f := req.Params.Format; f != nil && !f.Valid() {
+		msg := "Use ndjson or archive."
+		return api.ExportWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: 422, Body: h.prob(ctx, 422, "validation_failed", "Choose a supported export format.",
+			api.FieldError{Field: "format", Code: "invalid", Message: &msg})}, nil
 	}
 	archive := req.Params.Format != nil && *req.Params.Format == "archive"
 	begin := h.tenancy.BeginExport

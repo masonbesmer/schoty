@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"schoty/internal/api"
+	"schoty/internal/plaintext"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -327,13 +328,16 @@ func csvRowOf(record []string, columns map[api.CsvImportField][]int) csvRow {
 		}
 		return ""
 	}
-	row.title = cell(api.CsvImportFieldTitle)
+	// Titles and label names from a file follow the rule for typed ones, but are cleaned rather than
+	// refused, so an export with text stored before the rule still imports (ADR 0172).
+	raw := cell(api.CsvImportFieldTitle)
+	row.title = plaintext.Clean(raw)
 	switch {
 	case row.title == "":
 		fail(api.CsvImportFieldTitle, "required")
-	case utf8.RuneCountInString(row.title) > 500:
+	case utf8.RuneCountInString(row.title) > maxTitle:
 		fail(api.CsvImportFieldTitle, "too_long")
-	case strings.ContainsRune(row.title, 0):
+	case strings.ContainsRune(raw, 0) || !plaintext.Visible(row.title):
 		fail(api.CsvImportFieldTitle, "invalid_title")
 	}
 	if idx := columns[api.CsvImportFieldDescription]; len(idx) == 1 {
@@ -375,14 +379,17 @@ func csvRowOf(record []string, columns map[api.CsvImportField][]int) csvRow {
 		fail(api.CsvImportFieldDueDate, "before_start_date")
 	}
 	var labels []string
+	nul := false
 	for _, i := range columns[api.CsvImportFieldLabels] {
-		labels = append(labels, record[i])
+		nul = nul || strings.ContainsRune(record[i], 0)
+		labels = append(labels, plaintext.Clean(record[i]))
 	}
 	row.labels = csvList(labels)
+	row.labels = slices.DeleteFunc(row.labels, func(l string) bool { return !plaintext.Visible(l) })
 	if len(row.labels) > csvMaxListSize {
 		fail(api.CsvImportFieldLabels, "too_many")
 	}
-	if slices.ContainsFunc(row.labels, func(l string) bool { return strings.ContainsRune(l, 0) }) {
+	if nul {
 		fail(api.CsvImportFieldLabels, "invalid_label")
 	}
 	if slices.ContainsFunc(row.labels, func(l string) bool { return utf8.RuneCountInString(l) > 100 }) {

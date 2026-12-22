@@ -308,6 +308,9 @@ func (s *Service) CreateAutomation(ctx context.Context, actor, workspace, projec
 	if err != nil {
 		return AutomationRule{}, err
 	}
+	if err := lineText("name", name, ""); err != nil {
+		return AutomationRule{}, err
+	}
 	var out AutomationRule
 	err = s.inAutomations(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		if err := m.checkRunAs(ctx, project, runAs); err != nil {
@@ -345,6 +348,9 @@ func (s *Service) UpdateAutomation(ctx context.Context, actor, workspace, projec
 			return err
 		}
 		if err := checkVersion(tag, current.Version); err != nil {
+			return err
+		}
+		if err := lineText("name", name, current.Name); err != nil {
 			return err
 		}
 		if (runAs == nil) != (current.RunAs == nil) || runAs != nil && *runAs != *current.RunAs {

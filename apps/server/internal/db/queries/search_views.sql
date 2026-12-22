@@ -3,7 +3,8 @@ WITH request AS (
   SELECT sqlc.arg(workspace_id)::uuid AS workspace, sqlc.arg(project_ids)::uuid[] AS projects,
     lower(sqlc.arg(search_term)::text) AS text, websearch_to_tsquery('simple',sqlc.arg(search_term)::text) AS terms,
     '%'||replace(replace(replace(lower(sqlc.arg(search_term)::text),'!','!!'),'%','!%'),'_','!_')||'%' AS pattern,
-    sqlc.arg(search_kind)::text AS kind, sqlc.arg(include_workspace_labels)::boolean AS workspace_labels
+    sqlc.arg(search_kind)::text AS kind, sqlc.arg(include_workspace_labels)::boolean AS workspace_labels,
+    sqlc.arg(include_people)::boolean AS people
 ), issue_ids AS (
   SELECT i.id
   FROM request r JOIN issues i ON i.workspace_id=r.workspace AND i.project_id=ANY(r.projects) AND i.deleted_at IS NULL
@@ -49,7 +50,7 @@ WITH request AS (
   SELECT account.id,'user',account.display_name,NULL,'','',(similarity(lower(account.display_name),r.text)*1000)::int
   FROM request r JOIN workspace_memberships member ON member.workspace_id=r.workspace AND member.role<>'guest'
   JOIN users account ON account.id=member.user_id AND account.status='active'
-  WHERE r.kind IN ('','user') AND (lower(account.display_name)%r.text OR lower(account.display_name) LIKE r.pattern ESCAPE '!')
+  WHERE r.people AND r.kind IN ('','user') AND (lower(account.display_name)%r.text OR lower(account.display_name) LIKE r.pattern ESCAPE '!')
     AND EXISTS (
       SELECT FROM projects allowed WHERE allowed.workspace_id=r.workspace AND allowed.id=ANY(r.projects)
       AND CASE WHEN EXISTS (SELECT FROM plugin_installs pi WHERE pi.workspace_id=r.workspace AND pi.user_id=member.user_id)

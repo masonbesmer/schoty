@@ -58,6 +58,7 @@ func (h *handlers) fieldsProblem(ctx context.Context, err error, title string) (
 func (h *handlers) issueProblem(ctx context.Context, err error) (int, api.Problem) {
 	var invalid tenancy.IssueFieldError
 	var stale tenancy.IssueVersionError
+	var label tenancy.LabelNameError
 	switch {
 	case errors.As(err, &invalid):
 		return h.fieldsProblem(ctx, err, "Check the issue fields.")
@@ -86,9 +87,9 @@ func (h *handlers) issueProblem(ctx context.Context, err error) (int, api.Proble
 	case errors.Is(err, tenancy.ErrIssueIdempotency):
 		status := http.StatusConflict
 		return status, h.prob(ctx, status, "idempotency_conflict", "This key was already used or its committed version has changed.")
-	case errors.Is(err, tenancy.ErrLabelNameTaken):
+	case errors.As(err, &label):
 		status := http.StatusConflict
-		return status, h.prob(ctx, status, "label_name_taken", "That label name is in use.")
+		return status, h.prob(ctx, status, "label_name_taken", label.Title())
 	default:
 		return h.tenancyProblem(ctx, err)
 	}
@@ -99,6 +100,15 @@ func dateValue(value *openapi.Date) *pgtype.Date {
 		return nil
 	}
 	return &pgtype.Date{Time: value.Time, Valid: true}
+}
+
+// createDate reads a new issue's date; none reports an explicit null, which also keeps a
+// template's date out.
+func createDate(value nullable.Nullable[openapi.Date]) (date *pgtype.Date, none bool) {
+	if v, err := value.Get(); err == nil {
+		return dateValue(&v), false
+	}
+	return nil, value.IsNull()
 }
 
 func dateUpdate(update *api.NullableDateUpdate) *pgtype.Date {
@@ -152,8 +162,10 @@ func (h *handlers) CreateIssue(ctx context.Context, req api.CreateIssueRequestOb
 	}
 	body := req.Body
 	input := tenancy.IssueCreate{ProjectID: body.ProjectId, ParentID: body.ParentId, TemplateID: body.TemplateId, TypeKey: (*string)(body.Type), Changes: tenancy.IssueChanges{Title: body.Title,
-		Priority: (*string)(body.Priority), Description: body.Description, CustomFields: body.CustomFields, StartDate: dateValue(body.StartDate), DueDate: dateValue(body.DueDate),
+		Priority: (*string)(body.Priority), Description: body.Description, CustomFields: body.CustomFields,
 		IssueReferences: tenancy.IssueReferences{AssigneeIDs: body.AssigneeIds, LabelIDs: body.LabelIds}}}
+	input.Changes.StartDate, input.NoStartDate = createDate(body.StartDate)
+	input.Changes.DueDate, input.NoDueDate = createDate(body.DueDate)
 	if body.MilestoneId != nil {
 		input.Changes.Milestone = &tenancy.MilestoneChange{ID: body.MilestoneId}
 	}
@@ -274,7 +286,7 @@ func (h *handlers) ListIssueLabels(ctx context.Context, req api.ListIssueLabelsR
 		return api.ListIssueLabelsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	page, err := h.tenancy.ListIssueLabels(ctx, p.UserID, req.Workspace, req.Params.ProjectId, req.Params.Cursor, pageLimit(req.Params.Limit))
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.fieldsProblem(ctx, err, "Check the label."); code != 0 {
 		return api.ListIssueLabelsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
@@ -292,7 +304,7 @@ func (h *handlers) CreateIssueLabel(ctx context.Context, req api.CreateIssueLabe
 		return api.CreateIssueLabeldefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	row, err := h.tenancy.CreateIssueLabel(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), req.Body.ProjectId, req.Body.Name)
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.fieldsProblem(ctx, err, "Check the label."); code != 0 {
 		return api.CreateIssueLabeldefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err

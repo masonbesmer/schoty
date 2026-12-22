@@ -302,6 +302,10 @@ func (s *Service) ReplaceBoardColumns(ctx context.Context, actor, workspace, vie
 		if len(input.Columns) > boardColumnLimit {
 			return ErrInvalidBoard
 		}
+		names := make([]string, len(existing))
+		for i, column := range existing {
+			names[i] = column.Name
+		}
 		keep := make([]uuid.UUID, 0, len(input.Columns))
 		seen := map[boardMappingKey]bool{}
 		defaults := map[boardMappingKey]bool{}
@@ -312,6 +316,9 @@ func (s *Service) ReplaceBoardColumns(ctx context.Context, actor, workspace, vie
 			column.Name = strings.TrimSpace(column.Name)
 			if column.Name == "" || strings.ContainsRune(column.Name, 0) || utf8.RuneCountInString(column.Name) > 100 {
 				return ErrInvalidBoard
+			}
+			if err := lineTexts("columns", []string{column.Name}, names); err != nil {
+				return err
 			}
 			if column.Id == nil {
 				id, err := uuid.NewV7()

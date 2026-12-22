@@ -99,6 +99,9 @@ type Workspace struct {
 	CallerCompliant  bool
 }
 
+// IsGuest reports whether the caller is a guest of the workspace.
+func (o Workspace) IsGuest() bool { return o.Role == string(access.Guest) }
+
 // TwoFactorBlocked reports whether the workspace's two-factor policy refuses the caller
 // as a person (enrollment). Requests are also refused when their sign-in did not use a
 // second factor: SessionBlocked (ADR 0066).
@@ -274,7 +277,7 @@ func (s *Service) createWorkspace(ctx context.Context, tx pgx.Tx, user uuid.UUID
 	if !slugPattern.MatchString(slug) {
 		return Workspace{}, ErrInvalidSlug
 	}
-	name, err := normalizeName(name)
+	name, err := normalizeName(name, "")
 	if err != nil {
 		return Workspace{}, err
 	}
@@ -314,7 +317,7 @@ func (s *Service) UpdateWorkspace(ctx context.Context, user, workspace uuid.UUID
 		if err := checkVersion(ifMatch, current.Version); err != nil {
 			return err
 		}
-		name, err := normalizeName(name)
+		name, err := normalizeName(name, current.Name)
 		if err != nil {
 			return err
 		}
@@ -409,12 +412,12 @@ func (o Workspace) policy() access.Workspace {
 	return access.Workspace{Active: true, Role: access.WorkspaceRole(o.Role)}
 }
 
-func normalizeName(name string) (string, error) {
+func normalizeName(name, current string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || strings.ContainsRune(name, 0) || utf8.RuneCountInString(name) > 200 {
 		return "", ErrInvalidName
 	}
-	return name, nil
+	return name, lineText("name", name, current)
 }
 
 func checkVersion(tag *string, version int64) error {
@@ -570,4 +573,47 @@ func (s *Service) JoinWorkspace(ctx context.Context, admin, workspace uuid.UUID,
 		}
 		return recordEvent(ctx, q, admin, meta, workspace, "workspace.admin_joined", "workspace", workspace, nil)
 	})
+}
+
+// Permission is what an operation asks of its caller's role, for CheckPermission.
+type Permission int
+
+const (
+	ReadWorkspace Permission = iota
+	ManageWorkspace
+	EditIssues // contributors and managers of a project that is not archived
+	ManageProject
+	DeleteProjects   // owners and admins, or an instance administrator
+	DeleteWorkspaces // owners, or an instance administrator
+)
+
+// CheckPermission reports whether user's role allows an operation, without doing anything:
+// ErrNotFound for a workspace or project they cannot read, ErrForbidden for a role that may not.
+// The operation itself checks again, in its own transaction.
+func (s *Service) CheckPermission(ctx context.Context, user, workspace, project uuid.UUID, need Permission) error {
+	switch need {
+	case DeleteProjects, DeleteWorkspaces:
+		ok := canManage
+		if need == DeleteWorkspaces {
+			ok = func(r access.WorkspaceRole) bool { return r == access.Owner }
+		}
+		return s.workspaceTx(ctx, workspace, func(q *tenantTx) error { return authorizeDelete(ctx, q, user, workspace, ok) })
+	case EditIssues:
+		return s.inWorkspace(ctx, user, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+			_, err := issueMutation{q: q, actor: user, workspace: workspace, policy: current.policy()}.project(ctx, project, false)
+			return err
+		})
+	case ManageProject:
+		return s.inProject(ctx, user, workspace, project, false, func(_ *tenantTx, p Project) error {
+			if !p.Policy.CanAdminister() {
+				return ErrForbidden
+			}
+			return nil
+		})
+	case ManageWorkspace:
+		return s.inManagedWorkspace(ctx, user, workspace, false, func(*tenantTx, Workspace) error { return nil })
+	default:
+		_, err := s.GetWorkspace(ctx, user, workspace)
+		return err
+	}
 }

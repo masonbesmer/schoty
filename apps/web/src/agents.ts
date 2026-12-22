@@ -1,5 +1,5 @@
 import type { components } from "@schoty/sdk";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api, data } from "./api.ts";
 import { useKey, useScope } from "./issues.ts";
 
@@ -109,4 +109,25 @@ export function usePendingApprovals() {
     queryKey: key("approvals", "pending"),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/approvals", { params: { path: { workspace }, query: { state: "pending" } }, signal })).items,
   });
+}
+
+/** Issues waiting for the person's workflow approval (ADR 0113, A07-7), in pages of 50; shared by the page and the navigation badge. */
+export function useIssuesAwaitingApproval() {
+  const { workspace } = useScope();
+  const key = useKey();
+  return useInfiniteQuery({
+    queryKey: key("issues", "awaiting-approval"),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page: { nextCursor?: string | null }) => page.nextCursor ?? undefined,
+    queryFn: async ({ pageParam, signal }) => data(await api.GET("/workspaces/{workspace}/approvals/issues", {
+      params: { path: { workspace }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
+    })),
+  });
+}
+
+/** What the Approvals page lists, for its count in the navigator (P04-004): `more` when issues beyond the first page wait too. */
+export function useApprovalCount(): { count: number; more: boolean } {
+  const requests = usePendingApprovals().data?.length ?? 0;
+  const issues = useIssuesAwaitingApproval();
+  return { count: requests + (issues.data?.pages.flatMap((page) => page.items).length ?? 0), more: issues.hasNextPage };
 }

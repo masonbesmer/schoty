@@ -23,15 +23,15 @@ func (h *handlers) ImportWorkspace(ctx context.Context, req api.ImportWorkspaceR
 	if problem != nil {
 		return fail(status, *problem)
 	}
-	if err := h.Identity.RequireRecentAuth(p); err != nil {
-		code, pb := h.tenancyProblem(ctx, err)
-		return fail(code, pb)
-	}
 	// Only instance administrators import; refuse everyone else before reading the upload.
 	if ok, err := h.tenancy.IsInstanceAdmin(ctx, p.UserID); err != nil {
 		return nil, err
 	} else if !ok {
 		return fail(403, h.prob(ctx, 403, "forbidden", "Only instance administrators can import workspaces."))
+	}
+	if err := h.Identity.RequireRecentAuth(p); err != nil {
+		code, pb := h.tenancyProblem(ctx, err)
+		return fail(code, pb)
 	}
 	limit := h.ImportMaxBytes
 	if limit <= 0 {

@@ -18,7 +18,13 @@ import (
 
 // Milestones and releases per project (V3-4, ADR 0042).
 
-var ErrMilestoneName = errors.New("milestone: name already used in this project")
+var (
+	ErrMilestoneName = errors.New("milestone: name already used in this project")
+	// ErrMilestoneReleased and ErrMilestoneClosed refuse to release a milestone that is not open:
+	// a release says when something shipped, so it is not rewritten (ADR 0042).
+	ErrMilestoneReleased = errors.New("milestone: already released")
+	ErrMilestoneClosed   = errors.New("milestone: closed")
+)
 
 // MilestoneChange sets (ID) or clears (nil ID) an issue's milestone.
 type MilestoneChange struct {
@@ -142,12 +148,18 @@ func milestoneInput(in api.MilestoneInput) (milestoneValues, error) {
 		return v, IssueFieldError{Field: "description", Code: "invalid_description"}
 	case v.state != "open" && v.state != "closed":
 		return v, IssueFieldError{Field: "state", Code: "invalid_state"}
-	case !validIssueDate(v.start) || !validIssueDate(v.target):
-		return v, IssueFieldError{Field: "targetDate", Code: "invalid_date"}
 	case v.start.Valid && v.target.Valid && v.target.Time.Before(v.start.Time):
 		return v, IssueFieldError{Field: "targetDate", Code: "before_start_date"}
 	}
 	return v, nil
+}
+
+// checkDates refuses dates no plan means; those the milestone already has may stay.
+func (v milestoneValues) checkDates(current Milestone) error {
+	if err := plausibleDate("startDate", v.start, current.StartDate); err != nil {
+		return err
+	}
+	return plausibleDate("targetDate", v.target, current.TargetDate)
 }
 
 // milestoneWriteError maps the unique index on the name in any letter case (ADR 0106).
@@ -187,6 +199,12 @@ func (s *Service) CreateMilestone(ctx context.Context, actor, workspace, project
 	if err != nil {
 		return Milestone{}, err
 	}
+	if err := lineText("name", v.name, ""); err != nil {
+		return Milestone{}, err
+	}
+	if err := v.checkDates(Milestone{}); err != nil {
+		return Milestone{}, err
+	}
 	var out Milestone
 	err = s.inMilestones(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		var id uuid.UUID
@@ -216,6 +234,12 @@ func (s *Service) UpdateMilestone(ctx context.Context, actor, workspace, project
 		if err := checkVersion(tag, current.Version); err != nil {
 			return err
 		}
+		if err := lineText("name", v.name, current.Name); err != nil {
+			return err
+		}
+		if err := v.checkDates(current); err != nil {
+			return err
+		}
 		// Reopening clears the release; closing keeps it.
 		if _, err := m.q.tx.Exec(ctx, `UPDATE milestones SET name = $4, description = $5, state = $6, start_date = $7, target_date = $8,
 			released_at = CASE WHEN $6 = 'open' THEN NULL ELSE released_at END, release_name = CASE WHEN $6 = 'open' THEN NULL ELSE release_name END,
@@ -243,6 +267,9 @@ func (s *Service) ReleaseMilestone(ctx context.Context, actor, workspace, projec
 		if n == "" || utf8.RuneCountInString(n) > 100 || strings.ContainsRune(n, 0) {
 			return Milestone{}, IssueFieldError{Field: "releaseName", Code: "invalid_name"}
 		}
+		if err := lineText("releaseName", n, ""); err != nil {
+			return Milestone{}, err
+		}
 		name = &n
 	}
 	var out Milestone
@@ -253,6 +280,12 @@ func (s *Service) ReleaseMilestone(ctx context.Context, actor, workspace, projec
 		}
 		if err := checkVersion(tag, current.Version); err != nil {
 			return err
+		}
+		if current.ReleasedAt != nil {
+			return ErrMilestoneReleased
+		}
+		if current.State != "open" {
+			return ErrMilestoneClosed
 		}
 		if _, err := m.q.tx.Exec(ctx, `UPDATE milestones SET state = 'closed', released_at = now(), release_name = $4, release_notes = COALESCE($5, release_notes),
 			updated_at = now(), version = version + 1 WHERE workspace_id = $1 AND project_id = $2 AND id = $3`, workspace, project, id, name, notes); err != nil {

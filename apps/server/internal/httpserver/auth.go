@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -141,9 +143,12 @@ var probeRoutes = map[string]bool{"/api/v2/health": true, "/api/v2/ready": true}
 type headerKey struct{}
 
 // retryAfterMinute marks a rate-limited answer: identity limits count per minute (A01-6).
-func retryAfterMinute(ctx context.Context) {
+func retryAfterMinute(ctx context.Context) { retryAfter(ctx, time.Minute) }
+
+// retryAfter sets Retry-After on the answer to ctx's request, rounded up to whole seconds.
+func retryAfter(ctx context.Context, wait time.Duration) {
 	if h, ok := ctx.Value(headerKey{}).(http.Header); ok {
-		h.Set("Retry-After", "60")
+		h.Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 	}
 }
 
@@ -182,13 +187,12 @@ func authenticate(log *slog.Logger, sec Security, ids *identity.Service) func(ht
 			if c, err := r.Cookie(sec.oidcCookieName()); err == nil {
 				ctx = context.WithValue(ctx, oidcBindingKey{}, c.Value)
 			}
-			bearer := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+			token, bearer := bearerToken(r)
 			unsafe := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
 			if unsafe && !bearer && !csrfExempt[r.URL.Path] && !isGitWebhook(r) && r.Header.Get("Origin") != sec.origin() {
 				problem(w, r.WithContext(ctx), http.StatusForbidden, "csrf_origin_mismatch", originRefusal(r, sec.origin()))
 				return
 			}
-			token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 			var err error
 			if bearer && ids != nil && strings.HasPrefix(token, tenancy.TokenPrefix) {
 				// API tokens are admitted per operation by admitToken (ADR 0044).
@@ -241,7 +245,7 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 	case errors.Is(err, identity.ErrWeakPassword):
 		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("password", "length", "Use 12 to 256 characters."))
 	case errors.Is(err, identity.ErrInvalidName):
-		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("displayName", "length", "Use 1 to 200 characters."))
+		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("displayName", "length", "Use 1 to 200 characters on one line, without hidden formatting characters."))
 	case errors.Is(err, identity.ErrBadSetupToken):
 		return 403, h.prob(ctx, 403, "invalid_setup_token", "The setup token is invalid or expired.")
 	case errors.Is(err, identity.ErrSetupDone):

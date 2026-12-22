@@ -14,6 +14,7 @@ import (
 func (h *handlers) workflowProblem(ctx context.Context, err error) (int, api.Problem) {
 	var choice tenancy.TransitionChoiceError
 	var stranded tenancy.BindingStatusError
+	var field tenancy.IssueFieldError
 	switch {
 	case errors.As(err, &stranded):
 		result := h.prob(ctx, 409, "binding_status_unreachable",
@@ -46,6 +47,8 @@ func (h *handlers) workflowProblem(ctx context.Context, err error) (int, api.Pro
 		result := h.prob(ctx, 409, "transition_warning", "Review and acknowledge the workflow warning.")
 		result.Warnings = &[]string{"blocked"}
 		return 409, result
+	case errors.As(err, &field) && field.Field == "name":
+		return h.fieldsProblem(ctx, err, "Check the workflow's names.")
 	default:
 		return h.fieldProblem(ctx, err)
 	}

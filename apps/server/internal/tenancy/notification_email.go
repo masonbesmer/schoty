@@ -84,10 +84,11 @@ func (s *Service) sendNotificationEmail(ctx context.Context, workspace, id uuid.
 		q := s.tenantTx(tx)
 		var recipient, project uuid.UUID
 		var name, address string
-		var trashed bool
+		var trashed, guest bool
 		err := tx.QueryRow(ctx, `SELECT n.recipient_id, n.kind, n.email_attempts, u.email, u.display_name, u.status = 'active' AND u.kind = 'person'
 				AND NOT (o.require_two_factor AND NOT two_factor_compliant(u.id)),
-			pr.id, pr.key || '-' || i.number, i.title, i.deleted_at IS NOT NULL, a.display_name
+			pr.id, pr.key || '-' || i.number, i.title, i.deleted_at IS NOT NULL, a.display_name,
+			EXISTS (SELECT 1 FROM workspace_memberships g WHERE g.workspace_id = n.workspace_id AND g.user_id = n.recipient_id AND g.role = 'guest')
 			FROM notifications n
 			JOIN workspaces o ON o.id = n.workspace_id
 			JOIN users u ON u.id = n.recipient_id
@@ -95,7 +96,7 @@ func (s *Service) sendNotificationEmail(ctx context.Context, workspace, id uuid.
 			JOIN issues i ON (i.workspace_id, i.id) = (n.workspace_id, n.issue_id)
 			JOIN projects pr ON (pr.workspace_id, pr.id) = (i.workspace_id, i.project_id) AND pr.deleted_at IS NULL
 			WHERE n.workspace_id = $1 AND n.id = $2 AND n.email_state = 'pending' FOR UPDATE OF n`, workspace, id).
-			Scan(&recipient, &p.kind, &p.attempts, &address, &name, &deliver, &project, &p.key, &p.title, &trashed, &p.actor)
+			Scan(&recipient, &p.kind, &p.attempts, &address, &name, &deliver, &project, &p.key, &p.title, &trashed, &p.actor, &guest)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -117,6 +118,9 @@ func (s *Service) sendNotificationEmail(ctx context.Context, workspace, id uuid.
 		if !deliver {
 			_, err := tx.Exec(ctx, `UPDATE notifications SET email_state = 'dropped' WHERE workspace_id = $1 AND id = $2`, workspace, id)
 			return err
+		}
+		if guest {
+			p.actor = "Someone" // guests read no names but their own (ADR 0143)
 		}
 		p.workspace, p.to = workspace, stdmail.Address{Name: name, Address: address}
 		return nil

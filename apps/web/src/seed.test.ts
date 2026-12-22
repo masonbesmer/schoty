@@ -14,7 +14,7 @@ vi.mock("./api.ts", async (original) => {
     ...await original<typeof import("./api.ts")>(),
     api: {
       GET: (path: string) => answer(path, {}, () => path.endsWith("/issue-types") ? { items: [{ active: true, type: { key: "task" } }] }
-        : path === "/me" ? { id: "me" }
+        : path.endsWith("/labels") ? { items: [] } : path === "/me" ? { id: "me" }
         : path.endsWith("/transitions") ? { statuses: [{ id: "backlog", category: "backlog" }], items: [] } : { version: 1 }),
       POST: (path: string, { body = {} }: { body?: Record<string, unknown> }) => answer(path, body, () => {
         fake.posts.push({ path, body });

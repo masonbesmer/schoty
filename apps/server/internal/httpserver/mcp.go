@@ -173,7 +173,8 @@ func mcpHandler(h *handlers) http.Handler {
 			stream.ServeHTTP(w, r)
 			return
 		}
-		key := tokenHash(strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")))
+		token, _ := bearerToken(r)
+		key := tokenHash(token)
 		if sessions.live(key) >= mcpLiveSessions {
 			// A slot frees when a session is closed (DELETE) or after it has been idle for
 			// mcpSessionTimeout; at the latest then, unless the client keeps them in use.
@@ -222,25 +223,11 @@ func mcpHandler(h *handlers) http.Handler {
 			}
 			r = r.WithContext(context.WithValue(r.Context(), mcpTokenKey{}, mcpTokenLookup{token: fields[1], p: p, err: err}))
 		}
-		bearer.ServeHTTP(&noStoreWriter{ResponseWriter: w}, r)
+		out := &mcpWriter{ResponseWriter: w}
+		bearer.ServeHTTP(out, r)
+		out.finish(r)
 	})
 }
-
-// noStoreWriter keeps Cache-Control no-store (ADR 0047) on the SDK's event-stream responses,
-// which it sends as "no-cache, no-transform"; no-transform stays.
-type noStoreWriter struct{ http.ResponseWriter }
-
-func (w *noStoreWriter) noStore() {
-	if cc := w.Header().Get("Cache-Control"); strings.Contains(cc, "no-cache") {
-		w.Header().Set("Cache-Control", strings.Replace(cc, "no-cache", "no-store", 1))
-	}
-}
-
-func (w *noStoreWriter) WriteHeader(code int) { w.noStore(); w.ResponseWriter.WriteHeader(code) }
-
-func (w *noStoreWriter) Write(b []byte) (int, error) { w.noStore(); return w.ResponseWriter.Write(b) }
-
-func (w *noStoreWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 type mcpTokenKey struct{}
 
@@ -300,7 +287,8 @@ func callerOf(req mcp.Request) (mcpCaller, bool) {
 }
 
 // refusal says why the token may not call the tool, or is nil when it may: the tool's
-// REST scope, and for a run token the tools its approved plan grants (ADR 0078).
+// REST scope, and for a run token the tools its approved plan grants (ADR 0078). Agent tools
+// also need an agent profile: see agentRefusal.
 func (t *mcpTools) refusal(p identity.Principal, tool string) error {
 	if scope := t.scopes[tool]; !slices.Contains(p.Scopes, scope) {
 		return fmt.Errorf("This token lacks the %s scope. (insufficient_scope, 403)", scope)
@@ -311,9 +299,23 @@ func (t *mcpTools) refusal(p identity.Principal, tool string) error {
 	return nil
 }
 
+// agentRefusal refuses a token whose user no agent profile belongs to, such as a person's own token
+// with the agent scope: the agent tools work on that profile's runs, so without one they could only
+// answer "no runs" and "not found" (P26-008).
+func (t *mcpTools) agentRefusal(ctx context.Context, p identity.Principal) error {
+	ok, err := t.h.tenancy.HasAgentProfile(ctx, p.UserID, p.TokenWorkspace)
+	if err != nil {
+		return t.fail(ctx, err, t.h.tenancyProblem)
+	}
+	if !ok {
+		return errors.New("Agent tools need an API token of an agent profile's service identity (Settings, Service identities and Agent profiles). (agent_profile_required, 403)")
+	}
+	return nil
+}
+
 // listCallable narrows tools/list to the tools the token may call (ADR 0098). The
 // call-time checks in begin stay; a token's scopes and grants never change, so a
-// session's list stays correct.
+// session's list stays correct, except that a new agent profile shows with the next list.
 func (t *mcpTools) listCallable(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		res, err := next(ctx, method, req)
@@ -322,7 +324,10 @@ func (t *mcpTools) listCallable(next mcp.MethodHandler) mcp.MethodHandler {
 			return res, err
 		}
 		c, ok := callerOf(req)
-		list.Tools = slices.DeleteFunc(list.Tools, func(tool *mcp.Tool) bool { return !ok || t.refusal(c.p, tool.Name) != nil })
+		noAgent := ok && slices.Contains(c.p.Scopes, tenancy.ScopeAgent) && t.agentRefusal(ctx, c.p) != nil
+		list.Tools = slices.DeleteFunc(list.Tools, func(tool *mcp.Tool) bool {
+			return !ok || t.refusal(c.p, tool.Name) != nil || noAgent && t.scopes[tool.Name] == tenancy.ScopeAgent
+		})
 		return list, nil
 	}
 }
@@ -340,6 +345,11 @@ func (t *mcpTools) begin(ctx context.Context, req *mcp.CallToolRequest, write bo
 	}
 	if err := t.refusal(c.p, req.Params.Name); err != nil {
 		return ctx, c.p, err
+	}
+	if t.scopes[req.Params.Name] == tenancy.ScopeAgent {
+		if err := t.agentRefusal(ctx, c.p); err != nil {
+			return ctx, c.p, err
+		}
 	}
 	ctx = context.WithValue(ctx, metaKey{}, c.meta)
 	ctx = context.WithValue(ctx, ctxKey{}, c.meta.RequestID)
@@ -363,10 +373,27 @@ func schemaFor[T any](patch func(map[string]*jsonschema.Schema)) *jsonschema.Sch
 	return s
 }
 
+// neverNullLists declares lists as lists: Go would allow nil ones, but the tools send empty ones.
+func neverNullLists(props map[string]*jsonschema.Schema) {
+	for _, p := range props {
+		if slices.Contains(p.Types, "array") {
+			p.Type, p.Types = "array", nil
+		}
+		neverNullLists(p.Properties)
+		if p.Items != nil {
+			neverNullLists(p.Items.Properties)
+		}
+	}
+}
+
+// enum limits an argument to values; an optional one also takes null, which leaves it out.
 func enum(values ...string) func(*jsonschema.Schema) {
 	return func(s *jsonschema.Schema) {
 		for _, v := range values {
 			s.Enum = append(s.Enum, v)
+		}
+		if slices.Contains(s.Types, "null") {
+			s.Enum = append(s.Enum, nil)
 		}
 	}
 }
@@ -403,7 +430,7 @@ func addTool[In, Out any](s mcpRegistry, scope string, tool *mcp.Tool, patch map
 	}
 	s.scopes[tool.Name] = scope
 	tool.InputSchema = input
-	tool.OutputSchema = schemaFor[Out](nil)
+	tool.OutputSchema = schemaFor[Out](neverNullLists)
 	mcp.AddTool(s.Server, tool, h)
 }
 
@@ -514,6 +541,20 @@ func inRunProject(p identity.Principal, project uuid.UUID) bool {
 	return p.RunID == uuid.Nil || project == p.RunProject
 }
 
+// distinct drops ids given twice: a list of people or labels means the same either way.
+func distinct(ids *[]uuid.UUID) *[]uuid.UUID {
+	if ids == nil {
+		return nil
+	}
+	out := make([]uuid.UUID, 0, len(*ids))
+	for _, id := range *ids {
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return &out
+}
+
 func version(v int64) *string { return versionTag(v) }
 
 func idempotency(key string) string {
@@ -544,9 +585,11 @@ type searchIssuesIn struct {
 	Status    string     `json:"status,omitempty" jsonschema:"Only issues in this workflow status id, e.g. backlog or done (an id, not the status name)."`
 	Assignee  string     `json:"assignee,omitempty" jsonschema:"A user id, 'me' for the token's user, or 'none' for unassigned issues."`
 	Limit     int32      `json:"limit,omitempty" jsonschema:"At most this many issues (1-50, default 20)."`
+	Cursor    string     `json:"cursor,omitempty" jsonschema:"nextCursor of the previous page, with the same other arguments."`
 }
 type issuesOut struct {
-	Issues []mcpIssue `json:"issues"`
+	Issues     []mcpIssue `json:"issues"`
+	NextCursor string     `json:"nextCursor,omitempty" jsonschema:"Present when there may be more: pass it as cursor for the next page. A page can hold fewer issues than limit, or none, and still have one."`
 }
 
 type getIssueIn struct {
@@ -573,7 +616,7 @@ type getIssueOut struct {
 
 type createIssueIn struct {
 	ProjectID      uuid.UUID   `json:"projectId" jsonschema:"Project to create the issue in (see list_projects)."`
-	Title          string      `json:"title"`
+	Title          string      `json:"title" jsonschema:"One line of 1 to 500 characters."`
 	Description    string      `json:"description,omitempty" jsonschema:"Markdown (as get_issue returns it); a line break stays a line break."`
 	Type           string      `json:"type,omitempty" jsonschema:"Issue type key; defaults to task."`
 	Priority       string      `json:"priority,omitempty"`
@@ -586,7 +629,7 @@ type createIssueIn struct {
 type updateIssueIn struct {
 	Issue           string       `json:"issue" jsonschema:"Issue key or id."`
 	ExpectedVersion int64        `json:"expectedVersion" jsonschema:"The issue version you read; the update is refused if the issue changed since."`
-	Title           *string      `json:"title,omitempty"`
+	Title           *string      `json:"title,omitempty" jsonschema:"One line of 1 to 500 characters."`
 	Description     *string      `json:"description,omitempty" jsonschema:"Replaces the whole description. Markdown: send get_issue's description with your changes; a line break stays a line break."`
 	Priority        *string      `json:"priority,omitempty"`
 	LabelIDs        *[]uuid.UUID `json:"labelIds,omitempty" jsonschema:"Replaces all labels."`
@@ -763,6 +806,26 @@ func runOut(r api.AgentRun) mcpAgentRun {
 		PipelineName: r.PipelineName, PipelineVersion: r.PipelineVersion, Error: deref(r.Error), UpdatedAt: r.UpdatedAt}
 }
 
+// mcpSearchPage is how many text search hits one search_issues call looks at.
+const mcpSearchPage = 100
+
+// splitSearchCursor reads a text search's cursor: the page of hits it stopped in, as that page's own
+// cursor (nil for the first), and how many of its hits were done.
+func splitSearchCursor(cursor string) (skip int, page *string, ok bool) {
+	if cursor == "" {
+		return 0, nil, true
+	}
+	done, rest, found := strings.Cut(cursor, ".")
+	n, err := strconv.Atoi(done)
+	if !found || err != nil || n < 0 || n > mcpSearchPage {
+		return 0, nil, false
+	}
+	if rest != "" {
+		page = &rest
+	}
+	return n, page, true
+}
+
 func limitOr20(n int32) int32 {
 	if n == 0 {
 		return 20
@@ -773,7 +836,7 @@ func limitOr20(n int32) int32 {
 func (t *mcpTools) register(server *mcp.Server) {
 	s := mcpRegistry{Server: server, uuidArgs: map[string][]string{}, scopes: map[string]string{}}
 	t.scopes = s.scopes
-	defer server.AddReceivingMiddleware(checkUUIDs(s.uuidArgs), t.listCallable)
+	defer server.AddReceivingMiddleware(checkUUIDs(s.uuidArgs), explainArguments, t.listCallable)
 	addTool(s, tenancy.ScopeIssuesRead, &mcp.Tool{Name: "list_projects", Title: "List projects", Annotations: hints(true, false, true),
 		Description: "Lists the projects the token's user can read. Needs the issues:read scope."},
 		nil, func(ctx context.Context, req *mcp.CallToolRequest, in listProjectsIn) (*mcp.CallToolResult, listProjectsOut, error) {
@@ -802,7 +865,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 		})
 
 	addTool(s, tenancy.ScopeIssuesRead, &mcp.Tool{Name: "search_issues", Title: "Search issues", Annotations: hints(true, false, true),
-		Description: "Finds issues the token's user can read by text and typed filters. Needs the issues:read scope." + mcpUntrusted},
+		Description: "Finds issues the token's user can read by text and typed filters, a page at a time: with text the best matches first, without it in creation order. Follow nextCursor for more. Needs the issues:read scope." + mcpUntrusted},
 		map[string]func(*jsonschema.Schema){"limit": between(1, 50)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in searchIssuesIn) (*mcp.CallToolResult, issuesOut, error) {
 			out := issuesOut{Issues: []mcpIssue{}}
@@ -825,53 +888,80 @@ func (t *mcpTools) register(server *mcp.Server) {
 				}
 				assignee = &id
 			}
-			if strings.TrimSpace(in.Text) == "" {
-				filters := []api.IssueFilter{}
-				leaf := func(kind api.IssueFilterKind, id *uuid.UUID, value *string) {
-					filters = append(filters, api.IssueFilter{Kind: kind, Id: id, Value: value})
+			if in.ProjectID != nil {
+				if _, err := t.h.tenancy.GetProject(ctx, p.UserID, p.TokenWorkspace, *in.ProjectID); errors.Is(err, tenancy.ErrNotFound) {
+					return nil, out, errors.New("projectId is not a project the token's user can read. list_projects lists them. (invalid_issue_filter, 422)")
+				} else if err != nil {
+					return nil, out, t.fail(ctx, err, t.h.fieldProblem)
 				}
-				if in.ProjectID != nil {
-					leaf(api.IssueFilterKindProject, in.ProjectID, nil)
-				}
-				if in.Status != "" {
-					leaf(api.IssueFilterKindStatus, nil, &in.Status)
-				}
-				switch {
-				case assignee != nil:
-					leaf(api.IssueFilterKindAssignee, assignee, nil)
-				case in.Assignee == "me":
-					leaf(api.IssueFilterKindAssignedToMe, nil, nil)
-				case in.Assignee == "none":
-					leaf(api.IssueFilterKindUnassigned, nil, nil)
-				}
-				var query api.IssueQuery
-				if len(filters) > 0 {
-					query.Filter = &api.IssueFilter{Kind: api.IssueFilterKindAnd, Children: &filters}
-				}
-				page, err := t.h.tenancy.QueryIssues(ctx, p.UserID, p.TokenWorkspace, query, nil, limit, false, tenancy.ClosedHiding{})
-				if errors.Is(err, tenancy.ErrInvalidFilter) && in.Status != "" {
-					// The one filter a caller types freely; say which it is and what it takes (A11-7).
-					return nil, out, fmt.Errorf("status %q is not a workflow status id. Give an id such as backlog or done (get_issue lists them as directStatuses and availableTransitions), not a status name. (invalid_issue_filter, 422)", in.Status)
-				}
-				if err != nil {
-					return nil, out, t.fail(ctx, err, t.h.viewProblem)
-				}
+			}
+			filters := []api.IssueFilter{}
+			leaf := func(kind api.IssueFilterKind, id *uuid.UUID, value *string) {
+				filters = append(filters, api.IssueFilter{Kind: kind, Id: id, Value: value})
+			}
+			if in.ProjectID != nil {
+				leaf(api.IssueFilterKindProject, in.ProjectID, nil)
+			}
+			if in.Status != "" {
+				leaf(api.IssueFilterKindStatus, nil, &in.Status)
+			}
+			switch {
+			case assignee != nil:
+				leaf(api.IssueFilterKindAssignee, assignee, nil)
+			case in.Assignee == "me":
+				leaf(api.IssueFilterKindAssignedToMe, nil, nil)
+			case in.Assignee == "none":
+				leaf(api.IssueFilterKindUnassigned, nil, nil)
+			}
+			var query api.IssueQuery
+			if len(filters) > 0 {
+				query.Filter = &api.IssueFilter{Kind: api.IssueFilterKindAnd, Children: &filters}
+			}
+			badCursor := errors.New("cursor is not a nextCursor of this search. Leave it out to start again. (invalid_page, 400)")
+			text := strings.TrimSpace(in.Text) != ""
+			// With text the filters are applied below; this read then only checks them, so a filter
+			// that cannot match is refused the same way with and without text (P26-003).
+			var cursor *string
+			rows := limit
+			if text {
+				rows = 1
+			} else if in.Cursor != "" {
+				cursor = &in.Cursor
+			}
+			page, err := t.h.tenancy.QueryIssues(ctx, p.UserID, p.TokenWorkspace, query, cursor, rows, false, tenancy.ClosedHiding{})
+			switch {
+			case errors.Is(err, tenancy.ErrInvalidPage):
+				return nil, out, badCursor
+			case errors.Is(err, tenancy.ErrInvalidFilter) && assignee != nil:
+				return nil, out, errors.New("assignee or status names no one or nothing the token's user can filter by: give a user id from an issue's assigneeIds and a workflow status id such as backlog or done. (invalid_issue_filter, 422)")
+			case errors.Is(err, tenancy.ErrInvalidFilter) && in.Status != "":
+				// The one filter a caller types freely; say which it is and what it takes (A11-7).
+				return nil, out, fmt.Errorf("status %q is not a workflow status id. Give an id such as backlog or done (get_issue lists them as directStatuses and availableTransitions), not a status name. (invalid_issue_filter, 422)", in.Status)
+			case err != nil:
+				return nil, out, t.fail(ctx, err, t.h.viewProblem)
+			}
+			if !text {
 				for _, row := range page.Items {
 					out.Issues = append(out.Issues, issueOut(row))
 				}
+				out.NextCursor = deref(page.NextCursor)
 				return nil, out, nil
 			}
 			// Text search ranks readable issues; typed filters then narrow the hits. At most
-			// 3×limit hits are read issue by issue.
-			hits, err := t.h.tenancy.SearchWorkspace(ctx, p.UserID, p.TokenWorkspace, in.Text, "issue", nil, 100)
-			if err != nil {
+			// 3×limit hits are read issue by issue in one call; the cursor goes on from there.
+			skip, after, ok := splitSearchCursor(in.Cursor)
+			if !ok {
+				return nil, out, badCursor
+			}
+			hits, err := t.h.tenancy.SearchWorkspace(ctx, p.UserID, p.TokenWorkspace, in.Text, "issue", after, mcpSearchPage)
+			if errors.Is(err, tenancy.ErrInvalidPage) {
+				return nil, out, badCursor
+			} else if err != nil {
 				return nil, out, t.fail(ctx, err, t.h.viewProblem)
 			}
-			read := int32(0)
-			for _, hit := range hits.Items {
-				if int32(len(out.Issues)) == limit || read == 3*limit {
-					break
-				}
+			read, at := int32(0), min(skip, len(hits.Items))
+			for ; at < len(hits.Items) && int32(len(out.Issues)) < limit && read < 3*limit; at++ {
+				hit := hits.Items[at]
 				if in.ProjectID != nil && (hit.ProjectId == nil || *hit.ProjectId != *in.ProjectID) {
 					continue
 				}
@@ -887,6 +977,12 @@ func (t *mcpTools) register(server *mcp.Server) {
 					continue
 				}
 				out.Issues = append(out.Issues, issueOut(row))
+			}
+			switch {
+			case at < len(hits.Items):
+				out.NextCursor = strconv.Itoa(at) + "." + deref(after)
+			case hits.NextCursor != nil:
+				out.NextCursor = "0." + *hits.NextCursor
 			}
 			return nil, out, nil
 		})
@@ -937,7 +1033,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 
 	addTool(s, tenancy.ScopeIssuesWrite, &mcp.Tool{Name: "create_issue", Title: "Create issue", Annotations: hints(false, false, true),
 		Description: "Creates an issue in a project through the project's workflow. Retrying with the same idempotencyKey and input returns the original issue. Needs the issues:write scope."},
-		map[string]func(*jsonschema.Schema){"priority": enum(priorities...), "idempotencyKey": pattern(keyPattern), "dueDate": pattern(datePattern)},
+		map[string]func(*jsonschema.Schema){"title": length(1, 500), "priority": enum(priorities...), "idempotencyKey": pattern(keyPattern), "dueDate": pattern(datePattern)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in createIssueIn) (*mcp.CallToolResult, mcpIssue, error) {
 			ctx, p, err := t.begin(ctx, req, true)
 			if err != nil {
@@ -958,10 +1054,10 @@ func (t *mcpTools) register(server *mcp.Server) {
 				input.Changes.Description = &doc
 			}
 			if in.AssigneeIDs != nil {
-				input.Changes.AssigneeIDs = &in.AssigneeIDs
+				input.Changes.AssigneeIDs = distinct(&in.AssigneeIDs)
 			}
 			if in.LabelIDs != nil {
-				input.Changes.LabelIDs = &in.LabelIDs
+				input.Changes.LabelIDs = distinct(&in.LabelIDs)
 			}
 			if in.DueDate != "" {
 				if input.Changes.DueDate, err = parseDate(in.DueDate); err != nil {
@@ -977,14 +1073,14 @@ func (t *mcpTools) register(server *mcp.Server) {
 
 	addTool(s, tenancy.ScopeIssuesWrite, &mcp.Tool{Name: "update_issue", Title: "Update issue", Annotations: hints(false, true, true),
 		Description: "Changes an issue's title, description, priority, labels, assignees or due date. Overwrites the given fields (destructive); refused when expectedVersion is stale. The description is Markdown: edit the text get_issue returned and send it back whole. Text colour, highlight, underline, sub- and superscript, alignment, merged table cells and image sizes are not kept. Needs the issues:write scope."},
-		map[string]func(*jsonschema.Schema){"priority": enum(priorities...), "expectedVersion": between(1, 1<<53)},
+		map[string]func(*jsonschema.Schema){"title": length(1, 500), "priority": enum(priorities...), "expectedVersion": between(1, 1<<53)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in updateIssueIn) (*mcp.CallToolResult, mcpIssue, error) {
 			ctx, p, err := t.begin(ctx, req, true)
 			if err != nil {
 				return nil, mcpIssue{}, err
 			}
 			changes := tenancy.IssueChanges{Title: in.Title, Priority: in.Priority,
-				IssueReferences: tenancy.IssueReferences{AssigneeIDs: in.AssigneeIDs, LabelIDs: in.LabelIDs}}
+				IssueReferences: tenancy.IssueReferences{AssigneeIDs: distinct(in.AssigneeIDs), LabelIDs: distinct(in.LabelIDs)}}
 			if in.Description != nil {
 				doc := richtext.FromMarkdown(*in.Description)
 				changes.Description = &doc
@@ -1034,8 +1130,8 @@ func (t *mcpTools) register(server *mcp.Server) {
 				}
 				var statuses []string
 				for _, st := range options.Statuses {
-					statuses = append(statuses, st.Id)
-					if st.Id == in.Status || target == "" && strings.EqualFold(st.Name, in.Status) {
+					statuses = append(statuses, st.Id+" ("+st.Name+")")
+					if strings.EqualFold(st.Id, in.Status) || target == "" && strings.EqualFold(st.Name, in.Status) {
 						target = st.Id
 					}
 				}
@@ -1098,9 +1194,9 @@ func (t *mcpTools) register(server *mcp.Server) {
 				if in.State != "" {
 					f.State = &in.State
 				}
-				items, _, err := t.h.tenancy.ListAgentRuns(ctx, user, p.TokenWorkspace, f)
+				list, err := t.h.tenancy.ListAgentRuns(ctx, user, p.TokenWorkspace, f)
 				out := listAgentRunsOut{Runs: []mcpAgentRun{}}
-				for _, r := range items {
+				for _, r := range list.Items {
 					out.Runs = append(out.Runs, runOut(r))
 				}
 				return out, err

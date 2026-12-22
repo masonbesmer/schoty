@@ -1,6 +1,6 @@
 # ADR 0047 — MCP server
 
-- Status — Accepted; amended by ADR 0098: `tools/list` shows only the tools the token's scopes and run grants allow; by ADR 0115: `get_issue` lists where the issue can move, `transition_issue` sends the move as asked (replayable) and takes an optional `transition`, `tools/list` is `cacheScope: "private"`; by ADR 0140: descriptions and comments are read and written as round-tripping Markdown, and `ask_question`, `request_approval` and `report_usage` are added
+- Status — Accepted; amended by ADR 0174: paging, argument errors, agent tools only with an agent profile, problem+json errors; by ADR 0098: `tools/list` shows only the tools the token's scopes and run grants allow; by ADR 0115: `get_issue` lists where the issue can move, `transition_issue` sends the move as asked (replayable) and takes an optional `transition`, `tools/list` is `cacheScope: "private"`; by ADR 0140: descriptions and comments are read and written as round-tripping Markdown, and `ask_question`, `request_approval` and `report_usage` are added
 - Date — 2026-12-03
 
 ## Context

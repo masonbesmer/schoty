@@ -152,10 +152,14 @@ func (m issueMutation) dashboardValue(ctx context.Context, row sqlcdb.Dashboard,
 // proposedDashboard validates the input and the caller's edit right on the new scope. Every
 // widget's view must be readable by the caller unless it is in kept (already on the
 // dashboard), so an editor can save a shared dashboard holding a view only others can read.
-func (m issueMutation) proposedDashboard(ctx context.Context, owner uuid.UUID, input api.DashboardInput, kept map[uuid.UUID]bool) (sqlcdb.Dashboard, error) {
+// name is the dashboard's current name on update.
+func (m issueMutation) proposedDashboard(ctx context.Context, owner uuid.UUID, input api.DashboardInput, name string, kept map[uuid.UUID]bool) (sqlcdb.Dashboard, error) {
 	row := sqlcdb.Dashboard{WorkspaceID: m.workspace, OwnerID: owner, Name: strings.TrimSpace(input.Name), Scope: string(input.Scope)}
 	if len(row.Name) == 0 || strings.ContainsRune(row.Name, 0) || utf8.RuneCountInString(row.Name) > 200 {
 		return row, ErrInvalidDashboard
+	}
+	if err := lineText("name", row.Name, name); err != nil {
+		return row, err
 	}
 	switch input.Scope {
 	case api.DashboardScopeProject:
@@ -258,7 +262,7 @@ func (s *Service) CreateDashboard(ctx context.Context, actor, workspace uuid.UUI
 	var value api.Dashboard
 	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
 		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
-		row, err := m.proposedDashboard(ctx, actor, input, nil)
+		row, err := m.proposedDashboard(ctx, actor, input, "", nil)
 		if err != nil {
 			return err
 		}
@@ -303,7 +307,7 @@ func (s *Service) ChangeDashboard(ctx context.Context, actor, workspace, id uuid
 				kept[*w.ViewId] = true
 			}
 		}
-		proposed, err := m.proposedDashboard(ctx, row.OwnerID, *input, kept)
+		proposed, err := m.proposedDashboard(ctx, row.OwnerID, *input, row.Name, kept)
 		if err != nil {
 			return err
 		}

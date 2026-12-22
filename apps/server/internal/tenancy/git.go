@@ -283,7 +283,10 @@ func (s *Service) CreateGitConnection(ctx context.Context, actor, workspace uuid
 	if _, err := git.ParseBaseURL(c.BaseURL); err != nil {
 		return api.GitConnection{}, "", ErrGitInvalid
 	}
-	var err error
+	err := lineText("name", c.Name, "")
+	if err != nil {
+		return api.GitConnection{}, "", err
+	}
 	if c.Credential, err = s.git.seal(secret, credentialAAD(workspace, c.ID)); err != nil {
 		return api.GitConnection{}, "", err
 	}
@@ -405,6 +408,15 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, workspace, id 
 		if in.Name != nil {
 			n := strings.TrimSpace(*in.Name)
 			name = &n
+			var current string
+			if err := q.tx.QueryRow(ctx, `SELECT name FROM git_connections WHERE workspace_id = $1 AND id = $2`, workspace, id).Scan(&current); errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			} else if err != nil {
+				return err
+			}
+			if err := lineText("name", n, current); err != nil {
+				return err
+			}
 			if err := checkNameFree(ctx, q, "Git connection", `SELECT FROM git_connections WHERE workspace_id = $1 AND lower(name) = lower($2) AND id <> $3`, workspace, n, id); err != nil {
 				return err
 			}

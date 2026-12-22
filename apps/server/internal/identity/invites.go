@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"schoty/internal/db/sqlcdb"
@@ -54,7 +53,7 @@ func (s *Service) CreateInvite(ctx context.Context, m Meta, p Principal, email s
 	if err := s.RequireRecentAuth(p); err != nil {
 		return InviteResult{}, err
 	}
-	_, normalized, err := NormalizeEmail(email)
+	_, normalized, err := newEmail(email)
 	if err != nil {
 		return InviteResult{}, err
 	}
@@ -95,6 +94,9 @@ func (s *Service) RevokeInvite(ctx context.Context, m Meta, p Principal, id uuid
 	if err := s.requireAdmin(ctx, p); err != nil {
 		return err
 	}
+	if err := s.RequireRecentAuth(p); err != nil {
+		return err
+	}
 	return s.tx(ctx, func(q *sqlcdb.Queries) error {
 		n, err := q.RevokeInvite(ctx, id)
 		if err != nil {
@@ -112,9 +114,9 @@ func (s *Service) RedeemInvite(ctx context.Context, m Meta, token, name, passwor
 	if !s.credentialIP.Allow("ip:" + m.IP.String()) {
 		return SessionResult{}, ErrRateLimited
 	}
-	name = strings.TrimSpace(name)
-	if name == "" || len([]rune(name)) > 200 {
-		return SessionResult{}, ErrInvalidName
+	name, err := personName(name, "")
+	if err != nil {
+		return SessionResult{}, err
 	}
 	if err := ValidatePassword(password); err != nil {
 		return SessionResult{}, err

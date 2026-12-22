@@ -14,6 +14,7 @@ import (
 	"schoty/internal/api"
 	"schoty/internal/customfield"
 	"schoty/internal/db/sqlcdb"
+	"schoty/internal/plaintext"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -72,12 +73,15 @@ func (m issueMutation) viewValue(ctx context.Context, row sqlcdb.SavedView, edit
 	return value, nil
 }
 
-// proposedView checks a view to save. stored is the view's current display on update: a
-// field grouping sent back unchanged is kept without checking the field again (ADR 0059).
-func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input api.SavedViewInput, stored *api.ViewDisplay) (sqlcdb.SavedView, error) {
+// proposedView checks a view to save. name and stored are the view's current name and display on
+// update: a field grouping sent back unchanged is kept without checking the field again (ADR 0059).
+func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input api.SavedViewInput, name string, stored *api.ViewDisplay) (sqlcdb.SavedView, error) {
 	row := sqlcdb.SavedView{WorkspaceID: m.workspace, OwnerID: &owner, Name: strings.TrimSpace(input.Name), Scope: string(input.Scope)}
 	if len(row.Name) == 0 || strings.ContainsRune(row.Name, 0) || utf8.RuneCountInString(row.Name) > 200 {
 		return row, ErrInvalidView
+	}
+	if err := lineText("name", row.Name, name); err != nil {
+		return row, err
 	}
 	switch input.Scope {
 	case "project":
@@ -309,7 +313,7 @@ func (s *Service) CreateSavedView(ctx context.Context, actor, workspace uuid.UUI
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		row, err := m.proposedView(ctx, actor, input, nil)
+		row, err := m.proposedView(ctx, actor, input, "", nil)
 		if err != nil {
 			return err
 		}
@@ -368,7 +372,7 @@ func (s *Service) ChangeSavedView(ctx context.Context, actor, workspace, id uuid
 		} else {
 			operation = "view.updated"
 			stored := viewDisplay(row.ID, row.Display)
-			proposed, err := m.proposedView(ctx, *row.OwnerID, *input, &stored)
+			proposed, err := m.proposedView(ctx, *row.OwnerID, *input, row.Name, &stored)
 			if err != nil {
 				return err
 			}
@@ -441,7 +445,7 @@ func (s *Service) DuplicateSavedView(ctx context.Context, actor, workspace, id u
 			}
 		}
 		value.Display.BackgroundImage = nil // the image belongs to the original view
-		name := []rune(value.Name + " (copy)")
+		name := []rune(plaintext.Clean(value.Name) + " (copy)")
 		if len(name) > 200 {
 			name = name[:200]
 		}

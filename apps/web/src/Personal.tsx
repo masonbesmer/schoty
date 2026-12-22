@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { IssueRows } from "./IssueRows.tsx";
-import { groupNotifications } from "./inbox.ts";
+import { distinctIssues, groupNotifications } from "./inbox.ts";
 import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
@@ -203,12 +203,15 @@ export function Inbox() {
     })),
   });
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
+  // The server's own counts: of every kind, and of the chosen one.
   const unreadCount = list.data?.pages[0]?.unreadCount ?? 0;
+  const unreadShown = kind ? list.data?.pages[0]?.kindUnreadCount ?? 0 : unreadCount;
   const sections = [
     { id: "for-you", title: "For you", icon: <NavIcon name="my-work" />, items: items.filter((n) => forYou.has(n.kind)) },
     { id: "updates", title: "Updates", icon: <NavIcon name="inbox" />, items: items.filter((n) => !forYou.has(n.kind)) },
   ].filter((section) => section.items.length > 0);
-  const mine = items.filter((n) => forYou.has(n.kind)).length;
+  // Unread mode lists only unread rows, so its For you group can say how many are unread; All mixes in read ones (P04-016).
+  const mine = unreadOnly && !kind ? items.filter((n) => forYou.has(n.kind)).length : 0;
   const refresh = () => client.invalidateQueries({ queryKey: key("notifications") });
   const markAll = (group: Notification[], read: boolean) => action.run(async () => {
     for (const n of group) data(await api.PUT("/workspaces/{workspace}/notifications/{notification}", { params: { path: { workspace, notification: n.id } }, body: { read } }));
@@ -233,8 +236,8 @@ export function Inbox() {
   const when = (n: Notification) => <time className="feed-time" dateTime={n.createdAt} title={formatDateTime(n.createdAt)}>{formatWhen(n.createdAt)}</time>;
   return <div className="feed-page inbox">
     <div className="feed-head">
-      <p className="plan-summary">{unreadCount > 0 ? <span><strong>{unreadCount}</strong> unread</span> : <span>Nothing unread</span>}
-        {mine > 0 && <span><strong>{mine}{list.hasNextPage ? "+" : ""}</strong> {unreadOnly ? "unread " : ""}for you</span>}</p>
+      <p className="plan-summary">{unreadShown > 0 ? <span><strong>{unreadShown}</strong> unread{kind && ` in ${kindLabel[kind]}`}</span> : <span>Nothing unread{kind && ` in ${kindLabel[kind]}`}</span>}
+        {mine > 0 && <span><strong>{mine}{list.hasNextPage ? "+" : ""}</strong> unread for you</span>}</p>
       <div className="feed-tools">
         <div className="segmented" role="group" aria-label="Show">
           <button type="button" aria-pressed={unreadOnly} onClick={() => { setUnreadOnly(true); }}>Unread</button>
@@ -254,8 +257,10 @@ export function Inbox() {
     {list.isPending && <Loading>Loading notifications…</Loading>}
     {list.data && items.length === 0 && <div className="plan-empty">
       <span className="plan-empty-icon"><NavIcon name="inbox" /></span>
-      <p><strong>{unreadOnly ? "You’re all caught up." : "No notifications yet."}</strong>
-        {unreadOnly ? " New assignments, mentions and replies show here." : " Assignments, mentions, comments and agent updates on your issues show here."}</p>
+      {kind ? <p><strong>{unreadOnly ? "Nothing unread" : "No notifications"} in {kindLabel[kind]}.</strong>
+        {unreadOnly && unreadCount > 0 ? ` ${String(unreadCount)} of other kinds ${unreadCount === 1 ? "is" : "are"} unread: choose All kinds to see them.` : " Choose All kinds to see the rest."}</p>
+      : <p><strong>{unreadOnly ? "You’re all caught up." : "No notifications yet."}</strong>
+        {unreadOnly ? " New assignments, mentions and replies show here." : " Assignments, mentions, comments and agent updates on your issues show here."}</p>}
     </div>}
     {items.length > 0 && <div className="feed-groups" role="list" aria-label="Notifications">{sections.map((section) => {
       const id = `inbox-${section.id}`;
@@ -279,13 +284,15 @@ export function Inbox() {
             </div>
             <div className="feed-aside">{toggle(group, first.issueKey)}{when(first)}</div>
           </li>;
+          // An issue the run touched twice is one line, unread while any of its notifications is (P28-004).
+          const issues = distinctIssues(group);
           return <li key={first.id} className={`feed-row ${unread ? "unread" : "read"}`}>
             {dot}
             <details className="feed-main inbox-group">
-              <summary className="feed-title"><NavIcon name="expand" /><span><strong>{first.actorName}</strong> {verb[first.kind]} {group.length} issues</span></summary>
-              <ul>{group.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>{link(n)} <span className="feed-key">{n.issueKey}</span></li>)}</ul>
+              <summary className="feed-title"><NavIcon name="expand" /><span><strong>{first.actorName}</strong> {verb[first.kind]} {issues.length === 1 ? first.issueKey : `${String(issues.length)} issues`}</span></summary>
+              <ul>{issues.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>{link(n)} <span className="feed-key">{n.issueKey}</span></li>)}</ul>
             </details>
-            <div className="feed-aside">{toggle(group, `${String(group.length)} issues from ${first.actorName}`)}{when(first)}</div>
+            <div className="feed-aside">{toggle(group, `${issues.length === 1 ? first.issueKey : `${String(issues.length)} issues`} from ${first.actorName}`)}{when(first)}</div>
           </li>;
         })}</ul>
       </div>;

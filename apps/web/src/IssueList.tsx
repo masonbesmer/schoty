@@ -534,7 +534,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const types = useProjectTypes(project.id).data;
   // Grouped by status, each status group pages on its own and has its own "Show more" at its foot, so a long Backlog never
   // hides the In progress issues behind one Load more at the bottom of the page. Statuses no active type's workflow names
-  // (an issue left on a retired workflow) share one more query, paged by the page's Load more.
+  // (an issue left on a retired workflow) share one more query; their last group has its "Show more" (P18-017).
   const perStatus = !backlogMode && grouping === "status";
   const scope = combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter);
   const modeStatuses = perStatus && types ? [...new Map(types.filter((type) => type.active).flatMap((type) => type.statuses ?? [])
@@ -595,12 +595,12 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     more: issues.hasNextPage,
   };
   const { items, total } = list;
-  // The page's own Load more: every page of an ungrouped or otherwise grouped list, or the retired-status issues of a status grouping.
+  // The page's own Load more: every page of an ungrouped or otherwise grouped list.
+  const loadMore = !perStatus && issues.hasNextPage && (() => void issues.fetchNextPage());
   const other = bucketState.find((state) => state.bucket.id === "other");
-  const loadMore = perStatus ? other?.next !== undefined && (() => { if (other.next) loadGroup("other", other.next); })
-    : issues.hasNextPage && (() => void issues.fetchNextPage());
-  const loadingMore = perStatus ? Boolean(other?.busy) : issues.isFetchingNextPage;
-  const groupMore = Object.fromEntries(bucketState.flatMap((state) => state.bucket.id === "other" || state.total === undefined ? [] : [[`${project.id}:${state.bucket.id}`, {
+  const retired = (other?.pages ?? []).flatMap((page) => page?.data?.items ?? []).map((issue) => `${project.id}:${issue.status}`);
+  const retiredNotes = Object.fromEntries(retired.map((group) => [group, "not in the current workflow"]));
+  const groupMore = Object.fromEntries(bucketState.flatMap((state) => state.total === undefined ? [] : [[state.bucket.id === "other" ? retired.at(-1) ?? "" : `${project.id}:${state.bucket.id}`, {
     remaining: state.total - state.pages.reduce((sum, page) => sum + (page?.data?.items.length ?? 0), 0),
     page: groupPage,
     busy: state.busy,
@@ -629,8 +629,11 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const statuses = editable && !filter ? taskStatuses?.filter((status) => mode === "all" || status.category === "todo" || status.category === "active") : undefined;
   // Each status group's header counts its full total, from the first page of its own query; the Backlog mode's one group
   // shows the backlog's total.
-  const counts = backlogMode ? { [`backlog:${project.id}`]: total }
-    : Object.fromEntries(bucketState.flatMap((state) => state.total === undefined || state.bucket.id === "other" ? [] : [[`${project.id}:${state.bucket.id}`, state.total]]));
+  const counts = backlogMode ? { [`backlog:${project.id}`]: total } : Object.fromEntries([
+    ...bucketState.flatMap((state) => state.total === undefined || state.bucket.id === "other" ? [] : [[`${project.id}:${state.bucket.id}`, state.total] as const]),
+    // Retired statuses share one query, so each one's count is known once all of it has loaded.
+    ...(other && !other.next ? [...new Set(retired)].map((group) => [group, retired.filter((item) => item === group).length] as const) : []),
+  ]);
   const actions = useBacklogActions(project, items);
   const backlog: BacklogRows = {
     status: taskStatuses?.find((status) => status.category === "backlog"),
@@ -673,7 +676,8 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       </>}
       actions={editable && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New issue</button>}>
       <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id} />
-      {list.ready && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
+      {list.ready && <span className="muted view-count">{/* Grouped by status, each group counts and loads its own; the page says how many there are (P07-013). */}
+        {!perStatus && items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
       <ModeSwitch mode={mode} />
     </ProjectHeader>}
     {csv ? <CsvImport project={project} /> : trash ? <><h2 id="trash-title">Trash</h2><Trash project={project} /></> : <>
@@ -693,8 +697,8 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       {list.ready && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={listed} properties={properties} fieldColumns={fieldColumns}
         grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }} blocked={route.blocked !== "hide"}
         project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts}
-        more={perStatus ? groupMore : undefined} partial={list.more} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
-      {loadMore && <button className="secondary" disabled={loadingMore} onClick={loadMore}>Load more</button>}
+        more={perStatus ? groupMore : undefined} notes={retiredNotes} partial={list.more} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
+      {loadMore && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={loadMore}>Load more</button>}
       {creating && <CreateIssue project={project} onClose={() => { setCreating(false); }} />}
       {actions.choice}
     </>}

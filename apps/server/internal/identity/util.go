@@ -2,13 +2,16 @@ package identity
 
 import (
 	"schoty/internal/emailaddr"
+	"schoty/internal/plaintext"
 	"schoty/internal/ratelimit"
 
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 var ErrInvalidEmail = errors.New("identity: invalid email address")
@@ -20,6 +23,29 @@ func NormalizeEmail(s string) (display, normalized string, err error) {
 		return "", "", ErrInvalidEmail
 	}
 	return display, normalized, nil
+}
+
+// newEmail is NormalizeEmail for an address that is about to be used for the first time: mail to it
+// must be possible, so its local part is at most 64 bytes and its domain at most 255 (RFC 5321).
+// Signing in with an older, longer address keeps working.
+func newEmail(s string) (display, normalized string, err error) {
+	if display, normalized, err = NormalizeEmail(s); err != nil {
+		return "", "", err
+	}
+	if at := strings.LastIndex(normalized, "@"); at > 64 || len(normalized)-at-1 > 255 {
+		return "", "", ErrInvalidEmail
+	}
+	return display, normalized, nil
+}
+
+// personName checks a display name against the rule for names (ADR 0172); current is the name it
+// replaces, which may stay as it is.
+func personName(name, current string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > 200 || name != current && plaintext.Problem(name) != "" {
+		return "", ErrInvalidName
+	}
+	return name, nil
 }
 
 // NewSecret returns a 256-bit random token (base64url) and its SHA-256 hash for storage.

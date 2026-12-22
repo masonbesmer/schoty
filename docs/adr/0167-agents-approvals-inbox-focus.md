@@ -1,6 +1,6 @@
 # ADR 0167 — Agents, Approvals and Inbox: a lead line and grouped rows
 
-- Status — Accepted
+- Status — Accepted; amended by ADR 0174: each group of runs pages on its own and its count is complete
 - Date — 2026-12-21
 - Amends — ADR 0046 (agent runs dashboard), ADR 0113 (Approvals page), ADR 0133 (one design language); follows ADR 0166
 - Evidence — operator review of Agents (`page=agents`), Approvals (`page=approvals`) and Inbox (`page=inbox`) on the dev
