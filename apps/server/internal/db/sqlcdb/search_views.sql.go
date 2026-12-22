@@ -338,8 +338,7 @@ WITH request AS (
     AND i.number=CASE WHEN ltrim(r.text,'#') ~ '^[0-9]{1,18}$' THEN ltrim(r.text,'#')::bigint END
   WHERE r.kind IN ('','issue')
 ), matches AS MATERIALIZED (
-  SELECT i.id,'issue'::text AS kind,i.title AS name,i.project_id,p.key||'-'||i.number AS issue_key,
-    left(i.search_text,240) AS snippet,
+  SELECT i.id,'issue'::text AS kind,i.title AS name,i.project_id,p.name AS project_name,p.key||'-'||i.number AS issue_key,
     (CASE WHEN lower(p.key||'-'||i.number)=r.text THEN 100000 WHEN i.number::text=ltrim(r.text,'#') THEN 50000 ELSE 0 END +
       (ts_rank_cd(schoty_issue_search(i.title,i.search_text),r.terms)*1000)::int +
       (similarity(lower(i.title),r.text)*1000)::int)::int AS score
@@ -347,12 +346,13 @@ WITH request AS (
   JOIN issue_ids found ON found.id=i.id
   JOIN projects p ON (p.workspace_id,p.id)=(i.workspace_id,i.project_id)
   UNION ALL
-  SELECT p.id,'project',p.name,p.id,p.key,'',(similarity(lower(p.name),r.text)*1000)::int
+  SELECT p.id,'project',p.name,p.id,'',p.key,(similarity(lower(p.name),r.text)*1000)::int
   FROM request r JOIN projects p ON p.workspace_id=r.workspace AND p.id=ANY(r.projects)
   WHERE r.kind IN ('','project') AND (lower(p.key)=r.text OR lower(p.name)%r.text OR lower(p.name) LIKE r.pattern ESCAPE '!')
   UNION ALL
-  SELECT l.id,'label',l.name,l.project_id,'','',(similarity(lower(l.name),r.text)*1000)::int
+  SELECT l.id,'label',l.name,l.project_id,p.name,'',(similarity(lower(l.name),r.text)*1000)::int
   FROM request r JOIN labels l ON l.workspace_id=r.workspace AND (l.project_id=ANY(r.projects) OR l.project_id IS NULL AND r.workspace_labels)
+  LEFT JOIN projects p ON (p.workspace_id,p.id)=(l.workspace_id,l.project_id)
   WHERE r.kind IN ('','label') AND (lower(l.name)%r.text OR lower(l.name) LIKE r.pattern ESCAPE '!')
   UNION ALL
   SELECT account.id,'user',account.display_name,NULL,'','',(similarity(lower(account.display_name),r.text)*1000)::int
@@ -371,7 +371,7 @@ WITH request AS (
       END
     )
 ), page AS (
-  SELECT id, kind, name, project_id, issue_key, snippet, score FROM matches m
+  SELECT id, kind, name, project_id, project_name, issue_key, score FROM matches m
   WHERE NOT $6::boolean OR m.score<$7::int
     OR m.score=$7::int AND (m.kind,m.id)>($8::text,$9::uuid)
   ORDER BY m.score DESC,m.kind,m.id LIMIT $10
@@ -379,7 +379,7 @@ WITH request AS (
 SELECT COALESCE(p.id,'00000000-0000-0000-0000-000000000000')::uuid AS id,
   COALESCE(p.kind,'')::text AS kind, COALESCE(p.name,'')::text AS name,
   COALESCE(p.project_id,'00000000-0000-0000-0000-000000000000')::uuid AS project_id,
-  COALESCE(p.issue_key,'')::text AS issue_key, COALESCE(p.snippet,'')::text AS snippet,
+  COALESCE(p.project_name,'')::text AS project_name, COALESCE(p.issue_key,'')::text AS issue_key,
   COALESCE(p.score,0)::int AS score, n.total
 FROM (SELECT count(*) AS total FROM matches) n LEFT JOIN page p ON true
 ORDER BY p.score DESC,p.kind,p.id
@@ -399,14 +399,14 @@ type SearchWorkspaceParams struct {
 }
 
 type SearchWorkspaceRow struct {
-	ID        uuid.UUID
-	Kind      string
-	Name      string
-	ProjectID uuid.UUID
-	IssueKey  string
-	Snippet   string
-	Score     int32
-	Total     int64
+	ID          uuid.UUID
+	Kind        string
+	Name        string
+	ProjectID   uuid.UUID
+	ProjectName string
+	IssueKey    string
+	Score       int32
+	Total       int64
 }
 
 func (q *Queries) SearchWorkspace(ctx context.Context, arg SearchWorkspaceParams) ([]SearchWorkspaceRow, error) {
@@ -434,8 +434,8 @@ func (q *Queries) SearchWorkspace(ctx context.Context, arg SearchWorkspaceParams
 			&i.Kind,
 			&i.Name,
 			&i.ProjectID,
+			&i.ProjectName,
 			&i.IssueKey,
-			&i.Snippet,
 			&i.Score,
 			&i.Total,
 		); err != nil {
