@@ -6,6 +6,7 @@ import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
 import { useAdminAction } from "./common.tsx";
 import { Loading } from "../loading.tsx";
+import { TableScroll } from "../Table.tsx";
 
 type User = components["schemas"]["AdminUser"];
 
@@ -38,7 +39,7 @@ export function Users({ self }: { self: string }) {
     <p className="muted">Every change is recorded in the instance audit log.</p>
     <Alert>{error || action.error}</Alert>
     {notice && <p role="status" className="notice">{notice}</p>}
-    {!users ? !error && <Loading>Loading people…</Loading> : <div className="table-scroll"><table className="table">
+    {!users ? !error && <Loading>Loading people…</Loading> : <TableScroll label="Accounts" actions cards><table className="issues">
       <thead><tr><th scope="col">Person</th><th scope="col">Status</th><th scope="col">Sign-in</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{users.map((u) => <tr key={u.id}>
         <td>{u.displayName}{u.isInstanceAdmin && <span className="badge"> admin</span>}<br /><span className="muted">{u.email}</span></td>
@@ -48,7 +49,7 @@ export function Users({ self }: { self: string }) {
         <td><button id={`manage-${u.id}`} className="secondary" aria-expanded={open === u.id} aria-controls={open === u.id ? `person-${u.id}` : undefined}
           onClick={() => { if (open === u.id) setOpen(undefined); else { setOpen(u.id); focusSoon(`person-${u.id}-title`); } }}>Manage<span className="visually-hidden"> {u.displayName}</span></button></td>
       </tr>)}</tbody>
-    </table></div>}
+    </table></TableScroll>}
     {users?.filter((u) => u.id === open).map((u) => <div key={u.id} id={`person-${u.id}`} role="group" className="panel" aria-label={`Manage ${u.displayName}`}>
       <div className="section-head"><h3 id={`person-${u.id}-title`} tabIndex={-1}>{u.displayName}</h3>
         <button type="button" className="secondary" onClick={() => { setOpen(undefined); focusSoon(`manage-${u.id}`); }}>Close<span className="visually-hidden"> {u.displayName}</span></button></div>

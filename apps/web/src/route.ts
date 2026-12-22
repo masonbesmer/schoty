@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 
 /** Workspace location lives in the query string of "/" so sign-in redirects keep it. */
 export type Route = {
@@ -122,6 +122,17 @@ export function follow(event: { button: number; ctrlKey: boolean; metaKey: boole
 /** A left click without a modifier key, one the app may take over. */
 export const plainClick = (event: { button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean }) =>
   !event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+
+/**
+ * A click on a list row outside its link and controls (a date or an avatar with a tooltip sits above the row's stretched
+ * link) opens the row as the link does. A click that ends a text selection does not.
+ */
+export const rowClick = (open: () => void) => (event: MouseEvent<HTMLElement>) => {
+  const target = event.target as Element;
+  if (!plainClick(event) || !event.currentTarget.contains(target) || target.closest("a, button, input, select, textarea, label, summary, [popover], dialog")
+    || getSelection()?.isCollapsed === false) return;
+  open();
+};
 
 /** Whether two workspace addresses name the same place, whatever the order of their parameters. */
 export function samePlace(a: string, b: string): boolean {

@@ -42,7 +42,7 @@ import { Loading } from "./loading.tsx";
 import { LazyEditor, lazyComponent } from "./chunk.tsx";
 import { Elsewhere, NotAvailable } from "./NotAvailable.tsx";
 import { useTitle } from "./title.ts";
-import { tip } from "./tooltip.ts";
+import { cut, tip } from "./tooltip.ts";
 
 // Pages away from the board and lists load when first opened, so the first page downloads less (ADR 0164).
 const Agents = lazyComponent(() => import("./AgentDashboard.tsx").then((m) => m.Agents));
@@ -160,7 +160,7 @@ function ProjectLink({ project, views }: { project: Project; views: SavedView[] 
     <div className="nav-project-row">
       <button type="button" className="nav-project-head" aria-expanded={open} aria-controls={`pages-${project.id}`} onClick={() => { setOpen(!open); }}>
         <span className="nav-pill"><span className="project-tile" aria-hidden="true">{project.key.slice(0, 1)}</span>
-          <span className="visually-hidden">Pages of </span><span className="nav-project-name">{project.name}</span></span>
+          <span className="visually-hidden">Pages of </span><span className="nav-project-name" {...cut(project.name)}>{project.name}</span></span>
       </button>
       <ProjectMenu project={project} />
     </div>

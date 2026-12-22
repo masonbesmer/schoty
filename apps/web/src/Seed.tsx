@@ -84,6 +84,7 @@ export function Seed() {
     </form>}
     {!workspaces && !error && <Loading>Loading workspaces…</Loading>}
     {log.length > 0 && <ol className="seed-log" role="log" aria-label="Progress">{log.map((line, at) => <li key={at}>{line}</li>)}</ol>}
+    {workspaces && !done && !running && <p className="auth-links"><a href="/">Back to Schoty</a></p>}
     {done && <p><a href={href({ workspace: done.workspace, project: done.project })}>Open the demo project</a></p>}
   </AuthFrame>;
 }

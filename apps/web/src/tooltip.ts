@@ -4,10 +4,20 @@ import "./css/tooltip.css";
  * Hover text (ADR 0092): any element with `data-tooltip` shows its text in a small dark bubble 8px under it
  * (above when there is no room), centred and kept on screen. One shared layer serves the whole app: it follows the
  * pointer (after a short delay, then at once while moving between elements that have one) and keyboard focus, and hides
- * on leaving, pressing, scrolling or Escape. Touch shows nothing. The bubble repeats text the element already has as its
- * accessible name or description, so it is hidden from assistive tech; `data-tooltip` replaces the native `title`.
+ * on leaving, pressing, scrolling or Escape. Touch shows nothing, except on a button made for it (`pressTip`). The bubble
+ * repeats text the element already has as its accessible name or description, so it is hidden from assistive tech;
+ * `data-tooltip` replaces the native `title`.
  */
 export const tip = (text: string | undefined) => text ? { "data-tooltip": text } : {};
+
+/** Text cut to its box by an ellipsis or a line clamp (ADR 0170): the bubble shows it whole, only while it is cut. Goes on the box that cuts it. */
+export const cut = (text: string | undefined) => text ? { "data-cut": text } : {};
+
+/** As `tip`, and a click or tap shows it too: for a button with nothing else to do (InfoTip in Tip.tsx). */
+export const pressTip = (text: string) => ({ "data-tooltip": text, "data-tooltip-press": "" });
+
+const isCut = (element: HTMLElement) => element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1;
+const textOf = (element: HTMLElement) => element.dataset.tooltip ?? (isCut(element) ? element.dataset.cut : undefined);
 
 /** Before the first bubble shows; a pointer that moves on to another element with a tooltip within `WARM` gets it at once. */
 const DELAY = 150;
@@ -29,7 +39,12 @@ export function installTooltips(root: Document = document) {
   let timer: number | undefined;
   let hiddenAt = 0;
 
-  const anchorOf = (node: EventTarget | null) => node instanceof Element ? node.closest<HTMLElement>("[data-tooltip]") ?? undefined : undefined;
+  const anchorOf = (node: EventTarget | null) => {
+    let anchor = node instanceof Element ? node.closest<HTMLElement>("[data-tooltip], [data-cut]") : null;
+    // Text that fits has nothing to add: an element around it may.
+    while (anchor && !textOf(anchor)) anchor = anchor.parentElement?.closest<HTMLElement>("[data-tooltip], [data-cut]") ?? null;
+    return anchor ?? undefined;
+  };
   const place = (anchor: HTMLElement) => {
     const rect = anchor.getBoundingClientRect();
     const width = bubble.offsetWidth;
@@ -41,7 +56,7 @@ export function installTooltips(root: Document = document) {
     bubble.style.left = `${String(left)}px`;
   };
   const show = (anchor: HTMLElement) => {
-    const text = anchor.dataset.tooltip;
+    const text = textOf(anchor);
     if (!text || !anchor.isConnected) return;
     if (!bubble.isConnected) root.body.append(bubble);
     bubble.textContent = text;
@@ -88,12 +103,19 @@ export function installTooltips(root: Document = document) {
   });
   root.addEventListener("focusout", () => { hide(); });
   root.addEventListener("pointerdown", () => { hide(); }, true);
+  root.addEventListener("click", (event) => {
+    const button = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tooltip-press]") : null;
+    if (!button) return;
+    hide();
+    target = button;
+    show(button);
+  });
   root.addEventListener("keydown", (event) => { if (event.key === "Escape" && target) hide(); }, true);
   root.addEventListener("scroll", () => { hide(); }, true);
   // An element whose text changes while shown (a toggled button) updates the bubble.
   new MutationObserver(() => {
     if (!target) return;
     if (!target.isConnected) hide();
-    else if (bubble.matches(":popover-open") && bubble.textContent !== target.dataset.tooltip) show(target);
-  }).observe(root.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-tooltip"] });
+    else if (bubble.matches(":popover-open") && bubble.textContent !== textOf(target)) show(target);
+  }).observe(root.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-tooltip", "data-cut"] });
 }

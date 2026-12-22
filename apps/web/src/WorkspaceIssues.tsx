@@ -100,6 +100,7 @@ export function Labels() {
     <form className="labels-new" onSubmit={(event) => {
       event.preventDefault();
       void action.run(async () => {
+        if (!name.trim()) throw new Error("Enter a name for the label.");
         data(await api.POST("/workspaces/{workspace}/labels", { params: { path: { workspace } },
           body: { name: name.trim(), ...(scope && { projectId: scope }) } }));
         setName("");
@@ -110,7 +111,7 @@ export function Labels() {
       <label className="field"><span>In</span><select value={scope} onChange={(event) => { setScope(event.target.value); }}>
         {scopes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
-      <button type="submit" disabled={action.busy || !name.trim()}>Add label</button>
+      <button type="submit" disabled={action.busy}>Add label</button>
     </form>
     <p className="muted">{scope ? "A project’s label is offered only in that project." : "A workspace label is offered in every project, also to CSV imports."}</p>
     <Alert>{action.error}</Alert>

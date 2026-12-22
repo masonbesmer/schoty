@@ -6,6 +6,7 @@ import { useKey } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { formatDateTime } from "../time.ts";
 import { Loading } from "../loading.tsx";
+import { TableScroll } from "../Table.tsx";
 
 type Run = components["schemas"]["BackupRun"];
 
@@ -80,7 +81,7 @@ export function Backups() {
     </section>
     <section className="panel" aria-labelledby="backup-runs-title">
       <h2 id="backup-runs-title">Recent runs</h2>
-      {st.runs.length === 0 ? <p className="muted">No backups have run yet.</p> : <div className="table-scroll" tabIndex={0} role="region" aria-label="Recent runs"><table className="issues">
+      {st.runs.length === 0 ? <p className="muted">No backups have run yet.</p> : <TableScroll label="Recent runs" cards><table className="issues">
         <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Result</th><th scope="col">Size</th><th scope="col">Archive</th></tr></thead>
         <tbody>{st.runs.map((run) => <tr key={run.id}>
           <td>{when(run.startedAt ?? run.createdAt)}</td>
@@ -89,7 +90,7 @@ export function Backups() {
           <td>{size(run.bytes)}</td>
           <td>{run.archive ? <code>{run.archive}</code> : "—"}</td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></TableScroll>}
     </section>
   </>;
 }

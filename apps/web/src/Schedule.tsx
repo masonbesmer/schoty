@@ -15,7 +15,7 @@ import { CalendarIcon } from "./icons/issue-chrome.tsx";
 import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import { formatDay, formatDayRange } from "./time.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
-import { tip } from "./tooltip.ts";
+import { cut, tip } from "./tooltip.ts";
 import { Loading } from "./loading.tsx";
 
 export type Schedule = components["schemas"]["Schedule"];
@@ -351,7 +351,7 @@ export function Calendar({ view }: { view: SavedView }) {
               <a className="agenda-link" {...open(item)}>
                 <span className={`row-status status-${item.statusCategory}`}><StatusIcon category={item.statusCategory} /><span className="visually-hidden">{categoryLabel[item.statusCategory]}</span></span>
                 <code>{item.key}</code>
-                <span className="agenda-title">{item.title}</span>
+                <span className="agenda-title" {...cut(item.title)}>{item.title}</span>
                 <span className="agenda-mark">{markLabel[mark]}</span>
               </a>
               <button type="button" className="quiet icon-only agenda-dates" aria-label={`Change dates for ${item.key}`} {...tip("Change dates")}
@@ -530,7 +530,7 @@ export function Timeline({ view }: { view: SavedView }) {
           const others = blocks(item);
           return <li key={item.id} className="timeline-row">
             <div className="timeline-label">
-              <a {...open(item)}><code>{item.key}</code> {item.title}</a>
+              <a {...open(item)} {...cut(`${item.key} ${item.title}`)}><code>{item.key}</code> {item.title}</a>
               <span className="visually-hidden">{datesText(item.startDate, item.dueDate)}{others.length > 0 && `, blocks ${others.join(", ")}`}</span>
               {/* Out of sight until pointed at or focused, so the bars keep the row's width; a tap on the bar is the touch path. */}
               <button type="button" className="quiet timeline-dates" aria-label={`Dates for ${item.key}`} data-dates={item.id} {...tip("Dates")}

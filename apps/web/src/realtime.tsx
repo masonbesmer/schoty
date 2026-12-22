@@ -1,7 +1,7 @@
 import { useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from "react";
 import { api } from "./api.ts";
-import { tip } from "./tooltip.ts";
+import { InfoTip } from "./Tip.tsx";
 
 export type StreamStatus = "connecting" | "live" | "offline" | "revoked";
 export type Viewer = { userId: string; displayName: string };
@@ -411,7 +411,6 @@ export function StreamIndicator() {
   // Shown only while something is wrong (styles.css); live and connecting stay announced but draw nothing.
   const explain = { connecting: undefined, live: undefined, offline: "Live updates paused: other people’s changes show up again once the connection is back.",
     revoked: "Live updates stopped because your access changed. Reload the page to start them again." }[status];
-  return <span className={`stream stream-${status}`} role="status" aria-live="polite" {...tip(explain)}>
-    <span aria-hidden="true" className="dot" />{label}
-  </span>;
+  const mark = <><span aria-hidden="true" className="dot" />{label}</>;
+  return <span className={`stream stream-${status}`} role="status" aria-live="polite">{explain ? <InfoTip text={explain}>{mark}</InfoTip> : mark}</span>;
 }

@@ -40,7 +40,7 @@
 .select-dot { display: block; width: calc(8 * var(--px)); height: calc(8 * var(--px)); border-radius: 50%; background: var(--status-backlog-fg); }
 :is(.select-avatar, .select-dot)[data-tone="1"] { background: var(--status-done-bg); color: var(--status-done-fg); }
 :is(.select-avatar, .select-dot)[data-tone="2"] { background: var(--status-active-bg); color: var(--status-active-fg); }
-:is(.select-avatar, .select-dot)[data-tone="3"] { background: var(--notice); color: var(--accent); }
+:is(.select-avatar, .select-dot)[data-tone="3"] { background: var(--accent-subtle); color: var(--accent-text); }
 /* Label dots draw from their own categorical hues, not the status colours (ADR 0133, VIS-07); the tone is still derived
    from the label's name, so nothing is stored. */
 .select-dot { background: light-dark(#6f5bd6, #a594f5); }
@@ -75,7 +75,7 @@
   background: transparent; border: 1px solid transparent; border-radius: calc(4 * var(--px)); }
 /* Other months in muted ink, not faded below contrast, so they keep AA. */
 .due-popup .due-grid button.other-month { color: var(--muted); }
-.due-popup .due-grid button[aria-current="date"] { border-color: var(--line); background: var(--hover); font-weight: 600; }
+.due-popup .due-grid button[aria-current="date"] { border-color: var(--control-line); background: var(--hover); font-weight: 600; }
 .due-popup .due-grid button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
 .due-foot { display: flex; justify-content: flex-end; gap: calc(8 * var(--px)); padding: calc(16 * var(--px)) calc(24 * var(--px)); border-block-start: 1px solid var(--line); }
 .due-foot button { min-height: calc(36 * var(--px)); padding: 0 calc(16 * var(--px)); font-size: calc(13 * var(--px)); border-radius: calc(6 * var(--px)); }

@@ -11,6 +11,7 @@ import { groupableFields, projectFields } from "./grouping.ts";
 import { FilterBar, useViewProjects } from "./FilterBar.tsx";
 import { joinFilter, splitFilter, withFilter } from "./filters.ts";
 import { tip } from "./tooltip.ts";
+import { TableScroll } from "./Table.tsx";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Mapping = components["schemas"]["BoardColumnMapping"];
@@ -91,7 +92,7 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
         </label>
         {included.map((project, at) => {
           const name = projects.find((p) => p.id === project)?.name ?? "Project";
-          return <div key={project} className="table-scroll" tabIndex={0} role="region" aria-label={`Statuses of ${name}`}><table className="issues">
+          return <TableScroll key={project} label={`Statuses of ${name}`}><table className="issues">
             <caption>{name}</caption>
             <thead><tr><th scope="col">Type and status</th><th scope="col">Column</th><th scope="col">Default for drops</th></tr></thead>
             <tbody>{(types[at]?.data ?? []).filter((t) => t.active).flatMap((t) => (t.statuses ?? []).map((status) => {
@@ -104,7 +105,7 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
                   <option value="">Not on this board</option>
                   {columns.map((column) => <option key={column.key} value={column.key}>{column.name}</option>)}
                 </select></td>
-                <td><input type="checkbox" aria-label={`Default for ${name} ${t.type.settings.name} in its column`} disabled={!current}
+                <td><label className="check-target"><input type="checkbox" aria-label={`Default for ${name} ${t.type.settings.name} in its column`} disabled={!current}
                   checked={current?.isDefault ?? false} onChange={(event) => {
                     const next = new Map(placement);
                     for (const [other, value] of next) {
@@ -112,10 +113,10 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
                     }
                     if (current) next.set(target, { ...current, isDefault: event.target.checked });
                     setPlacement(next);
-                  }} /></td>
+                  }} /></label></td>
               </tr>;
             }))}</tbody>
-          </table></div>;
+          </table></TableScroll>;
         })}
         <Alert>{action.error}</Alert>
         <button type="submit">Save columns</button>

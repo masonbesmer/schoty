@@ -10,6 +10,7 @@ import { href, navigate } from "../route.ts";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { fromZonedInput, toZonedInput } from "../time.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
+import { TableScroll } from "../Table.tsx";
 
 type Field = components["schemas"]["FieldDefinition"];
 type FieldInput = components["schemas"]["FieldDefinitionInput"];
@@ -261,14 +262,14 @@ function Fields() {
       <a href={href({ workspace, settings: "projects" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "projects" }); }}>Settings › Projects</a>,
       open the project and tick Used for each issue type.</p>
     {fields.error && <Alert>{message(fields.error)}</Alert>}
-    <div className="table-scroll"><table className="issues">
+    <TableScroll label="Field list" actions cards><table className="issues">
       <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">State</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{(fields.data ?? []).map((field) => <tr key={field.id}>
         <td>{field.definition.name}</td><td>{kindLabel(field.definition.kind)}</td>
         <td>{field.definition.active ? "Active" : "Inactive"}</td>
         <td><button id={`edit-field-${field.id}`} className="quiet" onClick={() => { setEditing(field); }}>Edit {field.definition.name}</button></td>
       </tr>)}</tbody>
-    </table></div>
+    </table></TableScroll>
     {fields.data?.length === 0 && <p className="muted">No custom fields yet.</p>}
     <button id="new-field" className="secondary" onClick={() => { setEditing("new"); }}>New field</button>
     {editing && <FieldForm key={editing === "new" ? "new" : editing.id} field={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}

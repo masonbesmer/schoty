@@ -12,6 +12,7 @@ import { useAdminAction } from "./common.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime, timeZone, today } from "../time.ts";
+import { TableScroll } from "../Table.tsx";
 
 type Rule = components["schemas"]["AutomationRule"];
 type Definition = components["schemas"]["AutomationDefinition"];
@@ -550,7 +551,7 @@ function Runs({ project, rule }: { project: Project; rule: Rule }) {
     <h4 id="runs-title">Runs</h4>
     <Alert>{action.error}</Alert>
     {runs.data?.length === 0 && <p className="muted">No runs yet.</p>}
-    {(runs.data?.length ?? 0) > 0 && <div className="table-scroll"><table className="issues">
+    {(runs.data?.length ?? 0) > 0 && <TableScroll label="Runs" cards><table className="issues">
       <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Issue</th><th scope="col">Status</th><th scope="col">Steps</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{runs.data?.map((r) => <tr key={r.id}>
         <td>{formatDateTime(r.createdAt)}</td>
@@ -567,6 +568,6 @@ function Runs({ project, rule }: { project: Project; rule: Rule }) {
           }}>Cancel</button>}
         </td>
       </tr>)}</tbody>
-    </table></div>}
+    </table></TableScroll>}
   </section>;
 }

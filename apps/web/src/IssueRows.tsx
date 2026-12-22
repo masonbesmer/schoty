@@ -10,8 +10,8 @@ import { groupIssues, type FieldDefinition, type Grouping } from "./grouping.ts"
 import { rowColumns, type Column } from "./display.ts";
 import { priorityLabel, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
-import { href, useRoute, follow } from "./route.ts";
-import { tip } from "./tooltip.ts";
+import { href, navigate, rowClick, useRoute, follow } from "./route.ts";
+import { cut, tip } from "./tooltip.ts";
 import "./css/lists.css";
 
 type Names = ReturnType<typeof useNames>;
@@ -71,7 +71,8 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
       if (id && id !== issue.id) reorder(id, index);
     },
   };
-  return <li className="issue-row" data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${names.status(issue)}`} {...menu.contextProps} {...drag}>
+  return <li className="issue-row" data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${names.status(issue)}`} {...menu.contextProps} {...drag}
+    onClick={rowClick(() => { navigate(target); })}>
     {selection && <label className="row-check"><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
       onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></label>}
     <span className="row-priority">{has("priority") && issue.priority !== "none" && <span className={`priority-${issue.priority}`} {...tip(`Priority: ${priority}`)}>
@@ -79,7 +80,7 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
     {/* Two lines (ADR 0165): the title leads; under it, quieter, the key, status, type, the title's context, labels and fields. */}
     <span className="row-main">
       <span className="row-title">
-        <a href={href(target)} onClick={(event) => { follow(event, target); }} onKeyDown={keyboard}
+        <a href={href(target)} {...cut(issue.title)} draggable={reorder ? false : undefined} onClick={(event) => { follow(event, target); }} onKeyDown={keyboard}
           aria-describedby={reorder ? "backlog-help" : undefined} aria-keyshortcuts={reorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>{issue.title}</a>
         {blocked && issue.blocked && <BlockedBadge />}
       </span>

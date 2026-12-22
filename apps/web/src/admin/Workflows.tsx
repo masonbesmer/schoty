@@ -12,6 +12,7 @@ import { draftProblems, newStatusId } from "./workflowDraft.ts";
 import { Forbidden, roleLabel, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
 import { Loading } from "../loading.tsx";
+import { TableScroll } from "../Table.tsx";
 
 type Workflow = components["schemas"]["Workflow"];
 type Definition = components["schemas"]["WorkflowDefinition"];
@@ -146,13 +147,13 @@ function PublishedVersion({ id, latest }: { id: string; latest: number }) {
     </select></label>}
     {version.error && <Alert>{message(version.error)}</Alert>}
     {!def ? <Loading>Loading version…</Loading> : <>
-      <div className="table-scroll"><table className="issues">
+      <TableScroll label="Statuses of this version"><table className="issues">
         <thead><tr><th scope="col">Status</th><th scope="col">Category</th></tr></thead>
         <tbody>{def.statuses.map((status) => <tr key={status.id}>
           <td>{status.name}{status.id === def.initialStatus && <span className="muted"> (new issues start here)</span>}</td>
           <td>{categories.find((item) => item.id === status.category)?.label ?? status.category}</td>
         </tr>)}</tbody>
-      </table></div>
+      </table></TableScroll>
       <h4>Transitions</h4>
       {def.transitions.length === 0 ? <p className="muted">No transitions.</p> : <ul className="records">{def.transitions.map((edge) => {
         const rules = ruleText(edge, fieldName);
@@ -283,7 +284,7 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
       </div>}
       <label className="field"><span>Workflow name</span><input value={name} required maxLength={100} onChange={(event) => { setName(event.target.value); }} /></label>
       <h3>Statuses</h3>
-      <div className="table-scroll"><table className="issues">
+      <TableScroll label="Draft statuses" actions cards><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Initial</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{def.statuses.map((status) => <tr key={status.id}>
           <td><input aria-label={`Name of status ${status.id}`} value={status.name} required maxLength={100}
@@ -296,11 +297,11 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
             }}>
             {categories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select></td>
-          <td><input type="radio" name="initial" aria-label={`Start new issues in ${status.name}`} checked={def.initialStatus === status.id}
-            onChange={() => { setDef({ ...def, initialStatus: status.id }); }} /></td>
+          <td><label className="check-target"><input type="radio" name="initial" aria-label={`Start new issues in ${status.name}`} checked={def.initialStatus === status.id}
+            onChange={() => { setDef({ ...def, initialStatus: status.id }); }} /></label></td>
           <td>{def.statuses.length > 1 && <button type="button" className="quiet danger" onClick={() => { removeStatus(status.id); }}>Remove {status.name}</button>}</td>
         </tr>)}</tbody>
-      </table></div>
+      </table></TableScroll>
       <div className="inline-form">
         <label className="field"><span>New status</span><input value={newStatus} maxLength={100} onChange={(event) => { setNewStatus(event.target.value); }} /></label>
         <button type="button" className="secondary" disabled={!statusId} onClick={() => {
@@ -354,7 +355,7 @@ function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; 
     <button className="secondary" disabled={action.busy} onClick={run}>{preview ? "Refresh preview" : "Preview changes"}</button>
     {preview && <div className="preview" role="region" aria-label="Publication preview">
       <p>{preview.bindingCount} project issue types and {preview.issueCount} issues use this workflow.</p>
-      {preview.removedStatuses.length > 0 && <div className="table-scroll"><table className="issues">
+      {preview.removedStatuses.length > 0 && <TableScroll label="Statuses being removed" cards><table className="issues">
         <thead><tr><th scope="col">Removed status</th><th scope="col">Issues</th><th scope="col">Board mappings</th><th scope="col">Move issues to</th><th scope="col">On boards</th></tr></thead>
         <tbody>{preview.removedStatuses.map((removed) => {
           const boards = preview.boardMappings.find((item) => item.status === removed.status)?.count ?? 0;
@@ -371,7 +372,7 @@ function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; 
             }} /> Remove from boards</label>}</td>
           </tr>;
         })}</tbody>
-      </table></div>}
+      </table></TableScroll>}
       {preview.missingMappings.length > 0 && <p className="notice error">Choose where issues in {preview.missingMappings.join(", ")} should go.</p>}
       {preview.missingBoardMappings.length > 0 && <p className="notice error">Map or remove board columns for {preview.missingBoardMappings.join(", ")}.</p>}
       {/* A07b-3: name the project types and the fields, which the preview returns. */}

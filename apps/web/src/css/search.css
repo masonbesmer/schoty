@@ -15,7 +15,7 @@
   background: linear-gradient(45deg, transparent 46%, var(--muted) 46% 54%, transparent 54%) center / 10px 10px no-repeat, linear-gradient(-45deg, transparent 46%, var(--muted) 46% 54%, transparent 54%) center / 10px 10px no-repeat; }
 
 /* As text highlighted in an editor, in ink so it reads on it whatever the link colour. */
-.search-results mark { background: light-dark(#fff3b0, #5c4a00); color: var(--ink); border-radius: 2px; }
+.search-results mark { background: var(--mark); color: var(--ink); border-radius: 2px; }
 .search-results .records { margin: 0; }
 .search-results .records li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
 .search-results .records li a { gap: .5rem; align-items: baseline; min-inline-size: 0; overflow-wrap: anywhere; }

@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { ScheduleFlags } from "./Schedule.tsx";
 import { APIError, api, check, data, message, pages, problemCode, versionTag } from "./api.ts";
@@ -12,6 +12,8 @@ import { useTimeZone } from "./time.ts";
 import { issueCount } from "./naming.ts";
 import { dateRange } from "./dates.ts";
 import { Loading } from "./loading.tsx";
+import { useScrollEdges } from "./Table.tsx";
+import { cut } from "./tooltip.ts";
 import { useTitle } from "./title.ts";
 
 type Dashboard = components["schemas"]["Dashboard"];
@@ -126,7 +128,7 @@ function DashboardPage({ id }: { id: string }) {
     if (behind === "dashboard") void dashboard.refetch();
     else if (behind === "data") void result.refetch();
   }, [behind]); // eslint-disable-line react-hooks/exhaustive-deps
-  const back = <a href={href({ workspace, page: "dashboards" })} onClick={(event) => { follow(event, { workspace, page: "dashboards" }); }}>All dashboards</a>;
+  const back = <a className="back" href={href({ workspace, page: "dashboards" })} onClick={(event) => { follow(event, { workspace, page: "dashboards" }); }}>All dashboards</a>;
   if (dashboard.error) {
     return <>{back}<Alert>{dashboard.error instanceof APIError && dashboard.error.status === 404 ? "This dashboard is not available." : message(dashboard.error)}</Alert></>;
   }
@@ -149,14 +151,20 @@ function DashboardPage({ id }: { id: string }) {
       {d.widgets.length === 0 && <p>This dashboard has no widgets yet.</p>}
       <div className="dash-grid" aria-busy={result.isFetching}>{d.widgets.map((w, at) => {
         const widget = result.data?.version === d.version ? result.data.widgets[at] : undefined;
-        return <section key={at} className="widget" style={place(w)} tabIndex={0} aria-labelledby={`widget-${String(at)}`}>
-          <h3 id={`widget-${String(at)}`}>{title(w)}</h3>
+        return <WidgetBox key={at} id={`widget-${String(at)}`} title={title(w)} style={place(w)}>
           {widget ? <WidgetBody widget={w} result={widget} /> : !result.error && <p role="status">{result.data ? "This dashboard changed; updating…" : "Loading…"}</p>}
-        </section>;
+        </WidgetBox>;
       })}</div>
     </>}
     {deleting && <DeleteDashboard dashboard={d} onClose={() => { setDeleting(false); }} />}
   </section>;
+}
+
+/** A widget scrolls inside its grid cell; its last lines fade while more is below (styles.css). */
+function WidgetBox({ id, title, style, children }: { id: string; title: string; style: CSSProperties; children: ReactNode }) {
+  const box = useRef<HTMLElement>(null);
+  useScrollEdges(box);
+  return <section ref={box} className="widget" style={style} tabIndex={0} aria-labelledby={id}><h3 id={id}>{title}</h3>{children}</section>;
 }
 
 function DeleteDashboard({ dashboard, onClose }: { dashboard: Dashboard; onClose: () => void }) {
@@ -191,8 +199,8 @@ function IssueLinks({ items, range = false }: { items: Linked[]; range?: boolean
   return <ul className="widget-issues">{items.map((issue) => {
     const when = range ? dateRange(issue) : issue.dueDate;
     return <li key={issue.id}>
-      <a className="key-title" href={href({ ...route, issue: issue.key })} onClick={(event) => { follow(event, { ...route, issue: issue.key }); }}>
-        <code>{issue.key}</code> {issue.title}</a>{when && <span className="muted"> · {when}</span>}
+      <a href={href({ ...route, issue: issue.key })} onClick={(event) => { follow(event, { ...route, issue: issue.key }); }}>
+        <code>{issue.key}</code> <span className="issue-title" {...cut(issue.title)}>{issue.title}</span></a>{when && <span className="muted"><span className="visually-hidden">, </span>{when}</span>}
     </li>;
   })}</ul>;
 }
@@ -200,7 +208,7 @@ function IssueLinks({ items, range = false }: { items: Linked[]; range?: boolean
 const redactedNote = <p className="muted">The view’s filter refers to things you can’t see; those conditions match nothing for you.</p>;
 
 function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) {
-  const { user } = useScope();
+  const { workspace, user } = useScope();
   const people = usePeople([]);
   const unnamed = useUnnamed("");
   if (result.status === "forbidden") return <p className="notice">You don’t have access to this widget’s view.</p>;
@@ -224,10 +232,17 @@ function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) 
       {count.filterRedacted && redactedNote}
     </>;
   }
-  if (calendar) return <>
-    <ScheduleFlags schedule={calendar} />
-    {calendar.issues.length === 0 ? <p className="muted">Nothing scheduled from {calendar.from} to {calendar.to}.</p> : <IssueLinks items={calendar.issues} range />}
-  </>;
+  if (calendar) {
+    // As many issues as the widget has lines for (a grid row is about three); the view's calendar has them all.
+    const shown = calendar.issues.slice(0, Math.max(5, widget.h * 3 - 3));
+    const all = widget.viewId && { workspace, view: widget.viewId, as: "calendar" as const };
+    return <>
+      <ScheduleFlags schedule={calendar} />
+      {calendar.issues.length === 0 ? <p className="muted">Nothing scheduled from {calendar.from} to {calendar.to}.</p> : <IssueLinks items={shown} range />}
+      {shown.length < calendar.issues.length && <p className="muted">Showing {shown.length} of {issueCount(calendar.issues.length)}.{all && <>{" "}
+        <a href={href(all)} onClick={(event) => { follow(event, all); }}>Open the calendar</a></>}</p>}
+    </>;
+  }
   if (myWork) return <dl className="facts">
     <dt>Overdue</dt><dd>{myWork.overdue.length}</dd>
     <dt>Due today</dt><dd>{myWork.dueToday.length}</dd>

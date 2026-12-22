@@ -8,6 +8,7 @@ import { Alert, useAction } from "./forms.tsx";
 import { isWorkspaceAdmin, useProjectTypes, useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
 import { href, follow } from "./route.ts";
 import { formatStamp } from "./time.ts";
+import { TableScroll } from "./Table.tsx";
 
 type Result = components["schemas"]["CsvImportResult"];
 type Preset = "jira" | "linear";
@@ -111,7 +112,7 @@ export function CsvImport({ project }: { project: Project }) {
         <option value="">My mapping below</option><option value="jira">Jira export (preset)</option><option value="linear">Linear export (preset)</option>
       </select></label>
       {preset && <p className="muted">The preset maps the export’s columns when you preview; you can change the mapping afterwards. Assignee columns hold names, so they are not imported.</p>}
-      {source && !preset && <div className="table-scroll" tabIndex={0} role="region" aria-label="Column mapping"><table className="issues import-table">
+      {source && !preset && <TableScroll label="Column mapping"><table className="issues import-table">
         <caption>Column mapping</caption>
         <thead><tr><th scope="col">Column</th><th scope="col">Imported as</th></tr></thead>
         <tbody>{distinctHeaders(source.headers).map((header) => <tr key={header}>
@@ -132,7 +133,7 @@ export function CsvImport({ project }: { project: Project }) {
           {source.names.includes(header) && <p className="hint">This column lists names, not emails, so it is not imported: assignees are matched by email only.
             A Schoty export lists assignees by name; assign them after importing.</p>}</td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></TableScroll>}
       <label className="check"><input type="checkbox" checked={fallback} onChange={(event) => { setFallback(event.target.checked); changed(); }} />
         Import rows whose status is not in the workflow at the workflow’s first status</label>
       <label className="check"><input type="checkbox" checked={unfollow} onChange={(event) => { setUnfollow(event.target.checked); }} />
@@ -160,7 +161,7 @@ export function CsvImport({ project }: { project: Project }) {
         <a href={href({ workspace, project: project.id, issue: row.key })} onClick={(event) => { follow(event, { workspace, project: project.id, issue: row.key }); }}><code>{row.key}</code></a>{row.externalKey && <span className="muted"> from {row.externalKey}</span>}
       </li>)}</ul>
     </div>}
-    {shown && !result?.committed && <div className="table-scroll" tabIndex={0} role="region" aria-label={result ? "Import result" : "Preview"}><table className="issues import-table">
+    {shown && !result?.committed && <TableScroll label={result ? "Import result" : "Preview"}><table className="issues import-table">
       <caption>{result ? "Import result" : "Preview"}</caption>
       <thead><tr><th scope="col">Row</th><th scope="col">Title</th><th scope="col">Outcome</th><th scope="col">Status</th><th scope="col">Notes</th></tr></thead>
       <tbody>{shown.rows.map((row) => <tr key={row.row}>
@@ -176,7 +177,7 @@ export function CsvImport({ project }: { project: Project }) {
           {row.importedAs && <li>Already imported as {row.importedAs}; importing again creates a second issue</li>}
         </ul></td>
       </tr>)}</tbody>
-    </table></div>}
+    </table></TableScroll>}
   </div>;
 }
 

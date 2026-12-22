@@ -11,7 +11,7 @@
 .navigator .workspace-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .navigator .workspace-badge .icon { flex: none; color: var(--muted); rotate: 90deg; }
 /* Inbox and Approvals show their count at the end of the row; the count is also in the link's name. */
-.navigator .nav-count { margin-inline-start: auto; padding: 0 6px; border-radius: 999px; background: var(--accent-subtle); color: var(--accent);
+.navigator .nav-count { margin-inline-start: auto; padding: 0 6px; border-radius: 999px; background: var(--accent-subtle); color: var(--accent-text);
   font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.5; }
 
 /* The panel: title, split New issue button, then rows that scroll. */
@@ -35,7 +35,6 @@
 .navigator .nav-row { display: flex; align-items: center; gap: 8px; min-height: max(32px, var(--target)); margin: 0 12px; padding: 0 4px 0 10px;
   border-radius: 6px; color: var(--ink); font-size: 1rem; font-weight: 400; text-decoration: none; }
 .navigator .nav-row:hover { background: var(--hover); text-decoration: none; }
-.navigator .nav-row[aria-current] { background: var(--notice); color: var(--accent); }
 .navigator .nav-row .icon { flex: none; }
 .navigator .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .navigator .nav-divider { margin: 12px 0; border: 0; border-block-start: 1px solid var(--line); }
@@ -59,6 +58,9 @@
 .navigator .project-pages .nav-row { padding-inline-start: 32px; }
 @media (pointer: coarse) {
   .navigator :is(.nav-tool, .project-menu) { inline-size: var(--target); block-size: var(--target); }
+  /* The whole header row is the toggle, and the caret and the account button are as wide as they are tall. */
+  .navigator :is(.nav-group-toggle, .nav-project-head) { min-height: var(--target); }
+  .navigator .new-issue-more { inline-size: var(--target); }
 }
 /* A project's "…" shows on hover or focus, and on the current project, where a pointer can hover; always on touch. */
 @media (hover: hover) and (pointer: fine) {
@@ -76,7 +78,7 @@
 @media (min-width: 651px) and (max-width: 1100px) {
   .navigator { z-index: 3; }
   .navigator .nav-panel { position: absolute; inset-block: 0; inset-inline-start: 0;
-    inline-size: min(var(--navigator-width), calc(100vw - 3rem)); background: var(--canvas); box-shadow: var(--shadow-3);
+    inline-size: min(var(--navigator-width), calc(100vw - 3rem)); border-inline-end: 1px solid var(--line-hover); background: var(--canvas); box-shadow: var(--shadow-3);
     animation: nav-drawer-in var(--fast) var(--ease); }
 }
 @keyframes nav-drawer-in { from { transform: translateX(-.5rem); } }
@@ -113,7 +115,7 @@
 .navigator .nav-group-toggle { color: var(--faint); font-size: var(--text-xs); font-weight: 600; letter-spacing: .04em; }
 .navigator .nav-project-head { color: var(--ink); font-size: var(--text-base); font-weight: 500; letter-spacing: 0; text-transform: none; }
 .navigator .nav-group-label { color: var(--faint); font-size: var(--text-xs); font-weight: 600; letter-spacing: .04em; }
-.navigator .nav-group-toggle .icon { color: light-dark(#a1abbf, #5a667e); border-radius: 4px; }
+.navigator .nav-group-toggle .icon { color: var(--muted); border-radius: 4px; }
 .navigator .nav-pill { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); min-width: 0; padding: calc(2 * var(--px)) calc(4 * var(--px)); border-radius: 4px; }
 .navigator .nav-project-head .nav-pill { padding: 0 calc(6 * var(--px)) 0 0; }
 .navigator .nav-group-toggle[aria-expanded="true"] { color: var(--faint); }
@@ -122,7 +124,7 @@
 .navigator :is(.nav-group-toggle, .nav-project-head):hover { color: var(--ink); }
 .navigator :is(.nav-group-toggle, .nav-project-head):hover .nav-pill { background: var(--hover); }
 .navigator .nav-group-toggle:hover .icon { background: transparent; color: var(--ink); }
-.navigator .project-tile { inline-size: 20px; block-size: 20px; margin-inline-end: 4px; border: 0; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--accent); font-size: var(--text-xs); font-weight: 600; }
+.navigator .project-tile { inline-size: 20px; block-size: 20px; margin-inline-end: 4px; border: 0; border-radius: var(--radius-sm); background: var(--accent-tint); color: var(--accent-text); font-size: var(--text-xs); font-weight: 600; }
 .navigator .nav-project-row { min-height: 34px; padding-block: 2px; }
 .navigator .nav-project-head:hover { background: transparent; }
 .navigator .nav-project-row:hover { background: var(--hover); border-radius: 6px; margin-inline: 8px; padding-inline: 8px 10px; }
@@ -133,9 +135,16 @@
 /* The footer: Settings, then the account (its name shown) and, ADR 0091, the version (12px, muted, right). */
 .navigator .nav-foot { padding-block: 8px; border-block-start: 1px solid var(--line); }
 .navigator .nav-foot-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 4px 12px 0; }
-.navigator .nav-foot .account-button { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: max(32px, var(--target)); padding: 0 4px;
+.navigator .nav-foot .account-button { display: flex; align-items: center; gap: 8px; flex: 1; justify-content: start; min-width: 0; min-height: max(32px, var(--target)); padding: 0 4px;
   border: 0; border-radius: 6px; color: var(--ink); font-weight: 400; text-align: start; }
 .navigator .nav-foot .account-button:hover { background: var(--hover); filter: none; }
 .navigator .nav-foot .account-button .avatar { flex: none; inline-size: calc(24 * var(--px)); block-size: calc(24 * var(--px)); border-radius: 20%; font-size: .714rem; }
 .navigator .nav-foot .account-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Forced colours drop fills and tints: the current page gets an outline, the filled button and the tiles their box. */
+@media (forced-colors: active) {
+  .navigator .nav-row[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .navigator .new-issue-split { border: 1px solid ButtonText; border-radius: 4px; }
+  .navigator .new-issue-more { border-inline-start: 1px solid ButtonText; }
+  .navigator :is(.workspace-tile, .project-tile) { border: 1px solid CanvasText; }
+}
 .navigator .nav-version { flex: none; color: var(--faint); font-size: calc(12 * var(--px)); font-variant-numeric: tabular-nums; }

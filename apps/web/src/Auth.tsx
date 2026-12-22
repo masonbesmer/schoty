@@ -194,7 +194,7 @@ export function Reset() {
       <Field name="password" label="New password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
       <button>Reset password</button>
     </Form>
-    <a href="/login">Back to sign-in</a>
+    <p className="auth-links"><a href="/login">Back to sign-in</a></p>
   </AuthFrame>;
 }
 

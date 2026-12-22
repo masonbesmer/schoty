@@ -1,12 +1,14 @@
 import type { components } from "@schoty/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { api, check, data, message } from "../api.ts";
 import { Alert, focusSoon, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
+import { Popover } from "../Popover.tsx";
+import { TableScroll } from "../Table.tsx";
 
 type Connection = components["schemas"]["GitConnection"];
 type Repository = components["schemas"]["GitRepository"];
@@ -63,7 +65,7 @@ export function GitHub() {
         <p>{created.gitlab ? "Secret token" : "Secret"} (shown once): <code className="one-time">{created.secret}</code></p>
         <button className="secondary" onClick={() => { setCreated(undefined); }}>Done</button>
       </div>}
-      {(connections.data?.length ?? 0) > 0 && <div className="table-scroll"><table className="issues">
+      {(connections.data?.length ?? 0) > 0 && <TableScroll label="Git connections" actions cards><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{connections.data?.map((c) => <tr key={c.id}>
           <td>{c.name}<br /><span className="muted">{c.baseUrl}</span></td>
@@ -90,7 +92,7 @@ export function GitHub() {
             }}>Delete<span className="visually-hidden"> {c.name}</span></button>
           </td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></TableScroll>}
       {(() => {
         const c = connections.data?.find((item) => item.id === branching);
         if (!c) return null;
@@ -161,25 +163,23 @@ export function GitHub() {
     <section className="panel" aria-labelledby="git-repos-title">
       <h2 id="git-repos-title">Repositories</h2>
       {repos.error && <Alert>{message(repos.error)}</Alert>}
-      {(repos.data?.length ?? 0) > 0 && <div className="table-scroll"><table className="issues">
+      {(repos.data?.length ?? 0) > 0 && <TableScroll label="Mapped repositories" actions cards><table className="issues">
         <thead><tr><th scope="col">Repository</th><th scope="col">Connection</th><th scope="col">Last checked</th>
-          {projects.map((p) => <th key={p.id} scope="col">{p.key}</th>)}<th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+          <th scope="col">Projects</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{repos.data?.map((r: Repository) => <tr key={r.id}>
           <td><a href={r.htmlUrl} target="_blank" rel="noopener noreferrer">{r.fullName}</a></td>
           <td>{connectionName(r.connectionId)}</td>
           <td className={r.lastError ? "danger" : undefined}>{r.rateLimitedUntil ? `Rate limited until ${when(r.rateLimitedUntil)}` : r.lastError ?? when(r.lastPolledAt)}</td>
-          {projects.map((p, i) => {
-            const mapped = mappings[i]?.data?.includes(r.id) ?? false;
-            return <td key={p.id}><input type="checkbox" aria-label={`Link ${r.fullName} to ${p.name}`} checked={mapped} disabled={action.busy || !mappings[i]?.data}
-              onChange={() => {
-                action.run(async () => {
-                  const opts = { params: { path: { workspace, project: p.id, repository: r.id } } };
-                  check(mapped ? await api.DELETE("/workspaces/{workspace}/projects/{project}/repositories/{repository}", opts)
-                    : await api.PUT("/workspaces/{workspace}/projects/{project}/repositories/{repository}", opts));
-                  await client.invalidateQueries({ queryKey: key("project", p.id, "repositories") });
-                });
-              }} /></td>;
-          })}
+          <td><MappedProjects repository={r.fullName} busy={action.busy}
+            projects={projects.map((p, i) => ({ id: p.id, key: p.key, name: p.name, loaded: Boolean(mappings[i]?.data), mapped: mappings[i]?.data?.includes(r.id) ?? false }))}
+            onChange={(project, mapped) => {
+              action.run(async () => {
+                const opts = { params: { path: { workspace, project, repository: r.id } } };
+                check(mapped ? await api.PUT("/workspaces/{workspace}/projects/{project}/repositories/{repository}", opts)
+                  : await api.DELETE("/workspaces/{workspace}/projects/{project}/repositories/{repository}", opts));
+                await client.invalidateQueries({ queryKey: key("project", project, "repositories") });
+              });
+            }} /></td>
           <td><button className="quiet danger" disabled={action.busy} onClick={() => {
             ask({ title: `Remove ${r.fullName}?`, detail: "Its links are removed from Schoty.", action: "Remove" }, () => {
               action.run(async () => {
@@ -190,7 +190,7 @@ export function GitHub() {
             });
           }}>Remove<span className="visually-hidden"> {r.fullName}</span></button></td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></TableScroll>}
       {(connections.data?.length ?? 0) > 0 ? <form onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -208,7 +208,23 @@ export function GitHub() {
           <button type="submit">Add repository</button>
         </fieldset>
       </form> : <p className="muted">Add a connection first.</p>}
-      {(repos.data?.length ?? 0) > 0 && <p className="muted">Tick a project to link the repository's pull requests and commits to that project's issues.</p>}
+      {(repos.data?.length ?? 0) > 0 && <p className="muted">Choose a repository's projects to link its pull requests and commits to those projects' issues.</p>}
     </section>
+  </>;
+}
+
+/** The projects a repository's work links to: their keys on a button that opens the list to tick, however many projects there are. */
+function MappedProjects({ repository, projects, busy, onChange }: {
+  repository: string; projects: { id: string; key: string; name: string; loaded: boolean; mapped: boolean }[]; busy: boolean; onChange: (project: string, mapped: boolean) => void;
+}) {
+  const id = useId();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const keys = projects.filter((p) => p.mapped).map((p) => p.key).join(", ");
+  return <>
+    <button ref={anchor} type="button" className="secondary" popoverTarget={id}>{keys || "Choose projects…"}<span className="visually-hidden">{keys && ", projects"} for {repository}</span></button>
+    <Popover id={id} anchor={anchor} label={`Projects linked to ${repository}`}>
+      {projects.map((p) => <label key={p.id} className="check"><input type="checkbox" aria-label={`Link ${repository} to ${p.name}`} checked={p.mapped} aria-disabled={busy || !p.loaded}
+        onChange={(event) => { if (!busy && p.loaded) onChange(p.id, event.target.checked); }} /> <code>{p.key}</code> {p.name}</label>)}
+    </Popover>
   </>;
 }

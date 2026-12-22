@@ -7,6 +7,7 @@ import { fieldText } from "./CustomFields.tsx";
 import { cardFieldLabel, columnLabel, defaultColumns, type CardField, type Column } from "./display.ts";
 import { statusName, useLabelsOf, usePeople, useScope, useTypesOf, type Issue, type ProjectIssueType } from "./issues.ts";
 import { href, useRoute, follow } from "./route.ts";
+import { TableScroll } from "./Table.tsx";
 
 /** Display names for the issues' projects, types, labels and people, and the fields they can be grouped by. */
 export function useNames(issues: Issue[]) {
@@ -71,8 +72,8 @@ function Row({ issue, columns, fields, names, blocked, selection }: {
   const menu = useIssueMenu(issue);
   const at = columns.includes("title") ? "title" : columns[0];
   return <tr data-issue={issue.id} {...menu.contextProps}>
-    {selection && <td><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
-      onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></td>}
+    {selection && <td><label className="check-target"><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
+      onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></label></td>}
     {columns.map((c) => <Cell key={c} column={c} issue={issue} names={names} blocked={blocked} extra={c === at && <>{menu.trigger}{menu.element}</>} />)}
     {fields.map((field) => <td key={field.id}>{fieldValueText(issue, field.id, names) || "—"}</td>)}
   </tr>;
@@ -93,15 +94,15 @@ export function IssueTable({ issues, columns = defaultColumns, fieldColumns, gro
   return groups.map((group) => {
     const all = selection !== undefined && group.issues.every((issue) => selection.selected.has(issue.id));
     // A table with many columns scrolls sideways in its own focusable area rather than past the page (A15-4).
-    const table = <div className="table-scroll" tabIndex={0} role="region" aria-label={group.label ? `${group.label} table` : `${label ?? "Issues"} table`}><table className="issues">
+    const table = <TableScroll label={group.label ? `${group.label} table` : `${label ?? "Issues"} table`}><table className="issues">
       <thead><tr>
-        {selection && <th scope="col"><input type="checkbox" aria-label={group.label ? `Select all in ${group.label}` : "Select all issues"} checked={all}
-          onChange={(event) => { selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked); }} /></th>}
+        {selection && <th scope="col"><label className="check-target"><input type="checkbox" aria-label={group.label ? `Select all in ${group.label}` : "Select all issues"} checked={all}
+          onChange={(event) => { selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked); }} /></label></th>}
         {columns.map((c) => <th key={c} scope="col" className={c === "title" ? "title-cell" : undefined}>{columnLabel[c]}</th>)}
         {fields.map((field) => <th key={field.id} scope="col">{field.definition.name}</th>)}
       </tr></thead>
       <tbody>{group.issues.map((issue) => <Row key={issue.id} issue={issue} columns={columns} fields={fields} names={names} blocked={blocked} selection={selection} />)}</tbody>
-    </table></div>;
+    </table></TableScroll>;
     if (!group.label && !label) return <Fragment key={group.key}>{table}</Fragment>;
     return <section key={group.key} className="view-group" aria-label={group.label || label}>
       {group.label && <h3 aria-level={2}>{group.label} <span className="muted">{group.issues.length}</span></h3>}

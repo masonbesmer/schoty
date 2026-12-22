@@ -8,6 +8,7 @@ import { Forbidden, invitedRoles, workspaceRoles, roleLabel, useAdminAction, wit
 import { ask } from "../confirm.tsx";
 import { formatDate } from "../time.ts";
 import { inviteLink } from "../Auth.tsx";
+import { TableScroll } from "../Table.tsx";
 
 const rank: Record<string, number> = { owner: 3, admin: 2, member: 1, guest: 0 };
 
@@ -89,7 +90,7 @@ export function Members() {
       <h2 id="members-title">Members</h2>
       <Alert>{action.error}</Alert>
       {members.error && <Alert>{message(members.error)}</Alert>}
-      <div className="table-scroll"><table className="issues">
+      <TableScroll label="People and roles" actions cards><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{(members.data ?? []).map((member) => <tr key={member.userId}>
           <td>{member.displayName}{member.kind === "service" && <span className="muted"> (service identity)</span>}{!member.active && <span className="muted"> (inactive)</span>}</td>
@@ -109,7 +110,7 @@ export function Members() {
             });
           }}>Remove<span className="visually-hidden"> {member.displayName}</span></button>}</td>
         </tr>)}</tbody>
-      </table></div>
+      </table></TableScroll>
       {!owner && <p className="muted">Only owners change or remove owners and admins, and invite or appoint admins.</p>}
     </section>
     <section className="panel" aria-labelledby="invites-title">
