@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useState, type ReactNode } from "react";
 import { api, check, data, safeNext } from "./api.ts";
-import { Alert, Field, Form, FormError, totpCode, useAction, useWait, val } from "./forms.tsx";
+import { Alert, Field, Form, FormError, TokenField, totpCode, useAction, useWait, val } from "./forms.tsx";
 import { passkeyLogin, supportsPasskeys } from "./passkeys.ts";
 import { useAdminAction } from "./admin/common.tsx";
 import { useTitle } from "./title.ts";
@@ -14,6 +14,9 @@ const ssoNext = "schoty.sso.next";
 function loginPath(next: string, mfa = false, notice?: "expired" | "set-up") {
   return "/login?" + new URLSearchParams({ next, ...(mfa && { mfa: "1" }), ...(notice && { notice }) }).toString();
 }
+
+/** A code is six digits, as apps show them ("123 456"): anything else is refused here instead of using up an attempt (P01-015). */
+export const sixDigits = { inputMode: "numeric", autoComplete: "one-time-code", pattern: "\\s*[0-9]{3}\\s?[0-9]{3}\\s*", title: "The 6 digits your authenticator app shows" } as const;
 
 const loginNotices: Record<string, string> = {
   // The pending second step lives ten minutes (ADR 0120 §2): past that the password is needed again (A02-3).
@@ -72,8 +75,9 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
         finish(next);
       })}>
         {/* The code field replaces the password field, so it takes focus (A15-18); a refused code marks it. */}
-        <Field key={String(recovery)} name="code" label={recovery ? "Recovery code" : "Authenticator code"}
-          inputMode={recovery ? "text" : "numeric"} autoComplete="one-time-code" autoFocus />
+        {recovery
+          ? <TokenField key="recovery" name="code" label="Recovery code" autoComplete="one-time-code" autoFocus hint="One of the codes you saved when you set up two-step verification, like abcd-efgh-ijkl-mnop. Each works once." />
+          : <Field key="totp" name="code" label="Authenticator code" {...sixDigits} autoFocus hint="The 6-digit code your authenticator app shows for Schoty now." />}
         <FormError />
         <button disabled={wait > 0}>{wait > 0 ? `Try again in ${String(wait)} s` : "Verify"}</button>
       </Form>
@@ -129,10 +133,10 @@ export function Setup({ instance }: { instance: Instance }) {
       check(result);
       finish("/");
     })}>
-      <Field name="token" label="Setup token" type="password" autoComplete="off" autoFocus />
+      <TokenField name="token" label="Setup token" autoFocus />
       <Field name="name" label="Display name" autoComplete="name" maxLength={200} />
       <Field name="email" label="Email" type="email" autoComplete="email" />
-      <Field name="password" label="Password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
+      <Field name="password" label="Password" type="password" autoComplete="new-password" />
       <FormError />
       <button>Create administrator</button>
     </Form>
@@ -149,7 +153,7 @@ export function Invite({ user }: { user?: Me | undefined }) {
   const [scoped, setScoped] = useState(Boolean(user) || Boolean(linked));
   return <AuthFrame title="Accept an invitation">
     {action.dialog}
-    <p>{linked ? "Enter the invitation token you were sent with this link." : "Enter the token from your administrator. For a workspace invitation, also enter its workspace ID."}</p>
+    <p>{linked ? "Enter the invitation token you were sent with this link to join the workspace." : "Enter the token from your administrator. For a workspace invitation, also enter its workspace ID."}</p>
     {user && <p>Accepting as {user.email}. <button className="quiet" disabled={action.busy} onClick={() => { action.run(async () => {
       check(await api.POST("/auth/logout"));
       location.reload();
@@ -170,13 +174,15 @@ export function Invite({ user }: { user?: Me | undefined }) {
         finish("/");
       }
     }); }}>
-      {!user && <label className="check"><input type="checkbox" checked={scoped} onChange={(event) => { setScoped(event.target.checked); }} /> Workspace invitation</label>}
-      {scoped && <Field name="workspace" label="Workspace ID" autoComplete="off" defaultValue={linked}
+      {/* The link says which workspace: its ID and the kind of invitation are not the person's to fill in (P01-016). */}
+      {linked && <input type="hidden" name="workspace" value={linked} />}
+      {!user && !linked && <label className="check"><input type="checkbox" checked={scoped} onChange={(event) => { setScoped(event.target.checked); }} /> Workspace invitation</label>}
+      {scoped && !linked && <Field name="workspace" label="Workspace ID" autoComplete="off" spellCheck={false}
         pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" title="The workspace ID from the invitation link or message" />}
-      <Field name="token" label="Invitation token" type="password" autoComplete="off" />
+      <TokenField name="token" label="Invitation token" autoFocus={Boolean(linked)} />
       {!user && <>
         <Field name="name" label="Display name" autoComplete="name" maxLength={200} />
-        <Field name="password" label="Password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
+        <Field name="password" label="Password" type="password" autoComplete="new-password" />
       </>}
       <FormError />
       <button>Accept invitation</button>
@@ -194,8 +200,8 @@ export function Reset() {
       check(await api.POST("/auth/password-reset", { body: { token: val(fields, "token").trim(), password: val(fields, "password") } }));
       location.replace("/login?reset=1");
     })}>
-      <Field name="token" label="Recovery token" type="password" autoComplete="off" autoFocus />
-      <Field name="password" label="New password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
+      <TokenField name="token" label="Recovery token" autoFocus />
+      <Field name="password" label="New password" type="password" autoComplete="new-password" />
       <FormError />
       <button>Reset password</button>
     </Form>
@@ -233,7 +239,7 @@ export function Consent({ user }: { user: Me }) {
           await approve();
         });
       }}>
-        <label className="field"><span>Password to allow this sign-in</span><input name="password" type="password" required autoComplete="current-password" data-autofocus /></label>
+        <Field label="Password to allow this sign-in" name="password" type="password" autoComplete="current-password" data-autofocus />
         <FormError />
         <button type="submit">Confirm and allow</button>
       </Form> : <div className="actions">

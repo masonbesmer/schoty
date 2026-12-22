@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { APIError, api, check, data, message, pages, problemCode, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
-import { Alert, Form, FormError, val } from "../forms.tsx";
+import { Alert, CopyButton, Form, FormError, val } from "../forms.tsx";
+import { changedMeanwhile, useEdits } from "../edits.ts";
+import { Conflict } from "../Conflict.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
@@ -242,43 +244,62 @@ const settingLabel: Record<components["schemas"]["PublicBoardsSetting"], string>
   off: "Nobody (off)", admins: "Workspace owners and admins", managers: "Owners, admins and project managers",
 };
 
-/** Settings › Workspace: who may publish public boards. Hidden while the server turns public boards off. */
+/** Settings › Workspace: its name, and who may publish public boards while the server allows them. */
 export function WorkspaceSettings() {
   const { workspace, role } = useScope();
-  const client = useQueryClient();
-  const key = useKey();
   const instance = useInstance();
   const workspaceQuery = useWorkspace();
+  if (!isWorkspaceAdmin(role)) return <p className="notice">Only workspace owners and admins manage workspace settings.</p>;
+  const error = instance.error ?? workspaceQuery.error;
+  return <section className="panel" aria-labelledby="workspace-title">
+    <h2 id="workspace-title">Workspace</h2>
+    {error && <Alert>{message(error)}</Alert>}
+    {workspaceQuery.data && instance.data && <WorkspaceForm key={workspace} current={workspaceQuery.data} publicBoards={instance.data.publicBoardsEnabled === true} />}
+    <p className="muted">Workspace ID <code>{workspace}</code> <CopyButton text={workspace} quiet>Copy ID</CopyButton></p>
+  </section>;
+}
+
+/** The workspace's name and who may publish. Its address stays: links and exports name the workspace by it (P20-011). */
+function WorkspaceForm({ current, publicBoards }: { current: components["schemas"]["Workspace"]; publicBoards: boolean }) {
+  const { workspace, user } = useScope();
+  const client = useQueryClient();
+  const key = useKey();
   const action = useAdminAction();
   const [saved, setSaved] = useState(false);
-  if (!isWorkspaceAdmin(role)) return <p className="notice">Only workspace owners and admins manage workspace settings.</p>;
-  const current = workspaceQuery.data;
-  return <section className="panel" aria-labelledby="workspace-title">
-    {action.dialog}
-    <h2 id="workspace-title">Workspace</h2>
-    {(instance.error ?? workspaceQuery.error) && <Alert>{message(instance.error ?? workspaceQuery.error)}</Alert>}
-    {instance.data && !instance.data.publicBoardsEnabled && <p className="notice">Public boards are turned off on this server (<code>SCHOTY_PUBLIC_BOARDS</code>).
-      Existing public boards stay unreachable; owners and admins can still revoke and delete them in each project’s settings.</p>}
-    {instance.data?.publicBoardsEnabled && current && <Form action={action} submit={(fields) => {
-      setSaved(false);
-      action.run(async () => {
-        data(await api.PATCH("/workspaces/{workspace}", {
-          params: { path: { workspace }, header: { "If-Match": versionTag(current.version) } },
-          body: { name: current.name, publicBoards: val(fields, "publicBoards") as keyof typeof settingLabel },
-        }));
-        await client.invalidateQueries({ queryKey: key("workspace") });
-        setSaved(true);
+  const edits = useEdits(current.version, { name: current.name, publicBoards: current.publicBoards ?? "off" });
+  const { value } = edits;
+  const refresh = () => Promise.all([client.invalidateQueries({ queryKey: key("workspace") }), client.invalidateQueries({ queryKey: key("admin", "workspace") }), client.invalidateQueries({ queryKey: ["schoty", user, "workspaces"] })]);
+  const save = (version: number) => {
+    setSaved(false);
+    action.run(async () => {
+      const result = await api.PATCH("/workspaces/{workspace}", {
+        params: { path: { workspace }, header: { "If-Match": versionTag(version) } },
+        body: { name: value.name.trim(), ...publicBoards && { publicBoards: value.publicBoards } },
       });
-    }}>
-      <label className="field"><span>Who may publish public boards</span>
-        <select name="publicBoards" defaultValue={current.publicBoards ?? "off"}>
-          {Object.entries(settingLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-        </select>
-      </label>
-      <p className="muted">Public boards show chosen issues and fields to anyone with the link. Turning this off makes every existing public board unreachable.</p>
+      if (result.response.status === 412) { await refresh(); throw changedMeanwhile("The workspace"); }
+      const next = data(result);
+      edits.saved(next.version, { name: next.name, publicBoards: next.publicBoards ?? "off" });
+      await refresh();
+      setSaved(true);
+    });
+  };
+  return <>
+    {action.dialog}
+    <Form action={action} submit={() => { save(edits.version); }}>
+      <label className="field"><span>Name</span><input name="name" required maxLength={200} value={value.name} onChange={(event) => { setSaved(false); edits.set({ ...value, name: event.target.value }); }} /></label>
+      {publicBoards ? <>
+        <label className="field"><span>Who may publish public boards</span>
+          <select name="publicBoards" value={value.publicBoards} onChange={(event) => { setSaved(false); edits.set({ ...value, publicBoards: event.target.value as keyof typeof settingLabel }); }}>
+            {Object.entries(settingLabel).map(([item, text]) => <option key={item} value={item}>{text}</option>)}
+          </select>
+        </label>
+        <p className="muted">Public boards show chosen issues and fields to anyone with the link. Turning this off makes every existing public board unreachable.</p>
+      </> : <p className="notice">Public boards are turned off on this server (<code>SCHOTY_PUBLIC_BOARDS</code>).
+        Existing public boards stay unreachable; owners and admins can still revoke and delete them in each project’s settings.</p>}
+      {edits.behind && <Conflict what="The workspace" busy={action.busy} onOverwrite={() => { save(current.version); }} onLoad={() => { action.clear(); edits.load(); }} />}
       <FormError />
       {saved && <p role="status">Saved.</p>}
-      <button type="submit">Save workspace settings</button>
-    </Form>}
-  </section>;
+      <button type="submit" disabled={edits.behind}>Save workspace settings</button>
+    </Form>
+  </>;
 }

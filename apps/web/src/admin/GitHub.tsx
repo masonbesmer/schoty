@@ -35,10 +35,13 @@ export function GitHub() {
   const [created, setCreated] = useState<{ path: string; secret: string; gitlab: boolean }>();
   const connections = useQuery({
     queryKey: key("admin", "git", "connections"),
+    // The server checks the hosts by itself every few minutes; "last checked" follows while the page is open (P22-016).
+    refetchInterval: 60_000,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/git/connections", { params: { path: { workspace } }, signal })).items,
   });
   const repos = useQuery({
     queryKey: key("admin", "git", "repositories"),
+    refetchInterval: 60_000,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/git/repositories", { params: { path: { workspace } }, signal })).items,
   });
   const mappings = useQueries({
@@ -148,7 +151,9 @@ export function GitHub() {
             <label className="field"><span>Installation ID</span><input name="installationId" required inputMode="numeric" pattern="[0-9]+" /></label>
             <label className="field"><span>Private key (PEM)</span><textarea name="privateKey" required rows={4} spellCheck={false} /></label>
           </>}
-        <label className="field"><span>{gitlab ? "API URL (self-managed GitLab only)" : "API URL (GitHub Enterprise Server only)"}</span><input name="baseUrl" type="url" placeholder={gitlab ? "https://gitlab.example.com/api/v4" : "https://api.github.com"} /></label>
+        <label className="field"><span>{gitlab ? "API URL (self-managed GitLab only)" : "API URL (GitHub Enterprise Server only)"}</span><input name="baseUrl" type="url" aria-describedby="git-url-hint" /></label>
+        <p id="git-url-hint" className="hint">{gitlab ? <>Leave empty for gitlab.com. A self-managed server is like <code>https://gitlab.example.com/api/v4</code>.</>
+          : <>Leave empty for github.com. An Enterprise Server is like <code>https://github.example.com/api/v3</code>.</>}</p>
         <FormError />
         <button type="submit">Add connection</button>
       </Form>

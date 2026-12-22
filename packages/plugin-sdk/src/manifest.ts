@@ -70,7 +70,7 @@ export type ValidationResult<T> = { ok: true; value: T } | { ok: false; field: s
 const fail = (field: string, code: string): { ok: false; field: string; code: string } => ({ ok: false, field, code });
 
 // Structural decoding with the server's (Go encoding/json) semantics: unknown members are
-// refused as "manifest", a wrong type names its path (array indices omitted), null is absent.
+// refused first and named by their path (`unknownMember`), a wrong type names its path (array indices omitted), null is absent.
 type Spec = "string" | "int" | "number" | { array: Spec } | { map: Spec } | { object: Record<string, Spec> };
 
 const propertySpec: Spec = {
@@ -119,6 +119,27 @@ function parseJSON(text: string): unknown {
   return JSON.parse(text, (_key, value: unknown, context?: { source?: string }) =>
     typeof value === "number" && context?.source !== undefined && !/^-?\d+$/.test(context.source) ? new FloatLiteral(value) : value,
   );
+}
+
+/** The path of the first member (names in order) the manifest does not have, "links[0].icon", or undefined. */
+function unknownMember(value: unknown, spec: Spec, path: string): string | undefined {
+  if (typeof spec === "string") return undefined;
+  if ("array" in spec) {
+    if (!Array.isArray(value)) return undefined;
+    for (const [i, item] of value.entries()) {
+      const unknown = unknownMember(item, spec.array, `${path}[${String(i)}]`);
+      if (unknown !== undefined) return unknown;
+    }
+    return undefined;
+  }
+  if (!isObject(value)) return undefined;
+  for (const key of Object.keys(value).sort()) {
+    const at = path ? `${path}.${key}` : key;
+    const child = "map" in spec ? spec.map : Object.hasOwn(spec.object, key) ? spec.object[key] : undefined;
+    const unknown = child === undefined ? at : unknownMember(value[key], child, at);
+    if (unknown !== undefined) return unknown;
+  }
+  return undefined;
 }
 
 function decode(value: unknown, spec: Spec, path: string): { field: string; code: string } | undefined {
@@ -307,6 +328,8 @@ export function validateManifest(input: unknown): ValidationResult<PluginManifes
     return fail("manifest", "too_large");
   }
   if (!isObject(value)) return fail("manifest", "invalid");
+  const unknown = unknownMember(value, manifestSpec, "");
+  if (unknown) return fail(unknown, "unknown_field");
   const err = decode(value, manifestSpec, "");
   if (err) return { ok: false, ...err };
 
@@ -341,7 +364,7 @@ export function validateManifest(input: unknown): ValidationResult<PluginManifes
   if (!display(m.name, 1, 100)) return fail("name", "invalid");
   if (!display(m.publisher, 1, 100)) return fail("publisher", "invalid");
   if (m.version.length > 40 || !VERSION_PATTERN.test(m.version)) return fail("version", "invalid");
-  if (!display(m.description, 0, 1000)) return fail("description", "too_long");
+  if (!display(m.description, 0, 1000)) return fail("description", Array.from(m.description).length > 1000 ? "too_long" : "invalid");
   if (m.apiVersion !== 2) return fail("apiVersion", "unsupported");
   if (m.scopes.length === 0 || !subset(m.scopes, SCOPES)) return fail("scopes", "unknown_or_duplicate");
   if (!subset(m.events, EVENT_TYPES)) return fail("events", "unknown_or_duplicate");

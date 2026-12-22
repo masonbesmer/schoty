@@ -39,7 +39,7 @@ func TestRoleBeforeRecentSignIn(t *testing.T) {
 	made := "/api/v2/workspaces/" + uuid.NewString()
 	id := uuid.NewString
 	workspaceOps := [][2]string{{"POST", "/projects"}, {"GET", "/export"}, {"POST", "/fields"}, {"PUT", "/fields/" + id()}, {"POST", "/issue-types"}, {"POST", "/workflows"},
-		{"POST", "/invites"}, {"DELETE", "/invites/" + id()}, {"PATCH", "/members/" + id()}, {"DELETE", "/members/" + id()}, {"POST", "/plugins"}, {"DELETE", "/plugins/" + id()},
+		{"POST", "/invites"}, {"DELETE", "/invites/" + id()}, {"POST", "/invites/" + id() + "/renew"}, {"PATCH", "/members/" + id()}, {"DELETE", "/members/" + id()}, {"POST", "/plugins"}, {"DELETE", "/plugins/" + id()},
 		{"POST", "/model-providers"}, {"POST", "/budgets"}, {"DELETE", "/budgets/" + id()}, {"POST", "/git/connections"}, {"DELETE", "/git/connections/" + id()},
 		{"POST", "/service-identities/" + id() + "/tokens"}, {"DELETE", ""}}
 	projectOps := [][2]string{{"PATCH", ""}, {"POST", "/archive"}, {"POST", "/grants"}, {"DELETE", "/grants/" + id()}, {"PUT", "/issue-types/task"}, {"POST", "/publications"}, {"DELETE", ""}, {"POST", "/purge"}}

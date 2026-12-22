@@ -55,7 +55,7 @@ func TestInviteLifecycle(t *testing.T) {
 	if _, err := s.CreateInvite(ctx, meta("10.0.0.9"), up, "x@example.com"); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("non-admin invite: %v", err)
 	}
-	if _, err := s.Invites(ctx, up); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := s.Invites(ctx, up, nil, 100); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatal("non-admin listed invites")
 	}
 	// Revoked and expired invites cannot be redeemed.

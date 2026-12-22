@@ -76,7 +76,6 @@ test("A02-4, A01-8: the authenticator setup shows a QR code; one request signs o
     }
 
     await person.page.goto("/account");
-    await person.page.getByLabel("Password for two-step verification").fill(memberPassword);
     await person.page.getByRole("button", { name: "Set up authenticator" }).click();
     const qr = person.page.getByRole("img", { name: "QR code for your authenticator app" });
     await expect(qr).toBeVisible();
@@ -125,7 +124,8 @@ test("A03-13: /admin says who deleted a workspace and asks for its name before p
   const created = await call<{ id: string }>(page, "POST", "/workspaces", { slug: `purge-${run}`, name }, {}, 201);
   await call(page, "DELETE", `/workspaces/${created.id}`, undefined, {}, 204);
   await page.goto("/admin");
-  const row = page.getByRole("listitem").filter({ hasText: `(purge-${run}, deleted` });
+  const row = page.getByRole("row").filter({ hasText: `purge-${run}` });
+  await expect(row).toContainText("Deleted");
   await expect(row).toContainText("by Workspace Owner");
   await row.getByRole("button", { name: "Delete permanently" }).click();
   const dialog = page.getByRole("dialog", { name: `Permanently delete ${name}?` });

@@ -102,6 +102,8 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 		status, code, message = http.StatusConflict, "already_member", "This email already belongs to a workspace member."
 	case errors.Is(err, tenancy.ErrInvalidInvite):
 		status, code, message = http.StatusBadRequest, "invalid_token", "This invitation is invalid, already used, or expired."
+	case errors.Is(err, tenancy.ErrInviteWrongAccount):
+		status, code, message = http.StatusForbidden, "invite_wrong_account", "This invitation is for a different email address. Sign out, then use the account it was sent to."
 	case errors.Is(err, identity.ErrInviteSignIn):
 		status, code, message = http.StatusConflict, "invite_sign_in_required", "Sign in with the invited account to accept this invitation."
 	case errors.Is(err, identity.ErrInviteCredentials):

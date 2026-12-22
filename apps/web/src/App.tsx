@@ -3,7 +3,7 @@ import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me
 import { SessionEnded, Shell, ShellOutline } from "./Shell.tsx";
 import { useSessionEnded } from "./session.ts";
 import { Confirmer } from "./confirm.tsx";
-import { api, data, message, safeNext } from "./api.ts";
+import { api, check, data, message, safeNext } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { applyAccent, cachedAccent, showAccent } from "./accent.ts";
 import { setTimeZonePreference, useTimeZone } from "./time.ts";
@@ -30,11 +30,12 @@ export function App() {
     const request = new AbortController();
     // The accent and time zone come with them, so the first page is drawn in them. They are cosmetic: without them it keeps
     // the ones this device last used.
-    void Promise.all([api.GET("/instance", { signal: request.signal }), api.GET("/me", { signal: request.signal }),
-      api.GET("/me/preferences", { signal: request.signal }).catch(() => undefined)])
+    // `optional`: being signed out is no error here, so it is not one in the browser's console either (P01-023).
+    const maybe = { signal: request.signal, params: { query: { optional: true } } };
+    void Promise.all([api.GET("/instance", { signal: request.signal }), api.GET("/me", maybe), api.GET("/me/preferences", maybe).catch(() => undefined)])
       .then(([instance, current, prefs]) => {
         if (request.signal.aborted) return;
-        if (current.response.status !== 401) data(current);
+        if (current.response.status !== 401) check(current);
         if (prefs?.data) {
           showAccent(prefs.data.accent);
           setTimeZonePreference(prefs.data.timeZone);

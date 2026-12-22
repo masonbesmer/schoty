@@ -57,7 +57,6 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   await page.goto("/account");
   await page.getByLabel("Passkey name").fill("Test passkey");
-  await page.getByLabel("Password to add a passkey").fill(ownerPassword);
   await page.getByRole("button", { name: "Add passkey" }).click();
   await expect(page.getByRole("status")).toContainText("Passkey added");
   await page.getByRole("link", { name: "← Workspace" }).click();
@@ -66,7 +65,6 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
   // The passkey session may remove the factor (ADR 0066); the owner is left without one, so totp.spec enrolls the first.
   await page.goto("/account");
-  await page.getByLabel("Password to remove Test passkey").fill(ownerPassword);
   await page.getByRole("button", { name: "Remove passkey" }).click();
   // Removing a way to sign in always asks first (P01-009).
   await page.getByRole("dialog", { name: "Remove Test passkey?" }).getByRole("button", { name: "Remove passkey" }).click();

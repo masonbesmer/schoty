@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog, DialogActions } from "../Dialog.tsx";
 import { api, check, problemCode } from "../api.ts";
 import { trigger } from "../focus.ts";
-import { Form, FormError, useAction, val } from "../forms.tsx";
+import { CopyButton, Field, Form, FormError, useAction, val } from "../forms.tsx";
 
 /** Thrown by an action to have the password asked before it goes on, as the server's `recent_auth_required` does. */
 export class ConfirmPassword extends Error {}
@@ -43,12 +43,32 @@ export function useAdminAction() {
     })}>
       <p>This change needs a recent sign-in.</p>
       {provider && <p className="muted">No password? <a href={"/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: location.pathname + location.search }).toString()}>Sign in again with {provider}</a>.</p>}
-      <label className="field"><span>Password</span><input name="password" type="password" required autoComplete="current-password" data-autofocus /></label>
+      <Field label="Password" name="password" type="password" autoComplete="current-password" data-autofocus />
       <FormError />
       <DialogActions><button type="submit">Confirm and continue</button></DialogActions>
     </Form>
   </Dialog>;
   return { ...action, busy: action.busy || confirm.busy, run, dialog };
+}
+
+/**
+ * A link and the one-time token that goes with it, shown once: the token is never in the link (A03-2). It takes focus when it
+ * appears; Done puts it away, and the caller moves focus on.
+ */
+export function TokenNotice({ link, token, both, onDone, children }: { link: string; token: string; both: string; onDone: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.focus(); }, []);
+  return <div ref={ref} className="notice token-notice" role="status" tabIndex={-1}>
+    <p>{children}</p>
+    <code className="command">{link}</code>
+    <div className="actions"><CopyButton text={link}>Copy link</CopyButton></div>
+    <code className="one-time">{token}</code>
+    <div className="actions">
+      <CopyButton text={token}>Copy token</CopyButton>
+      <CopyButton text={both}>Copy link and token</CopyButton>
+    </div>
+    <button type="button" onClick={onDone}>Done</button>
+  </div>;
 }
 
 export const workspaceRoles = ["owner", "admin", "member", "guest"] as const;

@@ -6,6 +6,15 @@ export type Option = { id: string; label: string; keywords?: string; group?: str
 /** Search text compared without case, an underscore matching a space ("New_York" finds "America/New York"). */
 const searchable = (text: string) => text.toLowerCase().replaceAll("_", " ");
 
+/** The options a search finds, those with the searched text as a whole word before the ones that only contain it ("EST" is New York before Bucharest). */
+export function searchOptions(options: Option[], query: string): Option[] {
+  const wanted = searchable(query.trim());
+  if (!wanted) return options;
+  const found = options.map((option) => ({ option, text: searchable(`${option.label} ${option.keywords ?? ""}`) })).filter((item) => item.text.includes(wanted));
+  const whole = (text: string) => ` ${text.replace(/[^\p{L}\p{N}]+/gu, " ")} `.includes(` ${wanted} `);
+  return [...found.filter((item) => whole(item.text)), ...found.filter((item) => !whole(item.text))].map((item) => item.option);
+}
+
 /**
  * Keyboard-accessible combobox (ARIA 1.2, list autocomplete) for picking people or labels.
  * Arrow keys move through the matches, Enter toggles one, Escape closes the list; chosen
@@ -21,8 +30,7 @@ export function Picker({ label, options, selected, onChange, single = false, nam
   const picked = useRef(false);
   // An opened list is scrolled into view, so one under the last control of a page is not cut off (A02-4).
   useEffect(() => { if (open) document.getElementById(`${id}-list`)?.scrollIntoView({ block: "nearest" }); }, [open, id]);
-  const wanted = searchable(query.trim());
-  const matches = options.filter((option) => searchable(`${option.label} ${option.keywords ?? ""}`).includes(wanted));
+  const matches = searchOptions(options, query);
   const current = matches[Math.min(active, matches.length - 1)];
   const name = (value: string) => options.find((option) => option.id === value)?.label ?? nameOf?.(value) ?? "Unknown";
   const toggle = (value: string) => {

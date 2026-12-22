@@ -1,6 +1,6 @@
 # ADR 0082 — Permanent purge of deleted organizations and projects
 
-- Status — Accepted; ADR 0181 purges an import's placeholder accounts with their workspaces
+- Status — Accepted; ADR 0181 purges an import's placeholder accounts with their workspaces; ADR 0180 keeps the workspace's name and address in the purge record
 - Date — 2026-12-09
 
 ## Context

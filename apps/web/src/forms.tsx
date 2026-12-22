@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type SubmitEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type SubmitEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { APIError, message } from "./api.ts";
 import { around, focusLost, settle, trigger } from "./focus.ts";
 
@@ -108,6 +108,16 @@ const isBlank = (item: Element): item is TextControl =>
   && item.required && item.value.trim() === "";
 const labelOf = (item: TextControl) => (item.getAttribute("aria-label") ?? (item.labels?.[0]?.querySelector("span") ?? item.labels?.[0])?.textContent ?? "This field").replace(/\s*\(.*$/u, "").trim();
 
+/** The length of a new password as the server counts it (ADR 0127): characters, not the UTF-16 units `minlength` counts. */
+const PASSWORD_MIN = 12, PASSWORD_MAX = 256;
+/** What is wrong with a new password's length, or "". Nothing is cut off: a longer one must not become another password (P01-002). */
+export function passwordProblem(value: string): string {
+  const length = Array.from(value).length;
+  if (length < PASSWORD_MIN) return `Use at least ${String(PASSWORD_MIN)} characters. This has ${String(length)}.`;
+  if (length > PASSWORD_MAX) return `Use at most ${String(PASSWORD_MAX)} characters. This has ${String(length)}.`;
+  return "";
+}
+
 /** The control of a refused field: `name` as the form has it, or a `data-field` for one without (a picker, an editor). */
 function controlOf(form: HTMLFormElement, field: string | HTMLElement): HTMLElement | undefined {
   if (typeof field !== "string") return field;
@@ -154,7 +164,7 @@ export const FormError = () => <span data-form-error="" hidden />;
 
 /**
  * A form whose fieldset is disabled while its action runs. `submit` gets the fields and runs the action, which restores
- * focus. A required text field with only white space is refused before that. An error appears in the form (see
+ * focus. A required text field with only white space, and a new password of a wrong length, are refused before that. An error appears in the form (see
  * `showFailure`) and goes away on the next edit; `refuses` names the fields a problem code is about, for a refusal that does
  * not name them itself (`codeFields` has the common ones). `fieldset={false}` leaves the fields as direct children, for a one-line form laid out by itself.
  */
@@ -174,6 +184,10 @@ export function Form({ children, action, submit, refuses = {}, fieldset = true, 
     const form = event.currentTarget;
     const blank = [...form.elements].find(isBlank);
     if (blank) { action.fail(`${labelOf(blank)} can’t be blank.`, blank); return; }
+    for (const item of form.querySelectorAll<HTMLInputElement>("input[autocomplete=new-password]")) {
+      const problem = passwordProblem(item.value);
+      if (problem) { action.fail(problem, item); return; }
+    }
     submit(new FormData(form), form);
   }
   return <form {...rest} ref={ref} data-form={key} data-action={action.id} onSubmit={onSubmit}
@@ -182,14 +196,32 @@ export function Form({ children, action, submit, refuses = {}, fieldset = true, 
   </form>;
 }
 
-export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
-  const hintId = useId();
-  // A new password's minimum is said up front, not learnt from the browser's refusal (A17-14 a).
-  const hint = props.type === "password" && props.autoComplete === "new-password" && props.minLength ? `At least ${String(props.minLength)} characters.` : undefined;
-  // With a hint, the name comes from the label text alone (aria-labelledby): a wrapping label would also take in the hint.
-  return <label className="field"><span id={hint ? `${hintId}-label` : undefined}>{label}</span>
-    <input required aria-labelledby={hint ? `${hintId}-label` : undefined} aria-describedby={hint ? hintId : undefined} {...props} />
-    {hint && <span id={hintId} className="hint">{hint}</span>}</label>;
+export function Field({ label, hint: said, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode }) {
+  const id = useId();
+  const password = props.type === "password";
+  // A new password's minimum is said up front, not learnt from a refusal (A17-14 a).
+  const hint = said ?? (password && props.autoComplete === "new-password" ? `At least ${String(PASSWORD_MIN)} characters.` : undefined);
+  // With more than the text in the label, the name comes from the text alone (aria-labelledby).
+  const named = { "aria-labelledby": hint || password ? `${id}-label` : undefined, "aria-describedby": hint ? id : undefined };
+  return <label className="field"><span id={`${id}-label`}>{label}</span>
+    {password ? <PasswordInput required {...named} {...props} /> : <input required {...named} {...props} />}
+    {hint && <span id={id} className="hint">{hint}</span>}</label>;
+}
+
+/** A one-time token typed or pasted from a message: shown, so that it can be checked, and left alone by the browser's helpers (P01-007). */
+export const TokenField = (props: ComponentProps<typeof Field>) =>
+  <Field type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} className="token-input" {...props} />;
+
+/** A password with a button that shows it (a typo is otherwise found out at the next sign-in) and a word when Caps Lock is on. */
+function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  const [shown, setShown] = useState(false);
+  const [caps, setCaps] = useState(false);
+  const typing = (event: KeyboardEvent<HTMLInputElement>) => { setCaps(event.getModifierState("CapsLock")); };
+  return <span className="password-input">
+    <input {...props} type={shown ? "text" : "password"} autoCapitalize="none" spellCheck={false} onKeyDown={typing} onKeyUp={typing} onBlur={() => { setCaps(false); }} />
+    <button type="button" className="quiet" onClick={() => { setShown(!shown); }}>{shown ? "Hide" : "Show"}<span className="visually-hidden"> password</span></button>
+    <span aria-live="polite">{caps && "Caps Lock is on."}</span>
+  </span>;
 }
 
 /**
@@ -204,6 +236,12 @@ export function useSuggested(suggestion: string) {
 /** Copies `text` and says so beside the button; the clipboard API exists only on secure origins (https or localhost). */
 export function CopyButton({ text, quiet = false, children }: { text: string; quiet?: boolean; children: ReactNode }) {
   const [status, setStatus] = useState("");
+  // "Copied." is about the press just made; a problem stays until the next one (P21-015).
+  useEffect(() => {
+    if (status !== "Copied.") return;
+    const timer = setTimeout(() => { setStatus(""); }, 4000);
+    return () => { clearTimeout(timer); };
+  }, [status]);
   return <>
     <button type="button" className={quiet ? "quiet" : "secondary"} onClick={() => {
       if (typeof navigator.clipboard === "undefined") { setStatus("Copying needs a secure (https) connection. Select the text and copy it."); return; }
