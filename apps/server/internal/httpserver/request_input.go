@@ -283,7 +283,7 @@ func (h *handlers) requestProblem(w http.ResponseWriter, r *http.Request, err er
 	case !json.Valid(body.raw):
 		title = "The request body is not valid JSON."
 	default:
-		if path, message, found := badProperty(body.raw, body.typ, ""); found {
+		if path, message, found := badProperty(body.raw, body.typ, "", readingBudget(body.raw)); found {
 			say(path, "invalid", message)
 		}
 	}
@@ -355,10 +355,20 @@ func join(path, name string) string {
 	return path + "." + name
 }
 
+// readingBudget is how many bytes badProperty may read to find what is wrong with a body. Every level of nesting reads
+// what is below it again, so a deep and large body would otherwise cost far more than it did to send.
+func readingBudget(raw []byte) *int {
+	budget := 1<<20 + 8*len(raw)
+	return &budget
+}
+
 // badProperty finds the first property, in name order, that does not read as its type, and says what it
-// takes. The path is empty for the body itself.
-func badProperty(raw json.RawMessage, t reflect.Type, path string) (string, string, bool) {
+// takes. The path is empty for the body itself. Out of budget, it names the last place it got to.
+func badProperty(raw json.RawMessage, t reflect.Type, path string, budget *int) (string, string, bool) {
 	t = inner(t)
+	if *budget -= len(raw) + len(path); *budget < 0 {
+		return cmp.Or(path, "body"), "It is not in the right format.", true
+	}
 	if string(bytes.TrimSpace(raw)) == "null" || json.Unmarshal(raw, reflect.New(t).Interface()) == nil {
 		return "", "", false
 	}
@@ -370,7 +380,7 @@ func badProperty(raw json.RawMessage, t reflect.Type, path string) (string, stri
 		}
 		for _, name := range sortedKeys(object) {
 			if typ, ok := property(t, name); ok {
-				if at, message, found := badProperty(object[name], typ, join(path, name)); found {
+				if at, message, found := badProperty(object[name], typ, join(path, name), budget); found {
 					return at, message, true
 				}
 			}
@@ -381,7 +391,7 @@ func badProperty(raw json.RawMessage, t reflect.Type, path string) (string, stri
 			return cmp.Or(path, "body"), "Use a list.", true
 		}
 		for i, item := range list {
-			if at, message, found := badProperty(item, t.Elem(), fmt.Sprintf("%s[%d]", path, i)); found {
+			if at, message, found := badProperty(item, t.Elem(), fmt.Sprintf("%s[%d]", path, i), budget); found {
 				return at, message, true
 			}
 		}
@@ -425,8 +435,12 @@ func valueRule(t reflect.Type) string {
 	return "It is not in the right format."
 }
 
-// maxNamed bounds how many parameters or properties one refusal names, and shortName each name: they are the client's.
-const maxNamed = 20
+// maxNamed bounds how many parameters or properties one refusal names, maxSteps how deep it says they are, and
+// shortName each name: they are the client's.
+const (
+	maxNamed = 20
+	maxSteps = 10
+)
 
 func shortName(name string) string {
 	if runes := []rune(name); len(runes) > 60 {
@@ -454,18 +468,28 @@ type propertyReader struct {
 }
 
 func (p *propertyReader) refuse(name, code, message string) {
-	if len(p.refused) >= maxNamed {
+	if p.done() {
 		return
 	}
-	path := ""
-	for _, step := range append(slices.Clip(p.at), shortName(name)) {
-		if path != "" && !strings.HasPrefix(step, "[") {
-			path += "."
+	var path strings.Builder
+	add := func(step string) {
+		if path.Len() > 0 && !strings.HasPrefix(step, "[") {
+			path.WriteByte('.')
 		}
-		path += step
+		path.WriteString(step)
 	}
-	p.refused = append(p.refused, fieldError(path, code, message))
+	for _, step := range p.at[:min(len(p.at), maxSteps)] {
+		add(step)
+	}
+	if len(p.at) > maxSteps {
+		add("…")
+	}
+	add(shortName(name))
+	p.refused = append(p.refused, fieldError(path.String(), code, message))
 }
+
+// done reports that the refusal is full: nothing read after that would change it.
+func (p *propertyReader) done() bool { return len(p.refused) >= maxNamed }
 
 // value reads the next value. A nil type is one the contract leaves open, or does not have.
 func (p *propertyReader) value(t reflect.Type) {
@@ -479,14 +503,14 @@ func (p *propertyReader) value(t reflect.Type) {
 		if t != nil && t.Kind() == reflect.Slice {
 			item = t.Elem()
 		}
-		for i := 0; p.dec.More(); i++ {
+		for i := 0; !p.done() && p.dec.More(); i++ {
 			p.at = append(p.at, "["+strconv.Itoa(i)+"]")
 			p.value(item)
 			p.at = p.at[:len(p.at)-1]
 		}
 	case json.Delim('{'):
 		seen := map[string]bool{}
-		for p.dec.More() {
+		for !p.done() && p.dec.More() {
 			token, _ := p.dec.Token()
 			name, _ := token.(string)
 			var member reflect.Type
@@ -510,7 +534,9 @@ func (p *propertyReader) value(t reflect.Type) {
 	default:
 		return
 	}
-	_, _ = p.dec.Token() // the closing delimiter
+	if !p.done() {
+		_, _ = p.dec.Token() // the closing delimiter
+	}
 }
 
 func sortedKeys(m map[string]json.RawMessage) []string {

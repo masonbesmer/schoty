@@ -71,7 +71,8 @@ export function useSave(issue: Issue | undefined, reference: string): Save {
         });
         if (result.response.status !== 412) {
           const saved = data(result);
-          own.current.add(saved.version);
+          // A save that changed nothing keeps the version, which may be someone else's: not ours to save over later.
+          if (saved.version !== sent) own.current.add(saved.version);
           client.setQueryData(key("issue", reference), saved);
           // Lists, boards and the rest of the view catch up in the background.
           void refresh();

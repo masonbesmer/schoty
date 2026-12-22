@@ -98,9 +98,12 @@ func (s *Service) CreateIssueLabel(ctx context.Context, actor, workspace uuid.UU
 		if err := lineText("name", name, ""); err != nil {
 			return err
 		}
-		// Only the workspace's write lock keeps two scopes apart: the unique index covers one.
+		// Only the workspace's write lock keeps two scopes apart: the unique index covers one. A deleted project's labels
+		// do not count: nobody can see or change them.
 		var elsewhere bool
-		if err := q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM labels WHERE workspace_id = $1 AND (project_id IS NULL) <> $2 AND lower(name) = lower($3))`,
+		if err := q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM labels l
+				LEFT JOIN projects p ON (p.workspace_id, p.id) = (l.workspace_id, l.project_id)
+			WHERE l.workspace_id = $1 AND (l.project_id IS NULL) <> $2 AND lower(l.name) = lower($3) AND p.deleted_at IS NULL)`,
 			workspace, project == nil, name).Scan(&elsewhere); err != nil {
 			return err
 		} else if elsewhere {

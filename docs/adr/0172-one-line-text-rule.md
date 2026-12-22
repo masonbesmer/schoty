@@ -31,7 +31,7 @@ an image name. Attachment names, AI suggestions and plugin manifests each alread
    single sign-on provider are cleaned the same way. A workspace archive imports as it is: it is a copy of stored data.
 5. **Labels do not repeat a name in view.** A project label cannot take the name of a workspace label in any letter case,
    nor a workspace label the name of a label in any project (409 `label_name_taken`, which says where the other one is).
-   Two projects may still use the same name. Pairs from before stay; clients show a label's scope and merge same-name
+   A deleted project's labels do not count. Two projects may still use the same name. Pairs from before stay; clients show a label's scope and merge same-name
    labels in filters.
 
 ## Consequences

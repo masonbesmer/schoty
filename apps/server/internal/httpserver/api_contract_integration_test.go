@@ -331,6 +331,14 @@ func TestLabelNamesAcrossScopes(t *testing.T) {
 		t.Errorf("workspace label over a project's: %v", out)
 	}
 	add(manager, 409, eng, "API")
+	// Nobody sees a deleted project's labels, so they hold no name back.
+	gone := createProjectFixture(t, owner, workspace, "old", "OLD", "Old")
+	add(owner, 201, gone, "legacy")
+	add(owner, 409, "", "Legacy")
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE projects SET deleted_at = now() WHERE id = $1`, leafID(gone)); err != nil {
+		t.Fatal(err)
+	}
+	add(owner, 201, "", "Legacy")
 	// A pair from before the rule keeps working.
 	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO labels (workspace_id, project_id, name) VALUES ($1, $2, 'regression')`, leafID(workspace), leafID(eng)); err != nil {
 		t.Fatal(err)
