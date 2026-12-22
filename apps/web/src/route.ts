@@ -20,6 +20,8 @@ export type Route = {
   mode?: "active" | "backlog" | undefined;
   /** `table` shows a saved list view as the table instead of rows (ADR 0084). */
   display?: "table" | undefined;
+  /** The Agents page's filters: a run state, a project's id and an agent profile's id. */
+  state?: string | undefined; in?: string | undefined; agent?: string | undefined;
 };
 
 export const projectTabs = ["board", "issues", "epics", "milestones"] as const;
@@ -40,7 +42,7 @@ function read(search = location.search): Route {
     // Schoty 1 links say tab=boards for the page that is now the Board; 2.0 links say tab=backlog for Issues in Backlog mode.
     tab: tab === "boards" ? "board" : tab === "backlog" ? "issues" : projectTabs.find((item) => item === tab), epic: value("epic"),
     mode: tab === "backlog" ? "backlog" : (["active", "backlog"] as const).find((mode) => mode === value("mode")),
-    display: value("display") === "table" ? "table" : undefined };
+    display: value("display") === "table" ? "table" : undefined, state: value("state"), in: value("in"), agent: value("agent") };
 }
 
 export function href(route: Route): string {

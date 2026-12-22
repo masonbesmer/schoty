@@ -11,8 +11,8 @@ const searchable = (text: string) => text.toLowerCase().replaceAll("_", " ");
  * Arrow keys move through the matches, Enter toggles one, Escape closes the list; chosen
  * items are listed with a remove button each. With `single`, picking replaces the choice.
  */
-export function Picker({ label, options, selected, onChange, single = false, nameOf }: {
-  label: string; options: Option[]; selected: string[]; onChange: (ids: string[]) => void; single?: boolean; nameOf?: (id: string) => string;
+export function Picker({ label, options, selected, onChange, single = false, nameOf, invalid = false }: {
+  label: string; options: Option[]; selected: string[]; onChange: (ids: string[]) => void; single?: boolean; nameOf?: (id: string) => string; invalid?: boolean;
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
@@ -51,11 +51,11 @@ export function Picker({ label, options, selected, onChange, single = false, nam
         requestAnimationFrame(() => { (next ?? document.getElementById(`${id}-input`))?.focus(); });
       }}>×</button>
     </li>)}</ul>}
-    <input id={`${id}-input`} role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-list`}
+    <input id={`${id}-input`} role="combobox" autoComplete="off" aria-invalid={invalid || undefined} aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-list`}
       aria-activedescendant={open && current ? `${id}-${current.id}` : undefined} value={query} placeholder={single ? "Choose…" : "Add…"}
       onChange={(event) => { setQuery(event.target.value); setOpen(true); setActive(0); }} onKeyDown={onKeyDown}
-      // Focus coming back after a single pick (a save re-enables the form) does not reopen the list; a click does (A02-4).
-      onFocus={() => { if (picked.current) picked.current = false; else setOpen(true); }} onClick={() => { setOpen(true); }} onBlur={() => { setOpen(false); }} />
+      // A dialog that opens on this field keeps the list closed until it is used (Dialog). Focus coming back after a single pick (a save re-enables the form) does not reopen the list; a click does (A02-4).
+      onFocus={(event) => { if (picked.current) picked.current = false; else if (!event.currentTarget.closest("[data-opening]")) setOpen(true); }} onClick={() => { setOpen(true); }} onBlur={() => { setOpen(false); }} />
     <ul id={`${id}-list`} role="listbox" aria-label={label} aria-multiselectable={!single} hidden={!open} className="picker-options"
       // A scrolling list is a tab stop in Chromium; focus stays in the input (aria-activedescendant).
       tabIndex={-1}>

@@ -3,7 +3,7 @@
 
 /* Chip popovers, laid out as a select popup: 236px (or 640px wide), 8px radius, a faint border and shadow. The
    popover sits in the top layer, outside .new-issue, so it carries its own --px. */
-.popover.select-pop { --px: calc(1rem / 14); width: auto; max-width: calc(100vw - 16px); max-height: min(70vh, calc(480 * var(--px))); padding: 0; overflow: hidden;
+.popover.select-pop { --px: calc(1rem / 14); width: auto; max-width: calc(100vw - 16px); max-height: min(70svh, calc(480 * var(--px))); padding: 0; overflow: hidden;
   border-radius: var(--radius-md); background: var(--overlay-bg); box-shadow: var(--shadow-2); }
 .select-popup { display: flex; flex-direction: column; width: calc(234 * var(--px)); max-width: 100%; max-height: inherit; }
 .select-popup.wide { width: calc(638 * var(--px)); }
@@ -48,7 +48,9 @@
 .select-dot[data-tone="2"] { background: light-dark(#c2410c, #fb923c); }
 .select-dot[data-tone="3"] { background: light-dark(#be3b77, #f472b6); }
 .select-empty { margin: 0; padding: 0 calc(16 * var(--px)) calc(12 * var(--px)); color: var(--muted); }
-.select-fields { display: grid; gap: calc(8 * var(--px)); width: calc(320 * var(--px)); max-width: 100%; padding: calc(16 * var(--px)); overflow-y: auto; }
+.select-fields { display: grid; gap: calc(8 * var(--px)); width: calc(320 * var(--px)); max-width: 100%; max-height: inherit; padding: calc(16 * var(--px)); overflow-y: auto; }
+/* What Create found missing stays in sight while the popover is scrolled to the field. */
+.select-fields .fields-missing { position: sticky; inset-block-start: calc(-16 * var(--px)); z-index: 1; margin: 0; }
 
 /* Due date: a 584px card over the dialog; 24px padding, a 16px/500 title and a 16px close; a 20px typed date; two
    252px months 32px apart (16px/500 names, 16px muted weekday heads, 32px days with a 4px radius, today outlined). */

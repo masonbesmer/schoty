@@ -1,9 +1,9 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Dialog } from "../Dialog.tsx";
+import { Dialog, DialogActions } from "../Dialog.tsx";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { useKey, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
@@ -64,9 +64,7 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
   const startDay = today();
   return <Dialog title={rule ? "Edit recurring issue" : "New recurring issue"} onClose={onClose}>
     {action.dialog}
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+    <Form action={action} submit={(fields) => {
       action.run(async () => {
         if (frequency === "weekly" && fields.getAll("byDay").length === 0) throw new Error("Choose at least one day of the week.");
         const monthDays = val(fields, "byMonthDay").split(",").map((part) => part.trim()).filter(Boolean).map(Number);
@@ -93,31 +91,29 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
         onClose();
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <label className="field"><span>Template</span><select name="template" required defaultValue={rule?.templateId} data-autofocus>
-          {(templates ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+      <label className="field"><span>Template</span><select name="template" required defaultValue={rule?.templateId} data-autofocus>
+        {(templates ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+      </select></label>
+      <div className="row">
+        <label className="field"><span>Repeats</span><select value={frequency} onChange={(e) => { setFrequency(e.target.value as Recurrence["frequency"]); }}>
+          <option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
         </select></label>
-        <div className="row">
-          <label className="field"><span>Repeats</span><select value={frequency} onChange={(e) => { setFrequency(e.target.value as Recurrence["frequency"]); }}>
-            <option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
-          </select></label>
-          <label className="field"><span>Every</span><input name="interval" type="number" min={1} max={365} defaultValue={rule?.interval ?? 1} /></label>
-        </div>
-        {frequency === "weekly" && <fieldset className="choices"><legend>On</legend>{days.map(([key, label]) =>
-          <label key={key}><input type="checkbox" name="byDay" value={key} defaultChecked={rule?.byDay.includes(key)} /> {label}</label>)}
-        </fieldset>}
-        {frequency === "monthly" && <label className="field"><span>Days of the month (comma separated, -1 is the last day)</span>
-          <input name="byMonthDay" pattern="\s*-?\d+(\s*,\s*-?\d+)*\s*" defaultValue={rule?.byMonthDay.join(", ")} /></label>}
-        <div className="row">
-          <label className="field"><span>Starts</span><input name="startDate" type="date" required min="2000-01-01" max={MAX_DAY} defaultValue={rule?.startDate ?? startDay} /></label>
-          <label className="field"><span>Time</span><input name="time" type="time" required defaultValue={rule?.time ?? "09:00"} /></label>
-          <label className="field"><span>Time zone</span><input name="timeZone" required maxLength={64} defaultValue={rule?.timeZone ?? timeZone()} /></label>
-        </div>
-        <p className="hint">Saving makes you the rule’s owner: issues are created as you. Missed occurrences are skipped; you can catch up later.</p>
-        <Alert>{action.error}</Alert>
-        <button type="submit">{rule ? "Save rule" : "Create rule"}</button>
-      </fieldset>
-    </form>
+        <label className="field"><span>Every</span><input name="interval" type="number" min={1} max={365} defaultValue={rule?.interval ?? 1} /></label>
+      </div>
+      {frequency === "weekly" && <fieldset className="choices"><legend>On</legend>{days.map(([key, label]) =>
+        <label key={key}><input type="checkbox" name="byDay" value={key} defaultChecked={rule?.byDay.includes(key)} /> {label}</label>)}
+      </fieldset>}
+      {frequency === "monthly" && <label className="field"><span>Days of the month (comma separated, -1 is the last day)</span>
+        <input name="byMonthDay" pattern="\s*-?\d+(\s*,\s*-?\d+)*\s*" defaultValue={rule?.byMonthDay.join(", ")} /></label>}
+      <div className="row">
+        <label className="field"><span>Starts</span><input name="startDate" type="date" required min="2000-01-01" max={MAX_DAY} defaultValue={rule?.startDate ?? startDay} /></label>
+        <label className="field"><span>Time</span><input name="time" type="time" required defaultValue={rule?.time ?? "09:00"} /></label>
+        <label className="field"><span>Time zone</span><input name="timeZone" required maxLength={64} defaultValue={rule?.timeZone ?? timeZone()} /></label>
+      </div>
+      <p className="hint">Saving makes you the rule’s owner: issues are created as you. Missed occurrences are skipped; you can catch up later.</p>
+      <FormError />
+      <DialogActions><button type="submit">{rule ? "Save rule" : "Create rule"}</button></DialogActions>
+    </Form>
   </Dialog>;
 }
 

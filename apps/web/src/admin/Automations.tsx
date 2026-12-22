@@ -4,7 +4,7 @@ import { Background, Controls, Handle, Position, ReactFlow, type Connection, typ
 import "@xyflow/react/dist/style.css";
 import { useMemo, useState } from "react";
 import { api, check, data, message, versionTag } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { useMilestones } from "../Milestones.tsx";
 import { isWorkspaceAdmin, priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAgentProfiles, usePipelines } from "../agents.ts";
@@ -129,10 +129,8 @@ export function Automations({ project }: { project: Project }) {
         {r.skippedRuns > 0 && <span className="danger"> · {String(r.skippedRuns)} triggers skipped ({r.lastSkipReason === "depth_limit" ? "loop limit" : "run limit"})</span>}</p>
       <button className="quiet" onClick={() => { setOpen(open === r.id ? undefined : r.id); }} aria-expanded={open === r.id}>{open === r.id ? "Close" : "Open"}<span className="visually-hidden"> {r.name}</span></button>
     </li>)}</ul>
-    <form className="row" onSubmit={(event) => {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const name = val(new FormData(form), "name").trim();
+    <Form className="row" action={action} fieldset={false} submit={(fields, form) => {
+      const name = val(fields, "name").trim();
       action.run(async () => {
         const created = data(await api.POST("/workspaces/{workspace}/projects/{project}/automations", { params: { path }, body: { name, draft: emptyDefinition() } }));
         // Open the new rule at once: the old rule's editor must not stay editable while the lists reload (A10-1).
@@ -142,6 +140,7 @@ export function Automations({ project }: { project: Project }) {
       });
     }}>
       <label className="field"><span>New rule name</span><input name="name" required maxLength={100} /></label>
+      <FormError />
       <button type="submit" disabled={action.busy}>Create rule</button>
       <label className="field"><span>Import rule (JSON)</span><input type="file" accept="application/json,.json" onChange={(event) => {
         const file = event.target.files?.[0];
@@ -161,7 +160,7 @@ export function Automations({ project }: { project: Project }) {
         });
         event.target.value = "";
       }} /></label>
-    </form>
+    </Form>
     {current && <RuleEditor key={`${current.id}:${String(current.version)}`} project={project} rule={current} onClose={() => { setOpen(undefined); }} />}
   </section>;
 }
@@ -506,9 +505,8 @@ function DryRun({ project, rule }: { project: Project; rule: Rule }) {
   const [result, setResult] = useState<components["schemas"]["AutomationDryRun"]>();
   return <section aria-labelledby="dry-run-title">
     <h4 id="dry-run-title">Dry run</h4>
-    <form className="row" onSubmit={(event) => {
-      event.preventDefault();
-      const issueKey = val(new FormData(event.currentTarget), "issueKey").trim().toUpperCase();
+    <Form className="row" action={action} fieldset={false} submit={(fields) => {
+      const issueKey = val(fields, "issueKey").trim().toUpperCase();
       // Only the latest run's outcome is shown, so a failed run never sits beside an older result (A10-4).
       setResult(undefined);
       action.run(async () => {
@@ -519,8 +517,9 @@ function DryRun({ project, rule }: { project: Project; rule: Rule }) {
       });
     }}>
       <label className="field"><span>Issue key</span><input name="issueKey" placeholder={`${project.key}-1`} /></label>
+      <FormError />
       <button type="submit" className="secondary" disabled={action.busy}>Dry run the saved draft</button>
-    </form>
+    </Form>
     <Alert>{action.error}</Alert>
     {result && <ol aria-label="Dry run steps">{result.problems.map((p, i) => <li key={`p${String(i)}`} className="danger">{p.message}</li>)}
       {result.steps.map((s) => <li key={s.nodeId}><code>{s.nodeId}</code> {s.outcome === "would_fail" ? <span className="danger">{s.description}</span> : s.description}</li>)}

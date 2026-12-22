@@ -1,9 +1,9 @@
 import type { components } from "@schoty/sdk";
 import { useId, useRef, useState } from "react";
-import { createPortal, flushSync } from "react-dom";
-import { Dialog } from "./Dialog.tsx";
+import { createPortal } from "react-dom";
+import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, versionTag } from "./api.ts";
-import { Alert, useAction, val } from "./forms.tsx";
+import { Form, FormError, useAction, val } from "./forms.tsx";
 import { useRefresh, useScope, type SavedView } from "./issues.ts";
 import { navigate } from "./route.ts";
 
@@ -34,7 +34,7 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
   // The dialog replaces the View options popover, so closing it returns focus to the View options button. It renders in
   // the body: inside the hidden popover it would not be drawn.
   const opener = useRef<HTMLElement | null>(null);
-  const close = () => { flushSync(() => { setOpen(false); }); opener.current?.focus(); };
+  const close = () => { setOpen(false); };
   return <>
     <button type="button" className="secondary" onClick={(event) => {
       const popover = event.currentTarget.closest<HTMLElement>("[popover]");
@@ -43,10 +43,8 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
       setOpen(true);
     }}>Save as view…</button>
     <p className="hint">To export these issues as CSV, save them as a view: a saved view’s page has Export CSV.</p>
-    {open && createPortal(<Dialog title="Save as view" onClose={close}>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
+    {open && createPortal(<Dialog title="Save as view" returnFocus={() => opener.current} onClose={close}>
+      <Form action={action} submit={(fields) => {
         void action.run(async () => {
           const shared = fields.get("visibility") === "project";
           const view = await save({ name: val(fields, "name").trim(), scope: shared ? "project" : "personal", ...(shared && { scopeId: project }) });
@@ -54,17 +52,15 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
           navigate({ workspace, view: view.id });
         });
       }}>
-        <fieldset disabled={action.busy}>
-          <label className="field"><span>Name</span><input name="name" required maxLength={200} data-autofocus /></label>
-          <label className="field"><span>Visible to</span><select name="visibility" defaultValue="personal" aria-describedby={share ? undefined : `${id}-share`}>
-            <option value="personal">Only me</option>{share && <option value="project">Everyone in the project</option>}
-          </select></label>
-          {!share && <p className="muted" id={`${id}-share`}>Only project administrators can share a view with everyone in the project.</p>}
-          <p className="muted">The saved view opens next; its page has Export CSV.</p>
-          <Alert>{action.error}</Alert>
-          <button type="submit">Save view</button>
-        </fieldset>
-      </form>
+        <label className="field"><span>Name</span><input name="name" required maxLength={200} data-autofocus /></label>
+        <label className="field"><span>Visible to</span><select name="visibility" defaultValue="personal" aria-describedby={share ? undefined : `${id}-share`}>
+          <option value="personal">Only me</option>{share && <option value="project">Everyone in the project</option>}
+        </select></label>
+        {!share && <p className="muted" id={`${id}-share`}>Only project administrators can share a view with everyone in the project.</p>}
+        <p className="muted">The saved view opens next; its page has Export CSV.</p>
+        <FormError />
+        <DialogActions><button type="submit">Save view</button></DialogActions>
+      </Form>
     </Dialog>, document.body)}
   </>;
 }

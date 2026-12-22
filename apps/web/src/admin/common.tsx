@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Dialog } from "../Dialog.tsx";
+import { Dialog, DialogActions } from "../Dialog.tsx";
 import { api, check, problemCode } from "../api.ts";
-import { Alert, useAction, val } from "../forms.tsx";
+import { trigger } from "../focus.ts";
+import { Form, FormError, useAction, val } from "../forms.tsx";
 
 /**
  * Runs an admin action. When the server asks for recent authentication,
@@ -9,7 +10,9 @@ import { Alert, useAction, val } from "../forms.tsx";
  */
 export function useAdminAction() {
   const action = useAction();
-  const [retry, setRetry] = useState<{ task: () => Promise<void> }>();
+  const confirm = useAction();
+  // `from` is what started the action: the retry reports to the same form and focus goes back there.
+  const [retry, setRetry] = useState<{ task: () => Promise<void>; from: HTMLElement | undefined }>();
   // The single sign-on way back is offered only when the instance has a provider (A01-3).
   const [provider, setProvider] = useState<string>();
   const asking = Boolean(retry);
@@ -19,38 +22,30 @@ export function useAdminAction() {
     void api.GET("/instance", { signal: request.signal }).then(({ data: instance }) => { setProvider(instance?.oidcProvider ?? undefined); }, () => undefined);
     return () => { request.abort(); };
   }, [asking]);
-  function run(task: () => Promise<void>) {
+  function run(task: () => Promise<void>, from = trigger()) {
     void action.run(async () => {
       try {
         await task();
       } catch (error) {
-        if (problemCode(error) === "recent_auth_required") { setRetry({ task }); return; }
+        if (problemCode(error) === "recent_auth_required") { confirm.clear(); setRetry({ task, from }); return; }
         throw error;
       }
-    });
+    }, from);
   }
-  const dialog = retry && <Dialog title="Confirm your password" onClose={() => { setRetry(undefined); }}>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      void action.run(async () => {
-        check(await api.POST("/auth/reauthenticate", { body: { password: val(fields, "password") } }));
-        const { task } = retry;
-        setRetry(undefined);
-        await task();
-      });
-    }}>
-      <fieldset disabled={action.busy}>
-        <p>This change needs a recent sign-in.</p>
-        {provider && <p className="muted">No password? <a href={"/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: location.pathname + location.search }).toString()}>Sign in again with {provider}</a>.</p>}
-        <label className="field"><span>Password</span><input name="password" type="password" required autoComplete="current-password" data-autofocus /></label>
-        <Alert>{action.error}</Alert>
-        <button type="submit">Confirm and continue</button>
-      </fieldset>
-    </form>
+  const dialog = retry && <Dialog title="Confirm your password" returnFocus={() => retry.from} onClose={() => { setRetry(undefined); }}>
+    <Form action={confirm} submit={(fields) => void confirm.run(async () => {
+      check(await api.POST("/auth/reauthenticate", { body: { password: val(fields, "password") } }));
+      setRetry(undefined);
+      run(retry.task, retry.from);
+    })}>
+      <p>This change needs a recent sign-in.</p>
+      {provider && <p className="muted">No password? <a href={"/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: location.pathname + location.search }).toString()}>Sign in again with {provider}</a>.</p>}
+      <label className="field"><span>Password</span><input name="password" type="password" required autoComplete="current-password" data-autofocus /></label>
+      <FormError />
+      <DialogActions><button type="submit">Confirm and continue</button></DialogActions>
+    </Form>
   </Dialog>;
-  // While the password dialog is open its error is shown there only, not a second time on the page behind it (A01 unconfirmed).
-  return { busy: action.busy, error: retry ? "" : action.error, run, dialog };
+  return { ...action, busy: action.busy || confirm.busy, run, dialog };
 }
 
 export const workspaceRoles = ["owner", "admin", "member", "guest"] as const;

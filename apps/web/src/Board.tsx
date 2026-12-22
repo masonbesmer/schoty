@@ -1,10 +1,10 @@
 import type { components } from "@schoty/sdk";
-import { flushSync } from "react-dom";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { Dialog } from "./Dialog.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
+import { LoadMore } from "./LoadMore.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
-import { Alert, Checklist, useAction } from "./forms.tsx";
+import { Alert, Checklist, Form, FormError, useAction } from "./forms.tsx";
 import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
@@ -137,22 +137,18 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
     </div>
     {menu.element}
     {choosing && <MoveDialog issue={issue} from={column} columns={columns} order={order} manual={manual}
-      onClose={() => {
-        // Cancelled: the dialog leaves first (outside it the page is inert), then focus returns to the card's "…".
-        flushSync(() => { setChoosing(false); });
-        self.current?.querySelector<HTMLElement>("[data-issue-menu]")?.focus();
-      }} onMove={(move) => { setChoosing(false); onMove({ ...move, focus: true }); }} />}
+      returnFocus={() => self.current?.querySelector("[data-issue-menu]")} onClose={() => { setChoosing(false); }} onMove={(move) => { setChoosing(false); onMove({ ...move, focus: true }); }} />}
   </li>;
 }
 
 /** Accessible alternative to dragging: choose a column and a position. */
-function MoveDialog({ issue, from, columns, order, manual, onClose, onMove }: {
-  issue: Issue; from: string; columns: Column[]; order: Order; manual: boolean; onClose: () => void; onMove: (move: Move) => void;
+function MoveDialog({ issue, from, columns, order, manual, returnFocus, onClose, onMove }: {
+  issue: Issue; from: string; columns: Column[]; order: Order; manual: boolean; returnFocus: () => Element | null | undefined; onClose: () => void; onMove: (move: Move) => void;
 }) {
   const [column, setColumn] = useState(from);
   const others = (order[column] ?? []).filter((item) => item.id !== issue.id);
   const [position, setPosition] = useState("end");
-  return <Dialog title={`Move ${issue.key}`} onClose={onClose}>
+  return <Dialog title={`Move ${issue.key}`} returnFocus={returnFocus} onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault();
       if (position === "end") { onMove({ issue, column, previousId: others.at(-1)?.id }); return; }
@@ -171,7 +167,7 @@ function MoveDialog({ issue, from, columns, order, manual, onClose, onMove }: {
             <option value="end">At the end</option>
           </select>
         </label>}
-        <button type="submit">Move card</button>
+        <DialogActions><button type="submit">Move card</button></DialogActions>
       </fieldset>
     </form>
   </Dialog>;
@@ -299,22 +295,17 @@ function FilteredColumns({ board, results, ...props }: Omit<ColumnProps, "column
 
 /** Asks which transition to take, or whether to move an issue with open blockers (board and backlog moves). */
 export function TransitionChoice<T extends { issue: Issue; transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined }>(
-  { pending, target = "this column", onChoose, onClose }: { pending: T; target?: string; onChoose: (next: T) => void; onClose: () => void }) {
+  { pending, target = "this column", returnFocus, onChoose, onClose }: { pending: T; target?: string; returnFocus: () => Element | null; onChoose: (next: T) => void; onClose: () => void }) {
   if (pending.warning) {
-    return <Dialog title="Open blockers" onClose={onClose}>
+    return <Dialog title="Open blockers" returnFocus={returnFocus} onClose={onClose}>
       <p>{pending.issue.key} has open blockers. Move it anyway?</p>
-      <div className="actions">
-        <button onClick={() => { onChoose({ ...pending, warning: false }); }}>Move anyway</button>
-        <button className="secondary" onClick={onClose}>Cancel</button>
-      </div>
+      <DialogActions><button type="button" onClick={() => { onChoose({ ...pending, warning: false }); }}>Move anyway</button></DialogActions>
     </Dialog>;
   }
-  return <Dialog title="Choose a transition" onClose={onClose}>
+  return <Dialog title="Choose a transition" returnFocus={returnFocus} onClose={onClose}>
     <p>More than one transition leads to {target} for {pending.issue.key}.</p>
-    <div className="actions">{(pending.transitions ?? []).map((item) =>
-      <button key={item.id} onClick={() => { onChoose({ ...pending, transitions: undefined, transitionId: item.id }); }}>{item.name}</button>)}
-      <button className="secondary" onClick={onClose}>Cancel</button>
-    </div>
+    <DialogActions>{(pending.transitions ?? []).map((item) =>
+      <button type="button" key={item.id} onClick={() => { onChoose({ ...pending, transitions: undefined, transitionId: item.id }); }}>{item.name}</button>)}</DialogActions>
   </Dialog>;
 }
 
@@ -341,10 +332,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   const [pending, setPending] = useState<Pending>();
   const [announcement, setAnnouncement] = useState("");
   const [editing, setEditing] = useState<"columns" | "view" | "issue">();
-  // A dialog opened from the "…" menu or New issue gives focus back to that button when it closes.
-  const opener = useRef<HTMLElement | null>(null);
-  const edit = (what: typeof editing) => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(what); };
-  const closeEdit = () => { flushSync(() => { setEditing(undefined); }); if (opener.current?.isConnected) opener.current.focus(); };
+  const closeEdit = () => { setEditing(undefined); };
   const action = useAction();
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
@@ -515,8 +503,8 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {/* The page's primary action, on every board and at every width (ADR 0133, RSP-01). On a project's default board a new
         issue starts in the backlog, which the board leaves out; the "Created … in …" note then offers Move to board (A17-17). */}
     {/* Only where the reader may create issues: a project viewer or guest commenter gets none (A03-1). */}
-    {projectForAdd?.capabilities.mutateIssues && <button type="button" className="head-primary" onClick={() => { edit("issue"); }}>New issue</button>}
-    <ViewMenu view={view} editColumns={board?.canEdit} onEdit={edit} />
+    {projectForAdd?.capabilities.mutateIssues && <button type="button" className="head-primary" onClick={() => { setEditing("issue"); }}>New issue</button>}
+    <ViewMenu view={view} editColumns={board?.canEdit} onEdit={setEditing} />
   </>;
   const projectPage = useScope().projects.find((item) => item.id === project);
   return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap">
@@ -552,13 +540,10 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     </div>}
     {queried && filtered.data && <p className="muted">
       <span role="status">Showing {shown} of {filtered.data.pages[0]?.total ?? shown} matching issues.</span>{" "}
-      {filtered.hasNextPage && <button className="secondary" disabled={filtered.isFetchingNextPage} onClick={() => void filtered.fetchNextPage()}>Load more</button>}
+      <LoadMore query={filtered} rows=".board .card-link" />
     </p>}
-    {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} onClose={() => {
-      // Nothing moved: focus goes back to the card, which is still where it was.
-      flushSync(() => { setPending(undefined); });
-      document.querySelector<HTMLElement>(`.board [data-issue="${pending.issue.id}"] .card-link`)?.focus();
-    }}
+    {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} onClose={() => { setPending(undefined); }}
+      returnFocus={() => document.querySelector(`.board [data-issue="${pending.issue.id}"] .card-link`)}
       onChoose={(next) => { if (pending.warning) acknowledged.current = true; move({ ...next, focus: true }); }} />}
     {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={closeEdit} />}
     {editing === "view" && <ViewSharing view={view} onClose={closeEdit} />}
@@ -576,8 +561,7 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
   // Issues that match a board without columns are still said, never dropped silently (docs/05).
   const unmapped = columns.unmappedCount > 0 && <p>{columns.unmappedCount === 1 ? "1 issue matches" : `${String(columns.unmappedCount)} issues match`} this board but no column shows {columns.unmappedCount === 1 ? "it" : "them"}.</p>;
   if (!columns.canEdit) return <>{unmapped}<p>This board has no columns yet. Ask its owner to add them.</p></>;
-  return <form className="panel" onSubmit={(event) => {
-    event.preventDefault();
+  return <Form className="panel" action={action} fieldset={false} submit={() => {
     void action.run(async () => {
       const result: { name: string; mappings: components["schemas"]["BoardColumnMapping"][] }[] = [];
       for (const type of (types.data ?? []).filter((item) => item.active)) {
@@ -602,8 +586,8 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
           {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>
-      <Alert>{action.error}</Alert>
+      <FormError />
       <button type="submit">Add status columns</button>
     </fieldset>
-  </form>;
+  </Form>;
 }
