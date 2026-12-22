@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { base, login } from "./helpers.ts";
 
-// QA run f275947b (2026-12-22), fix agent server: a discussion opens at its end and the comment just posted is there
+// QA run f275947 (2026-12-22), fix agent server: a discussion opens at its end and the comment just posted is there
 // (P13-001), a title with characters that reorder text is refused in words (P25-001), typed dates and Issues counts
 // (P11-016, P07-013), a guest reads no names but their own (P17-002), and the inbox counts the chosen kind (P28-002).
 test.describe.configure({ mode: "serial", timeout: 120_000 });
