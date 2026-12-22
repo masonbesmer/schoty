@@ -144,3 +144,7 @@ UPDATE workspaces SET deleted_at = NULL, deleted_by = NULL, version = version + 
 
 -- name: PurgeWorkspace :exec
 SELECT purge_workspace(sqlc.arg(id)::uuid);
+
+-- name: PurgeImportPlaceholders :one
+-- Deletes the placeholder accounts of imported workspaces that are all purged, unless something still refers to them (ADR 0181).
+SELECT purge_import_placeholders();

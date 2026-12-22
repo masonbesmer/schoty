@@ -413,7 +413,7 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
   await owner.getByLabel("CSV file").setInputFiles({ name: "jira.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await owner.getByLabel("Columns from").selectOption("jira");
   await owner.getByRole("button", { name: "Preview" }).click();
-  await expect(owner.getByRole("status").filter({ hasText: "2 rows have the external key of an issue an earlier import" })).toBeVisible();
+  await expect(owner.getByRole("alert").filter({ hasText: "2 rows are already here from an earlier import" })).toBeVisible();
   await expect(preview.getByRole("row", { name: new RegExp(`Imported alpha ${run}`, "u") })).toContainText("Already imported as");
 
   // A view of the project exported as CSV holds the imported rows.
@@ -423,11 +423,13 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
   }, { "Idempotency-Key": crypto.randomUUID() }, 201);
   await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await settled(owner);
-  const [download] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("button", { name: "Export CSV" }).click()]);
+  await owner.getByRole("button", { name: "Export CSV" }).click();
+  const [download] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("button", { name: "Download CSV" }).click()]);
   // A08-8: the file is named after the view.
   expect(download.suggestedFilename()).toBe(`Export ${run}.csv`);
   const file = await readFile(await download.path(), "utf8");
-  const lines = file.split("\r\n");
+  // The web starts the file with a byte order mark for Excel (ADR 0181).
+  const lines = file.replace(/^\uFEFF/u, "").split("\r\n");
   expect(lines[0]).toBe("key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description");
   const alpha = lines.find((line) => line.includes(`Imported alpha ${run}`));
   expect(alpha).toContain(`Release ${run}`);

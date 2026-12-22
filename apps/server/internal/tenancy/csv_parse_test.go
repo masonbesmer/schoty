@@ -47,6 +47,8 @@ func TestParseCSV(t *testing.T) {
 		"many columns":   {strings.Repeat("c,", csvMaxColumns) + "c\n" + strings.Repeat("x,", csvMaxColumns) + "x\n", "invalid_csv"},
 		"too large":      {"Title\n" + strings.Repeat("x", CSVMaxBytes), "csv_too_large"},
 		"nul in header":  {"Ti\x00tle\nx\n", "invalid_csv"},
+		"semicolons":     {"Title;Priority\nFix it;high\n", "invalid_csv"},
+		"tabs":           {"Title\tPriority\nFix it\thigh\n", "invalid_csv"},
 	} {
 		if _, _, err := parseCSV(context.Background(), []byte(tc.data)); csvCode(err) != tc.code {
 			t.Errorf("%s: got %v, want %s", name, err, tc.code)
@@ -54,6 +56,41 @@ func TestParseCSV(t *testing.T) {
 	}
 	if _, records, err := parseCSV(context.Background(), []byte("Title\n"+strings.Repeat("x\n", csvMaxRows))); err != nil || len(records) != csvMaxRows {
 		t.Fatalf("1,000 rows: %d %v", len(records), err)
+	}
+}
+
+// QA P08-007: what the CSV reader refuses is said in words, with the row as the result numbers it and the file's line.
+func TestCSVSyntaxErrors(t *testing.T) {
+	for data, want := range map[string]string{
+		"Title,Body\nfine,x\n\"two\nlines\",x\na,b,c\n": "Row 3 (line 5 of the file) has 3 columns, but the header row has 2.",
+		"Title,Body\nonly\n":                            "Row 1 (line 2 of the file) has 1 column, but the header row has 2.",
+		"Title\nab\"c\n":                                "Row 1 (line 2 of the file) has a double quote inside a value that is not quoted.",
+		"Title\n\"abc\n":                                "Row 1 (line 2 of the file) has a quoted value that does not end properly.",
+		"Ti\"tle\nx\n":                                  "The header row has a double quote inside a value that is not quoted.",
+	} {
+		var file CSVFileError
+		if _, _, err := parseCSV(t.Context(), []byte(data)); !errors.As(err, &file) || !strings.HasPrefix(file.Detail, want) {
+			t.Errorf("%q: %v, want %q", data, err, want)
+		}
+	}
+}
+
+// ADR 0181: a list item in double quotes may hold commas; a quote anywhere else is text.
+func TestCSVList(t *testing.T) {
+	for cell, want := range map[string][]string{
+		`a, b,,A`:                      {"a", "b"},
+		`"a, b", c`:                    {"a, b", "c"},
+		`c , "a, b" `:                  {"c", "a, b"},
+		`"say ""hi"", you",x`:          {`say "hi", you`, "x"},
+		`"unfinished, b`:               {`"unfinished`, "b"},
+		`"a" b, c`:                     {`"a" b`, "c"},
+		`5" pipe, 6" pipe`:             {`5" pipe`, `6" pipe`},
+		`""`:                           nil,
+		strings.Repeat("x,", 3) + "\"": {"x", `"`},
+	} {
+		if got := csvList([]string{cell}); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", cell, got, want)
+		}
 	}
 }
 

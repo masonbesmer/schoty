@@ -86,8 +86,15 @@ func TestAccountSecuritySelfService(t *testing.T) {
 	if out, _ := workspaceRequest(t, owner, 403, "POST", "/api/v2/me/recovery-codes", nil, sameOrigin); out["code"] != "second_factor_required" {
 		t.Fatalf("regenerate from a password-only session: %v", out)
 	}
+	// The client can tell beforehand whether the password will be asked (ADR 0181).
+	if me, _ := workspaceRequest(t, laptop, 200, "GET", "/api/v2/me", nil, nil); me["recentAuthSeconds"].(float64) < 60 {
+		t.Fatalf("after a sign-in: %v", me)
+	}
 	if _, err := d.Owner.Exec(ctx, "UPDATE sessions SET recent_auth_at = now() - interval '1 hour' WHERE user_id = $1", ownerID); err != nil {
 		t.Fatal(err)
+	}
+	if me, _ := workspaceRequest(t, laptop, 200, "GET", "/api/v2/me", nil, nil); me["recentAuthSeconds"] != 0.0 {
+		t.Fatalf("an hour after the sign-in: %v", me)
 	}
 	if out, _ := workspaceRequest(t, laptop, 403, "POST", "/api/v2/me/recovery-codes", nil, sameOrigin); out["code"] != "recent_auth_required" {
 		t.Fatalf("regenerate without a recent sign-in: %v", out)

@@ -6,6 +6,7 @@ import { useKey } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { formatDateTime } from "../time.ts";
 import { Loading } from "../loading.tsx";
+import { announce } from "../announce.tsx";
 import { TableScroll } from "../Table.tsx";
 
 type Run = components["schemas"]["BackupRun"];
@@ -39,6 +40,8 @@ export function Backups() {
   const st = status.data;
   if (!st) return <Loading>Loading backups…</Loading>;
   const active = st.runs.some((r) => r.state === "queued" || r.state === "running");
+  // With nothing to run it, a schedule could be saved but not turned on (P24-009); one that is on can still be turned off.
+  const locked = !st.available && !st.settings.enabled;
   const lastFinished = st.runs.find((r) => r.finishedAt !== undefined);
 
   return <>
@@ -64,20 +67,24 @@ export function Backups() {
     </section>
     <section className="panel" aria-labelledby="backup-schedule-title">
       <h2 id="backup-schedule-title">Schedule and retention</h2>
-      <p className="muted">{st.settingsSource === "configuration" ? "Using the server configuration defaults." : "Set by an administrator."}</p>
+      <p className="muted">{st.settingsSource === "configuration" ? "Using the server configuration defaults." : "Set by an administrator."}
+        {locked && " Backups do not run on this server yet (see above), so there is no schedule to change."}</p>
       <Form key={JSON.stringify(st.settings)} action={action} submit={(fields) => {
         action.run(async () => {
           const body = { enabled: fields.get("enabled") === "on", time: val(fields, "time"),
             keepDaily: Number(val(fields, "keepDaily")), keepWeekly: Number(val(fields, "keepWeekly")) };
           client.setQueryData(key, data(await api.PUT("/admin/backups/settings", { body })));
+          announce(body.enabled ? `Schedule saved. Backups run daily at ${body.time} UTC.` : "Schedule saved. Daily backups are off.");
         });
       }}>
-        <label className="check"><input type="checkbox" name="enabled" defaultChecked={st.settings.enabled} disabled={!st.available && !st.settings.enabled} /> Back up daily</label>
-        <label className="field"><span>Time (UTC)</span><input type="time" name="time" required defaultValue={st.settings.time} /></label>
-        <label className="field"><span>Daily backups to keep</span><input type="number" name="keepDaily" min={1} max={1000} required defaultValue={st.settings.keepDaily} /></label>
-        <label className="field"><span>Weekly backups to keep</span><input type="number" name="keepWeekly" min={1} max={1000} required defaultValue={st.settings.keepWeekly} /></label>
-        <FormError />
-        <button>Save schedule</button>
+        <fieldset disabled={locked} className="schedule-fields">
+          <label className="check"><input type="checkbox" name="enabled" defaultChecked={st.settings.enabled} /> Back up daily</label>
+          <label className="field"><span>Time (UTC)</span><input type="time" name="time" required defaultValue={st.settings.time} /></label>
+          <label className="field"><span>Daily backups to keep</span><input type="number" name="keepDaily" min={1} max={1000} required defaultValue={st.settings.keepDaily} /></label>
+          <label className="field"><span>Weekly backups to keep</span><input type="number" name="keepWeekly" min={1} max={1000} required defaultValue={st.settings.keepWeekly} /></label>
+          <FormError />
+          <button>Save schedule</button>
+        </fieldset>
       </Form>
     </section>
     <section className="panel" aria-labelledby="backup-runs-title">

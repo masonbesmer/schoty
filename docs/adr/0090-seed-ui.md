@@ -1,6 +1,6 @@
 # ADR 0090 — A /seed page for demo data, off by default
 
-- Status — Accepted
+- Status — Accepted; ADR 0181 changes what a run makes and how it ends
 - Date — 2026-12-13
 
 ## Context

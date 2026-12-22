@@ -75,7 +75,7 @@ func (q *Queries) AdminListUsers(ctx context.Context, arg AdminListUsersParams) 
 
 const adminUpdateUser = `-- name: AdminUpdateUser :one
 UPDATE users SET display_name = $2, email = $3, email_normalized = $4, status = $5, is_instance_admin = $6, updated_at = now()
-WHERE id = $1 AND kind = 'person' RETURNING id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind
+WHERE id = $1 AND kind = 'person' RETURNING id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind, import_workspaces
 `
 
 type AdminUpdateUserParams struct {
@@ -108,6 +108,7 @@ func (q *Queries) AdminUpdateUser(ctx context.Context, arg AdminUpdateUserParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Kind,
+		&i.ImportWorkspaces,
 	)
 	return i, err
 }
@@ -518,7 +519,7 @@ func (q *Queries) GetTOTPForUpdate(ctx context.Context, userID uuid.UUID) (TotpF
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind FROM users WHERE id = $1
+SELECT id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind, import_workspaces FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
@@ -535,12 +536,13 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Kind,
+		&i.ImportWorkspaces,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind FROM users WHERE email_normalized = $1
+SELECT id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind, import_workspaces FROM users WHERE email_normalized = $1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, emailNormalized string) (User, error) {
@@ -557,12 +559,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, emailNormalized string) (U
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Kind,
+		&i.ImportWorkspaces,
 	)
 	return i, err
 }
 
 const getUserByWebAuthnHandle = `-- name: GetUserByWebAuthnHandle :one
-SELECT id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind FROM users WHERE webauthn_handle = $1
+SELECT id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind, import_workspaces FROM users WHERE webauthn_handle = $1
 `
 
 func (q *Queries) GetUserByWebAuthnHandle(ctx context.Context, webauthnHandle []byte) (User, error) {
@@ -579,6 +582,7 @@ func (q *Queries) GetUserByWebAuthnHandle(ctx context.Context, webauthnHandle []
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Kind,
+		&i.ImportWorkspaces,
 	)
 	return i, err
 }
@@ -922,7 +926,7 @@ func (q *Queries) InsertSetupToken(ctx context.Context, arg InsertSetupTokenPara
 
 const insertUser = `-- name: InsertUser :one
 INSERT INTO users (email, email_normalized, display_name, is_instance_admin, webauthn_handle)
-VALUES ($1, $2, $3, $4, $5) RETURNING id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind
+VALUES ($1, $2, $3, $4, $5) RETURNING id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind, import_workspaces
 `
 
 type InsertUserParams struct {
@@ -953,6 +957,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Kind,
+		&i.ImportWorkspaces,
 	)
 	return i, err
 }

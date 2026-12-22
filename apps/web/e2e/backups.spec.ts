@@ -36,7 +36,7 @@ test("workspace admin downloads a complete export", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Data" }).click();
-  await expect(page.getByText(/^Attachments: .* of 2048\.0 MiB$/u)).toBeVisible();
+  await expect(page.getByText(/^Attachments: .* of 2 GiB \(.*%\)$/u)).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download data only" }).click();
   const file = await (await download).path();
