@@ -96,6 +96,9 @@ test("P06-012: a drag shows where the card will land, and it lands there", async
   await drag(page, card(page, b), card(page, a), .9);
   await expect.poll(() => inLane(page, "In progress")).toEqual([a?.id, b?.id]);
   await drag(page, card(page, a), lane(page, "To do"), .9);
+  // The other card moves up once this one has left: it is picked up where it is then.
+  await expect.poll(() => inLane(page, "In progress")).toEqual([b?.id]);
+  await expect(page.locator(".board")).toHaveAttribute("aria-busy", "false");
   await drag(page, card(page, b), lane(page, "To do"), .9);
   await expect.poll(async () => (await inLane(page, "To do")).length).toBe(4);
 });
