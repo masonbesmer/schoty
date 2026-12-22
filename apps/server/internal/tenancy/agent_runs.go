@@ -897,10 +897,7 @@ func (s *Service) DecideApproval(ctx context.Context, actor, workspace, id uuid.
 			// Rejecting a permission request denies that one tool call; the stage goes on (ADR 0078).
 			err = moveRun(ctx, q, workspace, r, agentrun.Running, "")
 		case !approve && agentrun.CanTransition(r.State, agentrun.Failed):
-			reason := "The " + kind + " approval was rejected."
-			if comment != nil && *comment != "" {
-				reason += " " + *comment
-			}
+			reason := rejectedText(kind, comment)
 			err = moveRun(ctx, q, workspace, r, agentrun.Failed, reason)
 		}
 		if err != nil {
@@ -967,4 +964,16 @@ func (m issueMutation) moveAgentRuns(ctx context.Context, issue, project uuid.UU
 		}
 	}
 	return nil
+}
+
+// rejectedText says why a run failed when a person rejected what it asked for, with their comment as a quotation.
+func rejectedText(kind string, comment *string) string {
+	what := map[string]string{"start": "The start of the run", "stage": "A stage", "merge": "The merge", "plan": "The plan", "question": "The agent's question"}[kind]
+	if what == "" {
+		what = "The agent's request"
+	}
+	if comment != nil && *comment != "" {
+		return what + " was rejected: “" + *comment + "”"
+	}
+	return what + " was rejected."
 }

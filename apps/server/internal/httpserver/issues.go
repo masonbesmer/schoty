@@ -64,7 +64,7 @@ func (h *handlers) issueProblem(ctx context.Context, err error) (int, api.Proble
 		return h.fieldsProblem(ctx, err, "Check the issue fields.")
 	case errors.As(err, &stale):
 		status := http.StatusPreconditionFailed
-		p := h.prob(ctx, status, "stale_version", "The issue changed. Fetch it again before editing.")
+		p := h.prob(ctx, status, "stale_version", "The issue changed since it was loaded. Load it again, then repeat the change.")
 		p.CurrentVersion = &stale.Current
 		return status, p
 	case errors.Is(err, tenancy.ErrIssueGraphCycle):
