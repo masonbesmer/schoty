@@ -279,7 +279,7 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   await page.getByRole("button", { name: "New issue in ready", exact: true }).click();
   await page.getByRole("textbox", { name: "New issue in ready" }).fill(`Unreachable ${run}`);
   await page.keyboard.press("Enter");
-  await expect(page.locator("#announcer")).toHaveText(/ in idea: ready can’t be reached from there through the workflow\./u);
+  await expect(page.locator("#announcer")).toHaveText(/ in idea; no transition of its workflow leads from there to ready\.$/u);
   await page.getByRole("button", { name: "idea 1", exact: true }).click();
   await expect(page.getByRole("region", { name: "idea", exact: true }).getByRole("listitem", { name: new RegExp(`Unreachable ${run}, idea$`, "u") })).toBeVisible();
 
@@ -785,7 +785,7 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
     await call(page, "PUT", `${flowPath}/settings`, { openTransitions: false }, { "If-Match": stored.headers().etag ?? "" }); }
   await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 }, { "If-Match": await etag(strict) });
   await page.goto(`/?workspace=${workspace}&project=${strict}&tab=issues`);
-  for (const [target, said] of [["dropped", / in idea: dropped can’t be reached from there through the workflow\./u], ["shipped", /^Created \S+ in shipped\.$/u]] as const) {
+  for (const [target, said] of [["dropped", / in idea; no transition of its workflow leads from there to dropped\.$/u], ["shipped", /^Created \S+ in shipped\.$/u]] as const) {
     await page.getByRole("button", { name: `New issue in ${target}`, exact: true }).click();
     await page.getByRole("textbox", { name: `New issue in ${target}` }).fill(`To ${target} ${run}`);
     await page.keyboard.press("Enter");
