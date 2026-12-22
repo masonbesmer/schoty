@@ -24,7 +24,14 @@ func (h *handlers) gitProblem(ctx context.Context, err error) (int, api.Problem,
 		return code, pb, true
 	}
 	var rl tenancy.GitRateLimited
+	var field tenancy.GitFieldError
+	var none tenancy.GitHostUnreachable
 	switch {
+	case errors.As(err, &field):
+		return 422, h.prob(ctx, 422, "validation_failed", field.Message, api.FieldError{Field: field.Field, Code: field.Code, Message: &field.Message}), true
+	case errors.As(err, &none):
+		msg := "Schoty can’t reach " + none.Host + ". Check the address, and that this server can connect to it."
+		return 422, h.prob(ctx, 422, "git_host_unreachable", msg, api.FieldError{Field: "baseUrl", Code: "unreachable", Message: &msg}), true
 	case errors.As(err, &rl):
 		return 503, h.prob(ctx, 503, "git_rate_limited", "The Git host asked Schoty to wait. Try again after "+rl.Until.UTC().Format("15:04 UTC")+"."), true
 	case errors.Is(err, tenancy.ErrGitUnavailable):

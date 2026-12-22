@@ -1971,13 +1971,43 @@ func (e PluginConfigSchemaType) Valid() bool {
 
 // Defines values for PluginDeliveryDropReason.
 const (
-	BacklogFull PluginDeliveryDropReason = "backlog_full"
+	BacklogFull        PluginDeliveryDropReason = "backlog_full"
+	EndpointNotAllowed PluginDeliveryDropReason = "endpoint_not_allowed"
+	EndpointRefused    PluginDeliveryDropReason = "endpoint_refused"
 )
 
 // Valid indicates whether the value is a known member of the PluginDeliveryDropReason enum.
 func (e PluginDeliveryDropReason) Valid() bool {
 	switch e {
 	case BacklogFull:
+		return true
+	case EndpointNotAllowed:
+		return true
+	case EndpointRefused:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PluginDeliveryLastError.
+const (
+	PluginDeliveryLastErrorHostNotFound PluginDeliveryLastError = "host_not_found"
+	PluginDeliveryLastErrorTimeout      PluginDeliveryLastError = "timeout"
+	PluginDeliveryLastErrorTls          PluginDeliveryLastError = "tls"
+	PluginDeliveryLastErrorUnreachable  PluginDeliveryLastError = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the PluginDeliveryLastError enum.
+func (e PluginDeliveryLastError) Valid() bool {
+	switch e {
+	case PluginDeliveryLastErrorHostNotFound:
+		return true
+	case PluginDeliveryLastErrorTimeout:
+		return true
+	case PluginDeliveryLastErrorTls:
+		return true
+	case PluginDeliveryLastErrorUnreachable:
 		return true
 	default:
 		return false
@@ -2056,6 +2086,24 @@ func (e PluginGrant) Valid() bool {
 	case PluginGrantContributor:
 		return true
 	case PluginGrantViewer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PluginReviewEndpointWarning.
+const (
+	PluginReviewEndpointWarningHostNotFound   PluginReviewEndpointWarning = "host_not_found"
+	PluginReviewEndpointWarningPrivateAddress PluginReviewEndpointWarning = "private_address"
+)
+
+// Valid indicates whether the value is a known member of the PluginReviewEndpointWarning enum.
+func (e PluginReviewEndpointWarning) Valid() bool {
+	switch e {
+	case PluginReviewEndpointWarningHostNotFound:
+		return true
+	case PluginReviewEndpointWarningPrivateAddress:
 		return true
 	default:
 		return false
@@ -3161,16 +3209,19 @@ type Accent string
 
 // AdminUser defines model for AdminUser.
 type AdminUser struct {
-	CreatedAt       time.Time          `json:"createdAt"`
-	DisplayName     string             `json:"displayName"`
-	Email           string             `json:"email"`
-	HasPassword     bool               `json:"hasPassword"`
-	Id              openapi_types.UUID `json:"id"`
-	IsInstanceAdmin bool               `json:"isInstanceAdmin"`
-	Passkeys        int64              `json:"passkeys"`
-	SsoLinked       bool               `json:"ssoLinked"`
-	Status          AdminUserStatus    `json:"status"`
-	Totp            bool               `json:"totp"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	DisplayName string             `json:"displayName"`
+	Email       string             `json:"email"`
+	HasPassword bool               `json:"hasPassword"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// ImportPlaceholder True for a disabled account that an import made to keep an absent person's work attributed (ADR 0181). Activating it or changing its address makes it a person's account.
+	ImportPlaceholder *bool           `json:"importPlaceholder,omitempty"`
+	IsInstanceAdmin   bool            `json:"isInstanceAdmin"`
+	Passkeys          int64           `json:"passkeys"`
+	SsoLinked         bool            `json:"ssoLinked"`
+	Status            AdminUserStatus `json:"status"`
+	Totp              bool            `json:"totp"`
 }
 
 // AdminUserStatus defines model for AdminUser.Status.
@@ -3752,7 +3803,10 @@ type AuditEvent struct {
 	OccurredAt time.Time          `json:"occurredAt"`
 	RequestId  *string            `json:"requestId,omitempty"`
 	TargetId   *string            `json:"targetId,omitempty"`
-	TargetType *string            `json:"targetType,omitempty"`
+
+	// TargetName What the target is called now, when it still exists and the caller may see its name: a member's name under the same rule as `actorDisplayName`, a workspace, a project (key and name), an issue key, a view, an invitation's address until it is accepted. Read with the event, never stored in it.
+	TargetName *string `json:"targetName,omitempty"`
+	TargetType *string `json:"targetType,omitempty"`
 }
 
 // AuditEventPage defines model for AuditEventPage.
@@ -4890,7 +4944,8 @@ type Invite struct {
 
 // InviteList defines model for InviteList.
 type InviteList struct {
-	Items []Invite `json:"items"`
+	Items      []Invite `json:"items"`
+	NextCursor *string  `json:"nextCursor,omitempty"`
 }
 
 // Issue defines model for Issue.
@@ -5830,19 +5885,25 @@ type PluginDelivery struct {
 	Attempts  int32     `json:"attempts"`
 	CreatedAt time.Time `json:"createdAt"`
 
-	// DropReason Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries.
+	// DropReason Why a `dropped` delivery is not sent again: `backlog_full` when the install already had 1,000 pending or retrying deliveries (never sent), `endpoint_not_allowed` when the endpoint's address is private and not allowed (never sent), `endpoint_refused` when the endpoint answered with `responseCode`.
 	DropReason *PluginDeliveryDropReason `json:"dropReason,omitempty"`
 	EventType  PluginEvent               `json:"eventType"`
 
 	// Id The `Schoty-Webhook-Id`, the same on every attempt.
-	Id           openapi_types.UUID   `json:"id"`
-	ResponseCode *int32               `json:"responseCode,omitempty"`
-	Status       PluginDeliveryStatus `json:"status"`
-	UpdatedAt    time.Time            `json:"updatedAt"`
+	Id openapi_types.UUID `json:"id"`
+
+	// LastError Why the last attempt got no answer. Absent when it got one, or before the first attempt.
+	LastError    *PluginDeliveryLastError `json:"lastError,omitempty"`
+	ResponseCode *int32                   `json:"responseCode,omitempty"`
+	Status       PluginDeliveryStatus     `json:"status"`
+	UpdatedAt    time.Time                `json:"updatedAt"`
 }
 
-// PluginDeliveryDropReason Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries.
+// PluginDeliveryDropReason Why a `dropped` delivery is not sent again: `backlog_full` when the install already had 1,000 pending or retrying deliveries (never sent), `endpoint_not_allowed` when the endpoint's address is private and not allowed (never sent), `endpoint_refused` when the endpoint answered with `responseCode`.
 type PluginDeliveryDropReason string
+
+// PluginDeliveryLastError Why the last attempt got no answer. Absent when it got one, or before the first attempt.
+type PluginDeliveryLastError string
 
 // PluginDeliveryStatus defines model for PluginDelivery.Status.
 type PluginDeliveryStatus string
@@ -5979,12 +6040,18 @@ type PluginProject struct {
 type PluginReview struct {
 	EndpointHost string `json:"endpointHost"`
 
+	// EndpointWarning What would stop deliveries to the endpoint as its host resolves now: only private addresses that `SCHOTY_PLUGIN_PRIVATE_HOSTS` does not allow, or no address at all. Absent when neither is so. The address is checked again at every delivery.
+	EndpointWarning *PluginReviewEndpointWarning `json:"endpointWarning,omitempty"`
+
 	// Manifest A validated plugin manifest (`packages/api-contract/plugin-manifest.schema.json`).
 	Manifest PluginManifest `json:"manifest"`
 
 	// Projects Projects that can be granted.
 	Projects []PluginProject `json:"projects"`
 }
+
+// PluginReviewEndpointWarning What would stop deliveries to the endpoint as its host resolves now: only private addresses that `SCHOTY_PLUGIN_PRIVATE_HOSTS` does not allow, or no address at all. Absent when neither is so. The address is checked again at every delivery.
+type PluginReviewEndpointWarning string
 
 // PluginSecret defines model for PluginSecret.
 type PluginSecret struct {
@@ -7043,11 +7110,15 @@ type WorkspaceImport struct {
 
 // WorkspaceInvite defines model for WorkspaceInvite.
 type WorkspaceInvite struct {
-	CreatedAt time.Time            `json:"createdAt"`
-	Email     string               `json:"email"`
-	ExpiresAt time.Time            `json:"expiresAt"`
-	Id        openapi_types.UUID   `json:"id"`
-	Role      WorkspaceInvitedRole `json:"role"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// CreatedBy Who sent it. Losing the authority to invite the role revokes it.
+	CreatedBy     openapi_types.UUID   `json:"createdBy"`
+	CreatedByName string               `json:"createdByName"`
+	Email         string               `json:"email"`
+	ExpiresAt     time.Time            `json:"expiresAt"`
+	Id            openapi_types.UUID   `json:"id"`
+	Role          WorkspaceInvitedRole `json:"role"`
 }
 
 // WorkspaceInviteCreate defines model for WorkspaceInviteCreate.
@@ -7268,6 +7339,9 @@ type MilestoneID = openapi_types.UUID
 // ModelProviderID defines model for ModelProviderID.
 type ModelProviderID = openapi_types.UUID
 
+// OptionalSession defines model for OptionalSession.
+type OptionalSession = bool
+
 // PipelineID defines model for PipelineID.
 type PipelineID = openapi_types.UUID
 
@@ -7334,6 +7408,12 @@ type ListInstanceAuditEventsParams struct {
 	Limit  *AuditLimit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListInvitesParams defines parameters for ListInvites.
+type ListInvitesParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -7379,10 +7459,22 @@ type OidcStartParams struct {
 // OidcStartParamsMode defines parameters for OidcStart.
 type OidcStartParamsMode string
 
+// GetMeParams defines parameters for GetMe.
+type GetMeParams struct {
+	// Optional `true` answers 204 instead of 401 `unauthenticated` when the request carries no valid session, for a client that only wants to know whether somebody is signed in. A sign-in that waits for its second factor is still 401 `mfa_required`.
+	Optional *OptionalSession `form:"optional,omitempty" json:"optional,omitempty"`
+}
+
 // ChangeMyPasswordJSONBody defines body for ChangeMyPassword for application/json ContentType.
 type ChangeMyPasswordJSONBody struct {
 	CurrentPassword *string `json:"currentPassword,omitempty"`
 	NewPassword     string  `json:"newPassword"`
+}
+
+// GetMyPreferencesParams defines parameters for GetMyPreferences.
+type GetMyPreferencesParams struct {
+	// Optional `true` answers 204 instead of 401 `unauthenticated` when the request carries no valid session, for a client that only wants to know whether somebody is signed in. A sign-in that waits for its second factor is still 401 `mfa_required`.
+	Optional *OptionalSession `form:"optional,omitempty" json:"optional,omitempty"`
 }
 
 // ListWorkspacesParams defines parameters for ListWorkspaces.
@@ -8701,7 +8793,7 @@ type ServerInterface interface {
 	UpdateBackupSettings(w http.ResponseWriter, r *http.Request)
 
 	// (GET /admin/invites)
-	ListInvites(w http.ResponseWriter, r *http.Request)
+	ListInvites(w http.ResponseWriter, r *http.Request, params ListInvitesParams)
 
 	// (POST /admin/invites)
 	CreateInvite(w http.ResponseWriter, r *http.Request)
@@ -8791,7 +8883,7 @@ type ServerInterface interface {
 	RedeemInvite(w http.ResponseWriter, r *http.Request)
 
 	// (GET /me)
-	GetMe(w http.ResponseWriter, r *http.Request)
+	GetMe(w http.ResponseWriter, r *http.Request, params GetMeParams)
 
 	// (GET /me/notices)
 	ListMyNotices(w http.ResponseWriter, r *http.Request)
@@ -8818,7 +8910,7 @@ type ServerInterface interface {
 	ChangeMyPassword(w http.ResponseWriter, r *http.Request)
 
 	// (GET /me/preferences)
-	GetMyPreferences(w http.ResponseWriter, r *http.Request)
+	GetMyPreferences(w http.ResponseWriter, r *http.Request, params GetMyPreferencesParams)
 
 	// (PATCH /me/preferences)
 	UpdateMyPreferences(w http.ResponseWriter, r *http.Request)
@@ -9044,6 +9136,9 @@ type ServerInterface interface {
 
 	// (DELETE /workspaces/{workspace}/invites/{invite})
 	RevokeWorkspaceInvite(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, invite openapi_types.UUID)
+
+	// (POST /workspaces/{workspace}/invites/{invite}/renew)
+	RenewWorkspaceInvite(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, invite openapi_types.UUID)
 
 	// (GET /workspaces/{workspace}/issue-types)
 	ListIssueTypes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListIssueTypesParams)
@@ -9661,7 +9756,7 @@ func (_ Unimplemented) UpdateBackupSettings(w http.ResponseWriter, r *http.Reque
 }
 
 // (GET /admin/invites)
-func (_ Unimplemented) ListInvites(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) ListInvites(w http.ResponseWriter, r *http.Request, params ListInvitesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9811,7 +9906,7 @@ func (_ Unimplemented) RedeemInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 // (GET /me)
-func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request, params GetMeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9856,7 +9951,7 @@ func (_ Unimplemented) ChangeMyPassword(w http.ResponseWriter, r *http.Request) 
 }
 
 // (GET /me/preferences)
-func (_ Unimplemented) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) GetMyPreferences(w http.ResponseWriter, r *http.Request, params GetMyPreferencesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10232,6 +10327,11 @@ func (_ Unimplemented) RedeemWorkspaceInvite(w http.ResponseWriter, r *http.Requ
 
 // (DELETE /workspaces/{workspace}/invites/{invite})
 func (_ Unimplemented) RevokeWorkspaceInvite(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, invite openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /workspaces/{workspace}/invites/{invite}/renew)
+func (_ Unimplemented) RenewWorkspaceInvite(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, invite openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -11385,8 +11485,40 @@ func (siw *ServerInterfaceWrapper) UpdateBackupSettings(w http.ResponseWriter, r
 // ListInvites operation middleware
 func (siw *ServerInterfaceWrapper) ListInvites(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListInvitesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListInvites(w, r)
+		siw.Handler.ListInvites(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12137,8 +12269,27 @@ func (siw *ServerInterfaceWrapper) RedeemInvite(w http.ResponseWriter, r *http.R
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMeParams
+
+	// ------------- Optional query parameter "optional" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "optional", r.URL.Query(), &params.Optional, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "optional"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "optional", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetMe(w, r)
+		siw.Handler.GetMe(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12299,8 +12450,27 @@ func (siw *ServerInterfaceWrapper) ChangeMyPassword(w http.ResponseWriter, r *ht
 // GetMyPreferences operation middleware
 func (siw *ServerInterfaceWrapper) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMyPreferencesParams
+
+	// ------------- Optional query parameter "optional" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "optional", r.URL.Query(), &params.Optional, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "optional"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "optional", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetMyPreferences(w, r)
+		siw.Handler.GetMyPreferences(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15012,6 +15182,41 @@ func (siw *ServerInterfaceWrapper) RevokeWorkspaceInvite(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeWorkspaceInvite(w, r, workspace, invite)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RenewWorkspaceInvite operation middleware
+func (siw *ServerInterfaceWrapper) RenewWorkspaceInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "invite" -------------
+	var invite openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invite", chi.URLParam(r, "invite"), &invite, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invite", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenewWorkspaceInvite(w, r, workspace, invite)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -26016,6 +26221,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/workspaces/{workspace}/invites/{invite}", wrapper.RevokeWorkspaceInvite)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/workspaces/{workspace}/invites/{invite}/renew", wrapper.RenewWorkspaceInvite)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspace}/invites/redeem", wrapper.RedeemWorkspaceInvite)
 	})
 	r.Group(func(r chi.Router) {
@@ -26711,6 +26919,7 @@ func (response UpdateBackupSettingsdefaultApplicationProblemPlusJSONResponse) Vi
 }
 
 type ListInvitesRequestObject struct {
+	Params ListInvitesParams
 }
 
 type ListInvitesResponseObject interface {
@@ -28051,6 +28260,7 @@ func (response RedeemInvitedefaultApplicationProblemPlusJSONResponse) VisitRedee
 }
 
 type GetMeRequestObject struct {
+	Params GetMeParams
 }
 
 type GetMeResponseObject interface {
@@ -28069,6 +28279,14 @@ func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) e
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
+}
+
+type GetMe204Response struct {
+}
+
+func (response GetMe204Response) VisitGetMeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
 }
 
 type GetMedefaultApplicationProblemPlusJSONResponse struct {
@@ -28394,6 +28612,7 @@ func (response ChangeMyPassworddefaultApplicationProblemPlusJSONResponse) VisitC
 }
 
 type GetMyPreferencesRequestObject struct {
+	Params GetMyPreferencesParams
 }
 
 type GetMyPreferencesResponseObject interface {
@@ -28412,6 +28631,14 @@ func (response GetMyPreferences200JSONResponse) VisitGetMyPreferencesResponse(w 
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
+}
+
+type GetMyPreferences204Response struct {
+}
+
+func (response GetMyPreferences204Response) VisitGetMyPreferencesResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
 }
 
 type GetMyPreferencesdefaultApplicationProblemPlusJSONResponse struct {
@@ -31862,6 +32089,71 @@ type RevokeWorkspaceInvitedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeWorkspaceInvitedefaultApplicationProblemPlusJSONResponse) VisitRevokeWorkspaceInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenewWorkspaceInviteRequestObject struct {
+	Workspace WorkspaceID        `json:"workspace"`
+	Invite    openapi_types.UUID `json:"invite"`
+}
+
+type RenewWorkspaceInviteResponseObject interface {
+	VisitRenewWorkspaceInviteResponse(w http.ResponseWriter) error
+}
+
+type RenewWorkspaceInvite201JSONResponse WorkspaceInviteCreated
+
+func (response RenewWorkspaceInvite201JSONResponse) VisitRenewWorkspaceInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenewWorkspaceInvite429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response RenewWorkspaceInvite429ApplicationProblemPlusJSONResponse) VisitRenewWorkspaceInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenewWorkspaceInvitedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RenewWorkspaceInvitedefaultApplicationProblemPlusJSONResponse) VisitRenewWorkspaceInviteResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -42083,6 +42375,9 @@ type StrictServerInterface interface {
 	// (DELETE /workspaces/{workspace}/invites/{invite})
 	RevokeWorkspaceInvite(ctx context.Context, request RevokeWorkspaceInviteRequestObject) (RevokeWorkspaceInviteResponseObject, error)
 
+	// (POST /workspaces/{workspace}/invites/{invite}/renew)
+	RenewWorkspaceInvite(ctx context.Context, request RenewWorkspaceInviteRequestObject) (RenewWorkspaceInviteResponseObject, error)
+
 	// (GET /workspaces/{workspace}/issue-types)
 	ListIssueTypes(ctx context.Context, request ListIssueTypesRequestObject) (ListIssueTypesResponseObject, error)
 
@@ -42823,8 +43118,10 @@ func (sh *strictHandler) UpdateBackupSettings(w http.ResponseWriter, r *http.Req
 }
 
 // ListInvites operation middleware
-func (sh *strictHandler) ListInvites(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ListInvites(w http.ResponseWriter, r *http.Request, params ListInvitesParams) {
 	var request ListInvitesRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ListInvites(ctx, request.(ListInvitesRequestObject))
@@ -43657,8 +43954,10 @@ func (sh *strictHandler) RedeemInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 // GetMe operation middleware
-func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request, params GetMeParams) {
 	var request GetMeRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetMe(ctx, request.(GetMeRequestObject))
@@ -43900,8 +44199,10 @@ func (sh *strictHandler) ChangeMyPassword(w http.ResponseWriter, r *http.Request
 }
 
 // GetMyPreferences operation middleware
-func (sh *strictHandler) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) GetMyPreferences(w http.ResponseWriter, r *http.Request, params GetMyPreferencesParams) {
 	var request GetMyPreferencesRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetMyPreferences(ctx, request.(GetMyPreferencesRequestObject))
@@ -46086,6 +46387,33 @@ func (sh *strictHandler) RevokeWorkspaceInvite(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeWorkspaceInviteResponseObject); ok {
 		if err := validResponse.VisitRevokeWorkspaceInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RenewWorkspaceInvite operation middleware
+func (sh *strictHandler) RenewWorkspaceInvite(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, invite openapi_types.UUID) {
+	var request RenewWorkspaceInviteRequestObject
+
+	request.Workspace = workspace
+	request.Invite = invite
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RenewWorkspaceInvite(ctx, request.(RenewWorkspaceInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenewWorkspaceInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RenewWorkspaceInviteResponseObject); ok {
+		if err := validResponse.VisitRenewWorkspaceInviteResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

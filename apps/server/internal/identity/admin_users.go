@@ -44,6 +44,8 @@ type AdminUser struct {
 	TOTP            bool
 	Passkeys        int64
 	CreatedAt       time.Time
+	// ImportPlaceholder: a disabled account an import made for somebody absent (ADR 0181).
+	ImportPlaceholder bool
 }
 
 func (s *Service) adminCheck(ctx context.Context, p Principal) error {
@@ -68,7 +70,8 @@ func (s *Service) AdminUsers(ctx context.Context, p Principal, after uuid.UUID, 
 	out := make([]AdminUser, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, AdminUser{ID: r.ID, Email: r.Email, Name: r.DisplayName, Status: r.Status, IsInstanceAdmin: r.IsInstanceAdmin,
-			HasPassword: r.HasPassword, SSOLinked: r.SsoLinked, TOTP: r.Totp, Passkeys: r.Passkeys, CreatedAt: r.CreatedAt})
+			HasPassword: r.HasPassword, SSOLinked: r.SsoLinked, TOTP: r.Totp, Passkeys: r.Passkeys, CreatedAt: r.CreatedAt,
+			ImportPlaceholder: r.ImportPlaceholder})
 	}
 	return out, nil
 }
@@ -115,6 +118,24 @@ func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, targ
 		if in.IsInstanceAdmin != nil {
 			admin = *in.IsInstanceAdmin
 		}
+		// What changed, each with its old and new value (QA P21-012): a rename must not read like a demotion. Names and
+		// addresses are only said to have changed.
+		changes := map[string]any{}
+		if name != u.DisplayName {
+			changes["name"] = true
+		}
+		if email != u.Email {
+			changes["email"] = true
+		}
+		if status != u.Status {
+			changes["status"] = map[string]any{"from": u.Status, "to": status}
+		}
+		if admin != u.IsInstanceAdmin {
+			changes["instance_admin"] = map[string]any{"from": u.IsInstanceAdmin, "to": admin}
+		}
+		if len(changes) == 0 {
+			return nil // an update that changes nothing does nothing (ADR 0174)
+		}
 		losesAdmin := u.IsInstanceAdmin && u.Status == "active" && (!admin || status != "active")
 		if losesAdmin && target == p.UserID {
 			return ErrSelfManagement
@@ -146,8 +167,7 @@ func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, targ
 				return err
 			}
 		}
-		return s.audit(ctx, q, m, &p.UserID, "admin.user_updated", "user", target.String(), map[string]any{
-			"name": name != u.DisplayName, "email": normalized != u.EmailNormalized, "status": status, "instance_admin": admin})
+		return s.audit(ctx, q, m, &p.UserID, "admin.user_updated", "user", target.String(), changes)
 	}))
 }
 
@@ -293,6 +313,11 @@ func soleOwnerships(ctx context.Context, tx pgx.Tx, user uuid.UUID) ([]string, e
 	var sole []string
 	for _, ws := range owned {
 		if _, err := tx.Exec(ctx, `SELECT set_config('schoty.workspace_id', $1, true)`, ws.String()); err != nil {
+			return nil, err
+		}
+		// The workspace row serializes changes of its owners (ADR 0010): an owner leaving at this moment is seen here, and
+		// one who leaves later sees this account disabled.
+		if _, err := tx.Exec(ctx, `SELECT FROM workspaces WHERE id = $1 FOR UPDATE`, ws); err != nil {
 			return nil, err
 		}
 		var name string

@@ -1,27 +1,41 @@
 import type { components } from "@schoty/sdk";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, check, data, message, pages } from "../api.ts";
-import { focusSoon } from "../focus.ts";
-import { Alert, CopyButton, Form, FormError, val } from "../forms.tsx";
+import { focusAfter, focusSoon } from "../focus.ts";
+import { Alert, Field, Form, FormError, val } from "../forms.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
-import { useAdminAction } from "./common.tsx";
+import { TokenNotice, useAdminAction } from "./common.tsx";
 import { Loading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
 
 type User = components["schemas"]["AdminUser"];
 
+type Show = "all" | "active" | "disabled" | "admins" | "placeholders";
+const showLabel: Record<Show, string> = { all: "Everyone", active: "Active", disabled: "Disabled", admins: "Instance administrators", placeholders: "Import placeholders" };
+type Sort = "name" | "newest" | "oldest";
+const PAGE = 50;
+
+/** The people a search and a filter leave, in order. The search looks in names and email addresses. */
+export function findPeople(users: User[], query: string, show: Show, sort: Sort): User[] {
+  const wanted = query.trim().toLowerCase();
+  const shown = users.filter((u) => (u.displayName.toLowerCase().includes(wanted) || u.email.toLowerCase().includes(wanted)) && (
+    show === "all" || (show === "admins" ? u.isInstanceAdmin : show === "placeholders" ? u.importPlaceholder === true : u.status === show && (show === "active" || !u.importPlaceholder))));
+  return shown.sort((a, b) => sort === "name" ? a.displayName.localeCompare(b.displayName) || a.email.localeCompare(b.email)
+    : (sort === "newest" ? -1 : 1) * (Date.parse(a.createdAt) - Date.parse(b.createdAt)));
+}
+
+const signIns = (u: User) => [u.hasPassword && "password", u.ssoLinked && "single sign-on", u.totp && "authenticator", u.passkeys > 0 && `${String(u.passkeys)} passkey${u.passkeys === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "none";
+
 /** Every person's account and security settings, for instance administrators (ADR 0081). */
 export function Users({ self }: { self: string }) {
-  const action = useAdminAction();
   const [users, setUsers] = useState<User[]>();
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string>();
-  // What came of the last change, said next to the control that made it: the panel is under the whole list (P21-001).
-  const [notice, setNotice] = useState<{ at: "details" | "password" | "access"; text: string }>();
-  const said = (at: "details" | "password" | "access") => notice?.at === at && <p role="status" className="notice">{notice.text}</p>;
-  // A reset token is shown once, beside (never inside) the /reset link (A01-9).
-  const [reset, setReset] = useState<{ user: string; name: string; token: string; expiresAt: string }>();
+  const [query, setQuery] = useState("");
+  const [show, setShow] = useState<Show>("all");
+  const [sort, setSort] = useState<Sort>("name");
+  const [limit, setLimit] = useState(PAGE);
   const [version, setVersion] = useState(0);
   const load = useCallback(() => { setVersion((v) => v + 1); return Promise.resolve(); }, []);
   useEffect(() => {
@@ -30,114 +44,157 @@ export function Users({ self }: { self: string }) {
       .then(setUsers, (reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
     return () => { request.abort(); };
   }, [version]);
-  const act = (at: "details" | "password" | "access", text: string, task: () => Promise<void>) => {
+  const found = findPeople(users ?? [], query, show, sort);
+  // The one being managed stays, also when a change just made takes them out of the filter.
+  const rows = found.slice(0, limit);
+  const managed = users?.find((u) => u.id === open);
+  if (managed && !rows.includes(managed)) rows.push(managed);
+  const more = found.length - Math.min(found.length, limit);
+  return <section className="panel" aria-labelledby="users-title">
+    <h2 id="users-title">People</h2>
+    <p className="muted">Every change is recorded in the instance audit log.</p>
+    <Alert>{error}</Alert>
+    {!users ? !error && <Loading>Loading people…</Loading> : <>
+      <div className="inline-form people-filters" role="search" aria-label="Find people">
+        <label className="field"><span>Name or email</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }} /></label>
+        <label className="field"><span>Show</span><select value={show} onChange={(event) => { setShow(event.target.value as Show); setLimit(PAGE); }}>
+          {(Object.keys(showLabel) as Show[]).filter((item) => item !== "placeholders" || show === item || users.some((u) => u.importPlaceholder)).map((item) => <option key={item} value={item}>{showLabel[item]}</option>)}
+        </select></label>
+        <label className="field"><span>Sort by</span><select value={sort} onChange={(event) => { setSort(event.target.value as Sort); }}>
+          <option value="name">Name</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
+      </div>
+      <p className="muted" aria-live="polite">{found.length === users.length ? `${String(users.length)} ${users.length === 1 ? "person" : "people"}` : `${String(found.length)} of ${String(users.length)} people`}</p>
+      {rows.length > 0 && <TableScroll label="Accounts" actions cards><table className="issues people">
+        <thead><tr><th scope="col">Person</th><th scope="col">Status</th><th scope="col">Sign-in</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>{rows.map((u) => <Fragment key={u.id}>
+          <tr className={u.status === "disabled" ? "off" : undefined}>
+            <td>{u.displayName}{u.id === self && <span className="muted"> (you)</span>}{u.isInstanceAdmin && <> <span className="chip-note">Instance admin</span></>}<br /><span className="muted">{u.email}</span></td>
+            <td>{u.status === "active" ? "Active" : <span className="chip-off">{u.importPlaceholder ? "Import placeholder" : "Disabled"}</span>}</td>
+            <td className="muted">{signIns(u)}</td>
+            {/* The panel opens under the row and takes focus to its heading; Close brings it back. */}
+            <td><button id={`manage-${u.id}`} className="secondary" aria-expanded={open === u.id} aria-controls={open === u.id ? `person-${u.id}` : undefined}
+              onClick={() => { if (open === u.id) setOpen(undefined); else { setOpen(u.id); focusSoon(`person-${u.id}-title`); } }}>Manage<span className="visually-hidden"> {u.displayName}</span></button></td>
+          </tr>
+          {open === u.id && <tr className="detail-row"><td colSpan={4}><Person user={u} self={u.id === self} load={load} onClose={() => { setOpen(undefined); focusSoon(`manage-${u.id}`); }} /></td></tr>}
+        </Fragment>)}</tbody>
+      </table></TableScroll>}
+      {found.length === 0 && <p className="muted">Nobody matches. <button type="button" className="secondary" onClick={() => { setQuery(""); setShow("all"); }}>Show everyone</button></p>}
+      {more > 0 && <button type="button" className="secondary" onClick={() => { setLimit(limit + PAGE); }}>Show {Math.min(PAGE, more)} more</button>}
+    </>}
+  </section>;
+}
+
+type Spot = "details" | "password" | "access";
+
+/** Managing one account. It is mounted for as long as it is open, so what it showed (a one-time token, a notice) goes with it. */
+function Person({ user: u, self, load, onClose }: { user: User; self: boolean; load: () => Promise<void>; onClose: () => void }) {
+  const action = useAdminAction();
+  // What came of the last change, said next to the control that made it (P21-001).
+  const [notice, setNotice] = useState<{ at: Spot; text: string }>();
+  const said = (at: Spot) => notice?.at === at && <p role="status" className="notice">{notice.text}</p>;
+  // A reset token is shown once, beside (never inside) the /reset link (A01-9).
+  const [reset, setReset] = useState<{ token: string; expiresAt: string }>();
+  const act = (at: Spot, text: string, task: () => Promise<void>) => {
     setNotice(undefined);
     setReset(undefined);
     action.run(async () => { await task(); await load(); if (text) setNotice({ at, text }); });
   };
-  const path = (user: string) => ({ params: { path: { user } } });
-  return <section className="panel" aria-labelledby="users-title">
+  const path = { params: { path: { user: u.id } } };
+  const title = `person-${u.id}-title`;
+  const disabled = u.status === "disabled";
+  const issueReset = () => {
+    const issue = async () => { setReset(data(await api.POST("/admin/users/{user}/password-reset", path))); };
+    if (!disabled) {
+      ask({ title: `Issue a reset link for ${u.displayName}?`, detail: "They choose a new password with a one-time token that works for 24 hours. Setting it signs them out everywhere.", action: "Issue reset link" },
+        () => { act("access", "", issue); });
+      return;
+    }
+    // A disabled account could not use the token: enabling comes first, and is said (P21-006).
+    ask({ title: `Enable ${u.displayName} and issue a reset link?`, detail: "The account is disabled, so nobody can sign in to it or set its password. Enabling it lets whoever has the one-time token choose a password and sign in, with the access the account still has.", action: "Enable and issue link" }, () => {
+      act("access", "The account is enabled.", async () => {
+        check(await api.PATCH("/admin/users/{user}", { ...path, body: { status: "active" } }));
+        await issue();
+      });
+    });
+  };
+  return <div id={`person-${u.id}`} role="group" className="person-panel" aria-label={`Manage ${u.displayName}`}>
     {action.dialog}
-    <h2 id="users-title">People</h2>
-    <p className="muted">Every change is recorded in the instance audit log.</p>
-    <Alert>{error}</Alert>
-    {!users ? !error && <Loading>Loading people…</Loading> : <TableScroll label="Accounts" actions cards><table className="issues">
-      <thead><tr><th scope="col">Person</th><th scope="col">Status</th><th scope="col">Sign-in</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-      <tbody>{users.map((u) => <tr key={u.id}>
-        <td>{u.displayName}{u.isInstanceAdmin && <span className="badge"> admin</span>}<br /><span className="muted">{u.email}</span></td>
-        <td>{u.status === "active" ? "Active" : "Disabled"}</td>
-        <td className="muted">{[u.hasPassword && "password", u.ssoLinked && "single sign-on", u.totp && "authenticator", u.passkeys > 0 && `${String(u.passkeys)} passkey${u.passkeys === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "none"}</td>
-        {/* The panel is after the table: opening it moves focus to its heading, and Close brings it back. */}
-        <td><button id={`manage-${u.id}`} className="secondary" aria-expanded={open === u.id} aria-controls={open === u.id ? `person-${u.id}` : undefined}
-          onClick={() => {
-            setNotice(undefined);
-            action.clear();
-            if (open === u.id) setOpen(undefined); else { setOpen(u.id); focusSoon(`person-${u.id}-title`); }
-          }}>Manage<span className="visually-hidden"> {u.displayName}</span></button></td>
-      </tr>)}</tbody>
-    </table></TableScroll>}
-    {users?.filter((u) => u.id === open).map((u) => <div key={u.id} id={`person-${u.id}`} role="group" className="panel" aria-label={`Manage ${u.displayName}`}>
-      <div className="section-head"><h3 id={`person-${u.id}-title`} tabIndex={-1}>{u.displayName}</h3>
-        <button type="button" className="secondary" onClick={() => { setOpen(undefined); focusSoon(`manage-${u.id}`); }}>Close<span className="visually-hidden"> {u.displayName}</span></button></div>
-      {reset?.user === u.id && <div className="notice" role="status">
-        <p>Send {reset.name} this link and the one-time recovery token below, privately. The token works once, until {formatDateTime(reset.expiresAt)}, and won’t be shown again.</p>
-        <code className="command">{resetLink()}</code>
-        <div className="actions"><CopyButton text={resetLink()}>Copy link</CopyButton></div>
-        <code className="one-time">{reset.token}</code>
-        <div className="actions">
-          <CopyButton text={reset.token}>Copy token</CopyButton>
-          <CopyButton text={`Choose a new password at ${resetLink()}\nRecovery token: ${reset.token}`}>Copy link and token</CopyButton>
-          <button className="secondary" onClick={() => { setReset(undefined); }}>Done</button>
-        </div>
-      </div>}
-      <Form action={action} submit={(fields, form) => {
-        act("details", "Saved.", async () => {
-          const result = await api.PATCH("/admin/users/{user}", { ...path(u.id), body: {
-            displayName: val(fields, "name"), email: val(fields, "email"),
-            status: val(fields, "status") as User["status"], isInstanceAdmin: fields.get("admin") === "on",
-          } });
-          // A refusal about the account itself (its workspace's last owner, …): the controls say again what is stored.
-          if (result.error && !result.error.fieldErrors?.length && result.error.code !== "email_taken" && result.error.code !== "recent_auth_required") {
-            for (const item of form.elements) {
-              if (item instanceof HTMLSelectElement && item.name === "status") item.value = u.status;
-              if (item instanceof HTMLInputElement && item.type === "checkbox" && item.name === "admin") item.checked = u.isInstanceAdmin;
-            }
-          }
-          check(result);
-        });
-      }}>
-        <label className="field"><span>Display name</span><input name="name" defaultValue={u.displayName} required maxLength={200} /></label>
-        <label className="field"><span>Email</span><input name="email" type="email" defaultValue={u.email} required maxLength={320} /></label>
-        <label className="field"><span>Status</span><select name="status" defaultValue={u.status} disabled={u.id === self}>
-          <option value="active">Active</option><option value="disabled">Disabled (signed out everywhere)</option></select></label>
-        <label className="check"><input type="checkbox" name="admin" defaultChecked={u.isInstanceAdmin} disabled={u.id === self} /> Instance administrator</label>
-        {u.id === self && <><input type="hidden" name="status" value={u.status} /><input type="hidden" name="admin" value={u.isInstanceAdmin ? "on" : ""} /></>}
-        <FormError />
-        <button type="submit">Save</button>
-        {said("details")}
-      </Form>
-      <Form action={action} submit={(fields, form) => {
+    <div className="section-head"><h3 id={title} tabIndex={-1}>{u.displayName}</h3>
+      <button type="button" className="secondary" onClick={onClose}>Close<span className="visually-hidden"> {u.displayName}</span></button></div>
+    {u.importPlaceholder && <p className="notice">An import made this account so that the work of somebody who had none here keeps its author. Nobody can sign in to it, and it goes when its workspace is deleted permanently.
+      To let the person in, set their email address and the status Active, save, then issue a reset link.</p>}
+    <Form key={`${u.status}-${String(u.isInstanceAdmin)}`} action={action} submit={(fields, form) => {
+      const status = val(fields, "status") as User["status"], isInstanceAdmin = fields.get("admin") === "on";
+      const stored = () => {
+        for (const item of form.elements) {
+          if (item instanceof HTMLSelectElement && item.name === "status") item.value = u.status;
+          if (item instanceof HTMLInputElement && item.type === "checkbox" && item.name === "admin") item.checked = u.isInstanceAdmin;
+        }
+      };
+      const save = () => { act("details", "Saved.", async () => {
+        const result = await api.PATCH("/admin/users/{user}", { ...path, body: { displayName: val(fields, "name"), email: val(fields, "email"), status, isInstanceAdmin } });
+        // A refusal about the account itself (its workspace's last owner, …): the controls say again what is stored.
+        if (result.error && !result.error.fieldErrors?.length && result.error.code !== "email_taken" && result.error.code !== "recent_auth_required") stored();
+        check(result);
+      }); };
+      // What takes access away, or gives power over the whole instance, is asked about first (P21-004).
+      const disables = status === "disabled" && !disabled, promotes = isInstanceAdmin && !u.isInstanceAdmin;
+      if (!disables && !promotes) { save(); return; }
+      ask(disables
+        ? { title: `Disable ${u.displayName}?`, detail: `They are signed out everywhere at once, their API tokens are revoked, and they can’t sign in until you enable the account.${promotes ? " You also make them an instance administrator." : ""}`, action: "Disable" }
+        : { title: `Make ${u.displayName} an instance administrator?`, detail: "They can manage every account and every workspace on this instance, reset passwords and make other administrators.", action: "Make administrator" }, save);
+    }}>
+      <label className="field"><span>Display name</span><input name="name" defaultValue={u.displayName} required maxLength={200} /></label>
+      <label className="field"><span>Email</span><input name="email" type="email" defaultValue={u.email} required maxLength={320} /></label>
+      <label className="field"><span>Status</span><select name="status" defaultValue={u.status} disabled={self}>
+        <option value="active">Active</option><option value="disabled">Disabled (signed out everywhere)</option></select></label>
+      <label className="check"><input type="checkbox" name="admin" defaultChecked={u.isInstanceAdmin} disabled={self} /> Instance administrator</label>
+      {self && <><input type="hidden" name="status" value={u.status} /><input type="hidden" name="admin" value={u.isInstanceAdmin ? "on" : ""} /></>}
+      <FormError />
+      <button type="submit">Save</button>
+      {said("details")}
+    </Form>
+    {/* One's own password and sessions are on the account page, which asks for the current password (P21-013). */}
+    {self ? <p>This is your own account. Change your password, two-step verification and sessions on <a href="/account?next=%2Fadmin">your account page</a>.</p> : <>
+      {reset && <TokenNotice key={reset.token} link={resetLink()} token={reset.token} both={`Choose a new password at ${resetLink()}\nRecovery token: ${reset.token}`}
+        onDone={() => { setReset(undefined); focusSoon(title); }}>
+        Send {u.displayName} this link and the one-time recovery token below, privately. The token works once, until {formatDateTime(reset.expiresAt)}, and won’t be shown again.</TokenNotice>}
+      {!u.importPlaceholder && <Form action={action} submit={(fields, form) => {
         const password = val(fields, "password");
-        act("password", "Password set; they were signed out everywhere.", async () => {
-          check(await api.PUT("/admin/users/{user}/password", { ...path(u.id), body: { password } }));
-          form.reset();
+        ask({ title: `Set a new password for ${u.displayName}?`, detail: `Their old password stops working and they are signed out everywhere.${disabled ? " The account stays disabled." : ""}`, action: "Set password" }, () => {
+          act("password", "Password set; they were signed out everywhere.", async () => {
+            check(await api.PUT("/admin/users/{user}/password", { ...path, body: { password } }));
+            form.reset();
+          });
         });
       }}>
-        <label className="field"><span>New password</span><input name="password" type="password" required minLength={12} maxLength={256} autoComplete="new-password" aria-describedby={`password-hint-${u.id}`} />
-          <span id={`password-hint-${u.id}`} className="hint" aria-hidden="true">At least 12 characters.</span></label>
+        <Field label="New password" name="password" type="password" autoComplete="new-password" />
         <FormError />
         <button type="submit" className="secondary">Set password</button>
         {said("password")}
-      </Form>
+      </Form>}
       <div className="actions">
-        <button className="secondary" disabled={action.busy} onClick={() => {
-          ask({ title: `Issue a reset link for ${u.displayName}?`, detail: "They choose a new password with a one-time token that works for 24 hours. Setting it signs them out everywhere.", action: "Issue reset link" }, () => {
-            act("access", "", async () => {
-              const issued = data(await api.POST("/admin/users/{user}/password-reset", path(u.id)));
-              setReset({ user: u.id, name: u.displayName, ...issued });
-            });
-          });
-        }}>Issue reset link</button>
-        <button className="secondary" disabled={action.busy} onClick={() => {
+        {!u.importPlaceholder && <button className="secondary" disabled={action.busy} onClick={issueReset}>Issue reset link</button>}
+        {!disabled && <button className="secondary" disabled={action.busy} onClick={() => {
           ask({ title: `Sign ${u.displayName} out everywhere?`, detail: "Ends every session and API token.", action: "Sign out" }, () => {
-            act("access", "Signed out everywhere.", async () => { check(await api.POST("/admin/users/{user}/sign-out", path(u.id))); });
+            act("access", "Signed out everywhere.", async () => { check(await api.POST("/admin/users/{user}/sign-out", path)); });
           });
-        }}>Sign out everywhere</button>
+        }}>Sign out everywhere</button>}
         {(u.totp || u.passkeys > 0) && <button className="secondary danger" disabled={action.busy} onClick={() => {
           ask({ title: `Reset two-step verification for ${u.displayName}?`, detail: "Removes their authenticator app, recovery codes and passkeys, and signs them out of every session.", action: "Reset" }, () => {
-            act("access", "Two-step verification reset.", async () => { check(await api.DELETE("/admin/users/{user}/two-factor", path(u.id))); });
+            act("access", "Two-step verification reset.", async () => { check(await api.DELETE("/admin/users/{user}/two-factor", path)); focusAfter(title); });
           });
         }}>Reset two-step verification</button>}
         {u.ssoLinked && <button className="secondary" disabled={action.busy} onClick={() => {
           ask({ title: `Unlink single sign-on for ${u.displayName}?`, detail: u.hasPassword ? "They can still sign in with their password." : "They have no password: set one first or they relink at their next sign-on.", action: "Unlink" }, () => {
-            act("access", "Single sign-on unlinked.", async () => { check(await api.DELETE("/admin/users/{user}/sso", path(u.id))); });
+            act("access", "Single sign-on unlinked.", async () => { check(await api.DELETE("/admin/users/{user}/sso", path)); focusAfter(title); });
           });
         }}>Unlink single sign-on</button>}
       </div>
       {said("access")}
-      <Alert>{action.error}</Alert>
-    </div>)}
-  </section>;
+    </>}
+    <Alert>{action.error}</Alert>
+  </div>;
 }
 
 /** The page where a person enters a recovery token. The token never goes in the URL, not even its fragment (A01-9). */

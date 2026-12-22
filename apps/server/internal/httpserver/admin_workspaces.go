@@ -261,7 +261,8 @@ func (h *handlers) ListUsers(ctx context.Context, req api.ListUsersRequestObject
 	page.Items = make([]api.AdminUser, 0, len(rows))
 	for _, u := range rows {
 		page.Items = append(page.Items, api.AdminUser{Id: u.ID, Email: u.Email, DisplayName: u.Name, Status: api.AdminUserStatus(u.Status),
-			IsInstanceAdmin: u.IsInstanceAdmin, HasPassword: u.HasPassword, SsoLinked: u.SSOLinked, Totp: u.TOTP, Passkeys: u.Passkeys, CreatedAt: u.CreatedAt})
+			IsInstanceAdmin: u.IsInstanceAdmin, HasPassword: u.HasPassword, SsoLinked: u.SSOLinked, Totp: u.TOTP, Passkeys: u.Passkeys, CreatedAt: u.CreatedAt,
+			ImportPlaceholder: new(u.ImportPlaceholder)})
 	}
 	return api.ListUsers200JSONResponse(page), nil
 }

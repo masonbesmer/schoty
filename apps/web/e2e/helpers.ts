@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export function requiredEnv(name: string) {
   const value = process.env[name];
@@ -33,6 +33,17 @@ export async function login(page: Page, email = ownerEmail, password = ownerPass
 export async function accountMenu(page: Page) {
   await page.getByRole("button", { name: /^Account: /u }).click();
   return page.getByRole("menu", { name: /^Account: /u });
+}
+
+/** Confirms the password in the app's dialog when the change just asked for needs a recent sign-in, then waits for `done`. */
+export async function confirmIfAsked(page: Page, done: Locator, password = ownerPassword) {
+  const dialog = page.getByRole("dialog", { name: "Confirm your password" });
+  await expect(dialog.or(done).first()).toBeVisible();
+  if (await dialog.isVisible()) {
+    await dialog.getByLabel("Password", { exact: true }).fill(password);
+    await dialog.getByRole("button", { name: "Confirm and continue" }).click();
+  }
+  await expect(done).toBeVisible();
 }
 
 export async function signOut(page: Page) {

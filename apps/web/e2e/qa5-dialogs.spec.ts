@@ -177,6 +177,7 @@ test("P21-001: a refused change to an account is said in its panel, and its cont
   await expect(page.getByRole("heading", { name: `Solo ${run}` })).toBeInViewport();
   await page.getByLabel("Status").selectOption("disabled");
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog", { name: `Disable Solo ${run}?` }).getByRole("button", { name: "Disable" }).click();
   const refusal = page.getByRole("alert").filter({ hasText: "only active owner" });
   await expect(refusal).toBeInViewport();
   await expect(refusal).toBeFocused();

@@ -507,14 +507,14 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     // Another refused member leaves the workspace instead.
     await expect(leaver.page.getByRole("heading", { name: "Two-step verification required" })).toBeVisible();
     await leaver.page.getByRole("button", { name: "Leave workspace" }).click();
-    await leaver.page.getByRole("dialog").getByRole("button", { name: "Leave", exact: true }).click();
+    await leaver.page.getByRole("dialog").getByRole("button", { name: "Leave workspace" }).click();
     await reauthIfAsked(leaver.page, leaver.page.getByText("You haven’t joined a workspace."), memberPassword);
 
     // Enroll TOTP on the account page, then return.
     await page.getByRole("link", { name: "Set up two-step verification" }).click();
     await expect(page).toHaveURL(new RegExp(`/account\\?next=${encodeURIComponent(`/?workspace=${secure.id}`)}$`, "u"));
-    await page.getByLabel("Password for two-step verification").fill(memberPassword);
     await page.getByRole("button", { name: "Set up authenticator" }).click();
+    await reauthIfAsked(page, page.getByLabel("Verify authenticator code"), memberPassword);
     const secret = await page.locator("code.one-time").innerText();
     await page.getByLabel("Verify authenticator code").fill(totp(secret));
     await page.getByRole("button", { name: "Verify and enable" }).click();

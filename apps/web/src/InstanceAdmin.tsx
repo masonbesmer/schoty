@@ -1,5 +1,5 @@
 import type { Me } from "./Auth.tsx";
-import { Workspaces } from "./Workspaces.tsx";
+import { AllWorkspaces } from "./Workspaces.tsx";
 import { Users } from "./admin/Users.tsx";
 import { Invitations } from "./admin/Invitations.tsx";
 import { useTitle } from "./title.ts";
@@ -11,7 +11,7 @@ export function InstanceAdmin({ user }: { user: Me }) {
     <a href="/" className="back">← Workspace</a>
     <h1>Instance administration</h1>
     {user.isInstanceAdmin ? <>
-      <Workspaces user={user} />
+      <AllWorkspaces />
       <Users self={user.id} />
       <Invitations />
     </> : <p className="notice">Only instance administrators can open this page.</p>}

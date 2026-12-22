@@ -609,6 +609,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Sets a new password with a one-time token from an administrator. Only a valid token says anything about its account: 403 `account_disabled` when that account is disabled, which changes nothing and leaves the token usable once an administrator enables the account. */
         post: operations["resetPassword"];
         delete?: never;
         options?: never;
@@ -1016,7 +1017,7 @@ export interface paths {
         /** @description GitHub connections of the workspace. Workspace owners and admins only. Credentials are never returned. */
         get: operations["listGitConnections"];
         put?: never;
-        /** @description Adds a GitHub App installation or fine-grained personal access token connection after checking the credential with GitHub. Requires a workspace owner or admin with recent authentication. The webhook secret is returned only in this response. */
+        /** @description Adds a GitHub App installation or fine-grained personal access token connection after checking the credential with the Git host. Requires a workspace owner or admin with recent authentication. The webhook secret is returned only in this response. A token or key without a value is 422 `validation_failed`, one the host refuses 422 `git_credential_rejected`, a host that cannot be found or reached 422 `git_host_unreachable`. */
         post: operations["createGitConnection"];
         delete?: never;
         options?: never;
@@ -2104,7 +2105,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Active invitations visible to the workspace owner or admin. */
+        /** @description Invitations nobody has accepted or revoked, visible to the workspace owner or admin. An expired one stays listed, with `expiresAt` in the past, until it is renewed, revoked or replaced by a new invitation for the same address. */
         get: operations["listWorkspaceInvites"];
         put?: never;
         /** @description Requires recent authentication. Owners can invite an admin, member, or guest. Admins can invite a member or guest. */
@@ -2128,8 +2129,28 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Revokes an open invitation. Requires recent authentication and authority over the invited role. */
+        /** @description Revokes an open or expired invitation. Requires recent authentication and authority over the invited role. */
         delete: operations["revokeWorkspaceInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/invites/{invite}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                invite: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Replaces an open or expired invitation with a new one for the same address and role, issued by the caller: the old token stops working and a new one-time token works for seven days. Requires recent authentication and authority over the invited role. 409 `already_member` when the address joined in the meantime. */
+        post: operations["renewWorkspaceInvite"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2146,7 +2167,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description An invitee without an account supplies a display name and password. An existing invitee sends the token using a recently authenticated session for the invited email. */
+        /** @description An invitee without an account supplies a display name and password. An existing invitee sends the token using a recently authenticated session for the invited email; with a session of another account a valid token answers 403 `invite_wrong_account`, which does not name the invited address, and stays usable. */
         post: operations["redeemWorkspaceInvite"];
         delete?: never;
         options?: never;
@@ -4459,6 +4480,8 @@ export interface components {
             action: string;
             targetType?: string;
             targetId?: string;
+            /** @description What the target is called now, when it still exists and the caller may see its name: a member's name under the same rule as `actorDisplayName`, a workspace, a project (key and name), an issue key, a view, an invitation's address until it is accepted. Read with the event, never stored in it. */
+            targetName?: string;
             /** @description Instance route only; the workspace route omits client addresses. */
             clientIp?: string;
             requestId?: string;
@@ -4501,6 +4524,12 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * Format: uuid
+             * @description Who sent it. Losing the authority to invite the role revokes it.
+             */
+            createdBy: string;
+            createdByName: string;
         };
         WorkspaceInvitePage: {
             items: components["schemas"]["WorkspaceInvite"][];
@@ -4666,6 +4695,8 @@ export interface components {
             passkeys: number;
             /** Format: date-time */
             createdAt: string;
+            /** @description True for a disabled account that an import made to keep an absent person's work attributed (ADR 0181). Activating it or changing its address makes it a person's account. */
+            importPlaceholder?: boolean;
         };
         AdminUserUpdate: {
             displayName?: string;
@@ -4893,6 +4924,11 @@ export interface components {
             endpointHost: string;
             /** @description Projects that can be granted. */
             projects: components["schemas"]["PluginProject"][];
+            /**
+             * @description What would stop deliveries to the endpoint as its host resolves now: only private addresses that `SCHOTY_PLUGIN_PRIVATE_HOSTS` does not allow, or no address at all. Absent when neither is so. The address is checked again at every delivery.
+             * @enum {string}
+             */
+            endpointWarning?: "private_address" | "host_not_found";
         };
         PluginInstallInput: {
             manifest: {
@@ -4965,14 +5001,19 @@ export interface components {
             /** @enum {string} */
             status: "pending" | "retrying" | "delivered" | "failed" | "dropped" | "skipped";
             /**
-             * @description Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries.
+             * @description Why a `dropped` delivery is not sent again: `backlog_full` when the install already had 1,000 pending or retrying deliveries (never sent), `endpoint_not_allowed` when the endpoint's address is private and not allowed (never sent), `endpoint_refused` when the endpoint answered with `responseCode`.
              * @enum {string}
              */
-            dropReason?: "backlog_full";
+            dropReason?: "backlog_full" | "endpoint_not_allowed" | "endpoint_refused";
             /** Format: int32 */
             attempts: number;
             /** Format: int32 */
             responseCode?: number;
+            /**
+             * @description Why the last attempt got no answer. Absent when it got one, or before the first attempt.
+             * @enum {string}
+             */
+            lastError?: "host_not_found" | "tls" | "timeout" | "unreachable";
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -5550,6 +5591,7 @@ export interface components {
         };
         InviteList: {
             items: components["schemas"]["Invite"][];
+            nextCursor?: string;
         };
         OneTimeToken: {
             token: string;
@@ -8056,6 +8098,8 @@ export interface components {
         /** @description Only events before this time. */
         AuditTo: string;
         AuditLimit: number;
+        /** @description `true` answers 204 instead of 401 `unauthenticated` when the request carries no valid session, for a client that only wants to know whether somebody is signed in. A sign-in that waits for its second factor is still 401 `mfa_required`. */
+        OptionalSession: boolean;
         Cursor: string;
         Limit: number;
         GitConnectionID: string;
@@ -8276,7 +8320,10 @@ export interface operations {
     };
     getMe: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` answers 204 instead of 401 `unauthenticated` when the request carries no valid session, for a client that only wants to know whether somebody is signed in. A sign-in that waits for its second factor is still 401 `mfa_required`. */
+                optional?: components["parameters"]["OptionalSession"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8292,12 +8339,22 @@ export interface operations {
                     "application/json": components["schemas"]["Me"];
                 };
             };
+            /** @description Nobody is signed in (only with `optional`). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             default: components["responses"]["Problem"];
         };
     };
     getMyPreferences: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` answers 204 instead of 401 `unauthenticated` when the request carries no valid session, for a client that only wants to know whether somebody is signed in. A sign-in that waits for its second factor is still 401 `mfa_required`. */
+                optional?: components["parameters"]["OptionalSession"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8312,6 +8369,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UserPreferences"];
                 };
+            };
+            /** @description Nobody is signed in (only with `optional`). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };
@@ -8515,14 +8579,17 @@ export interface operations {
     };
     listInvites: {
         parameters: {
-            query?: never;
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Open invitations (tokens are never returned again). */
+            /** @description Open invitations, newest first (tokens are never returned again). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11753,7 +11820,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Active invitations without credentials. */
+            /** @description Invitations without credentials. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11812,6 +11879,31 @@ export interface operations {
                 };
                 content?: never;
             };
+            default: components["responses"]["Problem"];
+        };
+    };
+    renewWorkspaceInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                invite: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new invitation and its one-time token. Share the token out of band. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInviteCreated"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };

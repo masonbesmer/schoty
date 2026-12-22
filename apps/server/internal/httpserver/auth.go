@@ -261,6 +261,8 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 		return 403, h.prob(ctx, 403, "recent_auth_required", "Confirm your password again to continue.")
 	case errors.Is(err, identity.ErrSecondFactorRequired):
 		return 403, h.prob(ctx, 403, "second_factor_required", "Sign out and sign in again with your passkey, or with your password and authenticator code, to change your sign-in methods.")
+	case errors.Is(err, identity.ErrAccountDisabled):
+		return 403, h.prob(ctx, 403, "account_disabled", "Your account is disabled, so your password was not changed. Ask an administrator to enable it, then use this recovery token again.")
 	case errors.Is(err, identity.ErrInvalidToken):
 		return 400, h.prob(ctx, 400, "invalid_token", "This link is invalid, already used, or expired.")
 	case errors.Is(err, identity.ErrInviteExists):
@@ -365,7 +367,16 @@ func (h *handlers) Logout(ctx context.Context, _ api.LogoutRequestObject) (api.L
 	return api.Logout204Response{Headers: api.Logout204ResponseHeaders{SetCookie: &clear}}, nil
 }
 
-func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.GetMeResponseObject, error) {
+// nobodySignedIn: the request asked for 204 instead of 401 when it has no session, and has none.
+func nobodySignedIn(ctx context.Context, optional *bool) bool {
+	_, ok := principalFrom(ctx)
+	return !ok && optional != nil && *optional
+}
+
+func (h *handlers) GetMe(ctx context.Context, req api.GetMeRequestObject) (api.GetMeResponseObject, error) {
+	if nobodySignedIn(ctx, req.Params.Optional) {
+		return api.GetMe204Response{}, nil
+	}
 	p, pr, code := h.signedIn(ctx)
 	if pr != nil {
 		return api.GetMedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
@@ -415,7 +426,10 @@ func (h *handlers) RevokeMySession(ctx context.Context, req api.RevokeMySessionR
 	return api.RevokeMySession204Response{}, nil
 }
 
-func (h *handlers) GetMyPreferences(ctx context.Context, _ api.GetMyPreferencesRequestObject) (api.GetMyPreferencesResponseObject, error) {
+func (h *handlers) GetMyPreferences(ctx context.Context, req api.GetMyPreferencesRequestObject) (api.GetMyPreferencesResponseObject, error) {
+	if nobodySignedIn(ctx, req.Params.Optional) {
+		return api.GetMyPreferences204Response{}, nil
+	}
 	p, pr, code := h.signedIn(ctx)
 	if pr != nil {
 		return api.GetMyPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil

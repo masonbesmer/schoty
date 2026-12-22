@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -170,7 +171,10 @@ func TestWorkspaceInvitationLifecycle(t *testing.T) {
 	if prompt["code"] != "invite_sign_in_required" {
 		t.Fatal("existing recipient must sign in")
 	}
-	workspaceRequest(t, owner, 400, "POST", b+"/invites/redeem", map[string]string{"token": otherToken}, sameOrigin)
+	wrong, _ := workspaceRequest(t, owner, 403, "POST", b+"/invites/redeem", map[string]string{"token": otherToken}, sameOrigin)
+	if wrong["code"] != "invite_wrong_account" || strings.Contains(fmt.Sprint(wrong), "new@example.com") {
+		t.Fatalf("someone else's invitation: %v", wrong)
+	}
 	if _, err := db.Owner.Exec(ctx, "UPDATE sessions SET recent_auth_at = now() - interval '1 hour' WHERE user_id = $1", me["id"]); err != nil {
 		t.Fatal(err)
 	}

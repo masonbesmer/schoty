@@ -28,10 +28,39 @@ const eventLabel: Record<string, string> = {
 };
 // Refusal codes in words (A10-8); the server's own message wins when it sends one.
 const fieldErrorText: Record<string, string> = { required: "Required.", invalid: "Not a valid value for this field.", unknown: "Not a field of this plugin.",
-  https_url_required: "Must be an https:// address.", not_allowed: "Is a private or loopback address, which Schoty does not send webhooks to.",
-  unsupported: "Is not a plugin API version this Schoty supports.", unknown_or_duplicate: "Lists a scope or event this Schoty does not know, or one twice." };
-const manifestFieldLabel: Record<string, string> = { endpoint: "Endpoint", apiVersion: "API version", scopes: "Scopes", events: "Events", manifest: "Manifest",
-  name: "Name", publisher: "Publisher", version: "Version", configSchema: "Settings schema" };
+  https_url_required: "Must be an https:// address, without a user name, a password or a “#” part.", not_allowed: "Is a private or loopback address, which Schoty does not send webhooks to.",
+  unsupported: "Is not a value this Schoty supports.", unknown_or_duplicate: "Lists something this Schoty does not know, or one thing twice.",
+  unknown_field: "Is not something a manifest can have. Remove it, or check its spelling and letter case.", wrong_type: "Has the wrong type, such as text where a number belongs.",
+  too_large: "Is too large.", too_long: "Is too long.", too_many: "Has too many entries.", reverse_dns_required: "Must be a reverse domain name in lower case, like com.example.my-plugin.",
+  other_origin: "Must be on the same host as the endpoint.", object_required: "Must be “object”.", invalid_name: "Has a name that is not a letter followed by letters, digits or underscores.",
+  keyword_not_allowed: "Has a limit that does not go with its type: lengths and choices are for text, minimum and maximum for numbers.",
+  invalid_length: "Has lengths outside 0 to 10,000, or a minimum above the maximum.", invalid_range: "Has a minimum above its maximum." };
+/** What a refusal means for one field, where the general words would not help. */
+const manifestErrorText: Record<string, string> = {
+  "apiVersion unsupported": "Is not a plugin API version this Schoty supports. It must be 2.", "manifestVersion unsupported": "Must be 1.",
+  "version invalid": "Must be three numbers, like 1.4.0.", "description too_long": "Is longer than 1,000 characters.", "manifest too_large": "Is larger than 64 KiB.",
+  "links too_many": "Has more than 5 entries.", "configSchema.properties too_many": "Has more than 50 settings.",
+  "scopes unknown_or_duplicate": "Must list one or more of issues:read, issues:write, agent and mcp, each once.",
+  "events unknown_or_duplicate": "Lists an event this Schoty does not know, or one twice.",
+  "configSchema.required unknown_or_duplicate": "Lists a setting that is not in properties, or one twice." };
+const manifestFieldLabel: Record<string, string> = { endpoint: "Endpoint", apiVersion: "API version", manifestVersion: "Manifest version", id: "Plugin id", scopes: "Scopes", events: "Events",
+  manifest: "Manifest", name: "Name", publisher: "Publisher", version: "Version", description: "Description", links: "Issue links", configSchema: "Settings" };
+
+/** A refused place of the manifest in words, with its path when it is inside something: "Issue link 1, url (links[0].url)". */
+export function manifestPlace(path: string): string {
+  if (manifestFieldLabel[path]) return manifestFieldLabel[path];
+  const link = /^links\[(\d+)\](?:\.(.+))?$/u.exec(path);
+  if (link) return `Issue link ${String(Number(link[1]) + 1)}${link[2] ? `, ${link[2]}` : ""} (${path})`;
+  const setting = /^configSchema\.properties\.([^.]+)(?:\.(.+))?$/u.exec(path);
+  if (setting) return `Setting “${setting[1] ?? ""}”${setting[2] ? `, ${setting[2]}` : ""} (${path})`;
+  return path.startsWith("configSchema.") ? `Settings, ${path.slice("configSchema.".length)} (${path})` : `“${path}”`;
+}
+
+/** Everything a review refused, one sentence each. */
+export const manifestProblems = (errors: { field: string; code: string; message?: string | undefined }[]) => errors.map((item) => {
+  const text = manifestErrorText[`${item.field} ${item.code}`] ?? fieldErrorText[item.code] ?? item.message ?? `Is not valid (${item.code}).`;
+  return `${manifestPlace(item.field)}: ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+});
 /** A refusal of a whole project list empty or not: installing with no project means the plugin reads and receives nothing (A10-7). */
 const noProjectQuestion = (name: string, action: string) => ({ title: `${action} with no project?`,
   detail: `${name} will not be able to read any project, and no events will be sent to it, until you give it a project.`, action });
@@ -178,7 +207,7 @@ export function Plugins() {
   const action = useAdminAction();
   const installing = useAdminAction();
   const [pasted, setPasted] = useState<{ manifest: Record<string, unknown>; review: Review }>();
-  const [pasteError, setPasteError] = useState<{ text: string; fields: FieldErrors }>({ text: "", fields: {} });
+  const [pasteError, setPasteError] = useState<{ text: string; problems: string[] }>({ text: "", problems: [] });
   const [installed, setInstalled] = useState<components["schemas"]["PluginInstallCreated"]>();
   const [errors, setErrors] = useState<FieldErrors>({});
   const list = useQuery({
@@ -220,19 +249,19 @@ export function Plugins() {
       <Form action={action} submit={(fields) => {
         const text = val(fields, "manifest");
         let manifest: unknown;
-        try { manifest = JSON.parse(text); } catch { setPasteError({ text: "The manifest is not valid JSON.", fields: {} }); return; }
-        if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) { setPasteError({ text: "The manifest must be a JSON object.", fields: {} }); return; }
+        try { manifest = JSON.parse(text); } catch { setPasteError({ text: "The manifest is not valid JSON.", problems: [] }); return; }
+        if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) { setPasteError({ text: "The manifest must be a JSON object.", problems: [] }); return; }
         const object = manifest as Record<string, unknown>;
-        setPasteError({ text: "", fields: {} });
+        setPasteError({ text: "", problems: [] });
         action.run(async () => {
           try {
             const review = data(await api.POST("/workspaces/{workspace}/plugins/review", { params: { path: { workspace } }, body: { manifest: object } }));
             setErrors({});
             setPasted({ manifest: object, review });
           } catch (error) {
-            const fields = fieldErrors(error);
-            if (Object.keys(fields).length === 0) throw error;
-            setPasteError({ text: "Schoty can’t install this manifest:", fields });
+            const problems = error instanceof APIError ? manifestProblems(error.problem?.fieldErrors ?? []) : [];
+            if (problems.length === 0) throw error;
+            setPasteError({ text: "Schoty can’t install this manifest:", problems });
           }
         });
       }}>
@@ -241,8 +270,7 @@ export function Plugins() {
             aria-invalid={pasteError.text ? true : undefined} /></label>
         <p id="plugin-manifest-help" className="muted">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
         {pasteError.text && <div className="notice error" role="alert"><p>{pasteError.text}</p>
-          {Object.keys(pasteError.fields).length > 0 && <ul>{Object.entries(pasteError.fields).map(([field, text]) =>
-            <li key={field}>{manifestFieldLabel[field] ?? field}: {text.charAt(0).toLowerCase() + text.slice(1)}</li>)}</ul>}</div>}
+          {pasteError.problems.length > 0 && <ul>{pasteError.problems.map((text) => <li key={text}>{text}</li>)}</ul>}</div>}
         <FormError />
         <button type="submit">Review plugin</button>
       </Form>
@@ -251,6 +279,9 @@ export function Plugins() {
       <ReviewHeading name={pasted.review.manifest.name} />
       <p>Check what this plugin asks for. Installing gives it an API token with these scopes in the projects you choose, and sends the chosen events to its endpoint.</p>
       <ManifestFacts manifest={pasted.review.manifest} endpointHost={pasted.review.endpointHost} />
+      {pasted.review.endpointWarning && <p className="notice warning"><strong>Deliveries would fail.</strong> {pasted.review.endpointWarning === "private_address"
+        ? <><code>{pasted.review.endpointHost}</code> leads to a private address, which Schoty does not send webhooks to unless the server operator lists the host in <code>SCHOTY_PLUGIN_PRIVATE_HOSTS</code>.</>
+        : <>Schoty finds no address for <code>{pasted.review.endpointHost}</code>. Check it with the plugin’s publisher.</>} You can still install the plugin.</p>}
       {/* Its own action: Cancel drops the review and its error with it (A10-9). */}
       {installing.dialog}
       <Form action={installing} onChange={() => { setErrors({}); }} submit={(fields) => {
@@ -288,6 +319,20 @@ export function Plugins() {
   </>;
 }
 
+type Delivery = components["schemas"]["PluginDelivery"];
+const deliveryStatus: Record<Delivery["status"], string> = { pending: "Waiting", retrying: "Trying again", delivered: "Delivered", failed: "Failed", dropped: "Dropped", skipped: "Skipped" };
+const dropped: Record<NonNullable<Delivery["dropReason"]>, string> = {
+  backlog_full: "1,000 deliveries were already waiting.", endpoint_not_allowed: "The endpoint has a private address that this server does not allow.",
+  endpoint_refused: "The endpoint refused it.",
+};
+const noAnswer: Record<NonNullable<Delivery["lastError"]>, string> = {
+  host_not_found: "The endpoint’s host has no address.", tls: "The endpoint’s certificate is not trusted.", timeout: "The endpoint did not answer in time.", unreachable: "The endpoint could not be reached.",
+};
+/** Why a delivery is where it is, in words; empty when its status says it all (P22-005). */
+export const deliveryReason = (item: Pick<Delivery, "status" | "dropReason" | "lastError">) =>
+  item.dropReason ? dropped[item.dropReason] : item.lastError ? noAnswer[item.lastError]
+    : item.status === "skipped" ? "The plugin was disabled or may no longer read this." : "";
+
 function ReviewHeading({ name }: { name: string }) {
   const ref = useFocusOnMount<HTMLHeadingElement>();
   return <h3 id="plugin-review-title" tabIndex={-1} ref={ref}>Review {name}</h3>;
@@ -314,7 +359,9 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/plugins/{install}/deliveries", { params: { path: { workspace, install: install.id } }, signal })).items,
   });
   // Projects granted earlier stay listed even if the caller cannot see them in the project list.
-  const grantable = [...install.projects, ...(projects.data ?? []).filter((p) => !p.archivedAt && !install.projects.some((g) => g.id === p.id))];
+  // In the review's order, by key (P22-016).
+  const grantable = [...install.projects, ...(projects.data ?? []).filter((p) => !p.archivedAt && !install.projects.some((g) => g.id === p.id))]
+    .sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
   // A refused save fetches what the plugin has now (P22-010). The forms keep what was typed until the user loads that.
   const [stale, setStale] = useState(false);
   const [round, setRound] = useState(0);
@@ -402,8 +449,8 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
       <caption className="visually-hidden">Recent deliveries of {name}</caption>
       <thead><tr><th scope="col">Event</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Response</th><th scope="col">Updated</th></tr></thead>
       <tbody>{deliveries.data.map((item) => <tr key={item.id}>
-        <td>{eventLabel[item.eventType] ?? item.eventType}</td><td>{item.status}{item.dropReason === "backlog_full" && " (backlog full)"}</td><td>{item.attempts}</td>
-        <td>{item.responseCode ?? "—"}</td><td><time dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time></td>
+        <td>{eventLabel[item.eventType] ?? item.eventType}</td><td>{deliveryStatus[item.status]}{deliveryReason(item) && <><br /><span className="muted">{deliveryReason(item)}</span></>}</td><td>{item.attempts}</td>
+        <td>{item.responseCode}</td><td><time dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time></td>
       </tr>)}</tbody>
     </table></TableScroll>}
     <button className="secondary" disabled={deliveries.isFetching} onClick={() => void deliveries.refetch()}>Refresh deliveries</button>
