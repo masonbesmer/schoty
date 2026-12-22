@@ -230,15 +230,18 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 @media (max-width: 30rem) {
   .issue-view .crumb-type { display: none; }
   .issue-view .issue-tools { gap: 0; }
+  .issue-view .issue-head .crumbs { gap: calc(4 * var(--px)); }
+  .issue-view .issue-head .crumbs::before { margin-inline: 0 calc(4 * var(--px)); }
+  .issue-view .issue-head .crumbs li:nth-child(2)::before { margin-inline: calc(4 * var(--px)); }
   /* Beside a parent there is no room for the project's name: its icon stays the link, and keeps the name for assistive tech. */
   .issue-view .crumbs ol:has(> .crumb-parent) .crumb-project { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); }
 }
 @media (max-width: 24rem) { .issue-view .issue-head { padding-inline: calc(8 * var(--px)); } }
-/* The narrowest phones: the path is the project's icon and the issue's key (the card under the header has the parent), and the
-   properties' names give way to their values. */
+/* The narrowest phones: the project is its icon in the path, and the properties' names give way to their values. There the
+   parent leaves the path too; the card under the header has it. */
+@media (max-width: 23rem) { .issue-view .issue-head .crumbs .crumb-parent { display: none; } }
 @media (max-width: 23rem) {
   .issue-view .crumbs .crumb-project { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); }
-  .issue-view .crumbs .crumb-parent { display: none; }
   .issue-view .issue-body > .issue-aside .prop { grid-template-columns: calc(88 * var(--px)) minmax(0, 1fr); column-gap: calc(4 * var(--px)); }
 }
 @media (pointer: coarse) {
