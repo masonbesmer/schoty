@@ -153,6 +153,7 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
   const [draft, setDraft] = useState(issue.title);
   const [problem, setProblem] = useState<Problem>();
   const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
   if (issue.version > base.version && (draft === base.title || draft === issue.title || issue.title === base.title)) {
     setBase(issue);
     if (draft === base.title) setDraft(issue.title);
@@ -170,12 +171,14 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
     setProblem(undefined);
     save({ title }, from).then((outcome) => {
       if ("conflict" in outcome) setProblem({ conflict: outcome.conflict });
-      else { setBase(outcome.saved); setDraft(outcome.saved.title); }
+      else { setBase(outcome.saved); setDraft((now) => now === draft ? outcome.saved.title : now); } // Typing while the save ran stays.
     }, (error: unknown) => { setProblem({ error: message(error) }); }).finally(() => { setBusy(false); });
   };
+  // Leaving the field while a save ran saved nothing; what was typed meanwhile is saved when that save is done.
+  useEffect(() => { if (!busy && !problem && !stale && draft !== base.title && document.activeElement !== field.current) commit(); });
   return <div className="title-field">
     {/* A text area, so a long title wraps (A17-18); it stays one paragraph: Enter saves and line breaks become spaces. */}
-    <textarea className="title-input" aria-label="Title" value={draft} required maxLength={500} readOnly={!editable} aria-busy={busy} rows={1}
+    <textarea ref={field} className="title-input" aria-label="Title" value={draft} required maxLength={500} readOnly={!editable} aria-busy={busy} rows={1}
       data-dirty={draft !== base.title}
       onChange={(event) => { setDraft(event.target.value.replace(/[\r\n]+/gu, " ")); }}
       onKeyDown={(event) => {

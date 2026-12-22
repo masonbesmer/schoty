@@ -402,3 +402,22 @@ test("P11-001 to P11-011: New issue shows and keeps what a template and the user
   expect(issue.priority).toBe("low");
   expect(JSON.stringify(issue.customFields)).toContain("\"integer\":6");
 });
+
+test("a title typed while an earlier title is being saved is kept and saved too", async ({ page, browser }) => {
+  await signIn(page, browser);
+  const item = await make(page, `Title ${run}`);
+  await go(page, `project=${id}&tab=issues&issue=${item.key}`);
+  const title = page.getByRole("region", { name: new RegExp(item.key, "u") }).getByRole("textbox", { name: "Title" });
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route(`**/issues/${item.id}`, async (route) => { if (route.request().method() === "PATCH") await held; await route.continue(); });
+  await title.fill(`First ${run}`);
+  await title.press("Enter");
+  await expect(title).toHaveAttribute("aria-busy", "true");
+  await title.press("End");
+  await page.keyboard.type(" and more");
+  await title.blur();
+  answer();
+  await expect.poll(async () => (await read(page, item)).title).toBe(`First ${run} and more`);
+  await expect(title).toHaveValue(`First ${run} and more`);
+});
