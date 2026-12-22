@@ -751,7 +751,8 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   await button(`${fieldName} Add value`).click();
   const fields = page.getByRole("dialog", { name: "Fields" });
   await fields.getByLabel(fieldName).fill(`Typed ${run}`);
-  await view.getByText("Updated", { exact: true }).click();
+  // Not a label in the side column: the popover may lie over it, and the page has nothing left to scroll it clear.
+  await view.getByText("Activity", { exact: true }).click();
   await expect(fields).toBeHidden();
   await expect(button(`${fieldName} Typed ${run} Not saved`)).toBeVisible();
   await axe(page, "issue view with an unsaved field");

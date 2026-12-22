@@ -89,7 +89,9 @@ test("redeems a workspace invitation and resets a password without URL secrets",
     await guest.getByLabel("Display name").fill("Invited Account");
     await guest.getByLabel("Password", { exact: true }).fill(secondary);
     await guest.getByRole("button", { name: "Accept invitation" }).click();
-    await expect(guest.getByRole("heading", { name: "East" })).toBeVisible();
+    // Someone without projects lands on the workspace's Projects page (its heading since ADR 0171).
+    await expect(guest.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
+    await expect(guest).toHaveURL(new RegExp(`workspace=${workspace}`, "u"));
     await expect(guest.getByText("Starter", { exact: true })).toHaveCount(0);
     const me = await (await guest.request.get("/api/v2/me")).json() as { id: string };
     const reset = await (await post(page, `/admin/users/${me.id}/password-reset`, {})).json() as { token: string };
