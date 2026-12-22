@@ -44,13 +44,16 @@ export function problemText(problem: Problem | undefined): string | undefined {
   return fields.length > 0 ? fields.join(" ") : problem?.detail ?? problem?.title;
 }
 
+const staleText = "This changed since it was shown here, in another tab or by someone else, so nothing was saved. Copy what you typed, then close it and open it again to see the latest.";
+
 export class APIError extends Error {
   readonly code: string | undefined;
   readonly status: number;
   readonly problem: Problem | undefined;
   constructor(response: Response, problem?: Problem) {
     // A 503 from a proxy in front of Schoty carries no problem body; it is still temporary.
-    super(problemText(problem) ?? (response.status === 503
+    // The server's own text for a stale version speaks to programs ("Fetch it again before editing", P10-008).
+    super((response.status === 412 && problem?.code === "stale_version" ? staleText : problemText(problem)) ?? (response.status === 503
       ? "Schoty is temporarily unavailable. Try again in a moment."
       : "The server could not complete the request."));
     this.code = problem?.code;

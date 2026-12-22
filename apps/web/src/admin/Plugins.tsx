@@ -315,19 +315,31 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
   });
   // Projects granted earlier stay listed even if the caller cannot see them in the project list.
   const grantable = [...install.projects, ...(projects.data ?? []).filter((p) => !p.archivedAt && !install.projects.some((g) => g.id === p.id))];
+  // A refused save fetches what the plugin has now (P22-010). The forms keep what was typed until the user loads that.
+  const [stale, setStale] = useState(false);
+  const [round, setRound] = useState(0);
+  const refused = async (result: { response: Response }) => {
+    if (result.response.status !== 412) return;
+    await onChanged();
+    setStale(true);
+    throw new Error(`${name} was changed in another tab or by someone else, so nothing was done. Check it and try again.`);
+  };
   const patch = (body: components["schemas"]["PluginInstallPatch"], done: string) => {
     setNotice("");
     action.run(async () => {
       try {
-        data(await api.PATCH("/workspaces/{workspace}/plugins/{install}", { params, body }));
+        const result = await api.PATCH("/workspaces/{workspace}/plugins/{install}", { params, body });
+        await refused(result);
+        data(result);
       } catch (error) {
-        const refused = fieldErrors(error);
-        setErrors(refused);
-        if (!shownAtFields(refused)) throw error;
+        const fields = fieldErrors(error);
+        setErrors(fields);
+        if (!shownAtFields(fields)) throw error;
         focusNext(firstInvalid)();
         return;
       }
       setErrors({});
+      setStale(false);
       setNotice(done);
       await onChanged();
     });
@@ -338,6 +350,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     <ManifestFacts manifest={install.manifest} endpointHost={host(install.manifest)} />
     <p>{install.enabled ? "Enabled" : "Disabled: no webhooks are sent and its token is suspended."} Token <code>{install.tokenPrefix}…</code></p>
     <Alert>{action.error}</Alert>
+    {stale && <p className="notice">The settings and projects below are as you had them. <button type="button" className="secondary" onClick={() => { setRound(round + 1); setStale(false); action.clear(); }}>Show what {name} has now</button></p>}
     {notice && <p role="status">{notice}</p>}
     {secret && <Secrets secret={secret} onDone={() => { setSecret(undefined); focusSoon("plugin-rotate"); }} />}
     <div className="actions">
@@ -348,7 +361,9 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
         ask({ title: `Rotate the webhook secret of ${name}?`, detail: "Webhooks are signed with the new secret from now on.", action: "Rotate secret" }, () => {
           setNotice("");
           action.run(async () => {
-            const rotated = data(await api.POST("/workspaces/{workspace}/plugins/{install}/rotate-secret", { params }));
+            const result = await api.POST("/workspaces/{workspace}/plugins/{install}/rotate-secret", { params });
+            await refused(result);
+            const rotated = data(result);
             setSecret(rotated.webhookSecret);
             await onChanged();
           });
@@ -364,14 +379,14 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
       }}>Send ping</button>
     </div>
     {!install.enabled && <p id="plugin-ping-hint" className="hint">Enable {name} to send a ping.</p>}
-    <Form action={action} onChange={() => { setErrors({}); }} submit={(fields) => {
+    <Form key={`settings-${String(round)}`} action={action} onChange={() => { setErrors({}); }} submit={(fields) => {
       patch({ config: readConfig(install.manifest.configSchema, fields) }, "Settings saved.");
     }}>
       <ConfigFields schema={install.manifest.configSchema} values={install.config} errors={errors} />
       <FormError />
       {Object.keys(install.manifest.configSchema.properties).length > 0 && <button type="submit">Save settings</button>}
     </Form>
-    <Form action={action} submit={(fields) => {
+    <Form key={`projects-${String(round)}`} action={action} submit={(fields) => {
       const save = () => { patch({ projects: chosenProjects(fields), grant: chosenGrant(fields) }, "Project access saved."); };
       if (chosenProjects(fields).length === 0) ask(noProjectQuestion(name, "Save project access"), save); else save();
     }}>
@@ -395,7 +410,9 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     <Form className="danger-zone" action={action} submit={() => {
       if (confirmName !== name) return;
       action.run(async () => {
-        check(await api.DELETE("/workspaces/{workspace}/plugins/{install}", { params }));
+        const result = await api.DELETE("/workspaces/{workspace}/plugins/{install}", { params });
+        await refused(result);
+        check(result);
         navigate({ workspace, settings: "plugins" });
         await onChanged();
         focusSoon("plugins-title");

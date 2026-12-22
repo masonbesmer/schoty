@@ -1,11 +1,16 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePipelines, type Pipeline } from "../agents.ts";
 import { api, data, message, versionTag } from "../api.ts";
 import { Alert, Form, FormError } from "../forms.tsx";
 import { StageGraph } from "../StageGraph.tsx";
 import { useKey, useRefresh, useScope, type Project } from "../issues.ts";
+import { ask } from "../confirm.tsx";
+import { Conflict } from "../Conflict.tsx";
+import { changedMeanwhile, useEdits } from "../edits.ts";
+import { useLeaveGuard } from "../leave.ts";
+import { useRoute } from "../route.ts";
 import { useAdminAction } from "./common.tsx";
 import { formatDateTime } from "../time.ts";
 
@@ -30,6 +35,13 @@ export function Pipelines({ project }: { project: Project }) {
   const refresh = useRefresh();
   const action = useAdminAction();
   const [selected, setSelected] = useState<string>();
+  // Whether the open pipeline has edits: opening another one would drop them.
+  const unsaved = useRef(false);
+  const onDirty = useCallback((dirty: boolean) => { unsaved.current = dirty; }, []);
+  const show = (id: string) => {
+    if (id === selected) return;
+    if (unsaved.current) ask({ ...leaving, action: "Discard" }, () => { unsaved.current = false; setSelected(id); }); else setSelected(id);
+  };
   if (!readable) return null;
   const manage = project.capabilities.administer;
   const current = pipelines.data?.find((p) => p.id === selected);
@@ -41,7 +53,7 @@ export function Pipelines({ project }: { project: Project }) {
     {pipelines.error && <Alert>{message(pipelines.error)}</Alert>}
     <ul className="plain">{(pipelines.data ?? []).map((p) => <li key={p.id} className="row">
       <span>{p.name} <span className="muted">{p.publishedVersion ? `version ${String(p.publishedVersion)}` : "not published"}</span></span>
-      <button className="secondary" aria-current={p.id === selected ? "true" : undefined} onClick={() => { setSelected(p.id); }}>
+      <button className="secondary" aria-current={p.id === selected ? "true" : undefined} onClick={() => { show(p.id); }}>
         {manage ? "Edit" : "View"}<span className="visually-hidden"> {p.name}</span></button>
     </li>)}</ul>
     {pipelines.data?.length === 0 && <p className="muted">No pipelines yet.</p>}
@@ -54,33 +66,47 @@ export function Pipelines({ project }: { project: Project }) {
         }));
         form.reset();
         await refresh();
-        setSelected(created.id);
+        show(created.id);
       });
     }}>
       <label className="field"><span>New pipeline name</span><input name="name" required maxLength={100} /></label>
       <FormError />
       <button type="submit" disabled={action.busy}>Create pipeline</button>
     </Form>}
-    {current && <PipelineEditor key={`${current.id}:${String(current.version)}`} project={project} pipeline={current} manage={manage} />}
+    {current && <PipelineEditor key={current.id} project={project} pipeline={current} manage={manage} onDirty={onDirty} />}
   </section>;
 }
 
-function PipelineEditor({ project, pipeline, manage }: { project: Project; pipeline: Pipeline; manage: boolean }) {
+const leaving = { title: "Discard the changes to this pipeline?", detail: "The pipeline has changes that are not saved in its draft." };
+
+function PipelineEditor({ project, pipeline, manage, onDirty }: { project: Project; pipeline: Pipeline; manage: boolean; onDirty: (dirty: boolean) => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
-  const [name, setName] = useState(pipeline.name);
-  const [def, setDef] = useState<Definition>(pipeline.draft);
+  // The edits stay over refetches of the pipeline and the project (P19-001).
+  const edits = useEdits(pipeline.version, { name: pipeline.name, def: pipeline.draft });
+  const { name, def } = edits.value;
+  const setName = (value: string) => { edits.set((now) => ({ ...now, name: value })); };
+  const setDef = (value: Definition) => { edits.set((now) => ({ ...now, def: value })); };
   const path = { workspace, project: project.id, pipeline: pipeline.id };
   const versions = useQuery({
     queryKey: useKey()("pipeline-versions", pipeline.id, pipeline.publishedVersion),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/versions", { params: { path }, signal })).items,
   });
-  const dirty = name !== pipeline.name || JSON.stringify(def) !== JSON.stringify(pipeline.draft);
+  const { dirty } = edits;
+  useEffect(() => { onDirty(dirty); return () => { onDirty(false); }; }, [dirty, onDirty]);
+  const route = useRoute();
+  useLeaveGuard(dirty, leaving, (to) => to.workspace === route.workspace && to.settings === route.settings && to.item === route.item);
   const setStage = (i: number, stage: Stage) => { setDef({ ...def, stages: def.stages.map((s, j) => j === i ? stage : s) }); };
-  const save = async () => data(await api.PUT("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}", {
-    params: { path, header: { "If-Match": versionTag(pipeline.version) } }, body: { name: name.trim(), draft: def },
-  }));
+  const save = async (version = edits.version) => {
+    const result = await api.PUT("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}", {
+      params: { path, header: { "If-Match": versionTag(version) } }, body: { name: name.trim(), draft: def },
+    });
+    if (result.response.status === 412) { await refresh(); throw changedMeanwhile("This pipeline"); }
+    const saved = data(result);
+    edits.saved(saved.version, { name: saved.name, def: saved.draft });
+    return saved;
+  };
 
   return <section className="panel" aria-labelledby="pipeline-editor-title">
     {action.dialog}
@@ -96,10 +122,11 @@ function PipelineEditor({ project, pipeline, manage }: { project: Project; pipel
         <StageForm stage={stage} index={i} stages={def.stages} onChange={(s) => { setStage(i, s); }}
           onRemove={() => { setDef({ ...def, stages: def.stages.filter((_, j) => j !== i) }); }} />
       </li>)}</ol>
+      {edits.behind && <Conflict what="This pipeline" onOverwrite={() => { action.run(async () => { await save(pipeline.version); await refresh(); }); }} onLoad={edits.load} />}
       {manage && <div className="actions">
         <button type="button" className="secondary" onClick={() => { setDef({ ...def, stages: [...def.stages, newStage(def.stages)] }); }}>Add stage</button>
-        <button type="button" disabled={!dirty} onClick={() => { action.run(async () => { await save(); await refresh(); }); }}>Save draft</button>
-        <button type="button" onClick={() => {
+        <button type="button" disabled={!dirty || edits.behind} onClick={() => { action.run(async () => { await save(); await refresh(); }); }}>Save draft</button>
+        <button type="button" disabled={edits.behind} onClick={() => {
           action.run(async () => {
             const saved = dirty ? await save() : pipeline;
             data(await api.POST("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/publish", { params: { path, header: { "If-Match": versionTag(saved.version) } } }));

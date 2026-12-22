@@ -4,16 +4,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { RichText } from "./Activity.tsx";
 import { api, APIError, data, message, versionTag } from "./api.ts";
+import { newer, untouched } from "./conflict.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
-import { FieldInputs, fieldChanges, fieldText, type FieldValues } from "./CustomFields.tsx";
+import { FieldInputs, fieldChanges, fieldText, namedFields, refusedValues, type FieldValues } from "./CustomFields.tsx";
 import { Value } from "./DatePicker.tsx";
 import { Alert } from "./forms.tsx";
 import { announce } from "./announce.tsx";
 import { LazyEditor as DescriptionEditor } from "./chunk.tsx";
-import { imageSource, Relations, trackSave, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
-import { priorityLabel, useAssignable, useKey, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
+import { imageSource, NotAttached, Relations, trackSave, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
+import { priorityLabel, useAssignable, useKey, useMentionable, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { Popover } from "./Popover.tsx";
+import { ActivityIcon } from "./icons/activity.tsx";
 import { CalendarIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
 import { useApprovals } from "./IssueMenu.tsx";
 import { DuePopup } from "./NewIssuePopups.tsx";
@@ -33,14 +35,15 @@ const shortDay = (day: string) => day ? formatDay(day) : "";
 
 /** The result of one save: done, or a 412 with the version the server holds now. */
 type Outcome = { saved: Issue } | { conflict: number };
-export type Save = (patch: IssuePatch, version?: number, keepalive?: boolean) => Promise<Outcome>;
+/** `patch` may be made from the issue as it is when the save's turn comes, for a change relative to it (one more assignee). */
+export type Save = (patch: IssuePatch | ((latest: Issue) => IssuePatch), from?: Issue | number, keepalive?: boolean) => Promise<Outcome>;
 
 /**
- * Saves one field at a time with If-Match (docs/26, V12-6). Saves run one after another, and each uses
- * the latest version this view holds unless the caller passes the version its edit started from. That older
- * version is sent only if someone else changed the issue since: newer versions this view saved itself do not
- * count, so editing one field while another saves never conflicts with the user's own change. The saved
- * issue goes straight into the cache.
+ * Saves one field at a time with If-Match (docs/26, V12-6). Saves run one after another, and each uses the latest version
+ * this tab holds, unless `from` says otherwise: the issue the edit started from, or the version number the user agreed to
+ * save over. A version made since then by someone else is a conflict only if it changed the same field (`untouched`), and
+ * newer versions this view saved itself do not count, so editing one field while another changes never conflicts. The
+ * saved issue goes straight into the cache.
  */
 export function useSave(issue: Issue | undefined, reference: string): Save {
   const { workspace } = useScope();
@@ -50,27 +53,37 @@ export function useSave(issue: Issue | undefined, reference: string): Save {
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const own = useRef(new Set<number>());
   // `keepalive` lets a save started as the page goes away finish after it (the description's flush on hide).
-  return (patch, version, keepalive = false) => {
+  return (change, from, keepalive = false) => {
     const run = queue.current.catch(() => undefined).then(async (): Promise<Outcome> => {
-      const cached = client.getQueryData<Issue>(key("issue", reference)) ?? issue;
-      if (!cached) throw new Error("The issue is still loading.");
-      const latest = cached.version;
-      let sent = version ?? latest;
-      while (sent < latest && own.current.has(sent + 1)) sent += 1;
-      const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}", {
-        params: { path: { workspace, issue: cached.id }, header: { "If-Match": versionTag(sent) } }, body: patch, ...(keepalive && { keepalive }),
-      });
-      if (result.response.status === 412) {
-        // Load the newer version, so the conflict choice can be reviewed against it.
-        void client.invalidateQueries({ queryKey: key("issue", reference), exact: true });
-        return { conflict: result.error?.currentVersion ?? latest };
+      const known = () => client.getQueryData<Issue>(key("issue", reference));
+      const latest = newer(known(), issue);
+      if (!latest) throw new Error("The issue is still loading.");
+      let patch = typeof change === "function" ? change(latest) : change;
+      const base = typeof from === "object" ? from : latest;
+      let sent = typeof from === "number" ? from : base.version;
+      while (sent < latest.version && own.current.has(sent + 1)) sent += 1;
+      if (typeof from === "object" && untouched(patch, base, latest)) sent = latest.version;
+      // Each round meets a version made since the last one; someone saving that fast is a conflict to be told about.
+      for (let round = 0; ; round += 1) {
+        const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}", {
+          params: { path: { workspace, issue: latest.id }, header: { "If-Match": versionTag(sent) } }, body: patch, ...(keepalive && { keepalive }),
+        });
+        if (result.response.status !== 412) {
+          const saved = data(result);
+          own.current.add(saved.version);
+          client.setQueryData(key("issue", reference), saved);
+          // Lists, boards and the rest of the view catch up in the background.
+          void refresh();
+          return { saved };
+        }
+        // Read by hand: refetching does nothing for the issue of a card, whose view is closed (P14-001).
+        const fresh = (await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: latest.id } } })).data;
+        if (fresh) client.setQueryData(key("issue", reference), newer(known(), fresh));
+        const current = fresh?.version ?? result.error?.currentVersion ?? latest.version;
+        if (round === 2 || !fresh || typeof from === "number") return { conflict: current };
+        if (typeof change === "function") patch = change(fresh); else if (!untouched(patch, base, fresh)) return { conflict: current };
+        sent = current;
       }
-      const saved = data(result);
-      own.current.add(saved.version);
-      client.setQueryData(key("issue", reference), saved);
-      // Lists, boards and the rest of the view catch up in the background.
-      void refresh();
-      return { saved };
     });
     queue.current = run;
     if (issue) trackSave(issue.id, run);
@@ -143,7 +156,7 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
     if (draft === base.title) setDraft(issue.title);
   }
   const stale = issue.version > base.version;
-  const commit = (version = base.version) => {
+  const commit = (from: Issue | number = base) => {
     const title = draft.trim();
     // An emptied title is not saved; the saved one comes back, and the reason is said (A04-7).
     if (!title) {
@@ -153,7 +166,7 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
     if (title === base.title || busy) return;
     setBusy(true);
     setProblem(undefined);
-    save({ title }, version).then((outcome) => {
+    save({ title }, from).then((outcome) => {
       if ("conflict" in outcome) setProblem({ conflict: outcome.conflict });
       else { setBase(outcome.saved); setDraft(outcome.saved.title); }
     }, (error: unknown) => { setProblem({ error: message(error) }); }).finally(() => { setBusy(false); });
@@ -179,7 +192,7 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
 /** Unsaved descriptions by issue, with the version each started from, so closing the view loses no text. */
 const drafts = new Map<string, { doc: RichTextDoc; base: Issue }>();
 // They live in this tab only: leaving the page while any is held asks first (A05-2).
-holdUnsaved(() => drafts.size > 0, () => [...drafts.values()].map(({ doc, base }) => ({ label: `Description of ${base.key}`, text: plainText(doc) })));
+holdUnsaved(() => drafts.size > 0, () => [...drafts.values()].map(({ doc, base }) => ({ label: `Description of ${base.key}`, text: plainText(doc), issue: base.id })));
 
 /**
  * The server's reason when the description itself is refused (422 invalid_document), said in words (A05-1): the server's
@@ -201,9 +214,9 @@ const blank = (doc: RichTextDoc) => (doc.content as { type?: string; content?: u
  * conflict or closing the view. With no edit pending, a newer version from someone else replaces the text.
  */
 export function DescriptionField({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
-  const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
+  const people = useMentionable(issue.projectId);
   const { workspace } = useScope();
-  const { attach, error: attachError } = useAttach(issue);
+  const { attach, failed: notAttached } = useAttach(issue);
   const ownsAttachment = useOwnImages(issue.id);
   const resolveIssueKey = useIssueKeys();
   const route = useRoute();
@@ -214,7 +227,8 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
   const [editorKey, setEditorKey] = useState(0);
   // Compared as text, not as JSON strings: the server answers in its canonical form with keys in another order (A05-4).
   const same = sameDoc;
-  if (issue.version > base.version && draft === undefined) {
+  // A newer version that left the description alone is taken in under the edit too (P14-003).
+  if (issue.version > base.version && (draft === undefined || same(issue.description, base.description))) {
     setBase(issue);
     if (!same(issue.description, base.description)) setEditorKey(editorKey + 1);
   }
@@ -230,7 +244,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
     if (!doc) return;
     setSaving("saving");
     setProblem(undefined);
-    save({ description: doc }, version ?? from.version, keepalive).then((outcome) => {
+    save({ description: doc }, version ?? from, keepalive).then((outcome) => {
       if ("conflict" in outcome) { setProblem({ conflict: outcome.conflict }); setSaving(undefined); return; }
       setBase(outcome.saved);
       setSaving("saved");
@@ -286,7 +300,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
           if (!now.current.problem || "error" in now.current.problem) schedule();
         }} />
     </Suspense>
-    <Alert>{attachError}</Alert>
+    <NotAttached files={notAttached} />
     {/* Seen, not only heard: an edit not yet sent says so and how it is saved (A17-14 d). */}
     {editable && !problem && (saving ? <p className="save-state muted" role="status">{saving === "saving" ? "Saving…" : "Saved"}</p>
       : draft && <p className="save-state muted">Not saved yet: saves by itself in a moment, or when you leave the description.</p>)}
@@ -322,18 +336,23 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
   // The field whose value was pressed: the popover opens on it (P13-006).
   const [start, setStart] = useState<string>();
   const [edits, setEdits] = useState<FieldValues>({});
+  // The issue as it was when the first edit was made: edits can wait here for long, and someone may change the same field.
+  const [from, setFrom] = useState(issue);
+  const edit = (next: FieldValues) => { if (Object.keys(edits).length === 0) setFrom(issue); setEdits(next); };
   const [problem, setProblem] = useState<Problem>();
   const [busy, setBusy] = useState(false);
   const current = Object.fromEntries((issue.customFields ?? []).map((item) => [item.fieldId, item.value ?? null]));
   const changed = Object.keys(edits).length > 0;
   const commit = (version?: number) => {
     if (busy) return;
+    const wrong = refusedValues(config, edits);
+    if (wrong.length > 0) { setProblem({ error: wrong.map((field) => field.text).join(" ") }); return; }
     setBusy(true);
     setProblem(undefined);
-    save({ customFields: fieldChanges(edits) }, version).then((outcome) => {
+    save({ customFields: fieldChanges(edits) }, version ?? from).then((outcome) => {
       if ("conflict" in outcome) setProblem({ conflict: outcome.conflict });
       else { setEdits({}); document.getElementById(`${id}-pop`)?.hidePopover(); }
-    }, (error: unknown) => { setProblem({ error: message(error) }); }).finally(() => { setBusy(false); });
+    }, (error: unknown) => { setProblem({ error: message(namedFields(error, config?.definitions)) }); }).finally(() => { setBusy(false); });
   };
   if (!config || config.fields.length === 0) return null;
   return <>
@@ -344,10 +363,19 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
       const text = fieldText(field, edited ? edits[field.id] : current[field.id], people);
       // An inactive field shows only a value the issue still has (ADR 0015, A07b-1).
       if (!field.definition.active && !text && !edited) return null;
+      // A web address reads as a link, so what edits it is a button beside it (P13-007).
+      const link = field.definition.kind === "url" && !edited ? webAddress(text) : undefined;
+      const open = (event: { currentTarget: HTMLButtonElement }) => { anchor.current = event.currentTarget; setStart(field.id); };
+      const label = <span className="prop-label" id={`${id}-${field.id}`}>{field.definition.name}{!field.definition.active && " (inactive)"}</span>;
+      if (link) return <div key={field.id} className="prop">
+        {label}
+        <span className="prop-link"><a href={link} target="_blank" rel="noopener noreferrer nofollow" data-tooltip={text}>{text.replace(/^https?:\/\/(?:www\.)?/u, "")}<span className="visually-hidden"> (opens in a new tab)</span></a>
+          {editable && <button type="button" className="quiet icon-button" popoverTarget={`${id}-pop`} aria-label={`Edit ${field.definition.name}`} data-tooltip="Edit" onClick={open}><ActivityIcon name="edit" /></button>}</span>
+      </div>;
       return <div key={field.id} className="prop">
-        <span className="prop-label" id={`${id}-${field.id}`}>{field.definition.name}{!field.definition.active && " (inactive)"}</span>
+        {label}
         <button type="button" className="prop-value" disabled={!editable} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-${field.id} ${id}-${field.id}-value${edited ? ` ${id}-${field.id}-unsaved` : ""}`}
-          onClick={(event) => { anchor.current = event.currentTarget; setStart(field.id); }}>
+          onClick={open}>
           <Value id={`${id}-${field.id}-value`} text={text} placeholder={editable ? "Add value" : "None"} />
           {/* The space keeps the visible text inside the accessible name (WCAG 2.5.3). */}
           {edited && <> <span id={`${id}-${field.id}-unsaved`} className="prop-unsaved">Not saved</span></>}
@@ -357,7 +385,7 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
     <Popover id={`${id}-pop`} anchor={anchor} label="Fields">
       <form className="prop-fields" onSubmit={(event) => { event.preventDefault(); commit(); }}>
         <fieldset aria-busy={busy}>
-          <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={setEdits} start={start} />
+          <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={edit} start={start} />
           {problem && <Trouble problem={problem} field="fields" onRetry={commit} onDiscard={() => { setProblem(undefined); setEdits({}); }} />}
           {changed && !problem && <div className="actions">
             <button type="submit">Save fields</button>
@@ -368,6 +396,9 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
     </Popover>
   </>;
 }
+
+/** The address of a web page a person may open, or nothing for any other text. */
+const webAddress = (value: string) => { try { return ["https:", "http:"].includes(new URL(value).protocol) ? value : undefined; } catch { return undefined; } };
 
 /** A read-only property: label and value. */
 function Static({ label, children }: { label: string; children: ReactNode }) {

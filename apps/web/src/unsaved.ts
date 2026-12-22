@@ -5,8 +5,8 @@ import { leavingSession } from "./session.ts";
  * tab closes. While any is held, the browser asks before leaving the page (A05-2, A05-3); nothing is stored on disk.
  */
 const holders = new Set<() => boolean>();
-/** Text that was typed and not saved, by what it was for ("Comment on ATL-9"), as plain text. */
-export type Unsent = { label: string; text: string };
+/** Text that was typed and not saved, by what it was for ("Comment on ATL-9") and the issue's id if it is one's, as plain text. */
+export type Unsent = { label: string; text: string; issue?: string | undefined };
 const listers = new Set<() => Unsent[]>();
 
 /**

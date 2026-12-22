@@ -1,14 +1,14 @@
 import { defaultStatusColor } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, data, message, requestKey, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
-import { guardLeave, href, navigate, useRoute } from "../route.ts";
+import { href, navigate, useRoute } from "../route.ts";
 import { ask } from "../confirm.tsx";
-import { holdUnsaved } from "../unsaved.ts";
+import { useLeaveGuard } from "../leave.ts";
 import { draftProblems, newStatusId } from "./workflowDraft.ts";
 import { Forbidden, roleLabel, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
@@ -242,16 +242,8 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
   const moved = workflow.revision !== base.revision;
   const load = () => { setBase({ revision: workflow.revision, name: workflow.name, def: draft }); setName(workflow.name); setDef(draft); };
   if (moved && !dirty) load();
-  useEffect(() => {
-    if (!dirty) return undefined;
-    const release = holdUnsaved(() => true);
-    const unguard = guardLeave((to, leave) => {
-      if (to.workspace === route.workspace && to.settings === route.settings && to.item === route.item) return false;
-      ask({ title: "Leave without saving the draft?", detail: "Your changes to this workflow draft are not saved.", action: "Discard and leave" }, leave);
-      return true;
-    });
-    return () => { release(); unguard(); };
-  }, [dirty, route.workspace, route.settings, route.item]);
+  useLeaveGuard(dirty, { title: "Leave without saving the draft?", detail: "Your changes to this workflow draft are not saved." },
+    (to) => to.workspace === route.workspace && to.settings === route.settings && to.item === route.item);
   const tag = versionTag(base.revision);
   const setStatus = (id: string, patch: Partial<Status>) => { setDef({ ...def, statuses: def.statuses.map((item) => item.id === id ? { ...item, ...patch } : item) }); };
   const removeStatus = (id: string) => {

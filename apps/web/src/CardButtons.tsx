@@ -47,7 +47,7 @@ function PopButton({ name, issue, className, editable, children, popup, textName
 function useCardSave(issue: Issue) {
   const save = useSave(issue, issue.key);
   const refresh = useRefresh();
-  return (patch: IssuePatch, what: string) => {
+  return (patch: IssuePatch | ((latest: Issue) => IssuePatch), what: string) => {
     const card = document.querySelector(`.board [data-issue="${issue.id}"]`);
     const heading = card?.closest(".column")?.querySelector("h2, h3");
     save(patch).then((outcome) => {
@@ -64,7 +64,8 @@ function useCardSave(issue: Issue) {
   };
 }
 
-const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
+/** Adds or removes one assignee on the issue as it is by then: the card shows an earlier pick only once the board has refetched. */
+const assigned = (id: string, add: boolean) => ({ assigneeIds }: Issue): IssuePatch => ({ assigneeIds: [...assigneeIds.filter((item) => item !== id), ...(add ? [id] : [])] });
 
 /** The assignee avatar in the card's head: the first assignee (with "+n"), or an outline person; opens the Assignee popup. */
 export function CardAssignee({ issue, editable, names }: { issue: Issue; editable: boolean; names: string[] }) {
@@ -80,7 +81,7 @@ export function CardAssignee({ issue, editable, names }: { issue: Issue; editabl
   const name = first ? `Assignees: ${names.join(", ")}` : "Add assignee";
   return <PopButton issue={issue.key} name={name} className="card-assignee" editable={editable} tooltip={first ? `Assigned to ${names.join(", ")}` : "Unassigned"}
     popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={items()} selected={issue.assigneeIds} empty="No people"
-      onPick={(value) => { send({ assigneeIds: toggle(issue.assigneeIds, value) }, "assignees"); }} />}>
+      onPick={(value) => { send(assigned(value, !issue.assigneeIds.includes(value)), "assignees"); }} />}>
     {first ? <Avatar name={first} /> : <NoAssigneeIcon />}
     {names.length > 1 && <span className="more" aria-hidden="true">+{names.length - 1}</span>}
   </PopButton>;

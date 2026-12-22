@@ -1,4 +1,7 @@
 import type { components } from "@schoty/sdk";
+import { Conflict } from "./Conflict.tsx";
+import { useLeaveGuard } from "./leave.ts";
+import { sameDoc } from "./richtext.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
@@ -256,22 +259,30 @@ function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) 
 type Drag = { index: number; edge: "move" | "resize"; x: number; y: number; dx: number; dy: number };
 
 /** Edits name, scope and the widget layout. Every pointer operation has a button or field alternative. */
-function DashboardEditor({ dashboard, title, onDone }: { dashboard: Dashboard; title: (w: Widget) => string; onDone: () => void }) {
+function DashboardEditor({ dashboard: live, title, onDone }: { dashboard: Dashboard; title: (w: Widget) => string; onDone: () => void }) {
+  // Edits apply to the version the editor opened; a newer one on the server is a conflict (412).
+  const [from, setFrom] = useState(live);
+  return <DashboardForm key={from.version} dashboard={from} title={title} onLoad={setFrom} onDone={onDone} />;
+}
+
+function DashboardForm({ dashboard, title, onLoad, onDone }: { dashboard: Dashboard; title: (w: Widget) => string; onLoad: (latest: Dashboard) => void; onDone: () => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const views = useViews();
   const action = useAction();
-  // Edits apply to the version the editor opened; a newer one on the server is a conflict (412).
-  const [version] = useState(dashboard.version);
   const [name, setName] = useState(dashboard.name);
   const [scope, setScope] = useState(dashboard.scope);
   const [project, setProject] = useState(dashboard.scopeId ?? "");
   const [widgets, setWidgets] = useState<Widget[]>(dashboard.widgets);
   const [kind, setKind] = useState<Kind>("view_list");
-  const [stale, setStale] = useState(false);
+  const [theirs, setTheirs] = useState<Dashboard>();
   const [announcement, setAnnouncement] = useState("");
   const [drag, setDrag] = useState<Drag>();
   const grid = useRef<HTMLDivElement>(null);
+
+  const dirty = !sameDoc([name, scope, project, widgets], [dashboard.name, dashboard.scope, dashboard.scopeId ?? "", dashboard.widgets]);
+  useLeaveGuard(dirty, { title: "Leave without saving?", detail: `Your changes to the dashboard ${dashboard.name} are not saved.` },
+    (to) => to.workspace === workspace && to.page === "dashboards" && to.item === dashboard.id);
 
   const add = () => {
     const size = sizes[kind];
@@ -316,21 +327,20 @@ function DashboardEditor({ dashboard, title, onDone }: { dashboard: Dashboard; t
     setDrag({ index, edge: (event.target as HTMLElement).dataset.edge === "resize" ? "resize" : "move", x: event.clientX, y: event.clientY, dx: 0, dy: 0 });
   };
 
-  return <Form className="dashboard-editor" action={action} submit={() => {
+  const save = (version: number) => {
     void action.run(async () => {
-      try {
-        data(await api.PUT("/workspaces/{workspace}/dashboards/{dashboard}", {
-          params: { path: { workspace, dashboard: dashboard.id }, header: { "If-Match": versionTag(version) } },
-          body: { name: name.trim(), scope, ...(scope === "project" && { scopeId: project }), widgets },
-        }));
-      } catch (error) {
-        if (problemCode(error) === "stale_version") { setStale(true); return; }
-        throw error;
-      }
+      const path = { workspace, dashboard: dashboard.id };
+      const result = await api.PUT("/workspaces/{workspace}/dashboards/{dashboard}", {
+        params: { path, header: { "If-Match": versionTag(version) } },
+        body: { name: name.trim(), scope, ...(scope === "project" && { scopeId: project }), widgets },
+      });
+      if (result.response.status === 412) { setTheirs(data(await api.GET("/workspaces/{workspace}/dashboards/{dashboard}", { params: { path } }))); return; }
+      data(result);
       await refresh();
       onDone();
     });
-  }}>
+  };
+  return <Form className="dashboard-editor" action={action} submit={() => { save(dashboard.version); }}>
     <label className="field"><span>Dashboard name</span><input id="dashboard-name" name="name" value={name} onChange={(event) => { setName(event.target.value); }} required maxLength={200} /></label>
     <ScopeFields scope={scope} project={project} onScope={setScope} onProject={setProject} />
     <div className="inline-form">
@@ -383,13 +393,10 @@ function DashboardEditor({ dashboard, title, onDone }: { dashboard: Dashboard; t
         </div>
       </fieldset>;
     })}
-    {stale && <div className="notice error" role="alert">
-      <p>Someone else changed this dashboard after you started editing, so your changes were not saved.</p>
-      <button type="button" onClick={() => { void refresh(); onDone(); }}>Discard my changes and reload</button>
-    </div>}
+    {theirs && <Conflict what="This dashboard" onOverwrite={() => { setTheirs(undefined); save(theirs.version); }} onLoad={() => { onLoad(theirs); void refresh(); }} />}
     <FormError />
     <div className="actions">
-      <button type="submit">Save dashboard</button>
+      <button type="submit" disabled={theirs !== undefined}>Save dashboard</button>
       <button type="button" className="secondary" onClick={onDone}>Cancel</button>
     </div>
   </Form>;
