@@ -3,6 +3,7 @@ import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/re
 import { createContext, useContext } from "react";
 import { api, data, pages } from "./api.ts";
 import { filterProjects } from "./filters.ts";
+import { today } from "./time.ts";
 
 export type Project = components["schemas"]["Project"];
 export type SavedView = components["schemas"]["SavedView"];
@@ -86,6 +87,10 @@ export function useTypesOf(projects: string[]) {
 export function workflowStatus(types: ProjectIssueType[] | undefined, issue: Pick<Issue, "type" | "status">): WorkflowStatus | undefined {
   return types?.find((item) => item.type.key === issue.type)?.statuses?.find((status) => status.id === issue.status);
 }
+
+/** Whether an issue is past its due date and still open. */
+export const isLate = (issue: Pick<Issue, "dueDate">, status: WorkflowStatus | undefined) =>
+  Boolean(issue.dueDate && issue.dueDate < today()) && status !== undefined && status.category !== "done" && status.category !== "canceled";
 
 export function statusName(types: ProjectIssueType[] | undefined, issue: Pick<Issue, "type" | "status">): string {
   return workflowStatus(types, issue)?.name ?? issue.status;

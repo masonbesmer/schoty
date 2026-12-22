@@ -2588,8 +2588,10 @@ func (e ViewBackground) Valid() bool {
 const (
 	ViewDisplayCardFieldsAssignees ViewDisplayCardFields = "assignees"
 	ViewDisplayCardFieldsBlocked   ViewDisplayCardFields = "blocked"
+	ViewDisplayCardFieldsChildren  ViewDisplayCardFields = "children"
 	ViewDisplayCardFieldsDates     ViewDisplayCardFields = "dates"
 	ViewDisplayCardFieldsLabels    ViewDisplayCardFields = "labels"
+	ViewDisplayCardFieldsMilestone ViewDisplayCardFields = "milestone"
 	ViewDisplayCardFieldsPriority  ViewDisplayCardFields = "priority"
 	ViewDisplayCardFieldsStatus    ViewDisplayCardFields = "status"
 	ViewDisplayCardFieldsType      ViewDisplayCardFields = "type"
@@ -2602,9 +2604,13 @@ func (e ViewDisplayCardFields) Valid() bool {
 		return true
 	case ViewDisplayCardFieldsBlocked:
 		return true
+	case ViewDisplayCardFieldsChildren:
+		return true
 	case ViewDisplayCardFieldsDates:
 		return true
 	case ViewDisplayCardFieldsLabels:
+		return true
+	case ViewDisplayCardFieldsMilestone:
 		return true
 	case ViewDisplayCardFieldsPriority:
 		return true
@@ -6786,7 +6792,7 @@ type ViewDisplay struct {
 	// BackgroundImage Opaque id of the view's uploaded background image (ADR 0061), served by `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image endpoints: saving a view may send back the stored id or omit it (both keep it); any other id is 422. Public boards never show it.
 	BackgroundImage *openapi_types.UUID `json:"backgroundImage,omitempty"`
 
-	// CardFields What board cards show besides the key and title (ADR 0074). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none.
+	// CardFields What board cards show besides the key and title (ADR 0074, ADR 0176). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none.
 	CardFields *[]ViewDisplayCardFields `json:"cardFields,omitempty"`
 
 	// Columns List columns in order. Empty means the default set.

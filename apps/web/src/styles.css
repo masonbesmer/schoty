@@ -198,6 +198,8 @@ textarea { resize: vertical; }
 .page-title h1 { margin: 0; }
 .issues tbody tr:hover { background: var(--hover); }
 .trash-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
+.trash-issue { display: grid; gap: .125rem; flex: 1 1 12rem; min-inline-size: 0; }
+.trash-issue .muted { font-size: var(--text-sm); }
 .public-page .column { background: var(--sunken); border-radius: var(--radius-lg); padding: .5rem; min-height: 8rem; }
 .column.drop { outline: 2px dashed var(--focus); outline-offset: -2px; }
 .column.unmapped { outline: 1px dashed var(--input-line); outline-offset: -1px; }
@@ -593,6 +595,9 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .schedule-bar { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)) calc(12 * var(--px)); margin-block: calc(4 * var(--px)) calc(8 * var(--px)); }
 .schedule-bar h3 { margin: 0; white-space: nowrap; }
 .schedule-bar .switcher { margin-inline-start: auto; }
+/* On a phone the select says "Month" by itself, so the whole toolbar keeps to one row (P09-004). */
+@container schedule (max-width: 32rem) { .switcher-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .schedule-bar { flex-wrap: nowrap; } .period-long { display: none; } }
+@container schedule (min-width: 32.01rem) { .period-short { display: none; } }
 .schedule-step { display: flex; gap: calc(4 * var(--px)); }
 .schedule-step .icon-only { display: grid; place-items: center; inline-size: var(--target); padding: 0; }
 /* The help line fits the pointer: the keyboard and drag sentence only where there is a mouse, a short touch hint elsewhere. */
@@ -609,10 +614,10 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .day { min-height: 2rem; min-width: 2rem; padding: 0 .4rem; background: transparent; color: var(--ink); }
 .day[aria-current] { text-decoration: underline 2px; }
 .day[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-.chips-day { list-style: none; margin: .2rem 0 0; padding: 0; display: grid; gap: .15rem; font-size: .78rem; }
+.chips-day { list-style: none; margin: .2rem 0 0; padding: 0; display: grid; gap: .15rem; font-size: var(--text-xs); }
 /* A day's issues are one line each, cut with an ellipsis inside the cell (A15-3; "day-chip", not the filter bar's "chip"). */
 .chips-day li { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.day-chip { background: var(--notice); border-radius: 4px; padding: .1rem .3rem; cursor: grab; }
+.day-chip { display: grid; align-content: center; background: var(--notice); border-radius: 4px; padding: .1rem .3rem; cursor: grab; }
 /* The link is the chip's own box, not an inline run past the cell's edge, so all of it can be tapped inside the cell. */
 .day-chip a { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--ink); text-decoration: none; }
 /* The timeline sizes itself to this container. The calendar never shows its grid at 40rem or less: Calendar measures the
@@ -672,8 +677,13 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
   .timeline-row:hover .timeline-dates { opacity: 1; pointer-events: auto; }
 }
 .timeline-track { position: relative; height: 100%; }
-.timeline-head { color: var(--muted); font-size: .75rem; }
-.tick, .milestone-mark { position: absolute; bottom: .2rem; padding-inline-start: 2px; }
+/* The axis: the days on the lower line and the milestones above them, so neither covers the other (P09-010). Today's number and
+   the line under it are the accent's (P09-021). */
+.timeline-head { color: var(--muted); font-size: var(--text-xs); }
+.tick { position: absolute; bottom: .2rem; padding-inline-start: 2px; }
+.tick.today { color: var(--accent-text); font-weight: 700; }
+.milestone-mark { position: absolute; top: .2rem; translate: -50%; line-height: 1.2; }
+.today-line { position: absolute; inset-block: var(--row) 0; inline-size: 2px; margin-inline-start: -1px; background: var(--accent); }
 .bar { position: absolute; top: 8px; bottom: 8px; display: flex; align-items: center; justify-content: space-between; background: var(--accent); color: var(--on-accent);
   border-radius: 6px; font-size: .75rem; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
 .bar.closed { background: var(--muted); cursor: default; }
@@ -801,6 +811,7 @@ summary { padding-block: max(0px, calc((var(--hit) - 1lh) / 2)); }
 td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-actions > a { display: inline-flex; align-items: center; min-height: var(--hit); }
 /* An issue key and title in one such link: the flex layout drops the space between them. */
 a.key-title { gap: .35em; }
+.key-title code { flex: none; white-space: nowrap; }
 /* Issue keys in lists read as tracker keys, not code. */
 .issues td > code { font: 500 .857rem var(--body); color: var(--muted); letter-spacing: .02em; white-space: nowrap; }
 .view-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-block-end: 1rem; box-shadow: inset 0 -2px var(--divider); }
@@ -828,6 +839,7 @@ a.key-title { gap: .35em; }
 .filter-value { display: grid; gap: .75rem; }
 .filter-value .field-error { max-inline-size: 18rem; margin: 0; color: var(--danger); font-size: var(--text-sm); }
 .filter-editor legend { font-weight: 600; font-size: .857em; color: var(--muted); padding: 0; }
+.saved-chip .info-tip { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .filter-editor .filter-bar { margin-block: .25rem 0; }
 
 /* The issue's Activity is in css/activity.css (ADR 0086); comment text as read: */
@@ -984,15 +996,25 @@ img.schoty-image { display: block; max-width: 100%; max-height: 32rem; height: a
 .created-notice p { margin: 0; }
 
 /* The bulk-edit bar (A15-12): on a wide, tall screen it stays at the top of the list and the page scrolls focus clear of it. */
-@media (min-width: 651px) and (min-height: 601px) { html:has(.bulk-bar) { scroll-padding-block-start: calc(var(--bulk-bar-size, 0px) + .75rem); } }
-/* On a phone, a short window or at 200% zoom the full form would cover most of the page, and left at the top of the list it
+html:has(.bulk-bar:not(.bulk-dock)) { scroll-padding-block-start: calc(var(--bulk-bar-size, 0px) + .75rem); }
+.bulk-bar .bulk-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: 0 0 .5rem; }
+/* A date and its Clear are one control. */
+.bulk-date { display: flex; align-items: end; gap: .25rem; }
+.bulk-bar:not(.bulk-dock) .bulk-date { grid-column: span 2; }
+.bulk-bar:not(.bulk-dock) .bulk-date > .field { flex: 1; min-inline-size: 0; }
+.bulk-progress { color: var(--muted); font-variant-numeric: tabular-nums; }
+.bulk-progress:empty { display: none; }
+.bulk-bar .bulk-progress { margin: .5rem 0 0; }
+.bulk-bar #bulk-result { margin: .75rem 0 0; max-block-size: 30svh; overflow-y: auto; }
+.bulk-dock #bulk-result, .bulk-dock .bulk-progress { margin: 0 0 calc(6 * var(--px)); }
+/* On a phone or tablet, a short window or at 200% zoom the full form would cover most of the page, and left at the top of the list it
    is a scroll away from rows selected further down. There (IssueList's useCompact) it is one slim row fixed to the bottom
    of the window: the count, two quick picks, "More…" and Clear (R4). It clears the home indicator, and the page keeps room
    under the last row and scrolls focus clear of it, so the bar never sits over a row or the focused control. */
 .bulk-dock { position: fixed; z-index: 3; inset: auto var(--bulk-dock-end, 0px) 0 var(--bulk-dock-start, 0px); margin: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   border-block-start: 1px solid var(--line); box-shadow: var(--shadow-3);
   padding: calc(6 * var(--px)) max(calc(8 * var(--px)), env(safe-area-inset-right)) calc(6 * var(--px) + env(safe-area-inset-bottom)) max(calc(12 * var(--px)), env(safe-area-inset-left)); }
-.bulk-dock-row { display: flex; align-items: center; gap: calc(6 * var(--px)); min-block-size: var(--target); }
+.bulk-dock-row { display: flex; align-items: center; gap: calc(6 * var(--px)); min-block-size: calc(44 * var(--px)); }
 .bulk-dock .bulk-count { flex: none; white-space: nowrap; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 /* The quick picks share what the count and buttons leave (a long status name is cut short rather than pushing "More…" off),
    up to a comfortable width on a wide, short window. */
@@ -1013,6 +1035,11 @@ html:has(.bulk-dock) .toast { inset-block-end: calc(var(--bulk-bar-size, 0px) + 
 .dialog.bulk-sheet .dialog-head { position: sticky; inset-block-start: -1.5rem; z-index: 1; align-items: center; margin: -1.5rem -1.5rem .5rem; padding: .75rem 1rem .5rem 1.5rem;
   background: var(--overlay-bg); }
 .dialog.bulk-sheet fieldset { margin: 0; padding: 0; border: 0; }
+/* Two even columns (one on a phone); each date takes its Clear with it, and the trash ends the list by itself (P07-014). */
+.dialog.bulk-sheet fieldset.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); align-items: end; gap: .75rem 1rem; }
+.dialog.bulk-sheet .bulk-date > .field { flex: 1; min-inline-size: 0; }
+.dialog.bulk-sheet .bulk-trash { grid-column: 1 / -1; justify-self: start; }
+.dialog.bulk-sheet .bulk-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: -.5rem 0 .5rem; }
 /* Staged changes stay in view at the sheet's foot while the controls scroll, so Apply is always one tap away. */
 .dialog.bulk-sheet .bulk-pending { position: sticky; inset-block-end: calc(-1.5rem - env(safe-area-inset-bottom)); margin: 1rem -1.5rem calc(-1.5rem - env(safe-area-inset-bottom));
   padding: .75rem 1.5rem calc(.75rem + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--divider); background: var(--overlay-bg); }

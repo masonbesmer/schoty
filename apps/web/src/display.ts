@@ -7,7 +7,7 @@ export type CardField = NonNullable<components["schemas"]["ViewDisplay"]["cardFi
 
 /** What a board card can show besides its key and title (ADR 0074); `blocked` also marks list rows. */
 export const cardFieldLabel: Record<CardField, string> = {
-  type: "Type", status: "Status", priority: "Priority", assignees: "Assignees", labels: "Labels", dates: "Dates", blocked: "Blocked",
+  type: "Type", status: "Status", priority: "Priority", assignees: "Assignees", labels: "Labels", milestone: "Milestone", dates: "Dates", children: "Child issues", blocked: "Blocked",
 };
 const allCardFields = Object.keys(cardFieldLabel) as CardField[];
 

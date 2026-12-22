@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { Checklist } from "./forms.tsx";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, PriorityLabel, TypeLabel } from "./Badges.tsx";
@@ -42,40 +42,40 @@ export function fieldValueText(issue: Issue, fieldId: string, names: TableNames)
 export const shownFields = (ids: string[] | undefined, names: TableNames): FieldDefinition[] =>
   (ids ?? []).flatMap((id) => names.allFields.filter((field) => field.id === id));
 
-function Cell({ column, issue, names, blocked, extra }: { column: Column; issue: Issue; names: TableNames; blocked: boolean; extra?: ReactNode }) {
+function Cell({ column, issue, names, blocked }: { column: Column; issue: Issue; names: TableNames; blocked: boolean }) {
   const route = useRoute();
   switch (column) {
-    case "key": return <td><code>{issue.key}</code>{extra}</td>;
+    case "key": return <td><code>{issue.key}</code></td>;
     case "title": {
       // The issue opens over the page it is listed on (a project list, view, My work…), keeping its filter, sort,
       // grouping and columns, so closing it comes back there (V12-10).
       const target = { ...route, issue: issue.key };
-      return <td className="title-cell"><a href={href(target)} onClick={(event) => { follow(event, target); }}>{issue.title}</a> {blocked && issue.blocked && <BlockedBadge />} <Checklist checklist={issue.checklist} />{extra}</td>;
+      return <td className="title-cell"><a href={href(target)} onClick={(event) => { follow(event, target); }}>{issue.title}</a> {blocked && issue.blocked && <BlockedBadge />} <Checklist checklist={issue.checklist} /></td>;
     }
-    case "type": return <td><TypeLabel types={names.typesOf(issue.projectId)} type={issue.type} />{extra}</td>;
-    case "status": return <td><IssueStatus types={names.typesOf(issue.projectId)} issue={issue} />{extra}</td>;
-    case "priority": return <td><PriorityLabel priority={issue.priority} />{extra}</td>;
-    case "assignees": return <td><Avatars named names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} />{extra}</td>;
-    case "labels": return <td>{issue.labelIds.length > 0 ? <LabelChips names={issue.labelIds.map(names.label)} /> : "—"}{extra}</td>;
-    case "start-date": return <td className="date">{issue.startDate ? <DateText value={issue.startDate} /> : "—"}{extra}</td>;
-    case "due-date": return <td className="date">{issue.dueDate ? <DateText value={issue.dueDate} /> : "—"}{extra}</td>;
-    case "updated-at": return <td className="date"><DateText value={issue.updatedAt} />{extra}</td>;
+    case "type": return <td><TypeLabel types={names.typesOf(issue.projectId)} type={issue.type} /></td>;
+    case "status": return <td><IssueStatus types={names.typesOf(issue.projectId)} issue={issue} /></td>;
+    case "priority": return <td><PriorityLabel priority={issue.priority} /></td>;
+    case "assignees": return <td><Avatars named names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} /></td>;
+    case "labels": return <td>{issue.labelIds.length > 0 ? <LabelChips names={issue.labelIds.map(names.label)} /> : "—"}</td>;
+    case "start-date": return <td className="date">{issue.startDate ? <DateText value={issue.startDate} /> : "—"}</td>;
+    case "due-date": return <td className="date">{issue.dueDate ? <DateText value={issue.dueDate} /> : "—"}</td>;
+    case "updated-at": return <td className="date"><DateText value={issue.updatedAt} /></td>;
   }
 }
 
 export type Selection = { selected: ReadonlySet<string>; onSelect: (ids: string[], on: boolean) => void };
 
-/** A row, with the issue's actions menu after its title (or first column) and on right-click or Shift+F10. */
+/** A row, with the issue's actions menu in a column of its own at the end (P15-008) and on right-click or Shift+F10. */
 function Row({ issue, columns, fields, names, blocked, selection }: {
   issue: Issue; columns: Column[]; fields: FieldDefinition[]; names: TableNames; blocked: boolean; selection: Selection | undefined;
 }) {
   const menu = useIssueMenu(issue);
-  const at = columns.includes("title") ? "title" : columns[0];
   return <tr data-issue={issue.id} {...menu.contextProps}>
     {selection && <td><label className="check-target"><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
       onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></label></td>}
-    {columns.map((c) => <Cell key={c} column={c} issue={issue} names={names} blocked={blocked} extra={c === at && <>{menu.trigger}{menu.element}</>} />)}
+    {columns.map((c) => <Cell key={c} column={c} issue={issue} names={names} blocked={blocked} />)}
     {fields.map((field) => <td key={field.id}>{fieldValueText(issue, field.id, names) || "—"}</td>)}
+    <td className="issue-actions">{menu.trigger}{menu.element}</td>
   </tr>;
 }
 
@@ -94,12 +94,13 @@ export function IssueTable({ issues, columns = defaultColumns, fieldColumns, gro
   return groups.map((group) => {
     const all = selection !== undefined && group.issues.every((issue) => selection.selected.has(issue.id));
     // A table with many columns scrolls sideways in its own focusable area rather than past the page (A15-4).
-    const table = <TableScroll label={group.label ? `${group.label} table` : `${label ?? "Issues"} table`}><table className="issues">
+    const table = <TableScroll label={group.label ? `${group.label} table` : `${label ?? "Issues"} table`} actions><table className="issues">
       <thead><tr>
         {selection && <th scope="col"><label className="check-target"><input type="checkbox" aria-label={group.label ? `Select all in ${group.label}` : "Select all issues"} checked={all}
           onChange={(event) => { selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked); }} /></label></th>}
         {columns.map((c) => <th key={c} scope="col" className={c === "title" ? "title-cell" : undefined}>{columnLabel[c]}</th>)}
         {fields.map((field) => <th key={field.id} scope="col">{field.definition.name}</th>)}
+        <th scope="col"><span className="visually-hidden">Actions</span></th>
       </tr></thead>
       <tbody>{group.issues.map((issue) => <Row key={issue.id} issue={issue} columns={columns} fields={fields} names={names} blocked={blocked} selection={selection} />)}</tbody>
     </table></TableScroll>;

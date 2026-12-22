@@ -5979,8 +5979,8 @@ export interface components {
             columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
             /** @description Custom fields shown as list columns after `columns`, in order (QA A17-4). Each is active and applicable in at least one project the view's author can read when saved; a field deactivated or unbound later stays stored and clients leave its column out. */
             fieldColumns?: string[];
-            /** @description What board cards show besides the key and title (ADR 0074). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none. */
-            cardFields?: ("type" | "status" | "priority" | "assignees" | "labels" | "dates" | "blocked")[];
+            /** @description What board cards show besides the key and title (ADR 0074, ADR 0176). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none. */
+            cardFields?: ("type" | "status" | "priority" | "assignees" | "labels" | "milestone" | "dates" | "children" | "blocked")[];
             /**
              * Format: int32
              * @description Boards only (ADR 0112): the board's cards and column counts leave out issues whose status is in the done or canceled category and that entered it more than this many days ago (the latest status change, or creation). Absent shows them all. Lists and public boards ignore it.

@@ -51,7 +51,7 @@ instances can be seeded in parallel. `state.json` holds the fake agents' service
 | s4 | assignees, labels, custom-field values, milestones and dates on the base issues |
 | s5 | ~23 ATL showcase issues: epic > story > bug > task hierarchy, a bug with every field, rich description (table, code, math, mentions, task list), every relation kind, 6 attachments, threaded/edited/deleted comments, watchers, approvals, an issue walked to Done, 3 issues in review, one per custom type, mentions/assignments for the owner |
 | s6 | 6 templates, 4 recurrences (catch-up history, one paused), 6 automations (enabled, disabled, draft) and issues that fire them, 6 MKT showcase issues, 4 trashed issues, archived LEGACY project (3 issues) |
-| s7 | 14 views (boards with column mappings and backgrounds, swimlanes, lists, personal, custom-field filters/grouping, background image, one owned by Ava), 4 dashboards with every widget kind, public boards on, 2 publications (one revoked) |
+| s7 | 14 views (boards with column mappings and backgrounds, lists, personal, custom-field filters/grouping, background image, one owned by Ava), 4 dashboards with every widget kind, public boards on, 2 publications (one revoked) |
 | s8 | 4 service identities (one disabled) with tokens and grants, 4 model providers with fake `test-key-…` keys, 5 budgets, 3 agent profiles, 4 pipelines, 8 agent runs (succeeded, failed, running, waiting for start approval, ready, stage question, canceled, plan approval) |
 | s9 | 3 API tokens, preferences, notification preferences and per-project rules, status-change notifications, ~half the inbox read, 2 plugins pinged, backup schedule and a backup run |
 | s10 | Beta 0.9 and Spring campaign released with notes |

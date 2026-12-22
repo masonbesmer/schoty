@@ -214,14 +214,14 @@ function DatesDialog({ item, action, returnFocus, onClose, onSubmit }: {
  * The calendar's and timeline's one toolbar row: Previous · Today · Next, the period shown, then the zoom or "Show" choice.
  * Previous and Next are icon buttons with those names, so the row fits a folded phone with the period beside them.
  */
-function PeriodNav({ label, onStep, onToday, children }: { label: string; onStep: (by: number) => void; onToday: () => void; children: ReactNode }) {
+function PeriodNav({ label, short, onStep, onToday, children }: { label: string; /** The period on a phone, where the row has no room for more. */ short: string; onStep: (by: number) => void; onToday: () => void; children: ReactNode }) {
   return <div className="schedule-bar">
     <div className="schedule-step">
       <button type="button" className="secondary icon-only" aria-label="Previous" {...tip("Previous")} onClick={() => { onStep(-1); }}><ChevronLeft /></button>
       <button type="button" className="secondary" onClick={onToday}>Today</button>
       <button type="button" className="secondary icon-only" aria-label="Next" {...tip("Next")} onClick={() => { onStep(1); }}><ChevronRight /></button>
     </div>
-    <h3 aria-live="polite">{label}</h3>
+    <h3 aria-live="polite"><span className="period-long">{label}</span><span className="period-short">{short}</span></h3>
     {children}
   </div>;
 }
@@ -266,14 +266,18 @@ export function Calendar({ view }: { view: SavedView }) {
   const [mode, setMode] = usePreference("calendar-mode", "month");
   const period: CalendarMode = mode === "week" ? "week" : "month";
   const [selected, setSelected] = useState(() => dateAfter(0));
+  // The month or week on screen. A click on a greyed day of the next or last month shows that day below and keeps the
+  // month (P09-019); every other way to a day goes to its month.
+  const [anchor, setAnchor] = useState(selected);
+  const goTo = (day: string) => { setSelected(day); setAnchor(day); };
   const [page] = useState(monthPager);
-  const range = calendarRange(period, selected);
+  const range = calendarRange(period, anchor);
   const schedule = useSchedule(view.id, range);
   const s = schedule.data;
   const grid = useRef<HTMLTableElement>(null);
-  // Under 40rem (a folded phone, or an unfolded one in portrait with the sidebar open) the grid's seven columns are about
-  // 50px each, too narrow for an issue's key and title: the period is shown as an agenda of days instead.
-  const [narrow, measure] = useNarrow(40);
+  // Under 46rem (a phone, or an unfolded one in portrait) the grid's seven columns are at most 90px each, too narrow for an
+  // issue's key and title: the period is shown as an agenda of days instead (P09-005).
+  const [narrow, measure] = useNarrow(46);
   const list = useRef<HTMLOListElement>(null);
   // The agenda's "Change dates" button that opened the Dates dialog, so focus goes back to it after the change.
   const trigger = useRef<HTMLElement>(null);
@@ -301,11 +305,14 @@ export function Calendar({ view }: { view: SavedView }) {
     }
   }
   const milestonesOn = (day: string) => (s?.milestones ?? []).filter((m) => milestoneDay(m) === day);
-  const month = selected.slice(0, 7);
+  // One-day items come before long ones, which would otherwise take a line of every day they pass (P09-020).
+  const length = (item: Item) => { const occupied = span(item); return occupied ? daysBetween(occupied.from, occupied.to) : 0; };
+  for (const [day, items] of onDay) onDay.set(day, items.toSorted((a, b) => length(a) - length(b)));
+  const month = anchor.slice(0, 7);
   const today = dateAfter(0);
   const selectedItems = onDay.get(selected) ?? [];
   // The agenda lists the month itself (or the week), not the grid's leading and trailing days of other months.
-  const shown = timelineRange(period, selected);
+  const shown = timelineRange(period, anchor);
   const milestoneDays = (s?.milestones ?? []).flatMap((m) => milestoneDay(m) ?? []);
   const agendaDays = narrow && s ? agenda(s.issues, shown, today, milestoneDays) : [];
   const agendaEmpty = agendaDays.every((d) => d.entries.length === 0 && milestonesOn(d.day).length === 0);
@@ -321,15 +328,16 @@ export function Calendar({ view }: { view: SavedView }) {
     if (!next) return;
     event.preventDefault();
     moved.current = true;
-    setSelected(next);
+    goTo(next);
   };
 
   return <section aria-labelledby="calendar-title" className="schedule" ref={measure}>
     {/* The page header names the view and the mode; this heading stays for the outline and names the grid. */}
     <h2 id="calendar-title" className="visually-hidden">{view.name} · Calendar</h2>
-    <PeriodNav label={formatDay(selected, period === "month" ? { month: "long", year: "numeric" } : { day: "numeric", month: "long", year: "numeric" })}
-      onStep={(by) => { setSelected(step(period, selected, by)); }} onToday={() => { toToday.current = true; setSelected(today); }}>
-      <label className="switcher"><span>Show</span><select value={period} onChange={(event) => { setMode(event.target.value); }}>
+    <PeriodNav label={formatDay(anchor, period === "month" ? { month: "long", year: "numeric" } : { day: "numeric", month: "long", year: "numeric" })}
+      short={formatDay(anchor, period === "month" ? { month: "short", year: "numeric" } : { day: "numeric", month: "short" })}
+      onStep={(by) => { goTo(step(period, anchor, by)); }} onToday={() => { toToday.current = true; goTo(today); }}>
+      <label className="switcher"><span className="switcher-label">Show</span><select value={period} onChange={(event) => { setMode(event.target.value); }}>
         <option value="month">Month</option><option value="week">Week</option>
       </select></label>
     </PeriodNav>
@@ -475,6 +483,7 @@ export function Timeline({ view }: { view: SavedView }) {
     const to = Math.min(days.length, end);
     return { left: from * px, width: Math.max(0, to - from) * px, cutStart: start < 0, cutEnd: end > days.length };
   };
+  const today = dateAfter(0);
   // A milestone's diamond and line only inside the period: one outside it widened the scroll past the axis.
   const inRange = (day: string | undefined): day is string => day !== undefined && day >= range.from && day <= range.to;
   // A day's number shows when the day is wide enough for it; otherwise Mondays, or the 1st of each month in a long period.
@@ -511,8 +520,9 @@ export function Timeline({ view }: { view: SavedView }) {
 
   return <section aria-labelledby="timeline-title" className="schedule">
     <h2 id="timeline-title" className="visually-hidden">{view.name} · Timeline</h2>
-    <PeriodNav label={zoom === "month" ? formatDay(range.from, rangeFormat.month) : formatDayRange(range.from, range.to, rangeFormat[zoom])} onStep={(by) => { setAnchor(step(zoom, anchor, by)); }} onToday={() => { setAnchor(dateAfter(0)); }}>
-      <label className="switcher"><span>Zoom</span><select value={zoom} onChange={(event) => { setZoom(event.target.value); }}>
+    <PeriodNav label={zoom === "month" ? formatDay(range.from, rangeFormat.month) : formatDayRange(range.from, range.to, rangeFormat[zoom])}
+      short={zoom === "month" ? formatDay(range.from, { month: "short", year: "numeric" }) : formatDayRange(range.from, range.to, zoom === "week" ? { day: "numeric", month: "short" } : { month: "short" })} onStep={(by) => { setAnchor(step(zoom, anchor, by)); }} onToday={() => { setAnchor(dateAfter(0)); }}>
+      <label className="switcher"><span className="switcher-label">Zoom</span><select value={zoom} onChange={(event) => { setZoom(event.target.value); }}>
         <option value="week">Week</option><option value="month">Month</option><option value="quarter">Quarter</option>
       </select></label>
     </PeriodNav>
@@ -527,10 +537,12 @@ export function Timeline({ view }: { view: SavedView }) {
       <div className="timeline-row timeline-head" aria-hidden="true">
         <div className="timeline-label">Issue</div>
         <div className="timeline-track">
-          {days.map((day, at) => ticked(day) && <span key={day} className="tick" style={{ left: at * px }}>{Number(day.slice(8))}</span>)}
-          {s?.milestones.map((m) => { const day = milestoneDay(m); return inRange(day) && <span key={m.id} className="milestone-mark" style={{ left: daysBetween(range.from, day) * px }} title={m.name}>◆</span>; })}
+          {days.map((day, at) => ticked(day) && <span key={day} className={day === today ? "tick today" : "tick"} style={{ left: at * px }}>{Number(day.slice(8))}</span>)}
+          {s?.milestones.map((m) => { const day = milestoneDay(m); return inRange(day) && <span key={m.id} className="milestone-mark" style={{ left: daysBetween(range.from, day) * px + px / 2 }} title={m.name}>◆</span>; })}
         </div>
       </div>
+      {/* Before the rows, so the bars and their keys are drawn over it. */}
+      {inRange(today) && <div className="today-line" style={{ insetInlineStart: `calc(var(--label) + ${String(daysBetween(range.from, today) * px + px / 2)}px)` }} />}
       <ol className="timeline-rows" ref={rowsRef}>
         {rows.map((item) => {
           const geometry = bar(item);
@@ -567,7 +579,13 @@ export function Timeline({ view }: { view: SavedView }) {
           const y1 = (row.get(from.id) ?? 0) * ROW + ROW / 2;
           const y2 = (row.get(to.id) ?? 0) * ROW + ROW / 2;
           const x1 = a.left + a.width;
-          return <path key={`${d.fromIssueId}:${d.toIssueId}`} d={`M${String(x1)} ${String(y1)} h6 V${String(y2)} H${String(b.left)}`} markerEnd="url(#arrow)" />;
+          // The arrow turns down in the gap before the blocked bar and its head stops at the bar's edge, not under it (P09-021).
+          // Where the next bar starts too soon for that, the arrow comes down onto its top or bottom edge.
+          if (b.left - x1 < 14) {
+            const x = Math.max(b.left + 6, Math.min(x1 + 6, b.left + b.width - 6));
+            return <path key={`${d.fromIssueId}:${d.toIssueId}`} d={`M${String(x1)} ${String(y1)} H${String(x)} V${String(y2 + (y2 > y1 ? -1 : 1) * (ROW / 2 - 8))}`} markerEnd="url(#arrow)" />;
+          }
+          return <path key={`${d.fromIssueId}:${d.toIssueId}`} d={`M${String(x1)} ${String(y1)} h6 V${String(y2)} H${String(b.left - 1)}`} markerEnd="url(#arrow)" />;
         })}
       </svg>
     </div>}
