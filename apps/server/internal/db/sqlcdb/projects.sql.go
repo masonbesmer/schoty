@@ -208,7 +208,7 @@ func (q *Queries) ListDeletedProjects(ctx context.Context, workspaceID uuid.UUID
 }
 
 const listGrantableUsers = `-- name: ListGrantableUsers :many
-SELECT m.user_id, u.display_name, m.role
+SELECT m.user_id, u.display_name, m.role, u.kind
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
 WHERE m.workspace_id = $1 AND m.user_id > $2
@@ -226,6 +226,7 @@ type ListGrantableUsersRow struct {
 	UserID      uuid.UUID
 	DisplayName string
 	Role        string
+	Kind        string
 }
 
 // The people a project manager may grant access (ADR 0103): active members and guests of the
@@ -239,7 +240,12 @@ func (q *Queries) ListGrantableUsers(ctx context.Context, arg ListGrantableUsers
 	var items []ListGrantableUsersRow
 	for rows.Next() {
 		var i ListGrantableUsersRow
-		if err := rows.Scan(&i.UserID, &i.DisplayName, &i.Role); err != nil {
+		if err := rows.Scan(
+			&i.UserID,
+			&i.DisplayName,
+			&i.Role,
+			&i.Kind,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

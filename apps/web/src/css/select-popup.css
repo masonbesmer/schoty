@@ -23,13 +23,16 @@
 .select-list [role="option"].active { background: var(--hover); }
 .select-list:focus-visible [role="option"].active, .select-search:focus-within ~ * [role="option"].active { outline: 0; }
 .select-icon { display: inline-grid; place-items: center; flex: none; color: var(--muted); }
-.select-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The name, then quieter what leads there; a note takes a line of its own under them (P18-002). */
+.select-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(8 * var(--px)); }
+.select-label { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-via { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--text-sm); }
 .select-detail { flex: none; margin-inline-end: calc(4 * var(--px)); color: var(--ink); }
-.select-detail + .select-label { color: var(--muted); }
+.select-detail + .select-text .select-label { color: var(--muted); }
 /* A row that cannot be picked now (an unmet transition, A07-10): muted, with its reason after the name. */
 .select-list [role="option"][aria-disabled="true"] { cursor: default; }
-.select-list [role="option"][aria-disabled="true"] .select-label { color: var(--muted); }
-.select-note { flex: 1 1 auto; min-width: 0; margin-inline-start: calc(8 * var(--px)); color: var(--muted); font-size: var(--text-sm); text-align: end; }
+.select-list [role="option"][aria-disabled="true"] :is(.select-label, .select-icon, .select-icon *) { color: var(--muted); }
+.select-note { flex: 1 0 100%; min-width: 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.35; }
 .select-check { flex: none; color: var(--muted); }
 /* People: 38px rows with a 28px initials tile; groups under 10px uppercase headings, split by a line. */
 .select-list [role="option"]:has(.select-avatar) { min-height: calc(38 * var(--px)); }

@@ -218,6 +218,31 @@ func explain(rule *api.WorkflowRule, leaf func(*api.WorkflowRule) bool) (bool, [
 	}
 }
 
+// Unmet returns every leaf that keeps rule from being met, where Explain stops at the first: all failing parts of an
+// "and", all parts of an "or". What a "not" asks for is the opposite of its leaves, so of those only the kind is said.
+func Unmet(rule *api.WorkflowRule, leaf func(*api.WorkflowRule) bool) []api.WorkflowRule {
+	if rule == nil || Evaluate(rule, leaf) {
+		return nil
+	}
+	switch rule.Kind {
+	case "and", "or":
+		var out []api.WorkflowRule
+		for _, child := range *rule.Rules {
+			out = append(out, Unmet(&child, leaf)...)
+		}
+		return out
+	case "not":
+		_, kinds := explain(rule, leaf)
+		out := make([]api.WorkflowRule, len(kinds))
+		for i, kind := range kinds {
+			out[i] = api.WorkflowRule{Kind: kind}
+		}
+		return out
+	default:
+		return []api.WorkflowRule{*rule}
+	}
+}
+
 func Default() api.WorkflowDefinition {
 	return api.WorkflowDefinition{InitialStatus: "backlog", Statuses: []api.WorkflowStatus{
 		{Id: "backlog", Name: "Backlog", Category: "backlog", Color: "#64748b"},

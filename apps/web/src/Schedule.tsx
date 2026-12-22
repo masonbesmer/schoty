@@ -9,6 +9,7 @@ import { addDays, agenda, calendarRange, dayList, daysBetween, monthPager, resiz
 import { focusLost, trigger } from "./focus.ts";
 import { Alert, Form, FormError, useAction, val, type Action } from "./forms.tsx";
 import { categoryLabel } from "./IssueRows.tsx";
+import { may } from "./may.ts";
 import { dateAfter, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, useRoute, follow } from "./route.ts";
@@ -39,6 +40,13 @@ const milestoneDay = (m: Milestone) => m.targetDate ?? m.startDate;
 const dateLabels: Record<string, string> = { startDate: "Start date", dueDate: "Due date", body: "Dates" };
 const dateCodes: Record<string, string> = { empty_patch: "are missing: choose a start or a due date", invalid_date: "is not a valid date (years 1 to 9999)",
   before_start_date: "is before the start date" };
+
+/** Whether the reader may move an issue: only these are draggable and have a way to change their dates (P09-006). */
+function useMovable() {
+  const { projects } = useScope();
+  const open = new Set(projects.filter((project) => may(project).edit).map((project) => project.id));
+  return (item: Item) => open.has(item.projectId);
+}
 
 /** Issues drawn in one calendar day before "+n more" (A15-3). */
 const DAY_CHIPS = 4;
@@ -274,6 +282,7 @@ export function Calendar({ view }: { view: SavedView }) {
   // The agenda's "Change dates" button that opened the Dates dialog, so focus goes back to it after the change.
   const trigger = useRef<HTMLElement>(null);
   const toToday = useRef(false);
+  const movable = useMovable();
   const reschedule = useReschedule(() => {
     if (!narrow) grid.current?.querySelector<HTMLElement>(`[data-day="${selected}"]`)?.focus();
     else if (trigger.current?.isConnected) trigger.current.focus();
@@ -359,8 +368,8 @@ export function Calendar({ view }: { view: SavedView }) {
                 <span className="agenda-title" {...cut(item.title)}>{item.title}</span>
                 <span className="agenda-mark">{markLabel[mark]}</span>
               </a>
-              <button type="button" className="quiet icon-only agenda-dates" aria-label={`Change dates for ${item.key}`} {...tip("Change dates")}
-                onClick={(event) => { trigger.current = event.currentTarget; reschedule.edit(item); }}><CalendarIcon /></button>
+              {movable(item) && <button type="button" className="quiet icon-only agenda-dates" aria-label={`Change dates for ${item.key}`} {...tip("Change dates")}
+                onClick={(event) => { trigger.current = event.currentTarget; reschedule.edit(item); }}><CalendarIcon /></button>}
             </li>)}
           </ul>
         </li>)}
@@ -385,7 +394,7 @@ export function Calendar({ view }: { view: SavedView }) {
             onClick={() => { setSelected(day); }} onKeyDown={(event) => { keyboard(event, day); }}>{Number(day.slice(8))}</button>
           <ul className="chips-day">
             {marks.map((m) => <li key={m.id} className="milestone" title={m.name}>◆ {m.name}</li>)}
-            {items.slice(0, DAY_CHIPS).map((item) => <li key={item.id} className={closed(item) ? "day-chip closed" : "day-chip"} draggable={!closed(item)} title={`${item.key} ${item.title}`}
+            {items.slice(0, DAY_CHIPS).map((item) => <li key={item.id} className={closed(item) ? "day-chip closed" : "day-chip"} draggable={movable(item) && !closed(item)} title={`${item.key} ${item.title}`}
               onDragStart={(event) => { event.dataTransfer.setData("text/plain", `${item.id}|${day}`); event.dataTransfer.effectAllowed = "move"; }}>
               <a tabIndex={-1} {...open(item)}>{item.key} {item.title}</a>
             </li>)}
@@ -404,7 +413,7 @@ export function Calendar({ view }: { view: SavedView }) {
         <ul className="records">{selectedItems.map((item) => <li key={item.id} className="inline-form">
           <a className="key-title" {...open(item)}><code>{item.key}</code> {item.title}</a>
           <span className="muted">{datesText(item.startDate, item.dueDate)}</span>
-          <button type="button" className="secondary" aria-label={`Change dates for ${item.key}`} onClick={() => { reschedule.edit(item); }}>Change dates</button>
+          {movable(item) && <button type="button" className="secondary" aria-label={`Change dates for ${item.key}`} onClick={() => { reschedule.edit(item); }}>Change dates</button>}
         </li>)}</ul>}
     </section>
     </>}
@@ -447,6 +456,7 @@ export function Timeline({ view }: { view: SavedView }) {
   const schedule = useSchedule(view.id, range);
   const s = schedule.data;
   const rowsRef = useRef<HTMLOListElement>(null);
+  const movable = useMovable();
   const reschedule = useReschedule((item) => { rowsRef.current?.querySelector<HTMLElement>(`[data-dates="${item.id}"]`)?.focus(); });
   const open = useOpen();
   const route = useRoute();
@@ -482,7 +492,7 @@ export function Timeline({ view }: { view: SavedView }) {
   const blocks = (item: Item) => (s?.dependencies ?? []).filter((d) => d.fromIssueId === item.id).map((d) => keyOf.get(d.toIssueId)).filter(Boolean);
 
   const down = (event: PointerEvent<HTMLElement>, item: Item) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || !movable(item)) return;
     // Touch has no hover to find "Dates": tapping a bar opens it there, even for a closed issue that cannot be dragged.
     if (closed(item)) { if (event.pointerType !== "mouse") reschedule.edit(item); return; }
     if (reschedule.busy) { reschedule.notify("Wait for the current change to finish."); return; }
@@ -542,11 +552,11 @@ export function Timeline({ view }: { view: SavedView }) {
               <a {...open(item)} {...cut(`${item.key} ${item.title}`)}><code>{item.key}</code> {item.title}</a>
               <span className="visually-hidden">{datesText(item.startDate, item.dueDate)}{others.length > 0 && `, blocks ${others.join(", ")}`}</span>
               {/* Out of sight until pointed at or focused, so the bars keep the row's width; a tap on the bar is the touch path. */}
-              <button type="button" className="quiet timeline-dates" aria-label={`Dates for ${item.key}`} data-dates={item.id} {...tip("Dates")}
-                onClick={() => { reschedule.edit(item); }}><CalendarIcon /></button>
+              {movable(item) && <button type="button" className="quiet timeline-dates" aria-label={`Dates for ${item.key}`} data-dates={item.id} {...tip("Dates")}
+                onClick={() => { reschedule.edit(item); }}><CalendarIcon /></button>}
             </div>
             <div className="timeline-track">
-              <div className={`bar${closed(item) ? " closed" : ""}${geometry.cutStart ? " cut-start" : ""}${geometry.cutEnd ? " cut-end" : ""}`} data-issue={item.key}
+              <div className={`bar${closed(item) ? " closed" : ""}${movable(item) ? "" : " fixed"}${geometry.cutStart ? " cut-start" : ""}${geometry.cutEnd ? " cut-end" : ""}`} data-issue={item.key}
                 style={{ left: geometry.left, width: geometry.width }} aria-hidden="true"
                 onPointerDown={(event) => { down(event, item); }} onPointerMove={moveTo} onPointerUp={(event) => { up(event, item); }} onPointerCancel={() => { setDrag(undefined); }}>
                 <span className="handle" data-edge="start" />

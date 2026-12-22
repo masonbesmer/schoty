@@ -185,20 +185,20 @@ func Validate(d Definition) error {
 		add("", "Add at least one step.")
 	}
 	if len(d.Nodes) > MaxNodes || len(d.Edges) > MaxEdges {
-		add("", "A rule has at most %d steps and %d connections.", MaxNodes, MaxEdges)
+		add("", "A rule can have at most %d steps and %d connections.", MaxNodes, MaxEdges)
 		return out
 	}
 	nodes := map[string]Node{}
 	for _, n := range d.Nodes {
 		switch {
 		case !nodeID.MatchString(n.ID) || n.ID == TriggerNode:
-			add(n.ID, "Step ids use letters, digits, '_' and '-' (at most 32), and cannot be %q.", TriggerNode)
+			add(n.ID, "The step id must use only letters, digits, '_' and '-' (at most 32), and cannot be %q.", TriggerNode)
 			continue
 		case nodes[n.ID].ID != "":
 			add(n.ID, "Step id %s is used twice.", n.ID)
 			continue
 		case utf8.RuneCountInString(n.Label) > 100:
-			add(n.ID, "Step labels have at most 100 characters.")
+			add(n.ID, "The step label must have at most 100 characters.")
 		}
 		nodes[n.ID] = n
 		validateNode(n, d.Trigger, add)
@@ -245,7 +245,7 @@ func validateTrigger(t Trigger, add func(string, string, ...any)) {
 		if t.Schedule == nil || len(t.States) > 0 || len(t.Statuses) > 0 {
 			add(TriggerNode, "A schedule trigger needs a schedule.")
 		} else if _, err := t.Schedule.Rule(); err != nil {
-			add(TriggerNode, "The schedule is invalid: %v.", err)
+			add(TriggerNode, "The schedule is not valid: %v.", err)
 		}
 	default:
 		add(TriggerNode, "Unknown trigger %q.", t.Type)
@@ -263,34 +263,40 @@ func subset(values, allowed []string) bool {
 	return true
 }
 
+// sentence is an error of a step as its problem says it.
+func sentence(err error) string {
+	text := err.Error()
+	return strings.ToUpper(text[:1]) + text[1:] + "."
+}
+
 func validateNode(n Node, t Trigger, add func(string, string, ...any)) {
 	switch n.Type {
 	case "condition":
 		if n.Condition == nil || n.Action != nil || n.DelaySeconds != 0 {
-			add(n.ID, "A condition step has a condition and nothing else.")
+			add(n.ID, "A condition step must have a condition and nothing else.")
 			return
 		}
 		count := 0
 		if err := validateCondition(*n.Condition, 0, &count); err != nil {
-			add(n.ID, "%v", err)
+			add(n.ID, "%s", sentence(err))
 		}
 		if !t.IssueScoped() && t.Type != Webhook {
-			add(n.ID, "Conditions test an issue; a schedule trigger has none.")
+			add(n.ID, "A condition needs an issue to test, and a schedule trigger has none.")
 		}
 	case "delay":
 		if n.Condition != nil || n.Action != nil || n.DelaySeconds < 1 || n.DelaySeconds > MaxDelaySeconds {
-			add(n.ID, "A delay waits between 1 second and 30 days.")
+			add(n.ID, "The delay must be between 1 second and 30 days.")
 		}
 	case "action":
 		if n.Action == nil || n.Condition != nil || n.DelaySeconds != 0 {
-			add(n.ID, "An action step has an action and nothing else.")
+			add(n.ID, "An action step must have an action and nothing else.")
 			return
 		}
 		if err := validateAction(*n.Action); err != nil {
-			add(n.ID, "%v", err)
+			add(n.ID, "%s", sentence(err))
 		}
 		if t.Type == Schedule && n.Action.needsIssue() {
-			add(n.ID, "This action changes the issue that triggered the rule; a schedule trigger has none.")
+			add(n.ID, "This action needs the issue that triggered the rule, and a schedule trigger has none.")
 		}
 	default:
 		add(n.ID, "Unknown step type %q.", n.Type)
@@ -300,7 +306,7 @@ func validateNode(n Node, t Trigger, add func(string, string, ...any)) {
 func validateCondition(c Condition, depth int, count *int) error {
 	*count++
 	if depth > 5 || *count > MaxConditions {
-		return errors.New("conditions nest at most 5 deep with at most 50 tests")
+		return errors.New("conditions must nest at most 5 deep, with at most 50 tests")
 	}
 	kinds := 0
 	for _, set := range []bool{c.All != nil, c.Any != nil, c.Not != nil, c.Field != ""} {
@@ -309,7 +315,7 @@ func validateCondition(c Condition, depth int, count *int) error {
 		}
 	}
 	if kinds != 1 {
-		return errors.New("each condition is exactly one of all, any, not, or a field test")
+		return errors.New("each condition must be exactly one of all, any, not, or a field test")
 	}
 	for _, list := range [][]Condition{c.All, c.Any} {
 		if list != nil && len(list) == 0 {
@@ -328,7 +334,7 @@ func validateCondition(c Condition, depth int, count *int) error {
 		return nil
 	}
 	if len(c.Values) > 50 {
-		return errors.New("a test has at most 50 values")
+		return errors.New("a test must have at most 50 values")
 	}
 	values := func(check func(string) bool) error {
 		if len(c.Values) == 0 {
@@ -353,12 +359,12 @@ func validateCondition(c Condition, depth int, count *int) error {
 		return values(isUUID)
 	case (c.Field == "assignees" || c.Field == "milestone") && (c.Op == "isEmpty" || c.Op == "isNotEmpty"):
 		if len(c.Values) > 0 {
-			return fmt.Errorf("%s %s takes no values", c.Field, c.Op)
+			return fmt.Errorf("the test %s %s must have no values", c.Field, c.Op)
 		}
 		return nil
 	case c.Field == "title" && c.Op == "contains":
 		if len(c.Values) != 1 || c.Values[0] == "" || utf8.RuneCountInString(c.Values[0]) > 200 {
-			return errors.New("title contains takes one text of at most 200 characters")
+			return errors.New("the title test needs one text of at most 200 characters")
 		}
 		return nil
 	}
@@ -382,7 +388,7 @@ func validIDs(ids []uuid.UUID) bool {
 func validateAction(a Action) error {
 	text := func(min, max int) error {
 		if n := utf8.RuneCountInString(strings.TrimSpace(a.Text)); n < min || n > max || strings.ContainsRune(a.Text, 0) {
-			return fmt.Errorf("text must have %d to %d characters", min, max)
+			return fmt.Errorf("the text must have %d to %d characters", min, max)
 		}
 		return nil
 	}
@@ -395,7 +401,7 @@ func validateAction(a Action) error {
 		return true
 	}
 	if a.Type != ActionAgentQueue && (a.AgentProfileID != nil || a.PipelineID != nil) {
-		return errors.New("only agent.queue takes an agent profile and a pipeline")
+		return errors.New("only agent.queue can have an agent profile and a pipeline")
 	}
 	update := a.Priority != nil || a.AddLabelIDs != nil || a.RemoveLabelIDs != nil || a.AddAssigneeIDs != nil || a.RemoveAssigneeIDs != nil ||
 		a.MilestoneID != nil || a.ClearMilestone || a.DueInDays != nil
@@ -403,28 +409,28 @@ func validateAction(a Action) error {
 	case ActionUpdate:
 		switch {
 		case !update || a.ToStatus != "" || a.Text != "" || a.TemplateID != nil || a.Recipients != nil || a.UserIDs != nil || a.URL != "":
-			return errors.New("an update changes at least one of priority, labels, assignees, milestone, or due date, and nothing else")
+			return errors.New("choose what to change: priority, labels, assignees, milestone or due date, and nothing else")
 		case a.Priority != nil && !slices.Contains(priorities, *a.Priority):
 			return errors.New("unknown priority")
 		case !validIDs(a.AddLabelIDs) || !validIDs(a.RemoveLabelIDs) || !validIDs(a.AddAssigneeIDs) || !validIDs(a.RemoveAssigneeIDs):
-			return errors.New("label and assignee lists hold at most 50 different ids")
+			return errors.New("label and assignee lists must hold at most 50 different ids")
 		case a.MilestoneID != nil && a.ClearMilestone:
 			return errors.New("set or clear the milestone, not both")
 		case a.DueInDays != nil && (*a.DueInDays < 0 || *a.DueInDays > 3650):
-			return errors.New("due in days is between 0 and 3650")
+			return errors.New("due in days must be between 0 and 3650")
 		}
 	case ActionTransition:
 		if !statusID.MatchString(a.ToStatus) || update || !empty(a.Text != "", a.TemplateID != nil, a.Recipients != nil, a.UserIDs != nil, a.URL != "") {
-			return errors.New("a transition names a target status and nothing else")
+			return errors.New("choose the status to move to, and nothing else")
 		}
 	case ActionComment:
 		if update || !empty(a.ToStatus != "", a.TemplateID != nil, a.Recipients != nil, a.UserIDs != nil, a.URL != "") {
-			return errors.New("a comment has text and nothing else")
+			return errors.New("a comment must have text and nothing else")
 		}
 		return text(1, 5000)
 	case ActionCreate:
 		if update || !empty(a.ToStatus != "", a.Recipients != nil, a.UserIDs != nil, a.URL != "") {
-			return errors.New("issue creation takes a title and optionally a template")
+			return errors.New("a new issue must have only a title and optionally a template")
 		}
 		if a.TemplateID == nil || a.Text != "" {
 			return text(1, 500)
@@ -432,18 +438,18 @@ func validateAction(a Action) error {
 	case ActionNotify:
 		if update || !empty(a.ToStatus != "", a.TemplateID != nil, a.URL != "") || !subset(a.Recipients, []string{"assignees", "creator"}) || !validIDs(a.UserIDs) ||
 			len(a.Recipients)+len(a.UserIDs) == 0 {
-			return errors.New("a notification goes to assignees, the creator, or chosen people")
+			return errors.New("choose who to notify: assignees, the creator, or chosen people")
 		}
 		return text(1, 500)
 	case ActionWebhook:
 		if update || !empty(a.ToStatus != "", a.TemplateID != nil, a.Recipients != nil, a.UserIDs != nil, a.Text != "") {
-			return errors.New("a webhook takes a URL and nothing else")
+			return errors.New("a webhook must have a URL and nothing else")
 		}
 		return ValidWebhookURL(a.URL)
 	case ActionAgentQueue:
 		if update || !empty(a.ToStatus != "", a.TemplateID != nil, a.Recipients != nil, a.UserIDs != nil, a.Text != "", a.URL != "") ||
 			a.AgentProfileID == nil || a.PipelineID == nil || *a.AgentProfileID == uuid.Nil || *a.PipelineID == uuid.Nil {
-			return errors.New("agent.queue takes an agent profile and a pipeline and nothing else")
+			return errors.New("choose an agent and a published pipeline, and nothing else")
 		}
 	default:
 		return fmt.Errorf("unknown action %q", a.Type)
@@ -463,9 +469,9 @@ func validateEdges(d Definition, nodes map[string]Node) Problems {
 		case seen[[2]string{e.From, e.To}]:
 			out = append(out, Problem{NodeID: e.From, Message: "Two connections join the same steps."})
 		case fromOK && from.Type == "condition" && e.When != "true" && e.When != "false":
-			out = append(out, Problem{NodeID: e.From, Message: "Connections from a condition are labeled true or false."})
+			out = append(out, Problem{NodeID: e.From, Message: "Every connection from a condition must be labeled true or false."})
 		case !(fromOK && from.Type == "condition") && e.When != "":
-			out = append(out, Problem{NodeID: e.From, Message: "Only connections from a condition are labeled."})
+			out = append(out, Problem{NodeID: e.From, Message: "Only connections from a condition can be labeled."})
 		}
 		seen[[2]string{e.From, e.To}] = true
 	}

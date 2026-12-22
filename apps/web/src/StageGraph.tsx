@@ -1,5 +1,6 @@
 import { ReactFlow, type Edge, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { useMedia } from "./swipe.ts";
 
 export type GraphStage = { id: string; name: string; needs: string[]; approval: boolean; state?: string | undefined };
 
@@ -8,6 +9,8 @@ export type GraphStage = { id: string; name: string; needs: string[]; approval: 
  * and keyboard users get the same content from the list callers render next to it.
  */
 export function StageGraph({ stages, caption, stateLabel }: { stages: GraphStage[]; caption: string; stateLabel?: (state: string) => string }) {
+  // On a touch screen a swipe scrolls the page; the list beside the graph has all of it (P19-004).
+  const touch = useMedia("(pointer: coarse)");
   const ids = new Set(stages.map((s) => s.id));
   const depth: Record<string, number> = {};
   for (let pass = 0; pass <= stages.length; pass++) {
@@ -26,7 +29,7 @@ export function StageGraph({ stages, caption, stateLabel }: { stages: GraphStage
   return <figure className="stage-graph">
     <div className="stage-canvas">
       <ReactFlow nodes={nodes} edges={edges} fitView nodesDraggable={false} nodesConnectable={false} nodesFocusable={false}
-        edgesFocusable={false} elementsSelectable={false} zoomOnScroll={false} preventScrolling={false} />
+        edgesFocusable={false} elementsSelectable={false} zoomOnScroll={false} preventScrolling={false} panOnDrag={!touch} proOptions={{ hideAttribution: true }} fitViewOptions={{ maxZoom: 1 }} />
     </div>
     <figcaption className="muted">{caption}</figcaption>
   </figure>;

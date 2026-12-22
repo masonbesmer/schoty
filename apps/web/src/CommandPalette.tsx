@@ -1,3 +1,4 @@
+import { may } from "./may.ts";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { rank, type Command } from "./commands.ts";
@@ -62,7 +63,7 @@ export function CommandPalette({ onClose, theme, setTheme, signOut, run: act }: 
       return { id: `view:${v.id}`, group: "Views", label: project ? `${v.name} in ${project.name}` : v.name, run: go({ workspace, view: v.id }),
         aliases: v.display.layout === "list" ? "list" : "board" };
     }),
-    ...projects.map((p) => ({ id: `trash:${p.id}`, group: "Projects", label: `Trash in ${p.name}`, run: go({ workspace, project: p.id, trash: true }) })),
+    ...projects.filter((p) => may(p).edit).map((p) => ({ id: `trash:${p.id}`, group: "Projects", label: `Trash in ${p.name}`, run: go({ workspace, project: p.id, trash: true }) })),
     ...projects.filter((p) => p.capabilities.mutateIssues)
       .map((p) => ({ id: `csv:${p.id}`, group: "Projects", label: `Import CSV into ${p.name}`, run: go({ workspace, project: p.id, csv: true }) })),
     { id: "settings:projects", group: "Settings", label: "Settings: Projects", run: go({ workspace, settings: "projects" }) },

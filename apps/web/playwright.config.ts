@@ -72,7 +72,8 @@ export default defineConfig({
     { name: "qa5-css", testMatch: "qa5-css.spec.ts", dependencies: ["qa5-data"] },
     { name: "qa5-issue", testMatch: "qa5-issue.spec.ts", dependencies: ["qa5-css"] },
     { name: "qa5-board", testMatch: "qa5-board.spec.ts", dependencies: ["qa5-issue"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa5-board"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa5-board"] },
+    { name: "qa5-settings", testMatch: "qa5-settings.spec.ts", dependencies: ["qa5-board"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa5-settings"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa5-settings"] },
   ],
 });

@@ -8,8 +8,9 @@ import { CardFieldChoices, ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { focusAfter, nextRow } from "./focus.ts";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
-import { projectOfView, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
-import { groupableFields, projectFields } from "./grouping.ts";
+import { may } from "./may.ts";
+import { isWorkspaceAdmin, projectOfView, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
+import { fieldGone, groupableFields, projectFields } from "./grouping.ts";
 import { FilterBar, useViewProjects } from "./FilterBar.tsx";
 import { joinFilter, splitFilter, withFilter } from "./filters.ts";
 import { tip } from "./tooltip.ts";
@@ -197,7 +198,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
 }
 
 function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage: (view: SavedView) => void; onLoad: (latest: SavedView) => void; onClose: () => void }) {
-  const { workspace, projects } = useScope();
+  const { workspace, projects, role } = useScope();
   const key = useKey();
   const refresh = useRefresh();
   const action = useAction();
@@ -222,6 +223,9 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
   if (grouping === "field" && !groupField && fields[0]) setGroupField(fields[0].id);
   const hiddenField = view.display.groupFieldId !== undefined && !fields.some((field) => field.id === view.display.groupFieldId) ? view.display.groupFieldId : undefined;
   const [scope, setScope] = useState(view.scope);
+  // Only the scopes this person may share with, as in Save as view (P09-007), and the one the view already has.
+  const shareable = projects.filter((project) => may(project).configure || (view.scope === "project" && project.id === view.scopeId));
+  const everyone = isWorkspaceAdmin(role) || view.scope === "workspace";
   const [layout, setLayout] = useState(view.display.layout);
   const [columns, setColumns] = useState<Column[]>(view.display.columns.length > 0 ? view.display.columns : defaultColumns);
   const [background, setBackground] = useState(view.display.background);
@@ -275,11 +279,12 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
       <label className="field"><span>View name</span><input name="name" defaultValue={view.name} required maxLength={200} /></label>
       <label className="field"><span>Visible to</span><select value={scope} onChange={(event) => { setScope(event.target.value as SavedView["scope"]); }}>
         <option value="personal">Only the owner</option>
-        <option value="project">Everyone in a project</option><option value="workspace">Everyone in the workspace</option>
+        {shareable.length > 0 && <option value="project">Everyone in a project</option>}{everyone && <option value="workspace">Everyone in the workspace</option>}
       </select></label>
+      {(shareable.length === 0 || !everyone) && <p className="hint">{shareable.length === 0 ? "Only managers of a project can share a view with everyone in it" : "You can share it with the projects you manage"}; workspace owners and admins can share one with the whole workspace.</p>}
       {/* A personal or workspace view whose filter names one project starts on that project (A06-4). */}
       {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={projectOfView(view)}>
-        {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+        {shareable.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
       </select></label>}
       {view.query && <fieldset className="filter-editor"><legend>Filter</legend>
         <FilterBar chips={chips} onChange={setChips} base={joinFilter(rest, [])} projects={filterProjects} />
@@ -297,7 +302,7 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
       {layout === "board" && <BackgroundImage view={view} onChanged={(next) => { onImage(next); if (next.display.backgroundImage) setBackground(undefined); }} />}
       {layout === "board" && <CardFieldChoices fields={cardFields} onChange={setCardFields} />}
       {layout === "list" && <>
-        <GroupBy grouping={grouping} fieldId={groupField} fields={fields} withProject hiddenField={hiddenField}
+        <GroupBy grouping={grouping} fieldId={groupField} fields={fields} withProject hiddenField={hiddenField} hiddenName={hiddenField && fieldGone(types.map((query) => query.data), hiddenField)}
           onChange={(next, field) => { setGrouping(next); setGroupField(field); }} />
         <ColumnChoices columns={columns} onChange={setColumns} blocked={cardFields.includes("blocked")}
           fields={columnFields} fieldColumns={fieldColumns} onFields={setFieldColumns}

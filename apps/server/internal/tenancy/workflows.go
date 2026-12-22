@@ -195,6 +195,20 @@ func (s *Service) CloneWorkflowDraft(ctx context.Context, actor, workspace, id u
 	})
 }
 
+// DiscardWorkflowDraft drops the draft of a published workflow (ADR 0179); its versions and its name stay.
+func (s *Service) DiscardWorkflowDraft(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string) (api.Workflow, error) {
+	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.draft_discarded", "", nil, nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
+		row, err := checkedWorkflow(ctx, q, workspace, id, tag)
+		if err != nil {
+			return row, err
+		}
+		if len(row.Draft) == 0 || row.LatestVersion == 0 {
+			return row, ErrWorkflowDraft
+		}
+		return q.SaveWorkflowDraft(ctx, sqlcdb.SaveWorkflowDraftParams{WorkspaceID: workspace, ID: id, Name: row.Name})
+	})
+}
+
 // UpdateWorkflowSettings changes settings that belong to the workflow rather than to a
 // version, so they apply at once to every binding (ADR 0093).
 func (s *Service) UpdateWorkflowSettings(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, input api.WorkflowSettings) (api.Workflow, error) {

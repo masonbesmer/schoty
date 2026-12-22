@@ -6,16 +6,21 @@ import { api, data, requestKey } from "./api.ts";
 import { assistFields, money } from "./admin/AI.tsx";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
+import { useMay } from "./may.ts";
 
 type Field = components["schemas"]["AssistField"];
 type Usage = components["schemas"]["AssistUsage"];
 type Mode = "summary" | "subtasks";
 
-/** Issue AI assist: summary and subtask suggestions from the fields the user chooses (ADR 0045). */
+/**
+ * Issue AI assist: summary and subtask suggestions from the fields the user chooses (ADR 0045). Suggesting subtasks spends the
+ * workspace's budget on something only people who can create issues there can use, so only they are offered it (P17-003, P23-025).
+ */
 export function Assist({ issue }: { issue: Issue }) {
   const { workspace } = useScope();
   const key = useKey();
   const [mode, setMode] = useState<Mode>();
+  const { edit } = useMay(issue.projectId);
   const providers = useQuery({
     queryKey: key("assist-providers"),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/assist-providers", { params: { path: { workspace } }, signal })).items,
@@ -26,7 +31,7 @@ export function Assist({ issue }: { issue: Issue }) {
     <h3 aria-level={2} id="assist-title">AI assist</h3>
     <div className="actions">
       <button type="button" className="secondary" onClick={() => { setMode("summary"); }}>Summarize</button>
-      <button type="button" className="secondary" onClick={() => { setMode("subtasks"); }}>Suggest subtasks</button>
+      {edit && <button type="button" className="secondary" onClick={() => { setMode("subtasks"); }}>Suggest subtasks</button>}
     </div>
     {mode && <AssistDialog issue={issue} mode={mode} providers={usable} onClose={() => { setMode(undefined); }} />}
   </section>;

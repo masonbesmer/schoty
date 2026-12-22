@@ -33,6 +33,17 @@ export function projectFields(types: (ProjectIssueType[] | undefined)[]): FieldD
   return [...fields.values()].sort((a, b) => a.definition.name.localeCompare(b.definition.name));
 }
 
+/**
+ * Why a stored custom field cannot be filtered or grouped by, once the types are loaded; undefined while it can. A field that
+ * was turned off is named to whoever can read its definition; any other is one the reader has no project for (P18-007, P18-008).
+ */
+export function fieldGone(types: (ProjectIssueType[] | undefined)[], id: string): string | undefined {
+  if (types.some((list) => !list) || projectFields(types).some((field) => field.id === id)) return undefined;
+  const known = types.flat().flatMap((type) => type?.definitions ?? []).find((field) => field.id === id);
+  if (!known) return "a field you can’t see here";
+  return known.definition.active ? `${known.definition.name} (not used here)` : `${known.definition.name} (turned off)`;
+}
+
 /** Groups issues client-side over the server's order; multi-valued groupings list an issue under each value. */
 export function groupIssues(issues: Issue[], grouping: Grouping, names: Names, field?: FieldDefinition): Group[] {
   const groups = new Map<string, Group>();

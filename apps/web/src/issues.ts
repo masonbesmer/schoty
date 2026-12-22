@@ -36,12 +36,25 @@ export function useRefresh() {
   return () => client.invalidateQueries({ queryKey: ["schoty", user, workspace] });
 }
 
+/** Status categories in the order work goes through them. */
+export const categoryRank: Record<WorkflowStatus["category"], number> = { backlog: 0, todo: 1, active: 2, done: 3, canceled: 4 };
+
+/**
+ * Statuses as every picker, popup and select lists them: by category, then in the workflow's own order, so one added later
+ * stands with its kind and not after Canceled (P18-001). The Issues page groups them the same way.
+ */
+export const byCategory = <S extends { category: WorkflowStatus["category"] }>(statuses: S[]): S[] => [...statuses].sort((a, b) => categoryRank[a.category] - categoryRank[b.category]);
+
+/** The statuses of several issue types, each once, in that order. */
+export const statusesOf = (types: ProjectIssueType[] | undefined): WorkflowStatus[] =>
+  byCategory([...new Map((types ?? []).flatMap((type) => type.statuses ?? []).map((status) => [status.id, status])).values()]);
+
 const typesQuery = (workspace: string, key: ReturnType<typeof useKey>, project: string) => ({
   queryKey: key("project-types", project),
   staleTime: 60_000,
   queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", {
     params: { path: { workspace, project } }, signal,
-  })).items,
+  })).items.map((type) => type.statuses ? { ...type, statuses: byCategory(type.statuses) } : type),
 });
 
 export function useProjectTypes(project: string | undefined) {
