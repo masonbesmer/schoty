@@ -183,7 +183,7 @@ export function Recurrences({ project }: { project: Project }) {
           });
         }}>Catch up {String(Math.min(20, r.skippedCount ?? 0))}</button>}
         <button className="secondary danger" disabled={action.busy} onClick={() => {
-          ask({ title: "Delete this recurring issue?", detail: "Issues it created are kept.", action: "Delete" }, () => {
+          ask({ title: `Delete the recurring issue ${name ?? ""}?`, detail: `${describeRule(r)}. Issues it created are kept.`, action: "Delete" }, () => {
             action.run(async () => {
               check(await api.DELETE("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}", { params: path(r) }));
               await refresh();

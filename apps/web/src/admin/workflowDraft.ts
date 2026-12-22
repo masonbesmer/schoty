@@ -17,11 +17,17 @@ export function newStatusId(name: string, taken: string[]): string {
   }
 }
 
-/** What stops a draft from saving, named by status and transition (A07-8); the server checks the same (workflow.Validate). */
+/** What stops a draft from saving, named by status and transition (A07-8); the server checks the same. */
 export function draftProblems(def: Definition): string[] {
   const problems: string[] = [];
   const names = new Map(def.statuses.map((status) => [status.id, status.name.trim() || status.id]));
   for (const status of def.statuses) if (!status.name.trim()) problems.push(`Status ${status.id} needs a name.`);
+  const seen = new Set<string>();
+  for (const { name } of def.statuses) {
+    const same = name.trim().toLowerCase();
+    if (same && seen.has(same)) problems.push(`Two statuses are named “${name.trim()}”. Give each a name of its own.`);
+    seen.add(same);
+  }
   if (!names.has(def.initialStatus)) problems.push("Choose the status new issues start in.");
   for (const edge of def.transitions) {
     const label = edge.name.trim() ? `Transition “${edge.name.trim()}”` : "A transition";
