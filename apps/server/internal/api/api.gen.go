@@ -8081,6 +8081,12 @@ type DeleteViewBackgroundImageParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// GetViewBackgroundImageParams defines parameters for GetViewBackgroundImage.
+type GetViewBackgroundImageParams struct {
+	// V Not read. A client puts `ViewDisplay.backgroundImage` here so that a new image has a new URL.
+	V *string `form:"v,omitempty" json:"v,omitempty"`
+}
+
 // UploadViewBackgroundImageParams defines parameters for UploadViewBackgroundImage.
 type UploadViewBackgroundImageParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -9437,7 +9443,7 @@ type ServerInterface interface {
 	DeleteViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params DeleteViewBackgroundImageParams)
 
 	// (GET /workspaces/{workspace}/views/{view}/background-image)
-	GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID)
+	GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params GetViewBackgroundImageParams)
 
 	// (POST /workspaces/{workspace}/views/{view}/background-image)
 	UploadViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params UploadViewBackgroundImageParams)
@@ -10973,7 +10979,7 @@ func (_ Unimplemented) DeleteViewBackgroundImage(w http.ResponseWriter, r *http.
 }
 
 // (GET /workspaces/{workspace}/views/{view}/background-image)
-func (_ Unimplemented) GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID) {
+func (_ Unimplemented) GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params GetViewBackgroundImageParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -24052,8 +24058,24 @@ func (siw *ServerInterfaceWrapper) GetViewBackgroundImage(w http.ResponseWriter,
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetViewBackgroundImageParams
+
+	// ------------- Optional query parameter "v" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "v", r.URL.Query(), &params.V, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "v"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "v", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetViewBackgroundImage(w, r, workspace, view)
+		siw.Handler.GetViewBackgroundImage(w, r, workspace, view, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -40213,6 +40235,7 @@ func (response DeleteViewBackgroundImagedefaultApplicationProblemPlusJSONRespons
 type GetViewBackgroundImageRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	View      ViewID      `json:"view"`
+	Params    GetViewBackgroundImageParams
 }
 
 type GetViewBackgroundImageResponseObject interface {
@@ -51030,11 +51053,12 @@ func (sh *strictHandler) DeleteViewBackgroundImage(w http.ResponseWriter, r *htt
 }
 
 // GetViewBackgroundImage operation middleware
-func (sh *strictHandler) GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID) {
+func (sh *strictHandler) GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params GetViewBackgroundImageParams) {
 	var request GetViewBackgroundImageRequestObject
 
 	request.Workspace = workspace
 	request.View = view
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetViewBackgroundImage(ctx, request.(GetViewBackgroundImageRequestObject))

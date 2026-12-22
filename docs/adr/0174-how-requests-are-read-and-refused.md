@@ -22,8 +22,13 @@
 2. **What is wrong is named.** A malformed parameter or property comes back in `fieldErrors` by its path
    (`milestoneId.value`) with what it takes. Problem titles name their own subject, not "the issue fields".
 3. **Bodies.** A JSON operation refuses a body sent as another media type (415); one without a Content-Type is still read.
-   Unknown properties stay ignored, because refusing them could break clients that send them, iOS 2.0 among them; their
-   names, never values, are logged at debug level.
+   Properties the contract does not have are refused (400), named by path and never with their value, and so are properties
+   sent twice in one object and anything after the JSON value. Ignoring them did something else than what was asked: a
+   misspelled filter returned every issue, and a wrong key inside a wrapper cleared the field. Names count in their exact
+   spelling, though Go would read `Title` as `title`. Objects the contract leaves open (`additionalProperties`) stay open.
+   Query parameters follow the same rule, except on the OAuth and OpenID Connect redirects, whose senders add their own
+   (RFC 6749). What an operation takes is read from the generated code, so the contract is the only list
+   (`checkInput`). Webhook deliveries are not operations of the contract and are not checked.
 4. **Limits.** Operations with a rate limit declare 429 with `Retry-After`. The answer for too many unfinished uploads says
    when the first of them expires, and `listIssueAttachments?unfinished=true` lists the caller's own. Refused CSV imports
    no longer use up the workspace's budget. A connection to the event stream is read at 5 messages a second after a burst
@@ -48,4 +53,5 @@
 
 - An API client that relied on the old leniency can see new refusals (docs/COMPATIBILITY.md lists them).
 - An event may name a stage without moving it (`stageId` alone).
-- Enforcing unknown properties is left to the operator, once the iOS app can be checked against it.
+- A client newer than its server is told about a property the server does not have yet, where it was ignored before.
+  Upgrade the server first, then the agent adapter and other clients.
