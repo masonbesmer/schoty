@@ -1,11 +1,11 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { api, data, message, problemCode } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { useState, type CSSProperties } from "react";
+import { api, data, message } from "../api.ts";
+import { Alert, Field, useSuggested, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
-import { slugify, useAdminAction } from "./common.tsx";
-import { today } from "../time.ts";
+import { ConfirmPassword, roleLabel, slugify, useAdminAction } from "./common.tsx";
+import { slugPattern, slugRule } from "../naming.ts";
 import { href, navigate } from "../route.ts";
 import { Loading } from "../loading.tsx";
 
@@ -15,7 +15,20 @@ function SettingsLink({ section, children }: { section: string; children: string
   return <a href={href({ workspace, settings: section })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: section }); }}>{children}</a>;
 }
 
-const mib = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MiB`;
+/** Bytes in the largest unit that keeps the number at 1 or more, in the powers of 1024 the limits are set in: "4.3 MiB", "2 GiB". */
+export function binarySize(bytes: number) {
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let n = bytes, unit = 0;
+  // 1023.95 would round to "1024.0" of the smaller unit.
+  while (n >= 1023.95 && unit < units.length - 1) { n /= 1024; unit++; }
+  return `${(unit === 0 ? String(n) : n.toFixed(1)).replace(/\.0$/u, "")} ${units[unit] ?? "B"}`;
+}
+
+/** The used part of a quota in words: "less than 1%" rather than a "0%" that reads as nothing. */
+export const share = (part: number, whole: number) => {
+  const percent = whole > 0 ? part / whole * 100 : 0;
+  return part > 0 && percent < 1 ? "less than 1%" : `${String(Math.round(percent))}%`;
+};
 
 /** Attachment storage against the workspace quota. */
 export function Storage() {
@@ -29,28 +42,45 @@ export function Storage() {
     <h2 id="storage-title">Storage</h2>
     {usage.error && <Alert>{message(usage.error)}</Alert>}
     {!u ? !usage.error && <Loading>Loading usage…</Loading> : <>
-      <label className="field"><span>Attachments: {mib(u.attachmentBytes)} of {mib(u.attachmentQuotaBytes)}</span>
-        <meter min={0} max={u.attachmentQuotaBytes} high={u.attachmentQuotaBytes * 0.9} value={u.attachmentBytes} /></label>
-      <p className="muted">Each file can be up to {mib(u.attachmentMaxFileBytes)}. Files being deleted count until cleanup finishes.
+      <label className="field storage-use"><span>Attachments: {binarySize(u.attachmentBytes)} of {binarySize(u.attachmentQuotaBytes)} ({share(u.attachmentBytes, u.attachmentQuotaBytes)})</span>
+        <meter min={0} max={u.attachmentQuotaBytes} high={u.attachmentQuotaBytes * 0.9} value={u.attachmentBytes} className={u.attachmentBytes >= u.attachmentQuotaBytes * 0.9 ? "high" : undefined}
+          style={{ "--used": u.attachmentBytes > 0 ? `max(4px, ${String(Math.min(1, u.attachmentBytes / u.attachmentQuotaBytes) * 100)}%)` : "0px" } as CSSProperties} /></label>
+      <p className="muted">Each file can be up to {binarySize(u.attachmentMaxFileBytes)}. Files being deleted count until cleanup finishes.
         The server administrator sets these limits.</p>
     </>}
   </section>;
 }
 
-function save(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
+/**
+ * Lets the browser download a file by its address, so that it goes straight to disk with the browser's own progress and
+ * under the server's name (P24-004, P24-013). A refusal shows as a failed download, never in place of the page.
+ */
+function download(address: string) {
   const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
+  link.href = address;
+  link.download = "";
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
 }
 
 /** Downloads the workspace dataset (ADR 0031) or the full archive with files (ADR 0038). */
 export function Export() {
   const { workspace, instanceAdmin } = useScope();
   const action = useAdminAction();
-  const day = () => today();
+  const [asked, setAsked] = useState<"archive" | "ndjson">();
+  const [started, setStarted] = useState("");
+  const start = (format: "archive" | "ndjson") => {
+    setAsked(format);
+    setStarted("");
+    action.run(async () => {
+      // The server wants a recent sign-in, and a download cannot ask for the password: ask before it starts.
+      const { recentAuthSeconds } = data(await api.GET("/me"));
+      if (recentAuthSeconds !== undefined && recentAuthSeconds < 10) throw new ConfirmPassword();
+      download(`/api/v2/workspaces/${workspace}/export?format=${format}`);
+      setStarted(`Your browser is downloading the ${format === "archive" ? "archive" : "data file"} and shows its progress. A large workspace can take a while; if the download breaks off, start it again.`);
+    });
+  };
   return <section className="panel" aria-labelledby="export-title">
     {action.dialog}
     <h2 id="export-title">Export</h2>
@@ -61,17 +91,10 @@ export function Export() {
       {instanceAdmin && <> <SettingsLink section="backups">Go to the import on this server</SettingsLink></>}</p>
     <Alert>{action.error}</Alert>
     <div className="actions">
-      <button disabled={action.busy} onClick={() => {
-        action.run(async () => {
-          save(data(await api.GET("/workspaces/{workspace}/export", { params: { path: { workspace }, query: { format: "archive" } }, parseAs: "blob" })), `schoty-export-${day()}.zip`);
-        });
-      }}>{action.busy ? "Preparing export…" : "Download archive"}</button>
-      <button className="secondary" disabled={action.busy} onClick={() => {
-        action.run(async () => {
-          save(data(await api.GET("/workspaces/{workspace}/export", { params: { path: { workspace } }, parseAs: "blob" })), `schoty-export-${day()}.ndjson`);
-        });
-      }}>Download data only</button>
+      <button disabled={action.busy} onClick={() => { start("archive"); }}>{action.busy && asked === "archive" ? "Starting download…" : "Download archive"}</button>
+      <button className="secondary" disabled={action.busy} onClick={() => { start("ndjson"); }}>{action.busy && asked === "ndjson" ? "Starting download…" : "Download data only"}</button>
     </div>
+    <p role="status" className="muted">{started}</p>
   </section>;
 }
 
@@ -81,11 +104,15 @@ type ImportResult = components["schemas"]["WorkspaceImport"];
 export function Import() {
   const action = useAdminAction();
   const [result, setResult] = useState<ImportResult>();
+  const [name, setName] = useState("");
+  // The address follows the name until the person edits it, as in Create workspace; a name without Latin letters suggests none (P24-003).
+  const slug = useSuggested(slugify(name));
   return <section className="panel" aria-labelledby="import-title">
     {action.dialog}
     <h2 id="import-title">Import a workspace</h2>
     <p>Upload an archive exported from a Schoty server with the same version. It becomes a new workspace with new identities;
-      members are matched to existing accounts by email, and others get disabled accounts you can invite later. GitHub links are not imported,
+      members are matched to existing accounts by email and get access with the role the archive gives them; others get disabled accounts you can
+      invite later. Import only archives you trust: Schoty checks that an archive is complete, not who made or edited it. GitHub links are not imported,
       and recurring issues arrive paused.</p>
     <p className="muted">To get an archive, a workspace owner or admin on the source server opens Settings › Data and chooses Download archive.
       {" "}<SettingsLink section="data">Go to the download for this workspace</SettingsLink></p>
@@ -98,36 +125,50 @@ export function Import() {
       setResult(undefined);
       action.run(async () => {
         if (!(file instanceof File) || file.size === 0) throw new Error("Choose an archive file.");
-        const name = val(fields, "name").trim();
-        try {
-          setResult(data(await api.POST("/workspaces/import", {
-            params: { query: { slug: slugify(name), name } },
-            body: file as unknown as string,
-            bodySerializer: (body: unknown) => body as Blob,
-            headers: { "Content-Type": "application/zip" },
-          })));
-        } catch (error) {
-          // The slug comes from the name; say it in the form's words.
-          if (problemCode(error) === "slug_taken") throw new Error(`A workspace with a name like “${name}” already exists. Choose another name.`, { cause: error });
-          throw error;
-        }
+        setResult(data(await api.POST("/workspaces/import", {
+          params: { query: { slug: val(fields, "slug"), name: name.trim() } },
+          body: file as unknown as string,
+          bodySerializer: (body: unknown) => body as Blob,
+          headers: { "Content-Type": "application/zip" },
+        })));
         form.reset();
+        setName("");
+        slug.onChange({ target: { value: "" } });
       });
     }}>
       <fieldset disabled={action.busy}>
         <label className="field"><span>Archive</span><input name="archive" type="file" accept=".zip,application/zip" required /></label>
-        <label className="field"><span>New workspace name</span><input name="name" required maxLength={200} /></label>
+        <Field label="New workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
+        <Field label="Address (slug)" name="slug" aria-describedby="import-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
+        <p id="import-slug-rule" className="muted">Use {slugRule}.</p>
         <button type="submit">{action.busy ? "Importing…" : "Import"}</button>
       </fieldset>
     </form>
     <Alert>{action.error}</Alert>
-    {result && <div role="status" className="notice">
-      <p>Imported <a href={`/?workspace=${result.workspace.id}`}>{result.workspace.name}</a>: {Object.values(result.rows).reduce((a, b) => a + b, 0)} records,
-        {" "}{result.matchedMembers} {result.matchedMembers === 1 ? "member" : "members"} matched to existing accounts.</p>
-      {result.createdAccounts.length > 0 && <>
-        <p>Disabled accounts were created for these people. Invite or reset them to give access:</p>
-        <ul>{result.createdAccounts.map((a) => <li key={a.email}>{a.displayName} ({a.email})</li>)}</ul>
-      </>}
-    </div>}
+    {result && <Imported result={result} />}
   </section>;
+}
+
+const people = (count: number) => count === 1 ? "1 person" : `${String(count)} people`;
+
+/** What the import did, and what it left out (P24-005). */
+function Imported({ result }: { result: ImportResult }) {
+  const accounts = result.matchedAccounts ?? [];
+  const skipped = result.skippedRows ?? {};
+  const left = [
+    [skipped.workspace_memberships, "membership", "memberships"], [skipped.project_grants, "project role", "project roles"],
+    [skipped.issue_assignees, "issue assignment", "issue assignments"], [skipped.issue_field_user_values, "person field value", "person field values"],
+  ].flatMap(([count, one, many]) => typeof count === "number" && count > 0 ? [`${String(count)} ${String(count === 1 ? one : many)}`] : []);
+  return <div role="status" className="notice import-result">
+    <p>Imported <a href={`/?workspace=${result.workspace.id}`}>{result.workspace.name}</a>: {Object.values(result.rows).reduce((a, b) => a + b, 0).toLocaleString("en-US")} records.</p>
+    {accounts.length > 0 && <>
+      <p>{people(accounts.length)} with an account here {accounts.length === 1 ? "is" : "are"} now {accounts.length === 1 ? "a member" : "members"}:</p>
+      <ul>{accounts.map((a) => <li key={a.email}>{a.displayName} ({a.email}){a.role && <>: {roleLabel[a.role]}</>}{!a.active && ", but the account is disabled"}</li>)}</ul>
+    </>}
+    {result.createdAccounts.length > 0 && <>
+      <p>Disabled accounts were created for these people. Invite or reset them to give access:</p>
+      <ul>{result.createdAccounts.map((a) => <li key={a.email}>{a.displayName} ({a.email})</li>)}</ul>
+    </>}
+    {left.length > 0 && <p>Left out because they belong to service identities, which stay on the source server: {left.join(", ")}.</p>}
+  </div>;
 }

@@ -3,6 +3,9 @@ import { Dialog } from "../Dialog.tsx";
 import { api, check, problemCode } from "../api.ts";
 import { Alert, useAction, val } from "../forms.tsx";
 
+/** Thrown by an action to have the password asked before it goes on, as the server's `recent_auth_required` does. */
+export class ConfirmPassword extends Error {}
+
 /**
  * Runs an admin action. When the server asks for recent authentication,
  * it asks for the password, re-authenticates, and retries the same action.
@@ -24,7 +27,7 @@ export function useAdminAction() {
       try {
         await task();
       } catch (error) {
-        if (problemCode(error) === "recent_auth_required") { setRetry({ task }); return; }
+        if (error instanceof ConfirmPassword || problemCode(error) === "recent_auth_required") { setRetry({ task }); return; }
         throw error;
       }
     });

@@ -61,6 +61,30 @@ export function separatorHint(headers: string[]): string | undefined {
   return separator && `This file’s columns seem to be separated by ${separator}. Schoty reads comma-separated files: save it as “CSV (comma delimited)” and choose it again.`;
 }
 
+/** Why a file cannot be read as CSV text, from its first bytes; undefined when it can (QA P08-009). */
+export function unreadable(bytes: Uint8Array<ArrayBuffer>): string | undefined {
+  if (bytes.length === 0) return "This file is empty. Choose another file.";
+  try {
+    // `stream` leaves a character that the end of the bytes cuts in half for the rest of the file.
+    if (!new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: true }).includes("\0")) return undefined;
+  } catch { /* Not UTF-8. */ }
+  return "This file is not UTF-8 text. In your spreadsheet, save it as “CSV UTF-8 (comma delimited)” and choose it again.";
+}
+
+/**
+ * A mapped header that several columns share, with what to do about it: only labels may come from several columns, and one
+ * mapping row stands for all columns of that name (QA P08-006).
+ */
+export function repeatedColumn(headers: string[], mapping: CsvMapping, fieldMapping: CsvFieldMapping): string | undefined {
+  for (const header of distinctHeaders(headers)) {
+    const times = headers.filter((name) => name === header).length;
+    if (times > 1 && (Object.hasOwn(fieldMapping, header) || Object.hasOwn(mapping, header) && mapping[header] !== "labels")) {
+      return `The file has ${String(times)} columns named “${header}”, and only labels may come from several columns. Rename all but one of them in the file and choose it again, or set “${header}” to Not imported.`;
+    }
+  }
+  return undefined;
+}
+
 /** Distinct headers in file order; a repeated header (Jira's Labels) is mapped once and reads every column. */
 export const distinctHeaders = (headers: string[]) => [...new Set(headers)];
 
@@ -119,15 +143,34 @@ const codeText: Record<string, string> = {
   too_many: "has more than 50 values", status_unreachable: "is not a status of this issue type’s workflow", invalid_document: "is not valid text",
   unknown_parent: "is neither the external key of a row nor the key of an issue in this project", ambiguous_parent: "is the external key of several rows",
   parent_cycle: "would make the issue its own ancestor", unknown_milestone: "is not a milestone of this project", milestone_closed: "is a closed milestone",
-  failed: "was refused", invalid_value: "is not a value this field takes", not_applicable: "does not apply to the row’s type",
+  failed: "was refused", invalid_external_key: "has a character that is not allowed", invalid_label: "has a character that is not allowed", invalid_value: "is not a value this field takes", not_applicable: "does not apply to the row’s type",
 };
 
 /** Priority names the import accepts, as the app shows them (the server also takes None, Highest and Lowest). */
 const priorityNames = "No priority, Urgent, High, Medium or Low";
 
+/** What a custom field takes, as the end of a sentence: its kind and its limits (QA P08-010). */
+function takes({ kind, minimum, maximum, maxLength }: components["schemas"]["FieldDefinitionInput"]): string {
+  const range = minimum && maximum ? ` from ${minimum} to ${maximum}` : minimum ? ` of ${minimum} or more` : maximum ? ` up to ${maximum}` : "";
+  switch (kind) {
+    case "integer": return `a whole number${range}`;
+    case "decimal": return `a number${range}`;
+    case "date": return `a date such as 2026-03-01${minimum || maximum ? `, ${range.trim()}` : ""}`;
+    case "datetime": return `a date and time such as 2026-03-01T09:00:00Z${minimum || maximum ? `, ${range.trim()}` : ""}`;
+    case "boolean": return "yes or no";
+    case "single-select": return "the name of one of its options";
+    case "multi-select": return "names of its options, separated by commas";
+    case "user": case "multi-user": return "emails of members who can be assigned here";
+    case "url": return "a web address that starts with http:// or https://";
+    default: return maxLength ? `text of at most ${String(maxLength)} characters` : "text";
+  }
+}
+
 /** A row error as a sentence: the field's label and what is wrong with it, naming the cell's value when the server sends it. */
-export function rowError(error: { field: string; code: string; value?: string | undefined }, fieldNames?: ReadonlyMap<string, string>): string {
-  const custom = error.field.startsWith("customFields.") ? fieldNames?.get(error.field.slice(13)) ?? "Custom field" : undefined;
+export function rowError(error: { field: string; code: string; value?: string | undefined }, fields?: ReadonlyMap<string, components["schemas"]["FieldDefinitionInput"]>): string {
+  const definition = error.field.startsWith("customFields.") ? fields?.get(error.field.slice(13)) : undefined;
+  const custom = error.field.startsWith("customFields.") ? definition?.name ?? "Custom field" : undefined;
+  if (definition && error.code === "invalid_value") return `${definition.name}${error.value === undefined ? "" : ` “${error.value}”`} is not a value this field takes; use ${takes(definition)}`;
   const field = custom ?? (Object.hasOwn(fieldLabel, error.field) ? fieldLabel[error.field as CsvField] : error.field);
   if (error.value !== undefined && error.code === "unknown_priority") return `${field} “${error.value}” is not a priority; use ${priorityNames}`;
   if (error.value !== undefined && error.code === "unknown_type") return `${field} “${error.value}” is not an issue type of this project`;

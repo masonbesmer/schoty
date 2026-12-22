@@ -54,6 +54,18 @@
 /* The header's popovers: View options (280px) and Card properties (200px, switches). */
 .popover.head-pop { --px: calc(1rem / 14); min-width: calc(200 * var(--px)); padding: calc(12 * var(--px)) calc(16 * var(--px)); border-radius: calc(8 * var(--px));
   box-shadow: 0 0 calc(8 * var(--px)) light-dark(rgb(0 0 0 / .2), rgb(0 0 0 / .5)); }
+/* Export CSV: its words where the header has room, its icon where it has not (P08-004). */
+.export-csv .icon { display: none; }
+@media (max-width: 650px) {
+  .view-head .export-csv { display: grid; place-items: center; flex: none; inline-size: max(calc(32 * var(--px)), var(--target)); min-block-size: max(calc(32 * var(--px)), var(--target)); padding: 0; }
+  .export-csv .icon { display: block; }
+  .export-csv > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+.popover.export-pop { inline-size: min(calc(300 * var(--px)), calc(100vw - 1rem)); }
+.export-pop p { margin: 0 0 calc(8 * var(--px)); }
+.export-pop .check + .hint { margin-block-start: calc(-4 * var(--px)); }
+.export-pop .export-done { margin: 0; }
+.export-pop .export-done:not(:empty) { margin-block-start: calc(8 * var(--px)); }
 .popover.head-pop.wide { min-width: calc(280 * var(--px)); }
 .card-props { display: grid; gap: 0; }
 .card-props .restore { justify-self: end; min-height: calc(28 * var(--px)); padding: 0 calc(4 * var(--px)); background: transparent; color: var(--ink); font-size: calc(12 * var(--px)); font-weight: 400; }
