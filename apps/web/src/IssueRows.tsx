@@ -272,15 +272,16 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
   const selecting = selection && selection.selected.size > 0 ? "" : undefined;
   // Lists with more than one date fold their dates under the title much earlier (lists.css, P07-001).
   const dates = properties.includes("start-date") || properties.includes("updated-at") ? "" : undefined;
+  const moves = backlog?.move ? "" : undefined;
   const keyOf = (group: RowGroup) => backlog ? group.key : `${grouping}:${group.key}`;
   const folded = (group: RowGroup) => toggled[keyOf(group)] ?? (!backlog && group.category !== undefined && closed.includes(group.category));
   const flat = groups.length === 1 && !groups[0]?.label;
   const shown = [...new Set(groups.filter((group) => flat || !folded(group)).flatMap((group) => group.issues.map((issue) => issue.id)))].join(" ");
   useEffect(() => { onShown?.(shown ? shown.split(" ") : []); }, [shown, onShown]);
   if (flat) {
-    return <div className="issue-list" data-selecting={selecting} data-dates={dates}><ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
+    return <div className="issue-list" data-selecting={selecting} data-dates={dates} data-moves={moves}><ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
   }
-  return <div className="issue-list" data-selecting={selecting} data-dates={dates}>
+  return <div className="issue-list" data-selecting={selecting} data-dates={dates} data-moves={moves}>
     {backlog?.reorder && <p id="backlog-help" className="visually-hidden">Press Alt with the up or down arrow key to move the focused issue in the backlog.</p>}
     {groups.map((group) => {
       const collapsed = folded(group);

@@ -107,5 +107,5 @@
 }
 
 /* The same issue search inside a dialog (Set parent…, Add relation…; A17-6): a bordered list of bounded height. */
-.dialog .select-popup { --px: calc(1rem / 14); max-height: min(50svh, calc(360 * var(--px))); margin-block: calc(8 * var(--px)); border: 1px solid var(--line);
+.dialog .select-popup:not(.popover *) { --px: calc(1rem / 14); max-height: min(50svh, calc(360 * var(--px))); margin-block: calc(8 * var(--px)); border: 1px solid var(--line);
   border-radius: calc(8 * var(--px)); }

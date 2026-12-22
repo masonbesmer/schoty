@@ -1,6 +1,6 @@
 import { Component, useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { CONTROLS, focusAfter } from "./focus.ts";
-import { fit, isShown, onResize, visibleArea } from "./overlay.ts";
+import { fit, holdSlivers, isShown, onResize, visibleArea } from "./overlay.ts";
 import { isTouch, takesTyping } from "./touch.ts";
 
 /** How a popover sits by its anchor: `gap` pixels under it, or (`over`) on the top edge of the anchor's dialog or issue view, centred on it. */
@@ -74,6 +74,8 @@ export function Popover({ id, anchor, label, open, onClosed, children, className
     // beforetoggle places it before it shows; toggle (async) keeps it on screen and focuses
     // its first field, unless focus already moved inside.
     let stop: (() => void) | undefined;
+    let release: (() => void) | undefined;
+    const settle = () => { release?.(); place(popover, anchor.current, true, where.current); release = holdSlivers(popover, anchor.current); };
     const watch = () => {
       const left = (event: FocusEvent) => {
         const target = event.target as Element;
@@ -85,17 +87,17 @@ export function Popover({ id, anchor, label, open, onClosed, children, className
       document.addEventListener("focusin", left);
       const resized = onResize(() => {
         // The layout for the new size may not draw the anchor at all.
-        if (isShown(anchor.current)) place(popover, anchor.current, true, where.current); else { popover.hidePopover(); focusAfter(); }
+        if (isShown(anchor.current)) settle(); else { popover.hidePopover(); focusAfter(); }
       });
       // Content that changes for a wider or taller one (a list for a form) is placed again too.
-      const grown = new ResizeObserver(() => { if (isShown(anchor.current)) place(popover, anchor.current, true, where.current); });
+      const grown = new ResizeObserver(() => { if (isShown(anchor.current)) settle(); });
       grown.observe(popover);
       return () => { document.removeEventListener("focusin", left); resized(); grown.disconnect(); };
     };
     const before = (event: Event) => { if ((event as ToggleEvent).newState === "open") place(popover, anchor.current, false, where.current); };
     const toggle = (event: Event) => {
       if ((event as ToggleEvent).newState === "open") {
-        place(popover, anchor.current, true, where.current);
+        settle();
         if (!popover.contains(document.activeElement)) {
           const control = first(popover);
           // On a touch screen a search field is not focused on open (no keyboard, no iOS zoom); the popover is.
@@ -110,6 +112,7 @@ export function Popover({ id, anchor, label, open, onClosed, children, className
         stop = watch();
       } else {
         stop?.();
+        release?.();
         // A popover opened from a chip that was just replaced has no invoker to return focus to.
         if (!document.activeElement || document.activeElement === document.body) anchor.current?.focus();
         closed.current?.();
@@ -118,7 +121,7 @@ export function Popover({ id, anchor, label, open, onClosed, children, className
     };
     popover.addEventListener("beforetoggle", before);
     popover.addEventListener("toggle", toggle);
-    return () => { popover.removeEventListener("beforetoggle", before); popover.removeEventListener("toggle", toggle); stop?.(); };
+    return () => { popover.removeEventListener("beforetoggle", before); popover.removeEventListener("toggle", toggle); stop?.(); release?.(); };
   }, [anchor]);
   useEffect(() => { if (open && !ref.current?.matches(":popover-open")) ref.current?.showPopover(); }, [open]);
   return <div ref={ref} id={id} popover="auto" className={className ? `popover ${className}` : "popover"} role="dialog" aria-label={label}><Contained ref={contained}>{children}</Contained></div>;

@@ -64,6 +64,8 @@
 /* What changes the list comes before its count. */
 .view-head.stacked .view-head-row.second .view-count { order: 1; margin-inline-start: auto; }
 .view-head.stacked .view-head-row.second .mode-switch { margin-inline-start: 0; }
+/* The current mode is scrolled into view (IssueList.tsx), clear of the faded end. */
+.view-head.stacked .mode-switch label { scroll-margin-inline: 2.75rem; }
 /* Filter stays in reach before the chips, which may run off the side. */
 .view-head.stacked .view-head-row.second .filter-add { order: -1; }
 /* The faded end says there is more to the side. */
@@ -192,6 +194,15 @@
 .board .card a.card-link:hover { color: var(--ink); text-decoration: underline; }
 .board .card .card-key { font: 500 var(--text-sm) / 1.25 var(--body); color: inherit; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .board .card .card-parent { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--faint); font: 400 var(--text-sm) / 1.25 var(--body); letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
+/* A card that names its status has no room beside it for the parent too, which takes the line below; so do the narrowest phones' cards. */
+.board .card-head:has(> .card-status) { flex-wrap: wrap; }
+.board .card-head:has(> .card-status) > .card-parent { order: 1; flex: 0 0 100%; }
+.board .card-head:has(> .card-status) > .card-parent::before { padding-inline-start: 0; }
+@media (max-width: 23rem) {
+  .board .card-head { flex-wrap: wrap; }
+  .board .card-head > .card-parent { order: 1; flex: 0 0 100%; }
+  .board .card-head > .card-parent::before { padding-inline-start: 0; }
+}
 /* Touch has no hover to show the rest of a long parent title: it takes a second line. */
 @media (hover: none) { .board .card .card-parent { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } }
 .board .card .card-parent::before { content: "›"; padding-inline: calc(2 * var(--px)) calc(4 * var(--px)); }
@@ -372,9 +383,9 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .labels-list a.card-label:hover { background: var(--hover); text-decoration: none; }
 @media (forced-colors: active) { .view-switch a[aria-current], .view-head .mode-switch label:has(:checked) { outline: 2px solid Highlight; outline-offset: -2px; } }
 /* The status by name, on a card in a column that holds several (P18-014). */
-.board .card-status { display: inline-flex; flex: none; align-items: center; gap: calc(4 * var(--px)); min-width: 0; max-inline-size: 45%; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
-/* The parent's title gives way first; a long status name ends in … rather than running under the type icon. */
-.board .card-status > :last-child { overflow: hidden; text-overflow: ellipsis; }
+.board .card-status { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); min-width: 0; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
+/* A long status name ends in … rather than running under the type icon. */
+.board .card-status > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* A refused move's message lies over the foot of the page, so the columns and the card stay where they were (P18-016). */
 .board-alert { position: fixed; inset: auto 1rem calc(1rem + env(safe-area-inset-bottom)); z-index: 4; display: grid; justify-items: center; pointer-events: none; }
 .board-alert > div { pointer-events: auto; display: flex; align-items: start; gap: .25rem; max-width: 44rem; padding: .25rem;
