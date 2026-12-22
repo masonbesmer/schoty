@@ -58,7 +58,7 @@ export function holdSlivers(popover: HTMLElement, keep: Element | null): () => v
   const inset = 9;
   const inner = { left: box.left + inset, top: box.top + inset, right: box.right - inset, bottom: box.bottom - inset };
   const held = [...(popover.closest("dialog") ?? document).querySelectorAll<HTMLElement>("a[href], button, input:not([type=hidden]), select, textarea")].filter((item) =>
-    !item.inert && item !== keep && !popover.contains(item) && isShown(item) && [box, inner].some((over) => sliver(item.getBoundingClientRect(), over)));
+    !item.inert && !keep?.contains(item) && item !== document.activeElement && !popover.contains(item) && isShown(item) && [box, inner].some((over) => sliver(item.getBoundingClientRect(), over)));
   for (const item of held) item.inert = true;
   return () => { for (const item of held) item.inert = false; };
 }
