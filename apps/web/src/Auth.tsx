@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useState, type ReactNode } from "react";
 import { api, check, data, safeNext } from "./api.ts";
-import { Alert, Field, Form, totpCode, useAction, val } from "./forms.tsx";
+import { Alert, Field, Form, FormError, totpCode, useAction, val } from "./forms.tsx";
 import { passkeyLogin, supportsPasskeys } from "./passkeys.ts";
 import { useAdminAction } from "./admin/common.tsx";
 import { useTitle } from "./title.ts";
@@ -58,12 +58,12 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
   const mfa = mfaPending;
   return <AuthFrame title={mfa ? "Verify your sign-in" : "Sign in"}>
     <Alert>{ssoError && (Object.hasOwn(ssoErrors, ssoError) ? ssoErrors[ssoError] : "Single sign-on could not be completed.")}</Alert>
-    <Alert id="login-error">{action.error}</Alert>
+    <Alert>{action.error}</Alert>
     {query.get("reset") === "1" && <p role="status">Password updated. Sign in with your new password.</p>}
     {!mfa && Object.hasOwn(loginNotices, query.get("notice") ?? "") && <p role="status" className="notice">{loginNotices[query.get("notice") ?? ""]}</p>}
     {user && <p><a href={next}>Continue as {user.displayName}</a></p>}
     {mfa ? <>
-      <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+      <Form action={action} submit={(fields) => void action.run(async () => {
         const body = { code: recovery ? val(fields, "code") : totpCode(val(fields, "code")) };
         const result = await (recovery ? api.POST("/auth/recovery", { body }) : api.POST("/auth/totp/verify", { body }));
         if (result.response.status === 401) { location.replace(loginPath(next, false, "expired")); return; }
@@ -72,12 +72,12 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
       })}>
         {/* The code field replaces the password field, so it takes focus (A15-18); a refused code marks it. */}
         <Field key={String(recovery)} name="code" label={recovery ? "Recovery code" : "Authenticator code"}
-          inputMode={recovery ? "text" : "numeric"} autoComplete="one-time-code" autoFocus
-          aria-invalid={action.error ? true : undefined} aria-describedby={action.error ? "login-error" : undefined} />
+          inputMode={recovery ? "text" : "numeric"} autoComplete="one-time-code" autoFocus />
+        <FormError />
         <button>Verify</button>
       </Form>
       <div className="actions">
-        <button className="quiet" disabled={action.busy} onClick={() => { setRecovery(!recovery); }}>
+        <button className="quiet" disabled={action.busy} onClick={() => { action.clear(); setRecovery(!recovery); }}>
           {recovery ? "Use an authenticator code" : "Use a recovery code"}
         </button>
         <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {
@@ -86,14 +86,15 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
         })}>Start over</button>
       </div>
     </> : <>
-      <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+      <Form action={action} submit={(fields) => void action.run(async () => {
         const result = data(await api.POST("/auth/login", { body: { email: val(fields, "email"), password: val(fields, "password") } }));
         if (result.mfaRequired) location.replace(loginPath(next, true));
         else finish(next);
-      })}>
+      })} refuses={{ invalid_credentials: ["password", "email"] }}>
         {/* The first field takes focus, so typing starts at once (A01-6). */}
         <Field name="email" label="Email" type="email" autoComplete="username" autoFocus />
         <Field name="password" label="Password" type="password" autoComplete="current-password" />
+        <FormError />
         <button>Sign in</button>
       </Form>
       {(instance.passkeysAvailable && supportsPasskeys() || instance.oidcProvider) && <div className="actions alternate">
@@ -118,7 +119,7 @@ export function Setup({ instance }: { instance: Instance }) {
     }}>Set up with {instance.oidcProvider}</button> <span className="muted">Only members of the configured admin group can set up Schoty this way.</span></p>}
     <p className="instruction">Generate the setup token with <code>schoty admin setup-token</code>.</p>
     <Alert>{action.error}</Alert>
-    <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+    <Form action={action} submit={(fields) => void action.run(async () => {
       const result = await api.POST("/setup", { body: {
         setupToken: val(fields, "token").trim(), email: val(fields, "email"), displayName: val(fields, "name"),
         password: val(fields, "password"),
@@ -131,6 +132,7 @@ export function Setup({ instance }: { instance: Instance }) {
       <Field name="name" label="Display name" autoComplete="name" maxLength={200} />
       <Field name="email" label="Email" type="email" autoComplete="email" />
       <Field name="password" label="Password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
+      <FormError />
       <button>Create administrator</button>
     </Form>
   </AuthFrame>;
@@ -152,7 +154,7 @@ export function Invite({ user }: { user?: Me | undefined }) {
       location.reload();
     }); }}>Sign out</button></p>}
     <Alert>{action.error}</Alert>
-    <Form busy={action.busy} submit={(fields) => { action.run(async () => {
+    <Form action={action} submit={(fields) => { action.run(async () => {
       const token = val(fields, "token").trim();
       const credentials = user ? {} : { displayName: val(fields, "name"), password: val(fields, "password") };
       if (scoped) {
@@ -175,6 +177,7 @@ export function Invite({ user }: { user?: Me | undefined }) {
         <Field name="name" label="Display name" autoComplete="name" maxLength={200} />
         <Field name="password" label="Password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
       </>}
+      <FormError />
       <button>Accept invitation</button>
     </Form>
     {!user && <p>Already have an account? <a href={"/login?" + new URLSearchParams({ next: location.pathname + location.search }).toString()}>Sign in</a>, then enter your token here.</p>}
@@ -186,12 +189,13 @@ export function Reset() {
   return <AuthFrame title="Reset password">
     <p>Use the recovery token from your administrator.</p>
     <Alert>{action.error}</Alert>
-    <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+    <Form action={action} submit={(fields) => void action.run(async () => {
       check(await api.POST("/auth/password-reset", { body: { token: val(fields, "token").trim(), password: val(fields, "password") } }));
       location.replace("/login?reset=1");
     })}>
       <Field name="token" label="Recovery token" type="password" autoComplete="off" autoFocus />
       <Field name="password" label="New password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
+      <FormError />
       <button>Reset password</button>
     </Form>
     <a href="/login">Back to sign-in</a>
@@ -222,19 +226,16 @@ export function Consent({ user }: { user: Me }) {
       <p>Allow Schoty for iOS on this device to sign in as <strong>{user.displayName}</strong> ({user.email})?</p>
       <p className="muted">Only allow this if you just started signing in from Schoty for iOS. If you followed a link to get here, choose Cancel: another app could be asking for your account.</p>
       <Alert>{action.error}</Alert>
-      {needPassword ? <form onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
+      {needPassword ? <Form action={action} submit={(fields) => {
         void action.run(async () => {
           check(await api.POST("/auth/reauthenticate", { body: { password: val(fields, "password") } }));
           await approve();
         });
       }}>
-        <fieldset disabled={action.busy}>
-          <label className="field"><span>Password to allow this sign-in</span><input name="password" type="password" required autoComplete="current-password" data-autofocus /></label>
-          <button type="submit">Confirm and allow</button>
-        </fieldset>
-      </form> : <div className="actions">
+        <label className="field"><span>Password to allow this sign-in</span><input name="password" type="password" required autoComplete="current-password" data-autofocus /></label>
+        <FormError />
+        <button type="submit">Confirm and allow</button>
+      </Form> : <div className="actions">
         <button disabled={action.busy} onClick={() => void action.run(approve)}>Allow sign-in</button>
         <button className="secondary" disabled={action.busy}
           onClick={() => { location.replace("schoty://auth/callback?" + new URLSearchParams({ error: "access_denied", state }).toString()); }}>Cancel</button>

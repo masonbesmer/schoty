@@ -223,7 +223,7 @@ test("board: dragging a card into a column whose transition needs approvals name
   const empty = owner.locator("form", { has: owner.getByRole("heading", { name: "Add columns" }) });
   await empty.getByRole("combobox", { name: "Project" }).selectOption(project);
   await empty.getByRole("button", { name: "Add status columns" }).click();
-  const column = (name: string) => owner.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
+  const column = (name: string) => owner.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
   const card = column("To do").getByRole("link", { name: new RegExp(issue.key, "u") });
   await card.dragTo(column("In progress"));
   await expect(owner.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
@@ -518,7 +518,7 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     await page.getByRole("button", { name: "I’ve saved my codes" }).click();
     await page.getByRole("link", { name: "← Workspace" }).click();
     await settled(page);
-    await expect(page.getByRole("heading", { name: `Secure ${run}` })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Two-step verification required" })).toHaveCount(0);
     await expect(page.getByText("Live", { exact: true })).toBeVisible();
   } finally {

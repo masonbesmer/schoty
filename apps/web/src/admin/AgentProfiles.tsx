@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useAgentProfiles, type AgentProfile } from "../agents.ts";
 import { api, check, data, message, versionTag } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { focusSoon } from "../focus.ts";
+import { Alert, Form, FormError, val, type Action } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
@@ -29,6 +30,9 @@ export function AgentProfiles() {
   });
   if (!isWorkspaceAdmin(role)) return <Forbidden />;
   const refresh = () => client.invalidateQueries({ queryKey: ["schoty"] });
+  // The form opens under the list and its button goes, so focus moves to it, and back when it closes.
+  const edit = (what: AgentProfile | "new") => { setEditing(what); focusSoon("profile-form-title"); };
+  const closed = () => { setEditing(undefined); focusSoon(editing === undefined || editing === "new" ? "add-profile" : `edit-profile-${editing.id}`); };
   const free = (identities.data ?? []).filter((i) => i.active && !i.plugin && !profiles.data?.some((p) => p.serviceIdentityId === i.id));
 
   return <section className="panel" aria-labelledby="agent-profiles-title">
@@ -50,7 +54,7 @@ export function AgentProfiles() {
         <td>{p.mergePolicy === "auto" ? "Automatic after an approved plan" : "Manual review"}</td>
         <td>{p.enabled ? "Enabled" : "Disabled"}</td>
         <td className="actions">
-          <button className="secondary" onClick={() => { setEditing(p); }}>Edit<span className="visually-hidden"> {p.displayName}</span></button>
+          <button id={`edit-profile-${p.id}`} className="secondary" onClick={() => { edit(p); }}>Edit<span className="visually-hidden"> {p.displayName}</span></button>
           <button className="quiet danger" disabled={action.busy} onClick={() => {
             ask({ title: `Delete the agent profile ${p.displayName}?`, detail: "Profiles with runs can only be disabled.", action: "Delete" }, () => {
               action.run(async () => {
@@ -64,9 +68,9 @@ export function AgentProfiles() {
     </table></div>}
     {profiles.data?.length === 0 && <p className="muted">No agent profiles yet.</p>}
     {editing === undefined
-      ? <button type="button" onClick={() => { setEditing("new"); }} disabled={free.length === 0}>Add agent profile</button>
+      ? <button id="add-profile" type="button" onClick={() => { edit("new"); }} disabled={free.length === 0}>Add agent profile</button>
       : <ProfileForm key={editing === "new" ? "new" : editing.id} profile={editing === "new" ? undefined : editing} identities={free}
-        repositories={repositories.data ?? []} busy={action.busy} onCancel={() => { setEditing(undefined); }}
+        repositories={repositories.data ?? []} action={action} onCancel={() => { closed(); }}
         onSubmit={(body) => {
           action.run(async () => {
             if (editing === "new") {
@@ -76,7 +80,7 @@ export function AgentProfiles() {
                 params: { path: { workspace, agentProfile: editing.id }, header: { "If-Match": versionTag(editing.version) } }, body,
               }));
             }
-            setEditing(undefined);
+            closed();
             await refresh();
           });
         }} />}
@@ -84,13 +88,11 @@ export function AgentProfiles() {
   </section>;
 }
 
-function ProfileForm({ profile, identities, repositories, busy, onSubmit, onCancel }: {
+function ProfileForm({ profile, identities, repositories, action, onSubmit, onCancel }: {
   profile: AgentProfile | undefined; identities: components["schemas"]["ServiceIdentity"][]; repositories: components["schemas"]["GitRepository"][];
-  busy: boolean; onSubmit: (body: ProfileBody) => void; onCancel: () => void;
+  action: Action; onSubmit: (body: ProfileBody) => void; onCancel: () => void;
 }) {
-  return <form onSubmit={(event) => {
-    event.preventDefault();
-    const f = new FormData(event.currentTarget);
+  return <Form action={action} submit={(f) => {
     const body: ProfileBody = {
       displayName: val(f, "displayName").trim(), avatarColor: val(f, "avatarColor"), harness: val(f, "harness").trim(),
       capabilities: val(f, "capabilities").split(",").map((c) => c.trim().toLowerCase()).filter(Boolean),
@@ -101,34 +103,33 @@ function ProfileForm({ profile, identities, repositories, busy, onSubmit, onCanc
     if (!profile) body.serviceIdentityId = val(f, "serviceIdentityId");
     onSubmit(body);
   }}>
-    <fieldset disabled={busy}>
-      <legend>{profile ? `Edit ${profile.displayName}` : "New agent profile"}</legend>
-      {!profile && <label className="field"><span>Service identity</span><select name="serviceIdentityId" required>
-        {identities.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>}
-      <div className="row">
-        <label className="field"><span>Agent name</span><input name="displayName" required maxLength={100} defaultValue={profile?.displayName} /></label>
-        <label className="field"><span>Avatar color</span><input name="avatarColor" type="color" defaultValue={profile?.avatarColor ?? "#336699"} /></label>
-      </div>
-      <label className="field"><span>Capabilities (comma-separated)</span>
-        <input name="capabilities" defaultValue={profile?.capabilities.join(", ")} placeholder="planning, coding, review" pattern="[a-z0-9_.\-, ]*" /></label>
-      <label className="field"><span>Harness</span><input name="harness" maxLength={100} defaultValue={profile?.harness} placeholder="claude-code" /></label>
-      <label className="field"><span>Concurrent runs</span><input name="concurrency" type="number" min={1} max={10} required defaultValue={profile?.concurrency ?? 1} /></label>
-      {repositories.length > 0 && <fieldset>
-        <legend>Repositories</legend>
-        {repositories.map((r) => <label key={r.id} className="check"><input type="checkbox" name="repository" value={r.id}
-          defaultChecked={profile?.repositoryIds.includes(r.id)} /> {r.fullName}</label>)}
-      </fieldset>}
-      <label className="check"><input type="checkbox" name="startApproval" defaultChecked={profile?.startApproval ?? true} /> Runs need a start approval</label>
-      <label className="field"><span>Pull requests</span><select name="mergePolicy" defaultValue={profile?.mergePolicy ?? "manual"} aria-describedby="merge-policy-help">
-        <option value="manual">Wait for a person's review</option>
-        <option value="auto">Merge automatically after an approved plan</option>
-      </select></label>
-      <p id="merge-policy-help" className="muted">Automatic merging also needs autoMerge on the repository in the adapter's configuration. The Git provider merges only when branch protection allows; without a required review, code from an approved plan lands once checks pass, without anyone reading the diff.</p>
-      <label className="check"><input type="checkbox" name="enabled" defaultChecked={profile?.enabled ?? true} /> Enabled</label>
-      <div className="actions">
-        <button type="submit">{profile ? "Save agent profile" : "Create agent profile"}</button>
-        <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-      </div>
-    </fieldset>
-  </form>;
+    <legend id="profile-form-title">{profile ? `Edit ${profile.displayName}` : "New agent profile"}</legend>
+    {!profile && <label className="field"><span>Service identity</span><select name="serviceIdentityId" required>
+      {identities.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>}
+    <div className="row">
+      <label className="field"><span>Agent name</span><input name="displayName" required maxLength={100} defaultValue={profile?.displayName} /></label>
+      <label className="field"><span>Avatar color</span><input name="avatarColor" type="color" defaultValue={profile?.avatarColor ?? "#336699"} /></label>
+    </div>
+    <label className="field"><span>Capabilities (comma-separated)</span>
+      <input name="capabilities" defaultValue={profile?.capabilities.join(", ")} placeholder="planning, coding, review" pattern="[a-z0-9_.\-, ]*" /></label>
+    <label className="field"><span>Harness</span><input name="harness" maxLength={100} defaultValue={profile?.harness} placeholder="claude-code" /></label>
+    <label className="field"><span>Concurrent runs</span><input name="concurrency" type="number" min={1} max={10} required defaultValue={profile?.concurrency ?? 1} /></label>
+    {repositories.length > 0 && <fieldset>
+      <legend>Repositories</legend>
+      {repositories.map((r) => <label key={r.id} className="check"><input type="checkbox" name="repository" value={r.id}
+        defaultChecked={profile?.repositoryIds.includes(r.id)} /> {r.fullName}</label>)}
+    </fieldset>}
+    <label className="check"><input type="checkbox" name="startApproval" defaultChecked={profile?.startApproval ?? true} /> Runs need a start approval</label>
+    <label className="field"><span>Pull requests</span><select name="mergePolicy" defaultValue={profile?.mergePolicy ?? "manual"} aria-describedby="merge-policy-help">
+      <option value="manual">Wait for a person's review</option>
+      <option value="auto">Merge automatically after an approved plan</option>
+    </select></label>
+    <p id="merge-policy-help" className="muted">Automatic merging also needs autoMerge on the repository in the adapter's configuration. The Git provider merges only when branch protection allows; without a required review, code from an approved plan lands once checks pass, without anyone reading the diff.</p>
+    <label className="check"><input type="checkbox" name="enabled" defaultChecked={profile?.enabled ?? true} /> Enabled</label>
+    <FormError />
+    <div className="actions">
+      <button type="submit">{profile ? "Save agent profile" : "Create agent profile"}</button>
+      <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+    </div>
+  </Form>;
 }

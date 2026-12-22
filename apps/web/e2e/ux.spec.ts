@@ -136,7 +136,7 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./u);
   await page.keyboard.press("ControlOrMeta+K");
   await page.getByRole("combobox", { name: "Type a command or search" }).fill("Sign out");
-  await expect(page.getByRole("option", { name: "Sign out" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("option", { name: "Sign out", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
 
   // The workspace switcher is at the top of the navigator (ADR 0168): a menu by mouse, and by keyboard.

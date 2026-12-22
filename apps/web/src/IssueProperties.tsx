@@ -319,6 +319,8 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
   const people = [...usePeople([issue.projectId])].map(([person, label]) => ({ id: person, label }));
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
+  // The field whose value was pressed: the popover opens on it (P13-006).
+  const [start, setStart] = useState<string>();
   const [edits, setEdits] = useState<FieldValues>({});
   const [problem, setProblem] = useState<Problem>();
   const [busy, setBusy] = useState(false);
@@ -345,7 +347,7 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
       return <div key={field.id} className="prop">
         <span className="prop-label" id={`${id}-${field.id}`}>{field.definition.name}{!field.definition.active && " (inactive)"}</span>
         <button type="button" className="prop-value" disabled={!editable} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-${field.id} ${id}-${field.id}-value${edited ? ` ${id}-${field.id}-unsaved` : ""}`}
-          onClick={(event) => { anchor.current = event.currentTarget; }}>
+          onClick={(event) => { anchor.current = event.currentTarget; setStart(field.id); }}>
           <Value id={`${id}-${field.id}-value`} text={text} placeholder={editable ? "Add value" : "None"} />
           {/* The space keeps the visible text inside the accessible name (WCAG 2.5.3). */}
           {edited && <> <span id={`${id}-${field.id}-unsaved`} className="prop-unsaved">Not saved</span></>}
@@ -355,7 +357,7 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
     <Popover id={`${id}-pop`} anchor={anchor} label="Fields">
       <form className="prop-fields" onSubmit={(event) => { event.preventDefault(); commit(); }}>
         <fieldset aria-busy={busy}>
-          <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={setEdits} />
+          <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={setEdits} start={start} />
           {problem && <Trouble problem={problem} field="fields" onRetry={commit} onDiscard={() => { setProblem(undefined); setEdits({}); }} />}
           {changed && !problem && <div className="actions">
             <button type="submit">Save fields</button>

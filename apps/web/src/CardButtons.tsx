@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { announce } from "./announce.tsx";
 import { message } from "./api.ts";
 import { DateText } from "./Badges.tsx";
+import { focusAfter } from "./focus.ts";
 import { DateIcon, NoAssigneeIcon } from "./icons/board.tsx";
 import { NoPriorityIcon } from "./icons/issue-chrome.tsx";
 import { useSave } from "./IssueProperties.tsx";
@@ -47,7 +48,16 @@ function useCardSave(issue: Issue) {
   const save = useSave(issue, issue.key);
   const refresh = useRefresh();
   return (patch: IssuePatch, what: string) => {
+    const card = document.querySelector(`.board [data-issue="${issue.id}"]`);
+    const heading = card?.closest(".column")?.querySelector("h2, h3");
     save(patch).then((outcome) => {
+      if (!("conflict" in outcome)) {
+        // The board's filter may leave the card out now: its column's heading takes the focus the card had (P06-008), as after a move.
+        focusAfter(() => document.querySelector(`.board [data-issue="${issue.id}"] .card-link`), () => {
+          if (heading?.isConnected) announce(`Saved the ${what} of ${issue.key}. It is no longer shown on this board.`);
+          return heading;
+        });
+      }
       if ("conflict" in outcome) { announce(`Someone else changed ${issue.key}, so its ${what} was not saved. The board has been refreshed.`); void refresh(); }
       else announce(`Saved the ${what} of ${issue.key}.`);
     }, (error: unknown) => { announce(`Could not save the ${what} of ${issue.key}: ${message(error)}`); });

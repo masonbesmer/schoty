@@ -26,47 +26,48 @@ export function fieldText(field: Definition, value: FieldValue | null | undefine
 }
 
 /** One field's input; also bulk edit's value input (QA A17-4). */
-export function FieldInput({ field, value, required, onChange, people, named }: {
+export function FieldInput({ field, value, required, onChange, people, named, invalid = false }: {
   field: Definition; value: FieldValue | undefined; required: boolean; onChange: (value: FieldValue | null) => void; people: { id: string; label: string }[];
-  named: Map<string, string>;
+  named: Map<string, string>; invalid?: boolean;
 }) {
   const { name, kind, options, maxLength, minimum, maximum } = field.definition;
   const label = <span>{name}{required && <span aria-hidden="true"> *</span>}</span>;
   const text = (key: "text" | "decimal" | "date") => (raw: string) => { onChange(raw ? { [key]: raw } : null); };
+  const bad = { "aria-invalid": invalid || undefined };
   switch (kind) {
     case "short-text": case "url":
-      return <label className="field">{label}<input type={kind === "url" ? "url" : "text"} required={required} maxLength={maxLength}
+      return <label className="field">{label}<input {...bad} type={kind === "url" ? "url" : "text"} required={required} maxLength={maxLength}
         value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} /></label>;
     case "long-text":
-      return <label className="field">{label}<textarea rows={3} required={required} maxLength={maxLength}
+      return <label className="field">{label}<textarea {...bad} rows={3} required={required} maxLength={maxLength}
         value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} /></label>;
     case "integer":
       // Without bounds of its own the field still takes only safe integers, which the server can read (A07-8).
-      return <label className="field">{label}<input type="number" step={1} required={required} min={minimum ?? -maxSafe} max={maximum ?? maxSafe}
+      return <label className="field">{label}<input {...bad} type="number" step={1} required={required} min={minimum ?? -maxSafe} max={maximum ?? maxSafe}
         value={value?.integer ?? ""} onChange={(event) => { onChange(event.target.value ? { integer: Number(event.target.value) } : null); }} /></label>;
     case "decimal":
-      return <label className="field">{label}<input inputMode="decimal" required={required}
+      return <label className="field">{label}<input {...bad} inputMode="decimal" required={required}
         value={value?.decimal ?? ""} onChange={(event) => {
           event.target.setCustomValidity(decimalProblem(name, event.target.value, minimum, maximum));
           text("decimal")(event.target.value);
         }} /></label>;
     case "date":
-      return <label className="field">{label}<input type="date" required={required} min={minimum} max={maximum}
+      return <label className="field">{label}<input {...bad} type="date" required={required} min={minimum} max={maximum}
         value={value?.date ?? ""} onChange={(event) => { text("date")(event.target.value); }} /></label>;
     case "datetime": {
       // Entered and shown in the display time zone (ADR 0095).
       const local = value?.dateTime ? toZonedInput(value.dateTime) : "";
-      return <label className="field">{label}<input type="datetime-local" required={required} value={local}
+      return <label className="field">{label}<input {...bad} type="datetime-local" required={required} value={local}
         min={minimum && toZonedInput(minimum)} max={maximum && toZonedInput(maximum)}
         onChange={(event) => { const at = fromZonedInput(event.target.value); onChange(at ? { dateTime: at } : null); }} /></label>;
     }
     case "boolean":
-      return <label className="field">{label}<select required={required} value={value?.boolean === undefined ? "" : String(value.boolean)}
+      return <label className="field">{label}<select {...bad} required={required} value={value?.boolean === undefined ? "" : String(value.boolean)}
         onChange={(event) => { onChange(event.target.value ? { boolean: event.target.value === "true" } : null); }}>
         <option value="">Not set</option><option value="true">Yes</option><option value="false">No</option>
       </select></label>;
     case "single-select":
-      return <label className="field">{label}<select required={required} value={value?.ids?.[0] ?? ""}
+      return <label className="field">{label}<select {...bad} required={required} value={value?.ids?.[0] ?? ""}
         onChange={(event) => { onChange(event.target.value ? { ids: [event.target.value] } : null); }}>
         <option value="">Not set</option>
         {(options ?? []).filter((option) => option.active || value?.ids?.includes(option.id)).map((option) =>
@@ -74,7 +75,7 @@ export function FieldInput({ field, value, required, onChange, people, named }: 
       </select></label>;
     case "multi-select": {
       const ids = value?.ids ?? [];
-      return <fieldset className="checks"><legend>{label}</legend>
+      return <fieldset {...bad} className="checks"><legend>{label}</legend>
         {(options ?? []).filter((option) => option.active || ids.includes(option.id)).map((option) =>
           <label key={option.id} className="check"><input type="checkbox" checked={ids.includes(option.id)} onChange={(event) => {
             const next = event.target.checked ? [...ids, option.id] : ids.filter((id) => id !== option.id);
@@ -83,14 +84,17 @@ export function FieldInput({ field, value, required, onChange, people, named }: 
       </fieldset>;
     }
     case "user": case "multi-user":
-      return <Picker label={required ? `${name} (required)` : name} options={people} selected={value?.ids ?? []} single={kind === "user"}
+      return <Picker invalid={invalid} label={required ? `${name} (required)` : name} options={people} selected={value?.ids ?? []} single={kind === "user"}
         nameOf={(id) => named.get(id) ?? "Person without access"} onChange={(ids) => { onChange(ids.length ? { ids } : null); }} />;
   }
 }
 
-/** Inputs for the active field bindings of one project issue type; `optional` drops the required marks (templates, A04-1). */
-export function FieldInputs({ project, config, current, edits, onChange, optional = false }: {
-  project: string; config: ProjectIssueType | undefined; current: FieldValues; edits: FieldValues; onChange: (edits: FieldValues) => void; optional?: boolean;
+/**
+ * Inputs for the active field bindings of one project issue type; `optional` drops the required marks (templates, A04-1).
+ * A popover holding them opens on the field `start` names (P13-006); `invalid` marks fields a check found wanting.
+ */
+export function FieldInputs({ project, config, current, edits, onChange, optional = false, start, invalid = [] }: {
+  project: string; config: ProjectIssueType | undefined; current: FieldValues; edits: FieldValues; onChange: (edits: FieldValues) => void; optional?: boolean; start?: string | undefined; invalid?: string[] | undefined;
 }) {
   // Person fields offer the people who may be assigned in the project.
   const people = (useAssignable(project).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
@@ -110,8 +114,10 @@ export function FieldInputs({ project, config, current, edits, onChange, optiona
           {value && <button type="button" className="secondary" onClick={() => { onChange({ ...edits, [field.id]: null }); }}>Clear {field.definition.name}</button>}
         </div>;
       }
-      return <FieldInput key={field.id} field={field} value={value ?? undefined} required={!optional && binding.required} people={people} named={named}
-        onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />;
+      return <div key={field.id} className="custom-field" data-field={`customFields.${field.id}`} data-autofocus={start === field.id || undefined}>
+        <FieldInput field={field} value={value ?? undefined} required={!optional && binding.required} people={people} named={named} invalid={invalid.includes(field.id)}
+          onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />
+      </div>;
     })}
   </fieldset>;
 }
