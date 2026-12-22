@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { allViews, base, login, moveCard, viewOptions } from "./helpers.ts";
+import { allPages, base, login, moveCard, viewOptions } from "./helpers.ts";
 
 // QA run f275947 (2026-12-22): the board (P06-001, 002, 005, 006, 010, 011, 012, 013, 017, 019), the issue list and bulk edit
 // (P07-001 to P07-006, 010, 018, 021, P15-002) and the schedule and epic pages (P09-004, 005, 009, 016, P10-001, 006).
@@ -68,7 +68,7 @@ test.beforeEach(async ({ page }) => {
   const workspaces = (await call<{ items: { id: string; slug: string }[] }>(page, "GET", "/workspaces")).items;
   ws = `/workspaces/${workspaces.find((item) => item.slug === "workspace")?.id ?? workspaces[0]?.id ?? ""}`;
   id = (await call<{ id: string }>(page, "POST", `${ws}/projects`, { slug: `lanes-${run}`, key: `L${run.toUpperCase()}`, name: project, visibility: "private" })).id;
-  board = (await allViews<{ id: string; scopeId?: string; projectDefault?: boolean }>(page, ws))
+  board = (await allPages<{ id: string; scopeId?: string; projectDefault?: boolean }>(page, `${ws}/views`))
     .find((item) => item.scopeId === id && item.projectDefault)?.id ?? "";
   for (const [title, priority] of [["Alpha", "low"], ["Bravo", "high"], ["Charlie", "medium"], ["Delta", "high"]] as const) {
     cards.push(await make(page, `${title} ${run}`, { priority }, "todo"));

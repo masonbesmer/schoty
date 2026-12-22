@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { allViews, base, login, viewAction } from "./helpers.ts";
+import { allPages, base, login, viewAction } from "./helpers.ts";
 
 // QA run f275947 (2026-12-22): nothing typed is lost and nobody's change is overwritten unasked (P14-001 to P14-004, P18-005,
 // P19-001, P12-006, P05-010), the issue view and its editor (P13-002, P13-004, P12-002, P12-010), and the New issue dialog
@@ -77,7 +77,7 @@ test("P14-001: a card's popups save after the issue was open and someone else ch
 
 test("P14-002: View settings and Edit columns do not undo someone else's change", async ({ page, browser }) => {
   await signIn(page, browser);
-  const views = () => allViews<{ id: string; name: string; version: number; scopeId?: string; scope: string; query: object; display: object }>(page, ws);
+  const views = () => allPages<{ id: string; name: string; version: number; scopeId?: string; scope: string; query: object; display: object }>(page, `${ws}/views`);
   await go(page, `project=${id}`);
   await viewAction(page, "View settings");
   const dialog = page.locator("dialog[open]");

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { allPages, base, login } from "./helpers.ts";
 
 // QA run f275947 (2026-12-22), fix agent data: CSV export and import (P08-002, P08-004 to P08-009, P08-011, P08-012,
 // P08-014), workspace export, import and the backup schedule (P24-003, P24-004, P24-005, P24-009, P24-012, P24-013), public
@@ -281,7 +281,7 @@ test("Demo data: refused and lost steps are told, and the project is always link
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("link", { name: /^Open the demo project/u }).click();
   await expect(page.getByRole("heading", { level: 1, name: `Demo T${run.toUpperCase()}` })).toBeVisible();
-  const demo = (await call<{ items: Item[] }>("GET", `/workspaces/${workspace}/projects?limit=100`)).items.find((item) => item.key === `T${run}`.toUpperCase());
+  const demo = (await allPages<Item>(page, `/workspaces/${workspace}/projects`)).find((item) => item.key === `T${run}`.toUpperCase());
   const me = await call<Item>("GET", "/me");
   const seeded = (await call<{ items: { title: string; assigneeIds: string[] }[] }>("GET", `/workspaces/${workspace}/issues?projectId=${demo?.id ?? ""}&limit=100`)).items;
   expect(new Set(seeded.map((issue) => issue.title)).size).toBe(12);
