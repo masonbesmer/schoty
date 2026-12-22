@@ -1,6 +1,6 @@
 import { InfiniteQueryObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { expect, test, vi } from "vitest";
-import { coalescer, invalidateScope } from "./realtime.tsx";
+import { coalescer, eventSegments, invalidateScope } from "./realtime.tsx";
 
 test("an event during Load more keeps the requested page and refetches after it", async () => {
   const client = new QueryClient();
@@ -178,4 +178,87 @@ test("a page's first reads wait for the stream to subscribe and then run once (A
 
 test("reads that could not wait for the subscription are fetched again once it starts (ADR 0164)", async () => {
   expect(await gatedPage(undefined)).toEqual({ sent: 2, data: 2 });
+});
+
+/** A stream over FakeSocket with fake timers; `run` drives it. */
+async function withStream(run: (stream: import("./realtime.tsx").Stream, socket: () => FakeSocket) => Promise<void>) {
+  vi.useFakeTimers();
+  vi.stubGlobal("location", new URL("http://localhost/"));
+  vi.stubGlobal("WebSocket", FakeSocket);
+  const { api } = await import("./api.ts");
+  const asked = vi.spyOn(api, "GET").mockRejectedValue(new Error("offline"));
+  const { Stream } = await import("./realtime.tsx");
+  const client = new QueryClient();
+  const stream = new Stream(client, "u", "w");
+  stream.start();
+  try {
+    await run(stream, () => { if (!FakeSocket.last) throw new Error("no socket"); return FakeSocket.last; });
+    return asked.mock.calls.map((call: unknown[]) => call[0]);
+  } finally {
+    stream.close();
+    client.clear();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    asked.mockRestore();
+  }
+}
+const greet = (socket: FakeSocket) => {
+  socket.receive({ type: "hello", heartbeatMs: 20_000, presenceTtlMs: 60_000 });
+  socket.receive({ type: "subscribed", workspace: "w", reason: "subscribed", cursor: "c1" });
+};
+
+test("a stream that falls silent for 2.5 heartbeats reads as offline and reconnects from its cursor (P26-010)", async () => {
+  await withStream(async (stream, socket) => {
+    const first = socket();
+    greet(first);
+    await vi.advanceTimersByTimeAsync(40_000);
+    first.receive({ type: "heartbeat" });
+    await vi.advanceTimersByTimeAsync(49_000);
+    expect(stream.status).toBe("live");
+    // The dead connection gives no close event until much later.
+    first.close = () => undefined;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(stream.status).toBe("offline");
+    await vi.advanceTimersByTimeAsync(30_000);
+    const second = socket();
+    expect(second).not.toBe(first);
+    // A late message of the old connection changes nothing.
+    first.receive({ type: "presence", issueId: "i", viewers: [{ userId: "x", displayName: "X" }] });
+    expect(stream.viewers("i")).toBeUndefined();
+    second.receive({ type: "hello", heartbeatMs: 20_000 });
+    expect(second.sent).toEqual([{ type: "subscribe", workspace: "w", cursor: "c1" }]);
+  });
+});
+
+test("viewers are forgotten while disconnected and when the server ends this person's presence (P14-017, P26-014)", async () => {
+  await withStream(async (stream, socket) => {
+    greet(socket());
+    stream.watch("i");
+    const ava = [{ userId: "a", displayName: "Ava" }];
+    socket().receive({ type: "presence", issueId: "i", viewers: ava });
+    expect(stream.viewers("i")).toEqual(ava);
+    socket().receive({ type: "error", code: "presence_denied", issueId: "i" });
+    expect(stream.viewers("i")).toBeUndefined();
+    socket().receive({ type: "presence", issueId: "i", viewers: ava });
+    socket().onclose?.({ code: 1006 });
+    expect(stream.status).toBe("offline");
+    expect(stream.viewers("i")).toBeUndefined();
+    await Promise.resolve();
+  });
+});
+
+test("a refused connection asks who is signed in, so an ended session is noticed; a dropped one does not (P01-019)", async () => {
+  expect(await withStream((_stream, socket) => { socket().onclose?.({ code: 1006 }); return Promise.resolve(); })).toEqual(["/me"]);
+  expect(await withStream((_stream, socket) => { greet(socket()); socket().onclose?.({ code: 1006 }); return Promise.resolve(); })).toEqual([]);
+});
+
+test("an event refetches what it can have changed, and everything only when that is unknown (P26-011)", () => {
+  expect(eventSegments("comment.created", "comment")).toEqual(new Set(["issue"]));
+  expect(eventSegments("attachment.deleted", "attachment")).toEqual(new Set(["issue"]));
+  expect(eventSegments("dashboard.updated", "dashboard")).toEqual(new Set(["dashboard"]));
+  expect(eventSegments("project.milestones_changed", "project")?.has("milestones")).toBe(true);
+  expect(eventSegments("issue.updated", "issue")?.has("schedule")).toBe(true);
+  for (const [type, resource] of [["project.updated", "project"], ["workflow.published", "workflow"], ["workspace.updated", "workspace"], ["thing.changed", "thing"]]) {
+    expect(eventSegments(type, resource)).toBeUndefined();
+  }
 });
