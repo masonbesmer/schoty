@@ -222,10 +222,25 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .issue-view .issue-head .crumbs li { flex: none; }
   .issue-view .issue-head .crumbs li:first-child { flex: 0 1 auto; min-inline-size: 1.5rem; }
   .issue-view .issue-head .crumbs li:first-child a { min-inline-size: 0; }
+  /* A long parent key is cut before it runs under the buttons; the issue's own key never is. */
+  .issue-view .issue-head .crumbs .crumb-parent { flex: 0 1 auto; min-inline-size: 0; }
+  .issue-view .crumb-parent .parent-chip { display: block; align-content: center; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .issue-view .crumb-project { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
-@media (max-width: 30rem) { .issue-view .crumb-type { display: none; } .issue-view .issue-tools { gap: 0; } }
+@media (max-width: 30rem) {
+  .issue-view .crumb-type { display: none; }
+  .issue-view .issue-tools { gap: 0; }
+  /* Beside a parent there is no room for the project's name: its icon stays the link, and keeps the name for assistive tech. */
+  .issue-view .crumbs ol:has(> .crumb-parent) .crumb-project { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); }
+}
 @media (max-width: 24rem) { .issue-view .issue-head { padding-inline: calc(8 * var(--px)); } }
+/* The narrowest phones: the path is the project's icon and the issue's key (the card under the header has the parent), and the
+   properties' names give way to their values. */
+@media (max-width: 23rem) {
+  .issue-view .crumbs .crumb-project { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); }
+  .issue-view .crumbs .crumb-parent { display: none; }
+  .issue-view .issue-body > .issue-aside .prop { grid-template-columns: calc(88 * var(--px)) minmax(0, 1fr); column-gap: calc(4 * var(--px)); }
+}
 @media (pointer: coarse) {
   .parent-card .siblings button, .relation-remove { min-height: var(--target); inline-size: var(--target); }
   .issue-view .title-field .title-input { min-height: var(--target); padding-block: calc((var(--target) - 32 * var(--px)) / 2); }

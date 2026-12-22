@@ -25,7 +25,7 @@ import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
 import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort, type SortKey } from "./display.ts";
-import { tip } from "./tooltip.ts";
+import { cut, tip } from "./tooltip.ts";
 import { ColumnStrip, type ColumnHead } from "./ColumnStrip.tsx";
 import { useMedia } from "./swipe.ts";
 import { Loading, SkeletonBoard, SkeletonCards } from "./loading.tsx";
@@ -92,8 +92,10 @@ function Card({ issue, column, columns, order, manual, fields, mark, onDrag, onM
   const columnIndex = columns.findIndex((item) => item.id === column);
   const status = workflowStatus(types, issue);
   const statusName = status?.name ?? issue.status;
-  // In a column of several statuses the icon alone does not tell them apart, so the card says which it is in (P18-014).
-  const shared = new Set(columns.find((item) => item.id === column)?.mappings.filter((item) => item.projectId === issue.projectId).map((item) => workflowStatus(types, item)?.name ?? item.status)).size > 1;
+  // In a column of several statuses the icon alone does not tell them apart, so a card whose status is not the one the column
+  // is named after says which it is in (P18-014).
+  const own = columns.find((item) => item.id === column);
+  const named = statusName !== own?.name && new Set(own?.mappings.filter((item) => item.projectId === issue.projectId).map((item) => workflowStatus(types, item)?.name ?? item.status)).size > 1;
   const parent = issue.parentId ? Object.values(order).flat().find((item) => item.id === issue.parentId) : undefined;
   const children = issue.childCounts;
   const assignees = issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : nameless));
@@ -128,7 +130,7 @@ function Card({ issue, column, columns, order, manual, fields, mark, onDrag, onM
     navigate({ ...route, issue: issue.key });
   }}>
     <div className="card-head">
-      {show("status") && status && (shared ? <span className="card-status"><StatusMark status={status} /><span>{status.name}</span></span> : <StatusMark status={status} />)}
+      {show("status") && status && (named ? <span className="card-status"><StatusMark status={status} /><span {...cut(status.name)}>{status.name}</span></span> : <StatusMark status={status} />)}
       {show("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
       {/* The key is the card's link; its name reads the title too. */}
       <a className="card-link" href={href({ workspace, issue: issue.key })} onKeyDown={keyboard}

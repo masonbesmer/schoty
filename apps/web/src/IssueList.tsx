@@ -385,7 +385,17 @@ export const modeFilter: Record<Mode, IssueFilter | undefined> = {
 /** All · Active · Backlog (ADR 0084): native radio buttons, so the arrow keys move between the modes. */
 export function ModeSwitch({ mode }: { mode: Mode }) {
   const route = useRoute();
-  return <fieldset className="mode-switch">
+  const box = useRef<HTMLFieldSetElement>(null);
+  const placed = useRef<{ mode: Mode; left: number }>(undefined);
+  // On a phone the switches scroll sideways, so the page would not say which mode it is in when that one starts out of view.
+  // Placed again as the row fills, until the person scrolls it.
+  useEffect(() => {
+    const row = box.current?.closest(".view-head-row");
+    if (!row || (placed.current?.mode === mode && placed.current.left !== row.scrollLeft)) return;
+    box.current?.querySelector("label:has(:checked)")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    placed.current = { mode, left: row.scrollLeft };
+  });
+  return <fieldset ref={box} className="mode-switch">
     <legend className="visually-hidden">Show</legend>
     {modes.map((item) => <label key={item.id}><input type="radio" name="issues-mode" checked={item.id === mode}
       onChange={() => { navigate({ ...route, mode: item.id === "all" ? undefined : item.id }); }} />{item.label}</label>)}

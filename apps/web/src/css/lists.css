@@ -102,17 +102,29 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 @container (max-width: 40rem) {
   .issue-list .issue-row { flex-wrap: wrap; align-items: start; row-gap: .25rem; padding-inline-end: .25rem; }
   .issue-list .row-priority { margin-block-start: .1875rem; }
-  .issue-list .row-meta { order: 1; flex-basis: 100%; gap: .75rem; padding-inline: 2rem .625rem; justify-content: flex-start; }
+  .issue-list .row-meta { order: 1; flex-basis: 100%; min-inline-size: 0; flex-wrap: wrap; gap: .125rem .75rem; padding-inline: 2rem .625rem; justify-content: flex-start; }
   .issue-list .issue-row:has(> .row-check) .row-meta { padding-inline-start: calc(2.75rem + var(--hit)); }
   .issue-list .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 0; text-align: start; }
   .issue-list .row-meta > :empty { display: none; }
   .issue-list .row-meta > :is(.avatars, .row-people) { min-inline-size: 0; margin-inline-start: auto; }
   .issue-list .row-meta:not(:has(> :not(:empty))) { display: none; }
 }
+/* The backlog's Move to board needs that room sooner: under 52rem it takes the line under the title, with the dates and avatars
+   at its end. The empty item starts the line. */
+@container (max-width: 52rem) {
+  .issue-list[data-moves] .issue-row { flex-wrap: wrap; align-items: start; row-gap: .25rem; padding-inline-end: .25rem; }
+  .issue-list[data-moves] .row-priority { margin-block-start: .1875rem; }
+  .issue-list[data-moves] .issue-row::before { content: ""; order: 1; flex: 0 0 100%; margin-block-end: -.25rem; }
+  .issue-list[data-moves] .row-move { order: 1; align-self: center; margin-block: -.25rem; margin-inline-start: 1.5rem; }
+  .issue-list[data-moves] .row-check ~ .row-move { margin-inline-start: calc(2.25rem + var(--hit)); }
+  .issue-list[data-moves] .issue-row .row-meta { order: 2; align-self: center; flex: 1 1 0; min-inline-size: 0; gap: .125rem .75rem; padding-inline: 0 .625rem; justify-content: flex-end; }
+  .issue-list[data-moves] .row-meta > :is(.row-start, .row-due, .row-updated, .avatars, .row-people) { min-inline-size: 0; margin-inline-start: 0; }
+  .issue-list[data-moves] .row-meta > :empty { display: none; }
+}
 @container (max-width: 70rem) {
   .issue-list[data-dates] .issue-row { flex-wrap: wrap; align-items: start; row-gap: .25rem; padding-inline-end: .25rem; }
   .issue-list[data-dates] .row-priority { margin-block-start: .1875rem; }
-  .issue-list[data-dates] .row-meta { order: 1; flex-basis: 100%; gap: .75rem; padding-inline: 2rem .625rem; justify-content: flex-start; }
+  .issue-list[data-dates] .row-meta { order: 1; flex-basis: 100%; min-inline-size: 0; flex-wrap: wrap; gap: .125rem .75rem; padding-inline: 2rem .625rem; justify-content: flex-start; }
   .issue-list[data-dates] .issue-row:has(> .row-check) .row-meta { padding-inline-start: calc(2.75rem + var(--hit)); }
   .issue-list[data-dates] .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 0; text-align: start; }
   .issue-list[data-dates] .row-meta > :empty { display: none; }
@@ -126,6 +138,11 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 @container (max-width: 30rem) {
   .issue-list .row-title > a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
     white-space: normal; overflow-wrap: anywhere; }
+}
+/* Under a phone's title, not beside it, where the badge would leave the title a word's width. */
+@container (max-width: 26rem) {
+  .issue-list .row-title:has(> .blocked) { flex-wrap: wrap; row-gap: 0; }
+  .issue-list .row-title:has(> .blocked) > a { flex: 0 0 100%; }
 }
 
 /* My work (ADR 0166): the day and its counts, then due-date buckets as bordered groups; on a wide page the issues the user
@@ -221,7 +238,7 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 /* Milestones (ADR 0166): rows in an Open and a Released and closed group. Each row's name (a link to its issues) and dates,
    a bar of done and canceled issues with a marker at today and the days left, then quiet actions. The rows share the list's
    three columns (subgrid), so bars and actions line up down the list (A15-7, A17-14 g); below 44rem each row stacks. */
-.milestone-list { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 21rem; column-gap: 2rem; margin: 0; padding: 0;
+.milestone-list { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 21rem); column-gap: 2rem; margin: 0; padding: 0;
   list-style: none; border: 0; border-radius: 0; background: none; }
 .milestone-list > li.milestone-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: .5rem 2rem;
   min-block-size: 4.25rem; margin: 0; padding: .875rem 1rem; border: 0; border-block-end: 1px solid var(--divider); border-radius: 0; background: none; }

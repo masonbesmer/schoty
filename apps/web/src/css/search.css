@@ -22,3 +22,5 @@
 .search-results .records li a code { flex: none; }
 .search-results .records li p { flex: 1 0 100%; margin: 0; max-inline-size: 75ch; overflow-wrap: anywhere; }
 .result-facts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; font-size: var(--text-sm); }
+/* The link's touch area takes the space under it instead of adding to it. */
+@media (pointer: coarse) { .search-results .records li > a { margin-block-end: -.625rem; } }
