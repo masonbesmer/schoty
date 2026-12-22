@@ -4,6 +4,7 @@ import { cardFieldLabel, cardFieldsOf, type CardField } from "./display.ts";
 import { BoardViewIcon, ListViewIcon, PropertiesIcon, ViewOptionsIcon } from "./icons/board.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { useRefresh, useScope, viewOnly, type Project, type SavedView } from "./issues.ts";
+import { counted } from "./naming.ts";
 import { may } from "./may.ts";
 import { Popover } from "./Popover.tsx";
 import { useMedia } from "./swipe.ts";
@@ -162,7 +163,7 @@ function useDisplay(view: SavedView) {
 export const hideClosedChoices = [1, 7, 14, 30, 90] as const;
 
 /** "1 day", "7 days". */
-const daysText = (n: number) => n === 1 ? "1 day" : `${String(n)} days`;
+const daysText = (n: number) => counted(n, "day");
 
 /** What a board's hiding options leave out, said under its header (ADR 0112, ADR 0119); undefined when nothing is hidden. */
 export function hiddenNote(display: SavedView["display"]): string | undefined {

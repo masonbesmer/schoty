@@ -517,7 +517,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(editor.locator("p[data-placeholder='Add a description…']")).toBeVisible();
   await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input, .ProseMirror)")).toHaveCount(0);
   for (const name of ["Assignees Add assignee", "Labels Add label", "Start date Add date", "Due date Add date"]) await expect(button(name)).toBeVisible();
-  for (const region of ["Child issues", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);
+  for (const region of ["Sub-issues", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);
   await expect(view.getByRole("group", { name: "Relations" })).toHaveCount(0);
   // Status is the first property (ADR 0086); Watch issue lives in the "…" menu, and Approve too where a transition from
   // the current status needs approvals, which the built-in workflow never does (ADR 0122, A07b-6).
@@ -641,16 +641,16 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
 
   // Add sub-issue (the row while there are no children): the New issue dialog; Escape closes it and focus returns.
   await button("Add sub-issue").press("Enter");
-  const create = page.getByRole("dialog", { name: `New child issue of ${issue.key}` });
+  const create = page.getByRole("dialog", { name: `New sub-issue of ${issue.key}` });
   await expect(create).toBeVisible();
-  await axe(page, "new child issue dialog");
+  await axe(page, "new sub-issue dialog");
   await page.keyboard.press("Escape");
   await expect(create).toHaveCount(0);
   await expect(button("Add sub-issue")).toBeFocused();
   await page.keyboard.press("Enter");
   await create.getByLabel("Title").fill(`Kid ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
-  const kids = view.getByRole("region", { name: "Child issues" });
+  const kids = view.getByRole("region", { name: "Sub-issues" });
   await expect(kids.getByRole("listitem")).toHaveCount(1);
   await expect(kids.getByRole("link", { name: `Kid ${run}` })).toBeVisible();
   // Sub-issues (ADR 0086): the header collapses the rows (remembered per device); "+" opens the same New issue dialog.

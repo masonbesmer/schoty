@@ -19,7 +19,8 @@ import { useMedia } from "../swipe.ts";
 import { Conflict } from "../Conflict.tsx";
 import { changedMeanwhile, useEdits } from "../edits.ts";
 import { useLeaveGuard } from "../leave.ts";
-import { useRoute } from "../route.ts";
+import { follow, href, useRoute } from "../route.ts";
+import { categoryLabel } from "../IssueRows.tsx";
 import { formatDateTime, timeZone, today } from "../time.ts";
 import { TableScroll } from "../Table.tsx";
 
@@ -58,6 +59,15 @@ function patch<T extends object>(base: T, changes: { [K in keyof T]?: T[K] | und
 }
 
 const emptyDefinition = (): Definition => ({ schemaVersion: 1, trigger: { type: "issue.created" }, nodes: [], edges: [], layout: {} });
+
+/** The way out of a condition. */
+const whenLabel = { true: "If true", false: "If false" };
+
+/** A step in words, with its ID, which tells two steps of a kind apart. */
+function stepName(def: Definition, id: string) {
+  const node = def.nodes.find((n) => n.id === id);
+  return id === "trigger" ? "Trigger" : node ? `${summary(node)} (${id})` : id;
+}
 
 /** A short summary of a step for the canvas and lists. */
 function summary(node: AutoNode): string {
@@ -253,7 +263,6 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
   // A rule without steps is new, not wrong: it gets a hint instead of an error (P19-014).
   const empty = rule.draft.nodes.length === 0;
   const faults = rule.draftProblems.filter((p) => !empty || p.nodeId);
-  const stepName = (id: string) => { const node = rule.draft.nodes.find((n) => n.id === id); return id === "trigger" ? "Trigger" : node ? `${summary(node)} (${id})` : id; };
 
   const save = (version: number) => {
     if (zone) { setSelected("trigger"); action.fail(zone); return; }
@@ -318,7 +327,7 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
         : `The saved draft has changes that are not live yet; version ${String(rule.publishedVersion)} is live until you publish.`}</p>}
     {!dirty && empty && <p className="muted">This rule has no steps yet. Add a condition, an action or a delay after the trigger, then save the draft.</p>}
     {!dirty && faults.length > 0 && <div className="notice error" role="alert"><p>Fix these before publishing:</p>
-      <ul>{faults.map((p, i) => <li key={i}>{p.nodeId && <strong>{stepName(p.nodeId)}: </strong>}{p.message}</li>)}</ul></div>}
+      <ul>{faults.map((p, i) => <li key={i}>{p.nodeId && <strong>{stepName(rule.draft, p.nodeId)}: </strong>}{p.message}</li>)}</ul></div>}
     <div className="automation-layout">
       <div ref={canvas} className="automation-canvas" aria-label="Rule graph" data-live={live || undefined} onClick={() => { if (touch) setHeld(true); }}>
         <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView onInit={setFlow}
@@ -356,7 +365,7 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
           <button className="secondary" onClick={() => { add("delay"); }}>Add delay</button>
         </div>}
         <label className="field"><span>Selected step</span><select value={selected} onChange={(e) => { setSelected(e.target.value); }}>
-          <option value="trigger">Trigger</option>{def.nodes.map((n) => <option key={n.id} value={n.id}>{n.id}: {summary(n)}</option>)}
+          <option value="trigger">Trigger</option>{def.nodes.map((n) => <option key={n.id} value={n.id}>{stepName(def, n.id)}</option>)}
         </select></label>
         <fieldset className="plain-fieldset" disabled={!editable}>
         {selected === "trigger"
@@ -402,14 +411,14 @@ function Connections({ def, from, onConnect, onRemove }: { def: Definition; from
   const out = def.edges.filter((e) => e.from === from);
   return <fieldset>
     <legend>Next steps</legend>
-    <ul>{out.map((e) => <li key={e.to}>{e.when && <strong>{e.when}: </strong>}{e.to}
-      <button className="quiet danger" onClick={() => { onRemove(e); }} aria-label={`Remove connection to ${e.to}`}>Remove</button></li>)}</ul>
+    <ul>{out.map((e) => <li key={e.to}>{e.when && <strong>{whenLabel[e.when]}: </strong>}{stepName(def, e.to)}
+      <button className="quiet danger" onClick={() => { onRemove(e); }} aria-label={`Remove connection to ${stepName(def, e.to)}`}>Remove</button></li>)}</ul>
     <div className="row">
       <label className="field"><span>Connect to</span><select value={to} onChange={(e) => { setTo(e.target.value); }}>
-        <option value="">Choose…</option>{def.nodes.filter((n) => n.id !== from).map((n) => <option key={n.id} value={n.id}>{n.id}: {summary(n)}</option>)}
+        <option value="">Choose…</option>{def.nodes.filter((n) => n.id !== from).map((n) => <option key={n.id} value={n.id}>{stepName(def, n.id)}</option>)}
       </select></label>
       {isCondition && <label className="field"><span>When</span><select value={when} onChange={(e) => { setWhen(e.target.value as "true" | "false"); }}>
-        <option value="true">true</option><option value="false">false</option></select></label>}
+        <option value="true">{whenLabel.true}</option><option value="false">{whenLabel.false}</option></select></label>}
       <button className="secondary" disabled={!to} onClick={() => { onConnect(from, to, isCondition ? when : undefined); setTo(""); }}>Connect</button>
     </div>
   </fieldset>;
@@ -561,7 +570,7 @@ function useOptions(project: Project): Partial<Record<NonNullable<Condition["fie
   return {
     priority: priorities.map((p) => [p, priorityLabel[p] ?? p]),
     status: statuses,
-    statusCategory: ["backlog", "todo", "active", "done", "canceled"].map((c) => [c, c]),
+    statusCategory: Object.entries(categoryLabel),
     type: types.map((t) => [t.type.key, t.type.settings.name]),
     labels: labels.map((l) => [l.id, l.label]),
     milestone: milestones.map((m) => [m.id, m.name]),
@@ -649,18 +658,22 @@ function DryRun({ project, rule }: { project: Project; rule: Rule }) {
     </Form>
     <Alert>{action.error}</Alert>
     {result && <ol aria-label="Dry run steps">{result.problems.map((p, i) => <li key={`p${String(i)}`} className="danger">{p.message}</li>)}
-      {result.steps.map((s) => <li key={s.nodeId}><code>{s.nodeId}</code> {s.outcome === "would_fail" ? <span className="danger">{s.description}</span> : s.description}</li>)}
+      {result.steps.map((s) => <li key={s.nodeId}><strong>{stepName(rule.draft, s.nodeId)}:</strong> {s.outcome === "would_fail" ? <span className="danger">{s.description}</span> : s.description}</li>)}
       {result.steps.length === 0 && result.problems.length === 0 && <li>Nothing would run.</li>}</ol>}
   </section>;
 }
 
+const stepResult = ({ status, outcome }: Run["steps"][number]) => outcome === "true" || outcome === "false" ? outcome : runStatus[status].toLowerCase();
 const runStatus: Record<Run["status"], string> = { queued: "Queued", running: "Running", waiting: "Waiting", succeeded: "Succeeded", failed: "Failed", canceled: "Canceled" };
 
 function Runs({ project, rule, editable }: { project: Project; rule: Rule; editable: boolean }) {
   const { workspace } = useScope();
+  const route = useRoute();
   const key = useKey();
   const action = useAdminAction();
   const path = { workspace, project: project.id, automation: rule.id };
+  // Names of the live version's steps; a run of an older one may have others, which keep their ID.
+  const steps = rule.published ?? rule.draft;
   const runs = useQuery({
     queryKey: key("automations", project.id, rule.id, "runs"),
     refetchInterval: 5000,
@@ -680,10 +693,10 @@ function Runs({ project, rule, editable }: { project: Project; rule: Rule; edita
       <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Issue</th><th scope="col">Status</th><th scope="col">Steps</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{runs.data?.map((r) => <tr key={r.id}>
         <td>{formatDateTime(r.createdAt)}</td>
-        <td>{r.triggerType}{r.depth > 0 && ` (caused by a run, depth ${String(r.depth)})`}</td>
-        <td>{r.issueKey ?? "—"}</td>
+        <td>{(triggerLabel as Partial<Record<string, string>>)[r.triggerType] ?? r.triggerType}{r.depth > 0 && " (caused by another run)"}</td>
+        <td>{r.issueKey && <a href={href({ ...route, issue: r.issueKey })} onClick={(event) => { follow(event, { ...route, issue: r.issueKey }); }}>{r.issueKey}</a>}</td>
         <td id={`run-status-${r.id}`} tabIndex={-1} className={r.status === "failed" ? "danger" : undefined}>{runStatus[r.status]}{r.error && <><br /><span className="muted">{r.error}</span></>}</td>
-        <td>{r.steps.map((s) => `${s.nodeId}: ${s.status}${s.outcome && s.outcome !== "done" ? ` (${s.outcome})` : ""}`).join(", ") || "—"}</td>
+        <td>{r.steps.map((s) => <div key={s.nodeId}>{stepName(steps, s.nodeId)}: {stepResult(s)}</div>)}</td>
         <td>
           {editable && r.status === "failed" && <button className="quiet" aria-disabled={action.busy} onClick={() => {
             action.run(async () => { data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/retry", { params: { path: { ...path, run: r.id } } })); await changed(r.id); });

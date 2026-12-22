@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import type { Problem } from "@schoty/sdk";
 import { APIError, problemText } from "./api.ts";
-import { useAssignable, usePeople, type ProjectIssueType } from "./issues.ts";
+import { useAssignable, usePeople, useUnnamed, type ProjectIssueType } from "./issues.ts";
 import { Picker } from "./Picker.tsx";
 import { decimalProblem } from "./fieldErrors.ts";
 import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.ts";
@@ -15,21 +15,21 @@ export type FieldValues = Record<string, FieldValue | null>;
 export const fieldChanges = (values: FieldValues) =>
   Object.entries(values).map(([fieldId, value]) => value ? { fieldId, value } : { fieldId });
 
-/** A stored value as text for the properties column; "" when it is not set. */
-export function fieldText(field: Definition, value: FieldValue | null | undefined, people: { id: string; label: string }[]) {
+/** A stored value as text for the properties column; "" when it is not set. `nameless` stands for a person who is not in `people`. */
+export function fieldText(field: Definition, value: FieldValue | null | undefined, people: { id: string; label: string }[], nameless = "Unknown") {
   if (!value) return "";
   if (value.text !== undefined) return value.text;
   if (value.integer !== undefined) return String(value.integer);
   if (value.decimal !== undefined) return value.decimal;
   if (value.date !== undefined) return formatDay(value.date);
-  if (value.dateTime !== undefined) return formatDateTime(value.dateTime, { dateStyle: "medium", timeStyle: "short" });
+  if (value.dateTime !== undefined) return formatDateTime(value.dateTime);
   if (value.boolean !== undefined) return value.boolean ? "Yes" : "No";
-  return (value.ids ?? []).map((id) => field.definition.options?.find((option) => option.id === id)?.name ?? people.find((person) => person.id === id)?.label ?? "Unknown").join(", ");
+  return (value.ids ?? []).map((id) => field.definition.options?.find((option) => option.id === id)?.name ?? people.find((person) => person.id === id)?.label ?? nameless).join(", ");
 }
 
 /** The range a field takes, as the end of "… must be a number …", or "" without one. */
 function rangeOf({ kind, minimum, maximum }: Definition["definition"]) {
-  const show = (value: string) => kind === "date" ? formatDay(value) : kind === "datetime" ? formatDateTime(value, { dateStyle: "medium", timeStyle: "short" }) : value;
+  const show = (value: string) => kind === "date" ? formatDay(value) : kind === "datetime" ? formatDateTime(value) : value;
   return minimum !== undefined && maximum !== undefined ? `from ${show(minimum)} to ${show(maximum)}` : minimum !== undefined ? `${show(minimum)} or later`
     : maximum !== undefined ? `${show(maximum)} or earlier` : "";
 }
@@ -76,9 +76,9 @@ export function namedFields(error: unknown, definitions: Definition[] | undefine
 }
 
 /** One field's input; also bulk edit's value input (QA A17-4). */
-export function FieldInput({ field, value, required, onChange, people, named, invalid = false }: {
+export function FieldInput({ field, value, required, onChange, people, named, nameless = "Person without access", invalid = false }: {
   field: Definition; value: FieldValue | undefined; required: boolean; onChange: (value: FieldValue | null) => void; people: { id: string; label: string }[];
-  named: Map<string, string>; invalid?: boolean;
+  named: Map<string, string>; nameless?: string; invalid?: boolean;
 }) {
   const { name, kind, options, maxLength, minimum, maximum } = field.definition;
   const label = <span>{name}{required && <span aria-hidden="true"> *</span>}</span>;
@@ -135,7 +135,7 @@ export function FieldInput({ field, value, required, onChange, people, named, in
     }
     case "user": case "multi-user":
       return <Picker invalid={invalid} label={required ? `${name} (required)` : name} options={people} selected={value?.ids ?? []} single={kind === "user"}
-        nameOf={(id) => named.get(id) ?? "Person without access"} onChange={(ids) => { onChange(ids.length ? { ids } : null); }} />;
+        nameOf={(id) => named.get(id) ?? nameless} onChange={(ids) => { onChange(ids.length ? { ids } : null); }} />;
   }
 }
 
@@ -150,6 +150,7 @@ export function FieldInputs({ project, config, current, edits, onChange, optiona
   const people = (useAssignable(project).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   // Names of everyone a value may hold, a disabled account included (A12-2).
   const named = usePeople([project]);
+  const nameless = useUnnamed(project)("Person without access");
   if (!config || config.fields.length === 0) return null;
   return <fieldset className="custom-fields"><legend>Fields</legend>
     {config.fields.map((binding) => {
@@ -160,12 +161,12 @@ export function FieldInputs({ project, config, current, edits, onChange, optiona
         // An inactive field keeps its value readable and clearable but takes no new one (ADR 0015, A07b-1).
         if (!value && !(binding.fieldId in edits)) return null;
         return <div key={field.id} className="field"><span>{field.definition.name} (inactive)</span>
-          <p>{value ? fieldText(field, value, [...named].map(([id, label]) => ({ id, label }))) : "Cleared when you save."}</p>
+          <p>{value ? fieldText(field, value, [...named].map(([id, label]) => ({ id, label })), nameless) : "Cleared when you save."}</p>
           {value && <button type="button" className="secondary" onClick={() => { onChange({ ...edits, [field.id]: null }); }}>Clear {field.definition.name}</button>}
         </div>;
       }
       return <div key={field.id} className="custom-field" data-field={`customFields.${field.id}`} data-autofocus={start === field.id || undefined}>
-        <FieldInput field={field} value={value ?? undefined} required={!optional && binding.required} people={people} named={named} invalid={invalid.includes(field.id)}
+        <FieldInput field={field} value={value ?? undefined} required={!optional && binding.required} people={people} named={named} nameless={nameless} invalid={invalid.includes(field.id)}
           onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />
       </div>;
     })}

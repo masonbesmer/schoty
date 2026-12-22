@@ -9,6 +9,7 @@ import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
 import { href, navigate, follow, plainClick, rowClick } from "./route.ts";
 import { NavIcon } from "@schoty/design-tokens";
+import { counted, issueCount } from "./naming.ts";
 import { formatDateTime, formatDay, formatWhen, useTimeZone } from "./time.ts";
 import { Loading } from "./loading.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
@@ -276,7 +277,7 @@ export function Inbox() {
           // Only the kind the list shows (P04-002).
           const { updated } = data(await api.POST("/workspaces/{workspace}/notifications/read-all", { params: { path: { workspace }, query: { ...(kind && { kind }) } } }));
           await refresh();
-          announce(`Marked ${String(updated)} ${updated === 1 ? "notification" : "notifications"}${kind && ` in ${kindLabel[kind]}`} read.`);
+          announce(`Marked ${counted(updated, "notification")}${kind && ` in ${kindLabel[kind]}`} read.`);
         })}>Mark all read<span className="visually-hidden">{kind && ` in ${kindLabel[kind]}`}</span></button>
       </div>
     </div>
@@ -319,10 +320,10 @@ export function Inbox() {
           return <li key={first.id} className={`feed-row ${unread ? "unread" : "read"}`}>
             {dot}
             <details className="feed-main inbox-group">
-              <summary className="feed-title"><NavIcon name="expand" /><span><strong>{first.actorName}</strong> {verb[first.kind]} {issues.length === 1 ? first.issueKey : `${String(issues.length)} issues`}</span></summary>
+              <summary className="feed-title"><NavIcon name="expand" /><span><strong>{first.actorName}</strong> {verb[first.kind]} {issues.length === 1 ? first.issueKey : issueCount(issues.length)}</span></summary>
               <ul>{issues.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}><span className="feed-key">{n.issueKey}</span> {link(n)}</li>)}</ul>
             </details>
-            <div className="feed-aside">{toggle(group, `${issues.length === 1 ? first.issueKey : `${String(issues.length)} issues`} from ${first.actorName}`)}{when(first)}</div>
+            <div className="feed-aside">{toggle(group, `${issues.length === 1 ? first.issueKey : issueCount(issues.length)} from ${first.actorName}`)}{when(first)}</div>
           </li>;
         })}</ul>
       </div>;

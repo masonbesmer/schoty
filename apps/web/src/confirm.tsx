@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 
 /**
- * `typed`: the action stays disabled until this text (a name) is typed exactly, for what cannot be undone (A03-13).
+ * `typed`: the action stays disabled until this text (a name) is typed, letter case included, for what cannot be undone (A03-13).
  * `dismiss` renames Cancel, for an action that is itself a cancel.
  */
 type Question = { title: string; detail?: string; action: string; typed?: string; dismiss?: string };
@@ -31,10 +31,10 @@ function Asking({ question }: { question: NonNullable<typeof open> }) {
   const cancel = () => { flushSync(() => { show(undefined); }); };
   return <Dialog title={question.title} onClose={cancel}>
     {question.detail && <p>{question.detail}</p>}
-    {question.typed !== undefined && <label className="field"><span>Type {question.typed} to confirm</span>
+    {question.typed !== undefined && <label className="field"><span>Type <code>{question.typed}</code> to confirm</span>
       <input value={typed} data-autofocus autoComplete="off" spellCheck={false} onChange={(event) => { setTyped(event.target.value); }} /></label>}
     <DialogActions safe={question.typed === undefined} {...(question.dismiss && { cancel: question.dismiss })}>
-      <button type="button" className="danger-fill" disabled={question.typed !== undefined && typed !== question.typed}
+      <button type="button" className="danger-fill" disabled={question.typed !== undefined && typed.trim() !== question.typed.trim()}
         onClick={() => { cancel(); question.onConfirm(); }}>{question.action}</button>
     </DialogActions>
   </Dialog>;

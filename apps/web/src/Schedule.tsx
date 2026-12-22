@@ -4,9 +4,10 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, message, problemCode } from "./api.ts";
-import { addDays, agenda, calendarRange, dayList, daysBetween, monthPager, resize, shift, span, step, timelineRange, weekStart,
+import { addDays, agenda, calendarRange, datesText, dayList, daysBetween, monthPager, resize, shift, span, step, timelineRange, weekStart,
   type AgendaMark, type CalendarMode, type Dates, type Range, type Zoom } from "./dates.ts";
 import { focusLost, trigger } from "./focus.ts";
+import { counted, issueCount } from "./naming.ts";
 import { Alert, Form, FormError, useAction, val, type Action } from "./forms.tsx";
 import { categoryLabel } from "./IssueRows.tsx";
 import { may } from "./may.ts";
@@ -35,7 +36,6 @@ const reasonLabel: Record<Reason, string> = {
 };
 const closed = (item: Item) => item.statusCategory === "done" || item.statusCategory === "canceled";
 const longDate = (day: string) => formatDay(day, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
-const datesText = (start?: string, due?: string) => `${start ?? "—"} → ${due ?? "—"}`;
 const milestoneDay = (m: Milestone) => m.targetDate ?? m.startDate;
 const dateLabels: Record<string, string> = { startDate: "Start date", dueDate: "Due date", body: "Dates" };
 const dateCodes: Record<string, string> = { empty_patch: "are missing: choose a start or a due date", invalid_date: "is not a valid date (years 1 to 9999)",
@@ -156,7 +156,7 @@ function useReschedule(restore: (item: Item) => void) {
     </div>}
     <Alert>{action.error}</Alert>
     <DialogActions>
-      <button type="button" data-autofocus onClick={confirm} disabled={action.busy || Boolean(plan.refused)}>Apply {plan.preview.changes.length} {plan.preview.changes.length === 1 ? "change" : "changes"}</button>
+      <button type="button" data-autofocus onClick={confirm} disabled={action.busy || Boolean(plan.refused)}>Apply {counted(plan.preview.changes.length, "change")}</button>
     </DialogActions>
   </Dialog>;
   const status = <>
@@ -177,7 +177,7 @@ function RescheduleBody({ preview }: { preview: Preview }) {
       <thead><tr><th scope="col">Issue</th><th scope="col">Now</th><th scope="col">After</th></tr></thead>
       <tbody>{preview.changes.map((c) => <tr key={c.issue.id}>
         <th scope="row"><code>{c.issue.key}</code> {c.issue.title}</th>
-        <td>{datesText(c.oldStartDate, c.oldDueDate)}</td><td>{datesText(c.startDate, c.dueDate)}</td>
+        <td>{datesText({ startDate: c.oldStartDate, dueDate: c.oldDueDate })}</td><td>{datesText(c)}</td>
       </tr>)}</tbody>
     </table> : <p>No issue changes.</p>}
     {preview.conflicts.length > 0 && <table className="issues">
@@ -334,8 +334,8 @@ export function Calendar({ view }: { view: SavedView }) {
   return <section aria-labelledby="calendar-title" className="schedule" ref={measure}>
     {/* The page header names the view and the mode; this heading stays for the outline and names the grid. */}
     <h2 id="calendar-title" className="visually-hidden">{view.name} · Calendar</h2>
-    <PeriodNav label={formatDay(anchor, period === "month" ? { month: "long", year: "numeric" } : { day: "numeric", month: "long", year: "numeric" })}
-      short={formatDay(anchor, period === "month" ? { month: "short", year: "numeric" } : { day: "numeric", month: "short" })}
+    <PeriodNav label={period === "month" ? formatDay(anchor, { month: "long", year: "numeric" }) : formatDayRange(shown.from, shown.to, rangeFormat.week)}
+      short={period === "month" ? formatDay(anchor, { month: "short", year: "numeric" }) : shortWeek(shown)}
       onStep={(by) => { goTo(step(period, anchor, by)); }} onToday={() => { toToday.current = true; goTo(today); }}>
       <label className="switcher"><span className="switcher-label">Show</span><select value={period} onChange={(event) => { setMode(event.target.value); }}>
         <option value="month">Month</option><option value="week">Week</option>
@@ -390,7 +390,7 @@ export function Calendar({ view }: { view: SavedView }) {
           }}>
           <button type="button" className="day" data-day={day} tabIndex={day === selected ? 0 : -1} aria-pressed={day === selected}
             aria-current={day === today ? "date" : undefined} aria-describedby="calendar-help"
-            aria-label={`${longDate(day)}, ${String(items.length)} ${items.length === 1 ? "issue" : "issues"}${marks.length ? `, ${String(marks.length)} ${marks.length === 1 ? "milestone" : "milestones"}` : ""}`}
+            aria-label={`${longDate(day)}, ${issueCount(items.length)}${marks.length ? `, ${counted(marks.length, "milestone")}` : ""}`}
             onClick={() => { setSelected(day); }} onKeyDown={(event) => { keyboard(event, day); }}>{Number(day.slice(8))}</button>
           <ul className="chips-day">
             {marks.map((m) => <li key={m.id} className="milestone" title={m.name}>◆ {m.name}</li>)}
@@ -412,7 +412,7 @@ export function Calendar({ view }: { view: SavedView }) {
       {selectedItems.length === 0 ? <p className="muted">No issues on this day.</p> :
         <ul className="records">{selectedItems.map((item) => <li key={item.id} className="inline-form">
           <a className="key-title" {...open(item)}><code>{item.key}</code> {item.title}</a>
-          <span className="muted">{datesText(item.startDate, item.dueDate)}</span>
+          <span className="muted">{datesText(item)}</span>
           {movable(item) && <button type="button" className="secondary" aria-label={`Change dates for ${item.key}`} onClick={() => { reschedule.edit(item); }}>Change dates</button>}
         </li>)}</ul>}
     </section>
@@ -426,6 +426,12 @@ const dayBounds: Record<Zoom, [number, number]> = { week: [24, 144], month: [6, 
 const rangeFormat: Record<Zoom, Intl.DateTimeFormatOptions> = {
   week: { day: "numeric", month: "short", year: "numeric" }, month: { month: "long", year: "numeric" }, quarter: { month: "short", year: "numeric" },
 };
+
+/** A week for a phone's toolbar: "Dec 21 – 27"; "Dec 28 – Jan 3" over a new year too, where a range alone would name both years. */
+function shortWeek({ from, to }: Range) {
+  const day = { day: "numeric", month: "short" } as const;
+  return from.slice(0, 4) === to.slice(0, 4) ? formatDayRange(from, to, day) : `${formatDay(from, day)} – ${formatDay(to, day)}`;
+}
 
 /** The width the timeline's track may take: the timeline's own width less its label column, kept up to date. */
 function useTrackRoom() {
@@ -521,7 +527,7 @@ export function Timeline({ view }: { view: SavedView }) {
   return <section aria-labelledby="timeline-title" className="schedule">
     <h2 id="timeline-title" className="visually-hidden">{view.name} · Timeline</h2>
     <PeriodNav label={zoom === "month" ? formatDay(range.from, rangeFormat.month) : formatDayRange(range.from, range.to, rangeFormat[zoom])}
-      short={zoom === "month" ? formatDay(range.from, { month: "short", year: "numeric" }) : formatDayRange(range.from, range.to, zoom === "week" ? { day: "numeric", month: "short" } : { month: "short" })} onStep={(by) => { setAnchor(step(zoom, anchor, by)); }} onToday={() => { setAnchor(dateAfter(0)); }}>
+      short={zoom === "month" ? formatDay(range.from, { month: "short", year: "numeric" }) : zoom === "week" ? shortWeek(range) : formatDayRange(range.from, range.to, { month: "short" })} onStep={(by) => { setAnchor(step(zoom, anchor, by)); }} onToday={() => { setAnchor(dateAfter(0)); }}>
       <label className="switcher"><span className="switcher-label">Zoom</span><select value={zoom} onChange={(event) => { setZoom(event.target.value); }}>
         <option value="week">Week</option><option value="month">Month</option><option value="quarter">Quarter</option>
       </select></label>
@@ -550,7 +556,7 @@ export function Timeline({ view }: { view: SavedView }) {
           return <li key={item.id} className="timeline-row">
             <div className="timeline-label">
               <a {...open(item)} {...cut(`${item.key} ${item.title}`)}><code>{item.key}</code> {item.title}</a>
-              <span className="visually-hidden">{datesText(item.startDate, item.dueDate)}{others.length > 0 && `, blocks ${others.join(", ")}`}</span>
+              <span className="visually-hidden">{datesText(item)}{others.length > 0 && `, blocks ${others.join(", ")}`}</span>
               {/* Out of sight until pointed at or focused, so the bars keep the row's width; a tap on the bar is the touch path. */}
               {movable(item) && <button type="button" className="quiet timeline-dates" aria-label={`Dates for ${item.key}`} data-dates={item.id} {...tip("Dates")}
                 onClick={() => { reschedule.edit(item); }}><CalendarIcon /></button>}
@@ -591,7 +597,7 @@ export function Timeline({ view }: { view: SavedView }) {
     </div>}
     {s && s.milestones.length > 0 && <section aria-labelledby="milestones-title">
       <h3 id="milestones-title">Milestones in this period</h3>
-      <ul>{s.milestones.map((m) => <li key={m.id}>{m.name}: {datesText(m.startDate, m.targetDate)}</li>)}</ul>
+      <ul>{s.milestones.map((m) => <li key={m.id}>{m.name}: {datesText({ startDate: m.startDate, dueDate: m.targetDate }, "Target")}</li>)}</ul>
     </section>}
   </section>;
 }

@@ -77,11 +77,11 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 	case errors.Is(err, tenancy.ErrVersionInvalid):
 		status, code, message = http.StatusBadRequest, "invalid_version", "If-Match must contain one strong version ETag."
 	case errors.Is(err, tenancy.ErrVersionStale):
-		status, code, message = http.StatusPreconditionFailed, "stale_version", "The resource changed. Fetch it again before editing."
+		status, code, message = http.StatusPreconditionFailed, "stale_version", "The resource changed since it was loaded. Load it again, then repeat the change."
 	case errors.Is(err, tenancy.ErrInvalidRole):
 		status, code, message = http.StatusUnprocessableEntity, "invalid_role", "Choose a permitted role."
 	case errors.Is(err, tenancy.ErrInvalidProjectKey):
-		status, code, message = http.StatusUnprocessableEntity, "invalid_project_key", "Use 2 to 10 uppercase letters or digits. Start with a letter."
+		status, code, message = http.StatusUnprocessableEntity, "invalid_project_key", "Use 2 to 10 capital letters or digits, starting with a letter."
 	case errors.Is(err, tenancy.ErrProjectKeyTaken):
 		status, code, message = http.StatusConflict, "project_key_taken", "That project key is already in use."
 	case errors.Is(err, tenancy.ErrInvalidVisibility):

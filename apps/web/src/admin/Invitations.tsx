@@ -50,7 +50,7 @@ export function Invitations() {
     <Alert>{error || action.error}</Alert>
     {invites && (invites.length === 0 ? <p className="muted">No open invitations.</p> : <ul className="records">{invites.map((invite) =>
       <li key={invite.id} className="trash-row">
-        <span>{invite.email} <span className="muted">· expires <time dateTime={invite.expiresAt}>{formatDateTime(invite.expiresAt, { dateStyle: "medium", timeStyle: "short" })}</time></span></span>
+        <span>{invite.email} <span className="muted">· expires <time dateTime={invite.expiresAt}>{formatDateTime(invite.expiresAt)}</time></span></span>
         <button className="quiet danger" disabled={action.busy} onClick={() => {
           ask({ title: `Revoke the invitation for ${invite.email}?`, detail: "Its token stops working at once.", action: "Revoke" }, () => {
             action.run(async () => {

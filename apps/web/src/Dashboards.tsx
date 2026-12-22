@@ -71,6 +71,9 @@ function DashboardList() {
   const { workspace } = useScope();
   const key = useKey();
   const action = useAction();
+  const { projects, user } = useScope();
+  const people = usePeople([]);
+  const unnamed = useUnnamed("");
   const [scope, setScope] = useState<DashboardScope>("personal");
   const [project, setProject] = useState("");
   const list = useQuery({
@@ -86,7 +89,8 @@ function DashboardList() {
     {list.data?.length === 0 && <p>No dashboards yet.</p>}
     {list.data && list.data.length > 0 && <ul className="records" aria-label="Dashboards">{list.data.map((d) => <li key={d.id}>
       <a href={href({ workspace, page: "dashboards", item: d.id })} onClick={(event) => { follow(event, { workspace, page: "dashboards", item: d.id }); }}>{d.name}</a>
-      {" "}<span className="muted">{scopeLabel[d.scope]}</span>
+      <span className="muted"> · {d.scope === "project" ? `Everyone in ${projects.find((item) => item.id === d.scopeId)?.name ?? "a project"}` : scopeLabel[d.scope]}
+        {d.ownerId !== user && ` · by ${people.get(d.ownerId) ?? unnamed("Former member")}`}</span>
     </li>)}</ul>}
     <section className="panel" aria-labelledby="new-dashboard">
       <h2 id="new-dashboard">New dashboard</h2>
@@ -267,7 +271,7 @@ function WidgetBody({ widget, result, today }: { widget: Widget; result: WidgetD
     // People a guest may not see the names of are one row: several of the same name would tell nothing apart.
     const rows = [...count.groups?.reduce((sum, g) => sum.set(label(g.key), (sum.get(label(g.key)) ?? 0) + g.count), new Map<string, number>()) ?? []];
     return <>
-      <p className="widget-total">{count.total} <span className="muted">issues</span></p>
+      <p className="widget-total">{count.total} <span className="muted">{count.total === 1 ? "issue" : "issues"}</span></p>
       {count.groups && <table className="issues"><tbody>{rows.map(([name, issues]) => <tr key={name}><th scope="row">{name}</th><td>{issues}</td></tr>)}</tbody></table>}
       {count.filterRedacted && redactedNote}
     </>;

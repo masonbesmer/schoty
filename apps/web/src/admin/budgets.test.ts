@@ -7,7 +7,7 @@ describe("currencyClash (P23-006)", () => {
   it("names budgets and providers in another currency that can meet the new one", () => {
     expect(currencyClash(euro, [{ scope: "workspace", period: "monthly", currency: "USD", limitMinor: 1 }, { scope: "agent", scopeId: "x", period: "total", currency: "GBP", limitMinor: 1 }],
       [{ ...priced, name: "OpenAI" }, { ...priced, name: "Old", enabled: false }, { ...priced, name: "Local", inputPriceMinor: 0, outputPriceMinor: 0 }]))
-      .toEqual(["The workspace budget is in USD.", "An agent's budget is in GBP.", "The provider OpenAI is priced in USD."]);
+      .toEqual(["The workspace budget is in USD.", "An agent’s budget is in GBP.", "The provider OpenAI is priced in USD."]);
   });
   it("passes one that never meets them, or has no cost limit", () => {
     const other = { ...euro, scopeId: "b", currency: "USD" };

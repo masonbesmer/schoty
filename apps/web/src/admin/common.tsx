@@ -41,7 +41,7 @@ export function useAdminAction() {
       setRetry(undefined);
       run(retry.task, retry.from);
     })}>
-      <p>This change needs a recent sign-in.</p>
+      <p>This needs a recent sign-in. Type your password to go on.</p>
       {provider && <p className="muted">No password? <a href={"/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: location.pathname + location.search }).toString()}>Sign in again with {provider}</a>.</p>}
       <Field label="Password" name="password" type="password" autoComplete="current-password" data-autofocus />
       <FormError />
@@ -84,8 +84,9 @@ export const withArticle = (role: string) => {
   return `${/^[aeiou]/iu.test(label) ? "an" : "a"} ${label}`;
 };
 
-export function Forbidden() {
-  return <p className="notice">You don’t have permission to manage this. Ask a workspace admin.</p>;
+/** Said in a settings page to someone who may not use it: what it is, and who may. */
+export function Forbidden({ what = "this", who = "workspace owners and admins" }: { what?: string | undefined; who?: string }) {
+  return <p className="notice">Only {who} manage {what}.</p>;
 }
 
 export { slugify } from "../naming.ts";

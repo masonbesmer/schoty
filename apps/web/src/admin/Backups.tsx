@@ -16,6 +16,7 @@ const stateLabel: Record<Run["state"], string> = {
 };
 
 const when = (value: string | undefined) => value ? formatDateTime(value) : "—";
+const guide = "https://github.com/masonbesmer/schoty/blob/main/docs/INSTALL.md#backups";
 
 function size(bytes: number | undefined) {
   if (bytes === undefined) return "—";
@@ -49,7 +50,7 @@ export function Backups() {
     <section className="panel" aria-labelledby="backup-status-title">
       <h2 id="backup-status-title">Backups</h2>
       <Alert>{action.error}</Alert>
-      {!st.available && <p className="notice">{st.unavailableReason ?? "Backups are not configured on this server."} See the installation guide.</p>}
+      {!st.available && <p className="notice">{st.unavailableReason ?? "Backups are not configured on this server."} See <a href={guide} target="_blank" rel="noreferrer">Backups in the installation guide</a>.</p>}
       {lastFinished && lastFinished.state !== "succeeded" && <p className="notice error" role="alert">The last backup {lastFinished.state === "failed" ? "failed" : "was interrupted"}: {lastFinished.error}</p>}
       <dl className="facts">
         <dt>Last successful backup</dt><dd>{st.lastSuccess ? `${when(st.lastSuccess.finishedAt)} (${size(st.lastSuccess.bytes)})` : "None yet"}</dd>

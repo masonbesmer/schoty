@@ -1,5 +1,5 @@
 type Budget = { scope: "workspace" | "project" | "user" | "agent"; scopeId?: string | undefined; period: string; currency: string; limitMinor?: number | undefined };
-const whose = { workspace: "The workspace budget", project: "A project budget", user: "A member's budget", agent: "An agent's budget" } as const;
+const whose = { workspace: "The workspace budget", project: "A project budget", user: "A member’s budget", agent: "An agent’s budget" } as const;
 
 /**
  * What a new cost budget would stand against (P23-006, ADR 0046): existing cost budgets in another currency that can apply to the

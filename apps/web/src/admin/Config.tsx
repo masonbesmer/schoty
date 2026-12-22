@@ -9,6 +9,7 @@ import { announce } from "../announce.tsx";
 import { ask } from "../confirm.tsx";
 import { href, navigate } from "../route.ts";
 import { isWorkspaceAdmin, useKey, useScope, type SavedView } from "../issues.ts";
+import { counted } from "../naming.ts";
 import { fromZonedInput, toZonedInput } from "../time.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { TableScroll } from "../Table.tsx";
@@ -248,11 +249,10 @@ const bounded: string[] = ["integer", "decimal", "date", "datetime"];
 const boundInput: Record<string, string> = { integer: "text", decimal: "text", date: "date", datetime: "datetime-local" };
 
 const shownIssues = 20;
-const count = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
 /** "This change doesn’t fit 1 stored issue value." (A07-6) */
 export function changeSummary(values: number, defaults: number) {
-  const parts = [values > 0 && count(values, "stored issue value", "stored issue values"), defaults > 0 && count(defaults, "default", "defaults")].filter(Boolean);
+  const parts = [values > 0 && counted(values, "stored issue value"), defaults > 0 && counted(defaults, "default")].filter(Boolean);
   return `This change doesn’t fit ${parts.join(" and ")}.`;
 }
 

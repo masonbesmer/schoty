@@ -14,6 +14,7 @@ import { useLeaveGuard } from "../leave.ts";
 import { draftProblems, newStatusId } from "./workflowDraft.ts";
 import { Forbidden, roleLabel, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
+import { counted, issueCount } from "../naming.ts";
 import { Loading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
 
@@ -119,7 +120,7 @@ function ruleText(edge: Transition, fieldName: (id: string) => string): string {
     ...(roles === undefined ? ["a custom condition"] : roles.length > 0 ? [`only ${roles.map((role) => roleLabel[role] ?? role).join(" or ")}`] : []),
     ...(checks === undefined ? ["a custom validator"] : [
       ...checks.fields.map((id) => `${fieldName(id)} is filled in`),
-      ...(checks.children ? ["child issues done or canceled"] : []), ...(checks.blockers ? ["no open blockers"] : []),
+      ...(checks.children ? ["sub-issues done or canceled"] : []), ...(checks.blockers ? ["no open blockers"] : []),
       ...(checks.pr ? [`a ${checks.pr} pull request`] : []), ...(checks.ci ? ["CI passes"] : []),
       ...(checks.approvals ? [`${String(checks.approvals.count)} approval${checks.approvals.count === 1 ? "" : "s"} from ${approverLabel[checks.approvals.role]?.toLowerCase() ?? ""}`] : []),
     ]),
@@ -205,7 +206,7 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
           onChange={(event) => { toggleRole(role, event.target.checked); }} /> {roleLabel[role]}</label>)}
       </fieldset> : <p className="muted">This transition has a custom condition. It is kept as is.</p>}
       {checks ? <fieldset className="checks"><legend>Before moving</legend>
-        <label className="check"><input type="checkbox" checked={checks.children} onChange={(event) => { setChecks({ ...checks, children: event.target.checked }); }} /> Child issues must be done or canceled</label>
+        <label className="check"><input type="checkbox" checked={checks.children} onChange={(event) => { setChecks({ ...checks, children: event.target.checked }); }} /> Sub-issues must be done or canceled</label>
         <label className="check"><input type="checkbox" checked={checks.blockers} onChange={(event) => { setChecks({ ...checks, blockers: event.target.checked }); }} /> No open blockers</label>
         <label className="field"><span>Linked pull request</span><select value={checks.pr ?? ""} onChange={(event) => {
           setChecks({ ...checks, pr: event.target.value === "open" || event.target.value === "merged" ? event.target.value : undefined });
@@ -335,10 +336,12 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
   </Form>;
 }
 
-function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; statuses: Status[]; onPublished: (published: Workflow) => void }) {
+function Publication({ workflow, statuses, live, onPublished }: { workflow: Workflow; statuses: Status[]; live: Status[]; onPublished: (published: Workflow) => void }) {
   const { workspace, projects } = useScope();
   const fields = useFields();
   const fieldNames = (ids: string[]) => ids.map((id) => fields.data?.find((item) => item.id === id)?.definition.name ?? "an unknown field").join(", ");
+  // A removed status is not in the draft any more; the live version names it.
+  const nameOf = (status: string) => live.find((item) => item.id === status)?.name ?? status;
   const action = useAdminAction();
   const client = useQueryClient();
   const { user } = useScope();
@@ -365,14 +368,14 @@ function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; 
     <p className="instruction">Publishing applies the draft to every project that uses this workflow, moves issues out of removed statuses, and updates board columns, all at once.</p>
     <button className="secondary" disabled={action.busy} onClick={run}>{preview ? "Refresh preview" : "Preview changes"}</button>
     {preview && <div className="preview" role="region" aria-label="Publication preview">
-      <p>{preview.bindingCount} project issue types and {preview.issueCount} issues use this workflow.</p>
+      <p>Used by {counted(preview.bindingCount, "project issue type")} and {issueCount(preview.issueCount)}.</p>
       {preview.removedStatuses.length > 0 && <TableScroll label="Statuses being removed" cards><table className="issues">
         <thead><tr><th scope="col">Removed status</th><th scope="col">Issues</th><th scope="col">Board mappings</th><th scope="col">Move issues to</th><th scope="col">On boards</th></tr></thead>
         <tbody>{preview.removedStatuses.map((removed) => {
           const boards = preview.boardMappings.find((item) => item.status === removed.status)?.count ?? 0;
           return <tr key={removed.status}>
-            <td><code>{removed.status}</code></td><td>{removed.count}</td><td>{boards}</td>
-            <td><select aria-label={`Move issues from ${removed.status} to`} value={mappings[removed.status] ?? ""}
+            <td>{nameOf(removed.status)}</td><td>{removed.count}</td><td>{boards}</td>
+            <td><select aria-label={`Move issues from ${nameOf(removed.status)} to`} value={mappings[removed.status] ?? ""}
               onChange={(event) => { setMappings({ ...mappings, [removed.status]: event.target.value }); setStale(true); }}>
               <option value="">{removed.count > 0 || boards > 0 ? "Choose a status" : "No mapping needed"}</option>
               {byCategory(statuses).map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
@@ -384,14 +387,15 @@ function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; 
           </tr>;
         })}</tbody>
       </table></TableScroll>}
-      {preview.missingMappings.length > 0 && <p className="notice error">Choose where issues in {preview.missingMappings.join(", ")} should go.</p>}
-      {preview.missingBoardMappings.length > 0 && <p className="notice error">Map or remove board columns for {preview.missingBoardMappings.join(", ")}.</p>}
+      {/* What is left to do before publishing, not an error: this is how a preview with removed statuses starts (P18-011). */}
+      {preview.missingMappings.length > 0 && <p className="notice">Choose where issues in {preview.missingMappings.map(nameOf).join(", ")} should go.</p>}
+      {preview.missingBoardMappings.length > 0 && <p className="notice">Boards show {preview.missingBoardMappings.map(nameOf).join(", ")}. Choose a status to move issues to, or remove {preview.missingBoardMappings.length === 1 ? "it" : "them"} from boards.</p>}
       {/* A07b-3: name the project types and the fields, which the preview returns. */}
       {preview.incompatibleBindings.length > 0 && workflow.draft && <div className="notice error">
         <p>{preview.incompatibleBindings.length === 1 ? "This project type doesn’t" : `These ${String(preview.incompatibleBindings.length)} project types don’t`} use
           every field these rules read ({fieldNames(ruleFields(workflow.draft))}):</p>
         <ul>{preview.incompatibleBindings.map((binding) => <li key={`${binding.projectId}:${binding.type}`}>
-          {projects.find((item) => item.id === binding.projectId)?.name ?? "A project you can't see"}, type <code>{binding.type}</code></li>)}</ul>
+          {projects.find((item) => item.id === binding.projectId)?.name ?? "A project you can’t see"}, type <code>{binding.type}</code></li>)}</ul>
         <p>Use the fields on these types in <ProjectsLink />, or change the rules.</p>
       </div>}
       {preview.changedRequiredFields.length > 0 && <p className="muted">Required-field rules change for {fieldNames(preview.changedRequiredFields)}.</p>}
@@ -483,7 +487,7 @@ function WorkflowDetail({ id }: { id: string }) {
     </section>
     {current.draft
       ? <><DraftEditor key={current.id} workflow={current} draft={current.draft} onSaved={refresh} />
-        <Publication key={`p${String(current.revision)}`} workflow={current} statuses={current.draft.statuses}
+        <Publication key={`p${String(current.revision)}`} workflow={current} statuses={current.draft.statuses} live={published.data?.statuses ?? []}
           onPublished={(published) => { setClosedByPublication(current.openTransitions && !published.openTransitions); }} /></>
       : <button disabled={action.busy} onClick={() => {
         action.run(async () => {

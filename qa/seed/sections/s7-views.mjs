@@ -23,15 +23,16 @@ export default async function views(ctx) {
     }
     return cols.filter((c) => c.mappings.length);
   }
+  const setColumns = (v, columns, c = o) => ctx.attempt(`columns ${v.name}`, async () => {
+    const cur = await c.req("GET", c.w(`/views/${v.id}/columns`));
+    return c.put(c.w(`/views/${v.id}/columns`), { columns }, { "If-Match": cur.headers.get("etag") ?? `"${cur.json?.version ?? v.version}"` });
+  });
   async function view(slug, body, columns, c = o, list = existing) {
     let v = list.find((x) => x.name === body.name);
     if (v) ctx.exists();
     else {
       v = await ctx.attempt(`view ${body.name}`, () => c.post(c.w("/views"), body));
-      if (v && columns?.length) await ctx.attempt(`columns ${body.name}`, async () => {
-        const cur = await c.req("GET", c.w(`/views/${v.id}/columns`));
-        return c.put(c.w(`/views/${v.id}/columns`), { columns }, { "If-Match": cur.headers.get("etag") ?? `"${cur.json?.version ?? v.version}"` });
-      });
+      if (v && columns?.length) await setColumns(v, columns, c);
     }
     if (v && slug) { state.views[slug] = v.id; ctx.save(); }
     return v;
@@ -39,6 +40,9 @@ export default async function views(ctx) {
   const flow = [["Triage", ["triage"]], ["Ready", ["todo"]], ["In progress", ["active"]], ["In review", ["in-review"]], ["QA", ["qa"]], ["Done", ["done"]], ["Closed", ["canceled", "wont-fix"]]];
   const notBacklog = { kind: "not", children: [{ kind: "status-category", value: "backlog" }] };
   const open = { kind: "not", children: [or({ kind: "status-category", value: "done" }, { kind: "status-category", value: "canceled" })] };
+  // ATL's own Board was made with the project, before its types got statuses of their own: without this they show as unmapped.
+  const main = existing.find((v) => v.scopeId === ATL && v.name === "Board");
+  if (main) await setColumns(main, boardColumns([ATL], [["To do", ["todo", "triage"]], ["In progress", ["active", "in-review", "qa"]], ["Done", ["done"]], ["Canceled", ["canceled", "wont-fix"]]]));
   await view("sprint", { name: "Atlas sprint board", scope: "project", scopeId: ATL, query: { filter: and({ kind: "project", id: ATL }, notBacklog), sort: { field: "priority", direction: "desc" } },
     display: { layout: "board", grouping: "none", columns: allCols, cardFields: cards, hideClosedAfterDays: 30, background: "sky" } }, boardColumns([ATL], flow));
   await view("delivery", { name: "Atlas delivery board", scope: "project", scopeId: ATL, query: { filter: and({ kind: "project", id: ATL }, notBacklog) },

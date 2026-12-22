@@ -19,7 +19,7 @@ import { announce } from "./announce.tsx";
 import { TransitionChoice } from "./Board.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, statusesOf, statusName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
-import { isDay } from "./dates.ts";
+import { isDay, shortDate } from "./dates.ts";
 import { follow, href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
 import { useLeaveGuard } from "./leave.ts";
 import { useRestore } from "./trash.ts";
@@ -139,7 +139,7 @@ function BulkBar({ project, issues, hidden, onAll, outcome, onDone }: {
     const found = list?.find((item) => item.id === id);
     return found?.name ?? found?.displayName ?? "";
   };
-  const day = (value: string | null | undefined) => value ?? "cleared";
+  const day = (value: string | null | undefined) => value ? shortDate(value).short : "cleared";
   function describe(changes: BulkChanges): string[] {
     return [
       changes.priority && `Priority: ${priorityLabel[changes.priority] ?? changes.priority}`,
@@ -325,7 +325,7 @@ function BulkSummary({ outcome: { result, changes, from, to }, keys }: { outcome
     <p>Updated {updated} of {result.results.length}.{updated > 0 && changes.length > 0 && <> Applied: {changes.join("; ")}.</>}</p>
     {failed.length > 0 && <>
       <p>{failed.length === 1 ? "This issue got" : "These issues got"} none of the changes{changes.length > 1 ? ", since an issue takes all of them or none" : ""}:</p>
-      <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {blockedText(r.problem) ?? unreachable(r) ?? problemText(r.problem) ?? "Not updated"}</li>)}</ul>
+      <ul>{failed.map((r) => <li key={r.id}>{keys.has(r.id) ? <code>{keys.get(r.id)}</code> : "An issue"}: {blockedText(r.problem) ?? unreachable(r) ?? problemText(r.problem) ?? "Not updated"}</li>)}</ul>
       {changes.length > 1 && changes.some((change) => change.startsWith("Status: ")) && <p>Failed issues stay selected: to make the other changes, apply them again without the status.</p>}
     </>}
   </div>;

@@ -10,7 +10,7 @@ import { days, describeRule, ZoneInput, zoneProblem } from "./schedule.tsx";
 import { ask } from "../confirm.tsx";
 import { announce } from "../announce.tsx";
 import { may } from "../may.ts";
-import { formatStampIn, timeZone, today } from "../time.ts";
+import { formatDateTimeIn, timeZone, today } from "../time.ts";
 import { MAX_DAY, withFieldErrors } from "../fieldErrors.ts";
 import { follow, href } from "../route.ts";
 import { Loading } from "../loading.tsx";
@@ -96,7 +96,7 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
       {frequency === "weekly" && <fieldset className="choices"><legend>On</legend>{days.map(([key, label]) =>
         <label key={key}><input type="checkbox" name="byDay" value={key} defaultChecked={rule?.byDay.includes(key)} /> {label}</label>)}
       </fieldset>}
-      {frequency === "monthly" && <label className="field"><span>Days of the month (comma separated, -1 is the last day)</span>
+      {frequency === "monthly" && <label className="field"><span>Days of the month (comma-separated, -1 is the last day)</span>
         <input name="byMonthDay" pattern="\s*-?\d+(\s*,\s*-?\d+)*\s*" defaultValue={rule?.byMonthDay.join(", ")} /></label>}
       <div className="row">
         <label className="field"><span>Starts</span><input name="startDate" type="date" required min="2000-01-01" max={MAX_DAY} defaultValue={rule?.startDate ?? startDay} /></label>
@@ -159,7 +159,7 @@ export function Recurrences({ project }: { project: Project }) {
     {rules.data?.length === 0 && <p>No recurring issues. Each rule creates an issue from a template on a schedule.</p>}
     <ul className="plain">{(rules.data ?? []).map((r) => ({ r, name: templates?.find((t) => t.id === r.templateId)?.name })).map(({ r, name }) => <li key={r.id} aria-label={name ?? "Recurring issue"}>
       <p><strong>{name}</strong> — {describeRule(r)}</p>
-      <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${formatStampIn(r.nextOccurrenceAt, r.timeZone)}` : reasons[r.pauseReason ?? "manual"]}
+      <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${formatDateTimeIn(r.nextOccurrenceAt, r.timeZone)}` : reasons[r.pauseReason ?? "manual"]}
         {r.lastOccurrenceDate && ` · Last: ${r.lastOccurrenceDate}`}{(r.skippedCount ?? 0) > 0 && ` · ${String(r.skippedCount)} skipped`}</p>
       {/* A pause leaves nothing to catch up on (ADR 0035): the next issue is the first one due after Resume (P19-010). */}
       {r.state !== "active" && configure && <p className="hint">Resume starts with the next date after today. Issues that were due while the rule was paused are not created, and there is nothing to catch up on.</p>}
@@ -171,7 +171,7 @@ export function Recurrences({ project }: { project: Project }) {
             const now = data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/state", { params: path(r), body: { state: r.state === "active" ? "paused" : "active" } }));
             await refresh();
             announce(now.state !== "active" ? `${name ?? "The rule"} is paused. No issues are created until you resume it.`
-              : `${name ?? "The rule"} is active again.${now.nextOccurrenceAt ? ` The next issue is created on ${formatStampIn(now.nextOccurrenceAt, now.timeZone)}.` : ""}`);
+              : `${name ?? "The rule"} is active again.${now.nextOccurrenceAt ? ` The next issue is created on ${formatDateTimeIn(now.nextOccurrenceAt, now.timeZone)}.` : ""}`);
           });
         }}>{r.state === "active" ? "Pause" : "Resume"}<span className="visually-hidden"> {name}</span></button>
         {(r.skippedCount ?? 0) > 0 && <button className="secondary" disabled={action.busy} onClick={() => {

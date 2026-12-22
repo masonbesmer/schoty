@@ -51,7 +51,7 @@ export function PublicBoardPage({ source }: { source: string | undefined }) {
   let content;
   switch (state.kind) {
     case "loading": content = <><h1>Public board</h1><Loading>Loading…</Loading></>; break;
-    case "not-found": content = <><h1>Board not found</h1><p>This public board does not exist or is no longer shared.</p></>; break;
+    case "not-found": content = <><h1>Board not found</h1><p>This public board does not exist or is no longer shared. Ask whoever sent you the link for a new one.</p></>; break;
     case "rate-limited": content = <><h1>Slow down</h1><p role="alert">Too many requests from your network. Wait a minute, then try again.</p>
       <button onClick={again}>Try again</button></>; break;
     case "error": content = <><h1>Public board</h1><p role="alert">The board could not be loaded. Check your connection and try again.</p>
@@ -63,7 +63,7 @@ export function PublicBoardPage({ source }: { source: string | undefined }) {
         state.board.layout === "board" ? <Columns board={state.board} /> : <List board={state.board} />}
     </>;
   }
-  return <main className="public-page" id="main-content">{content}<p className="muted public-foot">Shared read-only with Schoty.</p></main>;
+  return <main className="public-page" id="main-content">{content}{state.kind === "ok" && <p className="muted public-foot">Shared read-only with Schoty.</p>}</main>;
 }
 
 const label: Record<string, string> = { key: "Key", status: "Status", priority: "Priority", labels: "Labels", startDate: "Start", dueDate: "Due", assignees: "Assignees" };

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, data, message } from "./api.ts";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
 import { useKey, useScope } from "./issues.ts";
+import { counted } from "./naming.ts";
 import { formatDate, formatDateTime } from "./time.ts";
 
 type Issue = components["schemas"]["Issue"];
@@ -79,7 +80,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
         {link.source === "key" && " · linked by issue key"}
       </p>
       {link.checks.length > 0 && <details className="checks">
-        <summary>{link.checks.length === 1 ? "1 check" : `${String(link.checks.length)} checks`}</summary>
+        <summary>{counted(link.checks.length, "check")}</summary>
         <ul aria-label={`Checks for ${link.kind === "pull_request" ? "#" + link.remoteId : link.remoteId.slice(0, 7)}`}>{link.checks.map((c) => <li key={c.name}>
           <span className={c.status === "failure" ? "danger" : undefined}>{checkLabel[c.status]}</span>{" "}
           {c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}
@@ -148,7 +149,7 @@ function BranchForm({ issue, repositories, repository, onRepository, onDone }: {
     <label className="field"><span>Repository</span><select value={repository} onChange={(e) => { onRepository(e.target.value); }}>
       {repositories.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}</select></label>
     {suggestion.error && <Alert>{message(suggestion.error)}</Alert>}
-    {suggestion.data && !enabled && <p className="muted">An administrator has not turned on branch creation for this repository's connection.</p>}
+    {suggestion.data && !enabled && <p className="muted">A workspace admin has not turned on branch creation for this repository’s connection.</p>}
     {suggestion.data && enabled && <label className="field"><span>Branch name</span>
       <input name="branch" key={suggestion.data.name} defaultValue={suggestion.data.name} required maxLength={100}
         pattern="[A-Za-z0-9._\/\-]+" title="Letters, digits, dots, underscores, slashes and hyphens" autoComplete="off" spellCheck={false} data-autofocus /></label>}

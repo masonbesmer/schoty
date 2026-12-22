@@ -372,7 +372,9 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .labels-list a.card-label:hover { background: var(--hover); text-decoration: none; }
 @media (forced-colors: active) { .view-switch a[aria-current], .view-head .mode-switch label:has(:checked) { outline: 2px solid Highlight; outline-offset: -2px; } }
 /* The status by name, on a card in a column that holds several (P18-014). */
-.board .card-status { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); min-width: 0; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
+.board .card-status { display: inline-flex; flex: none; align-items: center; gap: calc(4 * var(--px)); min-width: 0; max-inline-size: 45%; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
+/* The parent's title gives way first; a long status name ends in … rather than running under the type icon. */
+.board .card-status > :last-child { overflow: hidden; text-overflow: ellipsis; }
 /* A refused move's message lies over the foot of the page, so the columns and the card stay where they were (P18-016). */
 .board-alert { position: fixed; inset: auto 1rem calc(1rem + env(safe-area-inset-bottom)); z-index: 4; display: grid; justify-items: center; pointer-events: none; }
 .board-alert > div { pointer-events: auto; display: flex; align-items: start; gap: .25rem; max-width: 44rem; padding: .25rem;

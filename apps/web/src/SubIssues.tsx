@@ -64,7 +64,7 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
     {props.has("updated") && <>
       <span className="subissue-divider" aria-hidden="true" />
       <span className="subissue-date"><span className="visually-hidden">Updated: </span>
-        <time dateTime={child.updatedAt} {...tip(`Updated ${formatDateTime(child.updatedAt, { dateStyle: "medium", timeStyle: "short" })}`)}>
+        <time dateTime={child.updatedAt} {...tip(`Updated ${formatDateTime(child.updatedAt)}`)}>
           {shortDate(child.updatedAt).short}</time></span>
     </>}
     {props.has("assignee") && <>
@@ -144,7 +144,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   const toggleProp = (prop: SubProp, on: boolean) => {
     setProps(propsParam(on ? allProps.filter((item) => item === prop || props.includes(item)) : props.filter((item) => item !== prop)));
   };
-  return <section className="subissues" aria-label="Child issues">
+  return <section className="subissues" aria-label="Sub-issues">
     <div className="subissues-head">
       <h3 aria-level={2}><button type="button" className="quiet subissues-toggle" aria-expanded={open} aria-controls={id}
         onClick={() => { setCollapsed(open ? "true" : "false"); }}><NavIcon name="expand" />Sub-issues ({items.length})</button></h3>

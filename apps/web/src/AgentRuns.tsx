@@ -205,8 +205,8 @@ function IssuesAwaitingApproval({ list }: { list: ReturnType<typeof useIssuesAwa
   };
   return <section aria-labelledby="issue-approvals-title" className="plan-group feed-group">
     <h2 id="issue-approvals-title" className="plan-group-head"><NavIcon name="approvals" /><span>Issues waiting for your approval</span> {list.data && <span className="count">{items.length}{list.hasNextPage ? "+" : ""}</span>}</h2>
-    {items.length > 0 && <p className="feed-note">Workflow steps that need approvals you can give. Approving counts for the issue's current status only,
-      and only for someone else's move: an issue you move yourself needs approvals from other people.</p>}
+    {items.length > 0 && <p className="feed-note">Workflow steps that need approvals you can give. Approving counts for the issue’s current status only,
+      and only for someone else’s move: an issue you move yourself needs approvals from other people.</p>}
     {list.error && <LoadFailed what="Issues waiting for your approval" error={list.error} busy={list.isFetching} onRetry={list.refetch} />}
     {list.isPending && <Loading>Loading issues…</Loading>}
     {list.data && items.length === 0 && <p className="feed-empty">No issue waits for your approval.</p>}
@@ -287,10 +287,10 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
         <pre className="release-notes" tabIndex={0} aria-label={`Question text for ${a.issueKey}`}>{question}</pre>
       </> : plan ? <PlanView plan={plan} label={a.issueKey} /> : a.kind !== "start" && <AgentCall approval={a} label={a.issueKey} />}
       {words !== undefined && <div className="approval-words">
-        <p className="approval-label">In the agent's own words (not checked)</p>
+        <p className="approval-label">In the agent’s own words (not checked)</p>
         <blockquote>{visibleText(words)}</blockquote>
       </div>}
-      {plan && a.mergePolicy === "auto" && <p className="notice" role="note">This agent's pull requests merge automatically once the repository's checks and branch protection allow: approving the plan may let its code land without anyone reading the diff.</p>}
+      {plan && a.mergePolicy === "auto" && <p className="notice" role="note">This agent’s pull requests merge automatically once the repository’s checks and branch protection allow: approving the plan may let its code land without anyone reading the diff.</p>}
       {permission && <p className="muted">The agent asks to make this one call outside its approved plan. Rejecting denies only this call; the stage goes on.</p>}
       <details className="approval-details"><summary>Technical details<span className="visually-hidden"> of {label}</span></summary>
         {a.kind === "start" && <pre tabIndex={0} aria-label={`Payload of ${label}`}>{JSON.stringify(a.payload, null, 2)}</pre>}
@@ -322,8 +322,8 @@ function headline(a: Approval) {
     case "start": return `${cutEnd(cutEnd(a.summary, ` on ${a.issueKey}`), ` by ${a.agentName ?? ""}`)} on`;
     case "stage": return <>Start stage <code>{a.stageId}</code> on</>;
     case "merge": return "Merge the work on";
-    case "custom": return "Approve an agent's request on";
-    case "plan": return "Carry out the agent's plan on";
+    case "custom": return "Approve an agent’s request on";
+    case "plan": return "Carry out the agent’s plan on";
     case "permission": return <>Use <code>{visibleText(typeof a.payload["tool"] === "string" ? a.payload["tool"] : "a tool")}</code> once on</>;
     case "question": return "Question on";
   }
@@ -347,7 +347,7 @@ export function broadGrant(g: PlanGrant): boolean {
 /** The plan as text: it was written by the agent, so it is never rendered as Markdown. */
 export function PlanView({ plan, label }: { plan: Plan; label: string }) {
   return <>
-    <p className="muted">The agent's plan (its text is untrusted). Approving lets the next stages use the tools below without asking.</p>
+    <p className="muted">The agent’s plan (its text is untrusted). Approving lets the next stages use the tools below without asking.</p>
     <p>{visibleText(plan.summary)}</p>
     <ol aria-label={`Plan steps for ${label}`}>{plan.steps.map((s, i) => <li key={i}>{visibleText(s)}</li>)}</ol>
     {plan.grants.length === 0 ? <p className="muted">No tools granted.</p>

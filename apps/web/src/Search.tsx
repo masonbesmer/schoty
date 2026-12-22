@@ -4,6 +4,7 @@ import { api, data, message } from "./api.ts";
 import { StatusLozenge } from "./Badges.tsx";
 import { Alert } from "./forms.tsx";
 import { useKey, useScope } from "./issues.ts";
+import { counted } from "./naming.ts";
 import { chord } from "./keyboard.ts";
 import { Loading } from "./loading.tsx";
 import { follow, href, navigate, useRoute } from "./route.ts";
@@ -134,7 +135,7 @@ export function SearchResults({ q: asked }: { q: string }) {
     {results.error && <Alert>{message(results.error)}</Alert>}
     {results.isPending && <Loading>Searching…</Loading>}
     {results.data && items.length > 0 && <p className="muted" role="status">
-      {items.length < total ? `Showing ${String(items.length)} of ${String(total)} results` : total === 1 ? "1 result" : `${String(total)} results`}</p>}
+      {items.length < total ? `Showing ${String(items.length)} of ${String(total)} results` : counted(total, "result")}</p>}
     {results.data && items.length === 0 && <p>Nothing matches. Search looks at issue keys and numbers, titles, descriptions and comments, and at project, label and people names.</p>}
     <div ref={list}>
       {groups.map(({ kind, title }) => {

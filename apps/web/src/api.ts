@@ -28,7 +28,7 @@ const fieldReasons: Record<string, string> = {
   parent_project_mismatch: "must be an issue in the same project", other_project: "belongs to another project", milestone_closed: "is closed",
   not_found: "was not found or is not readable", not_allowed: "is not allowed", no_project_access: "has no access to this project",
   immutable: "cannot be changed", disabled: "is turned off", empty_patch: "has no changes",
-  not_applicable: "is not used on this issue's type or is inactive",
+  not_applicable: "is not used on this issue’s type or is inactive",
 };
 /** "dueDate" as "Due date", "agentProfileId" as "Agent profile"; "customFields.<id>" as "A custom field" (A07b-1). */
 const fieldName = (field: string) => fieldNames[field] ?? (field.startsWith("customFields.") ? "A custom field" : undefined) ??
@@ -57,7 +57,7 @@ export class APIError extends Error {
   readonly retryAfter: number | undefined;
   constructor(response: Response, problem?: Problem) {
     // A 503 from a proxy in front of Schoty carries no problem body; it is still temporary.
-    // The server's own text for a stale version speaks to programs ("Fetch it again before editing", P10-008).
+    // The server only knows that the version is stale; here typed text is at stake too (P10-008).
     super((response.status === 412 && problem?.code === "stale_version" ? staleText : problemText(problem)) ?? (response.status === 503
       ? "Schoty is temporarily unavailable. Try again in a moment."
       : "The server could not complete the request."));
@@ -92,7 +92,7 @@ export function message(error: unknown): string {
   // Plain errors carry text written for people; TypeError and others are transport or program faults.
   if (error instanceof Error && Object.getPrototypeOf(error) === Error.prototype) return error.message;
   if (error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "AbortError")) {
-    return "The passkey request was cancelled or timed out.";
+    return "The passkey request was canceled or timed out.";
   }
   return "Could not complete the request. Check your connection and try again.";
 }

@@ -102,7 +102,7 @@ export const themes: Theme[] = [
     epic: "Accessibility pass", goal: "Every task can be done with a keyboard and a screen reader.", labels: ["frontend", "ux"],
     bugs: [
       "Focus is lost when a dialog closes",
-      "Status colours are hard to read in dark mode",
+      "Status colors are hard to read in dark mode",
       "Screen readers skip the due date",
       "Menus stay open after pressing Tab",
       "Error messages are not announced",

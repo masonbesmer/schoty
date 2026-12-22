@@ -18,7 +18,7 @@ func (h *handlers) boardProblem(ctx context.Context, err error) (int, api.Proble
 	case errors.Is(err, tenancy.ErrInvalidBoard):
 		return 422, h.prob(ctx, 422, "invalid_board", "Check the columns, mappings, and target column.")
 	case errors.Is(err, tenancy.ErrBoardStale):
-		return 409, h.prob(ctx, 409, "stale_board", "The board changed. Fetch the column again before moving the card.")
+		return 409, h.prob(ctx, 409, "stale_board", "The board changed since it was loaded. Load it again, then move the card.")
 	case errors.Is(err, tenancy.ErrBoardColumnMissing):
 		return 409, h.prob(ctx, 409, "board_column_missing", "The project's board has no column for a To do status of this issue type. Add one, then move the issue.")
 	case errors.Is(err, tenancy.ErrBoardSorted):

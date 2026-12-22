@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { APIError, api, check, data, message, pages, problemCode, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
 import { Alert, CopyButton, Form, FormError, val } from "../forms.tsx";
+import { issueCount } from "../naming.ts";
 import { changedMeanwhile, useEdits } from "../edits.ts";
 import { Conflict } from "../Conflict.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
@@ -101,7 +102,7 @@ export function Publications({ project }: { project: Project }) {
       <thead><tr><th scope="col">Name</th><th scope="col">Shown</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{list.data.map((item) => <tr key={item.id}>
         <td>{item.name}{item.slug && <><br /><code>/p/s/{item.slug}</code></>}</td>
-        <td>{item.issueIds.length} {item.issueIds.length === 1 ? "issue" : "issues"} as a {item.layout}; {item.fields.length > 0
+        <td>{issueCount(item.issueIds.length)} as a {item.layout}; {item.fields.length > 0
           ? item.fields.map((field) => fieldOptions.find((o) => o.id === field)?.label ?? field).join(", ") : "titles only"}{item.indexable && "; indexable"}</td>
         <td>{item.active ? "Shared" : "Revoked"}</td>
         <td className="actions">

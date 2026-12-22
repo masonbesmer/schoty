@@ -7,6 +7,7 @@ import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, invitedRoles, workspaceRoles, roleLabel, TokenNotice, useAdminAction, withArticle } from "./common.tsx";
 import { ask } from "../confirm.tsx";
+import { counted } from "../naming.ts";
 import { formatDateTime } from "../time.ts";
 import { inviteLink } from "../Auth.tsx";
 import { TableScroll } from "../Table.tsx";
@@ -71,7 +72,7 @@ export function Members() {
   /** What happens to the open invitations somebody sent when they become `next`, or leave (P20-008). */
   const revoked = (member: Member, next?: string) => {
     const count = (invites.data ?? []).filter((invite) => invite.createdBy === member.userId && !mayInvite(next).includes(invite.role)).length;
-    return count === 0 ? "" : ` ${count === 1 ? "1 open invitation" : `${String(count)} open invitations`} they sent will be revoked.`;
+    return count === 0 ? "" : ` ${counted(count, "open invitation")} they sent will be revoked.`;
   };
 
   function changeRole(member: Member, next: string) {
@@ -187,8 +188,8 @@ export function Members() {
           return <tr key={invite.id}>
             <td>{invite.email}</td>
             <td>{roleLabel[invite.role]}</td>
-            <td><span><time dateTime={invite.createdAt}>{formatDateTime(invite.createdAt, { dateStyle: "medium", timeStyle: "short" })}</time> by {invite.createdBy === user ? "you" : invite.createdByName}</span></td>
-            <td><span>{expired && <><span className="chip-off">Expired</span> </>}<time dateTime={invite.expiresAt}>{formatDateTime(invite.expiresAt, { dateStyle: "medium", timeStyle: "short" })}</time></span></td>
+            <td><span><time dateTime={invite.createdAt}>{formatDateTime(invite.createdAt)}</time> by {invite.createdBy === user ? "you" : invite.createdByName}</span></td>
+            <td><span>{expired && <><span className="chip-off">Expired</span> </>}<time dateTime={invite.expiresAt}>{formatDateTime(invite.expiresAt)}</time></span></td>
             <td>{may && <div className="row-actions">
               <button className="secondary" disabled={action.busy} onClick={() => { renew(invite); }}>New token<span className="visually-hidden"> for {invite.email}</span></button>
               <button className="quiet danger" disabled={action.busy} onClick={() => {

@@ -124,7 +124,7 @@ export function AuditLog() {
       <caption className="visually-hidden">Audit events, newest first</caption>
       <thead><tr><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Details</th></tr></thead>
       <tbody>{items.map((item) => <tr key={item.id}>
-        <td><time dateTime={item.occurredAt}>{formatDateTime(item.occurredAt)}</time></td>
+        <td><time dateTime={item.occurredAt}>{formatDateTime(item.occurredAt, { dateStyle: "medium", timeStyle: "medium" })}</time></td>
         <td><div>{item.actorDisplayName ?? (item.actorId ? <>{unnamedActor(item, scope)} <code>{item.actorId.slice(-8)}</code></> : unnamedActor(item, scope))}
           {item.actorInstanceAdmin && <><br /><span className="muted">Instance administrator</span></>}
           {item.actorId && firstOf.get(item.actorId) === item.id && filters.actor !== item.actorId && <><br /><button type="button" className="quiet" onClick={() => {

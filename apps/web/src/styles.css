@@ -147,6 +147,8 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
 .panel { border-block-start: 1px solid var(--divider); padding-block: 1.5rem; }
 .panel form { max-width: 25rem; }
 .records li { border-block-end: 1px solid var(--divider); padding-block: .75rem; }
+/* The panel after a list draws the line between them. */
+.records:has(+ .panel) > li:last-child { border-block-end: 0; }
 .records li p { margin-block: .2rem .6rem; }
 .records .picked li { padding-block: 0; }
 .records .picker-options li { border: 0; padding-block: .5rem; }
@@ -307,6 +309,8 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; margin: 0; padding: 1rem; border: 1px solid var(--divider); border-radius: var(--radius); }
 .facts dt { color: var(--muted); font-size: .857em; font-weight: 600; }
 .facts dd { margin: 0; }
+.facts + button { margin-block-start: 1rem; }
+.preview > button { justify-self: start; }
 .editor .ProseMirror { min-height: 8rem; padding: .5rem; border: 1px solid var(--input-line); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-weight: 400; }
 .editor .ProseMirror:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
 .dialog { width: min(36rem, calc(100vw - 2rem)); border: 0; border-radius: var(--radius-xl); padding: 1.5rem; color: var(--ink); background: var(--overlay-bg); box-shadow: var(--shadow-3); }
@@ -632,7 +636,7 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 .schedule-bar h3 { margin: 0; white-space: nowrap; }
 .schedule-bar .switcher { margin-inline-start: auto; }
 /* On a phone the select says "Month" by itself, so the whole toolbar keeps to one row (P09-004). */
-@container schedule (max-width: 32rem) { .switcher-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .schedule-bar { flex-wrap: nowrap; } .period-long { display: none; } }
+@container schedule (max-width: 32rem) { .switcher-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .schedule-bar { flex-wrap: nowrap; } .schedule-bar h3 { min-inline-size: 0; text-wrap: balance; white-space: normal; line-height: 1.2; } .period-long { display: none; } }
 @container schedule (min-width: 32.01rem) { .period-short { display: none; } }
 .schedule-step { display: flex; gap: calc(4 * var(--px)); }
 .schedule-step .icon-only { display: grid; place-items: center; inline-size: var(--target); padding: 0; }
@@ -888,6 +892,7 @@ a.button { display: inline-flex; align-items: center; min-height: var(--target);
 .board[data-image] .column > :is(h3, .instruction) .count { color: inherit; }
 .board[data-image] .column > .column-empty { border-color: var(--control-line); }
 .board[data-image] .column > .secondary { background: light-dark(rgb(255 255 255 / .85), rgb(13 17 23 / .85)); }
+.background-image { display: grid; justify-items: start; gap: .5rem; }
 .background-preview { display: block; max-width: 100%; max-height: 8rem; border: 1px solid var(--line); border-radius: var(--radius); }
 
 /* A disclosure is at least the least hit area too, its text centred in it. */

@@ -91,6 +91,13 @@ export function span(item: Dated): Range | undefined {
   return from && to ? { from, to } : undefined;
 }
 
+/** The dates of an issue or milestone as text: "Dec 7 → Dec 10", "Dec 7" for one day, or the one date set, named (`due`: what the end is called). */
+export function datesText({ startDate, dueDate }: Dated, due = "Due"): string {
+  const day = (value: string) => shortDate(value).short;
+  if (startDate && dueDate) return startDate === dueDate ? day(dueDate) : `${day(startDate)} → ${day(dueDate)}`;
+  return startDate ? `Starts ${day(startDate)}` : dueDate ? `${due} ${day(dueDate)}` : "No dates";
+}
+
 /** Moves every date the issue has by `days`, keeping its length. */
 export function shift(item: Dated, days: number): Dates {
   return { ...(item.startDate && { startDate: addDays(item.startDate, days) }), ...(item.dueDate && { dueDate: addDays(item.dueDate, days) }) };
