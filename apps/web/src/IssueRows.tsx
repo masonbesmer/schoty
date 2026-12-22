@@ -8,7 +8,8 @@ import { useIssueMenu } from "./IssueMenu.tsx";
 import { fieldValueText, shownFields, useNames, type Selection } from "./IssueTable.tsx";
 import { groupIssues, type FieldDefinition, type Grouping } from "./grouping.ts";
 import { rowColumns, type Column } from "./display.ts";
-import { priorityLabel, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
+import { categoryRank, priorityLabel, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
+import { ruleReasons } from "./rules.ts";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, rowClick, useRoute, follow } from "./route.ts";
 import { cut, tip } from "./tooltip.ts";
@@ -23,7 +24,7 @@ type RowGroup = { key: string; label: string; issues: Issue[]; status?: Workflow
  */
 export type BacklogRows = { status: WorkflowStatus | undefined; reorder?: ((id: string, to: number) => void) | undefined; move?: ((issue: Issue) => void) | undefined; busy: boolean };
 
-const rank: Record<Category, number> = { backlog: 0, todo: 1, active: 2, done: 3, canceled: 4 };
+const rank = categoryRank;
 export const categoryLabel: Record<Category, string> = { backlog: "Backlog", todo: "To do", active: "In progress", done: "Done", canceled: "Canceled" };
 
 /** A status as its category icon, named for assistive tech and the tooltip: the group or column header names it (ADR 0084). */
@@ -115,41 +116,34 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
 }
 
 /**
- * Creates an issue in the project and walks it to `target` through the workflow transitions the server offers. A step
- * in between moves forward to a To do or In progress status below the target's category; a Done or Canceled status is
- * only entered by the transition to the target itself, and a Canceled target takes no steps in between. Returns the
- * issue and whether it reached the target.
+ * Creates an issue in the project and brings it to `target` by the route the server gives (ADR 0179): a direct move with
+ * open transitions, else the shortest run of defined transitions whose rules pass, which enters Done and Canceled only at
+ * its end. Without a route the issue stays where it was made. Returns the issue and, when it did not get there, why.
  */
 async function createIn(workspace: string, project: Project, title: string, target: WorkflowStatus) {
   let issue = data(await api.POST("/workspaces/{workspace}/issues", {
     params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } }, body: { projectId: project.id, title },
   }));
+  const go = async (move: { toStatus: string } | { transitionId: string }) => {
+    issue = data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
+      params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } }, body: move,
+    }));
+  };
   try {
-    for (let step = 0; step < 8 && issue.status !== target.id; step++) {
-      const offered = data(await api.GET("/workspaces/{workspace}/issues/{issue}/transitions", { params: { path: { workspace, issue: issue.id } } }));
-      // Open transitions (ADR 0093): a status no transition reaches is one direct move away.
-      if (offered.directStatuses?.includes(target.id)) {
-        issue = data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
-          params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
-          body: { toStatus: target.id },
-        }));
-        break;
-      }
-      const category = (status: string) => offered.statuses.find((item) => item.id === status)?.category ?? "backlog";
-      const level = (status: string) => rank[category(status)];
-      const next = offered.items.find((item) => item.to === target.id) ?? (target.category === "canceled" ? undefined : offered.items
-        .filter((item) => ["todo", "active"].includes(category(item.to)) && level(item.to) > level(issue.status) && level(item.to) < rank[target.category])
-        .sort((a, b) => level(b.to) - level(a.to))[0]);
-      if (!next) break;
-      issue = data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
-        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
-        body: { transitionId: next.id, ...(offered.warnings.includes("blocked") && { acknowledgedWarnings: ["blocked"] }) },
-      }));
+    if (issue.status === target.id) return { issue, stopped: undefined };
+    const offered = data(await api.GET("/workspaces/{workspace}/issues/{issue}/transitions", { params: { path: { workspace, issue: issue.id }, query: { to: target.id } } }));
+    if (offered.directStatuses?.includes(target.id)) {
+      await go({ toStatus: target.id });
+      return { issue, stopped: undefined };
     }
+    const { steps, unmetRules } = offered.route ?? { steps: [] };
+    for (const step of steps) await go({ transitionId: step.id });
+    if (steps.length > 0) return { issue, stopped: undefined };
+    const reasons = ruleReasons({ ...(unmetRules && { unmetRules }) });
+    return { issue, stopped: reasons ? `it can’t go on to ${target.name} yet: ${reasons}.` : `no transition of its workflow leads from there to ${target.name}.` };
   } catch (error) {
-    return { issue, reached: false, reason: message(error) };
+    return { issue, stopped: `it can’t go on to ${target.name}: ${message(error)}` };
   }
-  return { issue, reached: issue.status === target.id, reason: "" };
 }
 
 /** The inline title field of a group's "+" (ADR 0084): Enter creates the issue in the group's status, Escape closes. */
@@ -162,12 +156,11 @@ function QuickAdd({ project, group, names, onClose, onCreated }: {
   const [title, setTitle] = useState("");
   return <Form className="row-add" action={action} fieldset={false} submit={() => {
     void action.run(async () => {
-      const { issue, reached, reason } = await createIn(workspace, project, title.trim(), group.status);
+      const { issue, stopped } = await createIn(workspace, project, title.trim(), group.status);
       onCreated?.(issue);
       await refresh();
       const where = names.status(issue);
-      announce(reached ? `Created ${issue.key} in ${where}.`
-        : `Created ${issue.key} in ${where}: ${group.status.name} can’t be reached from there through the workflow.${reason ? ` ${reason}` : ""}`);
+      announce(stopped ? `Created ${issue.key} in ${where}; ${stopped}` : `Created ${issue.key} in ${where}.`);
       onClose();
     });
   }}>
