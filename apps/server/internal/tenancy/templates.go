@@ -239,6 +239,11 @@ func (s *Service) GetIssueTemplate(ctx context.Context, actor, workspace, projec
 	return row, err
 }
 
+// templateNameFree refuses a second template of a project with the same name, in any letter case (P19-009).
+func templateNameFree(ctx context.Context, q *tenantTx, workspace, project, id uuid.UUID, name string) error {
+	return checkNameFree(ctx, q, "template", `SELECT FROM issue_templates WHERE workspace_id = $1 AND project_id = $2 AND lower(name) = lower($3) AND id <> $4`, workspace, project, name, id)
+}
+
 func (s *Service) CreateIssueTemplate(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, in api.IssueTemplateInput) (sqlcdb.IssueTemplate, error) {
 	var row sqlcdb.IssueTemplate
 	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
@@ -249,6 +254,9 @@ func (s *Service) CreateIssueTemplate(ctx context.Context, actor, workspace, pro
 		}
 		values, err := m.templateValues(ctx, project, in, sqlcdb.IssueTemplate{})
 		if err != nil {
+			return err
+		}
+		if err := templateNameFree(ctx, q, workspace, project, uuid.Nil, values.Name); err != nil {
 			return err
 		}
 		if row, err = q.CreateIssueTemplate(ctx, values); err != nil {
@@ -279,6 +287,11 @@ func (s *Service) UpdateIssueTemplate(ctx context.Context, actor, workspace, pro
 		v, err := m.templateValues(ctx, project, in, row)
 		if err != nil {
 			return err
+		}
+		if !strings.EqualFold(v.Name, row.Name) { // names that were already double stay until renamed
+			if err := templateNameFree(ctx, q, workspace, project, id, v.Name); err != nil {
+				return err
+			}
 		}
 		row, err = q.UpdateIssueTemplate(ctx, sqlcdb.UpdateIssueTemplateParams{WorkspaceID: workspace, ID: id, Name: v.Name, TypeKey: v.TypeKey,
 			Title: v.Title, Description: v.Description, Priority: v.Priority, AssigneeIds: v.AssigneeIds, LabelIds: v.LabelIds,

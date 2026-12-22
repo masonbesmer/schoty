@@ -518,7 +518,7 @@ function Main({ workspace }: { workspace: Workspace }) {
         <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ workspace: workspace.id, project: titled.id })}
           onClick={(event) => { follow(event, { workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
       </ol></nav>}
-      {!projectPage && !landing && <div className="page-title"><h1>{heading}</h1></div>}
+      {!projectPage && !landing && route.page !== "dashboards" && <div className="page-title"><h1>{heading}</h1></div>}
       {/* A page loaded on first use (ADR 0164) shows its loading state here, under the page title. */}
       <Suspense fallback={<Loading>Loading page…</Loading>}>{content}</Suspense>
       </Behind>

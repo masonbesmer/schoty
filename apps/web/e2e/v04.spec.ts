@@ -208,18 +208,18 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   result = await new AxeBuilder({ page }).include("dialog").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   await dialog.getByRole("button", { name: "Queue run" }).click();
-  await expect(runs.getByRole("list", { name: "Agent runs" })).toContainText("Queued");
+  await expect(runs.getByRole("list", { name: "Agent runs" })).toContainText("Needs start approval");
   const ready = await json<{ items: unknown[] }>(await page.request.get(`/api/v2/workspaces/${workspace}/agent-runs?state=ready`, agent), 200);
   expect(ready.items).toHaveLength(0);
 
   await page.getByRole("link", { name: "Approvals" }).click();
   const approval = page.getByRole("article", { name: /Start approval for/u });
-  await expect(approval).toContainText("Start Fix the issue by Coder");
+  await expect(approval).toContainText("Start Fix the issue on");
   result = await new AxeBuilder({ page }).include("#main-content").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   await approval.getByLabel("Comment").fill("Go ahead");
   await approval.getByRole("button", { name: /^Approve/u }).click();
-  await expect(page.getByText("Nothing waits for your approval.")).toBeVisible();
+  await expect(page.getByText(/^(?:No agent|Nothing) waits for your approval\.$/u)).toBeVisible();
 
   // The agent side: poll, claim, report the stage and the pull request, complete.
   const list = await json<{ items: { id: string }[] }>(await page.request.get(`/api/v2/workspaces/${workspace}/agent-runs?state=ready`, agent), 200);
@@ -336,7 +336,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   const dashboard = page.getByRole("region", { name: "Agent runs" });
   const runLink = (title: string) => page.getByRole("link", { name: new RegExp(`^${title}\\s*—\\s*Releaser`, "u") });
   await expect(dashboard.getByRole("listitem")).toHaveCount(2);
-  await expect(dashboard.getByRole("listitem").filter({ has: runLink("Release notes miss the date") })).toContainText("Queued");
+  await expect(dashboard.getByRole("listitem").filter({ has: runLink("Release notes miss the date") })).toContainText("Needs start approval");
   await axe("#main-content");
 
   await page.getByRole("link", { name: "Approvals" }).click();
@@ -367,8 +367,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   const stageApproval = detail.getByRole("article", { name: `Stage approval for ${issue.key}` });
   await expect(stageApproval).toBeVisible({ timeout: 15_000 });
   await expect(detail).toContainText("Waiting for approval");
-  await stageApproval.locator("summary").click();
-  await expect(stageApproval.locator("pre")).toContainText('"note": "<script>alert(1)</script>"');
+  await expect(stageApproval.getByRole("group", { name: /^What the agent sent/u })).toContainText("<script>alert(1)</script>");
   await expect(detail.getByRole("list", { name: "Stages" })).toContainText("Implement: Succeeded");
   await axe("#main-content");
   await stageApproval.getByLabel("Comment").fill("Ship it");
@@ -416,6 +415,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await detail.getByRole("link", { name: "All runs" }).click();
   await runLink("Changelog has duplicates").click();
   await page.getByRole("button", { name: "Cancel run of Review and ship" }).click();
+  await page.getByRole("dialog", { name: /^Cancel the run of Review and ship/u }).getByRole("button", { name: "Cancel run", exact: true }).click();
   await expect(page.locator("#main-content p .run-state")).toHaveText("Canceled");
 
   // ADR 0078: a plan approval lists steps and grants, marking broad ones; a call outside the

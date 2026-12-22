@@ -58,8 +58,9 @@ export function Avatars({ names, full = names, limit = 3, named = false }: { nam
   </span>;
 }
 
-/** Label chips, at most `limit` and then "+n" with the others in its tooltip. */
-export function LabelChips({ names, limit = Infinity }: { names: string[]; limit?: number }) {
+/** Label chips, each name once (a project's and the workspace's may share one), at most `limit` and then "+n" with the others in its tooltip. */
+export function LabelChips({ names: all, limit = Infinity }: { names: string[]; limit?: number }) {
+  const names = [...new Set(all)];
   if (names.length === 0) return null;
   const rest = names.slice(limit);
   return <span className="label-chips"><span className="visually-hidden">Labels: </span>

@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { announce } from "./announce.tsx";
 import { IssueRows } from "./IssueRows.tsx";
 import { distinctIssues, groupNotifications } from "./inbox.ts";
+import { announce } from "./announce.tsx";
 import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
@@ -11,6 +12,7 @@ import { href, navigate, follow, plainClick, rowClick } from "./route.ts";
 import { NavIcon } from "@schoty/design-tokens";
 import { formatDateTime, formatDay, formatWhen, useTimeZone } from "./time.ts";
 import { Loading } from "./loading.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 import "./css/feeds.css";
 import { TableScroll } from "./Table.tsx";
@@ -60,7 +62,7 @@ export function Home() {
     queryKey: key("home", zone),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/me/dashboard", { params: { path: { workspace }, query: { timeZone: zone } }, signal })),
   });
-  if (dashboard.error) return <Alert>{message(dashboard.error)}</Alert>;
+  if (dashboard.error) return <LoadFailed what="Your work" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />;
   const d = dashboard.data;
   if (!d) return <Loading>Loading your work…</Loading>;
   const assigned: { title: string; kind: BucketKind; issues: Issue[]; count: string }[] = [
@@ -130,7 +132,7 @@ export function Preferences({ page = false }: { page?: boolean }) {
     <Alert>{saves.error}</Alert>
   </>;
   return page ? <section className="panel" aria-labelledby="channels-title"><h2 id="channels-title">Notification channels</h2>{settings}</section>
-    : <details className="panel"><summary>Notification settings</summary>{settings}</details>;
+    : <details className="panel folded"><summary><NavIcon name="expand" />Notification settings</summary>{settings}</details>;
 }
 
 /**
@@ -235,8 +237,11 @@ export function Inbox() {
   // Unread mode lists only unread rows, so its For you group can say how many are unread; All mixes in read ones (P04-016).
   const mine = unreadOnly && !kind ? items.filter((n) => forYou.has(n.kind)).length : 0;
   const refresh = () => client.invalidateQueries({ queryKey: key("notifications") });
+  // A run is marked in one request (at most 100 ids each), so it does not shrink row by row while it is under way (P04-018).
   const markAll = (group: Notification[], read: boolean) => action.run(async () => {
-    for (const n of group) data(await api.PUT("/workspaces/{workspace}/notifications/{notification}", { params: { path: { workspace, notification: n.id } }, body: { read } }));
+    for (let at = 0; at < group.length; at += 100) {
+      data(await api.PUT("/workspaces/{workspace}/notifications", { params: { path: { workspace } }, body: { ids: group.slice(at, at + 100).map((n) => n.id), read } }));
+    }
     await refresh();
   });
   const open = (n: Notification) => {
@@ -258,7 +263,7 @@ export function Inbox() {
   const when = (n: Notification) => <time className="feed-time" dateTime={n.createdAt} {...tip(formatDateTime(n.createdAt))}>{formatWhen(n.createdAt)}</time>;
   return <div className="feed-page inbox">
     <div className="feed-head">
-      <p className="plan-summary">{unreadShown > 0 ? <span><strong>{unreadShown}</strong> unread{kind && ` in ${kindLabel[kind]}`}</span> : <span>Nothing unread{kind && ` in ${kindLabel[kind]}`}</span>}
+      <p className="plan-summary">{!list.data ? null : unreadShown > 0 ? <span><strong>{unreadShown}</strong> unread{kind && ` in ${kindLabel[kind]}`}</span> : <span>Nothing unread{kind && ` in ${kindLabel[kind]}`}</span>}
         {mine > 0 && <span><strong>{mine}{list.hasNextPage ? "+" : ""}</strong> unread for you</span>}</p>
       <div className="feed-tools">
         <div className="segmented" role="group" aria-label="Show">
@@ -268,14 +273,16 @@ export function Inbox() {
         <label><span>Kind</span><select value={kind} onChange={(e) => { setKind(e.target.value as Kind | ""); }}>
           <option value="">All</option>{(Object.keys(kindLabel) as Kind[]).map((k) => <option key={k} value={k}>{kindLabel[k]}</option>)}
         </select></label>
-        <button className="secondary" disabled={action.busy || unreadCount === 0} onClick={() => void action.run(async () => {
-          data(await api.POST("/workspaces/{workspace}/notifications/read-all", { params: { path: { workspace } } }));
+        <button className="secondary" disabled={action.busy || unreadShown === 0} onClick={() => void action.run(async () => {
+          // Only the kind the list shows (P04-002).
+          const { updated } = data(await api.POST("/workspaces/{workspace}/notifications/read-all", { params: { path: { workspace }, query: { ...(kind && { kind }) } } }));
           await refresh();
-        })}>Mark all read</button>
+          announce(`Marked ${String(updated)} ${updated === 1 ? "notification" : "notifications"}${kind && ` in ${kindLabel[kind]}`} read.`);
+        })}>Mark all read<span className="visually-hidden">{kind && ` in ${kindLabel[kind]}`}</span></button>
       </div>
     </div>
     <Alert>{action.error}</Alert>
-    {list.error && <Alert>{message(list.error)}</Alert>}
+    {list.error && <LoadFailed what="Your notifications" error={list.error} busy={list.isFetching} onRetry={list.refetch} />}
     {list.isPending && <Loading>Loading notifications…</Loading>}
     {list.data && items.length === 0 && <div className="plan-empty">
       <span className="plan-empty-icon"><NavIcon name="inbox" /></span>
@@ -300,9 +307,9 @@ export function Inbox() {
               {/* Read as part of the link; without a message of its own the line is only drawn. */}
               <p className="feed-sub" aria-hidden={first.message && first.kind !== "status_changed" ? undefined : true}>
                 {/* On a narrow page the time moves here, so the row keeps two lines (feeds.css shows one of the two). */}
+                <span className="feed-key" aria-hidden="true">{first.issueKey}</span>
                 {when(first)}
                 <span className="feed-did" aria-hidden="true"><strong>{first.actorName}</strong> {did[first.kind]}{first.kind === "status_changed" && first.message && <> to <strong>{first.message}</strong></>}</span>
-                <span className="feed-key" aria-hidden="true">{first.issueKey}</span>
                 {first.message && first.kind !== "status_changed" && <span className="feed-message" {...cut(first.message)}>{first.message}</span>}
               </p>
             </div>
@@ -314,7 +321,7 @@ export function Inbox() {
             {dot}
             <details className="feed-main inbox-group">
               <summary className="feed-title"><NavIcon name="expand" /><span><strong>{first.actorName}</strong> {verb[first.kind]} {issues.length === 1 ? first.issueKey : `${String(issues.length)} issues`}</span></summary>
-              <ul>{issues.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>{link(n)} <span className="feed-key">{n.issueKey}</span></li>)}</ul>
+              <ul>{issues.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}><span className="feed-key">{n.issueKey}</span> {link(n)}</li>)}</ul>
             </details>
             <div className="feed-aside">{toggle(group, `${issues.length === 1 ? first.issueKey : `${String(issues.length)} issues`} from ${first.actorName}`)}{when(first)}</div>
           </li>;

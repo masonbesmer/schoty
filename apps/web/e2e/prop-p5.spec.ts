@@ -84,6 +84,6 @@ test("A07-7: the Approvals page lists issues waiting for the person's workflow a
   await page.goto(`/?workspace=${workspace}&page=approvals`);
   await expect(page.getByRole("heading", { name: "Issues waiting for your approval" })).toBeVisible();
   const response = await call<{ items: unknown[] }>(page, "GET", `/workspaces/${workspace}/approvals/issues`);
-  if (response.items.length === 0) await expect(page.getByText("No issue waits for your approval.")).toBeVisible();
+  if (response.items.length === 0) await expect(page.getByText(/^(?:No issue|Nothing) waits for your approval\.$/u)).toBeVisible();
   else await expect(page.getByRole("list", { name: "Issues waiting for your approval" }).getByRole("listitem")).toHaveCount(Math.min(response.items.length, 50));
 });

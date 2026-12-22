@@ -597,6 +597,22 @@ func (s *Service) ImportAutomation(ctx context.Context, actor, workspace, projec
 		}
 		return AutomationRule{}, nil, IssueFieldError{Field: "definition", Code: "unsupported_schema"}
 	}
+	name, err := validRuleName(name)
+	if err != nil {
+		return AutomationRule{}, nil, err
+	}
+	// Imported beside a rule of the same name, it is the copy (P19-009).
+	if err := s.inAutomations(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
+		rows, err := m.q.tx.Query(ctx, `SELECT lower(name) FROM automation_rules WHERE workspace_id = $1 AND project_id = $2`, workspace, project)
+		if err != nil {
+			return err
+		}
+		taken, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		name = copyName(name, taken)
+		return err
+	}); err != nil {
+		return AutomationRule{}, nil, err
+	}
 	rule, err := s.CreateAutomation(ctx, actor, workspace, project, meta, name, d, nil)
 	if err != nil {
 		return rule, nil, err
@@ -610,6 +626,19 @@ func (s *Service) ImportAutomation(ctx context.Context, actor, workspace, projec
 		missing = []string{}
 	}
 	return rule, missing, err
+}
+
+// copyName is name, or "name (copy)", "name (copy 2)" and so on while a lower-case name in taken has it; at most 100 characters.
+func copyName(name string, taken []string) string {
+	free := name
+	for n := 1; slices.Contains(taken, strings.ToLower(free)); n++ {
+		suffix := " (copy)"
+		if n > 1 {
+			suffix = fmt.Sprintf(" (copy %d)", n)
+		}
+		free = strings.TrimSpace(truncate(name, 100-len(suffix))) + suffix
+	}
+	return free
 }
 
 // DryRunStep is what one step would do.

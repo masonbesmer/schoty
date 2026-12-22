@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"schoty/internal/api"
 	"schoty/internal/customfield"
@@ -300,6 +301,16 @@ func encodeWorkflowDraft(ctx context.Context, q *tenantTx, workspace uuid.UUID, 
 	}
 	if err := lineTexts("name", workflowNames(input.Name, input.Definition), stored); err != nil {
 		return nil, err
+	}
+	// Pickers show a status by its name alone (P18-010).
+	statuses := map[string]bool{}
+	for _, status := range input.Definition.Statuses {
+		name := strings.ToLower(strings.TrimSpace(status.Name))
+		if statuses[name] {
+			return nil, IssueFieldError{Field: "definition.statuses", Code: "duplicate",
+				Message: "Two statuses are named “" + strings.TrimSpace(status.Name) + "”. Give each status a name of its own"}
+		}
+		statuses[name] = true
 	}
 	var ruleError error
 	defs := map[uuid.UUID]api.FieldDefinitionInput{}

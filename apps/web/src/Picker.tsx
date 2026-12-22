@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-/** `keywords` are matched by the search too, unseen (a time zone's old name, A02-3). */
-export type Option = { id: string; label: string; keywords?: string };
+/** `keywords` are matched by the search too, unseen (a time zone's old name, A02-3); options with a `group` are listed under it. */
+export type Option = { id: string; label: string; keywords?: string; group?: string };
 
 /** Search text compared without case, an underscore matching a space ("New_York" finds "America/New York"). */
 const searchable = (text: string) => text.toLowerCase().replaceAll("_", " ");
@@ -67,10 +67,13 @@ export function Picker({ label, options, selected, onChange, single = false, nam
     <ul id={`${id}-list`} role="listbox" aria-label={label} aria-multiselectable={!single} hidden={!open} className="picker-options"
       // A scrolling list is a tab stop in Chromium; focus stays in the input (aria-activedescendant).
       tabIndex={-1}>
-      {matches.map((option) => <li key={option.id} id={`${id}-${option.id}`} role="option" aria-selected={selected.includes(option.id)}
-        className={option === current ? "active" : undefined} onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { toggle(option.id); }}>
-        {option.label}
-      </li>)}
+      {matches.map((option, at) => <Fragment key={option.id}>
+        {option.group !== undefined && option.group !== matches[at - 1]?.group && <li role="presentation" className="picker-group">{option.group}</li>}
+        <li id={`${id}-${option.id}`} role="option" aria-selected={selected.includes(option.id)}
+          className={option === current ? "active" : undefined} onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { toggle(option.id); }}>
+          {option.label}
+        </li>
+      </Fragment>)}
       {matches.length === 0 && <li className="muted" role="presentation">No matches</li>}
     </ul>
   </div>;

@@ -385,8 +385,8 @@ func (s *Service) QueueAgentRun(ctx context.Context, actor, workspace, issue uui
 // runStale is a run whose agent holds a lease but stopped sending heartbeats.
 const runStale = `(r.state IN ('leased', 'running', 'waiting_approval', 'cancel_requested') AND coalesce(r.heartbeat_at, r.claimed_at) < now() - make_interval(secs => $2))`
 
-// runGroup is the AgentRunGroup of a run: what needs a person first, then what is done.
-const runGroup = `CASE WHEN r.state IN ('waiting_approval', 'failed', 'unknown') OR ` + runStale + ` OR r.budget_breached THEN 'attention'
+// runGroup is the AgentRunGroup of a run: what needs a person first, then what is done. A queued run waits for its start approval.
+const runGroup = `CASE WHEN r.state IN ('queued', 'waiting_approval', 'failed', 'unknown') OR ` + runStale + ` OR r.budget_breached THEN 'attention'
 	WHEN r.state IN ('succeeded', 'canceled') THEN 'finished' ELSE 'active' END`
 
 const runSummaryColumns = `r.id, r.project_id, r.issue_id, p.key || '-' || i.number, i.title, r.profile_id, ap.display_name, ap.avatar_color,

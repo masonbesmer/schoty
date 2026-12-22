@@ -454,6 +454,8 @@ input[type="file"]::file-selector-button { min-height: max(2rem, var(--target));
 /* Agents (V4-3) */
 .avatar-dot { display: inline-block; width: .75rem; height: .75rem; border-radius: 50%; vertical-align: middle; flex: none; }
 .agent-run { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .35rem 0; }
+.agent-run > .avatar-dot { align-self: start; margin-block-start: .3rem; }
+.agent-run > :nth-child(2) { flex: 1 1 14rem; min-inline-size: 0; }
 .stages { list-style: none; padding: 0; display: grid; gap: 1rem; }
 .stage { border: 1px solid var(--divider); border-radius: var(--radius); padding: .75rem 1rem; }
 .badge.warn { margin-inline-start: 0; background: var(--danger); color: var(--panel); white-space: nowrap; }
@@ -499,6 +501,15 @@ table.events th, table.events td { text-align: start; padding: .35rem .5rem; bor
 table.events th { font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
 table.events td.message { min-inline-size: 14rem; white-space: pre-wrap; overflow-wrap: break-word; }
 table.events td.when, table.events td.event-stage { white-space: nowrap; color: var(--muted); }
+/* Narrow: when and which stage on one line, what happened under it at full width (P23-019). */
+@media (max-width: 40rem) {
+  table.events, table.events tbody { display: block; }
+  table.events thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.events tr { display: flex; flex-wrap: wrap; gap: 0 .75rem; padding-block: .5rem; border-block-end: 1px solid var(--divider); }
+  table.events td { padding: 0; border: 0; }
+  table.events td:has(> .event-links:empty) { display: none; }
+  table.events td:is(.message, :last-child) { flex: 1 0 100%; min-inline-size: 0; }
+}
 .event-links a { display: inline-flex; align-items: center; min-height: var(--hit); }
 .event-links { display: inline-flex; flex-wrap: wrap; gap: .25rem .75rem; }
 .run-facts { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
@@ -558,8 +569,19 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 /* The issue key is a link inside a sentence, so it stays underlined (the Never Alone Rule). */
 .approval-headline a { text-decoration: underline; text-underline-offset: .2em; }
 .approval-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-/* The dot trails its item, so a wrapped line never starts with a stray separator on a narrow screen. */
-.approval-meta > span:not(:last-child)::after { content: "·"; margin-inline-start: .5rem; color: var(--faint); }
+/* Each dot sits in the gap before its item; one at the start of a wrapped line falls outside the box and is clipped (P23-022). */
+.approval-meta { column-gap: 1rem; max-inline-size: none; overflow-x: clip; }
+.approval-meta > span { position: relative; }
+.approval-meta > span:not(:first-child)::before { content: "·"; position: absolute; inset-inline-start: -1rem; inline-size: 1rem; text-align: center; color: var(--faint); }
+/* What was asked for, whole: no fixed height and no scrolling, so nothing of it is out of sight (P23-005). */
+.approval-label { color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
+.approval-call > *, .approval-words > * { margin: 0; }
+.approval-call, .approval-words { display: grid; gap: .375rem; min-inline-size: 0; }
+.approval-call dl { display: grid; gap: .5rem; margin: 0; padding: .75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sunken); }
+.approval-call dt { color: var(--muted); font-size: var(--text-sm); }
+.approval-call dd { margin: 0; min-inline-size: 0; }
+.approval-call pre { margin: 0; color: var(--ink); font-family: var(--mono); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-words blockquote { padding-inline-start: .75rem; border-inline-start: 2px solid var(--line); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .approval-expiry { display: inline-flex; align-items: center; gap: .25rem; }
 /* The last hour before expiry: an icon and the words carry it; the warn colour only adds to them. */
 .approval-expiry.soon { color: var(--warn); font-weight: 600; }
@@ -574,12 +596,7 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .approval-details pre { max-height: 16rem; overflow: auto; padding: .5rem .75rem; background: var(--sunken); border-radius: var(--radius); color: var(--ink); }
 .approval-card .field { max-width: 32rem; }
 .approval-actions { margin-block: 0; gap: .5rem; }
-/* Narrow screens: the pair fills the card's width side by side, so neither is a small target at the edge. */
-@media (max-width: 40rem) {
-  .approval-card { padding: .875rem 1rem; }
-  .approval-card .field { max-width: none; }
-  .approval-actions > button { flex: 1 1 0; }
-}
+@media (max-width: 40rem) { .approval-card { padding: .875rem 1rem; } }
 /* On a run's page the cards already sit in the accent-bordered "Waiting for a decision" box. */
 .run-attention .approval-card { background: transparent; border: 0; border-radius: 0; padding: 0; }
 .run-attention .approval-card + .approval-card { border-block-start: 1px solid var(--divider); padding-block-start: .75rem; }
@@ -590,9 +607,20 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .stage-state { color: var(--status-fg); font-weight: 500; }
 .stage-meta { min-inline-size: 0; margin-inline-start: auto; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; display: inline-flex; flex-wrap: wrap; gap: 0 .75rem; }
 .run-decisions { padding-inline-start: 1.25rem; display: grid; gap: .75rem; }
+/* A disclosure drawn with the app's chevron, not the browser's triangle. */
+details.folded > summary { display: flex; align-items: center; gap: .375rem; list-style: none; }
+details.folded > summary::-webkit-details-marker { display: none; }
+details.folded > summary > .icon { inline-size: 14px; block-size: 14px; color: var(--faint); transition: rotate var(--fast) var(--ease); }
+details.folded[open] > summary > .icon { rotate: 90deg; }
+.load-failed { display: grid; justify-items: start; gap: .5rem; }
+.load-failed > * { margin: 0; }
+/* The grants of a plan: the mark for a broad one keeps its shape and takes a line of its own (P23-020). */
+.grants .badge.broad { display: block; inline-size: fit-content; margin: .25rem 0 0; padding: .125rem .5rem; border-radius: var(--radius-sm); text-align: start; white-space: normal; }
+.grants th:last-child { inline-size: 45%; }
 .stage-graph { margin: 0 0 1rem; }
-.stage-canvas { height: 16rem; border: 1px solid var(--divider); border-radius: 6px; }
-.stage-node.react-flow__node { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font-size: .85rem; }
+.stage-canvas .react-flow { background: transparent; }
+.stage-graph .table-scroll { border: 1px solid var(--divider); border-radius: 6px; }
+.stage-node.react-flow__node { display: grid; place-items: center; padding: .25rem .5rem; overflow-wrap: anywhere; line-height: 1.25; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font-size: .85rem; }
 .stage-node.stage-running { border: 2px solid var(--accent); }
 .stage-node.stage-succeeded { border: 2px solid var(--accent); font-weight: 600; }
 .stage-node.stage-failed, .stage-node.stage-canceled { border: 2px dashed var(--danger); }
@@ -740,7 +768,16 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .widget-issues a { flex: 1 1 0; display: flex; gap: .5rem; min-inline-size: 0; color: var(--ink); }
 .widget-issues code { flex: none; font: 500 var(--text-sm) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); }
 .widget-issues .issue-title { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.widget-issues .muted { flex: none; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.widget-due { flex: none; display: inline-flex; align-items: center; gap: .25rem; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.widget-due.late { color: var(--danger); font-weight: 500; }
+.widget-due .icon { inline-size: 14px; block-size: 14px; }
+.widget h3 a { color: var(--ink); }
+.widget-kind { display: block; color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
+.widget-agenda { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.widget-day { display: flex; align-items: center; gap: .5rem; margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+.widget-issues .agenda-diamond { margin: 0; }
+.dash-crumb { white-space: nowrap; }
+.dash-narrow { display: none; }
 .widget-total { font-size: var(--text-2xl); font-weight: 600; margin: 0; }
 .widget .facts { padding: 0; border: 0; }
 .widget .issues :is(th, td) { padding-block: .2rem; }
@@ -754,7 +791,13 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .widget-settings { border: 1px solid var(--divider); border-radius: var(--radius); padding: .8rem; }
 .widget-settings legend { font-weight: 600; padding-inline: .3rem; }
 .widget-settings .actions { margin-block: 0; }
-@media (max-width: 650px) { .dash-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; } .dash-grid > * { grid-column: auto; grid-row: auto; } .widget { max-block-size: 28rem; } }
+@media (max-width: 650px) { .dash-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; } .dash-grid > * { grid-column: auto; grid-row: auto; } .widget { max-block-size: 28rem; }
+  /* The editor keeps the wide screen's grid in small, tiles by number: the layout is what is being edited (P05-014). */
+  .dash-grid.editing { grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: 1.75rem; gap: .25rem; background: none; }
+  .dash-grid.editing > * { grid-column: var(--x) / span var(--w); grid-row: var(--y) / span var(--h); }
+  .dash-grid.editing .tile { padding: .125rem .375rem; border-radius: var(--radius-sm); cursor: default; touch-action: auto; }
+  .tile-title, .resize, .dash-wide { display: none; }
+  .dash-narrow { display: block; } }
 button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .public-page { max-width: 80rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
 .public-page .column h2 { display: flex; justify-content: space-between; margin: 0 0 .6rem; font-size: 1rem; }
@@ -821,6 +864,7 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / .14); font-weight: 500; }
 .picker-options li { padding: .5rem .6rem; border-radius: 6px; cursor: pointer; }
 .picker-options li[aria-selected="true"]::before { content: "\2713  "; }
+.picker-options li.picker-group { padding-block: .5rem .125rem; color: var(--muted); font-size: var(--text-sm); font-weight: 500; cursor: default; }
 .picker-options li.active { outline: 2px solid var(--focus); outline-offset: -2px; }
 a.button { display: inline-flex; align-items: center; min-height: var(--target); padding: .6rem 1rem; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-weight: 620; text-decoration: none; }
 .notes { list-style: none; margin: 0; padding: 0; }

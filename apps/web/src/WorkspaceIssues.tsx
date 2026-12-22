@@ -2,15 +2,15 @@ import { useInfiniteQuery, useQueries, useQueryClient } from "@tanstack/react-qu
 import { useState } from "react";
 import { api, data, message } from "./api.ts";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
-import { combine, type IssueFilter } from "./filters.ts";
+import { combine, paramFromChips, type IssueFilter } from "./filters.ts";
 import { fieldError, Alert, Form, FormError, useAction } from "./forms.tsx";
 import { ModeSwitch, modeFilter, type Mode } from "./IssueList.tsx";
 import { IssueRows } from "./IssueRows.tsx";
 import { may } from "./may.ts";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
 import { ViewHead, ViewOptions } from "./ProjectHeader.tsx";
-import { Dot } from "./PropertyChip.tsx";
-import { navigate, useRoute } from "./route.ts";
+import { follow, href, navigate, useRoute } from "./route.ts";
+import { tip } from "./tooltip.ts";
 import { parseSort, sortLabel, sorts } from "./display.ts";
 import "./css/board.css";
 import { issueCount } from "./naming.ts";
@@ -30,7 +30,8 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
   const key = useKey();
   const route = useRoute();
   const mode: Mode = route.mode ?? "all";
-  const sortKey = parseSort(route.sort) ?? "created";
+  // Across projects the newest issues lead (P04-011); a project's list keeps its own order.
+  const sortKey = parseSort(route.sort) ?? "newest";
   const { chips, filter, setChips } = useURLFilter(projects.map((item) => item.id));
   const base: IssueFilter | undefined = mine ? { kind: "assigned-to-me" } : undefined;
   const query = combine(combine(base, modeFilter[mode]), filter);
@@ -50,7 +51,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
     <ViewHead top title={<h1 id="workspace-issues-title" className="view-project">{title}</h1>}
       tools={<ViewOptions>
         <label className="field"><span>Sort</span>
-          <select value={sortKey} onChange={(event) => { navigate({ ...route, sort: event.target.value === "created" ? undefined : event.target.value }, true); }}>
+          <select value={sortKey} onChange={(event) => { navigate({ ...route, sort: event.target.value === "newest" ? undefined : event.target.value }, true); }}>
             {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
@@ -126,7 +127,10 @@ export function Labels() {
     {lists.some((list) => list.isPending) && <Loading>Loading labels…</Loading>}
     {groups.filter((group) => group.labels.length > 0).map((group) => <section key={group.id || "workspace"} className="labels-group" aria-label={group.name}>
       <h2>{group.name} <span className="count">{group.labels.length}</span></h2>
-      <ul className="labels-list">{group.labels.map((label) => <li key={label.id} className="card-label"><Dot name={label.name} />{label.name}</li>)}</ul>
+      <ul className="labels-list">{group.labels.map((label) => {
+        const to = { workspace, page: "issues" as const, filter: paramFromChips([{ field: "label", values: [label.id] }]) };
+        return <li key={label.id}><a className="card-label" href={href(to)} {...tip("Show its issues")} onClick={(event) => { follow(event, to); }}>{label.name}</a></li>;
+      })}</ul>
     </section>)}
     {!lists.some((list) => list.isPending) && groups.every((group) => group.labels.length === 0) && <p className="muted">No labels yet.</p>}
   </section>;

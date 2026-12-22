@@ -253,7 +253,7 @@ function useNarrow(rem: number) {
   return [narrow, ref] as const;
 }
 
-const markLabel: Record<AgendaMark, string> = { start: "Starts", due: "Due", both: "Starts and due", ongoing: "Continues" };
+export const markLabel: Record<AgendaMark, string> = { start: "Starts", due: "Due", both: "Starts and due", ongoing: "Continues" };
 
 const keySteps: Record<string, (day: string) => string> = {
   ArrowLeft: (day) => addDays(day, -1), ArrowRight: (day) => addDays(day, 1),

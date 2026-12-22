@@ -1,4 +1,5 @@
 import type { components } from "@schoty/sdk";
+import { labelOptions } from "../labels.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { Background, Controls, Handle, Position, ReactFlow, type Connection, type Edge as FlowEdge, type Node as FlowNode, type NodeChangeset, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -174,7 +175,7 @@ export function Automations({ project }: { project: Project }) {
           }
           const result = data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/import", { params: { path }, body }));
           show(result.rule.id);
-          if (result.missing.length > 0) setImported(`Imported as a disabled draft. Not found in this project: ${result.missing.join(", ")}.`);
+          setImported(`Imported as ${result.rule.name}, a disabled draft.${result.missing.length > 0 ? ` Not found in this project: ${result.missing.join(", ")}.` : ""}`);
           await refresh();
         });
         event.target.value = "";
@@ -554,7 +555,7 @@ function TestForm({ project, test, onChange, onRemove }: { project: Project; tes
 /** Choices for condition values and action references in this project. */
 function useOptions(project: Project): Partial<Record<NonNullable<Condition["field"]>, [string, string][]>> {
   const types = useProjectTypes(project.id).data ?? [];
-  const labels = useProjectLabels(project.id).data ?? [];
+  const labels = labelOptions(useProjectLabels(project.id).data);
   const milestones = useMilestones(project.id).data ?? [];
   const statuses = statusesOf(types).map((s): [string, string] => [s.id, s.name]);
   return {
@@ -562,7 +563,7 @@ function useOptions(project: Project): Partial<Record<NonNullable<Condition["fie
     status: statuses,
     statusCategory: ["backlog", "todo", "active", "done", "canceled"].map((c) => [c, c]),
     type: types.map((t) => [t.type.key, t.type.settings.name]),
-    labels: labels.map((l) => [l.id, l.name]),
+    labels: labels.map((l) => [l.id, l.label]),
     milestone: milestones.map((m) => [m.id, m.name]),
   };
 }
