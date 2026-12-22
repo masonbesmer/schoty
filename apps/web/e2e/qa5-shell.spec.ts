@@ -162,6 +162,8 @@ test("P01-003, P01-004, P01-019: signing out asks about a draft first; an ended 
   await page.goto("/account");
   await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Teal" })).toBeVisible();
+  // Every section has loaded, so the click below is the page's next request.
+  await page.waitForLoadState("networkidle");
   await call("POST", "/auth/logout", undefined, 204);
   await page.getByRole("radio", { name: "Teal" }).click();
   await expect(page.getByRole("link", { name: "Sign in again" })).toHaveAttribute("href", "/login?next=%2Faccount");
