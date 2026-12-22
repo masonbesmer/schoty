@@ -41,7 +41,7 @@ See docs/29-v3.1.md and docs/COMPATIBILITY.md (v3.1.0).
 | Upgrade from the running production version | `SCHOTY_UPGRADE_FROM=v3.0.0 deploy/upgrade-test.sh` | PASS: schema 96 → 141; 4 not-ready readiness samples (0.5 s apart, about 2 s) during the in-place upgrade; the old image refuses the upgraded schema; an old backup restores into a clean new install |
 | Rollback | `SCHOTY_ROLLBACK_FROM=v3.0.1 deploy/rollback-test.sh` | PASS: both images refuse the half-upgraded database; restoring the pre-upgrade backup with v3.0.1 took 19 s |
 | Restore | `deploy/restore-drill.sh` (custom field value included) | PASS: restore 4 s; age-encrypted archive refused without the identity |
-| Layout QA at foldable sizes | 48 pages × 1000×540, 703×880, 393×660 × light/dark, touch emulation, axe | PASS after #65/#66: no page wider than the device, no axe violations, no console errors |
+| Layout QA at foldable sizes | 48 pages × 1000×540, 703×880, 393×660 × light/dark, touch emulation, axe | PASS after #65/#66: no page wider than the device, no axe violations, no console errors. This held for those 48 pages at the time; the wider QA of 2026-12-22 found pages and dialogs, not among them, that overflowed or failed axe (fixed after this release) |
 | Dev | Woodpecker pipeline 28: deploy `45aab82` to kanban-dev, seed | PASS (`3.1.0-dev+45aab82f`) |
 | Release QA plan re-run on the candidate | `qa/schoty-release-qa-plan.md` (17 agents, one Docker instance each) | NOT RUN: beyond this host's memory; the 3.1.0 QA run 419a3f8a findings were fixed before (STATUS "3.1.0 QA fixes") |
 

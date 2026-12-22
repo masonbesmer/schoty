@@ -21,13 +21,13 @@ export default async function project(ctx) {
     if (f) { ctx.exists(); return f; }
     return ctx.attempt(`template ${body.name}`, () => o.post(tplBase(P[proj]), { ...body, assigneeIds: ids(...body.assigneeIds), labelIds: ids(...body.labelIds) }));
   };
-  const bugTpl = await mkTpl("ATL", { name: "Bug report", type: "bug", title: "Bug: ", priority: "high", labelIds: [LA["customer-reported"]], assigneeIds: [U.hana],
+  const bugTpl = await mkTpl("ATL", { name: "Bug report", type: "bug", title: "Bug report", priority: "high", labelIds: [LA["customer-reported"]], assigneeIds: [U.hana],
     customFields: [...fv("Severity", { ids: ids(F["Severity"]?.options[1]) }), ...fv("Regression", { boolean: false })],
     description: doc(h(3, "What happened"), p("Describe the problem."), h(3, "Steps to reproduce"), ul("Step one", "Step two"), h(3, "Triage"), tasks(["Reproduced", false], ["Severity set", false], ["Owner assigned", false])), dueOffsetDays: 7 });
   const opsTpl = await mkTpl("ATL", { name: "Weekly ops review", type: "task", title: "Weekly ops review", priority: "medium", assigneeIds: [OWNER, U.hana], labelIds: [LA["infra"]],
     description: doc(p("Review on-call notes, error budgets and open incidents."), tasks(["Check error budget", false], ["Review incidents", false], ["Update runbooks", false])), startOffsetDays: 0, dueOffsetDays: 2 });
   const depTpl = await mkTpl("ATL", { name: "Dependency upgrade", type: "task", title: "Monthly dependency upgrades", priority: "low", assigneeIds: [U.dmitri], labelIds: [LA["tech-debt"]], description: plain("Run the upgrade script and fix breakages."), dueOffsetDays: 5 });
-  const blogTpl = await mkTpl("MKT", { name: "Blog post", type: "task", title: "Blog: ", priority: "medium", assigneeIds: [U.carla], labelIds: [LM["copy"], LM["seo"]], description: doc(h(3, "Outline"), ul("Hook", "Problem", "Solution", "Call to action"), tasks(["Draft", false], ["Edit", false], ["SEO check", false], ["Publish", false])), dueOffsetDays: 10 });
+  const blogTpl = await mkTpl("MKT", { name: "Blog post", type: "task", title: "Blog post", priority: "medium", assigneeIds: [U.carla], labelIds: [LM["copy"], LM["seo"]], description: doc(h(3, "Outline"), ul("Hook", "Problem", "Solution", "Call to action"), tasks(["Draft", false], ["Edit", false], ["SEO check", false], ["Publish", false])), dueOffsetDays: 10 });
   const nlTpl = await mkTpl("MKT", { name: "Newsletter", type: "task", title: "Monthly newsletter", priority: "medium", assigneeIds: [U.gus], labelIds: [LM["copy"]], description: plain("Collect product updates and customer stories."), dueOffsetDays: 3 });
   let atlIssues = await ctx.issues("ATL");
   const fromTplTitle = "Bug: export button does nothing in Safari";
