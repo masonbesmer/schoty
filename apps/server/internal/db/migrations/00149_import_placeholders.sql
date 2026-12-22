@@ -48,7 +48,9 @@ BEGIN
     EXECUTE format('SELECT array_agg(d) FROM unnest($1) d WHERE NOT EXISTS (SELECT FROM %s t WHERE t.%I = d)', k.child, k.col)
       INTO doomed USING doomed;
   END LOOP;
-  DELETE FROM users WHERE id = ANY (doomed);
+  -- Each deleted account is looked up once in every table that may refer to one, and some of those are large. The rest
+  -- goes with the next purge.
+  DELETE FROM users WHERE id = ANY (doomed[1:100]);
   GET DIAGNOSTICS removed = ROW_COUNT;
   RETURN removed;
 END $$;

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"schoty/internal/api"
 
@@ -119,7 +120,7 @@ func TestBadPropertyNamesTheField(t *testing.T) {
 		`{"title":"fine","dueDate":{"value":null}}`:              "",
 	} {
 		got := ""
-		if path, message, found := badProperty([]byte(body), typ, ""); found {
+		if path, message, found := badProperty([]byte(body), typ, "", readingBudget([]byte(body))); found {
 			got = path + ": " + message
 		}
 		if got != want {
@@ -127,7 +128,7 @@ func TestBadPropertyNamesTheField(t *testing.T) {
 		}
 	}
 	token := reflect.TypeFor[api.CreateMyAPITokenJSONRequestBody]()
-	if path, message, _ := badProperty([]byte(`{"name":"x","scopes":[],"expiresAt":"2027-01-01"}`), token, ""); path != "expiresAt" || message != useDateTime {
+	if path, message, _ := badProperty([]byte(`{"name":"x","scopes":[],"expiresAt":"2027-01-01"}`), token, "", readingBudget(nil)); path != "expiresAt" || message != useDateTime {
 		t.Errorf("date-time: %s %s", path, message)
 	}
 }
@@ -194,6 +195,41 @@ func TestRefusedProperties(t *testing.T) {
 	got := refusedProperties([]byte(many+"}"), issue)
 	if len(got) != maxNamed || slices.ContainsFunc(got, func(f api.FieldError) bool { return len([]rune(f.Field)) > 61 }) {
 		t.Errorf("not bounded: %d names", len(got))
+	}
+}
+
+// A refusal costs no more than reading the body a few times, and says little, however deep or large the body is.
+func TestRefusalsAreBounded(t *testing.T) {
+	const depth = 9000
+	name := strings.Repeat("n", 60)
+	inner := `{"a":1` + strings.Repeat(`,"a":1`, 30) + `}`
+	deep := `{"unknown":` + strings.Repeat(`{"`+name+`":`, depth) + inner + strings.Repeat("}", depth) + `}`
+	start := time.Now()
+	refused := refusedProperties([]byte(deep), reflect.TypeFor[api.IssueCreate]())
+	if len(refused) != maxNamed {
+		t.Errorf("%d refused", len(refused))
+	}
+	for _, f := range refused {
+		if len(f.Field) > (maxSteps+2)*(len(name)+4) {
+			t.Fatalf("a path of %d bytes", len(f.Field))
+		}
+	}
+	if last := refused[len(refused)-1].Field; !strings.HasPrefix(last, "unknown."+name) || !strings.HasSuffix(last, ".….a") {
+		t.Errorf("path %q", last)
+	}
+	// One wrong value under many levels of a type that contains itself.
+	node := `{"type":5,"text":"` + strings.Repeat("x", 800_000) + `"}`
+	levels := strings.Repeat(`{"type":"blockquote","content":[`, 3000) + node + strings.Repeat("]}", 3000)
+	body := []byte(`{"description":{"type":"doc","schemaVersion":1,"content":[` + levels + `]}}`)
+	budget := readingBudget(body)
+	if path, _, found := badProperty(body, reflect.TypeFor[api.IssuePatch](), "", budget); !found || !strings.HasPrefix(path, "description.content[0].content[0]") || len(path) > 1000 {
+		t.Errorf("found %t at %.200q", found, path)
+	}
+	if *budget < -len(body)-1000 {
+		t.Errorf("read %d bytes over", -*budget)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("took %s", took)
 	}
 }
 
