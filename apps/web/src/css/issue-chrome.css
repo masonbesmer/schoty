@@ -12,7 +12,8 @@
 .issue-tools [aria-pressed="true"] { background: var(--pressed); color: var(--ink); }
 
 /* The "…" menu's Watch issue checkbox. */
-.menu [role="menuitemcheckbox"]::before { content: ""; flex: none; inline-size: 1.25em; }
+.menu [role="menuitemcheckbox"]::before { content: ""; box-sizing: border-box; flex: none; inline-size: 1.15em; block-size: 1.15em; border: 1px solid var(--control-line); border-radius: 3px;
+  font-size: .9em; line-height: 1; text-align: center; }
 .menu [role="menuitemcheckbox"][aria-checked="true"]::before { content: "\2713" / ""; }
 
 /* Properties: no card; 36px rows of a 128px label and a 192px value button; faint full-width dividers between groups. */

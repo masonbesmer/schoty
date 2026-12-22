@@ -19,8 +19,9 @@ import { TransitionChoice } from "./Board.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, statusName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
 import { isDay } from "./dates.ts";
-import { follow, guardLeave, href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
-import { holdUnsaved } from "./unsaved.ts";
+import { follow, href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
+import { useLeaveGuard } from "./leave.ts";
+import { useRestore, useTrash } from "./trash.ts";
 import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { IssueRows, type BacklogRows } from "./IssueRows.tsx";
 import { groupableFields, projectFields, type FieldDefinition } from "./grouping.ts";
@@ -148,16 +149,8 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
   // Opening an issue, a filter, the mode or the sort keep the page and the bar, so they do not ask.
   const route = useRoute();
   const unapplied = summary.join("; ");
-  useEffect(() => {
-    if (!unapplied) return undefined;
-    const release = holdUnsaved(() => true);
-    const unguard = guardLeave((to, leave) => {
-      if (to.workspace === route.workspace && to.project === route.project && to.tab === route.tab && !to.trash && !to.csv && !to.settings && !to.page && !to.view) return false;
-      ask({ title: "Leave without applying?", detail: `Not applied yet: ${unapplied}. Leaving this page discards these changes.`, action: "Discard and leave" }, leave);
-      return true;
-    });
-    return () => { release(); unguard(); };
-  }, [unapplied, route.workspace, route.project, route.tab]);
+  useLeaveGuard(unapplied !== "", { title: "Leave without applying?", detail: `Not applied yet: ${unapplied}. Leaving this page discards these changes.` },
+    (to) => to.workspace === route.workspace && to.project === route.project && to.tab === route.tab && !to.trash && !to.csv && !to.settings && !to.page && !to.view);
   // Where the bar stays at the top of the window, the page keeps keyboard focus out from under it (A15-12): its height is
   // the page's scroll padding. Where it is fixed to the bottom, its height is the room the page keeps under the last row,
   // and it spans the main column only, so the navigator beside it stays whole.
@@ -311,16 +304,9 @@ function BulkSummary({ outcome: { result, changes }, keys }: { outcome: BulkOutc
 }
 
 function Trash({ project }: { project: Project }) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const refresh = useRefresh();
+  const restore = useRestore();
   const action = useAction();
-  const trash = useQuery({
-    queryKey: key("trash", project.id),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues", {
-      params: { path: { workspace }, query: { projectId: project.id, trashed: true, limit: 100 } }, signal,
-    })).items,
-  });
+  const trash = useTrash(project.id);
   if (trash.error) return <Alert>{message(trash.error)}</Alert>;
   if (!trash.data) return <Loading>Loading trash…</Loading>;
   if (trash.data.length === 0) return <p id="trash-empty">Trash is empty.</p>;
@@ -332,23 +318,8 @@ function Trash({ project }: { project: Project }) {
       return <li key={issue.id} className="trash-row">
         <span><code>{issue.key}</code> {issue.title}{parent && <span className="muted"> · sub-issue of {parent.key}</span>}</span>
         <button className="secondary" disabled={action.busy} onClick={(event) => { const next = nextRow(event.currentTarget); void action.run(async () => {
-          const result = await api.POST("/workspaces/{workspace}/issues/{issue}/restore", {
-            params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
-          });
-          // Somebody else restored it, deleted it for good or changed it first; the list then shows what is in the trash now.
-          if (result.response.status === 412 || result.response.status === 404) {
-            await refresh();
-            focusAfter(next, "trash-empty");
-            throw new Error(`${issue.key} was already restored or changed by someone else. This list has been refreshed.`);
-          }
-          if (result.error?.code === "issue_hierarchy_conflict") {
-            throw new Error(parent ? `Restore ${parent.key} first: ${issue.key} is its sub-issue, and its parent is in the trash too.`
-              : `${issue.key}'s parent issue is in the trash. Restore the parent first.`);
-          }
-          data(result);
-          await refresh();
-          announce(`Restored ${issue.key}.`);
-          focusAfter(next, "trash-empty");
+          // The row goes also when someone else was first: the list is refreshed either way.
+          try { await restore(issue, parent); } finally { focusAfter(next, "trash-empty"); }
         }); }}>Restore {issue.key}</button>
       </li>;
     })}</ul>

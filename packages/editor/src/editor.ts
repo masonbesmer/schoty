@@ -1,5 +1,5 @@
-import { Editor, Extension, type Extensions } from "@tiptap/core";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Editor, Extension, type Command, type Extensions } from "@tiptap/core";
+import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { BridgeError, parseRequest, type Event, type Format, type Response } from "./bridge.ts";
 import { DocumentError, fromEditorContent, toEditorContent, type RichTextDoc } from "./document.ts";
 import { schotyExtensions, isSafeHref, type SchotyBehaviour } from "./schema.ts";
@@ -56,6 +56,21 @@ export function insertCodeBlock(editor: Editor): boolean {
 }
 
 /**
+ * After inserting a block that is selected as a whole (an image, a formula), puts the caret in the line under it, making one
+ * if there is none: the next key pressed would replace the selected block (P13-002).
+ */
+export const caretUnderBlock: Command = ({ tr, state, dispatch }) => {
+  const { selection } = tr;
+  if (!(selection instanceof NodeSelection) || selection.node.isInline) return true;
+  if (!dispatch) return true;
+  const under = selection.to;
+  const paragraph = state.schema.nodes.paragraph;
+  if (paragraph && tr.doc.resolve(under).nodeAfter?.type !== paragraph) tr.insert(under, paragraph.create());
+  tr.setSelection(TextSelection.create(tr.doc, under + 1)).scrollIntoView();
+  return true;
+};
+
+/**
  * Handles one bridge request string and returns the response string. Pure with respect
  * to the bridge transport, so it is unit-tested without WebKit.
  */
@@ -89,7 +104,7 @@ export function handleBridgeRequest(editor: Editor, raw: unknown): string {
         break;
       case "insertImage":
         // Only an attachment reference crosses the bridge; the host serves its bytes.
-        editor.chain().focus().setImage({ src: `schoty-attachment:${req.attachmentId}`, ...(req.alt ? { alt: req.alt } : {}) }).run();
+        editor.chain().focus().setImage({ src: `schoty-attachment:${req.attachmentId}`, ...(req.alt ? { alt: req.alt } : {}) }).command(caretUnderBlock).run();
         break;
     }
     return JSON.stringify(res);

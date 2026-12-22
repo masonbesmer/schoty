@@ -1,4 +1,5 @@
 import { StatusIcon, type StatusCategory } from "@schoty/design-tokens";
+import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
@@ -6,7 +7,7 @@ import { announce } from "./announce.tsx";
 import { focusAfter, nextRow, type Target } from "./focus.ts";
 import { DialogActions } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { useKey, useProjectTypes, useScope, workflowStatus, type Issue } from "./issues.ts";
+import { useKey, useProjectTypes, useScope, workflowStatus, type Issue, type WorkflowStatus } from "./issues.ts";
 import { Chip } from "./PropertyChip.tsx";
 import { SelectPopup, type SelectItem } from "./SelectPopup.tsx";
 import { blockedMessage, unmetNote } from "./rules.ts";
@@ -23,6 +24,7 @@ export function useTransitions(issue: Issue | undefined) {
   });
 }
 
+type IssueTransitions = components["schemas"]["WorkflowTransitionPage"];
 /** A status change: a defined transition, or a direct move to a status (open transitions, ADR 0093). */
 type Move = { transitionId: string } | { toStatus: string };
 
@@ -46,30 +48,58 @@ const BlockerCheck = ({ checked, onChange }: { checked: boolean; onChange: (chec
     This issue has open blockers. Change its status anyway.</label>;
 
 /**
- * The issue's valid workflow transitions as buttons, with the open-blocker acknowledgement (the actions menu's Change status
- * dialog). Each button names the status it leads to, with the transition's name only where two lead to the same status, so
- * a transition called "Cancel" reads "Move to Canceled" and is never taken for the dialog's dismiss button, which says
- * "Keep the current status" and only closes (A17-2).
+ * One way to change the status, in the workflow's order: a defined transition (one row for each when several reach the same
+ * status, named by `name`), a direct move, or a transition not available now with `note` saying why (A07-10). The current
+ * status is not among them.
+ */
+type Step = { id: string; status: WorkflowStatus; name?: string; move?: Move; note?: string };
+
+/** What the status popup and the Change status dialog both offer (P12-002). */
+export function statusSteps({ items, statuses, directStatuses = [], openTransitions = false, unavailable = [] }: IssueTransitions, current: string): Step[] {
+  return statuses.flatMap((status): Step[] => {
+    if (status.id === current) return [];
+    const edges = items.filter((item) => item.to === status.id);
+    const unmet = unavailable.filter((item) => item.to === status.id);
+    const several = edges.length + unmet.length > 1;
+    const blocked = unmet.map((edge): Step => ({ id: `u:${edge.id}`, status, note: unmetNote(edge.failedRules), ...(several && { name: edge.name }) }));
+    if (edges.length > 0) return [...edges.map((edge): Step => ({ id: `t:${edge.id}`, status, move: { transitionId: edge.id }, ...(several && { name: edge.name }) })), ...blocked];
+    if (directStatuses.includes(status.id) || openTransitions) return [{ id: `s:${status.id}`, status, move: { toStatus: status.id } }];
+    return blocked;
+  });
+}
+
+/** Why a defined transition did not run yet: the box above it is not ticked. */
+const confirmFirst = "Tick the box first: this issue has open blockers.";
+
+/**
+ * The issue's status changes as buttons, with the open-blocker acknowledgement (the actions menu's Change status dialog): the
+ * same ones as the status popup. Each button names the status it leads to, with the transition's name only where two lead to
+ * the same status, so a transition called "Cancel" reads "Move to Canceled" and is never taken for the dialog's dismiss
+ * button, which says "Keep the current status" and only closes (A17-2).
  */
 export function Transitions({ issue, onChanged }: { issue: Issue; onChanged: () => Promise<void> }) {
   const { workspace } = useScope();
   const action = useAction();
+  const id = useId();
   const [acknowledge, setAcknowledge] = useState(false);
   const transitions = useTransitions(issue);
   if (!transitions.data) return transitions.error ? <Alert>{message(transitions.error)}</Alert> : null;
-  const { items, statuses } = transitions.data;
+  const steps = statusSteps(transitions.data, issue.status);
   const warned = transitions.data.warnings.includes("blocked");
-  const statusName = (id: string) => statuses.find((status) => status.id === id)?.name ?? id;
   return <>
     <div className="transitions">
-      {items.length === 0 ? <p className="muted">No transitions are available to you.</p> :
-        <div className="actions">{items.map((item) => <button key={item.id} className="secondary" disabled={warned && !acknowledge} aria-disabled={action.busy || undefined} data-tooltip={item.name}
-          onClick={() => void action.run(async () => {
-            await transition(workspace, issue, { transitionId: item.id }, warned);
-            setAcknowledge(false);
-            await onChanged();
-          })}>Move to {statusName(item.to)}{items.filter((other) => other.to === item.to).length > 1 && ` (${item.name})`}</button>)}</div>}
       {warned && <BlockerCheck checked={acknowledge} onChange={setAcknowledge} />}
+      {steps.length === 0 ? <p className="muted">No status changes are available to you.</p> :
+        <ul className="actions" aria-label="Move to">{steps.map(({ id: step, status, name, move, note }) => <li key={step}>
+          <button type="button" className="secondary" disabled={!move} aria-disabled={action.busy || undefined} aria-describedby={note && `${id}-${step}`}
+            onClick={() => { if (move) void action.run(async () => {
+              if ("transitionId" in move && warned && !acknowledge) throw new Error(confirmFirst);
+              await transition(workspace, issue, move, warned);
+              setAcknowledge(false);
+              await onChanged();
+            }); }}><Category category={status.category} />Move to {status.name}{name && ` (${name})`}</button>
+          {note && <span id={`${id}-${step}`} className="hint">{note}</span>}
+        </li>)}</ul>}
       <Alert>{action.error}</Alert>
     </div>
     <DialogActions cancel="Keep the current status" />
@@ -105,8 +135,8 @@ export function StatusProperty({ issue, editable, onChanged }: { issue: Issue; e
  * The status popup (ADR 0089): the select list without a search, one row per status in workflow order, each its
  * category icon and name, the current one checked. A status that several defined transitions reach gets one row per
  * transition, named in the row's detail. With open transitions (ADR 0093) a status no transition reaches is a direct
- * move, and one whose transition's conditions are not met is still listed (picking it says why). Open blockers must be
- * acknowledged before a defined transition; a refused change says why under the list.
+ * move, and one whose transition's conditions are not met is listed disabled with the reason. Open blockers must be
+ * acknowledged before a defined transition: picking one without says so under the list, as a refused change does (P12-018).
  */
 function StatusChoices({ issue, onPick, onClose }: { issue: Issue; onPick: (move: Move, warned: boolean) => Promise<void>; onClose: () => void }) {
   const action = useAction();
@@ -115,33 +145,28 @@ function StatusChoices({ issue, onPick, onClose }: { issue: Issue; onPick: (move
   if (!transitions.data) return <div className="select-popup status-popup">
     {transitions.error ? <Alert>{message(transitions.error)}</Alert> : <Loading className="select-empty">Loading statuses…</Loading>}
   </div>;
-  const { items, statuses, warnings, directStatuses = [], openTransitions = false, unavailable = [] } = transitions.data;
+  const { statuses, warnings } = transitions.data;
   const warned = warnings.includes("blocked");
+  const steps = statusSteps(transitions.data, issue.status);
   const rows = statuses.flatMap((status): SelectItem[] => {
     const icon = <Category category={status.category} />;
     if (status.id === issue.status) return [{ id: "", label: status.name, icon }];
-    const edges = items.filter((item) => item.to === status.id);
-    const unmet = unavailable.filter((item) => item.to === status.id);
-    const several = edges.length + unmet.length > 1;
-    // A transition whose condition is not met is listed disabled with the reason, not left out (A07-10).
-    const blocked = unmet.map((edge) => ({ id: `u:${edge.id}`, label: status.name, icon, disabled: true, note: unmetNote(edge.failedRules), ...(several && { detail: edge.name }) }));
-    if (edges.length > 0) return [...edges.map((edge) => ({ id: `t:${edge.id}`, label: status.name, icon, ...(several && { detail: edge.name }) })), ...blocked];
-    if (directStatuses.includes(status.id) || openTransitions) return [{ id: `s:${status.id}`, label: status.name, icon }];
-    return blocked;
+    return steps.filter((step) => step.status === status).map(({ id, name, move, note }) => ({ id, label: status.name, icon,
+      ...(!move && { disabled: true }), ...(note && { note }), ...(name && { detail: name }) }));
   });
   const pick = (id: string) => {
-    if (!id) { onClose(); return; }
+    const move = steps.find((step) => step.id === id)?.move;
+    if (!move) { onClose(); return; }
     void action.run(async () => {
-      const defined = id.startsWith("t:");
-      if (defined && warned && !acknowledge) throw new Error("Confirm the open blockers above first.");
-      await onPick(defined ? { transitionId: id.slice(2) } : { toStatus: id.slice(2) }, warned);
+      if ("transitionId" in move && warned && !acknowledge) throw new Error(confirmFirst);
+      await onPick(move, warned);
       setAcknowledge(false);
     });
   };
   return <div className="status-popup">
     {warned && <div className="status-blockers"><BlockerCheck checked={acknowledge} onChange={setAcknowledge} /></div>}
     <SelectPopup label="Status" items={rows} selected={[""]} empty="No status changes are available to you."
-      disabled={action.busy || (warned && !acknowledge && directStatuses.length === 0)} onPick={pick} />
+      disabled={action.busy} onPick={pick} />
     <Alert>{action.error}</Alert>
   </div>;
 }

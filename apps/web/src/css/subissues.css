@@ -14,6 +14,9 @@
 .subissues-tool:is(:hover, :popover-open, [aria-expanded="true"]) { background: var(--hover); color: var(--ink); text-decoration: none; filter: none; }
 .subissues-tool:active { background: var(--pressed); }
 
+/* On a phone the header stays one line: the tools keep their height and give up some width (P12-020). */
+@media (max-width: 30em) { .subissues-head { flex-wrap: nowrap; gap: calc(4 * var(--px)); } .subissues-tools { gap: 0; } .subissues-tool { inline-size: calc(36 * var(--px)); } }
+
 /* The list: one container per group (a 1px hairline, 8px radius), 8px apart. One column no wider than the panel: a row's
    nowrap title must not size the column (470px at 375px, A15-4). */
 .subissue-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(8 * var(--px)); }
@@ -55,7 +58,7 @@
 .subissue-row > .row-status { inline-size: calc(16 * var(--px)); }
 /* The title wins over the chips (BRD-10): it takes the width its text needs and gives way only down to 8rem; the chips
    get what is left. */
-.subissue-title { display: block; flex: 0 1 auto; min-width: min(8rem, 100%); line-height: calc(24 * var(--px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.subissue-title { display: block; align-content: center; flex: 0 1 auto; min-width: min(8rem, 100%); line-height: calc(24 * var(--px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--text-base); font-weight: 500; color: var(--ink); text-decoration: none; }
 .subissue-title:hover { text-decoration: underline; }
 /* The chips share one 24px line and drop whole, never cut mid-word: a chip that does not fit wraps onto a second line,

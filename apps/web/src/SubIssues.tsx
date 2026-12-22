@@ -134,9 +134,10 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
     typeName: (child) => typeName(names.typesOf(child.projectId), child.type),
   };
   const groups = groupChildren(sortChildren(items, order, info), grouping, info);
-  // Every sub-issue is done while the issue itself is still open (QA A17-7): editors can finish it in one click.
+  // Every sub-issue is closed, done or canceled, while the issue itself is still open (QA A17-7, P12-010): editors can finish it in one click.
   const finished = own !== undefined && own.category !== "done" && own.category !== "canceled"
-    && items.every((child) => info.status(child)?.category === "done");
+    && items.every((child) => { const category = info.status(child)?.category; return category === "done" || category === "canceled"; });
+  const canceled = finished && items.some((child) => info.status(child)?.category === "canceled");
   const shown = new Set(props);
   // Schoty's Issues page filters to an epic's issues (ADR 0084), not to any parent's.
   const list: Route | undefined = issue.type === "epic" ? { workspace, project: issue.projectId, tab: "issues", epic: issue.id } : undefined;
@@ -185,7 +186,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
       </div>
     </div>
     {finished && project && <div className="notice subissues-done" role="status">
-      <p>All sub-issues are done; {issue.key} is still {own.name}.</p>
+      <p>All sub-issues are {canceled ? "done or canceled" : "done"}; {issue.key} is still {own.name}.</p>
       <MarkDone issue={issue} onChanged={refresh} after={() => document.querySelector('.issue-view [data-prop="Status"]')} />
     </div>}
     {open && <div id={id} className="subissue-list">

@@ -1,6 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { Conflict } from "./Conflict.tsx";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, check, data, versionTag } from "./api.ts";
 import { Alert, CopyButton, Form, FormError, val } from "./forms.tsx";
@@ -32,34 +33,46 @@ const fieldCodes: Record<string, string> = {
 
 export { useMilestones };
 
-function MilestoneForm({ project, milestone, onClose }: { project: Project; milestone?: Milestone | undefined; onClose: () => void }) {
+function MilestoneForm({ project, milestone: opened, onClose }: { project: Project; milestone?: Milestone | undefined; onClose: () => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
+  const id = useId();
+  const [milestone, setMilestone] = useState(opened);
+  // What someone else saved while this was open: nothing is sent until the user has chosen between the two (P10-008).
+  const [theirs, setTheirs] = useState<Milestone>();
+  const save = (f: FormData, version = milestone?.version ?? 0) => {
+    const body = {
+      name: val(f, "name").trim(), description: val(f, "description").trim(), releaseNotes: val(f, "releaseNotes").trim(),
+      ...(val(f, "startDate") && { startDate: val(f, "startDate") }), ...(val(f, "targetDate") && { targetDate: val(f, "targetDate") }),
+      ...(milestone && { state: (theirs ?? milestone).state }),
+    };
+    action.run(async () => {
+      const path = { workspace, project: project.id };
+      try {
+        if (milestone) {
+          const result = await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
+            params: { path: { ...path, milestone: milestone.id }, header: { "If-Match": versionTag(version) } }, body });
+          if (result.response.status === 412) {
+            const latest = data(await api.GET("/workspaces/{workspace}/projects/{project}/milestones", { params: { path } })).items.find((item) => item.id === milestone.id);
+            if (!latest) throw new Error("This milestone was deleted. Copy what you typed before closing.");
+            setTheirs(latest);
+            return;
+          }
+          data(result);
+        } else {
+          data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", { params: { path }, body }));
+        }
+      } catch (error) {
+        throw withFieldErrors(error, fieldLabels, fieldCodes);
+      }
+      await refresh();
+      onClose();
+    });
+  };
   return <Dialog title={milestone ? `Edit ${milestone.name}` : "New milestone"} onClose={onClose}>
     {action.dialog}
-    <Form action={action} submit={(f) => {
-      const body = {
-        name: val(f, "name").trim(), description: val(f, "description").trim(), releaseNotes: val(f, "releaseNotes").trim(),
-        ...(val(f, "startDate") && { startDate: val(f, "startDate") }), ...(val(f, "targetDate") && { targetDate: val(f, "targetDate") }),
-        ...(milestone && { state: milestone.state }),
-      };
-      action.run(async () => {
-        const path = { workspace, project: project.id };
-        try {
-          if (milestone) {
-            data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
-              params: { path: { ...path, milestone: milestone.id }, header: { "If-Match": versionTag(milestone.version) } }, body }));
-          } else {
-            data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", { params: { path }, body }));
-          }
-        } catch (error) {
-          throw withFieldErrors(error, fieldLabels, fieldCodes);
-        }
-        await refresh();
-        onClose();
-      });
-    }}>
+    <Form key={milestone?.version} id={id} action={action} submit={(f) => { save(f); }}>
       <label className="field"><span>Milestone name</span><input name="name" required maxLength={100} defaultValue={milestone?.name} data-autofocus /></label>
       <div className="row">
         <label className="field"><span>Start date</span><input name="startDate" type="date" max={MAX_DAY} defaultValue={milestone?.startDate} /></label>
@@ -68,7 +81,9 @@ function MilestoneForm({ project, milestone, onClose }: { project: Project; mile
       <label className="field"><span>Description</span><textarea name="description" rows={3} maxLength={5000} defaultValue={milestone?.description} /></label>
       <ReleaseNotesField value={milestone?.releaseNotes} />
       <FormError />
-      <DialogActions><button type="submit">{milestone ? "Save milestone" : "Create milestone"}</button></DialogActions>
+      {theirs && <Conflict what="This milestone" onLoad={() => { setMilestone(theirs); setTheirs(undefined); void refresh(); }}
+        onOverwrite={() => { const form = document.getElementById(id); setTheirs(undefined); if (form instanceof HTMLFormElement) save(new FormData(form), theirs.version); }} />}
+      <DialogActions><button type="submit" disabled={theirs !== undefined}>{milestone ? "Save milestone" : "Create milestone"}</button></DialogActions>
     </Form>
   </Dialog>;
 }

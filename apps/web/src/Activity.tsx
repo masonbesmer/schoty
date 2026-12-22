@@ -11,8 +11,8 @@ import { LazyEditor as CommentEditor } from "./chunk.tsx";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
-import { imageSource, settledVersion, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
-import { priorityLabel, statusName, textDoc, useKey, useMilestones, usePeople, useProjectTypes, useScope, useUnnamed, type Issue } from "./issues.ts";
+import { atLatest, imageSource, NotAttached, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
+import { priorityLabel, statusName, textDoc, useKey, useMentionable, useMilestones, usePeople, useProjectTypes, useScope, useUnnamed, type Issue } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
@@ -128,6 +128,8 @@ function rights(comment: Comment, user: string, can: Capabilities) {
   return { edit: live && mine && can.comment, remove: live && can.comment && (mine || can.administer) };
 }
 
+const needsText = "A comment needs some text. To remove it, close this and choose Delete.";
+
 function EditComment({ issue, comment, onClose, returnFocus }: { issue: Issue; comment: Comment; onClose: () => void; returnFocus: () => Element | null }) {
   const { workspace } = useScope();
   const resolveIssueKey = useIssueKeys();
@@ -140,12 +142,17 @@ function EditComment({ issue, comment, onClose, returnFocus }: { issue: Issue; c
     <Form onKeyDownCapture={enterSends} action={action} fieldset={false} submit={() => {
       void action.run(async () => {
         if (!body) { onClose(); return; }
+        if (blank(body)) throw new Error(needsText);
         const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}/comments/{comment}", {
           params: { path: { workspace, issue: issue.id, comment: comment.id }, header: { "If-Match": versionTag(comment.version) } }, body: { body: trimmed(body) },
         });
         if (result.response.status === 412) {
           await client.invalidateQueries({ queryKey: key("issue", issue.id, "comments") });
           throw new Error("This comment changed since you opened it. Your text is still here; copy it, close, and edit the latest version.");
+        }
+        if (result.response.status === 404) {
+          await client.invalidateQueries({ queryKey: key("issue", issue.id) });
+          throw new Error("This comment was deleted, so your changes cannot be saved. Copy your text before you close this.");
         }
         data(result);
         await client.invalidateQueries({ queryKey: key("issue", issue.id) });
@@ -158,8 +165,9 @@ function EditComment({ issue, comment, onClose, returnFocus }: { issue: Issue; c
             ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey} />
         </Suspense>
       </div>
+      {body && blank(body) && <p className="hint" role="status">{needsText}</p>}
       <FormError />
-      <DialogActions><button type="submit" disabled={action.busy}>Save comment</button></DialogActions>
+      <DialogActions><button type="submit" disabled={action.busy || (body && blank(body))}>Save comment</button></DialogActions>
     </Form>
   </Dialog>;
 }
@@ -199,7 +207,7 @@ const commentDrafts = new Map<string, RichTextDoc>();
 /** What each held draft is for ("Reply on ATL-9"), for the session-ended screen. */
 const commentLabels = new Map<string, string>();
 holdUnsaved(() => commentDrafts.size > 0,
-  () => [...commentDrafts].map(([id, doc]) => ({ label: commentLabels.get(id) ?? "Comment", text: plainText(doc) })));
+  () => [...commentDrafts].map(([id, doc]) => ({ label: commentLabels.get(id) ?? "Comment", text: plainText(doc), issue: id.split(":")[0] })));
 
 /** The text of the paragraph's last line: what follows its last line break (Shift+Enter). */
 const lastLine = (paragraph: Element | null | undefined) => {
@@ -273,10 +281,10 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
     event.preventDefault();
     if (empty) return;
     void action.run(async () => {
-      data(await api.POST("/workspaces/{workspace}/issues/{issue}/comments", {
-        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(await settledVersion(issue)), "Idempotency-Key": requestKey() } },
+      data(await atLatest(workspace, issue, (tag) => api.POST("/workspaces/{workspace}/issues/{issue}/comments", {
+        params: { path: { workspace, issue: issue.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } },
         body: { body: trimmed(body), ...(parent && { parentId: parent }) },
-      }));
+      })));
       commentDrafts.delete(draft);
       setBody(undefined);
       setRound(round + 1);
@@ -295,7 +303,7 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
         <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} aria-keyshortcuts="Enter" {...tip("Send (Enter)")}
           disabled={empty}><ActivityIcon name="send" /></button>
       </div>
-      <Alert>{files.error}</Alert>
+      <NotAttached files={files.failed} />
       <Alert>{action.error}</Alert>
       {onDone && <div className="actions"><button type="button" className="secondary" onClick={() => { commentDrafts.delete(draft); onDone(); }}>Cancel</button></div>}
     </fieldset>
@@ -376,7 +384,7 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
     <div className="entry-main">
       {comment.deletedAt
         ? <p className="entry-head"><strong>Deleted comment</strong> <span className="muted">first left at {stamp(comment.createdAt)}; its text and author are no longer kept</span></p>
-        : <p className="entry-head"><strong>{author}</strong> <span className="muted">left a comment at {stamp(comment.createdAt)}{comment.version > 1 && " · edited"}</span></p>}
+        : <p className="entry-head"><strong>{author}</strong> <span className="muted"><span className="entry-said">left a comment at </span>{stamp(comment.createdAt)}{comment.version > 1 && " · edited"}</span></p>}
       {!comment.deletedAt && comment.body && <Clamp><RichText doc={comment.body} issue={issue.id} /></Clamp>}
       {thread.error && <Alert>{message(thread.error)}</Alert>}
       {replies && thread.hasNextPage && <Older busy={thread.isFetchingNextPage} onClick={() => void thread.fetchNextPage()}>Show older replies<span className="visually-hidden"> to {author}</span></Older>}
@@ -447,6 +455,9 @@ function fieldChange(change: Change, names: Names): ReactNode {
  */
 const change = (entry: Entry, names: Names): ReactNode => {
   if (entry.toStatus && entry.kind === "issue.transitioned") return <>Status set to <strong>{names.status(entry.toStatus)}</strong></>;
+  // The file's name, on entries written since ADR 0177.
+  const file = entry.changes?.find((item) => item.field === "attachment")?.to;
+  if (file) return <>{entry.kind === "attachment.deleted" ? "Deleted" : "Added"} the attachment <strong>{file}</strong></>;
   const parts = (entry.changes ?? []).map((item) => fieldChange(item, names)).filter((part) => part !== undefined);
   if (parts.length === 0) return sentence(entry.kind);
   return parts.map((part, at) => <Fragment key={at}>{at > 0 && ", "}{part}</Fragment>);
@@ -470,7 +481,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const people = usePeople([issue.projectId]);
   const unnamed = useUnnamed(issue.projectId);
   const types = useProjectTypes(issue.projectId).data;
-  const options = [...people].map(([person, label]) => ({ id: person, label }));
+  const options = useMentionable(issue.projectId);
   const comments = useComments(issue.id);
   const history = useInfiniteQuery({
     queryKey: key("issue", issue.id, "activity"),
@@ -551,7 +562,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
         : <li key={row.id} className="entry change-group">
           <Avatar name={fullName(row.group.actorId)} />
           <div className="entry-main">
-            <p className="entry-head"><strong>{row.group.actorId === user ? "You" : fullName(row.group.actorId)}</strong> <span className="muted">at {stamp(row.at)}</span></p>
+            <p className="entry-head"><strong>{row.group.actorId === user ? "You" : fullName(row.group.actorId)}</strong> <span className="muted"><span className="entry-said">at </span>{stamp(row.at)}</span></p>
             <ul className="changes">
               {row.group.entries.map((entry) => <li key={entry.id} className="history" data-kind={entry.kind} data-version={entry.version} data-actor={entry.actorId}
                 data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} /><span className="change-text">{change(entry, names)}</span></li>)}

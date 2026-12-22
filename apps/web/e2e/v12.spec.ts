@@ -533,7 +533,8 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await expect(menu).toBeHidden();
   await expect(title).toBeFocused();
 
-  // Change status offers exactly the transitions the server allows: from Backlog only "Plan", never "Start" or "Complete".
+  // Change status offers what the server allows, as the Status popup does (P12-002): the transition from Backlog ("Plan"), and
+  // direct moves to the other statuses, as this workflow has open transitions.
   const allowed = (await api<{ items: { name: string }[] }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}/transitions`)).items.map((t) => t.name);
   await owner.keyboard.press("Shift+F10");
   await toItem(owner, "Change status…");
@@ -542,7 +543,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   expect(allowed).toEqual(["Plan"]);
   // Each button names the status it leads to (A17-2); the transition's own name is its tooltip.
   await expect(status.getByRole("button", { name: "Move to To do" })).toBeVisible();
-  expect(await status.locator(".transitions button").allTextContents()).toEqual(["Move to To do"]);
+  expect(await status.locator(".transitions button").allTextContents()).toEqual(["Move to To do", "Move to In progress", "Move to Done", "Move to Canceled"]);
   await noViolations(owner, "status dialog");
   for (let tabs = 0; tabs < 10 && await focused(owner) !== "Move to To do"; tabs++) await owner.keyboard.press("Tab");
   expect(await focused(owner)).toBe("Move to To do");
@@ -851,12 +852,17 @@ test("issue view: properties save on change with app popovers, and a stale versi
   await owner.keyboard.press("Enter");
   await expect.poll(async () => (await saved()).dueDate).toBe(localDay(1));
 
-  // The server holds a newer version than the one sent: the priority keeps the pick and offers the choice.
+  // Someone else changes the priority just before: the pick stays and the choice is offered. (A change of another field is
+  // no conflict, ADR 0177.)
   let once = true;
   await owner.route("**/api/v2/workspaces/*/issues/*", async (route) => {
     if (once && route.request().method() === "PATCH") {
       once = false;
-      await route.continue({ headers: { ...route.request().headers(), "if-match": "\"1\"" } });
+      const { version } = await api<{ version: number }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
+      expect((await owner.request.patch(`/api/v2/workspaces/${workspace}/issues/${issue.id}`, {
+        headers: { Origin: base, "If-Match": `"${String(version)}"` }, data: { priority: "high" },
+      })).ok()).toBe(true);
+      await route.continue();
     } else await route.continue();
   });
   await view.getByRole("button", { name: "Priority Urgent" }).click();
@@ -864,7 +870,7 @@ test("issue view: properties save on change with app popovers, and a stale versi
   const conflict = view.getByRole("alert").filter({ hasText: "Your priority edit is still here" });
   await expect(conflict).toContainText("This issue changed since you started editing");
   await expect(view.getByRole("button", { name: "Priority Low" })).toBeVisible();
-  expect((await saved()).priority).toBe("urgent");
+  expect((await saved()).priority).toBe("high");
   await noViolations(owner, "property conflict");
   await conflict.getByRole("button", { name: "Save my edits over the newer version" }).click();
   await expect(conflict).toHaveCount(0);

@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 import { AuthFrame, type Me } from "./Auth.tsx";
 import { leaveSession } from "./session.ts";
 import { hasUnsaved, unsentTexts } from "./unsaved.ts";
+import { UnsentTexts } from "./UnsentTexts.tsx";
 import { ask } from "./confirm.tsx";
 import { Board } from "./Board.tsx";
 import { EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
@@ -32,7 +33,7 @@ import { Resizer } from "./Resizer.tsx";
 import { DRAWER_QUERY } from "./drawer.ts";
 import { applyTheme, readPreference, usePreference, writePreference, type Theme } from "./prefs.ts";
 import { APIError, api, check, data, message, pages, safeNext } from "./api.ts";
-import { Alert, CopyButton, useAction } from "./forms.tsx";
+import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useProject, useScope, useViews, viewsQuery, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
 import { href, navigate, useRoute, type Route, follow } from "./route.ts";
@@ -845,20 +846,6 @@ export function SessionEnded({ title = "Your session ended" }: { title?: string 
     <p><a className="button" href={"/login?" + new URLSearchParams({ next }).toString()}>Sign in again</a></p>
     <UnsentTexts texts={texts} />
   </AuthFrame>;
-}
-
-/** Text typed in this tab and not saved, each in a read-only box with Copy, so it is not lost with the tab (A09-3). */
-export function UnsentTexts({ texts }: { texts: { label: string; text: string }[] }) {
-  if (texts.length === 0) return null;
-  return <section aria-labelledby="unsent-title" className="unsent">
-    <h2 id="unsent-title">Not saved yet</h2>
-    <p>This text was typed here and not saved. Copy it before you leave this page.</p>
-    {texts.map((item, at) => <div key={`${item.label}-${String(at)}`} className="field">
-      <label htmlFor={`unsent-${String(at)}`}>{item.label}</label>
-      <textarea id={`unsent-${String(at)}`} readOnly rows={Math.min(8, item.text.split("\n").length + 1)} value={item.text} />
-      <div><CopyButton text={item.text}>Copy</CopyButton></div>
-    </div>)}
-  </section>;
 }
 
 /**

@@ -1,4 +1,6 @@
 import type { components } from "@schoty/sdk";
+import type { Problem } from "@schoty/sdk";
+import { APIError, problemText } from "./api.ts";
 import { useAssignable, usePeople, type ProjectIssueType } from "./issues.ts";
 import { Picker } from "./Picker.tsx";
 import { decimalProblem } from "./fieldErrors.ts";
@@ -20,9 +22,57 @@ export function fieldText(field: Definition, value: FieldValue | null | undefine
   if (value.integer !== undefined) return String(value.integer);
   if (value.decimal !== undefined) return value.decimal;
   if (value.date !== undefined) return formatDay(value.date);
-  if (value.dateTime !== undefined) return formatDateTime(value.dateTime);
+  if (value.dateTime !== undefined) return formatDateTime(value.dateTime, { dateStyle: "medium", timeStyle: "short" });
   if (value.boolean !== undefined) return value.boolean ? "Yes" : "No";
   return (value.ids ?? []).map((id) => field.definition.options?.find((option) => option.id === id)?.name ?? people.find((person) => person.id === id)?.label ?? "Unknown").join(", ");
+}
+
+/** The range a field takes, as the end of "… must be a number …", or "" without one. */
+function rangeOf({ kind, minimum, maximum }: Definition["definition"]) {
+  const show = (value: string) => kind === "date" ? formatDay(value) : kind === "datetime" ? formatDateTime(value, { dateStyle: "medium", timeStyle: "short" }) : value;
+  return minimum !== undefined && maximum !== undefined ? `from ${show(minimum)} to ${show(maximum)}` : minimum !== undefined ? `${show(minimum)} or later`
+    : maximum !== undefined ? `${show(maximum)} or earlier` : "";
+}
+/** What a field takes, said where a value was refused: "Story points takes a whole number from 0 to 100." */
+function takes(definition: Definition["definition"]) {
+  const { name, kind, maxLength, minimum, maximum } = definition;
+  const number = minimum !== undefined && maximum !== undefined ? ` from ${minimum} to ${maximum}` : minimum !== undefined ? ` of at least ${minimum}` : maximum !== undefined ? ` of at most ${maximum}` : "";
+  const range = rangeOf(definition);
+  switch (kind) {
+    case "integer": return `${name} takes a whole number${number}.`;
+    case "decimal": return `${name} takes a number${number}, with at most 12 decimal places.`;
+    case "date": case "datetime": return `${name} takes a date${range && ` ${range}`}.`;
+    case "url": return `${name} takes a web address that starts with https:// or http://.`;
+    case "short-text": case "long-text": return `${name} takes ${maxLength === undefined ? "text" : `at most ${String(maxLength)} characters`}.`;
+    default: return `${name} does not take this value.`;
+  }
+}
+
+/** The filled fields of a form whose value the field's own limits refuse, with what each takes; the server checks the same (P11-009). */
+export function refusedValues(config: ProjectIssueType | undefined, values: FieldValues): { id: string; text: string }[] {
+  return (config?.definitions ?? []).flatMap((field) => {
+    const value = values[field.id];
+    const { kind, name, minimum, maximum } = field.definition;
+    if (!value) return [];
+    const plain = value.date ?? (value.dateTime === undefined ? undefined : new Date(value.dateTime).toISOString());
+    const bound = (limit: string) => kind === "datetime" ? new Date(limit).toISOString() : limit;
+    const bad = value.integer !== undefined ? !Number.isSafeInteger(value.integer) || (minimum !== undefined && value.integer < Number(minimum)) || (maximum !== undefined && value.integer > Number(maximum))
+      : value.decimal !== undefined ? decimalProblem(name, value.decimal, minimum, maximum) !== ""
+      : plain !== undefined && ((minimum !== undefined && plain < bound(minimum)) || (maximum !== undefined && plain > bound(maximum)));
+    return bad ? [{ id: field.id, text: takes(field.definition) }] : [];
+  });
+}
+
+/** The server's refusal of custom fields in the fields' own names and limits, not their ids and codes (P11-009); any other error as it is. */
+export function namedFields(error: unknown, definitions: Definition[] | undefined): unknown {
+  if (!(error instanceof APIError)) return error;
+  const refused = error.problem?.fieldErrors ?? [];
+  const parts = refused.map((item) => {
+    const field = definitions?.find((definition) => `customFields.${definition.id}` === item.field);
+    if (!field) return problemText({ ...error.problem, fieldErrors: [item] } as Problem) ?? "";
+    return item.code === "required" ? `${field.definition.name} is required.` : item.message ? `${field.definition.name}: ${item.message}` : takes(field.definition);
+  });
+  return refused.some((item) => item.field.startsWith("customFields.")) ? new Error(parts.join(" "), { cause: error }) : error;
 }
 
 /** One field's input; also bulk edit's value input (QA A17-4). */

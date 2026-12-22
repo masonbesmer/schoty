@@ -4888,7 +4888,7 @@ type Issue struct {
 type IssueActivity struct {
 	ActorId openapi_types.UUID `json:"actorId"`
 
-	// Changes On `issue.updated` entries written since ADR 0111, what the edit changed, in a fixed order. Absent on older entries and on other kinds.
+	// Changes On `issue.updated` entries written since ADR 0111, what the edit changed, in a fixed order. On `attachment.created` and `attachment.deleted` entries written since ADR 0177, one `attachment` change with the file's name. Absent on older entries and on other kinds.
 	Changes *[]IssueActivityChange `json:"changes,omitempty"`
 
 	// FromStatus When this entry changed the status, the status before it, if recorded (ADR 0093).
@@ -4904,10 +4904,10 @@ type IssueActivity struct {
 
 // IssueActivityChange One field an issue edit changed (ADR 0111).
 type IssueActivityChange struct {
-	// Field `title`, `description`, `priority`, `startDate`, `dueDate`, `assignees`, `labels`, `customFields`, `parent` or `milestone`. Clients show a field they do not know as a plain edit.
+	// Field `title`, `description`, `priority`, `startDate`, `dueDate`, `assignees`, `labels`, `customFields`, `parent`, `milestone` or `attachment`. Clients show a field they do not know as a plain edit.
 	Field string `json:"field"`
 
-	// To The new value where it is not content: the priority, the date (YYYY-MM-DD), the parent issue's id or the milestone's id. Absent when the field was cleared, and for title, description, assignees, labels and custom fields.
+	// To The new value where it is not content: the priority, the date (YYYY-MM-DD), the parent issue's id or the milestone's id; for `attachment`, the file's name. Absent when the field was cleared, and for title, description, assignees, labels and custom fields.
 	To *string `json:"to,omitempty"`
 }
 

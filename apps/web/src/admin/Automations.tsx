@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { Background, Controls, Handle, Position, ReactFlow, type Connection, type Edge as FlowEdge, type Node as FlowNode, type NodeChangeset, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, check, data, message, versionTag } from "../api.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { useMilestones } from "../Milestones.tsx";
@@ -11,6 +11,10 @@ import { useAgentProfiles, usePipelines } from "../agents.ts";
 import { useAdminAction } from "./common.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { ask } from "../confirm.tsx";
+import { Conflict } from "../Conflict.tsx";
+import { changedMeanwhile, useEdits } from "../edits.ts";
+import { useLeaveGuard } from "../leave.ts";
+import { useRoute } from "../route.ts";
 import { formatDateTime, timeZone, today } from "../time.ts";
 import { TableScroll } from "../Table.tsx";
 
@@ -101,6 +105,8 @@ function newID(d: Definition, prefix: string) {
   for (let i = 1; ; i++) if (!d.nodes.some((n) => n.id === `${prefix}${String(i)}`)) return `${prefix}${String(i)}`;
 }
 
+const leaving = { title: "Discard the changes to this rule?", detail: "The rule has changes that are not saved in its draft." };
+
 /** Project settings: automation rules (V3-5, V3-6). */
 export function Automations({ project }: { project: Project }) {
   const { workspace } = useScope();
@@ -108,6 +114,12 @@ export function Automations({ project }: { project: Project }) {
   const refresh = useRefresh();
   const action = useAdminAction();
   const [open, setOpen] = useState<string>();
+  // Whether the open rule has edits: opening another one, or closing it, would drop them.
+  const unsaved = useRef(false);
+  const onDirty = useCallback((dirty: boolean) => { unsaved.current = dirty; }, []);
+  const show = (id: string | undefined) => {
+    if (unsaved.current) ask({ ...leaving, action: "Discard" }, () => { unsaved.current = false; setOpen(id); }); else setOpen(id);
+  };
   const [imported, setImported] = useState("");
   const rules = useQuery({
     queryKey: key("automations", project.id),
@@ -128,14 +140,14 @@ export function Automations({ project }: { project: Project }) {
         : r.disabledReason === "owner_two_factor" ? "Disabled: its owner must turn on two-step verification" : "Disabled"}
         {r.publishedVersion ? ` · version ${String(r.publishedVersion)}` : " · not published"}
         {r.skippedRuns > 0 && <span className="danger"> · {String(r.skippedRuns)} triggers skipped ({r.lastSkipReason === "depth_limit" ? "loop limit" : "run limit"})</span>}</p>
-      <button className="quiet" onClick={() => { setOpen(open === r.id ? undefined : r.id); }} aria-expanded={open === r.id}>{open === r.id ? "Close" : "Open"}<span className="visually-hidden"> {r.name}</span></button>
+      <button className="quiet" onClick={() => { show(open === r.id ? undefined : r.id); }} aria-expanded={open === r.id}>{open === r.id ? "Close" : "Open"}<span className="visually-hidden"> {r.name}</span></button>
     </li>)}</ul>
     <Form className="row" action={action} fieldset={false} submit={(fields, form) => {
       const name = val(fields, "name").trim();
       action.run(async () => {
         const created = data(await api.POST("/workspaces/{workspace}/projects/{project}/automations", { params: { path }, body: { name, draft: emptyDefinition() } }));
         // Open the new rule at once: the old rule's editor must not stay editable while the lists reload (A10-1).
-        setOpen(created.id);
+        show(created.id);
         form.reset();
         await refresh();
       });
@@ -155,27 +167,33 @@ export function Automations({ project }: { project: Project }) {
             throw new Error(`${file.name} is not valid JSON. Choose a file made by Export.`, { cause: error });
           }
           const result = data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/import", { params: { path }, body }));
-          setOpen(result.rule.id);
+          show(result.rule.id);
           if (result.missing.length > 0) setImported(`Imported as a disabled draft. Not found in this project: ${result.missing.join(", ")}.`);
           await refresh();
         });
         event.target.value = "";
       }} /></label>
     </Form>
-    {current && <RuleEditor key={`${current.id}:${String(current.version)}`} project={project} rule={current} onClose={() => { setOpen(undefined); }} />}
+    {current && <RuleEditor key={current.id} project={project} rule={current} onDirty={onDirty} onClose={() => { setOpen(undefined); }} />}
   </section>;
 }
 
-function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; onClose: () => void }) {
+function RuleEditor({ project, rule, onDirty, onClose }: { project: Project; rule: Rule; onDirty: (dirty: boolean) => void; onClose: () => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
-  const [name, setName] = useState(rule.name);
-  const [def, setDef] = useState<Definition>(rule.draft);
-  const [runAs, setRunAs] = useState(rule.runAs ?? "");
+  // The edits stay over refetches: enabling the rule elsewhere, or a change to the project, is no reason to drop them (P19-001).
+  const edits = useEdits(rule.version, { name: rule.name, runAs: rule.runAs ?? "", def: rule.draft });
+  const { name, runAs, def } = edits.value;
+  const setName = (value: string) => { edits.set((now) => ({ ...now, name: value })); };
+  const setDef = (value: Definition) => { edits.set((now) => ({ ...now, def: value })); };
+  const setRunAs = (value: string) => { edits.set((now) => ({ ...now, runAs: value })); };
   const [selected, setSelected] = useState<string>("trigger");
   const [secret, setSecret] = useState<string>();
-  const dirty = name !== rule.name || runAs !== (rule.runAs ?? "") || JSON.stringify(def) !== JSON.stringify(rule.draft);
+  const { dirty } = edits;
+  useEffect(() => { onDirty(dirty); return () => { onDirty(false); }; }, [dirty, onDirty]);
+  const route = useRoute();
+  useLeaveGuard(dirty, leaving, (to) => to.workspace === route.workspace && to.settings === route.settings && to.item === route.item);
   // A saved draft equal to the published version has nothing to publish (A10-3, ADR 0043).
   const unchanged = rule.published !== undefined && JSON.stringify(rule.draft) === JSON.stringify(rule.published);
   const path = { workspace, project: project.id, automation: rule.id };
@@ -204,18 +222,25 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
     update({ edges: [...def.edges, { from, to, ...(when && { when }) }] });
   };
 
+  const save = (version: number) => {
+    action.run(async () => {
+      const result = await api.PUT("/workspaces/{workspace}/projects/{project}/automations/{automation}", {
+        params: { path, header: { "If-Match": versionTag(version) } }, body: { name: name.trim(), draft: def, ...(runAs && { runAs }) },
+      });
+      if (result.response.status === 412) { await refresh(); throw changedMeanwhile("This rule"); }
+      const saved = data(result);
+      edits.saved(saved.version, { name: saved.name, runAs: saved.runAs ?? "", def: saved.draft });
+      await refresh();
+    });
+  };
+
   return <div className="automation-editor">
     {action.dialog}
     <div className="section-head">
       <label className="field"><span>Rule name</span><input value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} /></label>
       <RunAs value={runAs} onChange={setRunAs} />
       <div className="actions">
-        <button disabled={action.busy || !dirty} onClick={() => {
-          action.run(async () => {
-            data(await api.PUT("/workspaces/{workspace}/projects/{project}/automations/{automation}", { params: { path, header }, body: { name: name.trim(), draft: def, ...(runAs && { runAs }) } }));
-            await refresh();
-          });
-        }}>Save draft</button>
+        <button disabled={action.busy || !dirty || edits.behind} onClick={() => { save(edits.version); }}>Save draft</button>
         <button className="secondary" disabled={action.busy || dirty || rule.draftProblems.length > 0 || unchanged} onClick={() => {
           action.run(async () => {
             data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/publish", { params: { path, header } }));
@@ -251,6 +276,7 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
       </div>
     </div>
     <Alert>{action.error}</Alert>
+    {edits.behind && <Conflict what="This rule" busy={action.busy} onOverwrite={() => { save(rule.version); }} onLoad={edits.load} />}
     {dirty ? <p className="muted" role="status">Unsaved changes. Save the draft to check it; publishing uses the saved draft.</p>
       : rule.publishedVersion !== undefined && rule.publishedVersion > 0 && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(rule.publishedVersion)}, which is live.`
         : `The saved draft has changes that are not live yet; version ${String(rule.publishedVersion)} is live until you publish.`}</p>}

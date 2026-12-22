@@ -7,6 +7,7 @@ import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { SelectPopup } from "./SelectPopup.tsx";
 import "./css/select-popup.css";
+import { useMedia } from "./swipe.ts";
 import { formatDay } from "./time.ts";
 
 const monthName = (day: string) => formatDay(day, { month: "long", year: "numeric" });
@@ -23,7 +24,7 @@ function weeksOf(month: string) {
 /**
  * The due date picker (ADR 0088): a 584px card over the dialog with a title and close button,
  * "Needs to be completed by this date" over a typed date, two months side by side (Sunday first, the second with the
- * month arrows) and Save. A click or Enter on a day picks it and closes; arrows move by day and week, Page Up/Down by
+ * month arrows; one month on a phone or in a short window) and Save. A click or Enter on a day picks it and closes; arrows move by day and week, Page Up/Down by
  * month; Save takes the typed date.
  */
 export function DuePopup({ value, onPick, close, title = "Due date", caption = "Needs to be completed by this date" }: {
@@ -37,14 +38,16 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
   const valid = isDay(typed);
   const grid = useRef<HTMLDivElement>(null);
   const [page] = useState(monthPager);
-  const months = [shownMonth, addMonths(shownMonth, 1)];
+  // One month where two do not fit side by side, or not in the height (P11-007).
+  const single = useMedia("(max-width: 40rem), (max-height: 34rem)");
+  const months = single ? [shownMonth] : [shownMonth, addMonths(shownMonth, 1)];
   const pick = (day: string) => { onPick(day); close(); };
   const move = (day: string) => {
-    // A day outside the two months brings its month into view first, then takes focus.
+    // A day outside the months shown brings its month into view first, then takes focus.
     flushSync(() => {
       setFocus(day);
       if (day < shownMonth) setShownMonth(firstOf(day));
-      else if (day >= addMonths(shownMonth, 2)) setShownMonth(addMonths(firstOf(day), -1));
+      else if (day >= addMonths(shownMonth, months.length)) setShownMonth(addMonths(firstOf(day), 1 - months.length));
     });
     grid.current?.querySelector<HTMLElement>(`[data-day="${day}"]:not(.other-month)`)?.focus();
   };
@@ -55,7 +58,7 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
     event.preventDefault();
     move(next);
   };
-  return <div className="due-popup">
+  return <div className="due-popup" data-single={single ? "" : undefined}>
     <div className="due-head">
       <strong>{title}</strong>
       <button type="button" className="due-close" aria-label="Close" title="Close" onClick={close}><CloseIcon /></button>
@@ -70,7 +73,7 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
         {months.map((month, at) => <div key={month} className="due-month">
           <div className="due-month-head">
             <strong aria-live={at === 0 ? "polite" : undefined}>{monthName(month)}</strong>
-            {at === 1 && <span className="due-arrows">
+            {at === months.length - 1 && <span className="due-arrows">
               <button type="button" aria-label="Previous month" title="Previous month" onClick={() => { setShownMonth(addMonths(shownMonth, -1)); }}>←</button>
               <button type="button" aria-label="Next month" title="Next month" onClick={() => { setShownMonth(addMonths(shownMonth, 1)); }}>→</button>
             </span>}
