@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { api, data, message, problemCode } from "./api.ts";
-import { addDays, addMonths, agenda, calendarRange, dayList, daysBetween, resize, shift, span, step, timelineRange, weekStart,
+import { addDays, agenda, calendarRange, dayList, daysBetween, monthPager, resize, shift, span, step, timelineRange, weekStart,
   type AgendaMark, type CalendarMode, type Dates, type Range, type Zoom } from "./dates.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { categoryLabel } from "./IssueRows.tsx";
@@ -254,7 +254,6 @@ const keySteps: Record<string, (day: string) => string> = {
   ArrowLeft: (day) => addDays(day, -1), ArrowRight: (day) => addDays(day, 1),
   ArrowUp: (day) => addDays(day, -7), ArrowDown: (day) => addDays(day, 7),
   Home: weekStart, End: (day) => addDays(weekStart(day), 6),
-  PageUp: (day) => addMonths(day, -1), PageDown: (day) => addMonths(day, 1),
 };
 
 /** Month or week calendar of a saved view's dated issues and milestones. */
@@ -262,6 +261,7 @@ export function Calendar({ view }: { view: SavedView }) {
   const [mode, setMode] = usePreference("calendar-mode", "month");
   const period: CalendarMode = mode === "week" ? "week" : "month";
   const [selected, setSelected] = useState(() => dateAfter(0));
+  const [page] = useState(monthPager);
   const range = calendarRange(period, selected);
   const schedule = useSchedule(view.id, range);
   const s = schedule.data;
@@ -310,7 +310,8 @@ export function Calendar({ view }: { view: SavedView }) {
     list.current?.querySelector(`[data-agenda-day="${today}"]`)?.scrollIntoView({ block: "start" });
   });
   const keyboard = (event: KeyboardEvent, day: string) => {
-    const next = keySteps[event.key]?.(day);
+    const paged = { PageUp: -1, PageDown: 1 }[event.key];
+    const next = paged ? page(day, paged) : keySteps[event.key]?.(day);
     if (!next) return;
     event.preventDefault();
     moved.current = true;

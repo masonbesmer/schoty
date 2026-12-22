@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { api, data } from "./api.ts";
-import { addDays, addMonths, dateAfter, isDay } from "./dates.ts";
+import { addDays, addMonths, dateAfter, isDay, monthPager } from "./dates.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { SelectPopup } from "./SelectPopup.tsx";
@@ -36,6 +36,7 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
   // A date field hands over a five-digit year as typed (A04-1): the months follow, and Save takes, only a real date.
   const valid = isDay(typed);
   const grid = useRef<HTMLDivElement>(null);
+  const [page] = useState(monthPager);
   const months = [shownMonth, addMonths(shownMonth, 1)];
   const pick = (day: string) => { onPick(day); close(); };
   const move = (day: string) => {
@@ -48,8 +49,8 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
     grid.current?.querySelector<HTMLElement>(`[data-day="${day}"]:not(.other-month)`)?.focus();
   };
   const keys = (event: KeyboardEvent) => {
-    const next = ({ ArrowLeft: addDays(focus, -1), ArrowRight: addDays(focus, 1), ArrowUp: addDays(focus, -7), ArrowDown: addDays(focus, 7),
-      PageUp: addMonths(focus, -1), PageDown: addMonths(focus, 1) } as Record<string, string>)[event.key];
+    const paged = { PageUp: -1, PageDown: 1 }[event.key];
+    const next = paged ? page(focus, paged) : ({ ArrowLeft: addDays(focus, -1), ArrowRight: addDays(focus, 1), ArrowUp: addDays(focus, -7), ArrowDown: addDays(focus, 7) } as Record<string, string>)[event.key];
     if (!next) return;
     event.preventDefault();
     move(next);
