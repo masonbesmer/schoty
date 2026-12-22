@@ -137,9 +137,6 @@ textarea { resize: vertical; }
 .search .search-commands kbd { margin: 0; cursor: pointer; }
 .search .search-commands:hover kbd { color: var(--ink); border-color: var(--input-line); }
 @media (pointer: coarse), (max-width: 650px) { .search .search-commands { display: none; } .search input[type="search"] { padding-inline-end: .625rem; } }
-.suggestions { position: absolute; z-index: 4; inset: calc(100% + 4px) 0 auto; list-style: none; margin: 0; padding: .25rem 0; background: var(--panel); border-radius: var(--radius); box-shadow: var(--overlay); }
-.suggestions button { width: 100%; text-align: start; color: var(--ink); font-weight: 400; background: transparent; border-radius: 0; }
-.suggestions button:hover { background: var(--hover); filter: none; }
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; }
 .crumbs ol { display: flex; flex-wrap: wrap; gap: .25rem; list-style: none; margin: 0 0 .5rem; padding: 0; color: var(--muted); }
 .crumbs li + li::before { content: "/"; margin-inline-end: .25rem; }
@@ -326,9 +323,14 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .resizer:focus-visible { outline-offset: 0; }
 kbd { font: 500 var(--text-xs)/1.6 var(--mono); border: 1px solid var(--line); border-block-end-width: 2px; border-radius: var(--radius-sm); padding: 0 .3rem; margin-inline-start: .3rem; background: var(--panel); color: var(--muted); }
 .palette { display: grid; gap: .5rem; }
-.palette [role="listbox"] { list-style: none; margin: 0; padding: 0; max-height: 22rem; overflow: auto; }
-.palette [role="option"] { padding: .4rem .6rem; border-radius: var(--radius); cursor: pointer; min-height: var(--target); display: flex; gap: .5rem; align-items: center; }
+/* The list takes what the window leaves beside the heading and the field, so only it scrolls, never the dialog too (P03-015). */
+.palette [role="listbox"] { max-height: min(22rem, calc(100svh - var(--palette-around))); overflow: auto; scroll-padding-block: .25rem; }
+.palette-dialog { --palette-around: 13.5rem; }
+.palette [role="option"] { padding: .4rem .6rem; border-radius: var(--radius); cursor: pointer; min-height: var(--target); display: flex; gap: .5rem; align-items: center; justify-content: space-between; }
 .palette [role="option"][aria-selected="true"] { background: var(--accent-subtle); color: var(--ink); box-shadow: inset 2px 0 var(--accent); }
+/* No keyboard, no keys to show (P03-013). */
+@media (pointer: coarse) { .palette .instruction, .palette .keys, .menu kbd { display: none; } .palette-dialog { --palette-around: 10.5rem; } }
+@media (max-height: 500px) { .palette-dialog { padding-block: .75rem; --palette-around: 11rem; } .palette-dialog .instruction { display: none; } }
 .panel legend { font-weight: 600; margin-block-end: .5rem; }
 .check-row { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
 .bulk-bar { position: sticky; top: 0; z-index: 2; background: var(--panel); border-radius: var(--radius); box-shadow: var(--overlay); padding: .75rem 1rem; margin-block: .75rem; }
@@ -744,7 +746,9 @@ a.key-title { gap: .35em; }
 
 /* v1.2 (V12-9): key hints and the shortcut list. */
 .keys kbd, .shortcut-list kbd { display: inline-block; min-inline-size: 1.4em; padding: 0 .3em; border: 1px solid var(--line); border-radius: 4px; font: .8em ui-monospace, SFMono-Regular, Consolas, monospace; text-align: center; color: var(--ink); background: var(--panel); }
+.shortcut-scroll { max-block-size: min(32rem, calc(100svh - 17rem)); margin-block-end: .75rem; overflow: auto; }
 .shortcut-list { border-collapse: collapse; inline-size: 100%; }
+.shortcut-list [scope="rowgroup"] { padding-block-start: 1.25rem; color: var(--ink); }
 .shortcut-list :is(th, td) { padding: .4rem .5rem; border-block-end: 1px solid var(--divider); text-align: start; }
 .create-people { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }
 

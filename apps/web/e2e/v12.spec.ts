@@ -1482,7 +1482,7 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await close(owner, "My work", { page: "home" });
   await search.fill(`Low ${run}`);
   await search.press("Enter");
-  await owner.getByRole("button", { name: new RegExp(`Low ${run}`, "u") }).click();
+  await owner.getByRole("region", { name: "Issues" }).getByRole("link", { name: new RegExp(`Low ${run}`, "u") }).click();
   await expect(owner.getByRole("region", { name: new RegExp(`Low ${run}$`, "u") })).toBeVisible();
   await close(owner, `Results for “Low ${run}”`, { q: `Low ${run}` });
 

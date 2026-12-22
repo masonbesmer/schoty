@@ -140,7 +140,7 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   for (const [command, url, heading] of [[`Trash in ${name}`, /trash=1/u, "Trash"], [`Import CSV into ${name}`, /csv=1/u, "Import CSV"]] as const) {
     await page.keyboard.press("ControlOrMeta+K");
     await page.getByRole("combobox", { name: "Type a command or search" }).fill(command);
-    await expect(page.getByRole("option", { name: `Projects ${command}` })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("option", { name: command, exact: true })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(url);
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
@@ -711,7 +711,7 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   const palette = async (command: string) => {
     await page.keyboard.press("ControlOrMeta+K");
     await page.getByRole("combobox", { name: "Type a command or search" }).fill(command);
-    await expect(page.getByRole("option", { name: `This board ${command}` })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("option", { name: command, exact: true })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
   };
   for (const [command, dialog] of [["Edit columns", "Board columns"], ["View settings", "View settings"]] as const) {

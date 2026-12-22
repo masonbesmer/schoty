@@ -119,12 +119,13 @@ func (s *Service) SearchWorkspace(ctx context.Context, actor, workspace uuid.UUI
 			if row.IssueKey != "" {
 				item.Key = &row.IssueKey
 			}
-			if row.Snippet != "" {
-				item.Snippet = &row.Snippet
+			if row.ProjectName != "" {
+				item.ProjectName = &row.ProjectName
 			}
 			page.Items = append(page.Items, item)
 		}
-		return nil
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
+		return m.searchedIssues(ctx, term, page.Items)
 	})
 	return page, err
 }

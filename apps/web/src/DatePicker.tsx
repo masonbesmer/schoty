@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { addDays, addMonths, calendarRange, dateAfter, dayList } from "./dates.ts";
+import { addDays, addMonths, calendarRange, dateAfter, dayList, monthPager } from "./dates.ts";
 import { Popover } from "./Popover.tsx";
 import { formatDay } from "./time.ts";
 
@@ -24,6 +24,7 @@ export function DateChoice({ label, value, onChange, disabled = false, placehold
   const anchor = useRef<HTMLButtonElement>(null);
   const grid = useRef<HTMLTableElement>(null);
   const [focus, setFocus] = useState(value || dateAfter(0));
+  const [page] = useState(monthPager);
   const today = dateAfter(0);
   const range = calendarRange("month", focus);
   const weeks = dayList(range.from, range.to).reduce<string[][]>((rows, day, at) => { if (at % 7 === 0) rows.push([]); rows.at(-1)?.push(day); return rows; }, []);
@@ -40,11 +41,11 @@ export function DateChoice({ label, value, onChange, disabled = false, placehold
   const keys = (event: KeyboardEvent) => {
     const steps: Record<string, string> = {
       ArrowLeft: addDays(focus, -1), ArrowRight: addDays(focus, 1), ArrowUp: addDays(focus, -7), ArrowDown: addDays(focus, 7),
-      PageUp: addMonths(focus, -1), PageDown: addMonths(focus, 1),
       Home: addDays(focus, -((new Date(`${focus}T00:00:00Z`).getUTCDay() + 6) % 7)),
       End: addDays(focus, 6 - ((new Date(`${focus}T00:00:00Z`).getUTCDay() + 6) % 7)),
     };
-    const next = steps[event.key];
+    const paged = { PageUp: -1, PageDown: 1 }[event.key];
+    const next = paged ? page(focus, paged) : steps[event.key];
     if (!next) return;
     event.preventDefault();
     move(next);

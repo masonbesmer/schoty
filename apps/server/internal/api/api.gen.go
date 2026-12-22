@@ -6415,8 +6415,12 @@ type SearchResult struct {
 	Name      string              `json:"name"`
 	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
 
-	// Snippet Plain text from the readable issue body. Render as text.
-	Snippet *string `json:"snippet,omitempty"`
+	// ProjectName The project an issue or a project label belongs to.
+	ProjectName *string `json:"projectName,omitempty"`
+
+	// Snippet Plain text from the readable issue description, around the first searched word when it has one, with "…" where it is cut. Mentions and issue references read as the caller may see them. Render as text.
+	Snippet *string         `json:"snippet,omitempty"`
+	Status  *WorkflowStatus `json:"status,omitempty"`
 }
 
 // SearchResultKind defines model for SearchResultKind.

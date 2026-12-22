@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addDays, addMonths, calendarRange, dateAfter, dayList, daysBetween, resize, shift, span, step, timelineRange, weekStart } from "./dates.ts";
+import { addDays, addMonths, calendarRange, dateAfter, dayList, daysBetween, resize, shift, span, step, timelineRange, weekStart, monthPager } from "./dates.ts";
 import { adjust, fits, freeSpot } from "./grid.ts";
 
 describe("dates", () => {
@@ -39,6 +39,13 @@ describe("dates", () => {
     expect(addMonths("2024-03-31", -1)).toBe("2024-02-29");
     expect(addMonths("2026-11-15", 2)).toBe("2027-01-15");
     expect(addMonths("2024-02-29", 12)).toBe("2025-02-28");
+  });
+  it("pages through short months without losing the day meant (P03-022)", () => {
+    const page = monthPager();
+    expect(page("2027-01-30", 1)).toBe("2027-02-28");
+    expect(page("2027-02-28", 1)).toBe("2027-03-30");
+    expect(page("2027-03-30", -1)).toBe("2027-02-28");
+    expect(page("2027-02-27", 1)).toBe("2027-03-27");
   });
 
   it("starts weeks on Monday", () => {

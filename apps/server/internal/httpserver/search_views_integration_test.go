@@ -146,6 +146,66 @@ func TestCommentTextSearch(t *testing.T) {
 	}
 }
 
+// A result says its status and project, and its snippet reads as the reader may see the description: around the searched
+// word, with "…" where it is cut, mentions as names, and references only where the issue is readable (ADR 0175).
+func TestSearchResultDetails(t *testing.T) {
+	d, owner, workspace, _, _ := bootMembershipServer(t)
+	reader, readerID := registerWorkspaceMember(t, owner, workspace, "detail-reader@example.test", "member")
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE users SET display_name='Detail Reader' WHERE id=$1`, readerID); err != nil {
+		t.Fatal(err)
+	}
+	project := createProjectFixture(t, owner, workspace, "detail", "DET", "Detail Project")
+	hiddenProject := createProjectFixture(t, owner, workspace, "undetail", "UNDET", "Undetail Project")
+	grantFixture(t, owner, project, readerID, "viewer")
+	readable, _ := createGraphIssue(t, owner, workspace, project, "Referenced", nil)
+	hidden, _ := createGraphIssue(t, owner, workspace, hiddenProject, "Hidden-title", nil)
+	mention := fieldObject{"type": "mention", "attrs": fieldObject{"id": readerID, "label": "Stale label"}}
+	ref := func(issue fieldObject) fieldObject {
+		return fieldObject{"type": "issueRef", "attrs": fieldObject{"id": issue["id"], "key": issue["key"]}}
+	}
+	long := strings.Repeat("filler words before ", 30)
+	issue, _ := createGraphIssue(t, owner, workspace, project, "Tungsten", fieldObject{"description": document(
+		paragraph(richText("Reported by "), mention, richText(", see "), ref(readable), richText(" and "), ref(hidden), richText(".")),
+		paragraph(richText(long+"then molybdenum and "+long)))})
+	label, _ := issueRequest(t, owner, 201, "POST", workspace+"/labels", fieldObject{"projectId": leafID(project), "name": "Tungsten label"}, "", "")
+	shared, _ := issueRequest(t, owner, 201, "POST", workspace+"/labels", fieldObject{"name": "Tungsten shared"}, "", "")
+	result := func(c *client, term, id string) fieldObject {
+		t.Helper()
+		page, _ := issueRequest(t, c, 200, "GET", workspace+"/search?"+url.Values{"q": {term}}.Encode(), nil, "", "")
+		for _, item := range page["items"].([]any) {
+			if item.(map[string]any)["id"] == id {
+				return item.(map[string]any)
+			}
+		}
+		t.Fatalf("%q did not find %s: %v", term, id, page)
+		return nil
+	}
+	id := issue["id"].(string)
+	got := result(reader, "tungsten", id)
+	status, _ := got["status"].(map[string]any)
+	if got["projectName"] != "Detail Project" || status["id"] != issue["status"] || status["name"] == "" || status["category"] == "" {
+		t.Fatalf("no project or status on a result: %v", got)
+	}
+	start := "Reported by @Detail Reader, see " + readable["key"].(string) + " and "
+	snippet := got["snippet"].(string)
+	if !strings.HasPrefix(snippet, start+"Unavailable reference. filler words") || !strings.HasSuffix(snippet, "…") {
+		t.Fatalf("snippet for a reader: %q", snippet)
+	}
+	if snippet := result(owner, "tungsten", id)["snippet"].(string); !strings.HasPrefix(snippet, start+hidden["key"].(string)+". filler") {
+		t.Fatalf("snippet for the owner: %q", snippet)
+	}
+	snippet = result(reader, "molybdenum", id)["snippet"].(string)
+	if !strings.HasPrefix(snippet, "…") || !strings.HasSuffix(snippet, "…") || !strings.Contains(snippet, "then molybdenum and filler") {
+		t.Fatalf("snippet around a later match: %q", snippet)
+	}
+	if got := result(reader, "tungsten", label["id"].(string)); got["projectName"] != "Detail Project" {
+		t.Fatalf("a project label without its project: %v", got)
+	}
+	if got := result(reader, "tungsten", shared["id"].(string)); got["projectName"] != nil || got["status"] != nil {
+		t.Fatalf("a workspace label with a project: %v", got)
+	}
+}
+
 func TestIssueQueryTypedFiltersAndStableSorting(t *testing.T) {
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")

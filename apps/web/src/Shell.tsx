@@ -501,7 +501,7 @@ function Main({ workspace }: { workspace: Workspace }) {
           onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id, settings: "projects" }); }}>Create a project</a></div>
       : <p>No projects are available to this account. Ask a workspace owner or admin to give you access.</p>}
   </>; }
-  const heading = route.settings ? "Settings" : route.q ? workspace.name : route.page ? pageTitles[route.page] : titled?.name ?? workspace.name;
+  const heading = route.settings ? "Settings" : route.q ? "Search" : route.page ? pageTitles[route.page] : titled?.name ?? workspace.name;
   // The tab's name says what the heading leaves to its place on the page: the project's tab, the words searched for.
   // An open issue, a dashboard and an agent run name the tab themselves.
   useTitle(route.issue || (route.item && (route.page === "dashboards" || route.page === "agents")) ? undefined
@@ -510,8 +510,8 @@ function Main({ workspace }: { workspace: Workspace }) {
   const page = <div className="content">
     <main className="workspace-main" id="main-content">
       <Behind issue={route.issue}>
-      {/* A project page names the project in its own header (ADR 0091). */}
-      {titled && !projectPage && <nav className="crumbs" aria-label="Breadcrumb"><ol>
+      {/* A project page names the project in its own header (ADR 0091); a search covers the workspace, whatever project its address names (P02-018). */}
+      {titled && !projectPage && !route.q && <nav className="crumbs" aria-label="Breadcrumb"><ol>
         <li><a href={href({ workspace: workspace.id })} onClick={(event) => { follow(event, { workspace: workspace.id }); }}>Projects</a></li>
         <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ workspace: workspace.id, project: titled.id })}
           onClick={(event) => { follow(event, { workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>

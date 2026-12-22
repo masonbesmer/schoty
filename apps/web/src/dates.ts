@@ -31,6 +31,22 @@ export function addMonths(day: string, months: number): string {
   return iso(target);
 }
 
+/**
+ * Page Up and Page Down through a date grid. A shorter month clamps the day only while passing it: January 30, February 28,
+ * March 30 (P03-022). The day meant is kept until the grid is left on another day.
+ */
+export function monthPager(): (day: string, months: number) => string {
+  let at = "";
+  let meant = 0;
+  return (day, months) => {
+    if (day !== at) meant = Number(day.slice(8));
+    const month = addMonths(monthStart(day), months);
+    const last = Number(monthEnd(month).slice(8));
+    at = addDays(month, Math.min(meant, last) - 1);
+    return at;
+  };
+}
+
 /** Weeks start on Monday. */
 export const weekStart = (day: string) => addDays(day, -((toDate(day).getUTCDay() + 6) % 7));
 const monthStart = (day: string) => `${day.slice(0, 8)}01`;
