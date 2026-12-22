@@ -20,6 +20,8 @@
 /* A15-13: keyboard focus in the comment box rings the whole box (2px, as every other control). */
 .composer-box:has(.ProseMirror[data-keyboard-focus]:focus) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .composer-box > [role="status"] { margin: 0; padding: 12px 16px; }
+/* On a phone the icons keep to one line beside Send (P13-015). */
+@media (max-width: 30em) { .composer-box .insert-row { gap: 0; padding-inline-start: 4px; } .composer-box .insert-divider { margin-inline: 1px; } }
 /* The insert row sits at the bottom of the box; the send button ends that row. In a narrow column (a folded phone, or
    the issue's column beside an open sidebar) the icons wrap onto a second line rather than push the box wider than
    its column, and Send stays pinned to the box's last corner. */
@@ -37,6 +39,8 @@
 .activity-list .entry-avatar { width: 28px; height: 28px; font-size: var(--text-xs); box-shadow: none; margin-block-start: -4px; }
 .entry-main { flex: 1; min-width: 0; }
 .entry-head { margin: 0 0 4px; font-size: var(--text-sm); line-height: 20px; }
+/* A phone's name line keeps the name and the time (P13-015). */
+@media (max-width: 30em) { .entry-head .entry-said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .entry-head strong { margin-inline-end: 4px; font-size: var(--text-base); font-weight: 600; }
 .activity-list .changes li { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 .activity-list .changes .icon { flex: none; color: var(--muted); }

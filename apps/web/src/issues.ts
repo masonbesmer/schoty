@@ -261,5 +261,20 @@ export function usePeople(projects: string[]): Map<string, string> {
   ]);
 }
 
+/**
+ * People to offer for a mention: persons, not bots, plugins or disabled accounts, which read nothing (P13-012). The server
+ * takes only people who can read the project; those are who may be assigned in it, a list that contributors get whole. Someone
+ * who may only comment gets themselves there, so for them it is the workspace's people.
+ */
+export function useMentionable(project: string): { id: string; label: string }[] {
+  const { projects } = useScope();
+  const directory = useDirectory().data ?? [];
+  const assignable = useAssignable(project).data ?? [];
+  const whole = projects.find((item) => item.id === project)?.capabilities.mutateIssues ?? false;
+  const bots = new Set(directory.filter((person) => person.kind === "service").map((person) => person.id));
+  return (whole ? assignable.filter((person) => !bots.has(person.id)) : directory.filter((person) => person.active && !bots.has(person.id)))
+    .map((person) => ({ id: person.id, label: person.displayName }));
+}
+
 /** Said where a project viewer sees issues read-only (A17-3), in the words of the server's 403 for a viewer's change. */
 export const viewOnly = "You can view this project. Ask a project manager for access to change issues.";

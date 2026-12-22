@@ -25,6 +25,10 @@ import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import "./css/issue-chrome.css";
 import "./css/issue-view.css";
 import { Loading } from "./loading.tsx";
+import { focusAfter, focusOn } from "./focus.ts";
+import { useRestore, useTrash } from "./trash.ts";
+import { UnsentTexts } from "./UnsentTexts.tsx";
+import { unsentTexts } from "./unsaved.ts";
 import { cut } from "./tooltip.ts";
 import { LoadMore } from "./LoadMore.tsx";
 
@@ -168,6 +172,28 @@ function ParentCard({ issue }: { issue: Issue }) {
 }
 
 /**
+ * In place of an issue the reader cannot open. When it was open here before (`last`), the text typed on it and not saved is
+ * shown for copying, and someone who may restore it from the trash can do so (P14-004).
+ */
+function Gone({ reference, last }: { reference: string; last: Issue | undefined }) {
+  const { project } = useProject(last?.projectId);
+  const trash = useTrash(project?.capabilities.mutateIssues && !project.archivedAt ? project.id : undefined).data;
+  const trashed = trash?.find((item) => item.id === last?.id);
+  const restore = useRestore();
+  const action = useAction();
+  return <>
+    <Alert>{trashed ? `${trashed.key} was moved to the trash.` : "This issue is not available. It was moved to the trash or deleted, or you can no longer see it."}</Alert>
+    {trashed && <p><button type="button" disabled={action.busy} onClick={() => void action.run(async () => {
+      await restore(trashed, trash?.find((item) => item.id === trashed.parentId));
+      focusAfter(() => document.querySelector(".issue-view .title-input"));
+    })}>Restore {trashed.key}</button></p>}
+    <Alert>{action.error}</Alert>
+    <Elsewhere issue={reference} />
+    <UnsentTexts texts={unsentTexts().filter((item) => item.issue !== undefined && item.issue === last?.id)} />
+  </>;
+}
+
+/**
  * The issue as a full view over the content area (docs/26, V12-6; ADR 0073, ADR 0086). The header bar holds close,
  * the breadcrumb and icon buttons for actions, copy link and the properties toggle; the title and description edit
  * in place; properties, status first, sit in an aside that stacks under 650px.
@@ -254,6 +280,8 @@ export function IssueView({ reference }: { reference: string }) {
     {current ? <div className="issue-body" data-settling={settled ? undefined : ""}>
       <div className="issue-main">
         <div className="issue-column">
+          {/* The properties stand beside the title but come after the text and its comments in the Tab order (P12-017). */}
+          {aside === "shown" && <a className="skip-to-properties" href="#issue-aside" onClick={(event) => { event.preventDefault(); focusOn("issue-aside"); }}>Skip to the properties</a>}
           {viewers.length > 0 && <p className="presence" role="status">Also viewing: {viewers.map((viewer) => viewer.displayName).join(", ")}</p>}
           {/* A viewer sees the issue as text; this says why and what to ask for (A17-3). */}
           {archived && project ? <ReadOnlyNote project={project} /> : project && !editable && <p className="presence">{viewOnly}</p>}
@@ -274,8 +302,7 @@ export function IssueView({ reference }: { reference: string }) {
       </div>
       {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />}
     </div> : <div className="issue-column">
-      {issue.error && <Alert>{gone ? "This issue is not available. It was moved to the trash or deleted, or you can no longer see it." : message(issue.error)}</Alert>}
-      {gone && <Elsewhere issue={reference} />}
+      {gone ? <Gone reference={reference} last={issue.data} /> : issue.error && <Alert>{message(issue.error)}</Alert>}
       {issue.isPending && <Loading>Loading issue…</Loading>}
     </div>}
   </section>;
