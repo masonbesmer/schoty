@@ -117,10 +117,10 @@ describe("ruleText (P09-009)", () => {
 });
 
 describe("savedFilter (A17-14 e)", () => {
-  it("shows a view's own rules as chips and counts the others, leaving out its project scope", () => {
+  it("shows a view's own rules as chips and keeps the others, leaving out its project scope", () => {
     const filter: IssueFilter = { kind: "and", children: [project, { kind: "type", value: "bug" }, { kind: "milestone", id: "m1" },
       { kind: "not", children: [{ kind: "label", id: "l1" }] }] };
-    expect(savedFilter(filter)).toEqual({ chips: [{ field: "type", values: ["bug"] }, { field: "milestone", values: ["m1"] }], other: [{ kind: "not", children: [{ kind: "status-category", value: "backlog" }] }] });
+    expect(savedFilter(filter)).toEqual({ chips: [{ field: "type", values: ["bug"] }, { field: "milestone", values: ["m1"] }], other: [{ kind: "not", children: [{ kind: "label", id: "l1" }] }] });
     expect(savedFilter({ kind: "or", children: [project, { kind: "project", id: "p2" }] })).toEqual({ chips: [], other: [] });
     expect(savedFilter(undefined)).toEqual({ chips: [], other: [] });
   });

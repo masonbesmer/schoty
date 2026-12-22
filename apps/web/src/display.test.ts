@@ -31,7 +31,7 @@ describe("list display in the URL", () => {
 
 describe("cardFieldsOf", () => {
   it("shows every field when the view stores none, and nothing when it stores an empty list", () => {
-    expect(cardFieldsOf({})).toEqual(["type", "status", "priority", "assignees", "labels", "dates", "blocked"]);
+    expect(cardFieldsOf({})).toEqual(["type", "status", "priority", "assignees", "labels", "milestone", "dates", "children", "blocked"]);
     expect(cardFieldsOf({ cardFields: [] })).toEqual([]);
   });
   it("drops fields this client does not know", () => {
