@@ -162,9 +162,9 @@ export async function runSeed({ workspace, name, key, size, log, stopped }: {
     const plan = seedPlan(size, types);
     planned = plan.issues.length;
     // A workspace label with one of these names already works in the project, and the server refuses a second one.
-    const existing = await pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/labels", {
-      params: { path: { workspace }, query: { projectId: project.id, limit: 100, ...(cursor && { cursor }) } } })));
-    const labelIds = new Map(existing.map((label) => [label.name.toLowerCase(), label.id]));
+    const existing = await step("Could not look up the workspace’s labels", () => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/labels", {
+      params: { path: { workspace }, query: { projectId: project.id, limit: 100, ...(cursor && { cursor }) } } }))));
+    const labelIds = new Map((existing ?? []).map((label) => [label.name.toLowerCase(), label.id]));
     const missing = plan.labels.filter((label) => !labelIds.has(label));
     for (const label of missing) {
       const row = await step(`Skipped the label “${label}”`, async () => data(await api.POST("/workspaces/{workspace}/labels", { params: { path: { workspace } }, body: { projectId: project.id, name: label } })));
