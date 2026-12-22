@@ -132,7 +132,7 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   const released = panel.getByRole("listitem", { name: "Release 1" });
   await expect(released).toContainText("Released");
   await released.getByRole("button", { name: "Release notes" }).click();
-  const notes = page.getByRole("dialog", { name: "Release notes: Release 1" });
+  const notes = page.getByRole("dialog", { name: "Release notes: v1.0.0 (Release 1)" });
   await expect(notes.getByLabel("Release notes in Markdown")).toContainText("# v1.0.0 (Release 1)");
   await expect(notes.getByLabel("Release notes in Markdown")).toContainText(`- ${issue.key} Milestone \\*journey\\*`);
   await page.keyboard.press("Escape");
