@@ -58,7 +58,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
     {issues.error && <Alert>{message(issues.error)}</Alert>}
     {issues.isPending && <Loading>Loading issues…</Loading>}
     {issues.data && items.length === 0 && <p className="muted">{filter || mode !== "all" ? "No issues match." : mine ? "Nothing is assigned to you." : "No issues yet."}</p>}
-    {items.length > 0 && <IssueRows issues={items} grouping="status" categories label={title} />}
+    {items.length > 0 && <IssueRows issues={items} grouping="status" categories label={title} partial={issues.hasNextPage} />}
     {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
   </section>;
 }

@@ -8,12 +8,20 @@ SELECT * FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND id=$3;
 SELECT * FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND id > sqlc.arg(after_id)
 AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid ORDER BY id LIMIT sqlc.arg(page_size);
 
+-- name: ListNewestIssueComments :many
+SELECT * FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND (sqlc.narg(before_id)::uuid IS NULL OR id < sqlc.narg(before_id)::uuid)
+AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid ORDER BY id DESC LIMIT sqlc.arg(page_size);
+
 -- name: ListRecentIssueComments :many
 SELECT * FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND parent_id IS NULL AND deleted_at IS NULL
 ORDER BY id DESC LIMIT sqlc.arg(page_size);
 
 -- name: SaveCommentRevision :exec
 INSERT INTO comment_revisions (workspace_id,issue_id,comment_id,version,body,edited_by) VALUES ($1,$2,$3,$4,$5,$6);
+
+-- name: BlankCommentRevisions :exec
+-- A deleted comment keeps when and by whom it was edited, not what it said (ADR 0173).
+UPDATE comment_revisions SET body='{"type":"doc","schemaVersion":1,"content":[]}' WHERE workspace_id=$1 AND issue_id=$2 AND comment_id=$3;
 
 -- name: UpdateIssueComment :one
 UPDATE issue_comments SET body=$4, version=version+1, updated_at=statement_timestamp()
@@ -41,6 +49,13 @@ FROM issue_activity a
 LEFT JOIN issue_status_changes s ON (s.workspace_id, s.issue_id, s.version) = (a.workspace_id, a.issue_id, a.version)
 WHERE a.workspace_id=$1 AND a.issue_id=$2 AND a.id > sqlc.arg(after_id) ORDER BY a.id, s.id DESC LIMIT sqlc.arg(page_size);
 
+-- name: ListNewestIssueActivity :many
+SELECT DISTINCT ON (a.id) a.id, a.actor_id, a.kind, a.version, a.occurred_at, s.from_status, s.to_status, a.changes
+FROM issue_activity a
+LEFT JOIN issue_status_changes s ON (s.workspace_id, s.issue_id, s.version) = (a.workspace_id, a.issue_id, a.version)
+WHERE a.workspace_id=$1 AND a.issue_id=$2 AND (sqlc.narg(before_id)::uuid IS NULL OR a.id < sqlc.narg(before_id)::uuid)
+ORDER BY a.id DESC, s.id DESC LIMIT sqlc.arg(page_size);
+
 -- name: AttachmentQuotaBytes :one
 SELECT COALESCE(sum(byte_size),0)::bigint FROM issue_attachments WHERE workspace_id=$1 AND state <> 'deleted';
 
@@ -52,6 +67,11 @@ SELECT * FROM issue_attachments WHERE workspace_id=$1 AND id=$2;
 
 -- name: ListIssueAttachments :many
 SELECT * FROM issue_attachments WHERE workspace_id=$1 AND issue_id=$2 AND state='ready' AND id > sqlc.arg(after_id)
+ORDER BY id LIMIT sqlc.arg(page_size);
+
+-- name: ListUnfinishedIssueAttachments :many
+-- One uploader's own reservations on an issue that are not completed yet.
+SELECT * FROM issue_attachments WHERE workspace_id=$1 AND issue_id=$2 AND uploader_id=sqlc.arg(uploader_id) AND state IN ('pending','staged') AND id > sqlc.arg(after_id)
 ORDER BY id LIMIT sqlc.arg(page_size);
 
 -- name: StageIssueAttachment :one

@@ -8,7 +8,7 @@ vi.mock("./api.ts", async (original) => {
   return {
     ...await original<typeof import("./api.ts")>(),
     api: {
-      GET: (path: string) => Promise.resolve(ok(path.endsWith("/issue-types") ? { items: [{ active: true, type: { key: "task" } }] } : {})),
+      GET: (path: string) => Promise.resolve(ok(path.endsWith("/issue-types") ? { items: [{ active: true, type: { key: "task" } }] } : path.endsWith("/labels") ? { items: [] } : {})),
       POST: (path: string) => {
         if (path.endsWith("/projects")) return Promise.resolve(ok({ id: "project", key: "DEMO", name: "Demo" }));
         if (path.endsWith("/issues")) fake.issues++;

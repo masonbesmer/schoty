@@ -95,7 +95,7 @@ func (s *Service) SearchWorkspace(ctx context.Context, actor, workspace uuid.UUI
 		}
 		rows, err := q.SearchWorkspace(ctx, sqlcdb.SearchWorkspaceParams{
 			WorkspaceID: workspace, ProjectIds: projects, SearchTerm: term, SearchKind: kind, IncludeWorkspaceLabels: current.policy().Role != access.Guest || len(projects) > 0,
-			HasCursor: cursor != nil, AfterScore: after.Score, AfterKind: after.Kind, AfterID: after.ID, PageSize: limit + 1,
+			IncludePeople: seesNames(current.policy()), HasCursor: cursor != nil, AfterScore: after.Score, AfterKind: after.Kind, AfterID: after.ID, PageSize: limit + 1,
 		})
 		if err != nil {
 			return err

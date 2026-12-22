@@ -23,7 +23,7 @@ func (h *handlers) viewProblem(ctx context.Context, err error) (int, api.Problem
 	case errors.Is(err, tenancy.ErrDefaultBoard):
 		return 409, h.prob(ctx, 409, "default_board", "A project's default board stays a board of the project, and cannot be deleted while it is the project's only board.")
 	default:
-		return h.issueProblem(ctx, err)
+		return h.fieldsProblem(ctx, err, "Check the view fields.")
 	}
 }
 

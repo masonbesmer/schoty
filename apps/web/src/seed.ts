@@ -1,5 +1,5 @@
 import type { components } from "@schoty/sdk";
-import { api, data, message, requestKey, versionTag } from "./api.ts";
+import { api, data, message, pages, requestKey, versionTag } from "./api.ts";
 import { textDoc } from "./issues.ts";
 import { dateAfter } from "./dates.ts";
 
@@ -114,9 +114,12 @@ export async function runSeed({ workspace, name, key, size, log, stopped }: {
   const types = data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", { params: { path: { workspace, project: project.id } } })).items
     .filter((item) => item.active).map((item) => item.type.key);
   const plan = seedPlan(size, types);
-  const labelIds = new Map<string, string>();
+  // A workspace label with one of these names already works in the project, and the server refuses a second one.
+  const existing = await pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/labels", {
+    params: { path: { workspace }, query: { projectId: project.id, limit: 100, ...(cursor && { cursor }) } } })));
+  const labelIds = new Map(existing.map((label) => [label.name.toLowerCase(), label.id]));
   for (const label of plan.labels) {
-    labelIds.set(label, data(await api.POST("/workspaces/{workspace}/labels", { params: { path: { workspace } }, body: { projectId: project.id, name: label } })).id);
+    if (!labelIds.has(label)) labelIds.set(label, data(await api.POST("/workspaces/{workspace}/labels", { params: { path: { workspace } }, body: { projectId: project.id, name: label } })).id);
   }
   log(`Created ${String(plan.labels.length)} labels.`);
   const milestones: string[] = [];

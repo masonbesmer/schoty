@@ -61,7 +61,8 @@ func (s *Service) IssueMarkdown(ctx context.Context, actor, workspace, id uuid.U
 			}
 			return strings.Join(list, ", "), err
 		}
-		people, err := names(`SELECT u.display_name FROM issue_assignees a JOIN users u ON u.id = a.user_id WHERE a.workspace_id = $1 AND a.issue_id = $2 ORDER BY 1`, workspace, id)
+		people, err := names(`SELECT CASE WHEN $3 OR u.id = $4 THEN u.display_name ELSE $5 END FROM issue_assignees a JOIN users u ON u.id = a.user_id
+			WHERE a.workspace_id = $1 AND a.issue_id = $2 ORDER BY 1`, workspace, id, seesNames(m.policy), actor, HiddenName)
 		if err != nil {
 			return err
 		}
@@ -111,7 +112,7 @@ func (s *Service) IssueMarkdown(ctx context.Context, actor, workspace, id uuid.U
 		if len(doc.Content) > 0 {
 			b.WriteString("\n## Description\n\n" + richtext.Markdown(doc))
 		}
-		rows, err := m.q.tx.Query(ctx, `SELECT u.display_name, c.created_at, c.body, c.parent_id IS NOT NULL FROM issue_comments c
+		rows, err := m.q.tx.Query(ctx, `SELECT u.id, u.display_name, c.created_at, c.body, c.parent_id IS NOT NULL FROM issue_comments c
 			JOIN users u ON u.id = c.author_id WHERE c.workspace_id = $1 AND c.issue_id = $2 AND c.deleted_at IS NULL ORDER BY c.id LIMIT 1000`, workspace, id)
 		if err != nil {
 			return err
@@ -124,7 +125,10 @@ func (s *Service) IssueMarkdown(ctx context.Context, actor, workspace, id uuid.U
 		}
 		entries, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (entry, error) {
 			var e entry
-			return e, r.Scan(&e.author, &e.at, &e.body, &e.reply)
+			var user uuid.UUID
+			err := r.Scan(&user, &e.author, &e.at, &e.body, &e.reply)
+			e.author = m.personName(user, e.author)
+			return e, err
 		})
 		if err != nil {
 			return err

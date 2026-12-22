@@ -31,7 +31,7 @@ test("create an issue from a template (A01)", async ({ page }) => {
   await dialog.getByLabel("Due date (days after creation)").fill("2");
   await dialog.getByLabel("Description").fill("Steps to reproduce");
   await dialog.getByRole("button", { name: "Create template" }).click();
-  await expect(panel.getByText("Bug report")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Edit Bug report" })).toBeVisible();
 
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await page.locator(".view-head").getByRole("button", { name: "New issue", exact: true }).click();

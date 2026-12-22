@@ -33,7 +33,7 @@ func (h *handlers) ListWorkspaceInvites(ctx context.Context, req api.ListWorkspa
 }
 
 func (h *handlers) CreateWorkspaceInvite(ctx context.Context, req api.CreateWorkspaceInviteRequestObject) (api.CreateWorkspaceInviteResponseObject, error) {
-	p, problem, status := h.signedIn(ctx)
+	p, problem, status := h.recentlySignedIn(ctx)
 	if problem != nil {
 		return api.CreateWorkspaceInvitedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}

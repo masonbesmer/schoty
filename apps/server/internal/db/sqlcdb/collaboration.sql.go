@@ -23,6 +23,22 @@ func (q *Queries) AttachmentQuotaBytes(ctx context.Context, workspaceID uuid.UUI
 	return column_1, err
 }
 
+const blankCommentRevisions = `-- name: BlankCommentRevisions :exec
+UPDATE comment_revisions SET body='{"type":"doc","schemaVersion":1,"content":[]}' WHERE workspace_id=$1 AND issue_id=$2 AND comment_id=$3
+`
+
+type BlankCommentRevisionsParams struct {
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	CommentID   uuid.UUID
+}
+
+// A deleted comment keeps when and by whom it was edited, not what it said (ADR 0173).
+func (q *Queries) BlankCommentRevisions(ctx context.Context, arg BlankCommentRevisionsParams) error {
+	_, err := q.db.Exec(ctx, blankCommentRevisions, arg.WorkspaceID, arg.IssueID, arg.CommentID)
+	return err
+}
+
 const createIssueComment = `-- name: CreateIssueComment :one
 INSERT INTO issue_comments (workspace_id,issue_id,parent_id,author_id,body) VALUES ($1,$2,$3,$4,$5) RETURNING workspace_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at
 `
@@ -640,6 +656,116 @@ func (q *Queries) ListIssueComments(ctx context.Context, arg ListIssueCommentsPa
 	return items, nil
 }
 
+const listNewestIssueActivity = `-- name: ListNewestIssueActivity :many
+SELECT DISTINCT ON (a.id) a.id, a.actor_id, a.kind, a.version, a.occurred_at, s.from_status, s.to_status, a.changes
+FROM issue_activity a
+LEFT JOIN issue_status_changes s ON (s.workspace_id, s.issue_id, s.version) = (a.workspace_id, a.issue_id, a.version)
+WHERE a.workspace_id=$1 AND a.issue_id=$2 AND ($3::uuid IS NULL OR a.id < $3::uuid)
+ORDER BY a.id DESC, s.id DESC LIMIT $4
+`
+
+type ListNewestIssueActivityParams struct {
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	BeforeID    *uuid.UUID
+	PageSize    int32
+}
+
+type ListNewestIssueActivityRow struct {
+	ID         uuid.UUID
+	ActorID    uuid.UUID
+	Kind       string
+	Version    int64
+	OccurredAt time.Time
+	FromStatus *string
+	ToStatus   *string
+	Changes    []byte
+}
+
+func (q *Queries) ListNewestIssueActivity(ctx context.Context, arg ListNewestIssueActivityParams) ([]ListNewestIssueActivityRow, error) {
+	rows, err := q.db.Query(ctx, listNewestIssueActivity,
+		arg.WorkspaceID,
+		arg.IssueID,
+		arg.BeforeID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNewestIssueActivityRow
+	for rows.Next() {
+		var i ListNewestIssueActivityRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorID,
+			&i.Kind,
+			&i.Version,
+			&i.OccurredAt,
+			&i.FromStatus,
+			&i.ToStatus,
+			&i.Changes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNewestIssueComments = `-- name: ListNewestIssueComments :many
+SELECT workspace_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND ($3::uuid IS NULL OR id < $3::uuid)
+AND parent_id IS NOT DISTINCT FROM $4::uuid ORDER BY id DESC LIMIT $5
+`
+
+type ListNewestIssueCommentsParams struct {
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	BeforeID    *uuid.UUID
+	ParentID    *uuid.UUID
+	PageSize    int32
+}
+
+func (q *Queries) ListNewestIssueComments(ctx context.Context, arg ListNewestIssueCommentsParams) ([]IssueComment, error) {
+	rows, err := q.db.Query(ctx, listNewestIssueComments,
+		arg.WorkspaceID,
+		arg.IssueID,
+		arg.BeforeID,
+		arg.ParentID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IssueComment
+	for rows.Next() {
+		var i IssueComment
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.IssueID,
+			&i.ID,
+			&i.ParentID,
+			&i.AuthorID,
+			&i.Body,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecentIssueComments = `-- name: ListRecentIssueComments :many
 SELECT workspace_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND parent_id IS NULL AND deleted_at IS NULL
 ORDER BY id DESC LIMIT $3
@@ -671,6 +797,60 @@ func (q *Queries) ListRecentIssueComments(ctx context.Context, arg ListRecentIss
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnfinishedIssueAttachments = `-- name: ListUnfinishedIssueAttachments :many
+SELECT workspace_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id FROM issue_attachments WHERE workspace_id=$1 AND issue_id=$2 AND uploader_id=$3 AND state IN ('pending','staged') AND id > $4
+ORDER BY id LIMIT $5
+`
+
+type ListUnfinishedIssueAttachmentsParams struct {
+	WorkspaceID uuid.UUID
+	IssueID     *uuid.UUID
+	UploaderID  uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
+}
+
+// One uploader's own reservations on an issue that are not completed yet.
+func (q *Queries) ListUnfinishedIssueAttachments(ctx context.Context, arg ListUnfinishedIssueAttachmentsParams) ([]IssueAttachment, error) {
+	rows, err := q.db.Query(ctx, listUnfinishedIssueAttachments,
+		arg.WorkspaceID,
+		arg.IssueID,
+		arg.UploaderID,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IssueAttachment
+	for rows.Next() {
+		var i IssueAttachment
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.IssueID,
+			&i.ID,
+			&i.UploaderID,
+			&i.Name,
+			&i.ByteSize,
+			&i.Sha256,
+			&i.MediaType,
+			&i.State,
+			&i.Version,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.ViewID,
 		); err != nil {
 			return nil, err
 		}

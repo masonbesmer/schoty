@@ -146,7 +146,7 @@ test("A14-1, A08-2: a quick-added issue shows in a long list; an import burst co
   // More than one page of 50 issues, created oldest first, so a new one sorts past the loaded page.
   for (let at = 0; at < 55; at++) await issue(page, `Filler ${String(at)} ${run}`);
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
-  await expect(page.getByText(/^Showing \d+ of \d+ issues$/u)).toBeVisible();
+  await expect(page.getByText(/^\d+ issues$/u)).toBeVisible();
   await quickAdd(page, `Quick ${run}`);
   await expect(page.locator(".issue-row").filter({ hasText: `Quick ${run}` })).toBeVisible();
 

@@ -181,9 +181,9 @@ function QuickAdd({ project, group, names, onClose, onCreated }: {
 /** A status group's own next page (the Issues page): how many issues it has not loaded yet, and how to load them. */
 export type GroupMore = { remaining: number; page: number; busy: boolean; load: () => void };
 
-function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, project, children, selection, onCreated, more }: {
+function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, project, children, selection, onCreated, more, note }: {
   group: RowGroup; count: number; loadedOnly?: boolean | undefined; names: Names; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
-  onCreated?: ((issue: Issue) => void) | undefined; more?: GroupMore | undefined;
+  onCreated?: ((issue: Issue) => void) | undefined; more?: GroupMore | undefined; note?: string | undefined;
 }) {
   const id = useId();
   const add = useRef<HTMLButtonElement>(null);
@@ -213,8 +213,9 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
           // Groups of a list still loading count only what has loaded: the header says so (A06-7).
           ? <span className="count" {...tip("Counts the loaded issues only. Load more to count the rest.")}>{count} loaded</span>
           : <span className="count">{count}</span>}
+        {note && <> <span className="count">({note})</span></>}
       </button></h3>
-      {project && status && <button ref={add} type="button" className="quiet group-add" {...tip(`New issue in ${group.label}`)} aria-expanded={adding}
+      {project && status && !note && <button ref={add} type="button" className="quiet group-add" {...tip(`New issue in ${group.label}`)} aria-expanded={adding}
         onClick={() => { if (!adding && collapsed) onToggle(); setAdding(!adding); }}><NavIcon name="plus" /><span className="visually-hidden">New issue in {group.label}</span></button>}
     </div>
     {adding && project && status && <QuickAdd project={project} group={{ ...group, status }} names={names} onCreated={onCreated}
@@ -234,14 +235,14 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
  * adds an issue in its status, and `statuses` adds empty groups for them. `backlog` shows the Backlog mode's one group.
  * A header counts the group's loaded issues unless `counts` (by group key) has its full count; with `partial` (more pages to
  * load) such a loaded-only count reads "n loaded". `more` (by group key) gives a group its own "Show n more" at its foot.
- * `onCreated` hears of each issue a "+" adds.
+ * `notes` (by group key) says something about a group after its count. `onCreated` hears of each issue a "+" adds.
  */
 export function IssueRows({ issues, properties = rowColumns, fieldColumns, grouping = "none", groupFieldId, label, selection, blocked = true, project, statuses,
-  closed = ["done", "canceled"], categories = false, backlog, counts, partial = false, more, onCreated }: {
+  closed = ["done", "canceled"], categories = false, backlog, counts, partial = false, more, notes, onCreated }: {
   issues: Issue[]; properties?: Column[] | undefined; fieldColumns?: string[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined; label?: string | undefined;
   selection?: Selection | undefined; blocked?: boolean | undefined; project?: Project | undefined; statuses?: WorkflowStatus[] | undefined;
   closed?: Category[] | undefined; categories?: boolean | undefined; backlog?: BacklogRows | undefined; counts?: Record<string, number> | undefined;
-  partial?: boolean | undefined; more?: Record<string, GroupMore> | undefined; onCreated?: ((issue: Issue) => void) | undefined;
+  partial?: boolean | undefined; more?: Record<string, GroupMore> | undefined; notes?: Record<string, string> | undefined; onCreated?: ((issue: Issue) => void) | undefined;
 }) {
   const names = useNames(issues);
   const fields = shownFields(fieldColumns, names);
@@ -276,7 +277,7 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
     {groups.map((group) => {
       const key = backlog ? group.key : `${grouping}:${group.key}`;
       const collapsed = toggled[key] ?? (!backlog && group.category !== undefined && closed.includes(group.category));
-      return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} names={names} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated} more={more?.[group.key]}
+      return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} names={names} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated} more={more?.[group.key]} note={notes?.[group.key]}
         onToggle={() => { setStored(JSON.stringify({ ...toggled, [key]: !collapsed })); }}>{group.issues.map(row)}</Group>;
     })}
   </div>;

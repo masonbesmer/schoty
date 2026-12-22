@@ -169,6 +169,10 @@ test("A15-17, A02-12: focus follows Verify and enable, I've saved my codes and D
     // The password confirmed for set-up still holds: no second prompt (A02-9).
     await expect(account.getByLabel("Password for two-step verification")).toHaveCount(0);
     await account.keyboard.press("Enter");
+    // Removing a way to sign in always asks first (P01-009), with Cancel focused.
+    const sure = account.getByRole("dialog", { name: "Disable two-step verification with your authenticator?" });
+    await expect(sure.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await sure.getByRole("button", { name: "Disable authenticator" }).click();
     await expect(account.getByRole("status").filter({ hasText: "Two-step verification disabled." })).toBeVisible();
     await expect(account.getByRole("button", { name: "Set up authenticator" })).toBeFocused();
   } finally {

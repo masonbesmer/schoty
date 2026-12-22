@@ -129,7 +129,7 @@ func TestOpenTransitionsOffWhereRules(t *testing.T) {
 	if _, msg := mcpMove(bPath, "active", true); !strings.Contains(msg, "transition_validation_failed") || !strings.Contains(msg, "failed rules: approvals") {
 		t.Fatalf("MCP refusal does not name the rule: %s", msg)
 	}
-	if _, msg := mcpMove(bPath, "nowhere", true); !strings.Contains(msg, "no status nowhere") || !strings.Contains(msg, "backlog, todo, active, done") {
+	if _, msg := mcpMove(bPath, "nowhere", true); !strings.Contains(msg, "no status nowhere") || !strings.Contains(msg, "backlog (backlog), todo (todo), active (active), done (done)") {
 		t.Fatalf("MCP unknown status: %s", msg)
 	}
 	if moved, _ := mcpMove(bPath, "done", false); moved["status"] != "done" {

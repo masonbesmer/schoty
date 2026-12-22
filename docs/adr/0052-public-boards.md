@@ -1,6 +1,6 @@
 # ADR 0052 — Public boards
 
-- Status — Accepted; PUT amended by ADR 0098: `active` is required (422 when missing), so a change that leaves it out cannot republish a revoked board
+- Status — Accepted; PUT amended by ADR 0098: `active` is required (422 when missing), so a change that leaves it out cannot republish a revoked board; ADR 0174: a role that could never publish gets 403 before the 409
 - Date — 2026-12-04
 
 ## Context

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"schoty/internal/db/sqlcdb"
+	"schoty/internal/plaintext"
 	"schoty/internal/tenancy"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -344,7 +345,7 @@ func (s *Service) oidcAccount(ctx context.Context, tx pgx.Tx, q *sqlcdb.Queries,
 	if first && !admin {
 		return sqlcdb.User{}, ErrOIDCNotAllowed
 	}
-	name := c.name
+	name := plaintext.Clean(c.name)
 	if name == "" || len([]rune(name)) > 200 {
 		name = display
 	}

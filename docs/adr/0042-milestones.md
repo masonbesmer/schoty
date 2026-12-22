@@ -1,6 +1,6 @@
 # ADR 0042 — Milestones and releases
 
-- Status — Accepted; amended by ADR 0106: names unique in any letter case (migration 00072), a release-notes introduction (migration 00073), canceled issues listed in the release notes; by ADR 0118: release notes list a done issue once, under its done sub-issues
+- Status — Accepted; amended by ADR 0174: only an open milestone can be released, so a release date and name are not rewritten; by ADR 0106: names unique in any letter case (migration 00072), a release-notes introduction (migration 00073), canceled issues listed in the release notes; by ADR 0118: release notes list a done issue once, under its done sub-issues
 - Date — 2026-12-03
 
 ## Context

@@ -37,6 +37,10 @@ describe("typed dates (A04-1)", () => {
     expect(isDay("2027-02-30")).toBe(false);
     expect(isDay("")).toBe(false);
   });
+  it("accepts only years the server takes, so a slip such as 0271 for 2027 is caught (P11-016)", () => {
+    for (const day of ["1900-01-01", "1999-12-31", "2000-02-29", "2199-12-31", "2200-12-31"]) expect(isDay(day)).toBe(true);
+    for (const day of ["0271-12-25", "0001-01-01", "1899-12-31", "2201-01-01", "9999-12-31"]) expect(isDay(day)).toBe(false);
+  });
   it("formats a value that is not a date without throwing", () => {
     expect(formatDay("20270-0-01", { month: "long", year: "numeric" })).toBe("20270-0-01");
   });

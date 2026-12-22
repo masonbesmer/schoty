@@ -22,7 +22,7 @@ func (s *Service) ListIssueApprovals(ctx context.Context, actor, workspace, id u
 			return err
 		}
 		var err error
-		result, err = listApprovals(ctx, q, workspace, id)
+		result, err = issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}.listApprovals(ctx, id)
 		return err
 	})
 	return result, err
@@ -99,21 +99,23 @@ func (s *Service) SetIssueApproval(ctx context.Context, actor, workspace, id uui
 				}
 			}
 		}
-		result, err = listApprovals(ctx, q, workspace, id)
+		result, err = m.listApprovals(ctx, id)
 		return err
 	})
 	return result, version, err
 }
 
-func listApprovals(ctx context.Context, q *tenantTx, workspace, id uuid.UUID) (api.IssueApprovalList, error) {
-	rows, err := q.tx.Query(ctx, `SELECT a.user_id, u.display_name, a.approved_at FROM issue_approvals a JOIN users u ON u.id = a.user_id
-		WHERE a.workspace_id = $1 AND a.issue_id = $2 ORDER BY a.approved_at, a.user_id`, workspace, id)
+func (m issueMutation) listApprovals(ctx context.Context, id uuid.UUID) (api.IssueApprovalList, error) {
+	rows, err := m.q.tx.Query(ctx, `SELECT a.user_id, u.display_name, a.approved_at FROM issue_approvals a JOIN users u ON u.id = a.user_id
+		WHERE a.workspace_id = $1 AND a.issue_id = $2 ORDER BY a.approved_at, a.user_id`, m.workspace, id)
 	if err != nil {
 		return api.IssueApprovalList{}, err
 	}
 	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (api.IssueApproval, error) {
 		var a api.IssueApproval
-		return a, r.Scan(&a.UserId, &a.DisplayName, &a.ApprovedAt)
+		err := r.Scan(&a.UserId, &a.DisplayName, &a.ApprovedAt)
+		a.DisplayName = m.personName(a.UserId, a.DisplayName)
+		return a, err
 	})
 	if items == nil {
 		items = []api.IssueApproval{}

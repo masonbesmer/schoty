@@ -75,6 +75,9 @@ func (s *Service) SaveIssueType(ctx context.Context, actor, workspace uuid.UUID,
 		var row sqlcdb.WorkspaceIssueType
 		action := "issue_type.created"
 		if create {
+			if err := lineText("name", name, ""); err != nil {
+				return err
+			}
 			var err error
 			row, err = q.CreateWorkspaceIssueType(ctx, sqlcdb.CreateWorkspaceIssueTypeParams{WorkspaceID: workspace, Key: key, Name: name, Icon: settings.Icon})
 			var conflict *pgconn.PgError
@@ -91,6 +94,9 @@ func (s *Service) SaveIssueType(ctx context.Context, actor, workspace uuid.UUID,
 				return missingIssue(err)
 			}
 			if err := checkVersion(tag, existing.Version); err != nil {
+				return err
+			}
+			if err := lineText("name", name, existing.Name); err != nil {
 				return err
 			}
 			row, err = q.UpdateWorkspaceIssueType(ctx, sqlcdb.UpdateWorkspaceIssueTypeParams{WorkspaceID: workspace, Key: key, Name: name, Icon: settings.Icon})

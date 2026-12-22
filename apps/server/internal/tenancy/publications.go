@@ -91,6 +91,10 @@ func (s *Service) publishing(ctx context.Context, q *tenantTx, actor, workspace,
 	if op != publicationPublish && p.Policy.Workspace.CanManage() {
 		return nil
 	}
+	// The role first (P17-005): whoever could never publish is not told how the instance is set up.
+	if !p.Policy.CanAdminister() {
+		return ErrForbidden
+	}
 	if !s.publicBoards {
 		return ErrPublicBoardsDisabled
 	}
@@ -120,7 +124,7 @@ func publicationRow(ctx context.Context, q *tenantTx, workspace, project, id uui
 // proposedPublication validates input. Issues not already stored must be in the project
 // and not trashed; stored ones may stay (the projection skips them), so a publication
 // whose issue was trashed can still be renamed or revoked.
-func proposedPublication(ctx context.Context, q *tenantTx, workspace, project uuid.UUID, in api.PublicationInput, stored []uuid.UUID) (sqlcdb.Publication, error) {
+func proposedPublication(ctx context.Context, q *tenantTx, workspace, project uuid.UUID, in api.PublicationInput, stored sqlcdb.Publication) (sqlcdb.Publication, error) {
 	row := sqlcdb.Publication{WorkspaceID: workspace, ProjectID: project, Name: strings.TrimSpace(in.Name), Layout: string(in.Layout),
 		Fields: []string{}, IssueIds: in.IssueIds, Active: in.Active == nil || *in.Active, Indexable: in.Indexable != nil && *in.Indexable}
 	if slug, err := in.Slug.Get(); err == nil {
@@ -129,6 +133,9 @@ func proposedPublication(ctx context.Context, q *tenantTx, workspace, project uu
 	if row.Name == "" || strings.ContainsRune(row.Name, 0) || utf8.RuneCountInString(row.Name) > 200 || !in.Layout.Valid() ||
 		len(in.IssueIds) > publicationMaxIssues || row.Slug != nil && !publicationSlug.MatchString(*row.Slug) {
 		return row, ErrInvalidPublication
+	}
+	if err := lineText("name", row.Name, stored.Name); err != nil {
+		return row, err
 	}
 	for _, f := range in.Fields {
 		if !f.Valid() || slices.Contains(row.Fields, string(f)) {
@@ -149,7 +156,7 @@ func proposedPublication(ctx context.Context, q *tenantTx, workspace, project uu
 			return row, ErrInvalidPublication
 		}
 		seen[id] = true
-		if !slices.Contains(stored, id) {
+		if !slices.Contains(stored.IssueIds, id) {
 			added = append(added, id)
 		}
 	}
@@ -221,7 +228,7 @@ func (s *Service) CreatePublication(ctx context.Context, actor, workspace, proje
 		return value, "", err
 	}
 	err = s.inPublishing(ctx, actor, workspace, project, publicationPublish, func(q *tenantTx) error {
-		p, err := proposedPublication(ctx, q, workspace, project, in, nil)
+		p, err := proposedPublication(ctx, q, workspace, project, in, sqlcdb.Publication{})
 		if err != nil {
 			return err
 		}
@@ -258,7 +265,7 @@ func (s *Service) ChangePublication(ctx context.Context, actor, workspace, proje
 			row, err = q.DeletePublication(ctx, sqlcdb.DeletePublicationParams{WorkspaceID: workspace, ID: id})
 		} else {
 			var p sqlcdb.Publication
-			if p, err = proposedPublication(ctx, q, workspace, project, *in, row.IssueIds); err != nil {
+			if p, err = proposedPublication(ctx, q, workspace, project, *in, row); err != nil {
 				return err
 			}
 			if (p.Active && !row.Active || p.Indexable && !row.Indexable) && recentAuth != nil {

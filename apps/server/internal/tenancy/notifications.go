@@ -204,7 +204,8 @@ type Notification struct {
 type NotificationPage struct {
 	Items      []Notification
 	NextCursor *string
-	Unread     int64
+	Unread     int64  // of every kind
+	KindUnread *int64 // of the filter's kind, when it has one
 }
 
 type NotificationFilter struct {
@@ -221,18 +222,20 @@ const notificationVisible = `FROM notifications n
 	JOIN users u ON u.id = n.actor_id
 	WHERE n.workspace_id = $1 AND n.recipient_id = $2 AND n.in_app AND i.project_id = ANY($3::uuid[])`
 
-func scanNotification(row pgx.Row) (Notification, error) {
+func (m issueMutation) scanNotification(row pgx.Row) (Notification, error) {
 	var n Notification
-	return n, row.Scan(&n.ID, &n.IssueID, &n.ActorID, &n.Kind, &n.IssueKey, &n.IssueTitle, &n.ActorName, &n.CommentID, &n.CreatedAt, &n.ReadAt, &n.Message)
+	err := row.Scan(&n.ID, &n.IssueID, &n.ActorID, &n.Kind, &n.IssueKey, &n.IssueTitle, &n.ActorName, &n.CommentID, &n.CreatedAt, &n.ReadAt, &n.Message)
+	n.ActorName = m.personName(n.ActorID, n.ActorName)
+	return n, err
 }
 
-func (s *Service) inInbox(ctx context.Context, actor, workspace uuid.UUID, write bool, fn func(*tenantTx, []uuid.UUID) error) error {
+func (s *Service) inInbox(ctx context.Context, actor, workspace uuid.UUID, write bool, fn func(issueMutation, []uuid.UUID) error) error {
 	return s.inWorkspace(ctx, actor, workspace, write, getWorkspace, func(q *tenantTx, current Workspace) error {
 		projects, _, err := issueProjects(ctx, q, actor, workspace, current.policy(), nil, false)
 		if err != nil {
 			return err
 		}
-		return fn(q, projects)
+		return fn(issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}, projects)
 	})
 }
 
@@ -249,14 +252,15 @@ func (s *Service) ListNotifications(ctx context.Context, actor, workspace uuid.U
 	if filter.Kind != nil && !slices.Contains(NotificationKinds, *filter.Kind) {
 		return page, IssueFieldError{Field: "kind", Code: "invalid_kind"}
 	}
-	err := s.inInbox(ctx, actor, workspace, false, func(q *tenantTx, projects []uuid.UUID) error {
+	err := s.inInbox(ctx, actor, workspace, false, func(m issueMutation, projects []uuid.UUID) error {
+		q := m.q
 		rows, err := q.tx.Query(ctx, `SELECT `+notificationColumns+` `+notificationVisible+`
 			AND ($4::uuid IS NULL OR n.id < $4) AND (NOT $5 OR n.read_at IS NULL) AND ($6::text IS NULL OR n.kind = $6)
 			ORDER BY n.id DESC LIMIT $7`, workspace, actor, projects, before, filter.UnreadOnly, filter.Kind, limit+1)
 		if err != nil {
 			return err
 		}
-		items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Notification, error) { return scanNotification(r) })
+		items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Notification, error) { return m.scanNotification(r) })
 		if err != nil {
 			return err
 		}
@@ -267,7 +271,15 @@ func (s *Service) ListNotifications(ctx context.Context, actor, workspace uuid.U
 		if len(items) > 0 {
 			page.Items = items
 		}
-		return q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, workspace, actor, projects).Scan(&page.Unread)
+		var kind int64
+		if err := q.tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE n.kind = $4) `+notificationVisible+` AND n.read_at IS NULL`, workspace, actor, projects, filter.Kind).
+			Scan(&page.Unread, &kind); err != nil {
+			return err
+		}
+		if filter.Kind != nil {
+			page.KindUnread = &kind
+		}
+		return nil
 	})
 	return page, err
 }
@@ -275,7 +287,8 @@ func (s *Service) ListNotifications(ctx context.Context, actor, workspace uuid.U
 // UnreadNotifications counts unread in-app notifications the caller can still see.
 func (s *Service) UnreadNotifications(ctx context.Context, actor, workspace uuid.UUID) (int64, error) {
 	var n int64
-	err := s.inInbox(ctx, actor, workspace, false, func(q *tenantTx, projects []uuid.UUID) error {
+	err := s.inInbox(ctx, actor, workspace, false, func(m issueMutation, projects []uuid.UUID) error {
+		q := m.q
 		return q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, workspace, actor, projects).Scan(&n)
 	})
 	return n, err
@@ -283,9 +296,10 @@ func (s *Service) UnreadNotifications(ctx context.Context, actor, workspace uuid
 
 func (s *Service) MarkNotification(ctx context.Context, actor, workspace, id uuid.UUID, read bool) (Notification, error) {
 	var n Notification
-	err := s.inInbox(ctx, actor, workspace, true, func(q *tenantTx, projects []uuid.UUID) error {
+	err := s.inInbox(ctx, actor, workspace, true, func(m issueMutation, projects []uuid.UUID) error {
+		q := m.q
 		var err error
-		n, err = scanNotification(q.tx.QueryRow(ctx, `SELECT `+notificationColumns+` `+notificationVisible+` AND n.id = $4 FOR UPDATE OF n`,
+		n, err = m.scanNotification(q.tx.QueryRow(ctx, `SELECT `+notificationColumns+` `+notificationVisible+` AND n.id = $4 FOR UPDATE OF n`,
 			workspace, actor, projects, id))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -308,12 +322,16 @@ func (s *Service) MarkNotification(ctx context.Context, actor, workspace, id uui
 	return n, err
 }
 
-// MarkAllNotificationsRead marks every visible unread notification read.
-func (s *Service) MarkAllNotificationsRead(ctx context.Context, actor, workspace uuid.UUID) (int64, error) {
+// MarkAllNotificationsRead marks every visible unread notification read, or those of one kind.
+func (s *Service) MarkAllNotificationsRead(ctx context.Context, actor, workspace uuid.UUID, kind *string) (int64, error) {
 	var n int64
-	err := s.inInbox(ctx, actor, workspace, true, func(q *tenantTx, projects []uuid.UUID) error {
+	if kind != nil && !slices.Contains(NotificationKinds, *kind) {
+		return n, IssueFieldError{Field: "kind", Code: "invalid_kind"}
+	}
+	err := s.inInbox(ctx, actor, workspace, true, func(m issueMutation, projects []uuid.UUID) error {
+		q := m.q
 		tag, err := q.tx.Exec(ctx, `UPDATE notifications SET read_at = statement_timestamp() WHERE workspace_id = $1 AND id IN (
-			SELECT n.id `+notificationVisible+` AND n.read_at IS NULL)`, workspace, actor, projects)
+			SELECT n.id `+notificationVisible+` AND n.read_at IS NULL AND ($4::text IS NULL OR n.kind = $4))`, workspace, actor, projects, kind)
 		if n = tag.RowsAffected(); err != nil || n == 0 {
 			return err
 		}

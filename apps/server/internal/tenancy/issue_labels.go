@@ -14,6 +14,30 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// LabelNameError refuses a label whose name one the same people see already has, in any letter
+// case: in the same place, or in the workspace for a project's label and the other way round
+// (P05-002). Labels that shared a name before stay.
+type LabelNameError struct {
+	// Elsewhere is true when the other label is in the other scope; Project whose scope was asked for.
+	Elsewhere, Project bool
+}
+
+func (LabelNameError) Error() string { return "issue: label name in use" }
+
+// Title says it for people.
+func (e LabelNameError) Title() string {
+	switch {
+	case !e.Elsewhere && e.Project:
+		return "This project already has a label with that name."
+	case !e.Elsewhere:
+		return "The workspace already has a label with that name."
+	case e.Project:
+		return "The workspace already has a label with that name, and it works in this project too. Use it, or choose another name."
+	default:
+		return "A project already has a label with that name. Choose another name, so pickers do not show two alike."
+	}
+}
+
 type IssueLabelPage struct {
 	Items      []sqlcdb.Label
 	NextCursor *string
@@ -68,14 +92,25 @@ func (s *Service) CreateIssueLabel(ctx context.Context, actor, workspace uuid.UU
 			return ErrForbidden
 		}
 		name = strings.TrimSpace(name)
-		if name == "" || strings.ContainsRune(name, 0) || utf8.RuneCountInString(name) > 100 {
-			return IssueFieldError{Field: "name", Code: "invalid_name"}
+		if name == "" || utf8.RuneCountInString(name) > 100 {
+			return IssueFieldError{Field: "name", Code: "invalid_name", Message: "Enter a name of 1 to 100 characters."}
+		}
+		if err := lineText("name", name, ""); err != nil {
+			return err
+		}
+		// Only the workspace's write lock keeps two scopes apart: the unique index covers one.
+		var elsewhere bool
+		if err := q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM labels WHERE workspace_id = $1 AND (project_id IS NULL) <> $2 AND lower(name) = lower($3))`,
+			workspace, project == nil, name).Scan(&elsewhere); err != nil {
+			return err
+		} else if elsewhere {
+			return LabelNameError{Elsewhere: true, Project: project != nil}
 		}
 		var err error
 		result, err = q.CreateIssueLabel(ctx, sqlcdb.CreateIssueLabelParams{WorkspaceID: workspace, ProjectID: project, Name: name})
 		var conflict *pgconn.PgError
 		if errors.As(err, &conflict) && conflict.ConstraintName == "labels_scope_name" {
-			return ErrLabelNameTaken
+			return LabelNameError{Project: project != nil}
 		}
 		if err != nil {
 			return err

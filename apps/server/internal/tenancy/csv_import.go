@@ -12,6 +12,7 @@ import (
 	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
 	"schoty/internal/emailaddr"
+	"schoty/internal/plaintext"
 	"schoty/internal/richtext"
 
 	"github.com/google/uuid"
@@ -273,7 +274,7 @@ func (l *csvLookups) load(ctx context.Context, plan csvPlan) error {
 	}
 	var id uuid.UUID
 	if _, err = pgx.ForEachRow(rows, []any{&id, &name}, func() error {
-		l.labels[strings.ToLower(name)] = id
+		l.labels[strings.ToLower(plaintext.Clean(name))] = id
 		return nil
 	}); err != nil {
 		return err

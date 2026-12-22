@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
+	"time"
 
 	"schoty/internal/api"
 	"schoty/internal/attachment"
@@ -15,6 +18,8 @@ import (
 )
 
 func (h *handlers) collaborationProblem(ctx context.Context, err error) (int, api.Problem) {
+	var pending tenancy.PendingUploadsError
+	var field tenancy.IssueFieldError
 	switch {
 	case errors.Is(err, tenancy.ErrStorageUnavailable):
 		return 503, h.prob(ctx, 503, "storage_unavailable", "Attachment storage is unavailable.")
@@ -27,12 +32,21 @@ func (h *handlers) collaborationProblem(ctx context.Context, err error) (int, ap
 			pb.Detail = &detail
 		}
 		return 409, pb
-	case errors.Is(err, tenancy.ErrAttachmentPending):
-		return 429, h.prob(ctx, 429, "too_many_pending_uploads", "Too many unfinished uploads. Finish them or wait for them to expire.")
+	case errors.As(err, &pending):
+		wait := max(time.Second, time.Until(pending.Free))
+		retryAfter(ctx, wait)
+		pb := h.prob(ctx, 429, "too_many_pending_uploads", "Too many unfinished uploads. Finish or delete them, or wait for them to expire.")
+		detail := fmt.Sprintf("You have %d unfinished uploads in this workspace. The first expires in %d minutes.", tenancy.MaxPendingAttachments, int(math.Ceil(wait.Minutes())))
+		pb.Detail = &detail
+		return 429, pb
 	case errors.Is(err, tenancy.ErrAttachmentState), errors.Is(err, attachment.ErrBusy):
 		return 409, h.prob(ctx, 409, "attachment_state_conflict", "The attachment is in a different upload state.")
 	case errors.Is(err, attachment.ErrInvalidBytes):
 		return 422, h.prob(ctx, 422, "attachment_content_mismatch", "The upload does not match the reserved size and checksum.")
+	case errors.As(err, &field) && slices.Contains([]string{"name", "byteSize", "sha256"}, field.Field):
+		return h.fieldsProblem(ctx, err, "Check the file.")
+	case field.Field == "body":
+		return h.fieldsProblem(ctx, err, "Check the comment.")
 	default:
 		return h.issueProblem(ctx, err)
 	}
@@ -83,12 +97,14 @@ func (h *handlers) DownloadIssueAttachment(ctx context.Context, req api.Download
 	return privateAttachmentDownload{file: file, size: row.ByteSize, name: row.Name, media: media, inline: media != "application/octet-stream"}, nil
 }
 
+func newestFirst[T ~string](order *T) bool { return order != nil && *order == "newest" }
+
 func (h *handlers) ListIssueComments(ctx context.Context, req api.ListIssueCommentsRequestObject) (api.ListIssueCommentsResponseObject, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
 		return api.ListIssueCommentsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ListIssueComments(ctx, p.UserID, req.Workspace, req.Issue, req.Params.ParentId, req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.ListIssueComments(ctx, p.UserID, req.Workspace, req.Issue, req.Params.ParentId, newestFirst(req.Params.Order), req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.ListIssueCommentsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -144,7 +160,7 @@ func (h *handlers) ListIssueActivity(ctx context.Context, req api.ListIssueActiv
 	if problem != nil {
 		return api.ListIssueActivitydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ListIssueActivity(ctx, p.UserID, req.Workspace, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.ListIssueActivity(ctx, p.UserID, req.Workspace, req.Issue, newestFirst(req.Params.Order), req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.ListIssueActivitydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -158,7 +174,7 @@ func (h *handlers) ListIssueAttachments(ctx context.Context, req api.ListIssueAt
 	if problem != nil {
 		return api.ListIssueAttachmentsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ListIssueAttachments(ctx, p.UserID, req.Workspace, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.ListIssueAttachments(ctx, p.UserID, req.Workspace, req.Issue, req.Params.Unfinished != nil && *req.Params.Unfinished, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.ListIssueAttachmentsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {

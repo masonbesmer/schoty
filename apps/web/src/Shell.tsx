@@ -19,7 +19,7 @@ import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Milestones } from "./Milestones.tsx";
 import { NavIcon } from "@schoty/design-tokens";
 import { Approvals } from "./AgentRuns.tsx";
-import { usePendingApprovals } from "./agents.ts";
+import { useApprovalCount } from "./agents.ts";
 import { Home, Inbox, useUnread } from "./Personal.tsx";
 import { ViewList } from "./ViewList.tsx";
 import { commandsKey, SearchBox, SearchResults } from "./Search.tsx";
@@ -65,8 +65,8 @@ function Link({ to, current, icon, label, children }: {
 }
 
 /** A row's count pill (ADR 0168): seen as the number, read as "3 unread" after the label. An aria-label on the link would not match its text. */
-const NavCount = ({ count, what }: { count: number; what: string }) => count > 0 && <>
-  <span className="visually-hidden"> {count} {what}</span><span className="nav-count" aria-hidden="true">{count}</span></>;
+const NavCount = ({ count, more = false, what }: { count: number; more?: boolean; what: string }) => count > 0 && <>
+  <span className="visually-hidden"> {count}{more && "+"} {what}</span><span className="nav-count" aria-hidden="true">{count}{more && "+"}</span></>;
 
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
 
@@ -213,7 +213,7 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
   const owner = (view: SavedView) => { const id = projectOfView(view); return id && readable.has(id) ? id : undefined; };
   const loose = saved.filter((view) => !owner(view));
   const unread = useUnread().data ?? 0;
-  const pending = usePendingApprovals().data?.length ?? 0;
+  const pending = useApprovalCount();
   // Projects are created in Settings → Projects, by workspace admins.
   const admin = isWorkspaceAdmin(role);
   const newProject = admin ? { workspace, settings: "projects" } : undefined;
@@ -243,7 +243,7 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
         <nav aria-label="Areas">
           <Link to={{ workspace, page: "home" }} current={route.page === "home"} icon="my-work" label="My work" />
           <Link to={{ workspace, page: "inbox" }} current={route.page === "inbox"} icon="inbox" label="Inbox"><NavCount count={unread} what="unread" /></Link>
-          <Link to={{ workspace, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals"><NavCount count={pending} what="pending" /></Link>
+          <Link to={{ workspace, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals"><NavCount count={pending.count} more={pending.more} what="pending" /></Link>
           <Link to={{ workspace, page: "agents" }} current={route.page === "agents"} icon="agents" label="Agents" />
           <Link to={{ workspace, page: "dashboards" }} current={route.page === "dashboards"} icon="dashboards" label="Dashboards" />
         </nav>

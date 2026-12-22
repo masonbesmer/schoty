@@ -751,7 +751,8 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   await button(`${fieldName} Add value`).click();
   const fields = page.getByRole("dialog", { name: "Fields" });
   await fields.getByLabel(fieldName).fill(`Typed ${run}`);
-  await view.getByText("Updated", { exact: true }).click();
+  // Not a label in the side column: the popover may lie over it, and the page has nothing left to scroll it clear.
+  await view.getByText("Activity", { exact: true }).click();
   await expect(fields).toBeHidden();
   await expect(button(`${fieldName} Typed ${run} Not saved`)).toBeVisible();
   await axe(page, "issue view with an unsaved field");
@@ -789,7 +790,8 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   const large = await created("counts", "N");
   for (let batch = 0; batch < 5; batch++) await Promise.all(Array.from({ length: 11 }, (_, at) => issue(`Count ${String(batch * 11 + at)} ${run}`, {}, large)));
   await page.goto(`/?workspace=${workspace}&project=${large}&tab=issues`);
-  await expect(page.getByText("Showing 50 of 55 issues")).toBeVisible();
+  // The page says how many there are; each status group counts and loads its own (P07-013).
+  await expect(page.getByText("55 issues", { exact: true })).toBeVisible();
   await expect(page.locator(".view-group h3")).toHaveText(["Backlog 55", "To do 0", "In progress 0", "Done 0", "Canceled 0"]);
   // Each status group pages on its own: Backlog's "Show 5 more" sits at its foot, and focus moves to the first issue it loads.
   await page.getByRole("button", { name: "Backlog 55" }).click();
