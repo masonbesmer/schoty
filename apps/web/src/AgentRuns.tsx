@@ -13,6 +13,7 @@ import { LoadFailed } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 import { isWorkspaceAdmin, useKey, useRefresh, useScope, type Issue } from "./issues.ts";
 import { money } from "./admin/AI.tsx";
+import { useMay } from "./may.ts";
 import { useStreamStatus } from "./realtime.tsx";
 import { href, follow } from "./route.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
@@ -26,17 +27,16 @@ const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" |
 
 /** Issue › Agent runs (ADR 0046): queue a run and follow its state and pull request. */
 export function IssueAgentRuns({ issue }: { issue: Issue }) {
-  const { workspace, projects } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const [open, setOpen] = useState(false);
-  const project = projects.find((p) => p.id === issue.projectId);
+  const { edit } = useMay(issue.projectId);
   const runs = useQuery({
     queryKey: key("agent-runs", "issue", issue.id),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/agent-runs", { params: { path: { workspace, issue: issue.id } }, signal })).items,
     refetchInterval: usePoll(),
   });
-  const hasAgents = (useAgentProfiles().data ?? []).length > 0;
-  const canRun = (project?.capabilities.mutateIssues ?? false) && hasAgents;
+  const canRun = (useAgentProfiles(edit).data ?? []).length > 0 && edit;
   if (!canRun && (runs.data?.length ?? 0) === 0) return null; // like AI assist: nothing to show without agents
   return <section aria-labelledby="agent-runs-title">
     <h3 aria-level={2} id="agent-runs-title">Agent runs</h3>

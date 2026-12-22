@@ -4,7 +4,7 @@ Status: accepted (2026-11-30); field names unique in any letter case and the iss
 
 ## Configuration and issue writes
 
-Migration 00009 gives each organization its own Task, Bug, Story, and Epic templates. Organization administrators can rename them or add a new type with an immutable key. Project managers select which types accept new issues and configure the applicable fields, defaults, and creation requirements. The configuration endpoints use strong ETags. Changing a shared definition also advances the versions of its bound projects.
+Migration 00009 gives each organization its own Task, Bug, Story, and Epic templates. Organization administrators can rename them or add a new type with an immutable key. Project managers select which types accept new issues and configure the applicable fields, defaults, and creation requirements (defaults through the API only, ADR 0179). The configuration endpoints use strong ETags. Changing a shared definition also advances the versions of its bound projects.
 
 Field definitions support short and long text, integers, exact decimals, booleans, dates, instants, single and multiple selections, single and multiple users, and URLs. Integers stay within the safe range for all generated clients. Decimals use base-10 strings on the wire. Instants normalize to UTC with microsecond precision. Dates stay date-only. URLs accept HTTP(S) without embedded credentials and remain stored text.
 

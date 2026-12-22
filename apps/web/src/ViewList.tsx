@@ -6,7 +6,8 @@ import { api, check, data, message, requestKey, versionTag } from "./api.ts";
 import { ask } from "./confirm.tsx";
 import { usePageCommands } from "./CommandPalette.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { projectOfView, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
+import { fieldGone } from "./grouping.ts";
+import { projectOfView, useKey, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
 import { copyColumns } from "./SaveView.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { ViewHead, ViewOptions, type ViewChrome } from "./ProjectHeader.tsx";
@@ -82,8 +83,11 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
   const { workspace } = useScope();
   const key = useKey();
   const [editing, setEditing] = useState(false);
-  const { chips, filter, setChips } = useURLFilter();
   const projects = useViewProjects(view);
+  const { chips, usable, filter, setChips } = useURLFilter(projects);
+  const groupField = view.display.grouping === "field" ? view.display.groupFieldId : undefined;
+  const groupTypes = useTypesOf(groupField ? projects : []).map((query) => query.data);
+  const groupGone = groupField && fieldGone(groupTypes, groupField);
   // With URL chips the view's own query is sent with them added, so the list equals a direct issues/query call.
   const results = useInfiniteQuery({
     queryKey: key("issues", "view", view.id, view.version, filter),
@@ -117,10 +121,11 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
       actions={<>{chrome?.extra}<ViewMenu view={view} onEdit={() => { setEditing(true); }} /></>}>
       <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects}
         unavailable={view.query ? undefined : "This view’s filter uses something you can’t see or a custom field that was turned off, so it can’t be filtered here."}>
-        <SaveToView view={view} chips={chips} />
+        <SaveToView view={view} chips={usable} />
       </FilterBar>
       {results.data && <span className="muted view-count">{results.data.pages[0]?.total ?? 0} issues</span>}
     </ViewHead>
+    {groupGone && <p className="muted view-note">Not grouped: this view groups by {groupGone}.</p>}
     {results.error && <Alert>{message(results.error)}</Alert>}
     {results.isPending && <Loading>Loading view…</Loading>}
     {results.data && items.length === 0 && <p>{filter ? "No issues match these filters." : "No issues match this view."}</p>}

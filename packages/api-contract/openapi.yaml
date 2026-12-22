@@ -4948,6 +4948,25 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Workflow" }
         default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: discardWorkflowDraft
+      x-recent-auth: required
+      tags: [workflows]
+      description: >-
+        Discards the draft; the published version and the workflow's name stay (ADR 0179). A workflow that was never
+        published, or has no draft, answers 409 `workflow_draft_conflict`. Workspace owners and admins.
+        Needs a recent sign-in (else 403 `recent_auth_required`).
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/workflows/{workflow}/settings:
     parameters:
       - { $ref: "#/components/parameters/WorkspaceID" }
@@ -5082,6 +5101,11 @@ paths:
     get:
       operationId: listIssueTransitions
       tags: [workflows]
+      description: >-
+        The status changes the caller can make now. With `to`, `route` says how to get to that status of the workflow
+        step by step; left out for read-only callers.
+      parameters:
+        - { name: to, in: query, schema: { type: string, maxLength: 40 } }
       responses:
         "200":
           description: Operation completed.
@@ -6579,11 +6603,12 @@ components:
         role: { $ref: "#/components/schemas/ProjectGrantRole" }
     GrantableUser:
       type: object
-      required: [id, displayName, role]
+      required: [id, displayName, role, kind]
       properties:
         id: { type: string, format: uuid }
         displayName: { type: string }
         role: { $ref: "#/components/schemas/WorkspaceRole" }
+        kind: { type: string, enum: [person, service], description: A person or a service identity. }
     GrantableUserPage:
       type: object
       required: [items]
@@ -7515,6 +7540,12 @@ components:
           type: array
           description: With transition_unavailable, transition_validation_failed, move_status_unreachable and binding_status_unreachable, the kinds of the workflow rules that decided the failure.
           items: { type: string }
+        unmetRules:
+          type: array
+          description: >-
+            With transition_unavailable and transition_validation_failed, every rule the change does not meet, with the
+            field or the approvals it asks for (ADR 0179).
+          items: { $ref: "#/components/schemas/UnmetRule" }
     FieldError:
       type: object
       required: [field, code]
@@ -7715,6 +7746,17 @@ components:
         acknowledgedWarnings:
           type: array
           items: { type: string }
+    UnmetRule:
+      type: object
+      description: A workflow rule an issue does not meet now, and what would meet it (ADR 0179).
+      required: [kind]
+      properties:
+        kind: { type: string, description: "The rule's kind (WorkflowRule.kind)." }
+        fieldId: { type: string, format: uuid, description: "field-required and field-equals: the field." }
+        fieldName: { type: string, description: "The field's name." }
+        needed: { type: integer, format: int32, description: "approvals: how many are needed." }
+        given: { type: integer, format: int32, description: "approvals: how many count for the caller now." }
+        role: { type: string, enum: [contributor, manager], description: "approvals: whose approvals count." }
     AvailableTransition:
       type: object
       required: [id, name, to]
@@ -7722,6 +7764,12 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         to: { type: string }
+        unmetRules:
+          type: array
+          description: >-
+            GET transitions only: the rules checked when the transition runs that the issue does not meet now. A
+            required field can be sent with the transition (`fields`).
+          items: { $ref: "#/components/schemas/UnmetRule" }
     UnavailableTransition:
       type: object
       required: [id, name, to, failedRules]
@@ -7733,6 +7781,25 @@ components:
           type: array
           description: The kinds of the workflow rules whose failure keeps the transition unavailable (as Problem.failedRules).
           items: { type: string }
+        unmetRules:
+          type: array
+          description: The same rules with the field or the approvals they ask for (as Problem.unmetRules).
+          items: { $ref: "#/components/schemas/UnmetRule" }
+    TransitionRoute:
+      type: object
+      description: How an issue gets from its status to the status asked for with `to` (ADR 0179).
+      required: [steps]
+      properties:
+        steps:
+          type: array
+          description: >-
+            The shortest run of defined transitions there whose rules all pass for the caller now. Done and Canceled
+            statuses are entered only by the last one. Empty when there is none.
+          items: { $ref: "#/components/schemas/AvailableTransition" }
+        unmetRules:
+          type: array
+          description: Without a route, the rules that stop the caller on the way; empty when no transitions lead there at all.
+          items: { $ref: "#/components/schemas/UnmetRule" }
     WorkflowTransitionPage:
       type: object
       required: [items, statuses, warnings]
@@ -7767,6 +7834,7 @@ components:
             the kinds of the rules that failed, so clients can show them disabled with the reason (ADR 0155). Empty for
             read-only callers.
           items: { $ref: "#/components/schemas/UnavailableTransition" }
+        route: { $ref: "#/components/schemas/TransitionRoute" }
     SearchResultKind:
       type: string
       enum: [issue, project, label, user]

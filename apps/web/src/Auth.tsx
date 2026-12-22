@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useState, type ReactNode } from "react";
 import { api, check, data, safeNext } from "./api.ts";
-import { Alert, Field, Form, FormError, totpCode, useAction, val } from "./forms.tsx";
+import { Alert, Field, Form, FormError, totpCode, useAction, useWait, val } from "./forms.tsx";
 import { passkeyLogin, supportsPasskeys } from "./passkeys.ts";
 import { useAdminAction } from "./admin/common.tsx";
 import { useTitle } from "./title.ts";
@@ -53,6 +53,7 @@ const ssoErrors: Record<string, string> = {
 export function Login({ instance, mfaPending, user }: { instance: Instance; mfaPending: boolean; user?: Me | undefined }) {
   const action = useAction();
   const [recovery, setRecovery] = useState(false);
+  const wait = useWait(action);
   const ssoError = query.get("error");
   const next = safeNext(query.get("next") ?? (ssoError ? sessionStorage.getItem(ssoNext) : null));
   const mfa = mfaPending;
@@ -74,7 +75,7 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
         <Field key={String(recovery)} name="code" label={recovery ? "Recovery code" : "Authenticator code"}
           inputMode={recovery ? "text" : "numeric"} autoComplete="one-time-code" autoFocus />
         <FormError />
-        <button>Verify</button>
+        <button disabled={wait > 0}>{wait > 0 ? `Try again in ${String(wait)} s` : "Verify"}</button>
       </Form>
       <div className="actions">
         <button className="quiet" disabled={action.busy} onClick={() => { action.clear(); setRecovery(!recovery); }}>
@@ -95,7 +96,7 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
         <Field name="email" label="Email" type="email" autoComplete="username" autoFocus />
         <Field name="password" label="Password" type="password" autoComplete="current-password" />
         <FormError />
-        <button>Sign in</button>
+        <button disabled={wait > 0}>{wait > 0 ? `Try again in ${String(wait)} s` : "Sign in"}</button>
       </Form>
       {(instance.passkeysAvailable && supportsPasskeys() || instance.oidcProvider) && <div className="actions alternate">
         {instance.passkeysAvailable && supportsPasskeys() && <button className="secondary" disabled={action.busy}

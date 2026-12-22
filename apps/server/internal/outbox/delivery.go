@@ -211,7 +211,7 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, workspace, user uuid.UUI
 		}
 		policy, err := deliveryProject(ctx, q, workspace, user, row.ProjectID, current)
 		return policy.CanPublish(setting.PublicBoards), err
-	case "workflow.created", "workflow.draft_updated", "workflow.draft_cloned", "workflow.published":
+	case "workflow.created", "workflow.draft_updated", "workflow.draft_cloned", "workflow.draft_discarded", "workflow.published":
 		return event.ResourceType == "workflow" && current.CanManage(), nil
 	case "field.created", "field.updated":
 		return event.ResourceType == "field" && current.CanManage(), nil

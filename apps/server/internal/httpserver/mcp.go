@@ -252,6 +252,16 @@ func toolError(status int, pb api.Problem) error {
 	if pb.FailedRules != nil {
 		msg += "; failed rules: " + strings.Join(*pb.FailedRules, ", ")
 	}
+	if pb.UnmetRules != nil {
+		for _, r := range *pb.UnmetRules {
+			switch {
+			case r.Kind == "field-required" && r.FieldName != nil:
+				msg += "; fill in " + *r.FieldName
+			case r.Needed != nil && r.Given != nil:
+				msg += fmt.Sprintf("; %d of %d approvals", *r.Given, *r.Needed)
+			}
+		}
+	}
 	if pb.CurrentVersion != nil {
 		msg += fmt.Sprintf("; current version %d", *pb.CurrentVersion)
 	}
@@ -1017,7 +1027,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 			// Where the issue can move, as REST GET …/transitions says (QA A11-2): only for a token
 			// that may call transition_issue, and only what the token's user may do.
 			if t.refusal(p, "transition_issue") == nil {
-				options, _, err := t.h.tenancy.ListIssueTransitions(ctx, p.UserID, p.TokenWorkspace, row.ID)
+				options, _, err := t.h.tenancy.ListIssueTransitions(ctx, p.UserID, p.TokenWorkspace, row.ID, nil)
 				if err != nil {
 					return nil, out, t.fail(ctx, err, t.h.workflowProblem)
 				}
@@ -1124,7 +1134,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 			case in.Transition != nil:
 				move.TransitionId = in.Transition
 			default:
-				options, _, err := t.h.tenancy.ListIssueTransitions(ctx, p.UserID, p.TokenWorkspace, row.ID)
+				options, _, err := t.h.tenancy.ListIssueTransitions(ctx, p.UserID, p.TokenWorkspace, row.ID, nil)
 				if err != nil {
 					return nil, mcpIssue{}, t.fail(ctx, err, t.h.workflowProblem)
 				}

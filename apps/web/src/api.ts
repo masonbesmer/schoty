@@ -16,7 +16,7 @@ api.use({
 const fieldNames: Record<string, string> = {
   parentId: "Parent", issueId: "Issue", issueIds: "Issues", assigneeIds: "Assignees", labelIds: "Labels", milestoneId: "Milestone", runAs: "Run as",
   limitMinor: "Cost limit", limitTokens: "Token limit", baseUrl: "Base URL", "definition.statuses": "Statuses",
-  expiresAt: "Expiry date", timeZone: "Time zone", toStatus: "Target status", transitionId: "Transition",
+  dueOffsetDays: "Due date", startOffsetDays: "Start date", options: "Choices", expiresAt: "Expiry date", timeZone: "Time zone", toStatus: "Target status", transitionId: "Transition",
 };
 /** Why the server refused a field, by its code (FieldError.code), as the end of a sentence about the field. */
 const fieldReasons: Record<string, string> = {
@@ -39,8 +39,10 @@ const fieldName = (field: string) => fieldNames[field] ?? (field.startsWith("cus
  * problem's detail or title (A04-4). Every form shows errors through this, so all of them name the field.
  */
 export function problemText(problem: Problem | undefined): string | undefined {
+  // A message that already starts with the field's name needs no second one ("Maximum: Maximum must…", P18-019).
+  const named = (name: string, text: string) => text.toLowerCase().startsWith(name.toLowerCase()) ? text : `${name}: ${text}`;
   const fields = (problem?.fieldErrors ?? []).map((item) => item.message
-    ? `${fieldName(item.field)}: ${item.message.replace(/\.?$/u, ".")}`
+    ? named(fieldName(item.field), item.message.replace(/\.?$/u, "."))
     : `${fieldName(item.field)} ${fieldReasons[item.code] ?? `was refused (${item.code})`}.`);
   return fields.length > 0 ? fields.join(" ") : problem?.detail ?? problem?.title;
 }
@@ -51,6 +53,8 @@ export class APIError extends Error {
   readonly code: string | undefined;
   readonly status: number;
   readonly problem: Problem | undefined;
+  /** Seconds the server asks to wait before trying again (Retry-After), when it says so. */
+  readonly retryAfter: number | undefined;
   constructor(response: Response, problem?: Problem) {
     // A 503 from a proxy in front of Schoty carries no problem body; it is still temporary.
     // The server's own text for a stale version speaks to programs ("Fetch it again before editing", P10-008).
@@ -60,6 +64,8 @@ export class APIError extends Error {
     this.code = problem?.code;
     this.status = response.status;
     this.problem = problem;
+    const wait = Number(response.headers.get("Retry-After") ?? NaN);
+    this.retryAfter = Number.isFinite(wait) && wait > 0 ? wait : undefined;
   }
 }
 

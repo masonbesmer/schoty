@@ -163,13 +163,13 @@ func Validate(d Definition) error {
 		add("", "Add at least one stage.")
 	}
 	if len(d.Stages) > MaxStages {
-		add("", "A pipeline has at most %d stages.", MaxStages)
+		add("", "A pipeline can have at most %d stages.", MaxStages)
 		return out
 	}
 	stages := map[string]Stage{}
 	for _, s := range d.Stages {
 		if !stageID.MatchString(s.ID) {
-			add(s.ID, "Stage ids start with a lowercase letter and use lowercase letters, digits, '_' and '-' (at most 32).")
+			add(s.ID, "The stage id must start with a lowercase letter and use only lowercase letters, digits, '_' and '-' (at most 32).")
 			continue
 		}
 		if _, dup := stages[s.ID]; dup {
@@ -206,7 +206,7 @@ func Validate(d Definition) error {
 		}
 	}
 	if plans > 1 {
-		add("", "A pipeline has at most one plan stage.")
+		add("", "A pipeline can have only one plan stage.")
 	}
 	if len(out) > 0 {
 		return out
@@ -247,13 +247,13 @@ func validateStage(s Stage, add func(string, string, ...any)) {
 		add(s.ID, "Stage %s needs a capability: lowercase letters, digits, '.', '_' and '-' (at most 50).", s.ID)
 	}
 	if s.TimeoutSeconds < MinTimeoutSeconds || s.TimeoutSeconds > MaxTimeoutSeconds {
-		add(s.ID, "Stage %s times out after 60 to 86400 seconds.", s.ID)
+		add(s.ID, "The timeout of stage %s must be 60 to 86400 seconds (1 minute to 24 hours).", s.ID)
 	}
 	if s.Retries < 0 || s.Retries > MaxRetries {
-		add(s.ID, "Stage %s retries 0 to %d times.", s.ID, MaxRetries)
+		add(s.ID, "Stage %s must be retried 0 to %d times.", s.ID, MaxRetries)
 	}
 	if s.Workspace != "" && s.Workspace != WorkspaceRepository && s.Workspace != WorkspaceNone {
-		add(s.ID, "Stage %s works in a repository or in none.", s.ID)
+		add(s.ID, "Stage %s must work in a repository or in none.", s.ID)
 	}
 	if s.Plan && (len(s.Needs) > 0 || s.Approval) {
 		add(s.ID, "The plan stage %s runs first: it needs no other stage and no approval.", s.ID)
@@ -265,23 +265,23 @@ func validateStage(s Stage, add func(string, string, ...any)) {
 		add(s.ID, "Stage %s needs too many stages.", s.ID)
 	}
 	if len(s.Inputs) > MaxPorts || len(s.Outputs) > MaxPorts {
-		add(s.ID, "Stage %s has at most %d inputs and %d outputs.", s.ID, MaxPorts, MaxPorts)
+		add(s.ID, "Stage %s can have at most %d inputs and %d outputs.", s.ID, MaxPorts, MaxPorts)
 		return
 	}
 	names := map[string]bool{}
 	for _, in := range s.Inputs {
 		if !portName.MatchString(in.Name) || names[in.Name] {
-			add(s.ID, "Stage %s input names start with a letter, use letters, digits and '_', and differ.", s.ID)
+			add(s.ID, "The input names of stage %s must start with a letter, use only letters, digits and '_', and differ.", s.ID)
 		}
 		names[in.Name] = true
 	}
 	names = map[string]bool{}
 	for _, o := range s.Outputs {
 		if !portName.MatchString(o.Name) || names[o.Name] {
-			add(s.ID, "Stage %s output names start with a letter, use letters, digits and '_', and differ.", s.ID)
+			add(s.ID, "The output names of stage %s must start with a letter, use only letters, digits and '_', and differ.", s.ID)
 		}
 		if !slices.Contains(outputKind, o.Type) {
-			add(s.ID, "Output %s of stage %s has type string, url or pull_request.", o.Name, s.ID)
+			add(s.ID, "Output %s of stage %s must have the type string, url or pull_request.", o.Name, s.ID)
 		}
 		names[o.Name] = true
 	}

@@ -703,7 +703,7 @@ func (s *Service) DryRunAutomation(ctx context.Context, actor, workspace, projec
 					step.Description = "The condition is " + step.Outcome + " for " + snap.Key + "."
 					finished[nodeID] = step.Outcome
 				case "delay":
-					step.Outcome, step.Description = "would_wait", "Would wait "+(time.Duration(node.DelaySeconds)*time.Second).String()+"."
+					step.Outcome, step.Description = "would_wait", "Would wait "+delayText(node.DelaySeconds)+"."
 					finished[nodeID] = "done"
 				default:
 					desc, err := m.describeAction(ctx, project, *node.Action, snap)
@@ -720,6 +720,23 @@ func (s *Service) DryRunAutomation(ctx context.Context, actor, workspace, projec
 		return nil
 	})
 	return problems, steps, err
+}
+
+// delayText is a delay as the rule's form shows it: "2 hours", "90 minutes", "1 day".
+func delayText(seconds int) string {
+	count, unit := seconds, "second"
+	switch {
+	case seconds%86400 == 0:
+		count, unit = seconds/86400, "day"
+	case seconds%3600 == 0:
+		count, unit = seconds/3600, "hour"
+	case seconds%60 == 0:
+		count, unit = seconds/60, "minute"
+	}
+	if count != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s", count, unit)
 }
 
 // unexpectedFailure is describeFailure's text for an error it does not know; the caller logs the error.

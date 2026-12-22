@@ -6,6 +6,7 @@ import { combine, paramFromChips, type IssueFilter } from "./filters.ts";
 import { fieldError, Alert, Form, FormError, useAction } from "./forms.tsx";
 import { ModeSwitch, modeFilter, type Mode } from "./IssueList.tsx";
 import { IssueRows } from "./IssueRows.tsx";
+import { may } from "./may.ts";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
 import { ViewHead, ViewOptions } from "./ProjectHeader.tsx";
 import { follow, href, navigate, useRoute } from "./route.ts";
@@ -31,7 +32,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
   const mode: Mode = route.mode ?? "all";
   // Across projects the newest issues lead (P04-011); a project's list keeps its own order.
   const sortKey = parseSort(route.sort) ?? "newest";
-  const { chips, filter, setChips } = useURLFilter();
+  const { chips, filter, setChips } = useURLFilter(projects.map((item) => item.id));
   const base: IssueFilter | undefined = mine ? { kind: "assigned-to-me" } : undefined;
   const query = combine(combine(base, modeFilter[mode]), filter);
   const issues = useInfiniteQuery({
@@ -77,7 +78,7 @@ export function Labels() {
   // Workspace owners and administrators add workspace labels, offered in every project, and that is their default (QA A17-3);
   // others may add labels only to projects they manage.
   const admin = isWorkspaceAdmin(role);
-  const scopes = [...(admin ? [{ id: "", name: "Workspace (every project)" }] : []), ...projects.map((item) => ({ id: item.id, name: item.name }))];
+  const scopes = [...(admin ? [{ id: "", name: "Workspace (every project)" }] : []), ...projects.filter((item) => may(item).configure).map((item) => ({ id: item.id, name: item.name }))];
   const lists = useQueries({ queries: projects.map((project) => ({
     queryKey: key("labels", project.id),
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
@@ -97,10 +98,11 @@ export function Labels() {
   const groups = [{ id: "", name: "Workspace", labels: shared },
     ...projects.map((project, at) => ({ id: project.id, name: project.name, labels: (lists[at]?.data ?? []).filter((label) => label.projectId === project.id) }))];
   const [name, setName] = useState("");
-  const [scope, setScope] = useState(admin ? "" : projects[0]?.id ?? "");
+  const [scope, setScope] = useState(scopes[0]?.id ?? "");
   const action = useAction();
   return <section aria-labelledby="labels-title">
     <ViewHead top title={<h1 id="labels-title" className="view-project">Labels</h1>} />
+    {scopes.length === 0 ? <p className="notice">Managers add labels to their projects, and workspace owners and admins add labels for every project. You don’t manage a project here.</p> : <>
     <Form className="labels-new" action={action} fieldset={false} submit={() => {
       void action.run(async () => {
         if (!name.trim()) throw fieldError("Enter a name for the label.", "name");
@@ -121,6 +123,7 @@ export function Labels() {
       <button type="submit" disabled={action.busy}>Add label</button>
     </Form>
     <p className="muted">{scope ? "A project’s label is offered only in that project." : "A workspace label is offered in every project, also to CSV imports."}</p>
+    </>}
     {lists.some((list) => list.isPending) && <Loading>Loading labels…</Loading>}
     {groups.filter((group) => group.labels.length > 0).map((group) => <section key={group.id || "workspace"} className="labels-group" aria-label={group.name}>
       <h2>{group.name} <span className="count">{group.labels.length}</span></h2>

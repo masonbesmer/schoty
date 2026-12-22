@@ -3,10 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog, DialogActions } from "../Dialog.tsx";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
-import { Alert, Form, FormError, val } from "../forms.tsx";
+import { Alert, fieldError, Form, FormError, val } from "../forms.tsx";
 import { useKey, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
+import { days, describeRule, ZoneInput, zoneProblem } from "./schedule.tsx";
 import { ask } from "../confirm.tsx";
+import { announce } from "../announce.tsx";
+import { may } from "../may.ts";
 import { formatStampIn, timeZone, today } from "../time.ts";
 import { MAX_DAY, withFieldErrors } from "../fieldErrors.ts";
 import { follow, href } from "../route.ts";
@@ -14,23 +17,11 @@ import { Loading } from "../loading.tsx";
 
 type Recurrence = components["schemas"]["Recurrence"];
 type Weekday = components["schemas"]["Weekday"];
-const days: [Weekday, string][] = [["MO", "Mon"], ["TU", "Tue"], ["WE", "Wed"], ["TH", "Thu"], ["FR", "Fri"], ["SA", "Sat"], ["SU", "Sun"]];
-const unit = { daily: ["day", "days"], weekly: ["week", "weeks"], monthly: ["month", "months"] } as const;
 const reasons: Record<string, string> = {
   manual: "Paused", owner_lost_access: "Paused: its owner can no longer create issues here. Resume to take it over.",
   template_invalid: "Paused: the template no longer validates. Fix the template, then resume.",
   owner_two_factor: "Paused: its owner must turn on two-step verification, which this workspace requires.",
 };
-
-/** Human summary such as "Every 2 weeks on Mon, Thu at 09:00 (Europe/Berlin)". */
-export function describeRule(r: Recurrence): string {
-  const every = r.interval === 1 ? `Every ${unit[r.frequency][0]}` : `Every ${String(r.interval)} ${unit[r.frequency][1]}`;
-  // A weekly rule with no day runs on its start date's weekday (A08-4).
-  const weekdays = r.byDay.length > 0 ? r.byDay : [days[(new Date(`${r.startDate}T12:00:00Z`).getUTCDay() + 6) % 7]?.[0] ?? "MO"];
-  const on = r.frequency === "weekly" ? ` on ${weekdays.map((d) => days.find(([k]) => k === d)?.[1] ?? d).join(", ")}`
-    : r.frequency === "monthly" ? ` on day ${r.byMonthDay.map((d) => d === -1 ? "last" : String(d)).join(", ")}` : "";
-  return `${every}${on} at ${r.time} (${r.timeZone})`;
-}
 
 function useRecurrences(project: string) {
   const { workspace } = useScope();
@@ -67,6 +58,8 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
     <Form action={action} submit={(fields) => {
       action.run(async () => {
         if (frequency === "weekly" && fields.getAll("byDay").length === 0) throw new Error("Choose at least one day of the week.");
+        const zone = zoneProblem(val(fields, "timeZone"));
+        if (zone) throw fieldError(zone, "timeZone");
         const monthDays = val(fields, "byMonthDay").split(",").map((part) => part.trim()).filter(Boolean).map(Number);
         const body = {
           templateId: val(fields, "template"), frequency, interval: Number(val(fields, "interval") || "1"),
@@ -108,9 +101,9 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
       <div className="row">
         <label className="field"><span>Starts</span><input name="startDate" type="date" required min="2000-01-01" max={MAX_DAY} defaultValue={rule?.startDate ?? startDay} /></label>
         <label className="field"><span>Time</span><input name="time" type="time" required defaultValue={rule?.time ?? "09:00"} /></label>
-        <label className="field"><span>Time zone</span><input name="timeZone" required maxLength={64} defaultValue={rule?.timeZone ?? timeZone()} /></label>
+        <label className="field"><span>Time zone</span><ZoneInput name="timeZone" defaultValue={rule?.timeZone ?? timeZone()} /></label>
       </div>
-      <p className="hint">Saving makes you the rule’s owner: issues are created as you. Missed occurrences are skipped; you can catch up later.</p>
+      <p className="hint">Saving makes you the rule’s owner: issues are created as you. Dates missed while the server was down are skipped, and you can catch up on them later. Dates that pass while the rule is paused are not created.</p>
       <FormError />
       <DialogActions><button type="submit">{rule ? "Save rule" : "Create rule"}</button></DialogActions>
     </Form>
@@ -158,6 +151,7 @@ export function Recurrences({ project }: { project: Project }) {
   const refresh = useRefresh();
   const action = useAdminAction();
   const [editing, setEditing] = useState<Recurrence | "new">();
+  const { configure } = may(project);
   const path = (r: Recurrence) => ({ path: { workspace, project: project.id, recurrence: r.id }, header: { "If-Match": versionTag(r.version) } });
   return <section className="panel" aria-labelledby="recurrences-title">
     {action.dialog}
@@ -167,13 +161,17 @@ export function Recurrences({ project }: { project: Project }) {
       <p><strong>{name}</strong> — {describeRule(r)}</p>
       <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${formatStampIn(r.nextOccurrenceAt, r.timeZone)}` : reasons[r.pauseReason ?? "manual"]}
         {r.lastOccurrenceDate && ` · Last: ${r.lastOccurrenceDate}`}{(r.skippedCount ?? 0) > 0 && ` · ${String(r.skippedCount)} skipped`}</p>
+      {/* A pause leaves nothing to catch up on (ADR 0035): the next issue is the first one due after Resume (P19-010). */}
+      {r.state !== "active" && configure && <p className="hint">Resume starts with the next date after today. Issues that were due while the rule was paused are not created, and there is nothing to catch up on.</p>}
       <History project={project} rule={r} />
-      <div className="actions">
+      {configure && <div className="actions">
         <button className="secondary" onClick={() => { setEditing(r); }}>Edit<span className="visually-hidden"> {name}</span></button>
         <button className="secondary" disabled={action.busy} onClick={() => {
           action.run(async () => {
-            data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/state", { params: path(r), body: { state: r.state === "active" ? "paused" : "active" } }));
+            const now = data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/state", { params: path(r), body: { state: r.state === "active" ? "paused" : "active" } }));
             await refresh();
+            announce(now.state !== "active" ? `${name ?? "The rule"} is paused. No issues are created until you resume it.`
+              : `${name ?? "The rule"} is active again.${now.nextOccurrenceAt ? ` The next issue is created on ${formatStampIn(now.nextOccurrenceAt, now.timeZone)}.` : ""}`);
           });
         }}>{r.state === "active" ? "Pause" : "Resume"}<span className="visually-hidden"> {name}</span></button>
         {(r.skippedCount ?? 0) > 0 && <button className="secondary" disabled={action.busy} onClick={() => {
@@ -190,10 +188,10 @@ export function Recurrences({ project }: { project: Project }) {
             });
           });
         }}>Delete<span className="visually-hidden"> {name}</span></button>
-      </div>
+      </div>}
     </li>)}</ul>
     <Alert>{action.error}</Alert>
-    {!project.archivedAt && (templates?.length ?? 0) > 0 && <button onClick={() => { setEditing("new"); }}>New recurring issue</button>}
+    {configure && (templates?.length ?? 0) > 0 && <button className="secondary" onClick={() => { setEditing("new"); }}>New recurring issue</button>}
     {editing && <RuleForm project={project} rule={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
   </section>;
 }

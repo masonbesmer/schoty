@@ -3772,7 +3772,8 @@ export interface paths {
         put: operations["updateWorkflowDraft"];
         /** @description Needs a recent sign-in (else 403 `recent_auth_required`). */
         post: operations["cloneWorkflowDraft"];
-        delete?: never;
+        /** @description Discards the draft; the published version and the workflow's name stay (ADR 0179). A workflow that was never published, or has no draft, answers 409 `workflow_draft_conflict`. Workspace owners and admins. Needs a recent sign-in (else 403 `recent_auth_required`). */
+        delete: operations["discardWorkflowDraft"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3887,6 +3888,7 @@ export interface paths {
             };
             cookie?: never;
         };
+        /** @description The status changes the caller can make now. With `to`, `route` says how to get to that status of the workflow step by step; left out for read-only callers. */
         get: operations["listIssueTransitions"];
         put?: never;
         post?: never;
@@ -4743,6 +4745,11 @@ export interface components {
             id: string;
             displayName: string;
             role: components["schemas"]["WorkspaceRole"];
+            /**
+             * @description A person or a service identity.
+             * @enum {string}
+             */
+            kind: "person" | "service";
         };
         GrantableUserPage: {
             items: components["schemas"]["GrantableUser"][];
@@ -5686,6 +5693,8 @@ export interface components {
             transitions?: components["schemas"]["AvailableTransition"][];
             /** @description With transition_unavailable, transition_validation_failed, move_status_unreachable and binding_status_unreachable, the kinds of the workflow rules that decided the failure. */
             failedRules?: string[];
+            /** @description With transition_unavailable and transition_validation_failed, every rule the change does not meet, with the field or the approvals it asks for (ADR 0179). */
+            unmetRules?: components["schemas"]["UnmetRule"][];
         };
         FieldError: {
             field: string;
@@ -5826,11 +5835,40 @@ export interface components {
             fields?: components["schemas"]["IssueFieldValues"];
             acknowledgedWarnings?: string[];
         };
+        /** @description A workflow rule an issue does not meet now, and what would meet it (ADR 0179). */
+        UnmetRule: {
+            /** @description The rule's kind (WorkflowRule.kind). */
+            kind: string;
+            /**
+             * Format: uuid
+             * @description field-required and field-equals: the field.
+             */
+            fieldId?: string;
+            /** @description The field's name. */
+            fieldName?: string;
+            /**
+             * Format: int32
+             * @description approvals: how many are needed.
+             */
+            needed?: number;
+            /**
+             * Format: int32
+             * @description approvals: how many count for the caller now.
+             */
+            given?: number;
+            /**
+             * @description approvals: whose approvals count.
+             * @enum {string}
+             */
+            role?: "contributor" | "manager";
+        };
         AvailableTransition: {
             /** Format: uuid */
             id: string;
             name: string;
             to: string;
+            /** @description GET transitions only: the rules checked when the transition runs that the issue does not meet now. A required field can be sent with the transition (`fields`). */
+            unmetRules?: components["schemas"]["UnmetRule"][];
         };
         UnavailableTransition: {
             /** Format: uuid */
@@ -5839,6 +5877,15 @@ export interface components {
             to: string;
             /** @description The kinds of the workflow rules whose failure keeps the transition unavailable (as Problem.failedRules). */
             failedRules: string[];
+            /** @description The same rules with the field or the approvals they ask for (as Problem.unmetRules). */
+            unmetRules?: components["schemas"]["UnmetRule"][];
+        };
+        /** @description How an issue gets from its status to the status asked for with `to` (ADR 0179). */
+        TransitionRoute: {
+            /** @description The shortest run of defined transitions there whose rules all pass for the caller now. Done and Canceled statuses are entered only by the last one. Empty when there is none. */
+            steps: components["schemas"]["AvailableTransition"][];
+            /** @description Without a route, the rules that stop the caller on the way; empty when no transitions lead there at all. */
+            unmetRules?: components["schemas"]["UnmetRule"][];
         };
         WorkflowTransitionPage: {
             items: components["schemas"]["AvailableTransition"][];
@@ -5852,6 +5899,7 @@ export interface components {
             approvalsNeeded?: boolean;
             /** @description Defined transitions from the issue's current status whose condition the caller does not meet now, each with the kinds of the rules that failed, so clients can show them disabled with the reason (ADR 0155). Empty for read-only callers. */
             unavailable?: components["schemas"]["UnavailableTransition"][];
+            route?: components["schemas"]["TransitionRoute"];
         };
         /** @enum {string} */
         SearchResultKind: "issue" | "project" | "label" | "user";
@@ -15194,6 +15242,34 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    discardWorkflowDraft: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     updateWorkflowSettings: {
         parameters: {
             query?: never;
@@ -15353,7 +15429,9 @@ export interface operations {
     };
     listIssueTransitions: {
         parameters: {
-            query?: never;
+            query?: {
+                to?: string;
+            };
             header?: never;
             path: {
                 workspace: components["parameters"]["WorkspaceID"];

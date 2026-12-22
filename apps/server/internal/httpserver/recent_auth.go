@@ -47,6 +47,7 @@ var recentAuthPermission = map[string]tenancy.Permission{
 	"POST " + workspaceRoutePrefix + "/workflows":                                   tenancy.ManageWorkspace,
 	"POST " + workspaceRoutePrefix + "/workflows/{workflow}/draft":                  tenancy.ManageWorkspace,
 	"PUT " + workspaceRoutePrefix + "/workflows/{workflow}/draft":                   tenancy.ManageWorkspace,
+	"DELETE " + workspaceRoutePrefix + "/workflows/{workflow}/draft":                tenancy.ManageWorkspace,
 	"PUT " + workspaceRoutePrefix + "/workflows/{workflow}/settings":                tenancy.ManageWorkspace,
 	"POST " + workspaceRoutePrefix + "/workflows/{workflow}/publish":                tenancy.ManageWorkspace,
 	"POST " + workspaceRoutePrefix + "/plugins":                                     tenancy.ManageWorkspace,

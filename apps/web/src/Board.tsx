@@ -1,12 +1,13 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 import { APIError, api, data, message, pages, problemCode, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { Alert, Checklist, Form, FormError, useAction } from "./forms.tsx";
-import { blockedMessage } from "./rules.ts";
+import { blockedMessage, unmetNote } from "./rules.ts";
+import { useTransitions } from "./Transitions.tsx";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ViewMenu } from "./ViewList.tsx";
@@ -15,7 +16,7 @@ import { CardAssignee, CardButtons } from "./CardButtons.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { SubIssuesIcon } from "./icons/board.tsx";
 import { SaveAsView, copyColumns } from "./SaveView.tsx";
-import { isLate, projectOfView, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { categoryRank, isLate, projectOfView, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
@@ -36,7 +37,9 @@ type Transition = components["schemas"]["AvailableTransition"];
 type Move = { issue: Issue; column: string; previousId?: string | undefined; nextId?: string | undefined; focus?: boolean | undefined };
 /** The card being dragged and the column it comes from: a drag over a column cannot read which card it carries. */
 type Drag = { id: string; from: string };
-type Pending = Move & { transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined };
+type Pending = Move & { transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined;
+  /** The name of the chosen transition, for the message when it is refused. */
+  via?: string | undefined };
 type CardPage = components["schemas"]["BoardCardPage"];
 type IssuePage = components["schemas"]["IssueQueryPage"];
 
@@ -88,6 +91,8 @@ function Card({ issue, column, columns, order, manual, fields, mark, onDrag, onM
   const columnIndex = columns.findIndex((item) => item.id === column);
   const status = workflowStatus(types, issue);
   const statusName = status?.name ?? issue.status;
+  // In a column of several statuses the icon alone does not tell them apart, so the card says which it is in (P18-014).
+  const shared = new Set(columns.find((item) => item.id === column)?.mappings.filter((item) => item.projectId === issue.projectId).map((item) => workflowStatus(types, item)?.name ?? item.status)).size > 1;
   const parent = issue.parentId ? Object.values(order).flat().find((item) => item.id === issue.parentId) : undefined;
   const children = issue.childCounts;
   const assignees = issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : `Person ${id.slice(-4)}`));
@@ -122,7 +127,7 @@ function Card({ issue, column, columns, order, manual, fields, mark, onDrag, onM
     navigate({ ...route, issue: issue.key });
   }}>
     <div className="card-head">
-      {show("status") && status && <StatusMark status={status} />}
+      {show("status") && status && (shared ? <span className="card-status"><StatusMark status={status} />{status.name}</span> : <StatusMark status={status} />)}
       {show("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
       {/* The key is the card's link; its name reads the title too. */}
       <a className="card-link" href={href({ workspace, issue: issue.key })} onKeyDown={keyboard}
@@ -352,9 +357,19 @@ function OpenBlockers({ issue }: { issue: Issue }) {
     <a className="key-title" href={href({ ...route, issue: item.key })}><code>{item.key}</code> {item.title}</a></li>)}</ul>;
 }
 
-/** Asks which transition to take, or whether to move an issue with open blockers (board and backlog moves). */
-export function TransitionChoice<T extends { issue: Issue; transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined }>(
-  { pending, target = "this column", returnFocus, onChoose, onClose }: { pending: T; target?: string; returnFocus: () => Element | null; onChoose: (next: T) => void; onClose: () => void }) {
+/**
+ * Asks which transition to take, or whether to move an issue with open blockers (board and backlog moves). A transition the
+ * server would refuse now is off, with the reason, as in the Status popup (P18-015).
+ */
+export function TransitionChoice<T extends { issue: Issue; transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined; via?: string | undefined }>(
+  { pending, target = "this column", returnFocus, onChoose, onClose }: { pending: T; target?: string | undefined; returnFocus: () => Element | null; onChoose: (next: T) => void; onClose: () => void }) {
+  const id = useId();
+  const known = useTransitions(pending.issue).data;
+  const note = (edge: Transition) => {
+    const offered = known?.items.find((item) => item.id === edge.id), refused = known?.unavailable?.find((item) => item.id === edge.id);
+    const unmet = refused ?? (offered?.unmetRules?.length ? offered : undefined);
+    return unmet && unmetNote(unmet);
+  };
   if (pending.warning) {
     return <Dialog title="Open blockers" returnFocus={returnFocus} onClose={onClose}>
       <p>{pending.issue.key} has open blockers. Move it anyway?</p>
@@ -364,8 +379,13 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
   }
   return <Dialog title="Choose a transition" returnFocus={returnFocus} onClose={onClose}>
     <p>More than one transition leads to {target} for {pending.issue.key}.</p>
-    <DialogActions>{(pending.transitions ?? []).map((item) =>
-      <button type="button" key={item.id} onClick={() => { onChoose({ ...pending, transitions: undefined, transitionId: item.id }); }}>{item.name}</button>)}</DialogActions>
+    <div className="transitions"><ul className="actions" aria-label="Transitions">{(pending.transitions ?? []).map((item) => {
+      const why = note(item);
+      return <li key={item.id}><button type="button" className="secondary" disabled={Boolean(why)} aria-describedby={why && `${id}-${item.id}`}
+        onClick={() => { onChoose({ ...pending, transitions: undefined, transitionId: item.id, via: item.name }); }}>{item.name}</button>
+        {why && <span id={`${id}-${item.id}`} className="hint">{why}</span>}</li>;
+    })}</ul></div>
+    <DialogActions />
   </Dialog>;
 }
 
@@ -421,12 +441,12 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   }, []);
   const [drag, setDrag] = useState<Drag>();
   useEffect(() => { focusCard(); }, [order, focusCard]);
-  const { chips, filter, setChips } = useURLFilter(Boolean(project));
+  const projects = useViewProjects(view);
+  const { chips, usable, filter, setChips } = useURLFilter(projects, Boolean(project));
   const route = useRoute();
   const sortKey = parseSort(route.sort);
   const sort = sortKey && sorts[sortKey];
   const queried = Boolean((filter || sort) && view.query);
-  const projects = useViewProjects(view);
   const filtered = useFilteredCards(view, filter, sort);
   const shown = filtered.data?.pages.reduce((sum, page) => sum + page.items.length, 0) ?? 0;
   const fields = cardFieldsOf(view.display);
@@ -509,7 +529,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
         if (code === "transition_warning") { asked = true; setPending({ ...next, warning: true }); return; }
         setPending(undefined);
         acknowledged.current = false;
-        const blocked = blockedMessage(error);
+        const blocked = blockedMessage(error, `${next.issue.key} can’t move to ${target}${next.via ? ` by “${next.via}”` : ""}`);
         if (blocked) throw new Error(blocked, { cause: error });
         if (code === "transition_unavailable") {
           const source = list.find((item) => item.id === from)?.name;
@@ -517,7 +537,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
             + "to a status in that column. Its Status menu lists where it can go next.", { cause: error });
         }
         if (code === "stale_board" || code === "stale_version" || code === "invalid_page") {
-          throw new Error("The board changed while you were moving the card. It has been refreshed; try again.", { cause: error });
+          throw new Error(`${next.issue.key} was not moved: the board changed meanwhile. It has been refreshed; try again.`, { cause: error });
         }
         throw error;
       } finally {
@@ -544,7 +564,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   const filters = <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects} epics={project}
     unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
     {/* The Epic chip is the `epic=` link, not part of the view's filter, so it is never saved into the view. */}
-    <SaveToView view={view} chips={chips.filter((chip) => chip.field !== "epic")} />
+    <SaveToView view={view} chips={usable.filter((chip) => chip.field !== "epic")} />
   </FilterBar>;
   const stored = view.query?.sort;
   const savedSort = stored && (Object.keys(sorts) as SortKey[]).find((item) => sorts[item].field === stored.field && sorts[item].direction === stored.direction);
@@ -593,7 +613,8 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {projectPage && <ReadOnlyNote project={projectPage} />}
     {board && board.columns.length > 0 && !queried && board.unmappedCount === 0 && board.columns.every((column) => order[column.id]?.length === 0) && emptyNote}
     {(note ?? hidden) && <p className="muted view-note">{note && <span>{note}</span>} {hidden && <span>{hidden}</span>}</p>}
-    <Alert>{action.error}</Alert>
+    {/* Over the columns, not above them: a refused move leaves the board where it was (P18-016). */}
+    {action.error && <div className="board-alert"><div><Alert>{action.error}</Alert><button type="button" className="quiet icon-only" aria-label="Dismiss" onClick={action.clear}>×</button></div></div>}
     {columns.error && <Alert>{message(columns.error)}</Alert>}
     {columns.isPending && <SkeletonBoard label="Loading board…" />}
     {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
@@ -617,7 +638,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
       <span role="status">Showing {shown} of {filtered.data.pages[0]?.total ?? shown} matching issues.</span>{" "}
       <LoadMore query={filtered} rows=".board .card-link" />
     </p>}
-    {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} onClose={() => { setPending(undefined); }}
+    {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} target={board?.columns.find((item) => item.id === pending.column)?.name} onClose={() => { setPending(undefined); }}
       returnFocus={() => document.querySelector(`.board [data-issue="${pending.issue.id}"] .card-link`)}
       onChoose={(next) => { if (pending.warning) acknowledged.current = true; move({ ...next, focus: true }); }} />}
     {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={closeEdit} />}
@@ -646,6 +667,9 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
           column.mappings.push({ projectId: project, type: type.type.key, status: status.id, default: false });
         }
       }
+      // Types may share names in another order: the columns stand by category.
+      const rank = (column: (typeof result)[number]) => Math.min(...column.mappings.map((item) => categoryRank[types.data?.find((type) => type.type.key === item.type)?.statuses?.find((status) => status.id === item.status)?.category ?? "canceled"]));
+      result.sort((a, b) => rank(a) - rank(b));
       data(await api.PUT("/workspaces/{workspace}/views/{view}/columns", {
         params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(columns.viewVersion) } }, body: { columns: result },
       }));

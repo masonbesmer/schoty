@@ -15,12 +15,12 @@ export const runStateLabel: Record<components["schemas"]["AgentRunState"], strin
 
 export const approvalKindLabel: Record<Approval["kind"], string> = { start: "Start", stage: "Stage", merge: "Merge", custom: "Other", question: "Question", plan: "Plan", permission: "Tool outside the plan" };
 
-/** Agent profiles of the workspace (every member may read them). */
-export function useAgentProfiles() {
+/** Agent profiles of the workspace: every member may read them, a guest may not (P12-014). */
+export function useAgentProfiles(enabled = true) {
   const { workspace } = useScope();
   const key = useKey();
   return useQuery({
-    queryKey: key("agent-profiles"),
+    queryKey: key("agent-profiles"), enabled,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/agent-profiles", { params: { path: { workspace } }, signal })).items,
   });
 }

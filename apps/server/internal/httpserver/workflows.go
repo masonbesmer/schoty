@@ -124,6 +124,20 @@ func (h *handlers) UpdateWorkflowDraft(ctx context.Context, req api.UpdateWorkfl
 	return api.UpdateWorkflowDraft200JSONResponse{Body: result, Headers: api.UpdateWorkflowDraft200ResponseHeaders{ETag: versionTag(result.Revision)}}, err
 }
 
+func (h *handlers) DiscardWorkflowDraft(ctx context.Context, req api.DiscardWorkflowDraftRequestObject) (api.DiscardWorkflowDraftResponseObject, error) {
+	p, problem, status := h.recentlySignedIn(ctx)
+	if problem != nil {
+		return api.DiscardWorkflowDraftdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	result, err := h.tenancy.DiscardWorkflowDraft(ctx, p.UserID, req.Workspace, req.Workflow, tenancyMeta(ctx), req.Params.IfMatch)
+	if status, problem := h.workflowProblem(ctx, err); status != 0 {
+		return api.DiscardWorkflowDraftdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.DiscardWorkflowDraft200JSONResponse{Body: result, Headers: api.DiscardWorkflowDraft200ResponseHeaders{ETag: versionTag(result.Revision)}}, err
+}
+
 func (h *handlers) UpdateWorkflowSettings(ctx context.Context, req api.UpdateWorkflowSettingsRequestObject) (api.UpdateWorkflowSettingsResponseObject, error) {
 	p, problem, status := h.recentlySignedIn(ctx)
 	if problem != nil {
@@ -203,7 +217,7 @@ func (h *handlers) ListIssueTransitions(ctx context.Context, req api.ListIssueTr
 	if problem != nil {
 		return api.ListIssueTransitionsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, version, err := h.tenancy.ListIssueTransitions(ctx, p.UserID, req.Workspace, req.Issue)
+	result, version, err := h.tenancy.ListIssueTransitions(ctx, p.UserID, req.Workspace, req.Issue, req.Params.To)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.ListIssueTransitionsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -241,7 +255,7 @@ func (h *handlers) GetIssueStatusHistory(ctx context.Context, req api.GetIssueSt
 	return api.GetIssueStatusHistory200JSONResponse(result), nil
 }
 
-// failedRules names the rule kinds that blocked a transition, never the facts they read.
+// failedRules names the rules that blocked a transition and what they ask for, never the facts they read.
 func failedRules(err error, p api.Problem) api.Problem {
 	var rules tenancy.TransitionRuleError
 	if errors.As(err, &rules) && len(rules.Rules) > 0 {
@@ -250,6 +264,9 @@ func failedRules(err error, p api.Problem) api.Problem {
 			kinds[i] = string(kind)
 		}
 		p.FailedRules = &kinds
+		if len(rules.Unmet) > 0 {
+			p.UnmetRules = &rules.Unmet
+		}
 	}
 	return p
 }

@@ -171,13 +171,13 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* The panel's popups are the select list at 212px (ADR 0089); the date card keeps its size. */
 .issue-aside .select-popup:not(.wide) { width: calc(212 * var(--px)); }
 .status-popup { display: grid; }
+.status-popup, .status-popup > div { max-height: inherit; }
+.status-popup .select-popup, .issue-aside .status-popup .select-popup { width: calc(280 * var(--px)); }
+.fill-fields { width: calc(280 * var(--px)); max-width: 100%; max-height: inherit; overflow-y: auto; box-sizing: border-box; padding: calc(12 * var(--px)) calc(16 * var(--px)); }
+.dialog .fill-fields { width: auto; padding: 0; }
+.fill-fields .actions { margin-block: 0; }
 .issue-aside .status-popup:has(.status-blockers) .select-popup { width: auto; }
-/* The Change status dialog: one move to a line, with the reason beside one that is not available (P12-002). */
-.transitions, .transitions .actions { display: grid; justify-items: start; gap: .5rem; }
-.transitions .actions { margin: 0; padding: 0; list-style: none; }
-.transitions .actions li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
-.transitions .actions button { display: inline-flex; align-items: center; gap: .5rem; }
-.status-blockers { inline-size: calc(236 * var(--px)); max-inline-size: 100%; padding: calc(12 * var(--px)) calc(16 * var(--px)) 0; font-size: calc(13 * var(--px)); }
+.status-blockers { inline-size: calc(280 * var(--px)); max-inline-size: 100%; padding: calc(12 * var(--px)) calc(16 * var(--px)) 0; font-size: calc(13 * var(--px)); }
 .status-popup > .notice { margin: 0 calc(8 * var(--px)) calc(8 * var(--px)); }
 /* Labels with none set: a rounded "Add label" button (13px as the other values, 16px radius, sized to its text). */
 .issue-view .issue-aside .prop.pill .prop-value { justify-self: start; padding: 0 calc(10 * var(--px)) 0 calc(8 * var(--px)); font-size: calc(13 * var(--px)); border-radius: calc(16 * var(--px)); }

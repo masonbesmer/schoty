@@ -5,7 +5,9 @@ import { useState } from "react";
 import { api, data, message, requestKey, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
-import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
+import { byCategory, isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
+import { announce } from "../announce.tsx";
+import { Picker } from "../Picker.tsx";
 import { href, navigate, useRoute } from "../route.ts";
 import { ask } from "../confirm.tsx";
 import { useLeaveGuard } from "../leave.ts";
@@ -168,6 +170,7 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
   edge: Transition; statuses: Status[]; onChange: (edge: Transition) => void; onRemove: () => void;
 }) {
   const fields = useFields();
+  const fieldName = (field: string) => fields.data?.find((item) => item.id === field)?.definition.name ?? "A field";
   const roles = conditionRoles(edge.condition);
   const checks = validatorChecks(edge.validator);
   const set = (patch: Partial<Transition>) => { onChange({ ...edge, ...patch }); };
@@ -195,8 +198,9 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
       </select></label>
     </div>
     <details>
-      <summary>Rules for {edge.name || "this transition"}</summary>
-      {roles ? <fieldset className="checks"><legend>Only these roles (none means anyone who can edit the issue)</legend>
+      <summary><span>Rules for {edge.name || "this transition"}<span className="muted">: {ruleText(edge, fieldName) || "none"}</span></span></summary>
+      {roles ? <fieldset className="checks"><legend>Who may use it</legend>
+        <p className="hint">With none ticked, everyone who can edit the issue may.</p>
         {ruleRoles.map((role) => <label key={role} className="check"><input type="checkbox" checked={roles.includes(role)}
           onChange={(event) => { toggleRole(role, event.target.checked); }} /> {roleLabel[role]}</label>)}
       </fieldset> : <p className="muted">This transition has a custom condition. It is kept as is.</p>}
@@ -218,13 +222,13 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
             if (checks.approvals) setChecks({ ...checks, approvals: { ...checks.approvals, role: event.target.value === "manager" ? "manager" : "contributor" } });
           }}>{Object.entries(approverLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>}
         </div>
-        {(fields.data ?? []).filter((field) => field.definition.active || checks.fields.includes(field.id)).map((field) =>
-          <label key={field.id} className="check"><input type="checkbox" checked={checks.fields.includes(field.id)} onChange={(event) => {
-            setChecks({ ...checks, fields: event.target.checked ? [...checks.fields, field.id] : checks.fields.filter((id) => id !== field.id) });
-          }} /> {field.definition.name} is filled in</label>)}
+        {/* One field that lists them, not a checkbox for every field of the workspace on every transition (P18-013). */}
+        {(checks.fields.length > 0 || Boolean(fields.data?.some((field) => field.definition.active))) && <Picker label="Fields that must be filled in" selected={checks.fields} nameOf={fieldName}
+          options={(fields.data ?? []).filter((field) => field.definition.active || checks.fields.includes(field.id)).map((field) => ({ id: field.id, label: field.definition.name }))}
+          onChange={(ids) => { setChecks({ ...checks, fields: ids }); }} />}
       </fieldset> : <p className="muted">This transition has a custom validator. It is kept as is.</p>}
     </details>
-    <button type="button" className="quiet danger" onClick={onRemove}>Remove transition</button>
+    <button type="button" className="quiet danger" onClick={onRemove}>Remove transition<span className="visually-hidden"> {edge.name}</span></button>
   </li>;
 }
 
@@ -274,6 +278,21 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
         <p>This draft was saved elsewhere (revision {workflow.revision}) while you were editing it. Your changes are kept here; saving them is refused until you load the newer draft.</p>
         <button type="button" className="secondary" onClick={() => { ask({ title: "Load the newer draft?", detail: "Your unsaved changes here are dropped.", action: "Load newer draft" }, load); }}>Load newer draft</button>
       </div>}
+      <div className="section-head"><h3 id="draft-title">Draft</h3>
+        {workflow.latestVersion > 0 && <button type="button" className="secondary danger" onClick={() => {
+          ask({ title: `Discard the draft of ${workflow.name}?`, detail: `Everything changed in it since version ${String(workflow.latestVersion)} is lost. Version ${String(workflow.latestVersion)} stays in use, and so does the workflow’s name.`, action: "Discard draft" }, () => {
+            action.run(async () => {
+              const result = await api.DELETE("/workspaces/{workspace}/workflows/{workflow}/draft", { params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": versionTag(workflow.revision) } } });
+              if (result.response.status === 412) { await onSaved(); throw new Error("This draft was changed meanwhile, so it was not discarded. Look at it again first."); }
+              data(result);
+              setDef(base.def); setName(base.name);
+              await onSaved();
+              announce("Draft discarded.");
+              focusSoon("workflow-title");
+            });
+          });
+        }}>Discard draft</button>}</div>
+      <p className="hint">{workflow.latestVersion > 0 ? `Nothing here is in use until you publish it; version ${String(workflow.latestVersion)} is.` : "Nothing here is in use until you publish it."}</p>
       <label className="field"><span>Workflow name</span><input value={name} required maxLength={100} onChange={(event) => { setName(event.target.value); }} /></label>
       <h3>Statuses</h3>
       <TableScroll label="Draft statuses" actions cards><table className="issues">
@@ -291,7 +310,7 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
           </select></td>
           <td><label className="check-target"><input type="radio" name="initial" aria-label={`Start new issues in ${status.name}`} checked={def.initialStatus === status.id}
             onChange={() => { setDef({ ...def, initialStatus: status.id }); }} /></label></td>
-          <td>{def.statuses.length > 1 && <button type="button" className="quiet danger" onClick={() => { removeStatus(status.id); }}>Remove {status.name}</button>}</td>
+          <td>{def.statuses.length > 1 && <button type="button" className="quiet danger" onClick={() => { removeStatus(status.id); }}>Remove<span className="visually-hidden"> {status.name}</span></button>}</td>
         </tr>)}</tbody>
       </table></TableScroll>
       <div className="inline-form">
@@ -302,7 +321,7 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
         }}>Add status</button>
       </div>
       <h3>Transitions</h3>
-      <ul className="records">{def.transitions.map((edge) => <TransitionRow key={edge.id} edge={edge} statuses={def.statuses}
+      <ul className="records">{def.transitions.map((edge) => <TransitionRow key={edge.id} edge={edge} statuses={byCategory(def.statuses)}
         onChange={(next) => { setDef({ ...def, transitions: def.transitions.map((item) => item.id === edge.id ? next : item) }); }}
         onRemove={() => { setDef({ ...def, transitions: def.transitions.filter((item) => item.id !== edge.id) }); }} />)}</ul>
       <button type="button" className="secondary" onClick={() => {
@@ -356,7 +375,7 @@ function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; 
             <td><select aria-label={`Move issues from ${removed.status} to`} value={mappings[removed.status] ?? ""}
               onChange={(event) => { setMappings({ ...mappings, [removed.status]: event.target.value }); setStale(true); }}>
               <option value="">{removed.count > 0 || boards > 0 ? "Choose a status" : "No mapping needed"}</option>
-              {statuses.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
+              {byCategory(statuses).map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
             </select></td>
             <td>{boards > 0 && <label className="check"><input type="checkbox" checked={disabled.includes(removed.status)} onChange={(event) => {
               setDisabled(event.target.checked ? [...disabled, removed.status] : disabled.filter((item) => item !== removed.status));
@@ -394,7 +413,7 @@ function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; 
 }
 
 function WorkflowDetail({ id }: { id: string }) {
-  const { workspace } = useScope();
+  const { workspace, projects } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAdminAction();
@@ -416,21 +435,37 @@ function WorkflowDetail({ id }: { id: string }) {
   const current = workflow.data;
   if (!current) return <Loading>Loading workflow…</Loading>;
   const publishedRules = hasRules(published.data);
+  /** Says what the switch changes and where before it is thrown: it works in every project at once. */
+  const toggleOpen = (openTransitions: boolean) => {
+    action.run(async () => {
+      const uses = (await Promise.all(projects.map(async (project) => {
+        const types = data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", { params: { path: { workspace, project: project.id } } })).items;
+        return { project: project.name, types: types.filter((type) => type.workflow?.workflowId === current.id).map((type) => type.type.settings.name) };
+      }))).filter((use) => use.types.length > 0);
+      const apply = () => {
+        setClosedByPublication(false);
+        action.run(async () => {
+          data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/settings", {
+            params: { path: { workspace, workflow: current.id }, header: { "If-Match": versionTag(current.revision) } }, body: { openTransitions },
+          }));
+          await refresh();
+          announce(`Open transitions are ${openTransitions ? "on" : "off"}.`);
+        });
+      };
+      if (uses.length === 0) { apply(); return; }
+      ask({ title: `Turn open transitions ${openTransitions ? "on" : "off"}?`,
+        detail: `${openTransitions ? "Issues can then move between any statuses." : "Issues can then move only along the workflow’s transitions."} This applies at once to ${uses.map((use) => `${use.types.join(", ")} in ${use.project}`).join("; ")}.`,
+        action: openTransitions ? "Turn on" : "Turn off" }, apply);
+    });
+  };
   return <section aria-labelledby="workflow-title">
     {action.dialog}
     <h2 id="workflow-title">{current.name}</h2>
     <p className="muted">Published version {current.latestVersion || "none"} · draft revision {current.revision}</p>
-    {/* ADR 0093: applies at once to every project and type bound to any version, so it is not part of the draft. */}
-    <label className="check"><input type="checkbox" checked={current.openTransitions} disabled={action.busy} onChange={(event) => {
-      const openTransitions = event.target.checked;
-      setClosedByPublication(false);
-      action.run(async () => {
-        data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/settings", {
-          params: { path: { workspace, workflow: current.id }, header: { "If-Match": versionTag(current.revision) } }, body: { openTransitions },
-        }));
-        await refresh();
-      });
-    }} /> Open transitions: issues can move from any status to any other status. Where a transition below joins two statuses, its rules still apply.</label>
+    {/* ADR 0093: applies at once to every project and type bound to any version, so it stands apart from the draft (P18-012). */}
+    <section className="live-settings" aria-labelledby="live-title">
+    <h3 id="live-title">Applies at once</h3>
+    <label className="check"><input type="checkbox" checked={current.openTransitions} disabled={action.busy} onChange={(event) => { toggleOpen(event.target.checked); }} /> Open transitions: issues can move from any status to any other status. Where a transition below joins two statuses, its rules still apply.</label>
     {closedByPublication && <p className="notice" role="status">Open transitions were turned off: this version’s transitions have
       rules, and a rule guards only its own from→to move. Turn them on again if issues may still move between any statuses.</p>}
     {current.openTransitions && publishedRules && <p className="notice" role="note">
@@ -445,6 +480,7 @@ function WorkflowDetail({ id }: { id: string }) {
     {current.openTransitions && !publishedRules && hasRules(current.draft) && <p className="muted">
       This draft adds rules. Publishing it turns open transitions off, since a rule guards only its own from→to move; you can turn them on again afterwards.
     </p>}
+    </section>
     {current.draft
       ? <><DraftEditor key={current.id} workflow={current} draft={current.draft} onSaved={refresh} />
         <Publication key={`p${String(current.revision)}`} workflow={current} statuses={current.draft.statuses}
@@ -457,7 +493,9 @@ function WorkflowDetail({ id }: { id: string }) {
           await refresh();
         });
       }}>Edit a new draft</button>}
-    {!current.draft && current.latestVersion > 0 && <PublishedVersion key={current.latestVersion} id={current.id} latest={current.latestVersion} />}
+    {current.latestVersion > 0 && (current.draft
+      ? <details className="compare-version"><summary>Compare with version {current.latestVersion}, which is in use</summary><PublishedVersion key={current.latestVersion} id={current.id} latest={current.latestVersion} /></details>
+      : <PublishedVersion key={current.latestVersion} id={current.id} latest={current.latestVersion} />)}
     <Alert>{action.error}</Alert>
   </section>;
 }

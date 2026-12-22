@@ -179,15 +179,15 @@ test("workflow editor: a transition is blocked until two others approve", async 
   await avery.goto(issueURL(issue.key));
   const detail = avery.getByRole("region", { name: new RegExp(issue.key, "u") });
   const picker = avery.getByRole("dialog", { name: "Status" });
-  const tryStart = async () => {
+  // Until enough approve, the status is listed with what it still needs and cannot be picked (ADR 0179).
+  const refused = async (given: number) => {
     if (!await picker.isVisible()) await detail.getByRole("button", { name: /^Status /u }).click();
-    await picker.getByRole("option", { name: "In progress", exact: true }).click();
+    await expect(picker.getByRole("option", { name: `In progress Not available: it needs 2 approvals from other people and has ${String(given)}` })).toHaveAttribute("aria-disabled", "true");
   };
   await expect(detail.getByRole("button", { name: /^Status /u })).toBeVisible();
   await expect(detail.getByRole("list", { name: "Approved by" })).toHaveCount(0);
   await expect(avery.getByText("Live", { exact: true })).toBeVisible();
-  await tryStart();
-  await expect(picker.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
+  await refused(0);
 
   // The owner approves from the "…" menu; Avery sees it live.
   await owner.goto(issueURL(issue.key));
@@ -203,12 +203,12 @@ test("workflow editor: a transition is blocked until two others approve", async 
   await expect(detail.getByRole("list", { name: "Approved by" })).toContainText("Workspace Owner");
 
   // One approval is not enough; Blake's makes two.
-  await tryStart();
-  await expect(picker.getByRole("alert")).toContainText("needs more approvals");
+  await refused(1);
   const current = await api<Issue>(avery, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
   await api(people.blake.page, "POST", `/workspaces/${workspace}/issues/${issue.id}/approvals`, undefined, { "If-Match": `"${String(current.version)}"` });
   await expect(detail.getByRole("list", { name: "Approved by" })).toContainText(`Blake ${run}`);
-  await tryStart();
+  if (!await picker.isVisible()) await detail.getByRole("button", { name: /^Status /u }).click();
+  await picker.getByRole("option", { name: "In progress", exact: true }).click();
   await expect(detail.getByRole("button", { name: "Status In progress" })).toBeVisible();
   // The status change cleared the approvals.
   await expect(detail.getByRole("list", { name: "Approved by" })).toHaveCount(0);
@@ -227,7 +227,7 @@ test("board: dragging a card into a column whose transition needs approvals name
   const column = (name: string) => owner.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
   const card = column("To do").getByRole("link", { name: new RegExp(issue.key, "u") });
   await card.dragTo(column("In progress"));
-  await expect(owner.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
+  await expect(owner.getByRole("alert")).toHaveText(`${issue.key} can’t move to In progress: it needs 2 approvals from other people and has 0.`);
   await expect(card).toBeVisible();
   expect((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).version).toBe(issue.version);
 });

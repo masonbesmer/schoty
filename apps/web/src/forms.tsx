@@ -3,7 +3,7 @@ import { APIError, message } from "./api.ts";
 import { around, focusLost, settle, trigger } from "./focus.ts";
 
 /** Why an action failed: the text, the fields it is about (names, or the control itself) and the form it was run from. */
-export type Failure = { text: string; fields: (string | HTMLElement)[]; code?: string | undefined; form?: string | undefined };
+export type Failure = { text: string; fields: (string | HTMLElement)[]; code?: string | undefined; form?: string | undefined; /** Seconds to wait before trying again. */ retryAfter?: number | undefined };
 export type Action = {
   /** Names the action, so that a form shows only the failures of its own. */
   id: string;
@@ -23,7 +23,7 @@ export const fieldError = (text: string, ...fields: string[]) => Object.assign(n
 export function failureOf(reason: unknown, form?: string): Failure {
   const own = reason instanceof Error && "fields" in reason && Array.isArray(reason.fields) ? reason.fields as string[] : undefined;
   const problem = [reason, reason instanceof Error ? reason.cause : undefined].find((item) => item instanceof APIError);
-  return { text: message(reason), fields: own ?? problem?.problem?.fieldErrors?.map((item) => item.field) ?? [], code: problem?.code, form };
+  return { text: message(reason), fields: own ?? problem?.problem?.fieldErrors?.map((item) => item.field) ?? [], code: problem?.code, form, retryAfter: problem?.retryAfter };
 }
 
 /** The `Form` a control is in, if it is one that shows the errors of this action. */
@@ -69,6 +69,30 @@ export function useAction() {
     fail: (text: string, ...fields: (string | HTMLElement)[]) => { setFailure({ text, fields, form: formOf(trigger(), id) }); },
     clear: () => { setFailure(undefined); },
   };
+}
+
+/**
+ * Seconds left of the wait a refused request asked for (Retry-After), 0 when there is none. It outlives the message, which goes on
+ * the next edit: the button stays off until trying again can work (P01-024).
+ */
+export function useWait(action: Pick<Action, "failure">): number {
+  const [left, setLeft] = useState(0);
+  const timer = useRef(0);
+  const { failure } = action;
+  useEffect(() => {
+    if (!failure?.retryAfter) return;
+    const end = Date.now() + failure.retryAfter * 1000;
+    const tick = () => {
+      const seconds = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setLeft(seconds);
+      if (seconds === 0) clearInterval(timer.current);
+    };
+    clearInterval(timer.current);
+    timer.current = window.setInterval(tick, 250);
+    queueMicrotask(tick);
+  }, [failure]);
+  useEffect(() => () => { clearInterval(timer.current); }, []);
+  return left;
 }
 
 /** The field a problem code is about, where the server names the code but not the field and forms agree on the name. */
