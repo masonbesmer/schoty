@@ -60,7 +60,7 @@ test("A08-1, A08-4, A17-10: CSV rows link parents and milestones; the same file 
   await section.getByLabel("CSV file").setInputFiles({ name: "plan.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await section.getByLabel("Import column Key as").selectOption("externalKey");
   await section.getByRole("button", { name: "Preview" }).click();
-  await expect(section.getByRole("status").filter({ hasText: "This file was already imported" })).toBeVisible();
+  await expect(section.getByRole("alert").filter({ hasText: "This file was already imported" })).toBeVisible();
 });
 
 test("A17-8: the release-notes introduction is edited on the milestone and heads the notes", async ({ page }) => {

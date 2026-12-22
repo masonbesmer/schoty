@@ -103,7 +103,7 @@ test("A01-7, A07-4, A15-8: first-run hints, date bounds, normal radio buttons", 
   // An owner's empty workspace offers to create a project.
   const created = await call<{ id: string }>(page, "POST", "/workspaces", { slug: `empty-${run}`, name: `Empty ${run}` }, {}, 201);
   await page.goto(`/?workspace=${created.id}`);
-  await page.getByRole("link", { name: "Create a project" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Create a project" }).click(); // The empty navigator offers it too.
   await expect(page.getByRole("button", { name: "Create project" })).toBeVisible();
 
   await page.goto(`/?workspace=${created.id}&settings=fields`);
