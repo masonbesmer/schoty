@@ -1,7 +1,7 @@
 import { StatusIcon, type StatusCategory } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { focusAfter, nextRow, type Target } from "./focus.ts";
@@ -10,6 +10,7 @@ import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
 import { byCategory, useKey, useProjectTypes, useScope, workflowStatus, type Issue, type WorkflowStatus } from "./issues.ts";
 import { Chip } from "./PropertyChip.tsx";
+import { marked } from "./Popover.tsx";
 import { SelectPopup, type SelectItem } from "./SelectPopup.tsx";
 import { blockedMessage, fieldsToFill, needsFields, unmetNote } from "./rules.ts";
 import { Loading } from "./loading.tsx";
@@ -79,8 +80,12 @@ function FillFields({ issue, step, warned, onMove, onBack }: { issue: Issue; ste
   const action = useAction();
   const [edits, setEdits] = useState<FieldValues>({});
   const config = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
+  // The list it replaces had the focus.
+  const form = useRef<HTMLDivElement>(null);
+  const ready = config !== undefined;
+  useEffect(() => { if (form.current && ready) marked(form.current)?.focus(); }, [ready]);
   const wanted = config && { ...config, fields: config.fields.filter((field) => step.fields?.includes(field.fieldId)).map((field) => ({ ...field, required: true })) };
-  return <Form className="fill-fields" action={action} submit={() => {
+  return <div ref={form}><Form className="fill-fields" action={action} submit={() => {
     void action.run(async () => {
       if (warned) throw new Error(confirmFirst);
       await onMove(edits);
@@ -90,7 +95,7 @@ function FillFields({ issue, step, warned, onMove, onBack }: { issue: Issue; ste
     <FieldInputs project={issue.projectId} config={wanted} current={{}} edits={edits} onChange={setEdits} start={step.fields?.[0]} />
     <FormError />
     <div className="actions"><button type="submit">Move to {step.status.name}</button><button type="button" className="secondary" onClick={onBack}>Back</button></div>
-  </Form>;
+  </Form></div>;
 }
 
 /** Why a defined transition did not run yet: the box above it is not ticked. */

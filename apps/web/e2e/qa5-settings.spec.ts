@@ -88,7 +88,12 @@ test("P18-001 to P18-003: the Status popup says what a transition needs and asks
   const chip = page.getByRole("button", { name: /^Status/u });
   await chip.click();
   await page.getByRole("option", { name: `In review Needs Points ${run}` }).click();
-  await page.getByRole("spinbutton", { name: `Points ${run}` }).fill("5");
+  // The form takes the list's place, inside the window and with the focus.
+  const field = page.getByRole("spinbutton", { name: `Points ${run}` });
+  await expect(field).toBeFocused();
+  const box = await page.getByRole("dialog", { name: "Status" }).boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1440);
+  await field.fill("5");
   await page.getByRole("button", { name: "Move to In review" }).click();
   await expect(chip).toContainText("In review");
   await chip.click();

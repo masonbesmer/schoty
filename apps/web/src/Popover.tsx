@@ -54,7 +54,7 @@ export class Contained extends Component<{ children: ReactNode }, { failed: bool
 
 /**
  * A popover under its anchor button (`popoverTarget={id}`). It opens on the control marked `data-autofocus` (else the first
- * field, else the first button), stays in view when the window changes size, and closes when Tab takes focus past its last
+ * field, else the first button), stays in view when the window or its content changes size, and closes when Tab takes focus past its last
  * or before its first control: it covers what follows its anchor, so that would otherwise be focused unseen (P16-001).
  * Escape, a press outside and picking a value close it too; focus then goes back to the anchor.
  */
@@ -87,7 +87,10 @@ export function Popover({ id, anchor, label, open, onClosed, children, className
         // The layout for the new size may not draw the anchor at all.
         if (isShown(anchor.current)) place(popover, anchor.current, true, where.current); else { popover.hidePopover(); focusAfter(); }
       });
-      return () => { document.removeEventListener("focusin", left); resized(); };
+      // Content that changes for a wider or taller one (a list for a form) is placed again too.
+      const grown = new ResizeObserver(() => { if (isShown(anchor.current)) place(popover, anchor.current, true, where.current); });
+      grown.observe(popover);
+      return () => { document.removeEventListener("focusin", left); resized(); grown.disconnect(); };
     };
     const before = (event: Event) => { if ((event as ToggleEvent).newState === "open") place(popover, anchor.current, false, where.current); };
     const toggle = (event: Event) => {
