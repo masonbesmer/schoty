@@ -24,6 +24,7 @@ import { Loading } from "./loading.tsx";
 type Comment = components["schemas"]["IssueComment"];
 type Entry = components["schemas"]["IssueActivity"];
 type ActivityPage = components["schemas"]["IssueActivityPage"];
+type CommentPage = components["schemas"]["CommentPage"];
 /** `attach`: the reader may change the issue, so the comment box offers Attach (A17-20). */
 type Capabilities = { comment: boolean; administer: boolean; attach?: boolean };
 type Filter = "all" | "comments" | "changes";
@@ -333,21 +334,38 @@ function Clamp({ children }: { children: ReactNode }) {
 
 type Open = { kind: "edit" | "delete"; comment: Comment } | undefined;
 
+/**
+ * An issue's root comments, or the replies to `parent`, a page at a time from the newest back (P13-001): what was said last,
+ * the comment just posted included, is always there, and older pages are added on request. `items` are oldest first.
+ */
+function useComments(issue: string, parent?: string, enabled = true) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const query = useInfiniteQuery({
+    queryKey: parent ? key("issue", issue, "comments", parent) : key("issue", issue, "comments"), enabled,
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page: CommentPage) => page.nextCursor,
+    queryFn: async ({ pageParam, signal }): Promise<CommentPage> => data(await api.GET("/workspaces/{workspace}/issues/{issue}/comments", {
+      params: { path: { workspace, issue }, query: { order: "newest", limit: 50, ...(parent && { parentId: parent }), ...(pageParam && { cursor: pageParam }) } }, signal,
+    })),
+  });
+  return { ...query, items: (query.data?.pages.flatMap((page) => page.items) ?? []).reverse() };
+}
+
+/** Loads the page before what a list shows. Only aria-disabled while it loads, so the keyboard keeps its place. */
+function Older({ children, busy, onClick }: { children: ReactNode; busy: boolean; onClick: () => void }) {
+  return <button type="button" className="secondary" aria-disabled={busy} onClick={() => { if (!busy) onClick(); }}>{busy ? "Loading…" : children}</button>;
+}
+
 function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
   issue: Issue; comment: Comment; can: Capabilities; people: Option[]; onOpen: (open: Open) => void; replies?: boolean;
 }) {
   const { workspace, user } = useScope();
-  const key = useKey();
   const [replying, setReplying] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const allowed = rights(comment, user, can);
   const reply = replies && can.comment && !comment.deletedAt;
-  const thread = useQuery({
-    queryKey: key("issue", issue.id, "comments", comment.id), enabled: replies,
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/comments", {
-      params: { path: { workspace, issue: issue.id }, query: { parentId: comment.id, limit: 100 } }, signal,
-    })).items,
-  });
+  const thread = useComments(issue.id, comment.id, replies);
   // A deleted comment keeps its place but not its author (ADR 0018): it is not "Someone left a comment".
   const name = comment.deletedAt ? "" : comment.authorName ?? "Someone";
   const author = comment.deletedAt ? "the deleted comment" : comment.authorId === user ? "You" : name;
@@ -365,8 +383,9 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
         : <p className="entry-head"><strong>{author}</strong> <span className="muted">left a comment at {stamp(comment.createdAt)}{comment.version > 1 && " · edited"}</span></p>}
       {!comment.deletedAt && comment.body && <Clamp><RichText doc={comment.body} issue={issue.id} /></Clamp>}
       {thread.error && <Alert>{message(thread.error)}</Alert>}
-      {replies && (thread.data?.length ?? 0) > 0 && <ol className="replies" aria-label={`Replies to ${author}`}>
-        {thread.data?.map((item) => <CommentItem key={item.id} issue={issue} comment={item} can={can} people={people} onOpen={onOpen} replies={false} />)}
+      {replies && thread.hasNextPage && <Older busy={thread.isFetchingNextPage} onClick={() => void thread.fetchNextPage()}>Show older replies<span className="visually-hidden"> to {author}</span></Older>}
+      {replies && thread.items.length > 0 && <ol className="replies" aria-label={`Replies to ${author}`}>
+        {thread.items.map((item) => <CommentItem key={item.id} issue={issue} comment={item} can={can} people={people} onOpen={onOpen} replies={false} />)}
       </ol>}
       {replying && <CommentForm issue={issue} parent={comment.id} label={`Reply to ${author}`} people={people} attach={can.attach}
         onDone={() => { flushSync(() => { setReplying(false); }); toggle.current?.focus(); }} />}
@@ -456,31 +475,39 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const unnamed = useUnnamed(issue.projectId);
   const types = useProjectTypes(issue.projectId).data;
   const options = [...people].map(([person, label]) => ({ id: person, label }));
-  const comments = useQuery({
-    queryKey: key("issue", issue.id, "comments"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/comments", { params: { path: { workspace, issue: issue.id }, query: { limit: 100 } }, signal })).items,
-  });
+  const comments = useComments(issue.id);
   const history = useInfiniteQuery({
     queryKey: key("issue", issue.id, "activity"),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: ActivityPage) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<ActivityPage> => data(await api.GET("/workspaces/{workspace}/issues/{issue}/activity", {
-      params: { path: { workspace, issue: issue.id }, query: { limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
+      params: { path: { workspace, issue: issue.id }, query: { order: "newest", limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
     })),
   });
-  const entries = history.data?.pages.flatMap((page) => page.items) ?? [];
-  const authors = new Map((comments.data ?? []).filter((c) => c.authorId && c.authorName).map((c) => [c.authorId ?? "", c.authorName ?? ""]));
+  const entries = (history.data?.pages.flatMap((page) => page.items) ?? []).reverse();
+  const authors = new Map(comments.items.filter((c) => c.authorId && c.authorName).map((c) => [c.authorId ?? "", c.authorName ?? ""]));
   const fullName = (actor: string) => people.get(actor) ?? authors.get(actor) ?? unnamed("Someone");
   const milestones = useMilestones(issue.projectId).data;
   const names: Names = { status: (status) => statusName(types, { type: issue.type, status }), milestone: (id) => milestones?.find((item) => item.id === id)?.name };
-  // Oldest first as the server lists them (All also orders comments and changes by time), then turned newest first.
+  // A link to a comment older than the loaded ones loads back to it; ids follow time, so one that is not older is a reply
+  // or gone.
+  const linked = location.hash.startsWith("#comment-") ? location.hash.slice("#comment-".length) : undefined;
+  const { hasNextPage: olderComments, isFetchingNextPage: loadingComments, fetchNextPage: loadComments } = comments;
+  const oldest = comments.items[0]?.id;
+  useEffect(() => {
+    if (linked && oldest && linked < oldest && olderComments && !loadingComments) void loadComments();
+  }, [linked, oldest, olderComments, loadingComments, loadComments]);
+  // Oldest first (All also orders comments and changes by time), then turned newest first. While one of the two has older
+  // pages, All stops where that one does: below it the list would have holes.
   const changes = filter === "all" ? entries.filter((entry) => !entry.kind.startsWith("comment.")) : filter === "changes" ? entries : [];
   const rows = [
-    ...(filter === "changes" ? [] : (comments.data ?? []).map((comment) => ({ comment, at: comment.createdAt, id: comment.id }))),
+    ...(filter === "changes" ? [] : comments.items.map((comment) => ({ comment, at: comment.createdAt, id: comment.id }))),
     ...changes.map((entry) => ({ entry, at: entry.occurredAt, id: entry.id })),
   ];
   if (filter === "all") rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
-  const shown = rows.reverse().reduce<Row[]>((list, row) => {
+  const from = Math.max(comments.hasNextPage ? Date.parse(comments.items[0]?.createdAt ?? "") || 0 : 0,
+    history.hasNextPage ? Date.parse(entries[0]?.occurredAt ?? "") || 0 : 0);
+  const shown = (filter === "all" ? rows.filter((row) => Date.parse(row.at) >= from) : rows).reverse().reduce<Row[]>((list, row) => {
     if ("comment" in row) return [...list, row];
     const last = list.at(-1);
     if (last && "group" in last && last.group.actorId === row.entry.actorId && Date.parse(last.at) - Date.parse(row.at) <= FIVE_MINUTES) {
@@ -492,6 +519,20 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const filters: { id: Filter; label: string }[] = [{ id: "all", label: "All" }, { id: "comments", label: "Comments" }, { id: "changes", label: "Changes" }];
   const label = filters.find((item) => item.id === filter)?.label ?? "All";
   const error = comments.error ?? history.error;
+  // After Show older, focus moves to the first entry it loaded: the button may be gone, and what it loaded is above it.
+  const list = useRef<HTMLOListElement>(null);
+  const focusFrom = useRef<number>(undefined);
+  useEffect(() => {
+    const entry = focusFrom.current === undefined ? undefined : list.current?.children[focusFrom.current];
+    if (!(entry instanceof HTMLElement)) return;
+    focusFrom.current = undefined;
+    entry.tabIndex = -1;
+    entry.focus();
+  }, [shown.length]);
+  const more = [
+    ...(filter !== "changes" && comments.hasNextPage ? [() => comments.fetchNextPage()] : []),
+    ...(filter !== "comments" && history.hasNextPage ? [() => history.fetchNextPage()] : []),
+  ];
   // Focus goes back to the button that opened the dialog, or to the filter when that button is gone (a deleted comment).
   const close = () => {
     const trigger = open && document.querySelector<HTMLElement>(`[data-comment="${open.comment.id}"] > .comment-actions [data-more]`);
@@ -510,7 +551,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
     {can.comment && <CommentForm key={issue.id} issue={issue} label="Add a comment" people={options} attach={can.attach} />}
     {error && <Alert>{message(error)}</Alert>}
     {(comments.isPending || history.isPending) && <Loading className="muted">Loading activity…</Loading>}
-    <ol className="activity-list" aria-label={label}>
+    <ol ref={list} className="activity-list" aria-label={label}>
       {shown.map((row) => "comment" in row
         ? <CommentItem key={row.id} issue={issue} comment={row.comment} can={can} people={options} onOpen={setOpen} />
         : <li key={row.id} className="entry change-group">
@@ -524,10 +565,12 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
           </div>
         </li>)}
     </ol>
-    {filter !== "comments" && history.hasNextPage && <button type="button" className="secondary" disabled={history.isFetchingNextPage}
-      onClick={() => void history.fetchNextPage()}>Load more history</button>}
+    {more.length > 0 && <Older busy={comments.isFetchingNextPage || history.isFetchingNextPage} onClick={() => {
+      focusFrom.current = shown.length;
+      for (const load of more) void load();
+    }}>Show older {filter === "comments" ? "comments" : filter === "changes" ? "changes" : "activity"}</Older>}
     {filter === "changes" && entries.length === 0 && !history.isPending && <p className="muted">No changes yet.</p>}
-    {filter === "comments" && comments.data?.length === 0 && <p className="muted">No comments yet.</p>}
+    {filter === "comments" && comments.data && comments.items.length === 0 && <p className="muted">No comments yet.</p>}
     {open?.kind === "edit" && <EditComment issue={issue} comment={open.comment} onClose={close} />}
     {open?.kind === "delete" && <DeleteComment issue={issue} comment={open.comment} onClose={close} />}
   </section>;

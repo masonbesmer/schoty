@@ -11,13 +11,14 @@ export function dateAfter(days: number): string {
 }
 
 /**
- * True for a calendar date the app can show and send: YYYY-MM-DD with a four-digit year that exists. A date field
- * hands over whatever is typed, e.g. "20270-02-03" for a five-digit year (A04-1); such a value is never parsed further.
+ * True for a calendar date the app can show and send: YYYY-MM-DD that exists, in a year from 1900 to 2200 as the server
+ * takes them. A date field hands over whatever is typed, e.g. "20270-02-03" for a five-digit year (A04-1), or, from
+ * Chrome, "0271-12-25" for a slip like 12/25/20271 (P11-016); such a value is never parsed further.
  */
-export const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/u.test(value) && !Number.isNaN(toDate(value).getTime()) && iso(toDate(value)) === value;
+export const isDay = (value: string) => /^(?:19|20|21)\d{2}-\d{2}-\d{2}$|^2200-\d{2}-\d{2}$/u.test(value) && !Number.isNaN(toDate(value).getTime()) && iso(toDate(value)) === value;
 
 /** What to say when a typed date is not one. */
-export const notADay = "Type a date with a four-digit year, or pick one.";
+export const notADay = "Type a date with a year from 1900 to 2200, or pick one.";
 
 export const addDays = (day: string, days: number) => iso(new Date(toDate(day).getTime() + days * DAY));
 export const daysBetween = (from: string, to: string) => Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY);

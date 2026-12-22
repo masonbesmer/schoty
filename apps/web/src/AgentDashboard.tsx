@@ -1,3 +1,4 @@
+import type { components } from "@schoty/sdk";
 import { NavIcon } from "@schoty/design-tokens";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -7,7 +8,7 @@ import { approvalKindLabel, isHttps, runDuration, runOutcome, runStateLabel, run
 import { money } from "./admin/AI.tsx";
 import { api, data, message } from "./api.ts";
 import { Alert } from "./forms.tsx";
-import { useKey, usePeople, useScope } from "./issues.ts";
+import { useKey, usePeople, useScope, useUnnamed } from "./issues.ts";
 import { href, type Route, follow } from "./route.ts";
 import { formatDateTime, formatWhen } from "./time.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
@@ -27,8 +28,9 @@ function Go({ to, children, className }: { to: Route; children: ReactNode; class
 function useRequester() {
   const { user } = useScope();
   const people = usePeople([]);
+  const unnamed = useUnnamed("");
   return (run: AgentRun) => run.automationRunId ? "Automation" : run.requestedBy === user ? "You"
-    : people.get(run.requestedBy) ?? `Person ${run.requestedBy.slice(-4)}`;
+    : people.get(run.requestedBy) ?? unnamed("Former member");
 }
 
 /** Agents dashboard (V4-6): runs across readable projects, or one run in detail. */
@@ -36,14 +38,27 @@ export function Agents({ run }: { run: string | undefined }) {
   return run ? <RunDetail key={run} id={run} /> : <RunList />;
 }
 
-type RunGroup = "attention" | "active" | "finished";
-const groupOf = (r: AgentRun): RunGroup => r.state === "waiting_approval" || r.state === "failed" || r.state === "unknown" || r.stale || r.budgetBreached ? "attention"
-  : r.state === "succeeded" || r.state === "canceled" ? "finished" : "active";
+type RunGroup = components["schemas"]["AgentRunGroup"];
 const groupHead: Record<RunGroup, { title: string; icon: ReactNode }> = {
   attention: { title: "Needs attention", icon: <WarningIcon /> },
   active: { title: "In progress", icon: <ToneIcon tone="active" /> },
   finished: { title: "Finished", icon: <ToneIcon tone="done" /> },
 };
+
+/** One group's runs, newest first: each group pages on its own, so none hides behind the newest runs of another (P23-001). */
+function useRunGroup(group: RunGroup, filters: { state?: State; projectId?: string; agentProfileId?: string }) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const query = useInfiniteQuery({
+    queryKey: key("agent-runs", "workspace", group, filters),
+    initialPageParam: "",
+    queryFn: async ({ pageParam, signal }) => data(await api.GET("/workspaces/{workspace}/agent-runs", {
+      params: { path: { workspace }, query: { ...filters, group, ...(pageParam && { cursor: pageParam }), limit: 50 } }, signal })),
+    getNextPageParam: (last) => last.nextCursor,
+    refetchInterval: usePoll(),
+  });
+  return { group, query, runs: query.data?.pages.flatMap((page) => page.items) ?? [], count: query.data?.pages[0]?.groupCounts?.[group] ?? 0 };
+}
 
 /**
  * Agent runs (ADR 0167): a count of what needs attention and what is under way, the filters beside it, then the runs in
@@ -51,36 +66,28 @@ const groupHead: Record<RunGroup, { title: string; icon: ReactNode }> = {
  * (the link to the run) over its key, agent, pipeline and requester; its state, pull request and last update line up at the right.
  */
 function RunList() {
-  const { workspace, projects } = useScope();
-  const key = useKey();
+  const { projects } = useScope();
   const profiles = useAgentProfiles().data ?? [];
   const requester = useRequester();
   const [state, setState] = useState("");
   const [project, setProject] = useState("");
   const [profile, setProfile] = useState("");
   const filters = { ...(state && { state: state as State }), ...(project && { projectId: project }), ...(profile && { agentProfileId: profile }) };
-  const runs = useInfiniteQuery({
-    queryKey: key("agent-runs", "workspace", filters),
-    initialPageParam: "",
-    queryFn: async ({ pageParam, signal }) => data(await api.GET("/workspaces/{workspace}/agent-runs", {
-      params: { path: { workspace }, query: { ...filters, ...(pageParam && { cursor: pageParam }), limit: 50 } }, signal })),
-    getNextPageParam: (last) => last.nextCursor,
-    refetchInterval: usePoll(),
-  });
-  const items = runs.data?.pages.flatMap((p) => p.items) ?? [];
-  const groups = (["attention", "active", "finished"] as const).map((g) => ({ group: g, runs: items.filter((r) => groupOf(r) === g) }))
-    .filter((g) => g.runs.length > 0);
-  const count = (g: RunGroup) => items.filter((r) => groupOf(r) === g).length;
+  const all = [useRunGroup("attention", filters), useRunGroup("active", filters), useRunGroup("finished", filters)] as const;
+  const [attention, active, finished] = all;
+  const groups = all.filter((g) => g.runs.length > 0);
+  const total = attention.count + active.count + finished.count;
+  const error = all.find((g) => g.query.error)?.query.error;
+  const pending = all.some((g) => g.query.isPending);
   const filtered = Boolean(state || project || profile);
   return <section aria-labelledby="runs-title" className="feed-page">
     <h2 id="runs-title" className="visually-hidden">Agent runs</h2>
     <div className="feed-head">
       <p className="plan-summary">
-        {items.length === 0 ? <span>No runs</span> : <>
-          {count("attention") > 0 && <span className="attention"><WarningIcon /><strong>{count("attention")}</strong> {count("attention") === 1 ? "needs" : "need"} attention</span>}
-          <span><strong>{count("active")}</strong> in progress</span>
-          <span><strong>{count("finished")}</strong> finished</span>
-          {runs.hasNextPage && <span>in the latest {items.length}</span>}
+        {total === 0 ? !pending && <span>No runs</span> : <>
+          {attention.count > 0 && <span className="attention"><WarningIcon /><strong>{attention.count}</strong> {attention.count === 1 ? "needs" : "need"} attention</span>}
+          <span><strong>{active.count}</strong> in progress</span>
+          <span><strong>{finished.count}</strong> finished</span>
         </>}
       </p>
       <form className="feed-tools" aria-label="Filter runs" onSubmit={(e) => { e.preventDefault(); }}>
@@ -92,23 +99,24 @@ function RunList() {
           <option value="">Any</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>
       </form>
     </div>
-    {runs.error && <Alert>{message(runs.error)}</Alert>}
-    {runs.isPending && <Loading>Loading runs…</Loading>}
-    {runs.data && items.length === 0 && <div className="plan-empty">
+    {error && <Alert>{message(error)}</Alert>}
+    {pending && <Loading>Loading runs…</Loading>}
+    {!pending && !error && groups.length === 0 && <div className="plan-empty">
       <span className="plan-empty-icon"><NavIcon name="agents" /></span>
       {filtered ? <p><strong>No agent runs match.</strong> Choose Any in a filter to see more runs.</p>
         : <p><strong>No agent runs yet.</strong> Runs you and others start from an issue's Agent runs section show here.</p>}
     </div>}
-    {groups.map(({ group, runs: list }) => {
+    {!pending && groups.map(({ group, runs: list, count, query }) => {
       const folded = group === "finished" && groups.length > 1;
-      const head = <>{groupHead[group].icon}<span>{groupHead[group].title}</span> <span className="count">{list.length}</span></>;
+      const head = <>{groupHead[group].icon}<span>{groupHead[group].title}</span> <span className="count">{count}</span></>;
       const rows = <ul className="feed-rows" aria-label={groupHead[group].title}>{list.map((r) => <RunRow key={r.id} run={r} requester={requester(r)} />)}</ul>;
       return <details key={group} className={`plan-group feed-group ${group}`} open={!folded}>
         <summary className="plan-group-head"><NavIcon name="expand" />{head}</summary>
         {rows}
+        {query.hasNextPage && <button type="button" className="secondary feed-more" aria-disabled={query.isFetchingNextPage}
+          onClick={() => { if (!query.isFetchingNextPage) void query.fetchNextPage(); }}>Load more runs<span className="visually-hidden"> in {groupHead[group].title}</span></button>}
       </details>;
     })}
-    {runs.hasNextPage && <button className="secondary" disabled={runs.isFetchingNextPage} onClick={() => void runs.fetchNextPage()}>Load more runs</button>}
   </section>;
 }
 

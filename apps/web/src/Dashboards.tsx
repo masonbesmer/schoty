@@ -6,7 +6,7 @@ import { ScheduleFlags } from "./Schedule.tsx";
 import { APIError, api, check, data, message, pages, problemCode, versionTag } from "./api.ts";
 import { adjust, freeSpot, type Box } from "./grid.ts";
 import { Alert, useAction, val } from "./forms.tsx";
-import { isWorkspaceAdmin, priorityLabel, useKey, usePeople, useRefresh, useScope, useViews } from "./issues.ts";
+import { isWorkspaceAdmin, priorityLabel, useKey, usePeople, useRefresh, useScope, useUnnamed, useViews } from "./issues.ts";
 import { href, navigate, useRoute, follow } from "./route.ts";
 import { useTimeZone } from "./time.ts";
 import { issueCount } from "./naming.ts";
@@ -200,6 +200,7 @@ const redactedNote = <p className="muted">The view’s filter refers to things y
 function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) {
   const { user } = useScope();
   const people = usePeople([]);
+  const unnamed = useUnnamed("");
   if (result.status === "forbidden") return <p className="notice">You don’t have access to this widget’s view.</p>;
   if (result.status === "error") {
     return <p className="notice error">{result.reason === "invalid_filter" ? "This widget can’t be shown: its view’s filter or sort is no longer valid." : "This widget can’t be shown: its settings are not valid."}</p>;
@@ -212,10 +213,12 @@ function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) 
   </>;
   if (count) {
     const label = (key: string) => widget.groupBy === "status_category" ? categoryLabel[key] ?? key : widget.groupBy === "priority" ? priorityLabel[key] ?? key
-      : key === "none" ? "Unassigned" : key === user ? "You" : people.get(key) ?? `Person ${key.slice(-4)}`;
+      : key === "none" ? "Unassigned" : key === user ? "You" : people.get(key) ?? unnamed("Former member");
+    // People a guest may not see the names of are one row: several of the same name would tell nothing apart.
+    const rows = [...count.groups?.reduce((sum, g) => sum.set(label(g.key), (sum.get(label(g.key)) ?? 0) + g.count), new Map<string, number>()) ?? []];
     return <>
       <p className="widget-total">{count.total} <span className="muted">issues</span></p>
-      {count.groups && <table className="issues"><tbody>{count.groups.map((g) => <tr key={g.key}><th scope="row">{label(g.key)}</th><td>{g.count}</td></tr>)}</tbody></table>}
+      {count.groups && <table className="issues"><tbody>{rows.map(([name, issues]) => <tr key={name}><th scope="row">{name}</th><td>{issues}</td></tr>)}</tbody></table>}
       {count.filterRedacted && redactedNote}
     </>;
   }

@@ -789,7 +789,8 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   const large = await created("counts", "N");
   for (let batch = 0; batch < 5; batch++) await Promise.all(Array.from({ length: 11 }, (_, at) => issue(`Count ${String(batch * 11 + at)} ${run}`, {}, large)));
   await page.goto(`/?workspace=${workspace}&project=${large}&tab=issues`);
-  await expect(page.getByText("Showing 50 of 55 issues")).toBeVisible();
+  // The page says how many there are; each status group counts and loads its own (P07-013).
+  await expect(page.getByText("55 issues", { exact: true })).toBeVisible();
   await expect(page.locator(".view-group h3")).toHaveText(["Backlog 55", "To do 0", "In progress 0", "Done 0", "Canceled 0"]);
   // Each status group pages on its own: Backlog's "Show 5 more" sits at its foot, and focus moves to the first issue it loads.
   await page.getByRole("button", { name: "Backlog 55" }).click();

@@ -89,10 +89,14 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       throw new Error("Two-step verification was changed in another tab or on another device. This page now shows its current state.", { cause: error });
     }
   };
-  // Removing the account's only second factor while a workspace requires one locks the person out of it; ask first (A02-10).
+  // Removing a way to sign in is asked about first (P01-009), even while the password just confirmed still counts. Losing the
+  // only second factor while a workspace requires one locks the person out of it, so that says more (A02-10).
   const lastFactor = (security?.enabled ? 1 : 0) + (security?.passkeys.length ?? 0) === 1;
-  const askIfLast = (what: string, remove: () => void) => {
-    if (!lastFactor || !security?.requiring.length) { remove(); return; }
+  const askToRemove = (what: string, title: string, action: string, remove: () => void) => {
+    if (!lastFactor || !security?.requiring.length) {
+      ask({ title, detail: lastFactor ? "It is your only second factor: two-step verification is off after this." : `You can’t sign in with ${what} after this. Your other second factors keep working.`, action }, remove);
+      return;
+    }
     const names = security.requiring.join(", ");
     ask({ title: `Remove your only second factor?`, detail: `${names} ${security.requiring.length === 1 ? "requires" : "require"} two-step verification. Without ${what} you can’t open ${security.requiring.length === 1 ? "it" : "them"} until you set up a factor again.`, action: "Remove anyway" }, remove);
   };
@@ -186,7 +190,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
               setEnrollment({ secret: next.secret, uri: next.otpauthUri });
             }
           }));
-          if (security.enabled) askIfLast("the authenticator", run); else run();
+          if (security.enabled) askToRemove("the authenticator", "Disable two-step verification with your authenticator?", "Disable authenticator", run); else run();
         }}>
           {!recentAuth && <PasswordField label="Password for two-step verification" />}
           <button id="totp-setup" className="secondary">{security.enabled ? "Disable authenticator" : "Set up authenticator"}</button>
@@ -217,7 +221,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
               <Field name="name" label={`New name for ${key.name || "this passkey"}`} maxLength={100} defaultValue={key.name} />
               <button className="secondary">Rename passkey</button>
             </Form>
-            <Form busy={action.busy} submit={(fields) => { askIfLast("this passkey", () => void action.run(async () => {
+            <Form busy={action.busy} submit={(fields) => { askToRemove("this passkey", `Remove ${key.name || "this passkey"}?`, "Remove passkey", () => void action.run(async () => {
               await reauthOnce(fields);
               check(await api.DELETE("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } } }));
               refocus.current = "passkeys-title";

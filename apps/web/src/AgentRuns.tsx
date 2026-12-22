@@ -1,8 +1,8 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { useEffect, useState } from "react";
 import { Dialog } from "./Dialog.tsx";
-import { approvalExpiry, approvalKindLabel, isHttps, runStateLabel, runTone, useAgentProfiles, usePendingApprovals, usePipelines, type AgentRun, type Approval, type RunTone } from "./agents.ts";
+import { approvalExpiry, approvalKindLabel, isHttps, runStateLabel, runTone, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type RunTone } from "./agents.ts";
 import { announce } from "./announce.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
@@ -121,20 +121,6 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
       </fieldset>
     </form>
   </Dialog>;
-}
-
-/** Issues waiting for the person's workflow approval (ADR 0113, A07-7), from `approvals/issues` in pages of 50. */
-function useIssuesAwaitingApproval() {
-  const { workspace } = useScope();
-  const key = useKey();
-  return useInfiniteQuery({
-    queryKey: key("issues", "awaiting-approval"),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page: { nextCursor?: string | null }) => page.nextCursor ?? undefined,
-    queryFn: async ({ pageParam, signal }) => data(await api.GET("/workspaces/{workspace}/approvals/issues", {
-      params: { path: { workspace }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
-    })),
-  });
 }
 
 /**

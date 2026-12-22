@@ -18,7 +18,7 @@ import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Milestones } from "./Milestones.tsx";
 import { NavIcon } from "@schoty/design-tokens";
 import { Approvals } from "./AgentRuns.tsx";
-import { usePendingApprovals } from "./agents.ts";
+import { useApprovalCount } from "./agents.ts";
 import { Home, Inbox, useUnread } from "./Personal.tsx";
 import { ViewList } from "./ViewList.tsx";
 import { SearchBox, SearchResults } from "./Search.tsx";
@@ -61,8 +61,8 @@ function Link({ to, current, icon, label, children }: {
 }
 
 /** A row's count pill (ADR 0168): seen as the number, read as "3 unread" after the label. An aria-label on the link would not match its text. */
-const NavCount = ({ count, what }: { count: number; what: string }) => count > 0 && <>
-  <span className="visually-hidden"> {count} {what}</span><span className="nav-count" aria-hidden="true">{count}</span></>;
+const NavCount = ({ count, more = false, what }: { count: number; more?: boolean; what: string }) => count > 0 && <>
+  <span className="visually-hidden"> {count}{more && "+"} {what}</span><span className="nav-count" aria-hidden="true">{count}{more && "+"}</span></>;
 
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
 
@@ -204,7 +204,7 @@ function Sidebar({ open, collapsed, badge, account, onNewIssue }: {
   const unread = useUnread().data ?? 0;
   const version = useQuery({ queryKey: ["schoty", "instance-version"], staleTime: Infinity,
     queryFn: async ({ signal }) => data(await api.GET("/instance", { signal })).version }).data;
-  const pending = usePendingApprovals().data?.length ?? 0;
+  const pending = useApprovalCount();
   // Projects are created in Settings → Projects, by workspace admins.
   const newProject = isWorkspaceAdmin(role) ? { workspace, settings: "projects" } : undefined;
   return <aside className="navigator" id="workspace-nav" aria-label="Workspace navigation" data-open={open} data-collapsed={collapsed}>
@@ -219,7 +219,7 @@ function Sidebar({ open, collapsed, badge, account, onNewIssue }: {
         <nav aria-label="Areas">
           <Link to={{ workspace, page: "home" }} current={route.page === "home"} icon="my-work" label="My work" />
           <Link to={{ workspace, page: "inbox" }} current={route.page === "inbox"} icon="inbox" label="Inbox"><NavCount count={unread} what="unread" /></Link>
-          <Link to={{ workspace, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals"><NavCount count={pending} what="pending" /></Link>
+          <Link to={{ workspace, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals"><NavCount count={pending.count} more={pending.more} what="pending" /></Link>
           <Link to={{ workspace, page: "agents" }} current={route.page === "agents"} icon="agents" label="Agents" />
           <Link to={{ workspace, page: "dashboards" }} current={route.page === "dashboards"} icon="dashboards" label="Dashboards" />
         </nav>

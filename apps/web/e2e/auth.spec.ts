@@ -68,6 +68,8 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
   await page.goto("/account");
   await page.getByLabel("Password to remove Test passkey").fill(ownerPassword);
   await page.getByRole("button", { name: "Remove passkey" }).click();
+  // Removing a way to sign in always asks first (P01-009).
+  await page.getByRole("dialog", { name: "Remove Test passkey?" }).getByRole("button", { name: "Remove passkey" }).click();
   await expect(page.getByRole("status")).toContainText("Passkey removed");
   await expect(page.getByText("No passkeys registered.")).toBeVisible();
 });
