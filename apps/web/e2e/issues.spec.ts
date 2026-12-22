@@ -13,7 +13,7 @@ async function starterWorkspace(page: Page) {
   throw new Error("starter workspace not found");
 }
 
-const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
+const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
 
 test("create, move, edit, search, trash and restore an issue", async ({ page }) => {
   await page.goto("/login");
