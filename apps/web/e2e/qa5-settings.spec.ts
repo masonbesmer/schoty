@@ -131,10 +131,13 @@ test("P18-015, P18-016, P18-020: a refused board move and bulk change name the i
   await expect(choice).toHaveCount(0);
   await expect(page.locator(".column", { has: page.getByRole("heading", { name: /^Done/u }) }).locator(`[data-issue="${shipping.id}"]`)).toBeVisible();
   const before = await page.locator(".board").boundingBox();
+  // One move at a time: a key press while the last move is being saved moves nothing.
+  const idle = () => expect(page.locator(".board")).toHaveAttribute("aria-busy", "false");
+  await idle();
   await card(waiting).focus();
   await page.keyboard.press("Alt+ArrowRight");
-  await page.keyboard.press("Alt+ArrowRight");
   await expect(page.locator(".column", { has: page.getByRole("heading", { name: /^Legacy/u }) }).locator(`[data-issue="${waiting.id}"]`)).toBeVisible();
+  await idle();
   await card(waiting).focus();
   await page.keyboard.press("Alt+ArrowRight");
   await expect(page.getByRole("alert")).toContainText(`${waiting.key} can’t move from Legacy to In progress`);
