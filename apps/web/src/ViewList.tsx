@@ -8,6 +8,7 @@ import { usePageCommands } from "./CommandPalette.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { fieldGone } from "./grouping.ts";
 import { projectOfView, useKey, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
+import { issueCount } from "./naming.ts";
 import { copyColumns } from "./SaveView.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { ViewHead, ViewOptions, type ViewChrome } from "./ProjectHeader.tsx";
@@ -123,7 +124,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
         unavailable={view.query ? undefined : "This view’s filter uses something you can’t see or a custom field that was turned off, so it can’t be filtered here."}>
         <SaveToView view={view} chips={usable} />
       </FilterBar>
-      {results.data && <span className="muted view-count">{results.data.pages[0]?.total ?? 0} issues</span>}
+      {results.data && <span className="muted view-count">{issueCount(results.data.pages[0]?.total ?? 0)}</span>}
     </ViewHead>
     {groupGone && <p className="muted view-note">Not grouped: this view groups by {groupGone}.</p>}
     {results.error && <Alert>{message(results.error)}</Alert>}

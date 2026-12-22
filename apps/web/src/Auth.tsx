@@ -42,7 +42,7 @@ export function AuthFrame({ title, children }: { title: string; children: ReactN
 }
 
 const ssoErrors: Record<string, string> = {
-  sso_cancelled: "Single sign-on was cancelled.",
+  sso_cancelled: "Single sign-on was canceled.",
   sso_unavailable: "Single sign-on is currently unavailable.",
   sso_failed: "Single sign-on could not be verified.",
   sso_not_linked: "No Schoty account matches this single sign-on account. Ask an administrator, or sign in with your password and link it in Account settings.",

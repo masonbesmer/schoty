@@ -7,7 +7,7 @@ import { projectFields } from "./grouping.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { isWorkspaceAdmin, useProjectTypes, useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
 import { href, follow } from "./route.ts";
-import { formatStamp } from "./time.ts";
+import { formatDateTime } from "./time.ts";
 import { DownloadIcon } from "./icons/board.tsx";
 import { issueCount } from "./naming.ts";
 import { Popover } from "./Popover.tsx";
@@ -162,11 +162,11 @@ export function CsvImport({ project }: { project: Project }) {
       Importing runs {project.name}’s automations on each new issue, as for issues created by hand: they may change the assignees, labels, dates or status the file gives.</p>}
     {again && !result && <div className="notice warning" role="alert">
       <strong>Importing creates duplicates.</strong>{" "}
-      {preview?.importedAt && `This file was already imported into ${project.name} on ${formatStamp(preview.importedAt)}. `}
+      {preview?.importedAt && `This file was already imported into ${project.name} on ${formatDateTime(preview.importedAt)}. `}
       {repeated > 0 && `${repeated === 1 ? "1 row is" : `${String(repeated)} rows are`} already here from an earlier import (see Notes below); remove ${repeated === 1 ? "it" : "them"} from the file to avoid a second copy.`}</div>}
     {result?.committed === false && <p className="notice error" role="alert">Nothing was imported: some rows have errors.</p>}
     {result?.committed && <div className="notice" role="status" tabIndex={-1} ref={imported}>
-      <p>Imported {result.rows.length} {result.rows.length === 1 ? "issue" : "issues"}.</p>
+      <p>Imported {issueCount(result.rows.length)}.</p>
       <ul className="records" aria-label="Imported issues">{result.rows.map((row) => row.key && <li key={row.row}>
         <a href={href({ workspace, project: project.id, issue: row.key })} onClick={(event) => { follow(event, { workspace, project: project.id, issue: row.key }); }}><code>{row.key}</code></a>{row.externalKey && <span className="muted"> from {row.externalKey}</span>}
       </li>)}</ul>

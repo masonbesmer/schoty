@@ -203,7 +203,7 @@ export function GitHub() {
         <FormError />
         <button type="submit">Add repository</button>
       </Form> : <p className="muted">Add a connection first.</p>}
-      {(repos.data?.length ?? 0) > 0 && <p className="muted">Choose a repository's projects to link its pull requests and commits to those projects' issues.</p>}
+      {(repos.data?.length ?? 0) > 0 && <p className="muted">Choose a repository’s projects to link its pull requests and commits to those projects’ issues.</p>}
     </section>
   </>;
 }

@@ -13,6 +13,7 @@ import { focusAfter, nextRow } from "./focus.ts";
 import { ask } from "./confirm.tsx";
 import { dayIn, formatDay, formatDayRange, timeZone, today } from "./time.ts";
 import { daysBetween } from "./dates.ts";
+import { counted } from "./naming.ts";
 import { NavIcon } from "@schoty/design-tokens";
 import { ProjectHeader, ReadOnlyNote } from "./ProjectHeader.tsx";
 import { tip } from "./tooltip.ts";
@@ -170,7 +171,7 @@ function Notes({ project, milestone, onClose }: { project: Project; milestone: M
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes", {
       params: { path: { workspace, project: project.id, milestone: milestone.id }, query: { timeZone: timeZone() } }, signal })).markdown,
   });
-  return <Dialog title={`Release notes: ${milestone.name}`} onClose={onClose}>
+  return <Dialog title={`Release notes: ${fullName(milestone)}`} onClose={onClose}>
     {notes.data === undefined ? <Loading>Loading…</Loading> : <>
       <pre className="release-notes" tabIndex={0} aria-label="Release notes in Markdown">{notes.data}</pre>
       <DialogActions cancel="Close">
@@ -188,16 +189,19 @@ function Notes({ project, milestone, onClose }: { project: Project; milestone: M
   </Dialog>;
 }
 
+/** What a milestone is called: its release name, once it has one, with its own name after it. */
+const fullName = (m: Milestone) => m.releaseName && m.releaseName !== m.name ? `${m.releaseName} (${m.name})` : m.name;
+
 /** How far a milestone's dates have run, in words and as a marker position (0–100) on its bar while it is under way. */
 function schedule(m: Milestone, now: string): { text: string; late: boolean; at?: number } {
   if (m.startDate && m.startDate > now) {
     const days = daysBetween(now, m.startDate);
-    return { text: days === 1 ? "Starts tomorrow" : `Starts in ${String(days)} days`, late: false };
+    return { text: days === 1 ? "Starts tomorrow" : `Starts in ${counted(days, "day")}`, late: false };
   }
   if (!m.targetDate) return { text: "No target date", late: false };
   const left = daysBetween(now, m.targetDate);
   if (left < 0) return { text: left === -1 ? "1 day overdue" : `${String(-left)} days overdue`, late: true };
-  const text = left === 0 ? "Due today" : left === 1 ? "1 day left" : `${String(left)} days left`;
+  const text = left === 0 ? "Due today" : `${counted(left, "day")} left`;
   if (!m.startDate) return { text, late: false };
   const length = daysBetween(m.startDate, m.targetDate);
   return { text, late: false, at: length > 0 ? Math.round(daysBetween(m.startDate, now) / length * 100) : 100 };
@@ -234,7 +238,7 @@ export function Milestones({ project, page = false }: { project: Project; page?:
     const when = live ? schedule(m, now) : undefined;
     const share = (count: number) => total > 0 ? `${String(count / total * 100)}%` : "0%";
     return <li key={m.id} data-milestone={m.id} className={live ? "milestone-row" : "milestone-row finished"}
-      aria-label={m.releaseName && m.releaseName !== m.name ? `${m.releaseName} (${m.name})` : m.name}>
+      aria-label={fullName(m)}>
       <div className="milestone-head">
         <p className="milestone-name"><a href={href(issuesOf(m))} {...tip(`Show issues in ${m.releaseName ?? m.name}`)}
           onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}><span className="visually-hidden">Issues in </span>{m.releaseName ?? m.name}</a>
@@ -242,7 +246,7 @@ export function Milestones({ project, page = false }: { project: Project; page?:
         <p className="milestone-when">{m.releasedAt ? `Released ${formatDay(dayIn(m.releasedAt))}`
           : m.state === "closed" ? "Closed"
           : m.startDate && m.targetDate ? formatDayRange(m.startDate, m.targetDate, { month: "short", day: "numeric", year: "numeric" })
-          : m.targetDate ? `Due ${formatDay(m.targetDate)}` : "Open"}</p>
+          : m.targetDate ? `Due ${formatDay(m.targetDate)}` : m.startDate ? `Starts ${formatDay(m.startDate)}` : "No dates"}</p>
       </div>
       <div className="milestone-progress">
         <div className="milestone-track" aria-hidden="true">
@@ -250,7 +254,7 @@ export function Milestones({ project, page = false }: { project: Project; page?:
           <span className="milestone-canceled" style={{ inlineSize: share(canceled) }} />
           {when?.at !== undefined && <span className="milestone-today" style={{ insetInlineStart: `${String(Math.min(100, Math.max(0, when.at)))}%` }} />}
         </div>
-        <p><span>{String(done)} of {String(total)} done{canceled > 0 && `, ${String(canceled)} canceled`}</span>
+        <p><span>{total === 0 ? "No issues" : `${String(done)} of ${String(total)} done`}{canceled > 0 && `, ${String(canceled)} canceled`}</span>
           {when && <span className={when.late ? "milestone-left late" : "milestone-left"}>{when.late && <NavIcon name="clock" />}{when.text}</span>}</p>
       </div>
       <div className="actions milestone-actions">

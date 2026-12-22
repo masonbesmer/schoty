@@ -9,7 +9,7 @@ const ruleText: Record<string, string> = {
   role: "your role may not make this change",
   "field-required": "a required field is empty",
   "field-equals": "a field does not have the required value",
-  "children-complete": "child issues are not all done or canceled",
+  "children-complete": "sub-issues are not all done or canceled",
   "no-open-blockers": "the issue has open blockers",
   "related-status": "a related issue is not in the required status",
 };

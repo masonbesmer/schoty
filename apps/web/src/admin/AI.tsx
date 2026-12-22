@@ -58,7 +58,7 @@ export function AIProviders() {
   return <section className="panel" aria-labelledby="ai-providers-title">
     {action.dialog}
     <h2 id="ai-providers-title">AI providers</h2>
-    <p className="muted">Members can send the issue fields a provider allows for summaries and subtask suggestions.
+    <p className="muted">Members can send the issue fields a provider allows for summaries and suggested sub-issues.
       Plain http works only for hosts the server operator lists in SCHOTY_AI_PRIVATE_HOSTS. Keys are stored encrypted and never shown again.</p>
     <Alert>{action.error}</Alert>
     {list.error && <Alert>{message(list.error)}</Alert>}
@@ -198,7 +198,7 @@ export function Budgets() {
     queryKey: makeKey("admin", "members"), enabled: admin,
     queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/members", { params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal }))),
   });
-  if (!admin) return <Forbidden />;
+  if (!admin) return <Forbidden what="budgets" />;
   const refresh = () => client.invalidateQueries({ queryKey: key });
   const people = (members.data ?? []).filter((m) => m.kind === "person");
   const agents = (members.data ?? []).filter((m) => m.kind === "service");

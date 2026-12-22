@@ -100,7 +100,7 @@ export function Tokens({ owner, load, create, revoke }: {
         <div className="check-row">{scopes.map((scope) => <label key={scope.id} className="check">
           <input type="checkbox" name="scope" value={scope.id} defaultChecked={scope.id === "issues:read"} /> <span>{scope.label} (<code>{scope.id}</code>)</span>
         </label>)}</div>
-        <p className="muted">MCP clients connect to <code>{mcpURL}</code> with a token that has <code>mcp</code> plus the scopes its tools need. The token is a secret wherever it is stored; for Claude Code, keep it in the <code>SCHOTY_MCP_TOKEN</code> environment variable and add this to the project's <code>.mcp.json</code>:</p>
+        <p className="muted">MCP clients connect to <code>{mcpURL}</code> with a token that has <code>mcp</code> plus the scopes its tools need. The token is a secret wherever it is stored; for Claude Code, keep it in the <code>SCHOTY_MCP_TOKEN</code> environment variable and add this to the project’s <code>.mcp.json</code>:</p>
         <code className="command">{mcpConfig(mcpURL)}</code>
       </fieldset>
       <label className="field"><span>Expires</span><select name="expires" defaultValue="90">

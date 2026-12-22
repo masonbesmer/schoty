@@ -103,8 +103,8 @@ export function CardButtons({ issue, editable, priority, milestone: showMileston
       {issue.priority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={issue.priority} />}
     </PopButton>}
     {children}
-    {showMilestone && milestones.length > 0 && <PopButton issue={issue.key} name={milestone ? `Milestone: ${milestone}` : "Milestone"} className={`card-button${milestone ? "" : " empty"}`} editable={editable} tooltip="Add to Milestone"
-      popup={(close) => <SelectPopup label="Milestone" search="Select Milestone" items={milestoneItems} selected={[issue.milestoneId ?? ""]}
+    {showMilestone && milestones.length > 0 && <PopButton issue={issue.key} name={milestone ? `Milestone: ${milestone}` : "Milestone"} className={`card-button${milestone ? "" : " empty"}`} editable={editable} tooltip="Add to milestone"
+      popup={(close) => <SelectPopup label="Milestone" search="Select milestone" items={milestoneItems} selected={[issue.milestoneId ?? ""]}
         onPick={(value) => { close(); if (value !== (issue.milestoneId ?? "")) send({ milestoneId: { value: value || null } }, "milestone"); }} />}>
       <NavIcon name="milestones" /><span className="card-button-text">{milestone ?? "Milestone"}</span>
     </PopButton>}

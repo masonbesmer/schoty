@@ -56,7 +56,7 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
         <label className="field"><span>Visible to</span><select name="visibility" defaultValue="personal" aria-describedby={share ? undefined : `${id}-share`}>
           <option value="personal">Only me</option>{share && <option value="project">Everyone in the project</option>}
         </select></label>
-        {!share && <p className="muted" id={`${id}-share`}>Only project administrators can share a view with everyone in the project.</p>}
+        {!share && <p className="muted" id={`${id}-share`}>Only managers of a project can share a view with everyone in it.</p>}
         <p className="muted">The saved view opens next; its page has Export CSV.</p>
         <FormError />
         <DialogActions><button type="submit">Save view</button></DialogActions>

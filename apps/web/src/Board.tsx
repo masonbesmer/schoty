@@ -16,7 +16,7 @@ import { CardAssignee, CardButtons } from "./CardButtons.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { SubIssuesIcon } from "./icons/board.tsx";
 import { SaveAsView, copyColumns } from "./SaveView.tsx";
-import { categoryRank, isLate, projectOfView, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { categoryRank, isLate, projectOfView, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, useUnnamed, workflowStatus, type Issue, type SavedView } from "./issues.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
@@ -78,6 +78,7 @@ function Card({ issue, column, columns, order, manual, fields, mark, onDrag, onM
   const route = useRoute();
   const types = useProjectTypes(issue.projectId).data;
   const people = usePeople([issue.projectId]);
+  const nameless = useUnnamed(issue.projectId)("Person without access");
   const labels = useLabelsOf([issue.projectId])[0]?.data;
   const show = (field: CardField) => fields.includes(field);
   const [choosing, setChoosing] = useState(false);
@@ -95,7 +96,7 @@ function Card({ issue, column, columns, order, manual, fields, mark, onDrag, onM
   const shared = new Set(columns.find((item) => item.id === column)?.mappings.filter((item) => item.projectId === issue.projectId).map((item) => workflowStatus(types, item)?.name ?? item.status)).size > 1;
   const parent = issue.parentId ? Object.values(order).flat().find((item) => item.id === issue.parentId) : undefined;
   const children = issue.childCounts;
-  const assignees = issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : `Person ${id.slice(-4)}`));
+  const assignees = issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : nameless));
   const labelNames = [...new Set(issue.labelIds.map((id) => labels?.find((item) => item.id === id)?.name ?? "Label"))];
 
   function keyboard(event: KeyboardEvent) {
@@ -127,7 +128,7 @@ function Card({ issue, column, columns, order, manual, fields, mark, onDrag, onM
     navigate({ ...route, issue: issue.key });
   }}>
     <div className="card-head">
-      {show("status") && status && (shared ? <span className="card-status"><StatusMark status={status} />{status.name}</span> : <StatusMark status={status} />)}
+      {show("status") && status && (shared ? <span className="card-status"><StatusMark status={status} /><span>{status.name}</span></span> : <StatusMark status={status} />)}
       {show("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
       {/* The key is the card's link; its name reads the title too. */}
       <a className="card-link" href={href({ workspace, issue: issue.key })} onKeyDown={keyboard}
@@ -139,8 +140,8 @@ function Card({ issue, column, columns, order, manual, fields, mark, onDrag, onM
     </div>
     <span className="card-title" aria-hidden="true">{issue.title}</span>
     <CardButtons issue={issue} editable={editable} priority={show("priority")} milestone={show("milestone")} dates={show("dates")} late={isLate(issue, status)}>
-      {show("children") && children && children.total > 0 && <span className="card-button card-children read-only" {...tip("Child issues done")}>
-        <SubIssuesIcon />{children.done}/{children.total}<span className="visually-hidden"> child issues done</span></span>}
+      {show("children") && children && children.total > 0 && <span className="card-button card-children read-only" {...tip("Sub-issues done")}>
+        <SubIssuesIcon />{children.done}/{children.total}<span className="visually-hidden"> sub-issues done</span></span>}
       {show("blocked") && issue.blocked && <BlockedBadge />}
     </CardButtons>
     {show("labels") && labelNames.length > 0 && <span className="card-labels"><span className="visually-hidden">Labels: </span>
@@ -574,7 +575,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
         <label className="field"><span>Sort</span>
           <select value={view.query ? sortKey ?? "" : ""} disabled={!view.query} onChange={(event) => { navigate({ ...route, sort: event.target.value || undefined }, true); }}>
             {/* A view that stores its own sort is drawn in that order: the default choice says so (A06-6). */}
-            <option value="">{savedSortName ? `View's sort: ${savedSortName}` : "Board order"}</option>
+            <option value="">{savedSortName ? `View’s sort: ${savedSortName}` : "Board order"}</option>
             {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>

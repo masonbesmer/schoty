@@ -8,6 +8,7 @@ import { api, data, message, pages, requestKey, versionTag } from "./api.ts";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
+import { counted } from "./naming.ts";
 import { href, useRoute, follow } from "./route.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { IssueIcon } from "./icons/issue-view.tsx";
@@ -228,7 +229,7 @@ export function useAttach(issue: Pick<Issue, "id" | "version">) {
       } catch (problem) { failed.push(message(problem)); }
     }
     await client.invalidateQueries({ queryKey: key("issue", issue.id) });
-    if (links.length) announce(links.length === 1 ? "Attached 1 file." : `Attached ${String(links.length)} files.`);
+    if (links.length) announce(`Attached ${counted(links.length, "file")}.`);
     setFailures(failed);
     return links;
   };
@@ -259,7 +260,7 @@ export function AttachForm({ issue, onDone }: { issue: Issue; onDone: () => void
           }
           setProgress("");
           await client.invalidateQueries({ queryKey: key("issue", issue.id) });
-          if (done) announce(done === 1 ? "Attached 1 file." : `Attached ${String(done)} files.`);
+          if (done) announce(`Attached ${counted(done, "file")}.`);
           setFailures(failed);
           if (!failed.length) onDone();
         });

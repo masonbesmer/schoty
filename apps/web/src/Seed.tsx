@@ -93,7 +93,7 @@ export function Seed() {
     {action.dialog}
     {workspaces && workspaces.length > 0 && <Form className="seed-form" action={action} fieldset={false} submit={() => {
       if (running || started.current) return;
-      if (!validKey) { action.fail("Use 2–10 capital letters or digits for the key, starting with a letter.", "key"); return; }
+      if (!validKey) { action.fail("Use 2 to 10 capital letters or digits for the key, starting with a letter.", "key"); return; }
       started.current = true;
       stop.current = false;
       setDone(undefined); setLog([]);
@@ -117,7 +117,7 @@ export function Seed() {
         <label className="field"><span>Project name</span><input value={name} maxLength={200} onChange={(event) => { setOwnName(event.target.value || undefined); }} /></label>
         <label className="field"><span>Project key</span><input name="key" value={key} maxLength={10} aria-describedby={`${id}-key`}
           onChange={(event) => { setOwnKey(event.target.value.toUpperCase()); }} /></label>
-        <span id={`${id}-key`} className="hint">2–10 capital letters or digits, starting with a letter. If it is taken, a number is added.</span>
+        <span id={`${id}-key`} className="hint">2 to 10 capital letters or digits, starting with a letter. If it is taken, a number is added.</span>
         <fieldset className="choices"><legend>Size</legend>
           {(Object.keys(seedSizes) as SeedSize[]).map((item) => <label key={item} className="check">
             <input type="radio" name="size" value={item} checked={size === item} onChange={() => { setSize(item); }} />{seedSizes[item].label}</label>)}

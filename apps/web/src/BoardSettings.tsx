@@ -12,7 +12,7 @@ import { may } from "./may.ts";
 import { isWorkspaceAdmin, projectOfView, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { fieldGone, groupableFields, projectFields } from "./grouping.ts";
 import { FilterBar, useViewProjects } from "./FilterBar.tsx";
-import { joinFilter, splitFilter, withFilter } from "./filters.ts";
+import { joinFilter, savedFilter, splitFilter, withFilter } from "./filters.ts";
 import { tip } from "./tooltip.ts";
 import { TableScroll } from "./Table.tsx";
 
@@ -159,8 +159,7 @@ function BackgroundImage({ view, onChanged }: { view: SavedView; onChanged: (vie
   const refresh = useRefresh();
   const action = useAction();
   const params = { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } };
-  return <div className="field">
-    <span>Background image</span>
+  return <div className="background-image">
     {view.display.backgroundImage && <>
       <img className="background-preview" src={backgroundImageURL(workspace, view)} alt="Current background image" />
       <button type="button" className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
@@ -168,7 +167,7 @@ function BackgroundImage({ view, onChanged }: { view: SavedView; onChanged: (vie
         await refresh();
       })}>Remove background image</button>
     </>}
-    <label className="field"><span>{view.display.backgroundImage ? "Replace image" : "Upload image"} (PNG, JPEG or WebP, up to 5 MB)</span>
+    <label className="field"><span>{view.display.backgroundImage ? "Replace the background image" : "Background image"} (PNG, JPEG or WebP, up to 5 MB)</span>
       <input type="file" accept="image/png,image/jpeg,image/webp" disabled={action.busy} onChange={(event) => {
         const input = event.currentTarget;
         const file = input.files?.[0];
@@ -286,9 +285,9 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
       {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={projectOfView(view)}>
         {shareable.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
       </select></label>}
-      {view.query && <fieldset className="filter-editor"><legend>Filter</legend>
-        <FilterBar chips={chips} onChange={setChips} base={joinFilter(rest, [])} projects={filterProjects} />
-        {rest.some((node) => node.kind !== "project") && <p className="hint">This view also has rules this editor can’t show. Saving keeps them.</p>}
+      {view.query && <fieldset className="filter-editor"><legend>Issues shown</legend>
+        <FilterBar chips={chips} onChange={setChips} base={joinFilter(rest, [])} saved={joinFilter(rest, [])} projects={filterProjects} />
+        {savedFilter(joinFilter(rest, [])).other.length > 0 && <p className="hint">A rule without a × can’t be changed here. Saving keeps it.</p>}
       </fieldset>}
       <label className="field"><span>Show as</span><select value={layout} onChange={(event) => { setLayout(event.target.value as SavedView["display"]["layout"]); }}>
         <option value="board">Board</option><option value="list">List</option>

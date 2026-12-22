@@ -25,7 +25,7 @@ export function TwoFactorPolicy() {
   return <section className="panel" aria-labelledby="security-title">
     {action.dialog}
     <h2 id="security-title">Security</h2>
-    <p>Two-step verification is {required ? "required" : "not required"} for members and guests. While it is required, people without an
+    <p>Two-step verification is {required ? "required" : "not required"}. When it is, it applies to everyone in the workspace, owners included: anyone without an
       authenticator app or a passkey can only set one up, revoke their API tokens or leave the workspace. Service identities and plugins are not affected.</p>
     {role === "owner" ? <Form action={action} submit={() => {
       setSaved(false);

@@ -5,7 +5,7 @@ import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, PriorityLabel
 import { groupIssues, groupableFields, projectFields, type FieldDefinition, type Grouping, type Names } from "./grouping.ts";
 import { fieldText } from "./CustomFields.tsx";
 import { cardFieldLabel, columnLabel, defaultColumns, type CardField, type Column } from "./display.ts";
-import { statusName, useLabelsOf, usePeople, useScope, useTypesOf, type Issue, type ProjectIssueType } from "./issues.ts";
+import { statusName, useLabelsOf, usePeople, useScope, useTypesOf, useUnnamed, type Issue, type ProjectIssueType } from "./issues.ts";
 import { href, useRoute, follow } from "./route.ts";
 import { TableScroll } from "./Table.tsx";
 
@@ -16,12 +16,13 @@ export function useNames(issues: Issue[]) {
   const types = useTypesOf(ids);
   const labels = useLabelsOf(ids);
   const people = usePeople(ids);
+  const nameless = useUnnamed(ids[0] ?? "")("Person without access");
   const typesOf = (project: string): ProjectIssueType[] | undefined => types[ids.indexOf(project)]?.data;
   const labelName = new Map(labels.flatMap((q) => q.data ?? []).map((l) => [l.id, l.name]));
   const names: Names = {
     status: (issue) => statusName(typesOf(issue.projectId), issue),
     project: (id) => projects.find((p) => p.id === id)?.name ?? "Project",
-    person: (id) => id === user ? "You" : people.get(id) ?? `Person ${id.slice(-4)}`,
+    person: (id) => id === user ? "You" : people.get(id) ?? nameless,
     label: (id) => labelName.get(id) ?? "Label",
   };
   const fullName = (id: string) => people.get(id) ?? names.person(id);

@@ -93,8 +93,8 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
         {has("status") && !(grouped && status) && <span className="row-lozenge"><IssueStatus types={types} issue={issue} /></span>}
         {has("type") && issue.type !== "task" && <span className="row-type"><TypeLabel types={types} type={issue.type} /></span>}
         {parent && <span className="row-parent" {...tip("Parent issue")}><span className="visually-hidden">Parent: </span>{parent}</span>}
-        {children && children.total > 0 && <span className="row-children" {...tip("Child issues done")}>
-          {children.done}/{children.total}<span className="visually-hidden"> child issues done</span></span>}
+        {children && children.total > 0 && <span className="row-children" {...tip("Sub-issues done")}>
+          {children.done}/{children.total}<span className="visually-hidden"> sub-issues done</span></span>}
         <Checklist checklist={issue.checklist} />
         {has("labels") && issue.labelIds.length > 0 && <span className="row-labels"><LabelChips names={issue.labelIds.map(names.label)} limit={3} /></span>}
         {fields.map((field) => {

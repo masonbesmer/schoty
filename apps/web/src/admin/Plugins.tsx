@@ -170,7 +170,7 @@ function Secret({ label, value }: { label: string; value: string }) {
     <code className="one-time">{value}</code>
     <button type="button" className="secondary" onClick={() => {
       void navigator.clipboard.writeText(value).then(() => { setCopied("Copied"); }, () => { setCopied("Could not copy. Select the text and copy it."); });
-    }}>Copy {label.toLowerCase()}</button> {copied && <span>{copied}</span>}
+    }}>Copy {label.replace("Webhook", "webhook")}</button> {copied && <span>{copied}</span>}
   </div>;
 }
 
@@ -395,7 +395,8 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
   return <section className="panel" aria-labelledby="plugin-detail-title">
     <h3 id="plugin-detail-title" tabIndex={-1}>{name}</h3>
     <ManifestFacts manifest={install.manifest} endpointHost={host(install.manifest)} />
-    <p>{install.enabled ? "Enabled" : "Disabled: no webhooks are sent and its token is suspended."} Token <code>{install.tokenPrefix}…</code></p>
+    <p>{install.enabled ? "Enabled" : "Disabled: no webhooks are sent and its token is suspended."}</p>
+    <p className="muted">API token <code>{install.tokenPrefix}…</code></p>
     <Alert>{action.error}</Alert>
     {stale && <p className="notice">The settings and projects below are as you had them. <button type="button" className="secondary" onClick={() => { setRound(round + 1); setStale(false); action.clear(); }}>Show what {name} has now</button></p>}
     {notice && <p role="status">{notice}</p>}
@@ -449,7 +450,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
       <caption className="visually-hidden">Recent deliveries of {name}</caption>
       <thead><tr><th scope="col">Event</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Response</th><th scope="col">Updated</th></tr></thead>
       <tbody>{deliveries.data.map((item) => <tr key={item.id}>
-        <td>{eventLabel[item.eventType] ?? item.eventType}</td><td>{deliveryStatus[item.status]}{deliveryReason(item) && <><br /><span className="muted">{deliveryReason(item)}</span></>}</td><td>{item.attempts}</td>
+        <td>{eventLabel[item.eventType] ?? item.eventType}</td><td><span>{deliveryStatus[item.status]}{deliveryReason(item) && <><br /><span className="muted">{deliveryReason(item)}</span></>}</span></td><td>{item.attempts}</td>
         <td>{item.responseCode}</td><td><time dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time></td>
       </tr>)}</tbody>
     </table></TableScroll>}
@@ -467,7 +468,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     }}>
       <legend>Uninstall</legend>
       <p>Uninstalling revokes the plugin’s token, removes its project access, settings and webhook secret, and deletes its delivery log.</p>
-      <label className="field"><span>Type {name} to confirm</span>
+      <label className="field"><span>Type <code>{name}</code> to confirm</span>
         <input value={confirmName} autoComplete="off" onChange={(event) => { setConfirmName(event.target.value); }} /></label>
       <FormError />
       <button type="submit" className="secondary danger" disabled={confirmName !== name}>Uninstall {name}</button>

@@ -128,10 +128,10 @@ function ProfileForm({ profile, identities, repositories, action, onSubmit, onCa
     </fieldset>}
     <label className="check"><input type="checkbox" name="startApproval" defaultChecked={profile?.startApproval ?? true} /> Runs need a start approval</label>
     <label className="field"><span>Pull requests</span><select name="mergePolicy" defaultValue={profile?.mergePolicy ?? "manual"} aria-describedby="merge-policy-help">
-      <option value="manual">Wait for a person's review</option>
+      <option value="manual">Wait for a person’s review</option>
       <option value="auto">Merge automatically after an approved plan</option>
     </select></label>
-    <p id="merge-policy-help" className="muted">Automatic merging also needs autoMerge on the repository in the adapter's configuration. The Git provider merges only when branch protection allows; without a required review, code from an approved plan lands once checks pass, without anyone reading the diff.</p>
+    <p id="merge-policy-help" className="muted">Automatic merging also needs autoMerge on the repository in the adapter’s configuration. The Git provider merges only when branch protection allows; without a required review, code from an approved plan lands once checks pass, without anyone reading the diff.</p>
     <label className="check"><input type="checkbox" name="enabled" defaultChecked={profile?.enabled ?? true} /> Enabled</label>
     <FormError />
     <div className="actions">
