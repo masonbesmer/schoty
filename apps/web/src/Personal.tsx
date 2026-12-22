@@ -1,7 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
-import { announce } from "./announce.tsx";
 import { IssueRows } from "./IssueRows.tsx";
 import { distinctIssues, groupNotifications } from "./inbox.ts";
 import { announce } from "./announce.tsx";
