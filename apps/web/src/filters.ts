@@ -41,7 +41,7 @@ export function toFilter(chips: Chip[]): IssueFilter | undefined {
 
 type Leaf = Omit<Chip, "values"> & { value: string };
 
-function leafChip(node: IssueFilter): Leaf | undefined {
+export function leafChip(node: IssueFilter): Leaf | undefined {
   const { kind, id, value, operator, children } = node;
   if (children) return undefined;
   switch (kind) {
@@ -93,13 +93,50 @@ export function splitFilter(filter: IssueFilter | undefined): { rest: IssueFilte
 const isScope = (node: IssueFilter) => node.kind === "project" || (node.kind === "or" && (node.children ?? []).length > 0 && (node.children ?? []).every((child) => child.kind === "project"));
 
 /**
- * What a saved view's own filter shows on its page (QA A17-14 e): its rules that are chips, and how many other rules
+ * What a saved view's own filter shows on its page (QA A17-14 e): its rules that are chips, and the other rules
  * (nested or negated groups) it has besides its project scope.
  */
-export function savedFilter(filter: IssueFilter | undefined): { chips: Chip[]; other: number } {
+export function savedFilter(filter: IssueFilter | undefined): { chips: Chip[]; other: IssueFilter[] } {
   const { rest, chips } = splitFilter(filter);
-  return { chips, other: rest.filter((node) => !isScope(node)).length };
+  return { chips, other: rest.filter((node) => !isScope(node)) };
 }
+
+/** One condition in words: "Status is Done", "Notes contains “x”". */
+export type Condition = { field: string; value: string; contains?: boolean };
+
+/**
+ * A rule that no chip can show, as a sentence (P09-009): "Status is not Done or Canceled", "Start date is on or after
+ * Oct 23, 2026 or Due date is on or after Nov 22, 2026". `words` names a leaf's field and value.
+ */
+export function ruleText(node: IssueFilter, words: (leaf: IssueFilter) => Condition): string {
+  /** `joined`: more than one sentence, which needs brackets inside another rule. */
+  const read = (at: IssueFilter, negated: boolean): { text: string; joined: boolean } => {
+    const [only] = at.children ?? [];
+    if (!at.children || !only) return { text: sentence([words(at)], negated), joined: false };
+    if (at.kind === "not") return read(only, !negated);
+    const leaves = at.children.every((child) => !child.children) ? at.children.map(words) : [];
+    const [first] = leaves;
+    if (at.kind === "or" && first && leaves.every((leaf) => leaf.field === first.field && leaf.contains === first.contains)) return { text: sentence(leaves, negated), joined: false };
+    const parts = at.children.map((child) => read(child, negated));
+    if (parts.length === 1) return parts[0] ?? { text: "", joined: false };
+    // Not (A and B) is not A or not B.
+    return { text: parts.map((part) => part.joined ? `(${part.text})` : part.text).join((at.kind === "and") === negated ? ", or " : ", and "), joined: true };
+  };
+  return read(node, false).text;
+}
+
+function sentence(conditions: Condition[], negated: boolean): string {
+  const [first] = conditions;
+  if (!first) return "";
+  const verb = first.contains ? negated ? "does not contain" : "contains" : negated ? "is not" : "is";
+  const values = conditions.map((item) => item.value);
+  return `${first.field} ${verb} ${values.length > 1 ? `${values.slice(0, -1).join(", ")} or ` : ""}${values.at(-1) ?? ""}`;
+}
+
+/** The first of a node's leaves whose name has to be looked up (a label, a status, a person…), if any. */
+export const namedLeaf = (node: IssueFilter): IssueFilter | undefined => node.children
+  ? node.children.map(namedLeaf).find(Boolean)
+  : ["status", "type", "assignee", "label", "milestone", "epic", "custom-field"].includes(node.kind) ? node : undefined;
 
 const children = (node: IssueFilter) => node.kind === "and" ? node.children ?? [] : [node];
 

@@ -7,23 +7,30 @@ import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { useState } from "react";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ProjectHeader, ReadOnlyNote } from "./ProjectHeader.tsx";
-import { today } from "./time.ts";
 import { CreatedNotice, ProjectTabs, modeFilter } from "./IssueList.tsx";
 import { combine } from "./filters.ts";
 import { IssueRows, categoryLabel } from "./IssueRows.tsx";
-import { projectOfView, workflowStatus, useEpics, useKey, useProjectTypes, useScope, useViews, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
+import { isLate, projectOfView, workflowStatus, useEpics, useKey, useProjectTypes, useScope, useViews, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { href, useRoute, follow } from "./route.ts";
 import { Loading } from "./loading.tsx";
 import { cut } from "./tooltip.ts";
 
-/** Done child issues out of all, as a bar and as text. */
-function Progress({ issue }: { issue: Issue }) {
+/** An epic's progress at the right of its row and of its own page: a percentage, a bar and done/total child issues. */
+function EpicMeasure({ issue }: { issue: Issue }) {
   const { done = 0, total = 0 } = issue.childCounts ?? {};
-  if (total === 0) return <span className="muted">No child issues</span>;
-  return <span className="progress">
-    <progress max={total} value={done} aria-label={`${issue.key} progress`} />
-    <span>{done} of {total} done</span>
-  </span>;
+  if (total === 0) return <span className="epic-progress-none">No child issues</span>;
+  const percent = Math.round(done / total * 100);
+  return <div className="epic-measure" title={`${String(done)} of ${String(total)} child issues done`}>
+    <span className="epic-percent">{percent}%</span>
+    <span className="epic-progress"><span className="epic-bar" aria-hidden="true"><span style={{ inlineSize: `${String(percent)}%` }} /></span>{`${String(done)}/${String(total)}`}</span>
+  </div>;
+}
+
+/** An epic's due date, marked while it is overdue. */
+function EpicDue({ epic, status }: { epic: Issue; status: WorkflowStatus | undefined }) {
+  if (!epic.dueDate) return null;
+  const late = isLate(epic, status);
+  return <span className={late ? "epic-due late" : "epic-due"}>{late && <NavIcon name="clock" />}<DateText value={epic.dueDate} prefix={late ? "Overdue, due " : "Due "} /></span>;
 }
 
 /** The Board tab: the project's default board with the Epic chip; its saved views are under the project in the sidebar (ADR 0084). */
@@ -72,7 +79,6 @@ export function Epics({ project }: { project: Project }) {
   const types = useProjectTypes(project.id).data;
   const epics = useEpics(project.id);
   const [creating, setCreating] = useState(false);
-  const now = today();
   const canCreate = project.capabilities.mutateIssues && Boolean(types?.some((item) => item.type.key === "epic"));
   const rows = (types && epics.data ? epics.data : []).map((epic) => ({ epic, status: workflowStatus(types, epic) }));
   const groups = epicOrder.map((category) => ({ category, rows: rows.filter((row) => (row.status?.category ?? "todo") === category)
@@ -106,9 +112,6 @@ export function Epics({ project }: { project: Project }) {
             <span>{categoryLabel[group.category]}</span> <span className="count">{group.rows.length}</span>
           </summary>
           <ul className="epic-rows" aria-label={categoryLabel[group.category]}>{group.rows.map(({ epic, status }) => {
-            const { done: closed = 0, total: all = 0 } = epic.childCounts ?? {};
-            const percent = all > 0 ? Math.round(closed / all * 100) : 0;
-            const late = Boolean(epic.dueDate && epic.dueDate < now) && !closedCategory(group.category);
             const to = { ...route, tab: "epics" as const, item: epic.id, epic: undefined };
             return <li key={epic.id} className="epic-row" data-issue={epic.id}>
               <div className="epic-main">
@@ -116,16 +119,10 @@ export function Epics({ project }: { project: Project }) {
                 <p className="epic-sub">
                   <span className="epic-key">{epic.key}</span>
                   {status && status.name !== categoryLabel[status.category] && <span>{status.name}</span>}
-                  {epic.dueDate && <span className={late ? "epic-due late" : "epic-due"}>{late && <NavIcon name="clock" />}
-                    <DateText value={epic.dueDate} prefix={late ? "Overdue, due " : "Due "} /></span>}
+                  <EpicDue epic={epic} status={status} />
                 </p>
               </div>
-              {all > 0
-                ? <div className="epic-measure" title={`${String(closed)} of ${String(all)} child issues done`}>
-                  <span className="epic-percent">{percent}%</span>
-                  <span className="epic-progress"><span className="epic-bar" aria-hidden="true"><span style={{ inlineSize: `${String(percent)}%` }} /></span>{`${String(closed)}/${String(all)}`}</span>
-                </div>
-                : <span className="epic-progress-none">No child issues</span>}
+              <EpicMeasure issue={epic} />
             </li>;
           })}</ul>
         </details>)}
@@ -135,7 +132,10 @@ export function Epics({ project }: { project: Project }) {
   </>;
 }
 
-/** One epic: its progress and its direct child issues, as the shared rows grouped by status category (ADR 0084). */
+/**
+ * One epic, in the Epics page's column and terms (P10-006): its key, status, due date and progress, then its direct child
+ * issues as the shared rows in a bordered group per status category (ADR 0084).
+ */
 export function EpicPage({ project, id }: { project: Project; id: string }) {
   const { workspace } = useScope();
   const key = useKey();
@@ -152,27 +152,37 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
       return page.nextCursor ? { items: page.items, nextCursor: page.nextCursor } : { items: page.items };
     }),
   });
-  return <>
-    <ProjectTabs project={project} current="epics" />
+  const [creating, setCreating] = useState(false);
+  const status = item && workflowStatus(types, item);
+  const list = { workspace, project: project.id, tab: "epics" as const };
+  const board = { workspace, project: project.id, epic: id };
+  const canCreate = item && project.capabilities.mutateIssues;
+  // The rows are the header's siblings, as on the Issues page, so they share its column and bordered groups (lists.css).
+  return <section aria-labelledby={item ? "epic-key epic-title" : "tab-epics"} className="plan-page epics-page">
+    <ProjectHeader project={project} current="epics"
+      actions={canCreate && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New child issue</button>} />
     {project.archivedAt && <ReadOnlyNote project={project} />}
-    <nav className="crumbs" aria-label="Epic"><ol>
-      <li><a href={href({ workspace, project: project.id, tab: "epics" })} onClick={(event) => { follow(event, { workspace, project: project.id, tab: "epics" }); }}>Epics</a></li>
-      <li aria-current="page">{item?.key ?? "Epic"}</li>
-    </ol></nav>
+    <p className="epic-back"><a href={href(list)} onClick={(event) => { follow(event, list); }}><NavIcon name="expand" />All epics</a></p>
     {epic.error && <Alert>{message(epic.error)}</Alert>}
+    {epic.isPending && <Loading>Loading epic…</Loading>}
     {epic.data && !item && <Alert>This epic is not available.</Alert>}
-    {item && <section aria-labelledby="epic-title">
-      <div className="section-head">
-        <h2 id="epic-title"><code>{item.key}</code> {item.title}</h2>
-        <IssueStatus types={types} issue={item} />
-        <Progress issue={item} />
-        <span className="epic-links"><a href={href({ ...route, issue: item.key })} onClick={(event) => { follow(event, { ...route, issue: item.key }); }}>Open {item.key}</a>
-        <a href={href({ workspace, project: project.id, epic: item.id })} onClick={(event) => { follow(event, { workspace, project: project.id, epic: item.id }); }}>Show on the board</a></span>
+    {item && <div className="epic-head">
+      <div className="epic-main">
+        <h2 id="epic-title">{item.title}</h2>
+        <div className="epic-sub">
+          <span id="epic-key" className="epic-key">{item.key}</span>
+          <IssueStatus types={types} issue={item} />
+          <EpicDue epic={item} status={status} />
+          <span className="epic-links"><a href={href({ ...route, issue: item.key })} onClick={(event) => { follow(event, { ...route, issue: item.key }); }}>Open {item.key}</a>
+            <a href={href(board)} onClick={(event) => { follow(event, board); }}>Show on the board</a></span>
+        </div>
       </div>
-      {children.error && <Alert>{message(children.error)}</Alert>}
-      {children.isPending && <Loading>Loading child issues…</Loading>}
-      {children.data && children.data.length === 0 && <p className="muted">This epic has no child issues yet.</p>}
-      {children.data && children.data.length > 0 && <IssueRows issues={children.data} grouping="status" categories />}
-    </section>}
-  </>;
+      <EpicMeasure issue={item} />
+    </div>}
+    {item && children.error && <Alert>{message(children.error)}</Alert>}
+    {item && children.isPending && <Loading>Loading child issues…</Loading>}
+    {item && children.data && children.data.length === 0 && <p className="muted">This epic has no child issues yet.</p>}
+    {item && children.data && children.data.length > 0 && <IssueRows issues={children.data} grouping="status" categories />}
+    {creating && canCreate && <CreateIssue project={project} parent={item} onClose={() => { setCreating(false); }} />}
+  </section>;
 }

@@ -3,14 +3,16 @@ import { FilterIcon } from "./icons/board.tsx";
 import { announce } from "./announce.tsx";
 import { focusAfter } from "./focus.ts";
 import { Popover } from "./Popover.tsx";
+import { pressTip } from "./tooltip.ts";
+import { categoryLabel } from "./IssueRows.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { MAX_VALUES, ME, UNASSIGNED, chipsFromParam, combine, filterProjects, fits, invalidValue, paramFromChips, savedFilter, toFilter, withFilter, type Chip, type ChipField, type IssueFilter, type Operator } from "./filters.ts";
+import { MAX_VALUES, ME, UNASSIGNED, chipsFromParam, combine, filterProjects, fits, invalidValue, leafChip, namedLeaf, paramFromChips, ruleText, savedFilter, toFilter, withFilter, type Chip, type ChipField, type Condition, type IssueFilter, type Operator } from "./filters.ts";
 import { priorities, priorityLabel, useEpics, useLabelsOf, useMilestonesOf, usePeople, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { Picker } from "./Picker.tsx";
 import { navigate, useRoute } from "./route.ts";
-import { formatDateTime, fromZonedInput, toZonedInput } from "./time.ts";
+import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.ts";
 
 type Input = "values" | "date" | "datetime" | "number" | "text" | "url";
 /** A field the bar can filter on, with the values the reader may see. */
@@ -86,6 +88,30 @@ function summary(spec: Spec | undefined, chip: Chip) {
   return `${label} ${words[chip.operator ?? "eq"] ?? ""} ${spec.input === "text" || spec.input === "url" ? `“${value}”` : value}`;
 }
 
+/** Most of the status categories read shorter as the ones left out: "Status is not Backlog". */
+function shorter(node: IssueFilter): IssueFilter {
+  const values = node.kind === "or" ? (node.children ?? []).flatMap((child) => child.kind === "status-category" && child.value ? [child.value] : []) : [];
+  const rest = Object.keys(categoryLabel).filter((category) => !values.includes(category));
+  if (values.length < 3 || values.length !== node.children?.length || rest.length === 0) return node;
+  return { kind: "not", children: [{ kind: "or", children: rest.map((value) => ({ kind: "status-category", value })) }] };
+}
+
+/** A leaf of a saved rule as the reader knows it: field, value and how they compare. */
+function condition(node: IssueFilter, specs: Spec[], projectName: (id: string) => string): Condition {
+  if (node.kind === "status-category") return { field: "Status", value: categoryLabel[node.value as keyof typeof categoryLabel] };
+  if (node.kind === "project") return { field: "Project", value: projectName(node.id ?? "") };
+  if (node.kind === "epic") return { field: "Epic", value: specs.find((spec) => spec.field === "epic")?.options?.find((option) => option.id === node.id)?.label ?? "a chosen epic" };
+  const leaf = leafChip(node);
+  const spec = leaf && specOf(specs, { ...leaf, values: [] });
+  if (!leaf || !spec) return { field: leaf?.field === "custom-field" ? "A custom field" : node.kind, value: "a value you can’t see" };
+  switch (spec.input) {
+    case "values": return { field: spec.label, value: spec.options?.find((option) => option.id === leaf.value)?.label ?? "Unknown" };
+    case "date": return { field: spec.label, value: `${dateWords[leaf.operator ?? "eq"] ?? ""} ${formatDay(leaf.value)}` };
+    case "datetime": return { field: spec.label, value: `${dateWords[leaf.operator ?? "eq"] ?? ""} ${formatDateTime(leaf.value)}` };
+    case "number": return { field: spec.label, value: `${numberWords[leaf.operator ?? "eq"] ?? ""} ${leaf.value}` };
+    default: return { field: spec.label, value: `“${leaf.value}”`, contains: leaf.operator === "contains" };
+  }
+}
 
 /** Operator and value for a date, number or text chip; applied on submit. */
 function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (chip: Chip) => void }) {
@@ -94,11 +120,16 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
   const words = spec.input === "date" || spec.input === "datetime" ? dateWords : numberWords;
   // A div, not a form: the bar also sits inside the View settings form.
   const ref = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string>();
   const errorId = useId();
   const apply = () => {
     const raw = value.trim();
-    if (!raw) return;
+    if (!raw) {
+      setProblem(spec.input === "date" || spec.input === "datetime" ? "Choose a date." : spec.input === "number" ? "Enter a number." : "Enter a value.");
+      input.current?.focus();
+      return;
+    }
     const invalid = invalidValue(spec.input, raw);
     setProblem(invalid);
     if (invalid) return;
@@ -111,7 +142,7 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
         {spec.operators.map((item) => <option key={item} value={item}>{words[item] ?? item}</option>)}
       </select></label>}
     <label className="field"><span>{spec.label}</span>
-      <input value={value} onChange={(event) => { setValue(event.target.value); setProblem(undefined); }}
+      <input ref={input} value={value} onChange={(event) => { setValue(event.target.value); setProblem(undefined); }}
         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); apply(); } }}
         type={spec.input === "date" ? "date" : spec.input === "datetime" ? "datetime-local" : "text"}
         inputMode={spec.input === "number" ? "decimal" : spec.input === "url" ? "url" : undefined} maxLength={4096}
@@ -173,7 +204,9 @@ export function FilterBar({ chips, onChange, base, saved, projects, epics, unava
   // on every page load: across many projects that is four requests a project (A14-4).
   const [wanted, setWanted] = useState(false);
   const want = () => { setWanted(true); };
-  const specs = useSpecs(wanted || chips.length > 0 || own.chips.length > 0 ? projects : [], epics);
+  const specs = useSpecs(wanted || chips.length > 0 || own.chips.length > 0 || own.other.some(namedLeaf) ? projects : [], epics);
+  const { projects: readable } = useScope();
+  const projectName = (id: string) => readable.find((item) => item.id === id)?.name ?? "a project you can’t see";
   const id = useId();
   const add = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState<Chip>();
@@ -195,10 +228,12 @@ export function FilterBar({ chips, onChange, base, saved, projects, epics, unava
     add.current?.focus();
   };
   return <div className="filter-bar" role="group" aria-label="Filters">
-    {(own.chips.length > 0 || own.other > 0) && <ul className="chips saved-chips" aria-label="Saved in this view">
+    {(own.chips.length > 0 || own.other.length > 0) && <ul className="chips saved-chips" aria-label="Saved in this view">
       {own.chips.map((chip, at) => <li key={`${chip.field}:${chip.id ?? ""}:${String(at)}`} className="chip saved-chip">{summary(specOf(specs, chip), chip)}</li>)}
-      {own.other > 0 && <li className="chip saved-chip">{own.chips.length > 0 ? (own.other === 1 ? "1 more rule" : `${String(own.other)} more rules`)
-        : own.other === 1 ? "1 saved rule" : `${String(own.other)} saved rules`}</li>}
+      {own.other.map((node, at) => {
+        const text = ruleText(shorter(node), (leaf) => condition(leaf, specs, projectName));
+        return <li key={`rule:${String(at)}`} className="chip saved-chip"><button type="button" className="info-tip" {...pressTip(text)}>{text}</button></li>;
+      })}
     </ul>}
     <ul className="chips">
       {chips.map((chip, at) => <ChipItem key={`${chip.field}:${chip.id ?? ""}:${String(at)}`} spec={specOf(specs, chip)} chip={chip}

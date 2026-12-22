@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chipsFromParam, combine, filterProjects, fits, fromFilter, invalidValue, joinFilter, paramFromChips, savedFilter, splitFilter, toFilter, type Chip, type IssueFilter } from "./filters.ts";
+import { chipsFromParam, combine, filterProjects, fits, fromFilter, invalidValue, joinFilter, paramFromChips, ruleText, savedFilter, splitFilter, toFilter, type Chip, type IssueFilter } from "./filters.ts";
 
 const project: IssueFilter = { kind: "project", id: "p1" };
 
@@ -94,12 +94,34 @@ describe("typed chip values (A06-5)", () => {
   });
 });
 
+describe("ruleText (P09-009)", () => {
+  const category = (value: string): IssueFilter => ({ kind: "status-category", value });
+  const words = (leaf: IssueFilter) => leaf.kind === "status-category" ? { field: "Status", value: leaf.value ?? "" }
+    : leaf.kind === "custom-field" ? { field: "Notes", value: `“${leaf.value ?? ""}”`, contains: true }
+    : { field: leaf.kind === "start-date" ? "Start date" : "Due date", value: `on or after ${leaf.value ?? ""}` };
+  const start: IssueFilter = { kind: "start-date", operator: "gte", value: "Oct 23" };
+  const due: IssueFilter = { kind: "due-date", operator: "gte", value: "Nov 22" };
+
+  it("reads a negated group of one field as one sentence", () => {
+    expect(ruleText({ kind: "not", children: [{ kind: "or", children: [category("Done"), category("Canceled")] }] }, words)).toBe("Status is not Done or Canceled");
+    expect(ruleText({ kind: "not", children: [category("Backlog")] }, words)).toBe("Status is not Backlog");
+  });
+
+  it("joins different fields, brackets nested groups and turns a negated “and” into “or”", () => {
+    expect(ruleText({ kind: "or", children: [start, due] }, words)).toBe("Start date is on or after Oct 23, or Due date is on or after Nov 22");
+    expect(ruleText({ kind: "or", children: [category("Done"), { kind: "and", children: [start, due] }] }, words))
+      .toBe("Status is Done, or (Start date is on or after Oct 23, and Due date is on or after Nov 22)");
+    expect(ruleText({ kind: "not", children: [{ kind: "and", children: [category("Done"), { kind: "custom-field", id: "f", operator: "contains", value: "x" }] }] }, words))
+      .toBe("Status is not Done, or Notes does not contain “x”");
+  });
+});
+
 describe("savedFilter (A17-14 e)", () => {
   it("shows a view's own rules as chips and counts the others, leaving out its project scope", () => {
     const filter: IssueFilter = { kind: "and", children: [project, { kind: "type", value: "bug" }, { kind: "milestone", id: "m1" },
       { kind: "not", children: [{ kind: "label", id: "l1" }] }] };
-    expect(savedFilter(filter)).toEqual({ chips: [{ field: "type", values: ["bug"] }, { field: "milestone", values: ["m1"] }], other: 1 });
-    expect(savedFilter({ kind: "or", children: [project, { kind: "project", id: "p2" }] })).toEqual({ chips: [], other: 0 });
-    expect(savedFilter(undefined)).toEqual({ chips: [], other: 0 });
+    expect(savedFilter(filter)).toEqual({ chips: [{ field: "type", values: ["bug"] }, { field: "milestone", values: ["m1"] }], other: [{ kind: "not", children: [{ kind: "status-category", value: "backlog" }] }] });
+    expect(savedFilter({ kind: "or", children: [project, { kind: "project", id: "p2" }] })).toEqual({ chips: [], other: [] });
+    expect(savedFilter(undefined)).toEqual({ chips: [], other: [] });
   });
 });
