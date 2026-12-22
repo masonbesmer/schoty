@@ -211,6 +211,12 @@ func TestAgentRunGroups(t *testing.T) {
 			t.Errorf("%s: %v, counts %v", group, got, counts)
 		}
 	}
+	// A queued run waits for a person's start approval, so it needs attention too (P23-008).
+	set(`UPDATE agent_runs SET state = 'queued' WHERE id = $1`, active)
+	if got, counts := list(member, "?group=attention&limit=50"); !slices.Contains(got, active) || counts["attention"] != 4.0 || counts["active"] != 0.0 {
+		t.Errorf("queued: %v, counts %v", got, counts)
+	}
+	set(`UPDATE agent_runs SET state = 'ready' WHERE id = $1`, active)
 	// The counts do not follow the page, and nobody hears of a project they cannot read.
 	if got, counts := list(member, "?limit=1"); len(got) != 1 || counts["attention"] != 3.0 {
 		t.Errorf("first page: %v %v", got, counts)

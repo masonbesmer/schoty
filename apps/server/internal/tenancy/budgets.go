@@ -25,11 +25,23 @@ var (
 	ErrBudgetCurrency = errors.New("budget: the budget's currency differs from the provider's")
 )
 
-// BudgetExceededError names the budget that refused a reservation.
+// BudgetExceededError names the budget that refused a reservation and the limit it would pass.
 type BudgetExceededError struct {
-	BudgetID uuid.UUID
-	Scope    string
+	BudgetID      uuid.UUID
+	Scope, Period string
+	Tokens        bool // the token limit; else the cost limit
 }
+
+// BudgetCurrencyError names a money budget in another currency than what it would count.
+type BudgetCurrencyError struct {
+	Scope, Currency, Wanted string
+}
+
+func (e BudgetCurrencyError) Error() string {
+	return fmt.Sprintf("budget: the %s budget is in %s, not %s", e.Scope, e.Currency, e.Wanted)
+}
+
+func (e BudgetCurrencyError) Is(target error) bool { return target == ErrBudgetCurrency }
 
 func (e BudgetExceededError) Error() string {
 	return fmt.Sprintf("budget: the %s budget %s would be exceeded", e.Scope, e.BudgetID)
@@ -127,10 +139,11 @@ func Reserve(ctx context.Context, tx pgx.Tx, workspace uuid.UUID, kind string, s
 		}
 		for _, b := range budgets {
 			if b.LimitMinor != nil && (est.Minor > 0 || kind == SubjectAgentRun) && b.Currency != est.Currency {
-				return uuid.Nil, ErrBudgetCurrency
+				return uuid.Nil, BudgetCurrencyError{Scope: string(b.Scope), Currency: b.Currency, Wanted: est.Currency}
 			}
-			if (b.LimitMinor != nil && b.SpentMinor+est.Minor > *b.LimitMinor) || (b.LimitTokens != nil && b.SpentTokens+est.Tokens > *b.LimitTokens) {
-				return uuid.Nil, BudgetExceededError{BudgetID: b.Id, Scope: string(b.Scope)}
+			money := b.LimitMinor != nil && b.SpentMinor+est.Minor > *b.LimitMinor
+			if money || (b.LimitTokens != nil && b.SpentTokens+est.Tokens > *b.LimitTokens) {
+				return uuid.Nil, BudgetExceededError{BudgetID: b.Id, Scope: string(b.Scope), Period: string(b.Period), Tokens: !money}
 			}
 		}
 	}

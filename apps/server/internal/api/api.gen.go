@@ -3455,7 +3455,7 @@ type AgentRunEventList struct {
 	Items   []AgentRunEvent `json:"items"`
 }
 
-// AgentRunGroup defines model for AgentRunGroup.
+// AgentRunGroup What a run needs. `attention`: a person (a start approval while queued, another approval, a failure, a lost agent or a passed budget). `finished`: succeeded or canceled. `active`: the rest.
 type AgentRunGroup string
 
 // AgentRunLease defines model for AgentRunLease.
@@ -7758,6 +7758,12 @@ type ListNotificationsParams struct {
 	Kind   *NotificationKind `form:"kind,omitempty" json:"kind,omitempty"`
 }
 
+// MarkNotificationsJSONBody defines body for MarkNotifications for application/json ContentType.
+type MarkNotificationsJSONBody struct {
+	Ids  []openapi_types.UUID `json:"ids"`
+	Read bool                 `json:"read"`
+}
+
 // MarkAllNotificationsReadParams defines parameters for MarkAllNotificationsRead.
 type MarkAllNotificationsReadParams struct {
 	// Kind Mark only notifications of this kind. Without it every kind is marked.
@@ -8436,6 +8442,9 @@ type UpdateModelProviderJSONRequestBody = ModelProviderUpdate
 
 // SetNotificationPreferencesJSONRequestBody defines body for SetNotificationPreferences for application/json ContentType.
 type SetNotificationPreferencesJSONRequestBody SetNotificationPreferencesJSONBody
+
+// MarkNotificationsJSONRequestBody defines body for MarkNotifications for application/json ContentType.
+type MarkNotificationsJSONRequestBody MarkNotificationsJSONBody
 
 // MarkNotificationJSONRequestBody defines body for MarkNotification for application/json ContentType.
 type MarkNotificationJSONRequestBody MarkNotificationJSONBody
@@ -9159,6 +9168,9 @@ type ServerInterface interface {
 
 	// (GET /workspaces/{workspace}/notifications)
 	ListNotifications(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListNotificationsParams)
+
+	// (PUT /workspaces/{workspace}/notifications)
+	MarkNotifications(w http.ResponseWriter, r *http.Request, workspace WorkspaceID)
 
 	// (POST /workspaces/{workspace}/notifications/read-all)
 	MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params MarkAllNotificationsReadParams)
@@ -10489,6 +10501,11 @@ func (_ Unimplemented) SetNotificationPreferences(w http.ResponseWriter, r *http
 
 // (GET /workspaces/{workspace}/notifications)
 func (_ Unimplemented) ListNotifications(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListNotificationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /workspaces/{workspace}/notifications)
+func (_ Unimplemented) MarkNotifications(w http.ResponseWriter, r *http.Request, workspace WorkspaceID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -18760,6 +18777,32 @@ func (siw *ServerInterfaceWrapper) ListNotifications(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// MarkNotifications operation middleware
+func (siw *ServerInterfaceWrapper) MarkNotifications(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MarkNotifications(w, r, workspace)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MarkAllNotificationsRead operation middleware
 func (siw *ServerInterfaceWrapper) MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request) {
 
@@ -26039,6 +26082,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/notifications", wrapper.ListNotifications)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/workspaces/{workspace}/notifications", wrapper.MarkNotifications)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspace}/notifications/read-all", wrapper.MarkAllNotificationsRead)
@@ -35267,6 +35313,48 @@ func (response ListNotificationsdefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type MarkNotificationsRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Body      *MarkNotificationsJSONRequestBody
+}
+
+type MarkNotificationsResponseObject interface {
+	VisitMarkNotificationsResponse(w http.ResponseWriter) error
+}
+
+type MarkNotifications200JSONResponse struct {
+	Updated int64 `json:"updated"`
+}
+
+func (response MarkNotifications200JSONResponse) VisitMarkNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkNotificationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response MarkNotificationsdefaultApplicationProblemPlusJSONResponse) VisitMarkNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MarkAllNotificationsReadRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Params    MarkAllNotificationsReadParams
@@ -41975,6 +42063,9 @@ type StrictServerInterface interface {
 	// (GET /workspaces/{workspace}/notifications)
 	ListNotifications(ctx context.Context, request ListNotificationsRequestObject) (ListNotificationsResponseObject, error)
 
+	// (PUT /workspaces/{workspace}/notifications)
+	MarkNotifications(ctx context.Context, request MarkNotificationsRequestObject) (MarkNotificationsResponseObject, error)
+
 	// (POST /workspaces/{workspace}/notifications/read-all)
 	MarkAllNotificationsRead(ctx context.Context, request MarkAllNotificationsReadRequestObject) (MarkAllNotificationsReadResponseObject, error)
 
@@ -47973,6 +48064,39 @@ func (sh *strictHandler) ListNotifications(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListNotificationsResponseObject); ok {
 		if err := validResponse.VisitListNotificationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MarkNotifications operation middleware
+func (sh *strictHandler) MarkNotifications(w http.ResponseWriter, r *http.Request, workspace WorkspaceID) {
+	var request MarkNotificationsRequestObject
+
+	request.Workspace = workspace
+
+	var body MarkNotificationsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MarkNotifications(ctx, request.(MarkNotificationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MarkNotifications")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MarkNotificationsResponseObject); ok {
+		if err := validResponse.VisitMarkNotificationsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

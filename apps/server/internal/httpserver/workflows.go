@@ -47,7 +47,7 @@ func (h *handlers) workflowProblem(ctx context.Context, err error) (int, api.Pro
 		result := h.prob(ctx, 409, "transition_warning", "Review and acknowledge the workflow warning.")
 		result.Warnings = &[]string{"blocked"}
 		return 409, result
-	case errors.As(err, &field) && field.Field == "name":
+	case errors.As(err, &field) && (field.Field == "name" || field.Field == "definition.statuses"):
 		return h.fieldsProblem(ctx, err, "Check the workflow's names.")
 	default:
 		return h.fieldProblem(ctx, err)

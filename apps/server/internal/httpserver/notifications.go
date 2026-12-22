@@ -55,6 +55,20 @@ func (h *handlers) MarkNotification(ctx context.Context, req api.MarkNotificatio
 	return api.MarkNotification200JSONResponse(notificationValue(n)), nil
 }
 
+func (h *handlers) MarkNotifications(ctx context.Context, req api.MarkNotificationsRequestObject) (api.MarkNotificationsResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.MarkNotificationsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	n, err := h.tenancy.MarkNotifications(ctx, p.UserID, req.Workspace, req.Body.Ids, req.Body.Read)
+	if code, problem := h.notificationProblem(ctx, err); code != 0 {
+		return api.MarkNotificationsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.MarkNotifications200JSONResponse{Updated: n}, nil
+}
+
 func (h *handlers) MarkAllNotificationsRead(ctx context.Context, req api.MarkAllNotificationsReadRequestObject) (api.MarkAllNotificationsReadResponseObject, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
