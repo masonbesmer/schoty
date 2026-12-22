@@ -16,6 +16,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { IssueKeys, type ResolveIssueKey } from "./issue-keys.ts";
 import { normalizeLanguage } from "./languages.ts";
 import { MarkdownPaste } from "./markdown.ts";
+import { textColorName } from "./colors.ts";
 
 /** Canonical rich-text schema version stored with every document (RichTextDoc.schemaVersion). */
 export const SCHEMA_VERSION = 1;
@@ -102,9 +103,6 @@ const IssueRef = Node.create({
   },
 });
 
-/** Text colors the toolbar offers; the server accepts any #rrggbb (ADR 0085). */
-export const TEXT_COLORS = ["#e5484d", "#f76b15", "#ffc53d", "#46a758", "#0090ff", "#8e4ec6", "#8b8d98"] as const;
-
 const hex2 = (n: number) => n.toString(16).padStart(2, "0");
 
 /**
@@ -139,8 +137,28 @@ const HexColor = Color.extend({
     return (this.parent?.() ?? []).map((global) => {
       const color = global.attributes["color"];
       if (!color) return global;
-      return { ...global, attributes: { ...global.attributes, color: { ...color, parseHTML: (element: HTMLElement) => hexColor(color.parseHTML?.(element)) ?? null } } };
+      return { ...global, attributes: { ...global.attributes, color: { ...color,
+        parseHTML: (element: HTMLElement) => hexColor(color.parseHTML?.(element)) ?? null,
+        // The stored colour stays in the style, so copied text keeps it anywhere; the name is for the page's stylesheet.
+        renderHTML: (attributes: Record<string, unknown>) => {
+          const name = textColorName(attributes["color"]);
+          return { ...color.renderHTML?.(attributes), ...(name && { "data-text-color": name }) };
+        } } } };
     });
+  },
+});
+
+/** A checklist item whose box is disabled where the text is read-only: Tiptap leaves it looking live and ignores the click. */
+const ReadableTaskItem = TaskItem.extend({
+  addNodeView() {
+    const create = this.parent?.();
+    if (!create) return null;
+    return (props) => {
+      const view = create(props);
+      const box = view.dom instanceof HTMLElement ? view.dom.querySelector("input") : null;
+      if (box && !props.editor.isEditable) box.disabled = true;
+      return view;
+    };
   },
 });
 
@@ -423,7 +441,7 @@ export function schotyExtensions(behaviour: SchotyBehaviour = {}): Extensions {
     }),
     SchotyCodeBlock,
     TaskList,
-    TaskItem.configure({ nested: true }),
+    ReadableTaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false }, tableCell: false, tableHeader: false }),
     spannedCell(TableCell),
     spannedCell(TableHeader),

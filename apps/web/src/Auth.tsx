@@ -198,7 +198,7 @@ export function Reset() {
       <FormError />
       <button>Reset password</button>
     </Form>
-    <a href="/login">Back to sign-in</a>
+    <p className="auth-links"><a href="/login">Back to sign-in</a></p>
   </AuthFrame>;
 }
 

@@ -10,15 +10,15 @@ colors:
   lane: "#f6f7f9"
   ink: "#1b1f27"
   muted: "#575e6b"
-  faint: "#697080"
+  faint: "#626978"
   line: "#e3e5ea"
   line-hover: "#c9ccd3"
-  input-line: "#8a909b"
+  control-line: "#858b97"
   notice: "#eef3fd"
   danger: "#b42318"
   danger-subtle: "#fef3f2"
   warn: "#a54800"
-  success: "#1f7a4d"
+  success: "#1b6e44"
   status-backlog-bg: "#dcdfe4"
   status-backlog-fg: "#44546f"
   status-todo-bg: "#dcdfe4"
@@ -174,12 +174,14 @@ Don't:
 - Don't use Atlassian, Huly or other third-party trademarks, icons, fonts or assets, or a web font.
 - Don't add a second accent hue or a decorative gradient.
 - Don't put display type larger than 24px inside the app, or build decorative dashboards before real functionality.
+- Don't leave an explanation in a hover-only tooltip on something that takes no focus: use `InfoTip` or say it on screen.
 - Don't transition colours on buttons: a theme switch must repaint at once.
 Do:
 - Do draw colour, spacing, radius and shadow from `@schoty/design-tokens` directly.
 - Do end every project header with its one filled primary action, on every width.
 - Do keep accessible names, roles and keyboard behaviour when restyling: the Playwright suite drives the UI by them.
-- Do use `--input-line` for any focusable edge and check it reaches 3:1 against `--panel`.
+- Do use `--control-line` for the edge of anything clickable or editable (3:1 on every surface, ADR 0170) and keep `--line` for frames and separators.
+- Do put `--accent-text`, not `--accent`, on an accent tint; give small controls the `--hit` area, tables `TableScroll`, cut text `cut()`.
 - Do keep motion to state changes at `--fast` (120ms) with `--ease`, and remove it under `prefers-reduced-motion`.
 Components (15): Buttons, Inputs, Board card (signature), Board column, Status lozenge, Navigation, Chips and menus, Primary Button, Secondary Button, Quiet Button, Text Input, Status Lozenge, Board Card, Navigator Row, Filter Chip
 Full: .impeccable/design-full.md (read a section when you need its detail)

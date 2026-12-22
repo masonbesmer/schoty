@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api, data, message } from "./api.ts";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
 import { combine, type IssueFilter } from "./filters.ts";
-import { Alert, Form, FormError, useAction } from "./forms.tsx";
+import { fieldError, Alert, Form, FormError, useAction } from "./forms.tsx";
 import { ModeSwitch, modeFilter, type Mode } from "./IssueList.tsx";
 import { IssueRows } from "./IssueRows.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
@@ -102,12 +102,13 @@ export function Labels() {
     <ViewHead top title={<h1 id="labels-title" className="view-project">Labels</h1>} />
     <Form className="labels-new" action={action} fieldset={false} submit={() => {
       void action.run(async () => {
+        if (!name.trim()) throw fieldError("Enter a name for the label.", "name");
         data(await api.POST("/workspaces/{workspace}/labels", { params: { path: { workspace } },
           body: { name: name.trim(), ...(scope && { projectId: scope }) } }));
         setName("");
         await client.invalidateQueries({ queryKey: key("labels") });
         announce(`Added label ${name.trim()} to ${scopes.find((item) => item.id === scope)?.name ?? "the workspace"}.`);
-        // An empty name turns the button off: the field takes focus, ready for the next label.
+        // The field takes focus, ready for the next label.
         focusAfter("new-label");
       });
     }}>
@@ -116,7 +117,7 @@ export function Labels() {
         {scopes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
       <FormError />
-      <button type="submit" disabled={action.busy || !name.trim()}>Add label</button>
+      <button type="submit" disabled={action.busy}>Add label</button>
     </Form>
     <p className="muted">{scope ? "A project’s label is offered only in that project." : "A workspace label is offered in every project, also to CSV imports."}</p>
     {lists.some((list) => list.isPending) && <Loading>Loading labels…</Loading>}

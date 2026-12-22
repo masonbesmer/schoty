@@ -10,20 +10,23 @@ import { APIError, api, data, message } from "./api.ts";
 import { useTitle } from "./title.ts";
 import { Alert } from "./forms.tsx";
 import { useKey, usePeople, useScope, useUnnamed } from "./issues.ts";
-import { href, navigate, type Route, follow, useRoute } from "./route.ts";
+import { href, navigate, rowClick, type Route, follow, useRoute } from "./route.ts";
 import { formatDateTime, formatWhen } from "./time.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
 import "./css/lists.css";
 import "./css/feeds.css";
 import { Loading } from "./loading.tsx";
+import { TableScroll } from "./Table.tsx";
+import { InfoTip } from "./Tip.tsx";
+import { cut, tip } from "./tooltip.ts";
 import { LoadMore } from "./LoadMore.tsx";
 
 type State = AgentRun["state"];
 const states = Object.keys(runStateLabel) as State[];
 const when = (iso: string | undefined) => iso ? <time dateTime={iso}>{formatDateTime(iso)}</time> : "—";
 
-function Go({ to, children, className }: { to: Route; children: ReactNode; className?: string }) {
-  return <a className={className} href={href(to)} onClick={(e) => { follow(e, to); }}>{children}</a>;
+function Go({ to, children, className, hint }: { to: Route; children: ReactNode; className?: string; hint?: string }) {
+  return <a className={className} href={href(to)} {...cut(hint)} onClick={(e) => { follow(e, to); }}>{children}</a>;
 }
 
 /** Who asked for the run: "You", an automation, or a member name (members see names; ADR 0143). */
@@ -127,9 +130,10 @@ function RunList() {
 function RunRow({ run: r, requester }: { run: AgentRun; requester: string }) {
   const { workspace } = useScope();
   const tone = runTone[r.state];
-  return <li className="feed-row run-row">
+  const to = { workspace, page: "agents" as const, item: r.id };
+  return <li className="feed-row run-row" onClick={rowClick(() => { navigate(to); })}>
     <div className="feed-main">
-      <Go className="feed-title" to={{ workspace, page: "agents", item: r.id }}>{r.issueTitle}
+      <Go className="feed-title" to={to} hint={r.issueTitle}>{r.issueTitle}
         <span className="visually-hidden"> — {r.agentName} · {r.pipelineName} v{r.pipelineVersion}</span></Go>
       <p className="feed-sub">
         <span className="feed-key">{r.issueKey}</span>
@@ -137,13 +141,13 @@ function RunRow({ run: r, requester }: { run: AgentRun; requester: string }) {
         <span>Requested by {requester}</span>
         {r.stale && <span className="flag warn">No heartbeat</span>}
         {r.budgetBreached && <span className="flag danger">Budget exceeded</span>}
-        {r.costUnknown && !r.budgetBreached && <span className="flag" title="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</span>}
+        {r.costUnknown && !r.budgetBreached && <InfoTip className="flag" text="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</InfoTip>}
       </p>
     </div>
     <div className="feed-aside">
       <span className="run-row-state"><span className={`lozenge tone-${tone}`}><ToneIcon tone={tone} /><span className={`run-state run-${r.state}`}>{runStateLabel[r.state]}</span></span></span>
       <span className="run-row-pr">{isHttps(r.pullRequestUrl) && <a href={r.pullRequestUrl} target="_blank" rel="noreferrer">PR #{r.pullRequestNumber}</a>}</span>
-      <time className="feed-time" dateTime={r.updatedAt} title={`Updated ${formatDateTime(r.updatedAt)}`}>{formatWhen(r.updatedAt)}</time>
+      <time className="feed-time" dateTime={r.updatedAt} {...tip(`Updated ${formatDateTime(r.updatedAt)}`)}>{formatWhen(r.updatedAt)}</time>
     </div>
   </li>;
 }
@@ -279,13 +283,13 @@ function EventLog({ run, poll, stageName }: { run: AgentRun; poll: number | fals
   const links = items.some((e) => e.pullRequest ?? e.artifacts.length > 0);
   // Events of a run mostly share its day: show the time alone then, with the full stamp on hover.
   const day = (iso: string) => formatDateTime(iso, { dateStyle: "short" });
-  const stamp = (iso: string) => <time dateTime={iso} title={formatDateTime(iso)}>
+  const stamp = (iso: string) => <time dateTime={iso} {...tip(formatDateTime(iso))}>
     {formatDateTime(iso, day(iso) === day(run.createdAt) ? { timeStyle: "medium" } : { dateStyle: "short", timeStyle: "short" })}</time>;
   return <section aria-labelledby="events-title">
     <h4 id="events-title">Activity</h4>
     {events.error && <Alert>{message(events.error)}</Alert>}
     {events.data && items.length === 0 && <p className="muted">The agent has not reported anything yet.</p>}
-    {items.length > 0 && <div className="table-scroll" tabIndex={0} role="region" aria-label="Activity table"><table className="events">
+    {items.length > 0 && <TableScroll label="Activity table"><table className="events">
       <thead><tr><th scope="col">Time</th><th scope="col">Stage</th><th scope="col">Update</th>{links && <th scope="col">Links</th>}</tr></thead>
       <tbody>{items.map((e) => <tr key={e.seq}>
         <td className="when">{stamp(e.createdAt)}</td>
@@ -296,7 +300,7 @@ function EventLog({ run, poll, stageName }: { run: AgentRun; poll: number | fals
           {e.artifacts.map((a, i) => isHttps(a.url) ? <a key={i} href={a.url} target="_blank" rel="noreferrer">{a.label ?? a.kind}</a> : <span key={i}>{a.label ?? a.kind}</span>)}
         </span></td>}
       </tr>)}</tbody>
-    </table></div>}
+    </table></TableScroll>}
     <LoadMore query={events} rows=".events tbody tr">Load more activity</LoadMore>
   </section>;
 }

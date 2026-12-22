@@ -1,5 +1,5 @@
 import "katex/dist/katex.min.css";
-import { HeadingOutline, createSchotyEditor, escapeLeaves, insertCodeBlock, isSafeHref, linkHref, TEXT_COLORS, toEditorContent, type DocumentLimit, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import { HeadingOutline, createSchotyEditor, escapeLeaves, insertCodeBlock, isSafeHref, linkHref, textColorName, TEXT_COLORS, toEditorContent, type DocumentLimit, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
 import { CodeBlockChrome } from "@schoty/editor/code-block";
 import type { RichTextDoc } from "@schoty/sdk";
 import type { JSONContent, Editor as Tiptap } from "@tiptap/core";
@@ -329,7 +329,7 @@ function FormatMenu({ editor, linking }: { editor: Tiptap; linking: number }) {
   </form>;
   if (mode === "color") return <>
     {TEXT_COLORS.map((color) => <Button key={color} name={`Text color ${color}`} active={editor.isActive("textStyle", { color })}
-      onPress={() => { run((c) => c.setColor(color)); setMode("format"); }}><span className="swatch" style={{ background: color }} /></Button>)}
+      onPress={() => { run((c) => c.setColor(color)); setMode("format"); }}><span className="swatch" style={{ background: `var(--text-${textColorName(color) ?? "grey"})` }} /></Button>)}
     <Button name="Default color" onPress={() => { run((c) => c.unsetColor()); setMode("format"); }}>⨯</Button>
   </>;
   const sep = <span className="format-divider" aria-hidden="true" />;

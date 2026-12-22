@@ -9,6 +9,7 @@ import { navigate, useRoute } from "../route.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
+import { TableScroll } from "../Table.tsx";
 
 type Install = components["schemas"]["PluginInstall"];
 type Review = components["schemas"]["PluginReview"];
@@ -201,7 +202,7 @@ export function Plugins() {
         focusSoon("plugin-detail-title");
       }} />}
       {list.data?.length === 0 && <p className="muted">No plugins installed.</p>}
-      {list.data && list.data.length > 0 && <div className="table-scroll"><table className="issues">
+      {list.data && list.data.length > 0 && <TableScroll label="Installed" actions cards><table className="issues">
         <caption className="visually-hidden">Installed plugins</caption>
         <thead><tr><th scope="col">Plugin</th><th scope="col">Publisher</th><th scope="col">Sends data to</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{list.data.map((item) => <tr key={item.id}>
@@ -212,7 +213,7 @@ export function Plugins() {
           <td><button className="secondary" aria-current={item.id === route.item ? "true" : undefined}
             onClick={() => { navigate({ workspace, settings: "plugins", item: item.id }); focusSoon("plugin-detail-title"); }}>Manage<span className="visually-hidden"> {item.manifest.name}</span></button></td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></TableScroll>}
     </section>
     {!pasted && !installed && <section className="panel" aria-labelledby="plugin-install-title">
       <h3 id="plugin-install-title">Install a plugin</h3>
@@ -382,14 +383,14 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     <h4>Recent deliveries</h4>
     {deliveries.error && <Alert>{message(deliveries.error)}</Alert>}
     {deliveries.data?.length === 0 && <p className="muted">No deliveries yet.</p>}
-    {deliveries.data && deliveries.data.length > 0 && <div className="table-scroll"><table className="issues">
+    {deliveries.data && deliveries.data.length > 0 && <TableScroll label="Deliveries" cards><table className="issues">
       <caption className="visually-hidden">Recent deliveries of {name}</caption>
       <thead><tr><th scope="col">Event</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Response</th><th scope="col">Updated</th></tr></thead>
       <tbody>{deliveries.data.map((item) => <tr key={item.id}>
         <td>{eventLabel[item.eventType] ?? item.eventType}</td><td>{item.status}{item.dropReason === "backlog_full" && " (backlog full)"}</td><td>{item.attempts}</td>
         <td>{item.responseCode ?? "—"}</td><td><time dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time></td>
       </tr>)}</tbody>
-    </table></div>}
+    </table></TableScroll>}
     <button className="secondary" disabled={deliveries.isFetching} onClick={() => void deliveries.refetch()}>Refresh deliveries</button>
     <Form className="danger-zone" action={action} submit={() => {
       if (confirmName !== name) return;

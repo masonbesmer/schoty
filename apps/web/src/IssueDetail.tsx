@@ -25,6 +25,7 @@ import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import "./css/issue-chrome.css";
 import "./css/issue-view.css";
 import { Loading } from "./loading.tsx";
+import { cut } from "./tooltip.ts";
 import { LoadMore } from "./LoadMore.tsx";
 
 type IssueBacklinkPage = components["schemas"]["IssueBacklinkPage"];
@@ -234,7 +235,7 @@ export function IssueView({ reference }: { reference: string }) {
       <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" data-tooltip="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
       <nav className="crumbs" aria-label="Issue path"><ol>
         {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>
-          <NavIcon name="boards" />{project.name}</a></li>}
+          <NavIcon name="boards" /><span className="crumb-project" {...cut(project.name)}>{project.name}</span></a></li>}
         {current && <ParentCrumb issue={current} />}
         <li aria-current="page"><span className="crumb-key">{name}</span>{current && <CrumbType issue={current} />}</li>
       </ol></nav>

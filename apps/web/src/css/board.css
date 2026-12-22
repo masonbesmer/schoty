@@ -7,7 +7,7 @@
 .view-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-height: calc(56 * var(--px)); padding: calc(12 * var(--px)) 0; }
 .view-head.two-rows .view-head-row:first-child { border-block-end: 1px solid var(--divider); }
 .view-head-row.second { padding-block: calc(12 * var(--px)); }
-.view-head-tools { display: flex; align-items: center; gap: calc(4 * var(--px)); }
+.view-head-tools { display: flex; flex-wrap: wrap; align-items: center; gap: calc(4 * var(--px)); }
 .view-head-title { display: flex; align-items: center; gap: calc(4 * var(--px)); flex: 1 1 auto; min-width: 0; }
 .view-head-title :is(h1, h2) { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-head .view-project { padding-inline-start: calc(8 * var(--px)); color: var(--ink); font: 700 calc(16 * var(--px)) / calc(28 * var(--px)) var(--body); }
@@ -21,7 +21,7 @@
 .view-switch a { display: grid; place-items: center; inline-size: max(calc(32 * var(--px)), var(--target)); block-size: max(calc(32 * var(--px)), var(--target));
   border-radius: calc(6 * var(--px)); color: var(--muted); }
 .view-switch a:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
-.view-switch a[aria-current] { background: var(--accent-subtle); color: color-mix(in srgb, var(--accent) 80%, var(--ink)); } /* ADR 0133: the current item is tinted, like the navigator's */
+.view-switch a[aria-current] { background: var(--accent-subtle); color: var(--accent-text); } /* ADR 0133: the current item is tinted, like the navigator's */
 /* A saved view's display modes (Board or List, Calendar, Timeline) as the switcher's text items. */
 .view-switch.text a { inline-size: auto; padding-inline: calc(12 * var(--px)); font-size: calc(14 * var(--px)); }
 
@@ -41,7 +41,7 @@
 /* Second row: the regular Filter button, the chips, the count and, on the right, All · Active · Backlog. */
 .view-head .filter-bar { flex: 1 1 16rem; margin: 0; }
 .filter-bar .filter-add { --px: calc(1rem / 14); display: inline-flex; align-items: center; gap: calc(6 * var(--px)); min-height: max(calc(32 * var(--px)), var(--target)); padding: 0 calc(12 * var(--px));
-  border: 1px solid var(--line); border-radius: calc(6 * var(--px)); background: transparent; color: var(--ink); font-size: calc(13 * var(--px)); font-weight: 400; }
+  border: 1px solid var(--control-line); border-radius: calc(6 * var(--px)); background: transparent; color: var(--ink); font-size: calc(13 * var(--px)); font-weight: 400; }
 .filter-bar .filter-add:not(:disabled):hover { filter: none; background: var(--hover); }
 .filter-bar .filter-add:is(:active, :popover-open) { background: var(--pressed); }
 .view-head .view-count { font-size: calc(13 * var(--px)); }
@@ -49,17 +49,29 @@
 .view-head .mode-switch label { min-height: max(calc(32 * var(--px)), var(--target)); padding-inline: calc(12 * var(--px)); border-radius: calc(6 * var(--px)); color: var(--muted);
   font-size: calc(14 * var(--px)); font-weight: 400; }
 .view-head .mode-switch label:hover { background: var(--hover); color: var(--ink); }
-.view-head .mode-switch label:has(:checked) { background: var(--accent-subtle); color: color-mix(in srgb, var(--accent) 80%, var(--ink)); box-shadow: none; }
+.view-head .mode-switch label:has(:checked) { background: var(--accent-subtle); color: var(--accent-text); box-shadow: none; }
 
 /* The header's popovers: View options (280px) and Card properties (200px, switches). */
 .popover.head-pop { --px: calc(1rem / 14); min-width: calc(200 * var(--px)); padding: calc(12 * var(--px)) calc(16 * var(--px)); border-radius: calc(8 * var(--px));
   box-shadow: 0 0 calc(8 * var(--px)) light-dark(rgb(0 0 0 / .2), rgb(0 0 0 / .5)); }
-.popover.head-pop.wide { min-width: calc(280 * var(--px)); }
+/* Export CSV: its words where the header has room, its icon where it has not (P08-004). */
+.export-csv .icon { display: none; }
+@media (max-width: 650px) {
+  .view-head .export-csv { display: grid; place-items: center; flex: none; inline-size: max(calc(32 * var(--px)), var(--target)); min-block-size: max(calc(32 * var(--px)), var(--target)); padding: 0; }
+  .export-csv .icon { display: block; }
+  .export-csv > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+.popover.export-pop { inline-size: min(calc(300 * var(--px)), calc(100vw - 1rem)); }
+.export-pop p { margin: 0 0 calc(8 * var(--px)); }
+.export-pop .check + .hint { margin-block-start: calc(-4 * var(--px)); }
+.export-pop .export-done { margin: 0; }
+.export-pop .export-done:not(:empty) { margin-block-start: calc(8 * var(--px)); }
+.popover.head-pop.wide { min-width: min(calc(360 * var(--px)), calc(100vw - 16px)); }
 .card-props { display: grid; gap: 0; }
-.card-props .restore { justify-self: end; min-height: calc(28 * var(--px)); padding: 0 calc(4 * var(--px)); background: transparent; color: var(--ink); font-size: calc(12 * var(--px)); font-weight: 400; }
-.card-props .switch-row { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--px)); min-height: calc(36 * var(--px)); color: var(--ink); font-size: calc(14 * var(--px)); }
+.card-props .restore { justify-self: end; min-height: max(calc(28 * var(--px)), var(--target)); padding: 0 calc(4 * var(--px)); background: transparent; color: var(--ink); font-size: calc(12 * var(--px)); font-weight: 400; }
+.card-props .switch-row { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--px)); min-height: max(calc(36 * var(--px)), var(--target)); color: var(--ink); font-size: calc(14 * var(--px)); }
 .card-props input[role="switch"] { appearance: none; position: relative; flex: none; inline-size: calc(36 * var(--px)); block-size: calc(20 * var(--px)); min-height: 0; margin: 0;
-  border-radius: calc(10 * var(--px)); background: rgb(120 120 128 / .32); cursor: pointer; transition: background-color .15s; }
+  border-radius: calc(10 * var(--px)); background: var(--control-line); cursor: pointer; transition: background-color .15s; }
 .card-props input[role="switch"]::before { content: ""; position: absolute; inset: calc(2 * var(--px)) auto auto calc(2 * var(--px)); inline-size: calc(16 * var(--px)); block-size: calc(16 * var(--px));
   border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: translate .15s; }
 .card-props input[role="switch"]:checked { background: var(--accent); }
@@ -151,6 +163,8 @@
 .board .card a.card-link:hover { color: var(--ink); text-decoration: underline; }
 .board .card .card-key { font: 500 var(--text-sm) / 1.25 var(--body); color: inherit; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .board .card .card-parent { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--faint); font: 400 var(--text-sm) / 1.25 var(--body); letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
+/* Touch has no hover to show the rest of a long parent title: it takes a second line. */
+@media (hover: none) { .board .card .card-parent { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } }
 .board .card .card-parent::before { content: "›"; padding-inline: calc(2 * var(--px)) calc(4 * var(--px)); }
 .board .card-assignee { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 2px; flex: none;
   min-inline-size: 24px; min-height: 24px; margin-block: -2px; margin-inline-start: auto; padding: 0;
@@ -261,7 +275,7 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   .column-strip button { --col-icon: var(--faint); display: inline-flex; align-items: center; gap: calc(6 * var(--px)); flex: none; min-height: max(calc(32 * var(--px)), var(--target));
     padding: 0 calc(10 * var(--px)); border: 0; border-radius: calc(6 * var(--px)); background: transparent; color: var(--muted); font: 500 calc(13 * var(--px)) / 1.3 var(--body); white-space: nowrap; }
   .column-strip button:hover { filter: none; background: var(--hover); color: var(--ink); }
-  .column-strip button[aria-current] { background: var(--accent-subtle); color: color-mix(in srgb, var(--accent) 80%, var(--ink)); }
+  .column-strip button[aria-current] { background: var(--accent-subtle); color: var(--accent-text); }
   .column-strip button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .column-strip [data-category="backlog"] { --col-icon: var(--cat-backlog); }
   .column-strip [data-category="todo"] { --col-icon: var(--cat-todo); }
@@ -289,9 +303,11 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 
 /* View options as a settings list: a label on the left, the 32px control on the right; then the switches. */
 .head-pop .view-options { gap: calc(8 * var(--px)); }
-.head-pop .view-options > .field { display: grid; grid-template-columns: 1fr calc(160 * var(--px)); align-items: center; gap: calc(16 * var(--px)); }
+.head-pop .view-options > .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, calc(190 * var(--px))); align-items: center; gap: calc(12 * var(--px)); }
+/* Touch fields are 16px, too wide for a value beside its label. */
+@media (pointer: coarse) { .head-pop .view-options > .field { grid-template-columns: minmax(0, 1fr); gap: calc(4 * var(--px)); } }
 .head-pop .view-options > .field > span { color: var(--ink); font-size: calc(14 * var(--px)); font-weight: 400; }
-.head-pop .view-options select { min-height: calc(32 * var(--px)); padding: 0 calc(8 * var(--px)); border: 1px solid var(--line); border-radius: calc(6 * var(--px));
+.head-pop .view-options select { min-height: max(calc(32 * var(--px)), var(--target)); padding: 0 calc(8 * var(--px)); border: 1px solid var(--control-line); border-radius: calc(6 * var(--px));
   background-color: transparent; color: var(--ink); font-size: calc(13 * var(--px)); }
 .head-pop .view-options > :is(.field, fieldset) + :is(button, .secondary) { margin-block-start: calc(4 * var(--px)); border-block-start: 1px solid var(--divider); }
 .board .pop-marks { display: contents; }
@@ -300,9 +316,9 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .labels-new { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; margin-block-end: 1rem; }
 .labels-group h2 { display: flex; gap: .4rem; align-items: baseline; margin: 1rem 0 .5rem; color: var(--ink); font-size: calc(14 * var(--px)); font-weight: 600; }
 .labels-list { display: flex; flex-wrap: wrap; gap: calc(6 * var(--px)); margin: 0; padding: 0; list-style: none; }
-.labels-list .card-label { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); block-size: calc(24 * var(--px)); padding: 0 calc(6 * var(--px));
-  border: 1px solid var(--line); border-radius: calc(4 * var(--px)); background: transparent; color: var(--ink); font-size: calc(12 * var(--px)); }
-.labels-list .select-dot { inline-size: calc(8 * var(--px)); block-size: calc(8 * var(--px)); }
+.labels-list .card-label { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); max-inline-size: 100%; min-block-size: calc(24 * var(--px)); padding: calc(2 * var(--px)) calc(6 * var(--px));
+  border: 1px solid var(--line); border-radius: calc(4 * var(--px)); background: transparent; color: var(--ink); font-size: calc(12 * var(--px)); overflow-wrap: anywhere; }
+.labels-list .select-dot { flex: none; inline-size: calc(8 * var(--px)); block-size: calc(8 * var(--px)); }
 
 /* The epic page's links reach the 24px minimum target (WCAG 2.5.8; 44px under a coarse pointer). */
 .epic-links { display: inline-flex; flex-wrap: wrap; gap: .5rem 1.5rem; }

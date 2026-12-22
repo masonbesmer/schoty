@@ -14,6 +14,7 @@ import { IssueRows, categoryLabel } from "./IssueRows.tsx";
 import { projectOfView, workflowStatus, useEpics, useKey, useProjectTypes, useScope, useViews, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { href, useRoute, follow } from "./route.ts";
 import { Loading } from "./loading.tsx";
+import { cut } from "./tooltip.ts";
 
 /** Done child issues out of all, as a bar and as text. */
 function Progress({ issue }: { issue: Issue }) {
@@ -111,7 +112,7 @@ export function Epics({ project }: { project: Project }) {
             const to = { ...route, tab: "epics" as const, item: epic.id, epic: undefined };
             return <li key={epic.id} className="epic-row" data-issue={epic.id}>
               <div className="epic-main">
-                <a className="epic-title" href={href(to)} onClick={(event) => { follow(event, { workspace, project: project.id, tab: "epics", item: epic.id }); }}>{epic.title}</a>
+                <a className="epic-title" {...cut(epic.title)} href={href(to)} onClick={(event) => { follow(event, { workspace, project: project.id, tab: "epics", item: epic.id }); }}>{epic.title}</a>
                 <p className="epic-sub">
                   <span className="epic-key">{epic.key}</span>
                   {status && status.name !== categoryLabel[status.category] && <span>{status.name}</span>}

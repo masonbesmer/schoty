@@ -221,7 +221,7 @@ export function Milestones({ project, page = false }: { project: Project; page?:
     return <li key={m.id} data-milestone={m.id} className={live ? "milestone-row" : "milestone-row finished"}
       aria-label={m.releaseName && m.releaseName !== m.name ? `${m.releaseName} (${m.name})` : m.name}>
       <div className="milestone-head">
-        <p className="milestone-name"><a href={href(issuesOf(m))} {...tip("Show its issues")}
+        <p className="milestone-name"><a href={href(issuesOf(m))} {...tip(`Show issues in ${m.releaseName ?? m.name}`)}
           onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}><span className="visually-hidden">Issues in </span>{m.releaseName ?? m.name}</a>
           {m.releaseName && m.releaseName !== m.name && <span className="muted"> ({m.name})</span>}</p>
         <p className="milestone-when">{m.releasedAt ? `Released ${formatDay(dayIn(m.releasedAt))}`

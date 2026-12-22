@@ -9,6 +9,7 @@ import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { ask } from "../confirm.tsx";
+import { TableScroll } from "../Table.tsx";
 
 type ProfileBody = components["schemas"]["AgentProfileUpdate"] & { serviceIdentityId?: string };
 
@@ -42,7 +43,7 @@ export function AgentProfiles() {
       Schoty never runs agents: it leases runs to them and records their progress.</p>
     <Alert>{action.error}</Alert>
     {profiles.error && <Alert>{message(profiles.error)}</Alert>}
-    {profiles.data && profiles.data.length > 0 && <div className="table-scroll"><table className="issues">
+    {profiles.data && profiles.data.length > 0 && <TableScroll label="Profiles" actions cards><table className="issues">
       <thead><tr><th scope="col">Agent</th><th scope="col">Service identity</th><th scope="col">Capabilities</th><th scope="col">Concurrency</th>
         <th scope="col">Start approval</th><th scope="col">Merge</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{profiles.data.map((p) => <tr key={p.id}>
@@ -65,7 +66,7 @@ export function AgentProfiles() {
           }}>Delete<span className="visually-hidden"> {p.displayName}</span></button>
         </td>
       </tr>)}</tbody>
-    </table></div>}
+    </table></TableScroll>}
     {profiles.data?.length === 0 && <p className="muted">No agent profiles yet.</p>}
     {editing === undefined
       ? <button id="add-profile" type="button" onClick={() => { edit("new"); }} disabled={free.length === 0}>Add agent profile</button>

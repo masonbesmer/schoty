@@ -22,6 +22,7 @@ import { SelectPopup } from "./SelectPopup.tsx";
 import "./css/new-issue.css";
 import { formatDay } from "./time.ts";
 import { Loading } from "./loading.tsx";
+import { cut } from "./tooltip.ts";
 
 
 type Draft = { project?: string; title?: string; description?: RichTextDoc };
@@ -77,7 +78,7 @@ export function CreateIssue({ project: fixed, parent, type, returnFocus, onClose
   const choices = (fixed ? [fixed] : writable).map((item) => ({ id: item.id, label: `${item.key} ${item.name}`, icon: <NavIcon name="boards" /> }));
   // Another project remounts the form and with it this chip; focus goes to the new chip, not the page (A04-6).
   const projectChip = <span className="new-issue-project" ref={chipBox}><Chip label="Project" small text={choices.find((item) => item.id === project?.id)?.label ?? ""} placeholder="Project" icon={<NavIcon name="boards" />}
-    disabled={Boolean(fixed)} popup={(close) => <SelectPopup label="Project" search="Search…" items={choices} selected={project ? [project.id] : []}
+    fixed={fixed && "The project of the page you opened this from"} popup={(close) => <SelectPopup label="Project" search="Search…" items={choices} selected={project ? [project.id] : []}
       onPick={(value) => {
         close();
         flushSync(() => { setChosen(value); update({ project: value }); });
@@ -222,7 +223,7 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
         }} />} />}
       <span className="new-issue-chevron"><ChevronIcon /></span>
       <h2>{parent ? "New sub-issue" : "New issue"}</h2>
-      <Chip label="Type" small caret text={typeName} placeholder="Type" icon={<TypeIcon type={config?.type.key ?? ""} />} disabled={Boolean(template)}
+      <Chip label="Type" small caret text={typeName} placeholder="Type" icon={<TypeIcon type={config?.type.key ?? ""} />} fixed={template && "Set by the template"}
         popup={(close) => <SelectPopup label="Type" items={typeItems} selected={config ? [config.type.key] : []}
           onPick={(value) => { setTypeKey(value); setFields({}); close(); }} />} />
     </Head>
@@ -261,7 +262,7 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
       <Chip label="Due date" over placeholder="Due date" icon={<CalendarIcon />}
         text={due ? formatDay(due) : ""}
         popup={(close) => <DuePopup key={due} value={due} onPick={setDue} close={close} />} />
-      {parent ? <Chip label="Parent" text={parent.key} placeholder="" icon={<ParentIcon />} disabled popup={() => null} />
+      {parent ? <Chip label="Parent" text={parent.key} placeholder="" icon={<ParentIcon />} fixed="The issue you opened this from" popup={() => null} />
         : <Chip label="Parent" over text={parentRef?.key ?? ""} placeholder="Set parent issue…" icon={<ParentIcon />}
           popup={(close) => <ParentPopup project={project.id} value={parentRef} onPick={setParentRef} close={close} />} />}
       <div ref={fieldsChip} className="new-issue-fields-chip"><FieldsChip project={project.id} config={config} fields={fields}
@@ -277,7 +278,7 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
           setStaged((current) => [...current, ...chosen]);
         }} />
         {staged.length > 0 && <ul aria-label="Files to attach">{staged.map((file, at) => <li key={`${file.name}-${String(at)}`}>
-          <span>{file.name}</span>
+          <span {...cut(file.name)}>{file.name}</span>
           <button type="button" aria-label={`Remove ${file.name}`} title="Remove" onClick={() => { setStaged(staged.filter((_, index) => index !== at)); }}><CloseIcon /></button>
         </li>)}</ul>}
       </div>

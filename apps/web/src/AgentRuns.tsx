@@ -16,6 +16,7 @@ import { formatDateTime } from "./time.ts";
 import { Loading } from "./loading.tsx";
 import "./css/lists.css";
 import "./css/feeds.css";
+import { TableScroll } from "./Table.tsx";
 
 const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" || s === "waiting_approval";
 
@@ -300,14 +301,14 @@ export function PlanView({ plan, label }: { plan: Plan; label: string }) {
     <p>{plan.summary}</p>
     <ol aria-label={`Plan steps for ${label}`}>{plan.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
     {plan.grants.length === 0 ? <p className="muted">No tools granted.</p>
-      : <table className="data-table" aria-label={`Tools granted by the plan for ${label}`}>
+      : <TableScroll label="Granted tools" cards><table className="issues" aria-label={`Tools granted by the plan for ${label}`}>
         <thead><tr><th scope="col">Tool</th><th scope="col">Only</th><th scope="col">Why</th></tr></thead>
         <tbody>{plan.grants.map((g, i) => <tr key={i}>
           <td><code>{g.tool}</code>{broadGrant(g) && <> <strong className="badge danger">Broad: full autonomy for this tool</strong></>}</td>
           <td>{g.pattern ? <code>{g.pattern}</code> : "any use"}</td>
           <td>{g.why}</td>
         </tr>)}</tbody>
-      </table>}
+      </table></TableScroll>}
   </>;
 }
 

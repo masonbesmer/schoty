@@ -662,6 +662,18 @@ func (q *Queries) LockWorkspace(ctx context.Context, id uuid.UUID) (uuid.UUID, e
 	return id_2, err
 }
 
+const purgeImportPlaceholders = `-- name: PurgeImportPlaceholders :one
+SELECT purge_import_placeholders()
+`
+
+// Deletes the placeholder accounts of imported workspaces that are all purged, unless something still refers to them (ADR 0181).
+func (q *Queries) PurgeImportPlaceholders(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, purgeImportPlaceholders)
+	var purge_import_placeholders int32
+	err := row.Scan(&purge_import_placeholders)
+	return purge_import_placeholders, err
+}
+
 const purgeWorkspace = `-- name: PurgeWorkspace :exec
 SELECT purge_workspace($1::uuid)
 `

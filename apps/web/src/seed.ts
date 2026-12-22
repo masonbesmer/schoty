@@ -1,7 +1,9 @@
 import type { components } from "@schoty/sdk";
-import { api, data, message, pages, requestKey, versionTag } from "./api.ts";
+import { api, APIError, data, message, pages, requestKey, versionTag } from "./api.ts";
 import { textDoc } from "./issues.ts";
 import { dateAfter } from "./dates.ts";
+import { issueCount } from "./naming.ts";
+import { themes } from "./seed-content.ts";
 
 type Priority = components["schemas"]["Priority"];
 type Category = components["schemas"]["StatusCategory"];
@@ -20,6 +22,8 @@ export const seedSizes: Record<SeedSize, { issues: number; label: string }> = {
 export type PlannedIssue = {
   title: string; type: string; priority: Priority; status: Category; labels: string[];
   description: string; comments: string[]; parent?: number; milestone?: number; startIn?: number; dueIn?: number;
+  /** Assigned to the person seeding. */
+  mine: boolean;
 };
 export type SeedPlan = {
   labels: string[];
@@ -28,13 +32,6 @@ export type SeedPlan = {
   relations: { from: number; kind: RelationKind; to: number }[];
 };
 
-const areas = ["Login", "Board", "Search", "Notifications", "Billing", "Import", "Settings", "Mobile app", "API", "Reports", "Onboarding", "Exports"];
-const subjects = [
-  "loops after the OIDC callback", "loses the scroll position on refresh", "is slow with 5,000 cards", "needs keyboard shortcuts",
-  "shows the wrong time zone", "should remember the last filter", "times out on large files", "needs an empty state",
-  "breaks in dark mode", "double-counts archived items", "should support bulk edit", "needs audit logging",
-];
-const epics = ["Q1 onboarding revamp", "Search that people trust", "Faster boards", "Billing v2", "Accessibility pass", "Mobile parity"];
 const labels = ["bug", "frontend", "backend", "ux", "performance", "docs", "security", "tech-debt"];
 const priorities: Priority[] = ["none", "low", "medium", "high", "urgent"];
 /** Spread over every status category, most work still open. */
@@ -42,53 +39,62 @@ const statuses: Category[] = ["backlog", "todo", "active", "backlog", "done", "t
 const notes = [
   "Reproduced on staging with a fresh account.",
   "Looks related to the caching change from last sprint.",
-  "I can take this after the release.",
-  "Customer reported it twice this week.",
-  "Added steps to reproduce in the description.",
+  "This can wait until after the release.",
+  "Customers reported it twice this week.",
+  "The steps to reproduce are in the description.",
 ];
+
+/** The dates of the `at`-th issue: past work ends before today, active work runs across it (some of it late), planned work starts later. */
+function dates(status: Category, at: number): Pick<PlannedIssue, "startIn" | "dueIn"> {
+  if (status === "canceled" || at % 3 === 2) return {};
+  const startIn = { done: -((at * 7) % 30) - 12, active: -((at * 5) % 18) - 1, todo: (at * 7) % 25 + 1, backlog: 0 }[status];
+  const length = 3 + (at * 3) % 14;
+  return status === "backlog" ? { dueIn: 20 + (at * 11) % 40 } : { startIn, dueIn: status === "done" ? Math.min(startIn + length, -1) : startIn + length };
+}
 
 /**
  * The demo data, deterministic for a size and the project's issue types: labels, two milestones, epics (when the project
- * has the epic type) with children, issues of the other types over every priority and status category, some start and
- * due dates, a few relations and comments.
+ * has the epic type) each with children, issues of the other types over every priority and status category, dates around
+ * today, relations and comments. No title is used twice; about a third of the issues belong to the person seeding.
  */
 export function seedPlan(size: SeedSize, types: string[]): SeedPlan {
   const count = seedSizes[size].issues;
-  const epic = types.includes("epic");
   const work = types.filter((type) => type !== "epic");
   const kinds = work.length > 0 ? work : types;
-  const epicCount = epic ? Math.max(1, Math.round(count / 12)) : 0;
-  const issues: PlannedIssue[] = [];
-  for (let at = 0; at < epicCount; at++) {
-    issues.push({
-      title: epics[at % epics.length] ?? "Epic", type: "epic", priority: priorities[(at + 2) % priorities.length] ?? "medium", status: at === 0 ? "active" : "todo",
-      labels: [], description: "The goals and the issues that make up this piece of work.", comments: [], milestone: at % 2, dueIn: 21 + at * 14,
-    });
-  }
+  const epicCount = types.includes("epic") ? Math.min(themes.length, Math.max(1, Math.round(count / 12))) : 0;
+  const issues: PlannedIssue[] = themes.slice(0, epicCount).map((theme, at) => ({
+    title: theme.epic, type: "epic", priority: priorities[(at + 2) % priorities.length] ?? "medium", status: at < 3 ? "active" : "todo", // those that have started
+    labels: [], description: theme.goal, comments: [], milestone: at % 2, startIn: at * 7 - 21, dueIn: 21 + at * 14, mine: at % 2 === 0,
+  }));
+  const left = themes.map((theme) => ({ bugs: [...theme.bugs], work: [...theme.work] }));
   for (let at = 0; issues.length < count; at++) {
-    const type = kinds[at % kinds.length] ?? "task";
-    const area = areas[at % areas.length] ?? "App";
-    const subject = subjects[(at * 5) % subjects.length] ?? "needs work";
+    const place = at % themes.length;
+    const round = Math.floor(at / themes.length);
+    const theme = themes[place];
+    const titles = left[place];
+    if (!theme || !titles) break;
+    const type = kinds[(place + round) % kinds.length] ?? "task";
+    const [own, other] = type === "bug" ? [titles.bugs, titles.work] : [titles.work, titles.bugs];
+    const title = own.shift() ?? other.shift();
+    if (title === undefined) break;
     const status = statuses[at % statuses.length] ?? "backlog";
-    const startIn = status === "active" ? -((at % 5) + 1) : undefined;
+    const area = theme.labels[round % 2 === 0 ? 0 : 1];
     issues.push({
-      title: `${area} ${subject}`, type, status,
-      priority: priorities[(at * 3) % priorities.length] ?? "none",
-      labels: [labels[at % labels.length], ...(at % 3 === 0 ? [labels[(at + 3) % labels.length]] : [])].filter((label): label is string => Boolean(label)),
-      description: `${area}: ${subject}. Seen by several people; see the comments for details.`,
+      title, type, status,
+      priority: priorities[(at * 3 + Math.floor(at / 10)) % priorities.length] ?? "none",
+      labels: type === "bug" ? ["bug", area] : at % 7 === 5 ? [area, "tech-debt"] : [area],
+      description: `${title}. Part of “${theme.epic}”: ${theme.goal}`,
       comments: at % 4 === 0 ? [notes[at % notes.length] ?? "Noted.", notes[(at + 2) % notes.length] ?? "Thanks."] : at % 4 === 2 ? [notes[at % notes.length] ?? "Noted."] : [],
-      ...(epicCount > 0 && at % 2 === 0 && { parent: at % epicCount }),
+      // Half of an epic's theme are its children, so every epic has some.
+      ...(place < epicCount && round % 2 === 0 && { parent: place }),
       ...(at % 3 === 1 && { milestone: at % 2 }),
-      ...(startIn !== undefined && { startIn }),
-      // Some open work is overdue, but never due before it starts (A14-1).
-      ...(at % 4 !== 3 && status !== "done" && status !== "canceled" && { dueIn: Math.max((at % 9) * 3 - 4, startIn ?? -Infinity) }),
+      ...dates(status, at),
+      mine: at % 3 === 0,
     });
   }
-  const first = epicCount;
   const relations: SeedPlan["relations"] = [];
-  for (let at = first; at + 3 < issues.length && relations.length < Math.ceil(count / 6); at += 5) {
-    const kinds: RelationKind[] = ["blocked-by", "relates", "duplicates"];
-    relations.push({ from: at, kind: kinds[relations.length % kinds.length] ?? "relates", to: at + 3 });
+  for (let at = epicCount; at + 3 < issues.length && relations.length < Math.ceil(count / 6); at += 5) {
+    relations.push({ from: at, kind: relations.length % 2 === 0 ? "blocked-by" : "relates", to: at + 3 });
   }
   return {
     labels, issues, relations,
@@ -101,116 +107,177 @@ const rank: Record<Category, number> = { backlog: 0, todo: 1, active: 2, done: 3
 
 export type SeedLog = (line: string) => void;
 
+const count = (n: number, noun: string) => `${String(n)} ${noun}${n === 1 ? "" : "s"}`;
+
+/** Nothing more can be done for now: no connection, or the session is over. Skipping step after step would only waste the plan (P27-020). */
+const cutOff = (error: unknown) => !(error instanceof APIError) || error.status === 401 || error.status === 503;
+
+/** How a run ended: `stopped` by the person, `failure` when it was cut off; `missing` of the `planned` issues could not be created. */
+export type SeedResult = { project: string; key: string; stopped: boolean; failure?: string; planned: number; missing: number };
+
+/**
+ * What a run is offered to call its project: the first DEMO key not in use, and a name after the key, so that several
+ * demo projects can be told apart in the navigator (P27-018).
+ */
+export function suggestDemo(taken: ReadonlySet<string>, key?: string): { key: string; name: string } {
+  let free = key;
+  for (let n = 1; free === undefined; n++) {
+    const next = n === 1 ? "DEMO" : `DEMO${String(n)}`;
+    if (!taken.has(next)) free = next;
+  }
+  const number = /^DEMO(\d*)$/u.exec(free)?.[1];
+  return { key: free, name: number === undefined ? `Demo ${free}`.trim() : `Demo project ${number}`.trim() };
+}
+
+/** Ends a run between two steps, with what to say about it. */
+class Ended extends Error {}
+
 /**
  * Creates a project named `name` (key `key`, or the first free variant of it) in `workspace` and fills it from the plan,
  * through the normal API as the signed-in user: every permission, workflow and version check applies. A step that the
- * server refuses is logged and skipped. `stopped` is checked between steps; a stop logs what was made. Resolves to the new
- * project's id and whether it stopped early.
+ * server refuses is logged and skipped; a lost connection ends the run. `stopped` is checked between steps, and the log says
+ * what was made so far. Rejects only while there is no project yet: from then on the result names it, however the run ended.
  */
 export async function runSeed({ workspace, name, key, size, log, stopped }: {
   workspace: string; name: string; key: string; size: SeedSize; log: SeedLog; stopped: () => boolean;
-}): Promise<{ project: string; stopped: boolean }> {
+}): Promise<SeedResult> {
   const project = await createProject(workspace, name, key, log);
-  const types = data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", { params: { path: { workspace, project: project.id } } })).items
-    .filter((item) => item.active).map((item) => item.type.key);
-  const plan = seedPlan(size, types);
-  // A workspace label with one of these names already works in the project, and the server refuses a second one.
-  const existing = await pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/labels", {
-    params: { path: { workspace }, query: { projectId: project.id, limit: 100, ...(cursor && { cursor }) } } })));
-  const labelIds = new Map(existing.map((label) => [label.name.toLowerCase(), label.id]));
-  for (const label of plan.labels) {
-    if (!labelIds.has(label)) labelIds.set(label, data(await api.POST("/workspaces/{workspace}/labels", { params: { path: { workspace } }, body: { projectId: project.id, name: label } })).id);
-  }
-  log(`Created ${String(plan.labels.length)} labels.`);
-  const milestones: string[] = [];
-  for (const milestone of plan.milestones) {
-    milestones.push(data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", {
-      params: { path: { workspace, project: project.id } }, body: { name: milestone.name, targetDate: day(milestone.targetIn) },
-    })).id);
-  }
-  log(`Created ${String(milestones.length)} milestones.`);
-
-  const halt = (summary: string) => {
-    log(`Stopped after ${summary}.`);
-    return { project: project.id, stopped: true };
-  };
   const made: (Issue | undefined)[] = [];
-  const created = () => made.filter(Boolean).length;
-  for (const planned of plan.issues) {
-    if (stopped()) return halt(`creating ${String(created())} of ${String(plan.issues.length)} issues, all in their first status; no relations or comments were added`);
-    const parentId = planned.parent === undefined ? undefined : made[planned.parent]?.id;
-    const milestoneId = planned.milestone === undefined ? undefined : milestones[planned.milestone];
-    const body = {
-      projectId: project.id, title: planned.title, ...(types.includes(planned.type) && { type: planned.type }), priority: planned.priority,
-      description: textDoc(planned.description), labelIds: planned.labels.flatMap((label) => labelIds.get(label) ?? []),
-      ...(parentId && { parentId }), ...(milestoneId && { milestoneId }),
-      ...(planned.startIn !== undefined && { startDate: day(planned.startIn) }), ...(planned.dueIn !== undefined && { dueDate: day(planned.dueIn) }),
-    };
-    try {
-      made.push(data(await api.POST("/workspaces/{workspace}/issues", { params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } }, body })));
-    } catch (error) {
-      log(`Skipped “${planned.title}”: ${message(error)}`);
-      made.push(undefined);
+  let planned = 0;
+  let sofar = "creating the project";
+  const result = (end: Pick<SeedResult, "stopped" | "failure">) => ({ project: project.id, key: project.key, planned, missing: planned - made.filter(Boolean).length, ...end });
+  /** Runs one step: the server's refusal is logged as `skipped`, an interruption or a stop ends the run. */
+  async function step<T>(skipped: string, action: () => Promise<T>): Promise<T | undefined> {
+    if (stopped()) throw new Ended();
+    try { return await action(); } catch (error) {
+      if (cutOff(error)) throw error;
+      log(`${skipped}: ${message(error)}`);
+      return undefined;
     }
   }
-  log(`Created ${String(created())} issues.`);
+  try {
+    const types = data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", { params: { path: { workspace, project: project.id } } })).items
+      .filter((item) => item.active).map((item) => item.type.key);
+    const me = data(await api.GET("/me")).id;
+    const plan = seedPlan(size, types);
+    planned = plan.issues.length;
+    // A workspace label with one of these names already works in the project, and the server refuses a second one.
+    const existing = await step("Could not look up the workspace’s labels", () => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/labels", {
+      params: { path: { workspace }, query: { projectId: project.id, limit: 100, ...(cursor && { cursor }) } } }))));
+    const labelIds = new Map((existing ?? []).map((label) => [label.name.toLowerCase(), label.id]));
+    const missing = plan.labels.filter((label) => !labelIds.has(label));
+    for (const label of missing) {
+      const row = await step(`Skipped the label “${label}”`, async () => data(await api.POST("/workspaces/{workspace}/labels", { params: { path: { workspace } }, body: { projectId: project.id, name: label } })));
+      if (row) labelIds.set(label, row.id);
+    }
+    log(`Created ${count(missing.filter((label) => labelIds.has(label)).length, "label")}.${missing.length < plan.labels.length ? " The workspace already has the others." : ""}`);
+    const milestones: (string | undefined)[] = [];
+    for (const milestone of plan.milestones) {
+      const row = await step(`Skipped the milestone “${milestone.name}”`, async () => data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", {
+        params: { path: { workspace, project: project.id } }, body: { name: milestone.name, targetDate: day(milestone.targetIn) },
+      })));
+      milestones.push(row?.id);
+    }
+    log(`Created ${count(milestones.filter(Boolean).length, "milestone")}.`);
 
-  let moved = 0;
-  for (const [at, planned] of plan.issues.entries()) {
-    const issue = made[at];
-    if (stopped()) return halt(`creating ${String(created())} issues and moving ${String(moved)} of them to their statuses; no relations or comments were added`);
-    if (issue && await moveTo(workspace, issue, planned.status, log)) moved++;
-  }
-  log(`Moved ${String(moved)} issues to their statuses.`);
+    const created = () => made.filter(Boolean).length;
+    for (const [at, issue] of plan.issues.entries()) {
+      sofar = `creating ${String(created())} of ${issueCount(planned)}, all in their first status; no relations or comments were added`;
+      const parentId = issue.parent === undefined ? undefined : made[issue.parent]?.id;
+      const milestoneId = issue.milestone === undefined ? undefined : milestones[issue.milestone];
+      const body = {
+        projectId: project.id, title: issue.title, ...(types.includes(issue.type) && { type: issue.type }), priority: issue.priority,
+        description: textDoc(issue.description), labelIds: issue.labels.flatMap((label) => labelIds.get(label) ?? []),
+        ...(issue.mine && { assigneeIds: [me] }), ...(parentId && { parentId }), ...(milestoneId && { milestoneId }),
+        ...(issue.startIn !== undefined && { startDate: day(issue.startIn) }), ...(issue.dueIn !== undefined && { dueDate: day(issue.dueIn) }),
+      };
+      made.push(await step(`Skipped “${issue.title}”`, async () =>
+        data(await api.POST("/workspaces/{workspace}/issues", { params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } }, body }))));
+      if ((at + 1) % 12 === 0 && at + 1 < planned) log(`Creating issues: ${String(at + 1)} of ${String(planned)}…`);
+    }
+    log(`Created ${issueCount(created())}.`);
 
-  let related = 0;
-  for (const relation of plan.relations) {
-    const from = made[relation.from];
-    const to = made[relation.to];
-    if (stopped()) return halt(`creating ${String(created())} issues and adding ${String(related)} relations; no comments were added`);
-    if (!from || !to) continue;
-    try {
-      const current = await fresh(workspace, from.id);
-      data(await api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
-        params: { path: { workspace, issue: from.id }, header: { "If-Match": versionTag(current.version), "Idempotency-Key": requestKey() } },
+    let moved = 0;
+    for (const [at, issue] of plan.issues.entries()) {
+      sofar = `creating ${issueCount(created())} and moving ${String(moved)} of them to their statuses; no relations or comments were added`;
+      const row = made[at];
+      if (row && await step(`Left ${row.key} where it is`, () => moveTo(workspace, row, issue.status, log))) moved++;
+    }
+    log(`Moved ${issueCount(moved)} to ${moved === 1 ? "its status" : "their statuses"}.`);
+
+    let related = 0;
+    for (const relation of plan.relations) {
+      const from = made[relation.from];
+      const to = made[relation.to];
+      sofar = `creating ${issueCount(created())} and adding ${count(related, "relation")}; no comments were added`;
+      if (!from || !to) continue;
+      if (await step(`Skipped a relation of ${from.key}`, async () => data(await api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
+        params: { path: { workspace, issue: from.id }, header: { "If-Match": versionTag((await fresh(workspace, from.id)).version), "Idempotency-Key": requestKey() } },
         body: { kind: relation.kind, issueId: to.id },
-      }));
-      related++;
-    } catch (error) { log(`Skipped a relation of ${from.key}: ${message(error)}`); }
-  }
-  log(`Added ${String(related)} relations.`);
-
-  let comments = 0;
-  for (const [at, planned] of plan.issues.entries()) {
-    const issue = made[at];
-    if (stopped()) return halt(`creating ${String(created())} issues and adding ${String(comments)} comments`);
-    if (!issue) continue;
-    for (const text of planned.comments) {
-      try {
-        const current = await fresh(workspace, issue.id);
-        data(await api.POST("/workspaces/{workspace}/issues/{issue}/comments", {
-          params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(current.version), "Idempotency-Key": requestKey() } },
-          body: { body: textDoc(text) },
-        }));
-        comments++;
-      } catch (error) { log(`Skipped a comment on ${issue.key}: ${message(error)}`); }
+      })))) related++;
     }
+    log(`Added ${count(related, "relation")}.`);
+
+    let comments = 0;
+    for (const [at, issue] of plan.issues.entries()) {
+      const row = made[at];
+      if (!row) continue;
+      for (const text of issue.comments) {
+        sofar = `creating ${issueCount(created())} and adding ${count(comments, "comment")}`;
+        if (await step(`Skipped a comment on ${row.key}`, async () => data(await api.POST("/workspaces/{workspace}/issues/{issue}/comments", {
+          params: { path: { workspace, issue: row.id }, header: { "If-Match": versionTag((await fresh(workspace, row.id)).version), "Idempotency-Key": requestKey() } },
+          body: { body: textDoc(text) },
+        })))) comments++;
+      }
+    }
+    log(`Added ${count(comments, "comment")}.`);
+
+    sofar = "adding everything but the dashboard";
+    if (await step("Skipped the dashboard", () => createDashboard(workspace, project.id, project.name))) log("Created a dashboard.");
+    return result({ stopped: false });
+  } catch (error) {
+    log(`Stopped after ${sofar}.`);
+    return result(error instanceof Ended ? { stopped: true } : { stopped: false, failure: message(error) });
   }
-  log(`Added ${String(comments)} comments.`);
-  return { project: project.id, stopped: false };
+}
+
+/** A project dashboard over a view of the project's open issues: who has what, by status and priority, and what is due. */
+async function createDashboard(workspace: string, project: string, name: string) {
+  const view = data(await api.POST("/workspaces/{workspace}/views", {
+    params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
+    body: {
+      name: "Open issues", scope: "project", scopeId: project, display: { layout: "list", grouping: "status", columns: [] },
+      query: {
+        filter: { kind: "or", children: (["backlog", "todo", "active"] as const).map((value) => ({ kind: "status-category" as const, value })) },
+        sort: { field: "due-date", direction: "asc" },
+      },
+    },
+  }));
+  return data(await api.POST("/workspaces/{workspace}/dashboards", {
+    params: { path: { workspace } },
+    body: {
+      name: Array.from(`${name} overview`).slice(0, 200).join(""), scope: "project", scopeId: project, widgets: [
+        { kind: "view_count", viewId: view.id, x: 0, y: 0, w: 4, h: 4, groupBy: "status_category" },
+        { kind: "view_count", viewId: view.id, x: 4, y: 0, w: 4, h: 4, groupBy: "priority" },
+        { kind: "my_work", x: 8, y: 0, w: 4, h: 4 },
+        { kind: "calendar", viewId: view.id, x: 0, y: 4, w: 12, h: 4, days: 14 },
+      ],
+    },
+  }));
 }
 
 async function fresh(workspace: string, issue: string) {
   return data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue } } }));
 }
 
-/** Creates the project; when the key or slug is taken, tries KEY2, KEY3… */
+/** Creates the project; when the key or slug is taken, tries KEY2, KEY3… The name gets the same number, within its 200 characters. */
 async function createProject(workspace: string, name: string, key: string, log: SeedLog) {
   for (let attempt = 1; attempt <= 9; attempt++) {
     const suffix = attempt === 1 ? "" : String(attempt);
     const tryKey = `${key.slice(0, 10 - suffix.length)}${suffix}`;
     const result = await api.POST("/workspaces/{workspace}/projects", {
-      params: { path: { workspace } }, body: { name: attempt === 1 ? name : `${name} ${suffix}`, key: tryKey, slug: `${tryKey.toLowerCase()}-${String(Date.now() % 100000)}` },
+      params: { path: { workspace } },
+      body: { name: suffix ? `${Array.from(name).slice(0, 198).join("").trimEnd()} ${suffix}` : name, key: tryKey, slug: `${tryKey.toLowerCase()}-${String(Date.now() % 100000)}` },
     });
     if (result.response.status === 409) continue;
     const project = data(result);
@@ -222,7 +289,7 @@ async function createProject(workspace: string, name: string, key: string, log: 
 
 /**
  * Walks the workflow from the issue's status to one in `target`'s category, one allowed transition at a time (preferring
- * the target category, else the furthest step forward). Gives up after six steps or when nothing moves it closer.
+ * the target category, else the furthest step forward). Gives up after six steps or when nothing moves it closer, and says so.
  */
 async function moveTo(workspace: string, issue: Issue, target: Category, log: SeedLog): Promise<boolean> {
   let current = issue;
@@ -234,16 +301,12 @@ async function moveTo(workspace: string, issue: Issue, target: Category, log: Se
     const pick = options.find((option) => option.category === target)
       ?? options.filter((option) => option.category && option.category !== "canceled" && rank[option.category] > rank[category(current.status) ?? "backlog"])
         .sort((a, b) => rank[b.category ?? "backlog"] - rank[a.category ?? "backlog"])[0];
-    if (!pick) return false;
-    try {
-      current = data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
-        params: { path: { workspace, issue: current.id }, header: { "If-Match": versionTag(current.version), "Idempotency-Key": requestKey() } },
-        body: { transitionId: pick.item.id, acknowledgedWarnings: ["blocked"] },
-      }));
-    } catch (error) {
-      log(`Left ${current.key} where it is: ${message(error)}`);
-      return false;
-    }
+    if (!pick) break;
+    current = data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
+      params: { path: { workspace, issue: current.id }, header: { "If-Match": versionTag(current.version), "Idempotency-Key": requestKey() } },
+      body: { transitionId: pick.item.id, acknowledgedWarnings: ["blocked"] },
+    }));
   }
+  log(`Left ${current.key} where it is: the workflow has no way to its planned status.`);
   return false;
 }

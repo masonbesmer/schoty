@@ -6,7 +6,7 @@ import { DateText } from "./Badges.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
 import { follow, href, type Route } from "./route.ts";
 import { useTimeZone } from "./time.ts";
-import { tip } from "./tooltip.ts";
+import { cut, tip } from "./tooltip.ts";
 import "./css/projects-home.css";
 import { Loading } from "./loading.tsx";
 
@@ -28,9 +28,10 @@ const Tile = ({ project, large }: { project: Project; large?: boolean }) =>
   <span className={large ? "projects-tile large" : "projects-tile"} aria-hidden="true">{project.key.slice(0, 1)}</span>;
 
 function Access({ project }: { project: Project }) {
-  const text = project.visibility === "private" ? "Private: only people given access" : "Open to everyone in the workspace";
-  return <span className="projects-access" {...tip(text)}>{project.visibility === "private" ? <LockIcon /> : <PeopleIcon />}
-    <span className="visually-hidden">{text}</span></span>;
+  // A word beside the icon: a padlock alone reads as "no access" to someone who has it.
+  const [word, rest] = project.visibility === "private" ? ["Private", ": only people given access"] : ["Open", " to everyone in the workspace"];
+  return <span className="projects-access" {...tip(word + rest)}>{project.visibility === "private" ? <LockIcon /> : <PeopleIcon />}
+    {word}<span className="visually-hidden">{rest}</span></span>;
 }
 
 function Link({ to, className, label, children }: { to: Route; className?: string; label?: string; children: ReactNode }) {
@@ -94,7 +95,7 @@ export function ProjectsHome() {
             <ul className="projects-issues" aria-label={`Your issues in ${project.name}`}>{issues.slice(0, SHOWN).map((issue) => {
               const late = overdueIds.has(issue.id);
               return <li key={issue.id}><Link to={{ workspace, issue: issue.key }}>
-                <span className="projects-issue-key">{issue.key}</span>{" "}<span className="projects-issue-title">{issue.title}</span>{" "}
+                <span className="projects-issue-key">{issue.key}</span>{" "}<span className="projects-issue-title" {...cut(issue.title)}>{issue.title}</span>{" "}
                 {issue.dueDate && <span className={late ? "projects-due late" : "projects-due"}>{late && <ClockIcon />}
                   <span className="visually-hidden">{late ? "Overdue, due " : "Due "}</span><DateText value={issue.dueDate} /></span>}
               </Link></li>;

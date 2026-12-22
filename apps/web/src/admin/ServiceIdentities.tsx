@@ -9,6 +9,7 @@ import { href, navigate, useRoute } from "../route.ts";
 import { Tokens, type TokenInput } from "../Tokens.tsx";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
+import { TableScroll } from "../Table.tsx";
 
 type Identity = components["schemas"]["ServiceIdentity"];
 
@@ -42,7 +43,7 @@ export function ServiceIdentities() {
         give them project access with project grants and use them through API tokens.</p>
       <Alert>{action.error}</Alert>
       {list.error && <Alert>{message(list.error)}</Alert>}
-      <div className="table-scroll"><table className="issues">
+      <TableScroll label="Identities and their tokens" actions cards><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Description</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{(list.data ?? []).map((item) => <tr key={item.id}>
           <td>{item.name}</td>
@@ -66,7 +67,7 @@ export function ServiceIdentities() {
             }}>{item.active ? "Disable" : "Enable"}<span className="visually-hidden"> {item.name}</span></button>
           </td>}
         </tr>)}</tbody>
-      </table></div>
+      </table></TableScroll>
       {list.data?.length === 0 && <p className="muted">No service identities yet.</p>}
       <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {

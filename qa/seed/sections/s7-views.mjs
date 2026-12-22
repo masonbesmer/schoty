@@ -94,7 +94,8 @@ export default async function views(ctx) {
     { kind: "view_list", viewId: V.urgent, x: 0, y: 3, w: 6, h: 6, limit: 10 },
     { kind: "calendar", viewId: V.schedule, x: 6, y: 3, w: 6, h: 6, days: 21 },
     { kind: "my_work", x: 0, y: 9, w: 6, h: 5 },
-    { kind: "view_count", viewId: V.s1, x: 6, y: 9, w: 6, h: 5 }) });
+    // A count cannot group by a custom field (ADR 0050): the plain total needs no more room than this (QA P05-021).
+    { kind: "view_count", viewId: V.s1, x: 6, y: 9, w: 6, h: 2 }) });
   await dash({ name: "My day", scope: "personal", widgets: w({ kind: "my_work", x: 0, y: 0, w: 6, h: 6 }, { kind: "view_list", viewId: V.mine, x: 6, y: 0, w: 6, h: 6, limit: 15 }, { kind: "calendar", viewId: V.mine, x: 0, y: 6, w: 12, h: 4, days: 14 }) });
   await dash({ name: "Atlas release health", scope: "project", scopeId: ATL, widgets: w({ kind: "view_count", viewId: V.release, x: 0, y: 0, w: 6, h: 4, groupBy: "status_category" }, { kind: "view_list", viewId: V.customer, x: 6, y: 0, w: 6, h: 4, limit: 8 }, { kind: "view_count", viewId: V.sprint, x: 0, y: 4, w: 12, h: 3, groupBy: "assignee" }) });
   await dash({ name: "Marketing pulse", scope: "project", scopeId: MKT, widgets: w({ kind: "view_list", viewId: V.mktboard, x: 0, y: 0, w: 8, h: 6, limit: 12 }, { kind: "view_count", viewId: V.mktboard, x: 8, y: 0, w: 4, h: 6, groupBy: "priority" }) });

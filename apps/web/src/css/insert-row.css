@@ -1,6 +1,6 @@
 /* ADR 0086: the insert row under the description: 32px icon-only ghost buttons, 6px apart, with faint 1x24 dividers
    between groups. */
-.insert-row { display: flex; align-items: center; gap: 6px; min-block-size: 44px; margin-inline: -.5rem; margin-block-start: 12px; }
+.insert-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-block-size: 44px; margin-inline: -.5rem; margin-block-start: 12px; }
 .insert-button { display: inline-grid; place-items: center; inline-size: var(--target); block-size: var(--target); padding: 0; border-radius: var(--radius);
   color: var(--muted); }
 .insert-button:not(:disabled):is(:hover, :focus-visible) { color: var(--ink); }

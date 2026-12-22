@@ -10,15 +10,15 @@ colors:
   lane: "#f6f7f9"
   ink: "#1b1f27"
   muted: "#575e6b"
-  faint: "#697080"
+  faint: "#626978"
   line: "#e3e5ea"
   line-hover: "#c9ccd3"
-  input-line: "#8a909b"
+  control-line: "#858b97"
   notice: "#eef3fd"
   danger: "#b42318"
   danger-subtle: "#fef3f2"
   warn: "#a54800"
-  success: "#1f7a4d"
+  success: "#1b6e44"
   status-backlog-bg: "#dcdfe4"
   status-backlog-fg: "#44546f"
   status-todo-bg: "#dcdfe4"
@@ -180,14 +180,14 @@ A cool-neutral ramp with one signal colour; every value is a `light-dark()` pair
 - **Bench Grey** (#f4f5f7 light, #111316 dark): the page the top bar, rail and navigator sit on.
 - **Paper Panel** (#ffffff light, #181a1f dark): the one content panel; raised cards (#1f2228 dark) and overlays (#23262d dark) step lighter in dark mode.
 - **Lane** (#f6f7f9 light, #15171b dark): board columns and grouped rows inside the panel.
-- **Ink / Muted / Faint** (#1b1f27, #575e6b, #697080): primary text; labels and metadata; placeholders and counts. All AA on every surface.
-- **Line** (#e3e5ea) between controls and regions; **Divider** (7% ink) between rows inside the panel; **Input Line** (#8a909b) on every focusable edge for 3:1 non-text contrast.
+- **Ink / Muted / Faint** (#1b1f27, #575e6b, #626978): primary text; labels and metadata; placeholders and counts. All AA on every surface and on a hovered row; on a pressed one faint text steps up to muted.
+- **Line** (#e3e5ea) frames and separates regions; **Divider** (7% ink) between rows inside the panel; **Control Line** (#858b97; `--input-line` is its older name) on every edge that can be clicked or typed in, 3:1 on every surface (ADR 0170).
 - **Notice** (#eef3fd light, #1a2333 dark): the current navigator row and informational notices.
 
 ### Status
 - **Category marks** (`--cat-*`): one colour per status category on icons and the board column's 2px rule, identical in every view.
 - **Lozenge pairs** (`--status-*-bg/-fg`): tested for WCAG AA in both themes by `tokens.test.ts`; they match the iOS app and do not change.
-- **Danger / Warn / Success** (#b42318, #a54800, #1f7a4d): errors and destructive actions, warnings, confirmations.
+- **Danger / Warn / Success** (#b42318, #a54800, #1b6e44): errors and destructive actions, warnings, confirmations.
 
 ### Named Rules
 **The One Signal Rule.** One accent per screen. A second hue appears only as a status mark or a danger/warn/success message.
@@ -277,7 +277,7 @@ Filled by default, quiet when they are not the point.
 - **Do** draw colour, spacing, radius and shadow from `@schoty/design-tokens` directly.
 - **Do** end every project header with its one filled primary action, on every width.
 - **Do** keep accessible names, roles and keyboard behaviour when restyling: the Playwright suite drives the UI by them.
-- **Do** use `--input-line` for any focusable edge and check it reaches 3:1 against `--panel`.
+- **Do** use `--control-line` for the edge of anything clickable or editable (3:1 on every surface, ADR 0170) and keep `--line` for frames and separators.
 - **Do** keep motion to state changes at `--fast` (120ms) with `--ease`, and remove it under `prefers-reduced-motion`.
 
 ### Don't:

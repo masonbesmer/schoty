@@ -337,9 +337,8 @@ function Appearance() {
     return () => { request.abort(); };
   }, []);
   // Shown at once; restored if the server refuses the change.
-  const save = (change: components["schemas"]["UserPreferencesPatch"]) => {
-    if (!prefs) return;
-    const previous = prefs;
+  const save = (change: components["schemas"]["UserPreferencesPatch"], previous = prefs) => {
+    if (!prefs || !previous) return;
     setPrefs({ ...prefs, ...change });
     void action.run(async () => {
       try {
@@ -349,17 +348,30 @@ function Appearance() {
         setTimeZonePreference(next.timeZone);
       } catch (error) {
         setPrefs(previous);
+        showAccent(previous.accent);
         throw error;
       }
     });
   };
+  // Arrow keys pass through every accent on the way to one: each shows at once, and only the one they stop on is saved.
+  const waiting = useRef<{ timer: number; before: Preferences; save: () => void }>(undefined);
+  const pickAccent = (accent: Accent) => {
+    if (!prefs) return;
+    window.clearTimeout(waiting.current?.timer);
+    const before = waiting.current?.before ?? prefs;
+    setPrefs({ ...prefs, accent });
+    showAccent(accent);
+    const flush = () => { window.clearTimeout(waiting.current?.timer); waiting.current = undefined; if (accent !== before.accent) save({ accent }, before); };
+    waiting.current = { timer: window.setTimeout(flush, 400), before, save: flush };
+  };
+  useEffect(() => () => { waiting.current?.save(); }, []);
   return <section className="panel" aria-labelledby="appearance-title">
     <h2 id="appearance-title">Appearance</h2>
     {prefs ? <>
       <fieldset className="accents" disabled={action.busy}>
         <legend>Accent color</legend>
         {(Object.keys(accents) as Accent[]).map((item) => <label key={item} className="check">
-          <input type="radio" name="accent" value={item} checked={prefs.accent === item} onChange={() => { save({ accent: item }); }} />
+          <input type="radio" name="accent" value={item} checked={prefs.accent === item} onChange={() => { pickAccent(item); }} />
           <span className="swatch" aria-hidden="true" style={{ background: `light-dark(${accents[item].light.accent}, ${accents[item].dark.accent})` }} />{accents[item].label}
         </label>)}
       </fieldset>

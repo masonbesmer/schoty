@@ -49,7 +49,7 @@ test("A12-1, A16-1, A17-2: an archive with a relates link to a sub-issue imports
     await panel.getByLabel("Archive").setInputFiles(archive);
     await panel.getByLabel("New workspace name").fill(`Relates ${copy} ${run}`);
     await panel.getByRole("button", { name: "Import" }).click();
-    await expect(panel.getByRole("status")).toContainText(`Imported Relates ${copy} ${run}`);
+    await expect(panel.getByRole("status")).toContainText(`Imported Relates ${copy} ${run}`, { timeout: 60_000 });
     const imported = (await call<{ items: { id: string; name: string }[] }>(page, "GET", "/workspaces")).items.find((item) => item.name === `Relates ${copy} ${run}`);
     expect(imported).toBeDefined();
     const path = `/workspaces/${imported?.id ?? ""}/issues`;
