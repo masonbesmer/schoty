@@ -640,7 +640,7 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   const move = owner.getByRole("dialog", { name: `Move to project: ${issue.key}` });
   await move.getByRole("combobox", { name: "Project" }).selectOption({ label: `Filter ops ${run}` });
   await expect(move.getByRole("status")).toContainText(`${issue.key} gets a new key in Filter ops ${run}: ${opsKey}-`);
-  await expect(move.getByRole("status")).toContainText(`It follows ${opsKey}'s Task workflow (the same workflow as now) and keeps the status Backlog.`);
+  await expect(move.getByRole("status")).toContainText(`It follows ${opsKey}’s Task workflow (the same workflow as now) and keeps the status Backlog.`);
   await expect(move.getByRole("status")).toContainText("Its labels belong to this project and are removed.");
   await noViolations(owner, "move confirmation");
   await move.getByRole("button", { name: `Move to ${opsKey}` }).click();
@@ -1103,10 +1103,10 @@ test("attachments, relations and children: each works for permitted users only, 
   await expect(relations.getByRole("listitem")).toHaveCount(2);
 
   // Children: a new child from the view, then the menu's parent action sets and clears another parent.
-  const children = view(owner, issue).getByRole("region", { name: "Child issues" });
+  const children = view(owner, issue).getByRole("region", { name: "Sub-issues" });
   await expect(children).toHaveCount(0);
   await view(owner, issue).getByRole("button", { name: "Add sub-issue" }).click();
-  const create = owner.getByRole("dialog", { name: `New child issue of ${issue.key}` });
+  const create = owner.getByRole("dialog", { name: `New sub-issue of ${issue.key}` });
   await create.getByLabel("Title").fill(`Child ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
   await expect(children.getByRole("listitem")).toHaveCount(1);
@@ -1216,7 +1216,7 @@ test("attachments, relations and children: each works for permitted users only, 
   const read = view(viewer, issue);
   await expect(read.getByRole("link", { name: "owner.txt" })).toBeVisible();
   await expect(read.getByRole("group", { name: "Relations" }).getByRole("listitem")).toHaveCount(2);
-  await expect(read.getByRole("region", { name: "Child issues" }).getByRole("listitem")).toHaveCount(1);
+  await expect(read.getByRole("region", { name: "Sub-issues" }).getByRole("listitem")).toHaveCount(1);
   await expect(read.getByRole("button", { name: /^(Delete|Remove|Add sub-issue|Set parent|Edit description|Add a description)/u })).toHaveCount(0);
 
   // Dana cannot relate an issue she cannot read; the owner, as manager, may delete Dana's file.

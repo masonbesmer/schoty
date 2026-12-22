@@ -133,15 +133,15 @@ test("configure an AI provider and a budget, then summarize and suggest subtasks
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   await dialog.getByRole("button", { name: "Close" }).click();
 
-  await assist.getByRole("button", { name: "Suggest subtasks" }).click();
-  const suggest = page.getByRole("dialog", { name: "Suggest subtasks" });
-  await suggest.getByRole("button", { name: "Suggest subtasks" }).click();
-  const list = suggest.getByRole("list", { name: "Suggested subtasks" });
+  await assist.getByRole("button", { name: "Suggest sub-issues" }).click();
+  const suggest = page.getByRole("dialog", { name: "Suggest sub-issues" });
+  await suggest.getByRole("button", { name: "Suggest sub-issues" }).click();
+  const list = suggest.getByRole("list", { name: "Suggested sub-issues" });
   await expect(list).toContainText("Write a regression test");
-  await list.getByRole("button", { name: "Create subtask Reproduce the defect" }).click();
+  await list.getByRole("button", { name: "Create sub-issue Reproduce the defect" }).click();
   await expect(list).toContainText(/Created [A-Z0-9]+-\d+/u);
   await suggest.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("region", { name: "Child issues" })).toContainText("Reproduce the defect");
+  await expect(page.getByRole("region", { name: "Sub-issues" })).toContainText("Reproduce the defect");
 
   await page.goto(`/?workspace=${workspace}&settings=budgets`);
   await expect(budgets.getByRole("row", { name: /Workspace/u })).toContainText("3,000 tokens"); // two calls of 1,500 reported tokens
