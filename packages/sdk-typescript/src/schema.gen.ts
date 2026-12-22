@@ -4266,7 +4266,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names, or emails with `emails=true` (workspace owners and administrators only, others 403; ADR 0105); lists are comma-separated. The description is Markdown. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`. */
+        /** @description The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names, or emails with `emails=true` (workspace owners and administrators only, others 403; ADR 0105). Lists are comma-separated; an item with a comma, or that starts with a double quote, is in double quotes with the quotes inside it doubled (ADR 0181). The description is Markdown. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`. */
         get: operations["exportSavedViewCsv"];
         put?: never;
         post?: never;
@@ -5211,6 +5211,8 @@ export interface components {
             isInstanceAdmin: boolean;
             /** @description The account can sign in with a password (false for one made through single sign-on until a password is set). */
             hasPassword?: boolean;
+            /** @description How many seconds longer operations that need a recent sign-in work in this session; 0 when they answer 403 `recent_auth_required`. Lets a client confirm the password before it starts a download. */
+            recentAuthSeconds?: number;
         };
         /**
          * @description Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
@@ -6887,11 +6889,11 @@ export interface components {
         };
         /** @enum {string} */
         CsvImportField: "title" | "description" | "type" | "status" | "priority" | "labels" | "assignees" | "startDate" | "dueDate" | "externalKey" | "parent" | "milestone";
-        /** @description Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105). */
+        /** @description Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. A `labels` or `assignees` cell is a comma-separated list; an item in double quotes may hold commas (ADR 0181). `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105). */
         CsvImportMapping: {
             [key: string]: components["schemas"]["CsvImportField"];
         };
-        /** @description Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`. */
+        /** @description Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several as a list, as for `labels`); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read, or that the field's limits refuse, fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`. */
         CsvImportFieldMapping: {
             [key: string]: string;
         };
@@ -6932,7 +6934,7 @@ export interface components {
         CsvRowError: {
             /** @description The mapped field */
             field: string;
-            /** @description `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row). */
+            /** @description `required`, `too_long`, `invalid_title`, `invalid_label`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row). */
             code: string;
             /** @description The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone`, `milestone_closed` and `invalid_value`, so a client can name it. */
             value?: string;
@@ -6952,7 +6954,7 @@ export interface components {
             status?: string;
             /** @description The row's status was unreachable and the initial status is used. */
             statusFallback?: boolean;
-            /** @description Labels the import creates in the project for this row (project managers only). */
+            /** @description Labels the import creates in the project for this row (project managers only); absent on a row with errors. */
             newLabels?: string[];
             /** Format: uuid */
             issueId?: string;
@@ -7068,6 +7070,19 @@ export interface components {
                 email: string;
                 displayName: string;
             }[];
+            /** @description The existing accounts that now have access, matched by email, with their role in the new workspace (no role when the archive lists the member without a membership). */
+            matchedAccounts?: components["schemas"]["ImportedMember"][];
+            /** @description Rows left out by table because they belong to a service identity: `workspace_memberships`, `project_grants`, `issue_assignees` and `issue_field_user_values`. A service identity becomes a disabled placeholder without access. */
+            skippedRows?: {
+                [key: string]: number;
+            };
+        };
+        ImportedMember: {
+            email: string;
+            displayName: string;
+            /** @description False when the account is disabled and so cannot sign in. */
+            active: boolean;
+            role?: components["schemas"]["WorkspaceRole"];
         };
         IssueLabelCreate: {
             /** Format: uuid */

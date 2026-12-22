@@ -5481,7 +5481,8 @@ paths:
         (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description`.
         At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are
         display names, or emails with `emails=true` (workspace owners and administrators
-        only, others 403; ADR 0105); lists are comma-separated. The description is Markdown.
+        only, others 403; ADR 0105). Lists are comma-separated; an item with a comma, or that starts with a double
+        quote, is in double quotes with the quotes inside it doubled (ADR 0181). The description is Markdown.
         A cell starting with `=`, `+`,
         `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed
         with `'`; importing such a file keeps the `'`. At most 60 requests a minute per
@@ -6814,6 +6815,11 @@ components:
         displayName: { type: string }
         isInstanceAdmin: { type: boolean }
         hasPassword: { type: boolean, description: The account can sign in with a password (false for one made through single sign-on until a password is set). }
+        recentAuthSeconds:
+          type: integer
+          description: >-
+            How many seconds longer operations that need a recent sign-in work in this session; 0 when they answer 403
+            `recent_auth_required`. Lets a client confirm the password before it starts a download.
     Accent:
       type: string
       description: Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
@@ -8705,7 +8711,8 @@ components:
       description: >-
         Column header to field. Every column with a mapped header is read (repeated
         headers, such as Jira's `Labels`, all count); only `labels` may come from several
-        columns. `title` is required; unmapped columns are ignored. `parent` is the
+        columns. A `labels` or `assignees` cell is a comma-separated list; an item in double
+        quotes may hold commas (ADR 0181). `title` is required; unmapped columns are ignored. `parent` is the
         external key of another row of the file, else the key of an issue in the project;
         `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
       additionalProperties: { $ref: "#/components/schemas/CsvImportField" }
@@ -8714,9 +8721,9 @@ components:
       description: >-
         Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind:
         text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date
-        and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user
+        and time in RFC 3339; single- and multi-select option names in any letter case (several as a list, as for `labels`); user
         and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that
-        does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that
+        does not read, or that the field's limits refuse, fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that
         does not apply to the row's type with `not_applicable`.
       additionalProperties: { type: string, format: uuid }
     BackgroundImageForm:
@@ -8752,7 +8759,7 @@ components:
         code:
           type: string
           description: >-
-            `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`,
+            `required`, `too_long`, `invalid_title`, `invalid_label`, `invalid_external_key`, `invalid_date`, `before_start_date`,
             `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`,
             `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that
             external key and no issue of the project that key), `ambiguous_parent` (several rows have that external
@@ -8775,7 +8782,7 @@ components:
         statusFallback: { type: boolean, description: The row's status was unreachable and the initial status is used. }
         newLabels:
           type: array
-          description: Labels the import creates in the project for this row (project managers only).
+          description: Labels the import creates in the project for this row (project managers only); absent on a row with errors.
           items: { type: string }
         issueId: { type: string, format: uuid }
         key: { type: string, description: The created issue's key. }
@@ -8904,6 +8911,26 @@ components:
             properties:
               email: { type: string }
               displayName: { type: string }
+        matchedAccounts:
+          type: array
+          description: >-
+            The existing accounts that now have access, matched by email, with their role in the new workspace
+            (no role when the archive lists the member without a membership).
+          items: { $ref: "#/components/schemas/ImportedMember" }
+        skippedRows:
+          type: object
+          description: >-
+            Rows left out by table because they belong to a service identity: `workspace_memberships`, `project_grants`,
+            `issue_assignees` and `issue_field_user_values`. A service identity becomes a disabled placeholder without access.
+          additionalProperties: { type: integer }
+    ImportedMember:
+      type: object
+      required: [email, displayName, active]
+      properties:
+        email: { type: string }
+        displayName: { type: string }
+        active: { type: boolean, description: False when the account is disabled and so cannot sign in. }
+        role: { $ref: "#/components/schemas/WorkspaceRole" }
     IssueLabelCreate:
       type: object
       required: [name]

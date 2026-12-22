@@ -52,6 +52,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | One-column navigator | ADR 0168 (amends ADR 0086, 0091, 0162): the rail and panel merge into one column; the workspace switcher at its top, the areas with counts as rows, Settings and the account at its foot; the hide/show toggle moves to the top bar and hidden means no space taken | Accepted 2026-12-21 (operator request) |
 | Shell states | ADR 0171 (amends ADR 0011, 0023, 0072, 0155, 0162, 0164, 0168): archived projects open read-only on the web, links to deleted or foreign views and projects say so, ended sessions show at once, events refetch only what they can have changed, the phone top bar returns on scrolling up | Accepted 2026-12-22 |
 | Search and palette | ADR 0175 (amends ADR 0019, 0133): search results carry status and project, snippets show mentions as the reader may see them, label and person results open filtered issues, ⌘K ranks and does nothing over a dialog | Accepted 2026-12-22 |
+| Data in and out | ADR 0181 (amends ADR 0031, 0038, 0052, 0058, 0082, 0090): quoted list items in CSV, downloads named and streamed by the server, import results that name who got access, placeholder accounts purged with their workspaces, separate limits for public pages and their API | Accepted 2026-12-22 (QA f275947) |
 
 ## Critical proofs of concept (do not treat as done)
 1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.

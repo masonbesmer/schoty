@@ -4188,7 +4188,7 @@ type CreatedInvite struct {
 // CsvImportField defines model for CsvImportField.
 type CsvImportField string
 
-// CsvImportFieldMapping Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
+// CsvImportFieldMapping Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several as a list, as for `labels`); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read, or that the field's limits refuse, fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
 type CsvImportFieldMapping map[string]openapi_types.UUID
 
 // CsvImportForm Send exactly one of `mapping` and `preset`.
@@ -4221,7 +4221,7 @@ type CsvImportFormStatusFallback string
 // CsvImportFormUnfollow The importer does not follow the created issues: as their creator they get no comment, status change or approval notifications for them (assignments, mentions and watching still notify; ADR 0105).
 type CsvImportFormUnfollow string
 
-// CsvImportMapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
+// CsvImportMapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. A `labels` or `assignees` cell is a comma-separated list; an item in double quotes may hold commas (ADR 0181). `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
 type CsvImportMapping map[string]CsvImportField
 
 // CsvImportResult defines model for CsvImportResult.
@@ -4229,21 +4229,21 @@ type CsvImportResult struct {
 	// Committed True when the issues were created; always false for a preview.
 	Committed bool `json:"committed"`
 
-	// FieldMapping Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
+	// FieldMapping Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several as a list, as for `labels`); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read, or that the field's limits refuse, fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
 	FieldMapping *CsvImportFieldMapping `json:"fieldMapping,omitempty"`
 	Headers      []string               `json:"headers"`
 
 	// ImportedAt Preview only: when the same file (by SHA-256) was last imported into this project, by anyone, so a client can warn before it is imported again (ADR 0105).
 	ImportedAt *time.Time `json:"importedAt,omitempty"`
 
-	// Mapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
+	// Mapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. A `labels` or `assignees` cell is a comma-separated list; an item in double quotes may hold commas (ADR 0181). `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
 	Mapping CsvImportMapping `json:"mapping"`
 	Rows    []CsvRowResult   `json:"rows"`
 }
 
 // CsvRowError defines model for CsvRowError.
 type CsvRowError struct {
-	// Code `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row).
+	// Code `required`, `too_long`, `invalid_title`, `invalid_label`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row).
 	Code string `json:"code"`
 
 	// Field The mapped field
@@ -4265,7 +4265,7 @@ type CsvRowResult struct {
 	// Key The created issue's key.
 	Key *string `json:"key,omitempty"`
 
-	// NewLabels Labels the import creates in the project for this row (project managers only).
+	// NewLabels Labels the import creates in the project for this row (project managers only); absent on a row with errors.
 	NewLabels *[]string           `json:"newLabels,omitempty"`
 	Outcome   CsvRowResultOutcome `json:"outcome"`
 
@@ -4709,6 +4709,15 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// ImportedMember defines model for ImportedMember.
+type ImportedMember struct {
+	// Active False when the account is disabled and so cannot sign in.
+	Active      bool           `json:"active"`
+	DisplayName string         `json:"displayName"`
+	Email       string         `json:"email"`
+	Role        *WorkspaceRole `json:"role,omitempty"`
+}
 
 // Instance defines model for Instance.
 type Instance struct {
@@ -5246,6 +5255,9 @@ type Me struct {
 	HasPassword     *bool              `json:"hasPassword,omitempty"`
 	Id              openapi_types.UUID `json:"id"`
 	IsInstanceAdmin bool               `json:"isInstanceAdmin"`
+
+	// RecentAuthSeconds How many seconds longer operations that need a recent sign-in work in this session; 0 when they answer 403 `recent_auth_required`. Lets a client confirm the password before it starts a download.
+	RecentAuthSeconds *int `json:"recentAuthSeconds,omitempty"`
 }
 
 // Milestone defines model for Milestone.
@@ -6823,10 +6835,16 @@ type WorkspaceImport struct {
 		Email       string `json:"email"`
 	} `json:"createdAccounts"`
 
+	// MatchedAccounts The existing accounts that now have access, matched by email, with their role in the new workspace (no role when the archive lists the member without a membership).
+	MatchedAccounts *[]ImportedMember `json:"matchedAccounts,omitempty"`
+
 	// MatchedMembers Members matched to existing accounts by email.
 	MatchedMembers int            `json:"matchedMembers"`
 	Rows           map[string]int `json:"rows"`
-	Workspace      Workspace      `json:"workspace"`
+
+	// SkippedRows Rows left out by table because they belong to a service identity: `workspace_memberships`, `project_grants`, `issue_assignees` and `issue_field_user_values`. A service identity becomes a disabled placeholder without access.
+	SkippedRows *map[string]int `json:"skippedRows,omitempty"`
+	Workspace   Workspace       `json:"workspace"`
 }
 
 // WorkspaceInvite defines model for WorkspaceInvite.
