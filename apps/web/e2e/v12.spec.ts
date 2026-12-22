@@ -461,7 +461,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await viewAction(owner, "View settings");
   const settings = owner.getByRole("dialog", { name: "View settings" });
   const fields = settings.getByRole("group", { name: "Card fields" });
-  for (const field of ["Type", "Status", "Priority", "Assignees", "Labels", "Dates", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).uncheck();
+  for (const field of ["Type", "Status", "Priority", "Assignees", "Labels", "Dates", "Milestone", "Child issues", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).uncheck();
   await noViolations(owner, "view settings card fields");
   await settings.getByRole("button", { name: "Save view" }).click();
   await expect(settings).toBeHidden();
