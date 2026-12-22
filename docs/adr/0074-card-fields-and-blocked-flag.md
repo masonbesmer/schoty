@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-07
+- Amended by — ADR 0176 (`milestone` and `children` card fields)
 
 ## Context
 
