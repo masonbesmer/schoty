@@ -148,6 +148,8 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .home-bucket > h3 .count { color: var(--faint); font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
 .home-bucket-icon { display: inline-grid; place-items: center; color: var(--muted); }
 .home-bucket.overdue > h3, .home-bucket.overdue .home-bucket-icon { color: var(--danger); }
+/* As on Projects: an overdue date is red (its bucket has the clock). */
+.home-bucket.overdue .row-due { color: var(--danger); font-weight: 500; }
 .home-bucket.today .home-bucket-icon { color: var(--accent); }
 .home-bucket .issue-list .issue-rows > .issue-row:last-child { border-block-end: 0; }
 /* The side column is for recall, not triage: title and key only, so a row stays two lines. */
