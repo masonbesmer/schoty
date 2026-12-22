@@ -154,7 +154,7 @@ function ProjectLink({ project, views }: { project: Project; views: SavedView[] 
   const base = { workspace, project: project.id };
   const pages = [
     { label: "Board", icon: "boards", to: base, current: here && (!route.tab || route.tab === "board") && !route.trash && !route.csv },
-    { label: "Issues", icon: "issues", to: { ...base, tab: "issues" }, current: here && (route.tab === "issues" || Boolean(route.trash) || Boolean(route.csv)) },
+    { label: "Issues", icon: "issues", to: { ...base, tab: "issues" }, current: here && !route.trash && (route.tab === "issues" || Boolean(route.csv)) },
     { label: "Epics", icon: "epics", to: { ...base, tab: "epics" }, current: here && route.tab === "epics" },
     { label: "Milestones", icon: "milestones", to: { ...base, tab: "milestones" }, current: here && route.tab === "milestones" },
   ] as const;
