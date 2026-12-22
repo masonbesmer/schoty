@@ -283,13 +283,13 @@ func (h *handlers) ListIssueAgentRuns(ctx context.Context, req api.ListIssueAgen
 func (h *handlers) ListAgentRuns(ctx context.Context, req api.ListAgentRunsRequestObject) (api.ListAgentRunsResponseObject, error) {
 	return agentCall(h, ctx, anyPrincipal, func(user uuid.UUID) (api.ListAgentRunsResponseObject, error) {
 		p, _ := principalFrom(ctx)
-		f := tenancy.AgentRunFilter{State: (*string)(req.Params.State), Project: req.Params.ProjectId, Issue: req.Params.IssueId,
+		f := tenancy.AgentRunFilter{State: (*string)(req.Params.State), Group: (*string)(req.Params.Group), Project: req.Params.ProjectId, Issue: req.Params.IssueId,
 			Profile: req.Params.AgentProfileId, Cursor: req.Params.Cursor, Limit: 50, OwnProfile: p.TokenID != uuid.Nil}
 		if req.Params.Limit != nil {
 			f.Limit = *req.Params.Limit
 		}
-		items, next, err := h.tenancy.ListAgentRuns(ctx, user, req.Workspace, f)
-		return api.ListAgentRuns200JSONResponse{Items: items, NextCursor: next}, err
+		list, err := h.tenancy.ListAgentRuns(ctx, user, req.Workspace, f)
+		return api.ListAgentRuns200JSONResponse(list), err
 	}, func(c int, pb api.Problem) api.ListAgentRunsResponseObject {
 		return api.ListAgentRunsdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})

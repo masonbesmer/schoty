@@ -106,3 +106,34 @@ func TestPasswordMaximumCountsCharacters(t *testing.T) {
 		t.Fatal("a 257-character password verified")
 	}
 }
+
+// ADR 0172: a display name is one line of visible text; one from before the rule may stay.
+func TestPersonName(t *testing.T) {
+	for _, name := range []string{"Ava Chen", "  Ava  ", "שירה כהן", "Zoë", strings.Repeat("é", 200)} {
+		if got, err := personName(name, ""); err != nil || got != strings.TrimSpace(name) {
+			t.Errorf("%q: %q, %v", name, got, err)
+		}
+	}
+	for _, name := range []string{"", " ", "A\nB", "​", "Ava ‮nehC", strings.Repeat("é", 201)} {
+		if _, err := personName(name, ""); !errors.Is(err, ErrInvalidName) {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	if got, err := personName("Ava ‮nehC", "Ava ‮nehC"); err != nil || got != "Ava ‮nehC" {
+		t.Errorf("unchanged: %q, %v", got, err)
+	}
+}
+
+// P21-007: a new address must be one mail can reach; signing in with an older one still works.
+func TestNewEmailLimits(t *testing.T) {
+	long := strings.Repeat("b", 65) + "@example.test"
+	for address, ok := range map[string]bool{strings.Repeat("b", 64) + "@example.test": true, long: false, "a@" + strings.Repeat("d", 60) + ".test": true,
+		"a@" + strings.Repeat(strings.Repeat("d", 50)+".", 6) + "test": false} {
+		if _, _, err := newEmail(address); (err == nil) != ok {
+			t.Errorf("%s: %v", address, err)
+		}
+	}
+	if _, normalized, err := NormalizeEmail(long); err != nil || normalized != long {
+		t.Errorf("sign-in address: %q, %v", normalized, err)
+	}
+}

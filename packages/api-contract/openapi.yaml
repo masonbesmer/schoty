@@ -6,6 +6,20 @@ info:
     answers 410 with problem code `api_version_removed`, except the Git and automation webhook
     URLs /api/v1/orgs/{workspace}/git/connections/{connection}/webhook and
     /api/v1/orgs/{workspace}/automations/{rule}/webhook, which senders store outside Schoty.
+
+
+    Order of checks: the caller (401), the workspace (404), whether the request can be read (400, 413, 415), then the
+    project (404) and the role (403) and, on operations marked `x-recent-auth`, a recent sign-in (403
+    `recent_auth_required`; `conditional` means only the changes its description names). The values it carries (422) are
+    checked before or after the role. A malformed request names the parameter or property in `fieldErrors`.
+    JSON bodies need `Content-Type: application/json` when they send one (else 415 `unsupported_media_type`). Unknown
+    properties are ignored. Every operation may answer 429 `rate_limited` or 503 with `Retry-After`; those with a limit of
+    their own declare it. HEAD works wherever GET does.
+
+
+    Titles and names are one line of text: line breaks, control characters, characters that reorder text (bidirectional
+    embeddings, overrides and isolates) and text with nothing visible are 422 with the field error `invalid_characters`.
+    Text stored before this rule stays valid until it is changed (ADR 0172).
   version: 0.0.1
   license:
     name: Apache-2.0
@@ -78,6 +92,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PublicBoard" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /public/boards/s/{slug}:
     parameters:
@@ -98,6 +113,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PublicBoard" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /setup:
     post:
@@ -118,6 +134,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /auth/login:
     post:
@@ -137,6 +154,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LoginResult" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /auth/logout:
     post:
@@ -234,6 +252,7 @@ paths:
                 newPassword: { type: string, minLength: 12, maxLength: 256 }
       responses:
         "204": { description: Done. }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /me/sso:
     get:
@@ -322,7 +341,10 @@ paths:
   /admin/invites/{invite}:
     delete:
       operationId: revokeInvite
+      x-recent-auth: required
       tags: [admin]
+      description: >-
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - name: invite
           in: path
@@ -530,6 +552,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AuditEventPage" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /admin/workspaces:
     get:
@@ -576,6 +599,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /auth/password-reset:
     post:
@@ -589,6 +613,7 @@ paths:
             schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
       responses:
         "204": { description: Password changed; all sessions signed out. }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /auth/reauthenticate:
     post:
@@ -601,6 +626,7 @@ paths:
             schema: { $ref: "#/components/schemas/PasswordConfirmation" }
       responses:
         "204": { description: Recent sign-in renewed (10 minutes). }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /auth/totp/verify:
     post:
@@ -619,6 +645,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /auth/recovery:
     post:
@@ -637,6 +664,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /me/totp:
     get:
@@ -800,6 +828,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PasskeyCeremony" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /auth/passkey:
     post:
@@ -924,6 +953,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createWorkspace
+      x-recent-auth: required
       tags: [workspaces]
       description: Any signed-in person with recent authentication may create a workspace and becomes its first owner. The unique slug prevents duplicate creation.
       requestBody:
@@ -973,6 +1003,7 @@ paths:
       - { $ref: "#/components/parameters/ProjectID" }
     post:
       operationId: purgeProject
+      x-recent-auth: required
       tags: [projects]
       description: >-
         Permanently deletes a deleted project's data and files (ADR 0082). It cannot be undone; the project key stays reserved.
@@ -986,6 +1017,7 @@ paths:
       - { $ref: "#/components/parameters/ProjectID" }
     post:
       operationId: undeleteProject
+      x-recent-auth: required
       tags: [projects]
       description: Restores a deleted project. Workspace owners and admins, or instance administrators, with recent authentication.
       responses:
@@ -996,6 +1028,7 @@ paths:
       - $ref: "#/components/parameters/WorkspaceID"
     delete:
       operationId: deleteWorkspace
+      x-recent-auth: required
       tags: [workspaces]
       description: >-
         Deletes the workspace for everyone at once (soft delete, ADR 0081): its owners or an instance administrator,
@@ -1022,6 +1055,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     patch:
       operationId: updateWorkspace
+      x-recent-auth: conditional
       tags: [workspaces]
       description: >-
         Requires a workspace owner or admin and the current strong ETag. An absent If-Match returns 428. An absent
@@ -1051,6 +1085,7 @@ paths:
       - $ref: "#/components/parameters/WorkspaceID"
     get:
       operationId: exportWorkspace
+      x-recent-auth: required
       tags: [workspaces]
       description: >-
         Streams the workspace dataset as newline-delimited JSON for a workspace owner or admin with recent
@@ -1058,6 +1093,7 @@ paths:
         `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts.
         A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
         With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038).
+        Any other `format` is 422. Earlier versions of comments, and the text of deleted ones, are not included (ADR 0173).
       parameters:
         - name: format
           in: query
@@ -1104,6 +1140,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createGitConnection
+      x-recent-auth: required
       tags: [git]
       description: >-
         Adds a GitHub App installation or fine-grained personal access token connection after checking the credential
@@ -1127,8 +1164,10 @@ paths:
       - { $ref: "#/components/parameters/GitConnectionID" }
     patch:
       operationId: updateGitConnection
+      x-recent-auth: conditional
       tags: [git]
-      description: Renames, pauses or resumes polling, changes the poll interval, or replaces the credential (checked with GitHub). Recent authentication is required to replace a credential.
+      description: >-
+        Renames, pauses or resumes polling, changes the poll interval, or replaces the credential (checked with GitHub). Recent authentication is required to replace a credential.
       requestBody:
         required: true
         content:
@@ -1143,6 +1182,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     delete:
       operationId: deleteGitConnection
+      x-recent-auth: required
       tags: [git]
       description: Deletes the connection with its repositories, project mappings, and links. Remote resources are not touched. Requires recent authentication.
       responses:
@@ -1268,6 +1308,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/GitLinkList" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/issues/{issue}/git-branches:
     parameters:
@@ -1335,6 +1376,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AuditEventPage" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/members:
     parameters:
@@ -1386,6 +1428,7 @@ paths:
         schema: { type: string, format: uuid }
     patch:
       operationId: updateWorkspaceMember
+      x-recent-auth: required
       tags: [workspaces]
       description: Requires recent authentication and the current workspace ETag. Only owners can appoint or change owners and admins.
       parameters:
@@ -1406,6 +1449,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     delete:
       operationId: removeWorkspaceMember
+      x-recent-auth: required
       tags: [workspaces]
       description: >-
         Requires recent authentication and the current workspace ETag. Owners and admins remove members they may
@@ -1457,6 +1501,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: installPlugin
+      x-recent-auth: required
       tags: [plugins]
       description: >-
         Installs a reviewed manifest. `scopes` and `events` must equal the manifest's exactly (else 422
@@ -1512,11 +1557,13 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     patch:
       operationId: updatePlugin
+      x-recent-auth: required
       tags: [plugins]
       description: >-
         Enables or disables the install, replaces its configuration (validated against the manifest's
         `configSchema`), or replaces its granted projects and grant level. Disabling stops webhooks and suspends the
         token at once; enabling resumes both. Absent members keep their values.
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -1535,10 +1582,12 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     delete:
       operationId: uninstallPlugin
+      x-recent-auth: required
       tags: [plugins]
       description: >-
         Revokes the token, deactivates the service identity and removes its grants, deletes the webhook secret,
         configuration and delivery log, and drops pending deliveries.
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       responses:
@@ -1551,8 +1600,11 @@ paths:
       - { $ref: "#/components/parameters/PluginInstallID" }
     post:
       operationId: rotatePluginSecret
+      x-recent-auth: required
       tags: [plugins]
-      description: Replaces the webhook secret; deliveries sent from now on use the new one, returned only in this response.
+      description: >-
+        Replaces the webhook secret; deliveries sent from now on use the new one, returned only in this response.
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       responses:
@@ -1668,6 +1720,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createServiceIdentityToken
+      x-recent-auth: required
       tags: [serviceIdentities]
       description: Creates a token for an active service identity. Requires recent authentication. The secret is returned once.
       requestBody:
@@ -1912,6 +1965,13 @@ paths:
         the token's own agent profile (agents poll with state=ready).
       parameters:
         - { name: state, in: query, required: false, schema: { $ref: "#/components/schemas/AgentRunState" } }
+        - name: group
+          in: query
+          required: false
+          description: >-
+            Only the runs of one group: `attention` waits for a person, failed, ended in an unknown state, lost its agent's
+            heartbeat or breached a budget; `finished` succeeded or was canceled; `active` is everything else.
+          schema: { $ref: "#/components/schemas/AgentRunGroup" }
         - { name: projectId, in: query, required: false, schema: { type: string, format: uuid } }
         - { name: issueId, in: query, required: false, schema: { type: string, format: uuid } }
         - { name: agentProfileId, in: query, required: false, schema: { type: string, format: uuid } }
@@ -2239,6 +2299,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createModelProvider
+      x-recent-auth: required
       tags: [ai]
       description: >-
         Adds a model provider. The base URL must be https, or http for a host the server operator
@@ -2264,6 +2325,7 @@ paths:
       - $ref: "#/components/parameters/ModelProviderID"
     patch:
       operationId: updateModelProvider
+      x-recent-auth: conditional
       tags: [ai]
       description: Changes a provider. Changing the base URL or the key requires recent authentication.
       parameters:
@@ -2284,6 +2346,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     delete:
       operationId: deleteModelProvider
+      x-recent-auth: required
       tags: [ai]
       description: Deletes a provider and its sealed key. Requires recent authentication. Usage records keep their numbers.
       parameters:
@@ -2321,11 +2384,13 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createBudget
+      x-recent-auth: required
       tags: [ai]
       description: >-
         Adds a budget for the workspace, a project, a member (user) or an agent (service identity).
         Every model call and agent run reserves an estimate against all applicable budgets first and is
         refused (402 budget_exceeded) if any would be exceeded. One budget per scope and period.
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       requestBody:
         required: true
         content:
@@ -2346,8 +2411,11 @@ paths:
       - $ref: "#/components/parameters/BudgetID"
     put:
       operationId: updateBudget
+      x-recent-auth: required
       tags: [ai]
-      description: Replaces the budget's limits and currency; scope and period are fixed.
+      description: >-
+        Replaces the budget's limits and currency; scope and period are fixed.
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - $ref: "#/components/parameters/VersionPrecondition"
       requestBody:
@@ -2366,7 +2434,10 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     delete:
       operationId: deleteBudget
+      x-recent-auth: required
       tags: [ai]
+      description: >-
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - $ref: "#/components/parameters/VersionPrecondition"
       responses:
@@ -2394,6 +2465,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AssistSummary" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/issues/{issue}/ai/subtasks:
     parameters:
@@ -2416,6 +2488,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AssistSubtasks" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/invites:
     parameters:
@@ -2436,6 +2509,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createWorkspaceInvite
+      x-recent-auth: required
       tags: [workspaces]
       description: Requires recent authentication. Owners can invite an admin, member, or guest. Admins can invite a member or guest.
       requestBody:
@@ -2449,6 +2523,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/WorkspaceInviteCreated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/invites/{invite}:
     parameters:
@@ -2459,6 +2534,7 @@ paths:
         schema: { type: string, format: uuid }
     delete:
       operationId: revokeWorkspaceInvite
+      x-recent-auth: required
       tags: [workspaces]
       description: Revokes an open invitation. Requires recent authentication and authority over the invited role.
       responses:
@@ -2488,6 +2564,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/WorkspaceInviteRedeemed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/projects:
     parameters:
@@ -2509,8 +2586,11 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createProject
+      x-recent-auth: required
       tags: [workspaces]
-      description: Creates a project as a workspace owner or admin. The creator gets a manager grant on it. Default visibility is private.
+      description: >-
+        Creates a project as a workspace owner or admin. The creator gets a manager grant on it. Default visibility is private.
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       requestBody:
         required: true
         content:
@@ -2531,6 +2611,7 @@ paths:
       - { $ref: "#/components/parameters/ProjectID" }
     delete:
       operationId: deleteProject
+      x-recent-auth: required
       tags: [projects]
       description: >-
         Deletes the project for everyone at once (soft delete, ADR 0081): workspace owners and admins, or an instance
@@ -2553,8 +2634,11 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     patch:
       operationId: updateProject
+      x-recent-auth: required
       tags: [workspaces]
-      description: Updates project settings using the project ETag.
+      description: >-
+        Updates project settings using the project ETag.
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -2577,8 +2661,11 @@ paths:
       - { $ref: "#/components/parameters/ProjectID" }
     post:
       operationId: archiveProject
+      x-recent-auth: required
       tags: [workspaces]
-      description: Changes the archive state as a project manager using the project ETag.
+      description: >-
+        Changes the archive state as a project manager using the project ETag.
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       responses:
@@ -2596,8 +2683,11 @@ paths:
       - { $ref: "#/components/parameters/ProjectID" }
     post:
       operationId: restoreProject
+      x-recent-auth: required
       tags: [workspaces]
-      description: Changes the archive state as a project manager using the project ETag.
+      description: >-
+        Changes the archive state as a project manager using the project ETag.
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       responses:
@@ -2631,6 +2721,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createProjectGrant
+      x-recent-auth: required
       tags: [workspaces]
       description: Grants a workspace member access. Requires recent sign-in and the project ETag.
       parameters:
@@ -2656,6 +2747,7 @@ paths:
       - { $ref: "#/components/parameters/GrantID" }
     delete:
       operationId: revokeProjectGrant
+      x-recent-auth: required
       tags: [workspaces]
       description: Revokes a project grant using the project ETag and recent sign-in.
       parameters:
@@ -2668,6 +2760,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     patch:
       operationId: updateProjectGrant
+      x-recent-auth: required
       tags: [workspaces]
       description: >-
         Changes a grant's role in place (ADR 0103), for project managers, with the project ETag and recent sign-in.
@@ -2806,6 +2899,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Schedule" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/dashboards:
     parameters:
@@ -2920,6 +3014,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/DashboardData" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/issues/{issue}/reschedule-preview:
     parameters:
@@ -2948,6 +3043,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ReschedulePreview" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/issues/{issue}/reschedule:
     parameters:
@@ -3231,7 +3327,8 @@ paths:
         Public board publications of the project, ordered by id. Workspace owners and admins may always list,
         read, revoke (`active: false`) and delete publications. Everyone else needs the right to publish in the
         project (workspace setting `publicBoards`: `admins` for workspace owners and admins, `managers` also
-        for project managers) and gets 409 `public_boards_disabled` when the instance does not allow public boards.
+        for project managers), and with a role that could publish gets 409 `public_boards_disabled` when the
+        instance does not allow public boards.
         Creating, updating to active and rotating always need the publish right, the instance setting (else 409)
         and an unarchived project.
       parameters:
@@ -3246,6 +3343,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createPublication
+      x-recent-auth: required
       tags: [publications]
       description: >-
         Publishes the listed issues of this project with the listed fields. Every issue must be in the project and
@@ -3285,6 +3383,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     put:
       operationId: updatePublication
+      x-recent-auth: conditional
       tags: [publications]
       description: >-
         Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed
@@ -3325,6 +3424,7 @@ paths:
       - { $ref: "#/components/parameters/PublicationID" }
     post:
       operationId: rotatePublicationToken
+      x-recent-auth: required
       tags: [publications]
       description: Replaces the token and clears the slug; the old URL and the slug URL stop working at once (ADR 0052 amendment). The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
       parameters:
@@ -3531,7 +3631,11 @@ paths:
     post:
       operationId: releaseMilestone
       tags: [milestones]
-      description: Closes the milestone and records when it was released, with an optional release name (for example a version) and, when given, a new release-notes introduction.
+      description: >-
+        Closes an open milestone and records when it was released, with an optional release name (for example a version)
+        and, when given, a new release-notes introduction. A milestone that is already released is 409 `milestone_released`
+        and keeps its release date and name; one that was closed without a release is 409 `milestone_closed`. Reopen it first
+        to release it (again): reopening clears a recorded release (ADR 0042).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -4094,6 +4198,14 @@ paths:
     post:
       operationId: markAllNotificationsRead
       tags: [notifications]
+      description: >-
+        Marks the caller's unread in-app notifications read: all of them, or only those of one `kind`, as listNotifications
+        filters them. `updated` counts what changed.
+      parameters:
+        - name: kind
+          in: query
+          description: Mark only notifications of this kind. Without it every kind is marked.
+          schema: { $ref: "#/components/schemas/NotificationKind" }
       responses:
         "200":
           description: Operation completed.
@@ -4295,6 +4407,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createMyAPIToken
+      x-recent-auth: required
       tags: [auth]
       description: >-
         Creates a personal API token that acts as the caller inside this workspace only,
@@ -4410,6 +4523,7 @@ paths:
   /workspaces/import:
     post:
       operationId: importWorkspace
+      x-recent-auth: required
       tags: [workspaces]
       description: >-
         Creates a new workspace from an archive made by `exportWorkspace` with
@@ -4476,6 +4590,11 @@ paths:
     post:
       operationId: createIssueLabel
       tags: [issues]
+      description: >-
+        Creates a label of the project in the body's `projectId`, as a project manager, or without one a label of the whole
+        workspace, as an owner or admin. A name the workspace or the project already uses, in any letter case, is 409
+        `label_name_taken`: a project label cannot repeat a workspace label's name, nor a workspace label the name of a label
+        in any project. Labels that shared a name before this rule stay.
       requestBody:
         required: true
         content:
@@ -4506,8 +4625,11 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createFieldDefinition
+      x-recent-auth: required
       tags: [issue-configuration]
-      description: Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
+      description: >-
+        Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       requestBody:
         required: true
         content:
@@ -4540,8 +4662,11 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     put:
       operationId: updateFieldDefinition
+      x-recent-auth: required
       tags: [issue-configuration]
-      description: Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
+      description: >-
+        Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -4597,7 +4722,10 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createIssueType
+      x-recent-auth: required
       tags: [issue-configuration]
+      description: >-
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       requestBody:
         required: true
         content:
@@ -4618,7 +4746,10 @@ paths:
       - { $ref: "#/components/parameters/IssueTypeID" }
     put:
       operationId: updateIssueType
+      x-recent-auth: required
       tags: [issue-configuration]
+      description: >-
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -4658,7 +4789,10 @@ paths:
       - { $ref: "#/components/parameters/IssueTypeID" }
     put:
       operationId: setProjectIssueType
+      x-recent-auth: required
       tags: [issue-configuration]
+      description: >-
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -4693,7 +4827,10 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createWorkflow
+      x-recent-auth: required
       tags: [workflows]
+      description: >-
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
       requestBody:
@@ -4732,7 +4869,10 @@ paths:
       - { $ref: "#/components/parameters/WorkflowID" }
     post:
       operationId: cloneWorkflowDraft
+      x-recent-auth: required
       tags: [workflows]
+      description: >-
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
@@ -4752,7 +4892,10 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     put:
       operationId: updateWorkflowDraft
+      x-recent-auth: required
       tags: [workflows]
+      description: >-
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -4775,10 +4918,12 @@ paths:
       - { $ref: "#/components/parameters/WorkflowID" }
     put:
       operationId: updateWorkflowSettings
+      x-recent-auth: required
       tags: [workflows]
       description: >-
         Changes the workflow's settings, which apply at once to every project and type bound to any
         of its versions (ADR 0093). Workspace owners and admins; If-Match takes the workflow revision.
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -4822,7 +4967,10 @@ paths:
       - { $ref: "#/components/parameters/WorkflowID" }
     post:
       operationId: publishWorkflow
+      x-recent-auth: required
       tags: [workflows]
+      description: >-
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
@@ -4864,6 +5012,7 @@ paths:
       - { $ref: "#/components/parameters/IssueTypeID" }
     put:
       operationId: bindProjectWorkflow
+      x-recent-auth: required
       tags: [workflows]
       description: >-
         Binds the project's issue type to a published workflow version. Every issue of the type keeps its status, which
@@ -4873,6 +5022,7 @@ paths:
         (the caller's role in the project, the issue's fields and links, no approvals); otherwise 409
         `binding_status_unreachable` naming the issues in `detail`, with `failedRules` (ADR 0121). Rebinding the same
         version is not checked.
+        Needs a recent sign-in (else 403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -4992,6 +5142,7 @@ paths:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/CommentParent" }
+        - { $ref: "#/components/parameters/ListOrder" }
       responses:
         "200":
           description: Operation completed.
@@ -5081,6 +5232,7 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/ListOrder" }
       responses:
         "200":
           description: Operation completed.
@@ -5113,9 +5265,15 @@ paths:
     get:
       operationId: listIssueAttachments
       tags: [collaboration]
+      description: >-
+        The issue's finished attachments. With `unfinished=true`, instead the caller's own uploads to this issue that were
+        reserved and not completed, so they can be finished or deleted before they expire.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
+        - name: unfinished
+          in: query
+          schema: { type: boolean, default: false }
       responses:
         "200":
           description: Operation completed.
@@ -5132,7 +5290,8 @@ paths:
       tags: [collaboration]
       description: >-
         Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations
-        per uploader in a workspace (then 429 `too_many_pending_uploads`), and 60
+        per uploader in a workspace (then 429 `too_many_pending_uploads`, whose `Retry-After` is when the first of them
+        expires), and 60
         requests a minute per caller (then 429 `rate_limited` with `Retry-After`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
@@ -5150,6 +5309,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IssueAttachment" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/issues/{issue}/attachments/{attachment}:
     parameters:
@@ -5205,6 +5365,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IssueAttachment" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
     get:
       operationId: downloadIssueAttachment
@@ -5436,6 +5597,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SavedView" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
     delete:
       operationId: deleteViewBackgroundImage
@@ -5503,6 +5665,7 @@ paths:
           content:
             text/csv:
               schema: { type: string, format: binary }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/projects/{project}/imports/csv/preview:
     parameters:
@@ -5528,6 +5691,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CsvImportResult" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/projects/{project}/imports/csv:
     parameters:
@@ -5560,6 +5724,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CsvImportResult" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/views/{view}/columns:
     parameters:
@@ -5858,6 +6023,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    ListOrder:
+      name: order
+      in: query
+      description: "`oldest` first, or `newest` first so a long list opens at its end. A cursor continues only in the order it came from."
+      schema: { type: string, enum: [oldest, newest], default: oldest }
     CommentParent:
       name: parentId
       in: query
@@ -5973,7 +6143,18 @@ components:
     XRobotsTag:
       description: "`noindex, nofollow` unless the publication is indexable, then `all`."
       schema: { type: string }
+    RetryAfter:
+      description: Seconds to wait before trying again. Also sent with 503 `service_unavailable`.
+      schema: { type: integer }
   responses:
+    RateLimited:
+      description: >-
+        Over a limit (`rate_limited`, or `too_many_pending_uploads` for unfinished uploads). Retry-After says when to try again.
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     Problem:
       description: RFC 9457 problem details.
       content:
@@ -7833,7 +8014,8 @@ components:
           type: string
           description: >-
             The author's display name while they are a member of the workspace, else
-            "Former member"; present with authorId. Never an email address.
+            "Former member"; present with authorId. Never an email address. A guest reads
+            "Name not shown" for everyone but themselves (ADR 0143).
         body: { $ref: "#/components/schemas/RichTextDoc" }
         version: { type: integer, format: int64 }
         createdAt: { type: string, format: date-time }
@@ -8198,7 +8380,10 @@ components:
       uniqueItems: true
       items: { type: string, format: uuid }
     IssueCreate:
-      description: Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks.
+      description: >-
+        Quick create defaults to type Task, the type's initial status and no priority. A sub-issue (`parentId`) without a
+        `type` takes its parent's type, epics included (ADR 0016); send `type` to choose another. The description accepts
+        paragraphs, text, and hard breaks.
       type: object
       required: [projectId]
       properties:
@@ -8207,14 +8392,20 @@ components:
         templateId:
           type: string
           format: uuid
-          description: Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
+          description: Start from this project template. Values sent in the request replace the template's values; dates sent as null and empty lists clear them. A title is required unless the template has one.
         customFields: { $ref: "#/components/schemas/IssueFieldValues" }
         projectId: { type: string, format: uuid }
         title: { type: string, minLength: 1, maxLength: 500 }
         type: { $ref: "#/components/schemas/IssueType" }
         priority: { $ref: "#/components/schemas/Priority" }
-        startDate: { type: string, format: date }
-        dueDate: { type: string, format: date }
+        startDate:
+          type: [string, "null"]
+          format: date
+          description: From 1900 to 2200. Left out, the template's start date applies; null means no start date whatever the template says.
+        dueDate:
+          type: [string, "null"]
+          format: date
+          description: From 1900 to 2200. Left out, the template's due date applies; null means no due date whatever the template says.
         description: { $ref: "#/components/schemas/RichTextDoc" }
         assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
         labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
@@ -8813,7 +9004,7 @@ components:
         issueTitle: { type: string }
         commentId: { type: string, format: uuid }
         actorId: { type: string, format: uuid }
-        actorName: { type: string }
+        actorName: { type: string, description: 'The display name of who caused it; "Name not shown" for a guest (ADR 0143).' }
         message: { type: string, description: "Text from an automation rule (kind automation), or the name of the status the issue moved to (kind status_changed, ADR 0155)." }
         createdAt: { type: string, format: date-time }
         readAt: { type: string, format: date-time }
@@ -8825,7 +9016,8 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Notification" }
         nextCursor: { type: string }
-        unreadCount: { type: integer, format: int64 }
+        unreadCount: { type: integer, format: int64, description: Unread notifications of every kind, whatever the filters. }
+        kindUnreadCount: { type: integer, format: int64, description: "With `kind`: the unread notifications of that kind." }
     NotificationPreference:
       type: object
       required: [kind, inApp, email]
@@ -8929,7 +9121,7 @@ components:
       required: [userId, displayName, approvedAt]
       properties:
         userId: { type: string, format: uuid }
-        displayName: { type: string }
+        displayName: { type: string, description: '"Name not shown" for a guest, except on their own approval (ADR 0143).' }
         approvedAt: { type: string, format: date-time }
     IssueApprovalList:
       type: object
@@ -9483,12 +9675,24 @@ components:
         outputs:
           type: object
           additionalProperties: true
+    AgentRunGroup:
+      type: string
+      enum: [attention, active, finished]
     AgentRunList:
       type: object
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/AgentRun" } }
         nextCursor: { type: string }
+        groupCounts:
+          type: object
+          description: >-
+            listAgentRuns only: how many runs match the other filters in each group, on every page and whatever `group` is.
+          required: [attention, active, finished]
+          properties:
+            attention: { type: integer, format: int64 }
+            active: { type: integer, format: int64 }
+            finished: { type: integer, format: int64 }
     AgentArtifact:
       type: object
       required: [kind, url]
@@ -9600,8 +9804,8 @@ components:
         fence: { type: integer, format: int64 }
         leaseSecret: { type: string, maxLength: 200 }
         seq: { type: integer, format: int64, minimum: 1 }
-        stageId: { type: string }
-        stageState: { type: string, enum: [running, succeeded, failed, canceled] }
+        stageId: { type: string, description: "The stage the event is about. Alone it attributes the event to the stage; with `stageState` it also moves the stage." }
+        stageState: { type: string, enum: [running, succeeded, failed, canceled], description: The stage's new state. Needs `stageId`. }
         message: { type: string, maxLength: 2000 }
         artifacts: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/AgentArtifact" } }
         pullRequest: { $ref: "#/components/schemas/AgentPullRequest" }

@@ -20,7 +20,6 @@ import (
 var (
 	ErrStorageUnavailable = errors.New("attachment storage unavailable")
 	ErrAttachmentQuota    = errors.New("workspace attachment quota exceeded")
-	ErrAttachmentPending  = errors.New("too many unfinished attachment uploads")
 	ErrAttachmentState    = errors.New("attachment state conflict")
 	attachmentHash        = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
@@ -28,6 +27,12 @@ var (
 // MaxPendingAttachments bounds one uploader's unfinished (pending or staged) reservations
 // in a workspace; they count toward its quota until they expire (V9 FS-3).
 const MaxPendingAttachments = 20
+
+// PendingUploadsError refuses a reservation over MaxPendingAttachments. Free is when the first of
+// the uploader's reservations expires and makes room.
+type PendingUploadsError struct{ Free time.Time }
+
+func (PendingUploadsError) Error() string { return "too many unfinished attachment uploads" }
 
 func inlineMedia(media *string) bool {
 	if media == nil {
@@ -116,12 +121,13 @@ func (s *Service) InitiateIssueAttachment(ctx context.Context, actor, workspace,
 		// Like the quota above, the count is serialized by the workspace lock every write
 		// takes (inWorkspace), so concurrent reservations cannot pass the cap together.
 		var pending int
-		if err := m.q.tx.QueryRow(ctx, `SELECT count(*) FROM issue_attachments WHERE workspace_id = $1 AND uploader_id = $2 AND state IN ('pending', 'staged')`,
-			workspace, actor).Scan(&pending); err != nil {
+		var free *time.Time
+		if err := m.q.tx.QueryRow(ctx, `SELECT count(*), min(expires_at) FROM issue_attachments WHERE workspace_id = $1 AND uploader_id = $2 AND state IN ('pending', 'staged')`,
+			workspace, actor).Scan(&pending, &free); err != nil {
 			return err
 		}
 		if pending >= MaxPendingAttachments {
-			return ErrAttachmentPending
+			return PendingUploadsError{Free: deref(free)}
 		}
 		row, err := m.q.InitiateIssueAttachment(ctx, sqlcdb.InitiateIssueAttachmentParams{WorkspaceID: workspace, IssueID: &id, UploaderID: actor,
 			Name: name, ByteSize: input.ByteSize, Sha256: input.Sha256})
@@ -159,14 +165,22 @@ func (s *Service) GetIssueAttachment(ctx context.Context, actor, workspace, id, 
 	return value, err
 }
 
-func (s *Service) ListIssueAttachments(ctx context.Context, actor, workspace, id uuid.UUID, cursor *string, limit int32) (api.AttachmentPage, error) {
+// ListIssueAttachments pages an issue's finished attachments or, with unfinished, the caller's own
+// reservations on it that they have not completed.
+func (s *Service) ListIssueAttachments(ctx context.Context, actor, workspace, id uuid.UUID, unfinished bool, cursor *string, limit int32) (api.AttachmentPage, error) {
 	page := api.AttachmentPage{Items: []api.IssueAttachment{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
 	err = s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
-		rows, err := m.q.ListIssueAttachments(ctx, sqlcdb.ListIssueAttachmentsParams{WorkspaceID: workspace, IssueID: &id, AfterID: after, PageSize: limit + 1})
+		var rows []sqlcdb.IssueAttachment
+		var err error
+		if unfinished {
+			rows, err = m.q.ListUnfinishedIssueAttachments(ctx, sqlcdb.ListUnfinishedIssueAttachmentsParams{WorkspaceID: workspace, IssueID: &id, UploaderID: actor, AfterID: after, PageSize: limit + 1})
+		} else {
+			rows, err = m.q.ListIssueAttachments(ctx, sqlcdb.ListIssueAttachmentsParams{WorkspaceID: workspace, IssueID: &id, AfterID: after, PageSize: limit + 1})
+		}
 		if err != nil {
 			return err
 		}

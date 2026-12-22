@@ -32,8 +32,9 @@ func archiveError(format string, args ...any) error {
 	return fmt.Errorf("%w: "+format, append([]any{ErrImportArchive}, args...)...)
 }
 
-// importSkipped are exported tables the importer leaves out (ADR 0038).
-var importSkipped = map[string]bool{"issue_types": true, "git_repositories": true, "project_repositories": true, "git_links": true}
+// importSkipped are tables an archive may hold that the importer leaves out (ADR 0038). Archives made
+// before ADR 0173 still carry comment_revisions, the earlier text of comments.
+var importSkipped = map[string]bool{"issue_types": true, "git_repositories": true, "project_repositories": true, "git_links": true, "comment_revisions": true}
 
 // importSeeded are rows triggers create for a new workspace or project; the archive's
 // rows replace the defaults (only the columns the app role may update).
@@ -202,7 +203,7 @@ var importMembership = map[string]bool{"workspace_memberships": true, "project_g
 	"issue_assignees": true, "issue_field_user_values": true}
 
 func importable(table string) bool {
-	if table == "members" || table == "people" {
+	if table == "members" || table == "people" || importSkipped[table] {
 		return true
 	}
 	for _, t := range exportTables {
@@ -236,7 +237,7 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 	if !slugPattern.MatchString(slug) {
 		return result, ErrInvalidSlug
 	}
-	name, err := normalizeName(name)
+	name, err := normalizeName(name, "")
 	if err != nil {
 		return result, err
 	}

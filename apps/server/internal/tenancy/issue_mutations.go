@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -25,7 +26,6 @@ var (
 	ErrIssueIdempotency = errors.New("issue: idempotency conflict")
 	ErrIssueState       = errors.New("issue: incompatible state")
 	ErrIssueWorkflow    = errors.New("issue: incompatible project type or status")
-	ErrLabelNameTaken   = errors.New("issue: label name in use")
 )
 
 var requestKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
@@ -68,6 +68,9 @@ type IssueCreate struct {
 	TemplateID *uuid.UUID `json:"TemplateID,omitempty"`
 	TypeKey    *string
 	Changes    IssueChanges
+	// NoStartDate and NoDueDate say the caller asked for no date, so the template's does not apply.
+	NoStartDate bool `json:"NoStartDate,omitempty"`
+	NoDueDate   bool `json:"NoDueDate,omitempty"`
 	// BaseDate anchors template date offsets; zero means today in UTC.
 	BaseDate time.Time `json:"BaseDate,omitzero"`
 	// hidden are the template description's references the creator cannot read (ADR 0064).
@@ -257,6 +260,13 @@ func updateIssueChange(ctx context.Context, id uuid.UUID, tag *string, changes I
 			changes.DueDate == nil && changes.AssigneeIDs == nil && changes.LabelIDs == nil && changes.CustomFields == nil && changes.ParentChange == nil && changes.Milestone == nil {
 			return row, p, p.ID, IssueFieldError{Field: "body", Code: "empty_patch"}
 		}
+		stored, before := row, ""
+		related := changes.AssigneeIDs != nil || changes.LabelIDs != nil || changes.CustomFields != nil
+		if related {
+			if before, err = m.relatedValues(ctx, id); err != nil {
+				return row, p, p.ID, err
+			}
+		}
 		if err := applyIssueChanges(&row, changes); err != nil {
 			return row, p, p.ID, err
 		}
@@ -289,10 +299,59 @@ func updateIssueChange(ctx context.Context, id uuid.UUID, tag *string, changes I
 				return row, p, p.ID, err
 			}
 		}
+		if unchanged, err := sameIssue(stored, row); err != nil {
+			return row, p, p.ID, err
+		} else if unchanged {
+			after := before
+			if related {
+				if after, err = m.relatedValues(ctx, id); err != nil {
+					return row, p, p.ID, err
+				}
+			}
+			if after == before {
+				return stored, p, p.ID, errIssueUnchanged
+			}
+		}
 		row, err = m.q.UpdateIssue(ctx, sqlcdb.UpdateIssueParams{WorkspaceID: m.workspace, ID: id, Title: row.Title, Priority: row.Priority,
 			Description: row.Description, StartDate: row.StartDate, DueDate: row.DueDate, ParentID: row.ParentID, MilestoneID: row.MilestoneID})
 		return row, p, p.ID, err
 	}
+}
+
+// errIssueUnchanged ends an update that sets what the issue already has: it succeeds and changes
+// nothing, not the version either, so text read and written back stays a no-op (ADR 0140).
+var errIssueUnchanged = errors.New("issue: unchanged")
+
+// sameIssue reports whether an update left the issue's own columns as they were.
+func sameIssue(a, b sqlcdb.Issue) (bool, error) {
+	if a.Title != b.Title || a.Priority != b.Priority || !sameDate(a.StartDate, b.StartDate) || !sameDate(a.DueDate, b.DueDate) ||
+		!sameID(a.ParentID, b.ParentID) || !sameID(a.MilestoneID, b.MilestoneID) {
+		return false, nil
+	}
+	// PostgreSQL stores the document's keys in its own order.
+	var x, y any
+	if err := errors.Join(json.Unmarshal(a.Description, &x), json.Unmarshal(b.Description, &y)); err != nil {
+		return false, err
+	}
+	return reflect.DeepEqual(x, y), nil
+}
+
+func sameID(a, b *uuid.UUID) bool { return a == b || a != nil && b != nil && *a == *b }
+
+func sameDate(a, b pgtype.Date) bool {
+	return a.Valid == b.Valid && (!a.Valid || a.Time.Equal(b.Time))
+}
+
+// relatedValues is an issue's assignees, labels and custom field values as one comparable text.
+func (m issueMutation) relatedValues(ctx context.Context, id uuid.UUID) (string, error) {
+	var out string
+	err := m.q.tx.QueryRow(ctx, `SELECT jsonb_build_array(
+		(SELECT jsonb_agg(user_id ORDER BY user_id) FROM issue_assignees WHERE workspace_id = $1 AND issue_id = $2),
+		(SELECT jsonb_agg(label_id ORDER BY label_id) FROM issue_labels WHERE workspace_id = $1 AND issue_id = $2),
+		(SELECT jsonb_agg(to_jsonb(v) ORDER BY v.field_id) FROM issue_field_values v WHERE workspace_id = $1 AND issue_id = $2),
+		(SELECT jsonb_agg(to_jsonb(v) ORDER BY v::text) FROM issue_field_option_values v WHERE workspace_id = $1 AND issue_id = $2),
+		(SELECT jsonb_agg(to_jsonb(v) ORDER BY v::text) FROM issue_field_user_values v WHERE workspace_id = $1 AND issue_id = $2))::text`, m.workspace, id).Scan(&out)
+	return out, err
 }
 
 func (s *Service) MoveIssue(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, key string, input IssueMove) (Issue, error) {
@@ -452,6 +511,9 @@ func issueMutationIn(ctx context.Context, q *tenantTx, current Workspace, actor,
 			}
 		}
 		row, project, source, err := change(m)
+		if errors.Is(err, errIssueUnchanged) {
+			return m.loadIssue(ctx, row, project.Key)
+		}
 		if err != nil {
 			return result, err
 		}

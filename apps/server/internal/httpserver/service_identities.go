@@ -11,8 +11,8 @@ import (
 )
 
 // tokenCall runs fn for a signed-in principal (recently authenticated when recent is set)
-// and maps errors.
-func tokenCall[T any](h *handlers, ctx context.Context, recent bool, fn func(uuid.UUID) (T, error), fail func(int, api.Problem) T) (T, error) {
+// and maps errors; subject names what a refused field belongs to.
+func tokenCall[T any](h *handlers, ctx context.Context, subject string, recent bool, fn func(uuid.UUID) (T, error), fail func(int, api.Problem) T) (T, error) {
 	signed := h.signedIn
 	if recent {
 		signed = h.recentlySignedIn
@@ -28,7 +28,7 @@ func tokenCall[T any](h *handlers, ctx context.Context, recent bool, fn func(uui
 	if errors.Is(err, tenancy.ErrServiceIdentityDisabled) {
 		return fail(409, h.prob(ctx, 409, "service_identity_disabled", "Enable the service identity before creating tokens.")), nil
 	}
-	if code, pb := h.fieldsProblem(ctx, err, "Check the service identity fields."); code != 0 {
+	if code, pb := h.fieldsProblem(ctx, err, "Check the "+subject+" fields."); code != 0 {
 		return fail(code, pb), nil
 	}
 	var zero T
@@ -66,7 +66,7 @@ func tokenScopes(in []api.APITokenScope) []string {
 }
 
 func (h *handlers) ListServiceIdentities(ctx context.Context, req api.ListServiceIdentitiesRequestObject) (api.ListServiceIdentitiesResponseObject, error) {
-	return tokenCall(h, ctx, false, func(user uuid.UUID) (api.ListServiceIdentitiesResponseObject, error) {
+	return tokenCall(h, ctx, "service identity", false, func(user uuid.UUID) (api.ListServiceIdentitiesResponseObject, error) {
 		rows, err := h.tenancy.ListServiceIdentities(ctx, user, req.Workspace)
 		items := make([]api.ServiceIdentity, len(rows))
 		for i, v := range rows {
@@ -79,7 +79,7 @@ func (h *handlers) ListServiceIdentities(ctx context.Context, req api.ListServic
 }
 
 func (h *handlers) CreateServiceIdentity(ctx context.Context, req api.CreateServiceIdentityRequestObject) (api.CreateServiceIdentityResponseObject, error) {
-	return tokenCall(h, ctx, false, func(user uuid.UUID) (api.CreateServiceIdentityResponseObject, error) {
+	return tokenCall(h, ctx, "service identity", false, func(user uuid.UUID) (api.CreateServiceIdentityResponseObject, error) {
 		description := ""
 		if req.Body.Description != nil {
 			description = *req.Body.Description
@@ -92,7 +92,7 @@ func (h *handlers) CreateServiceIdentity(ctx context.Context, req api.CreateServ
 }
 
 func (h *handlers) UpdateServiceIdentity(ctx context.Context, req api.UpdateServiceIdentityRequestObject) (api.UpdateServiceIdentityResponseObject, error) {
-	return tokenCall(h, ctx, false, func(user uuid.UUID) (api.UpdateServiceIdentityResponseObject, error) {
+	return tokenCall(h, ctx, "service identity", false, func(user uuid.UUID) (api.UpdateServiceIdentityResponseObject, error) {
 		v, err := h.tenancy.UpdateServiceIdentity(ctx, user, req.Workspace, req.ServiceIdentity, tenancyMeta(ctx), req.Params.IfMatch,
 			req.Body.Name, req.Body.Description, req.Body.Active)
 		return api.UpdateServiceIdentity200JSONResponse{Body: serviceIdentityValue(v), Headers: api.UpdateServiceIdentity200ResponseHeaders{ETag: versionTag(v.Version)}}, err
@@ -102,7 +102,7 @@ func (h *handlers) UpdateServiceIdentity(ctx context.Context, req api.UpdateServ
 }
 
 func (h *handlers) ListServiceIdentityTokens(ctx context.Context, req api.ListServiceIdentityTokensRequestObject) (api.ListServiceIdentityTokensResponseObject, error) {
-	return tokenCall(h, ctx, false, func(user uuid.UUID) (api.ListServiceIdentityTokensResponseObject, error) {
+	return tokenCall(h, ctx, "API token", false, func(user uuid.UUID) (api.ListServiceIdentityTokensResponseObject, error) {
 		rows, err := h.tenancy.ListAPITokens(ctx, user, req.Workspace, req.ServiceIdentity, true)
 		return api.ListServiceIdentityTokens200JSONResponse(tokenList(rows)), err
 	}, func(c int, pb api.Problem) api.ListServiceIdentityTokensResponseObject {
@@ -111,7 +111,7 @@ func (h *handlers) ListServiceIdentityTokens(ctx context.Context, req api.ListSe
 }
 
 func (h *handlers) CreateServiceIdentityToken(ctx context.Context, req api.CreateServiceIdentityTokenRequestObject) (api.CreateServiceIdentityTokenResponseObject, error) {
-	return tokenCall(h, ctx, true, func(user uuid.UUID) (api.CreateServiceIdentityTokenResponseObject, error) {
+	return tokenCall(h, ctx, "API token", true, func(user uuid.UUID) (api.CreateServiceIdentityTokenResponseObject, error) {
 		t, secret, err := h.tenancy.CreateAPIToken(ctx, user, req.Workspace, req.ServiceIdentity, true, tenancyMeta(ctx), req.Body.Name, tokenScopes(req.Body.Scopes), req.Body.ExpiresAt)
 		return api.CreateServiceIdentityToken201JSONResponse{Token: tokenValue(t), Secret: secret}, err
 	}, func(c int, pb api.Problem) api.CreateServiceIdentityTokenResponseObject {
@@ -120,7 +120,7 @@ func (h *handlers) CreateServiceIdentityToken(ctx context.Context, req api.Creat
 }
 
 func (h *handlers) RevokeServiceIdentityToken(ctx context.Context, req api.RevokeServiceIdentityTokenRequestObject) (api.RevokeServiceIdentityTokenResponseObject, error) {
-	return tokenCall(h, ctx, false, func(user uuid.UUID) (api.RevokeServiceIdentityTokenResponseObject, error) {
+	return tokenCall(h, ctx, "API token", false, func(user uuid.UUID) (api.RevokeServiceIdentityTokenResponseObject, error) {
 		return api.RevokeServiceIdentityToken204Response{}, h.tenancy.RevokeAPIToken(ctx, user, req.Workspace, req.ServiceIdentity, req.Token, true, tenancyMeta(ctx))
 	}, func(c int, pb api.Problem) api.RevokeServiceIdentityTokenResponseObject {
 		return api.RevokeServiceIdentityTokendefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -128,7 +128,7 @@ func (h *handlers) RevokeServiceIdentityToken(ctx context.Context, req api.Revok
 }
 
 func (h *handlers) ListMyAPITokens(ctx context.Context, req api.ListMyAPITokensRequestObject) (api.ListMyAPITokensResponseObject, error) {
-	return tokenCall(h, ctx, false, func(user uuid.UUID) (api.ListMyAPITokensResponseObject, error) {
+	return tokenCall(h, ctx, "API token", false, func(user uuid.UUID) (api.ListMyAPITokensResponseObject, error) {
 		rows, err := h.tenancy.ListAPITokens(ctx, user, req.Workspace, user, false)
 		return api.ListMyAPITokens200JSONResponse(tokenList(rows)), err
 	}, func(c int, pb api.Problem) api.ListMyAPITokensResponseObject {
@@ -137,7 +137,7 @@ func (h *handlers) ListMyAPITokens(ctx context.Context, req api.ListMyAPITokensR
 }
 
 func (h *handlers) CreateMyAPIToken(ctx context.Context, req api.CreateMyAPITokenRequestObject) (api.CreateMyAPITokenResponseObject, error) {
-	return tokenCall(h, ctx, true, func(user uuid.UUID) (api.CreateMyAPITokenResponseObject, error) {
+	return tokenCall(h, ctx, "API token", true, func(user uuid.UUID) (api.CreateMyAPITokenResponseObject, error) {
 		t, secret, err := h.tenancy.CreateAPIToken(ctx, user, req.Workspace, user, false, tenancyMeta(ctx), req.Body.Name, tokenScopes(req.Body.Scopes), req.Body.ExpiresAt)
 		return api.CreateMyAPIToken201JSONResponse{Token: tokenValue(t), Secret: secret}, err
 	}, func(c int, pb api.Problem) api.CreateMyAPITokenResponseObject {
@@ -146,7 +146,7 @@ func (h *handlers) CreateMyAPIToken(ctx context.Context, req api.CreateMyAPIToke
 }
 
 func (h *handlers) RevokeMyAPIToken(ctx context.Context, req api.RevokeMyAPITokenRequestObject) (api.RevokeMyAPITokenResponseObject, error) {
-	return tokenCall(h, ctx, false, func(user uuid.UUID) (api.RevokeMyAPITokenResponseObject, error) {
+	return tokenCall(h, ctx, "API token", false, func(user uuid.UUID) (api.RevokeMyAPITokenResponseObject, error) {
 		return api.RevokeMyAPIToken204Response{}, h.tenancy.RevokeAPIToken(ctx, user, req.Workspace, user, req.Token, false, tenancyMeta(ctx))
 	}, func(c int, pb api.Problem) api.RevokeMyAPITokenResponseObject {
 		return api.RevokeMyAPITokendefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}

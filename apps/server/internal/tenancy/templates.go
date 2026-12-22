@@ -11,6 +11,7 @@ import (
 	"schoty/internal/access"
 	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
+	"schoty/internal/plaintext"
 	"schoty/internal/richtext"
 
 	"github.com/google/uuid"
@@ -70,9 +71,9 @@ func (m issueMutation) template(ctx context.Context, project, id uuid.UUID, lock
 
 // templateValues validates a template as far as it can without an issue: the type is
 // bound to the project and references are currently valid. Use revalidates everything.
-// templateValues checks a template; stored is the description it replaces, whose references
-// the writer cannot read are kept (ADR 0064).
-func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in api.IssueTemplateInput, stored []byte) (sqlcdb.CreateIssueTemplateParams, error) {
+// templateValues checks a template; stored is the template it replaces, zero for a new one.
+// References of its description the writer cannot read are kept (ADR 0064).
+func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in api.IssueTemplateInput, stored sqlcdb.IssueTemplate) (sqlcdb.CreateIssueTemplateParams, error) {
 	out := sqlcdb.CreateIssueTemplateParams{WorkspaceID: m.workspace, ProjectID: project, TypeKey: string(in.Type), Priority: "none",
 		AssigneeIds: []uuid.UUID{}, LabelIds: []uuid.UUID{}, CustomFields: []byte("[]"), CreatedBy: m.actor,
 		StartOffsetDays: in.StartOffsetDays, DueOffsetDays: in.DueOffsetDays}
@@ -80,10 +81,18 @@ func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in
 	if out.Name == "" || strings.ContainsRune(out.Name, 0) || utf8.RuneCountInString(out.Name) > 100 {
 		return out, IssueFieldError{Field: "name", Code: "invalid_name"}
 	}
+	if err := lineText("name", out.Name, stored.Name); err != nil {
+		return out, err
+	}
 	if in.Title != nil {
 		out.Title = strings.TrimSpace(*in.Title)
-		if strings.ContainsRune(out.Title, 0) || utf8.RuneCountInString(out.Title) > 500 {
-			return out, IssueFieldError{Field: "title", Code: "invalid_title"}
+		if utf8.RuneCountInString(out.Title) > maxTitle {
+			return out, IssueFieldError{Field: "title", Code: "invalid_title", Message: "Enter a title of at most 500 characters."}
+		}
+		if out.Title != "" {
+			if err := lineText("title", out.Title, stored.Title); err != nil {
+				return out, err
+			}
 		}
 	}
 	if in.Priority != nil {
@@ -115,7 +124,7 @@ func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in
 		if err != nil {
 			return out, err
 		}
-		hidden, err := m.hiddenReferences(ctx, sqlcdb.Issue{ProjectID: project}, stored, true)
+		hidden, err := m.hiddenReferences(ctx, sqlcdb.Issue{ProjectID: project}, stored.Description, true)
 		if err != nil {
 			return out, err
 		}
@@ -238,7 +247,7 @@ func (s *Service) CreateIssueTemplate(ctx context.Context, actor, workspace, pro
 		if err != nil {
 			return err
 		}
-		values, err := m.templateValues(ctx, project, in, nil)
+		values, err := m.templateValues(ctx, project, in, sqlcdb.IssueTemplate{})
 		if err != nil {
 			return err
 		}
@@ -267,7 +276,7 @@ func (s *Service) UpdateIssueTemplate(ctx context.Context, actor, workspace, pro
 		if err := checkVersion(tag, row.Version); err != nil {
 			return err
 		}
-		v, err := m.templateValues(ctx, project, in, row.Description)
+		v, err := m.templateValues(ctx, project, in, row)
 		if err != nil {
 			return err
 		}
@@ -329,7 +338,9 @@ func (m issueMutation) applyTemplate(ctx context.Context, input *IssueCreate) er
 	input.TypeKey = &t.TypeKey
 	c := &input.Changes
 	if c.Title == nil && t.Title != "" {
-		c.Title = &t.Title
+		// A title stored before the rule for titles still makes issues (ADR 0172).
+		title := plaintext.Clean(t.Title)
+		c.Title = &title
 	}
 	if c.Priority == nil {
 		c.Priority = &t.Priority
@@ -367,10 +378,10 @@ func (m issueMutation) applyTemplate(ctx context.Context, input *IssueCreate) er
 		base = time.Now().UTC()
 	}
 	day := time.Date(base.Year(), base.Month(), base.Day(), 0, 0, 0, 0, time.UTC)
-	if c.StartDate == nil && t.StartOffsetDays != nil {
+	if c.StartDate == nil && !input.NoStartDate && t.StartOffsetDays != nil {
 		c.StartDate = &pgtype.Date{Time: day.AddDate(0, 0, int(*t.StartOffsetDays)), Valid: true}
 	}
-	if c.DueDate == nil && t.DueOffsetDays != nil {
+	if c.DueDate == nil && !input.NoDueDate && t.DueOffsetDays != nil {
 		c.DueDate = &pgtype.Date{Time: day.AddDate(0, 0, int(*t.DueOffsetDays)), Valid: true}
 	}
 	return nil

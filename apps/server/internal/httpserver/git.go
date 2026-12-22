@@ -67,15 +67,13 @@ func (h *handlers) gitProblem(ctx context.Context, err error) (int, api.Problem,
 
 // gitCall runs fn for a signed-in principal and maps errors.
 func gitCall[T any](h *handlers, ctx context.Context, recent bool, fn func(identity.Principal) (T, error), fail func(int, api.Problem) T) (T, error) {
-	p, pr, code := h.signedIn(ctx)
+	signed := h.signedIn
+	if recent {
+		signed = h.recentlySignedIn
+	}
+	p, pr, code := signed(ctx)
 	if pr != nil {
 		return fail(code, *pr), nil
-	}
-	if recent {
-		if err := h.Identity.RequireRecentAuth(p); err != nil {
-			code, pb := h.tenancyProblem(ctx, err)
-			return fail(code, pb), nil
-		}
 	}
 	out, err := fn(p)
 	if err != nil {

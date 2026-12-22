@@ -26,7 +26,7 @@ func (h *handlers) GetPersonalDashboard(ctx context.Context, req api.GetPersonal
 		return api.GetPersonalDashboarddefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	d, err := h.tenancy.PersonalDashboard(ctx, p.UserID, req.Workspace, req.Params.TimeZone)
-	if code, problem := h.fieldProblem(ctx, err); code != 0 {
+	if code, problem := h.dashboardProblem(ctx, err); code != 0 {
 		return api.GetPersonalDashboarddefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err

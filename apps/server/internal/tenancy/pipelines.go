@@ -142,6 +142,9 @@ func (s *Service) CreatePipeline(ctx context.Context, actor, workspace, project 
 	}
 	var out Pipeline
 	err = s.inPipelines(ctx, actor, workspace, project, true, func(q *tenantTx) error {
+		if err := lineText("name", name, ""); err != nil {
+			return err
+		}
 		if err := checkNameFree(ctx, q, "pipeline", `SELECT FROM pipelines WHERE workspace_id = $1 AND project_id = $2 AND lower(name) = lower($3)`, workspace, project, name); err != nil {
 			return err
 		}
@@ -173,6 +176,9 @@ func (s *Service) UpdatePipeline(ctx context.Context, actor, workspace, project,
 			return err
 		}
 		if err := checkVersion(tag, current.Version); err != nil {
+			return err
+		}
+		if err := lineText("name", name, current.Name); err != nil {
 			return err
 		}
 		if err := checkNameFree(ctx, q, "pipeline", `SELECT FROM pipelines WHERE workspace_id = $1 AND project_id = $2 AND lower(name) = lower($3) AND id <> $4`, workspace, project, name, id); err != nil {

@@ -312,7 +312,8 @@ WITH request AS (
   SELECT $1::uuid AS workspace, $2::uuid[] AS projects,
     lower($3::text) AS text, websearch_to_tsquery('simple',$3::text) AS terms,
     '%'||replace(replace(replace(lower($3::text),'!','!!'),'%','!%'),'_','!_')||'%' AS pattern,
-    $4::text AS kind, $5::boolean AS workspace_labels
+    $4::text AS kind, $5::boolean AS workspace_labels,
+    $6::boolean AS people
 ), issue_ids AS (
   SELECT i.id
   FROM request r JOIN issues i ON i.workspace_id=r.workspace AND i.project_id=ANY(r.projects) AND i.deleted_at IS NULL
@@ -358,7 +359,7 @@ WITH request AS (
   SELECT account.id,'user',account.display_name,NULL,'','',(similarity(lower(account.display_name),r.text)*1000)::int
   FROM request r JOIN workspace_memberships member ON member.workspace_id=r.workspace AND member.role<>'guest'
   JOIN users account ON account.id=member.user_id AND account.status='active'
-  WHERE r.kind IN ('','user') AND (lower(account.display_name)%r.text OR lower(account.display_name) LIKE r.pattern ESCAPE '!')
+  WHERE r.people AND r.kind IN ('','user') AND (lower(account.display_name)%r.text OR lower(account.display_name) LIKE r.pattern ESCAPE '!')
     AND EXISTS (
       SELECT FROM projects allowed WHERE allowed.workspace_id=r.workspace AND allowed.id=ANY(r.projects)
       AND CASE WHEN EXISTS (SELECT FROM plugin_installs pi WHERE pi.workspace_id=r.workspace AND pi.user_id=member.user_id)
@@ -372,9 +373,9 @@ WITH request AS (
     )
 ), page AS (
   SELECT id, kind, name, project_id, issue_key, snippet, score FROM matches m
-  WHERE NOT $6::boolean OR m.score<$7::int
-    OR m.score=$7::int AND (m.kind,m.id)>($8::text,$9::uuid)
-  ORDER BY m.score DESC,m.kind,m.id LIMIT $10
+  WHERE NOT $7::boolean OR m.score<$8::int
+    OR m.score=$8::int AND (m.kind,m.id)>($9::text,$10::uuid)
+  ORDER BY m.score DESC,m.kind,m.id LIMIT $11
 )
 SELECT COALESCE(p.id,'00000000-0000-0000-0000-000000000000')::uuid AS id,
   COALESCE(p.kind,'')::text AS kind, COALESCE(p.name,'')::text AS name,
@@ -391,6 +392,7 @@ type SearchWorkspaceParams struct {
 	SearchTerm             string
 	SearchKind             string
 	IncludeWorkspaceLabels bool
+	IncludePeople          bool
 	HasCursor              bool
 	AfterScore             int32
 	AfterKind              string
@@ -416,6 +418,7 @@ func (q *Queries) SearchWorkspace(ctx context.Context, arg SearchWorkspaceParams
 		arg.SearchTerm,
 		arg.SearchKind,
 		arg.IncludeWorkspaceLabels,
+		arg.IncludePeople,
 		arg.HasCursor,
 		arg.AfterScore,
 		arg.AfterKind,

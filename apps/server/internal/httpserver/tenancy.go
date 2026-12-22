@@ -106,6 +106,8 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 		status, code, message = http.StatusConflict, "invite_sign_in_required", "Sign in with the invited account to accept this invitation."
 	case errors.Is(err, identity.ErrInviteCredentials):
 		status, code, message = http.StatusUnprocessableEntity, "invalid_invite_credentials", "Provide a display name and password to create an account. Send only the token when signed in."
+	case errors.As(err, new(tenancy.IssueFieldError)):
+		return h.fieldsProblem(ctx, err, "Check the fields.")
 	default:
 		return h.identityProblem(ctx, err)
 	}
@@ -188,16 +190,4 @@ func pageLimit(limit *int32) int32 {
 		return 50
 	}
 	return *limit
-}
-
-func (h *handlers) recentlySignedIn(ctx context.Context) (identity.Principal, *api.Problem, int) {
-	p, problem, status := h.signedIn(ctx)
-	if problem != nil {
-		return p, problem, status
-	}
-	if err := h.Identity.RequireRecentAuth(p); err != nil {
-		status, problem := h.tenancyProblem(ctx, err)
-		return p, &problem, status
-	}
-	return p, nil, 0
 }

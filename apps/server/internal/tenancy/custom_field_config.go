@@ -97,6 +97,9 @@ func (s *Service) CreateFieldDefinition(ctx context.Context, actor, workspace uu
 		if err != nil {
 			return err
 		}
+		if err := lineTexts("name", fieldNames(input), nil); err != nil {
+			return err
+		}
 		encoded, err := json.Marshal(input)
 		if err != nil {
 			return err
@@ -114,6 +117,17 @@ func (s *Service) CreateFieldDefinition(ctx context.Context, actor, workspace uu
 	return result, err
 }
 
+// fieldNames are the names a field definition shows: its own and its choices'.
+func fieldNames(def api.FieldDefinitionInput) []string {
+	names := []string{def.Name}
+	if def.Options != nil {
+		for _, option := range *def.Options {
+			names = append(names, option.Name)
+		}
+	}
+	return names
+}
+
 func fieldProposal(ctx context.Context, q *tenantTx, workspace, id uuid.UUID, tag *string, input api.FieldDefinitionInput) (api.FieldDefinition, api.FieldDefinitionInput, error) {
 	row, err := q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{WorkspaceID: workspace, ID: id})
 	if err != nil {
@@ -128,6 +142,9 @@ func fieldProposal(ctx context.Context, q *tenantTx, workspace, id uuid.UUID, ta
 	}
 	input, err = customfield.Definition(input)
 	if err != nil {
+		return old, input, err
+	}
+	if err := lineTexts("name", fieldNames(input), fieldNames(old.Definition)); err != nil {
 		return old, input, err
 	}
 	if old.Definition.Kind == input.Kind && old.Definition.Options != nil {

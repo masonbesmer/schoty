@@ -3,8 +3,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"strings"
-	"unicode/utf8"
 
 	"schoty/internal/db/sqlcdb"
 	"schoty/internal/tenancy"
@@ -26,7 +24,7 @@ func (s *Service) CreateWorkspaceInvite(ctx context.Context, m Meta, p Principal
 	if !s.inviteLimiter.Allow("issue:" + p.UserID.String()) {
 		return tenancy.Invite{}, "", ErrRateLimited
 	}
-	_, normalized, err := NormalizeEmail(email)
+	_, normalized, err := newEmail(email)
 	if err != nil {
 		return tenancy.Invite{}, "", err
 	}
@@ -104,9 +102,9 @@ func (s *Service) registerWorkspaceInvitee(ctx context.Context, q *sqlcdb.Querie
 	if name == nil || password == nil {
 		return sqlcdb.User{}, ErrInviteCredentials
 	}
-	display := strings.TrimSpace(*name)
-	if display == "" || strings.ContainsRune(display, 0) || utf8.RuneCountInString(display) > 200 {
-		return sqlcdb.User{}, ErrInvalidName
+	display, err := personName(*name, "")
+	if err != nil {
+		return sqlcdb.User{}, err
 	}
 	if err := ValidatePassword(*password); err != nil {
 		return sqlcdb.User{}, err

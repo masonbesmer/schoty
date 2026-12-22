@@ -58,7 +58,8 @@ func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.U
 			return err
 		}
 		limit := b.arg(csvExportMaxRows+1, "int")
-		person := `CASE WHEN ` + b.arg(emails, "boolean") + ` THEN u.email ELSE u.display_name END`
+		person := `CASE WHEN ` + b.arg(emails, "boolean") + ` THEN u.email WHEN ` + b.arg(seesNames(m.policy), "boolean") + ` OR u.id = ` + b.arg(actor, "uuid") +
+			` THEN u.display_name ELSE ` + b.arg(HiddenName, "text") + ` END`
 		// The parent key is shown only when the parent's project is readable too.
 		rows, err := q.tx.Query(ctx, `WITH matched AS (SELECT i.id, row_number() OVER (ORDER BY `+order.expression+` `+order.direction+` NULLS LAST, i.id) AS n
 			FROM issues i WHERE i.workspace_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND (`+filter+`) ORDER BY n LIMIT `+limit+`)

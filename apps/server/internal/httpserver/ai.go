@@ -60,7 +60,7 @@ func aiCall[T any](h *handlers, ctx context.Context, recent bool, fn func(uuid.U
 	case errors.Is(err, ai.ErrRequest):
 		return fail(502, h.prob(ctx, 502, "provider_request_refused", "The provider refused the request. Check the model name and base URL.")), nil
 	}
-	if code, pb := h.fieldProblem(ctx, err); code != 0 {
+	if code, pb := h.fieldsProblem(ctx, err, "Check the fields."); code != 0 {
 		return fail(code, pb), nil
 	}
 	var zero T

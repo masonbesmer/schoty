@@ -66,7 +66,8 @@ async function seedProject(ctx, { name, key, size }) {
   const types = (await ctx.list(o, o.w(`/projects/${pid}/issue-types`))).filter((t) => t.active).map((t) => t.type.key);
   const plan = seedPlan(size, types);
   const have = await ctx.list(o, o.w(`/labels?projectId=${pid}`), { paged: true });
-  const labelIds = new Map(have.filter((l) => l.projectId === pid).map((l) => [l.name, l.id]));
+  // A workspace label of the same name works in the project too; a second one is refused.
+  const labelIds = new Map(have.map((l) => [l.name, l.id]));
   for (const l of plan.labels) {
     if (labelIds.has(l)) { ctx.exists(); continue; }
     const r = await ctx.attempt(`label ${key}/${l}`, () => o.post(o.w("/labels"), { projectId: pid, name: l }));

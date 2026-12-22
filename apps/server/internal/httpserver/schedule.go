@@ -20,6 +20,8 @@ func (h *handlers) scheduleProblem(ctx context.Context, err error) (int, api.Pro
 		return 409, h.prob(ctx, 409, "reschedule_plan_stale", "Issues changed since the preview. Preview the change again.")
 	case errors.Is(err, tenancy.ErrRescheduleTooLarge):
 		return 422, h.prob(ctx, 422, "reschedule_too_large", "More than 500 issues follow this one.")
+	case errors.As(err, new(tenancy.IssueFieldError)):
+		return h.fieldsProblem(ctx, err, "Check the dates and the filter.")
 	default:
 		return h.viewProblem(ctx, err)
 	}

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
-	"strings"
 	"time"
 
 	"schoty/internal/db/sqlcdb"
@@ -27,7 +26,7 @@ var (
 	ErrUnauthenticated = errors.New("identity: not signed in")
 	ErrEmailTaken      = errors.New("identity: email already registered")
 	ErrInviteExists    = errors.New("identity: an open invitation already exists for this email")
-	ErrInvalidName     = errors.New("identity: display name must be 1–200 characters")
+	ErrInvalidName     = errors.New("identity: display name must be 1–200 characters on one line")
 	ErrNotFound        = errors.New("identity: not found")
 )
 
@@ -188,13 +187,12 @@ func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, passwor
 	if !s.credentialIP.Allow("ip:" + m.IP.String()) {
 		return SessionResult{}, ErrRateLimited
 	}
-	display, normalized, err := NormalizeEmail(email)
+	display, normalized, err := newEmail(email)
 	if err != nil {
 		return SessionResult{}, err
 	}
-	name = strings.TrimSpace(name)
-	if name == "" || len([]rune(name)) > 200 {
-		return SessionResult{}, ErrInvalidName
+	if name, err = personName(name, ""); err != nil {
+		return SessionResult{}, err
 	}
 	if err := ValidatePassword(password); err != nil {
 		return SessionResult{}, err

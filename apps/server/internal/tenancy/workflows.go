@@ -132,7 +132,7 @@ func checkedWorkflow(ctx context.Context, q *tenantTx, workspace, id uuid.UUID, 
 
 func (s *Service) CreateWorkflow(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, key string, input api.WorkflowInput) (api.Workflow, error) {
 	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.created", key, input, nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
-		raw, err := encodeWorkflowDraft(ctx, q, workspace, &input)
+		raw, err := encodeWorkflowDraft(ctx, q, workspace, &input, nil)
 		if err != nil {
 			return sqlcdb.Workflow{}, err
 		}
@@ -154,7 +154,11 @@ func (s *Service) UpdateWorkflowDraft(ctx context.Context, actor, workspace, id 
 		if len(row.Draft) == 0 {
 			return row, ErrWorkflowDraft
 		}
-		raw, err := encodeWorkflowDraft(ctx, q, workspace, &input)
+		var draft api.WorkflowDefinition
+		if err := json.Unmarshal(row.Draft, &draft); err != nil {
+			return row, err
+		}
+		raw, err := encodeWorkflowDraft(ctx, q, workspace, &input, workflowNames(row.Name, draft))
 		if err != nil {
 			return row, err
 		}
@@ -263,8 +267,24 @@ func eachWorkflowRule(def api.WorkflowDefinition, visit func(*api.WorkflowRule))
 	}
 }
 
-func encodeWorkflowDraft(ctx context.Context, q *tenantTx, workspace uuid.UUID, input *api.WorkflowInput) ([]byte, error) {
+// workflowNames are the names a workflow shows: its own and its statuses' and transitions'.
+func workflowNames(name string, def api.WorkflowDefinition) []string {
+	names := []string{name}
+	for _, status := range def.Statuses {
+		names = append(names, status.Name)
+	}
+	for _, edge := range def.Transitions {
+		names = append(names, edge.Name)
+	}
+	return names
+}
+
+// encodeWorkflowDraft checks a draft; stored are the names the workflow already has.
+func encodeWorkflowDraft(ctx context.Context, q *tenantTx, workspace uuid.UUID, input *api.WorkflowInput, stored []string) ([]byte, error) {
 	if err := flow.Validate(input); err != nil {
+		return nil, err
+	}
+	if err := lineTexts("name", workflowNames(input.Name, input.Definition), stored); err != nil {
 		return nil, err
 	}
 	var ruleError error
