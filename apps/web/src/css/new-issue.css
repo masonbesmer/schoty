@@ -14,10 +14,12 @@
 .new-issue .prop { display: block; min-height: 0; }
 .new-issue .prop-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .new-issue .prop-value { gap: calc(6 * var(--px)); min-height: calc(30 * var(--px)); max-width: calc(240 * var(--px)); padding: 0 calc(10 * var(--px));
-  font-size: var(--text-md); font-weight: 400; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 999px; }
+  font-size: var(--text-md); font-weight: 400; color: var(--muted); background: transparent; border: 1px solid var(--control-line); border-radius: 999px; }
 .new-issue .prop-value .icon { color: var(--faint); }
 .new-issue .prop-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.new-issue .prop-value:disabled { cursor: default; }
+/* A chip that is fixed (the project the dialog was opened from, a template's type) is a plain filled tag, not a faded button:
+   no edge and no caret, and its reason shows on hover (PropertyChip's `fixed`). */
+.new-issue .prop.fixed .prop-value { color: var(--muted); border-color: transparent; background: var(--hover); opacity: 1; pointer-events: none; }
 @media (hover: hover) { .new-issue .prop-value:not(:disabled):hover { background: var(--hover); } }
 
 /* Header: 76px, 0 24px; 28px chips 8px apart, then "›" and "New issue" (14px) and the type chip; a 28px close button. */
@@ -25,7 +27,8 @@
 .new-issue-head .prop-value { color: var(--ink); border-radius: var(--radius); }
 .new-issue-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-width: 0; }
 .new-issue-project { display: contents; }
-.new-issue-head .prop-value { min-height: calc(28 * var(--px)); }
+.new-issue-head .prop-value, .new-issue .prop.small .prop-value { min-height: calc(28 * var(--px)); }
+.new-issue .prop.caret .prop-value .icon:last-child { color: var(--muted); }
 .new-issue-head h2 { margin: 0; font-size: calc(14 * var(--px)); font-weight: 400; line-height: 1.5; color: var(--ink); white-space: nowrap; }
 .new-issue-chevron { display: inline-grid; color: var(--muted); }
 .new-issue-type { position: relative; }
@@ -71,7 +74,7 @@
 .new-issue-files { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-width: 0; }
 .new-issue-files ul { display: flex; flex-wrap: wrap; gap: calc(4 * var(--px)) calc(8 * var(--px)); margin: 0; padding: 0; list-style: none; }
 .new-issue-files li { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); max-width: calc(200 * var(--px)); padding-inline-start: calc(8 * var(--px));
-  font-size: calc(13 * var(--px)); border: 1px solid var(--line); border-radius: calc(6 * var(--px)); }
+  font-size: calc(13 * var(--px)); border: 1px solid var(--control-line); border-radius: calc(6 * var(--px)); }
 .new-issue-files li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .new-issue-files li button { display: inline-grid; place-items: center; min-height: calc(24 * var(--px)); inline-size: calc(24 * var(--px)); padding: 0; color: var(--muted); background: transparent; }
 .new-issue-form > .notice { margin: 0 calc(24 * var(--px)) calc(16 * var(--px)); }
@@ -79,13 +82,9 @@
 
 /* Touch: every control keeps the 44px target. */
 @media (pointer: coarse) {
-  .new-issue :is(.prop-value, .new-issue-close, .new-issue-attach, .new-issue-create, .new-issue-files li button) { min-height: var(--target); }
-  .new-issue :is(.new-issue-close, .new-issue-files li button) { inline-size: var(--target); }
+  .new-issue :is(.prop-value, .prop.small .prop-value, .new-issue-close, .new-issue-attach, .new-issue-create, .new-issue-files li button) { min-height: var(--target); }
+  .new-issue :is(.new-issue-close, .new-issue-attach, .new-issue-files li button) { inline-size: var(--target); }
 }
-
-/* Header chips (28px) and the type chip's caret. */
-.new-issue .prop.small .prop-value { min-height: calc(28 * var(--px)); }
-.new-issue .prop.caret .prop-value .icon:last-child { color: var(--muted); }
 
 /* A short window (phone landscape, 200% zoom): the body would leave the text too little room, so the whole form scrolls
    as one instead and nothing lies over the chips (A15-6). */

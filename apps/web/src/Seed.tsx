@@ -131,6 +131,7 @@ export function Seed() {
     </Form>}
     {!workspaces && !error && <Loading>Loading workspaces…</Loading>}
     {log.length > 0 && <Log lines={log} />}
+    {workspaces && !done && !running && <p className="auth-links"><a href="/">Back to Schoty</a></p>}
     {done && <Alert>{shortfall(done)}</Alert>}
     {done && <p><a href={href({ workspace: done.workspace, project: done.project })}>Open the demo project ({done.key})</a></p>}
   </AuthFrame>;

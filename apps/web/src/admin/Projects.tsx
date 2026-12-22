@@ -21,6 +21,7 @@ import { formatDateTime } from "../time.ts";
 import { ruleReasons } from "../rules.ts";
 import { announce } from "../announce.tsx";
 import { shownFields, typeInput } from "./bindings.ts";
+import { TableScroll } from "../Table.tsx";
 
 type ProjectType = components["schemas"]["ProjectIssueType"];
 type Grant = components["schemas"]["ProjectGrant"];
@@ -249,14 +250,14 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
     }}>
       <fieldset disabled={action.busy} aria-label={`${name} settings`}>
         <label className="check"><input type="checkbox" name="active" defaultChecked={config.active} /> <strong>{name}</strong> accepts new issues</label>
-        {shown && shown.length > 0 && <div className="table-scroll"><table className="issues">
+        {shown && shown.length > 0 && <TableScroll label={`Fields of ${name}`}><table className="issues">
           <thead><tr><th scope="col">Field</th><th scope="col">Used</th><th scope="col">Required on create</th></tr></thead>
           <tbody>{shown.map((field) => <tr key={field.id}>
             <td>{field.definition.name}{!field.definition.active && <span className="muted"> (inactive)</span>}</td>
-            <td><input type="checkbox" name={`field:${field.id}`} defaultChecked={bound.has(field.id)} aria-label={`Use ${field.definition.name} on ${name}`} /></td>
-            <td><input type="checkbox" name={`required:${field.id}`} defaultChecked={bound.get(field.id)?.required ?? false} aria-label={`Require ${field.definition.name} on ${name}`} /></td>
+            <td><label className="check-target"><input type="checkbox" name={`field:${field.id}`} defaultChecked={bound.has(field.id)} aria-label={`Use ${field.definition.name} on ${name}`} /></label></td>
+            <td><label className="check-target"><input type="checkbox" name={`required:${field.id}`} defaultChecked={bound.get(field.id)?.required ?? false} aria-label={`Require ${field.definition.name} on ${name}`} /></label></td>
           </tr>)}</tbody>
-        </table></div>}
+        </table></TableScroll>}
         {(!admin || fields.isError) && <p className="muted">{shown?.length ? "These are the fields this type uses." : "This type uses no custom fields."} Workspace owners and admins add other fields.</p>}
         <FormError />
         <button type="submit" className="secondary">Save {name}</button>

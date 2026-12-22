@@ -124,7 +124,8 @@ test("accent: the account picks a non-default accent that every page uses, in li
   const accent = owner.getByRole("group", { name: "Accent color" });
   await accent.getByLabel("Purple").check();
   await expect.poll(() => owner.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())).toBe("#6d28d9");
-  expect((await api<{ accent: string }>(owner, "GET", "/me/preferences")).accent).toBe("purple");
+  // Shown at once, saved a moment later (arrow keys pass through several).
+  await expect.poll(async () => (await api<{ accent: string }>(owner, "GET", "/me/preferences")).accent).toBe("purple");
   await noViolations(owner, "account with purple accent");
   await owner.emulateMedia({ colorScheme: "dark" });
   await expect.poll(() => owner.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())).toBe("#cdb8ff");

@@ -10,7 +10,7 @@
 .projects-group { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
 
 .projects-tile { display: grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px; border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--accent); font-size: var(--text-xs); font-weight: 600; }
+  background: var(--accent-tint); color: var(--accent-text); font-size: var(--text-xs); font-weight: 600; }
 .projects-tile.large { inline-size: 36px; block-size: 36px; border-radius: var(--radius-md); font-size: var(--text-md); }
 .projects-key, .projects-issue-key { color: var(--muted); font: 600 var(--text-xs)/1 var(--mono); letter-spacing: .02em; white-space: nowrap; }
 .projects-overdue, .projects-due.late { display: inline-flex; align-items: center; gap: .25rem; color: var(--danger); font-weight: 500; }
@@ -18,7 +18,8 @@
 .projects-overdue .icon, .projects-due .icon { inline-size: 14px; block-size: 14px; }
 
 /* Projects holding the user's open issues: one panel each, two to a row where they fit. */
-.projects-busy { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(24rem, 100%), 1fr)); gap: var(--space-4); align-items: start; }
+.projects-busy { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: var(--space-4); align-items: start; }
+.projects-busy > li { max-inline-size: 48rem; }
 .projects-panel { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--raised-bg); overflow: hidden; }
 .projects-panel-head { position: relative; display: flex; align-items: center; gap: .75rem; padding: var(--space-4); }
 .projects-panel-name { display: grid; gap: .125rem; flex: 1; min-inline-size: 0; }
@@ -36,7 +37,8 @@
   padding-inline: var(--space-4); color: var(--ink); font-size: var(--text-sm); }
 .projects-issue-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .projects-due { display: inline-flex; align-items: center; gap: .25rem; color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
-.projects-more { margin: 0; padding: 0 var(--space-4) .625rem; font-size: var(--text-xs); }
+.projects-more { margin: 0; padding: 0 var(--space-4) .25rem; font-size: var(--text-xs); }
+.projects-more a { display: inline-flex; align-items: center; min-block-size: var(--hit); }
 @media (hover: hover) {
   .projects-panel-head:hover { background: var(--hover); }
   .projects-panel-head:hover .projects-go { color: var(--accent); }
@@ -52,9 +54,11 @@
 .projects-rest a:focus-visible { outline: none; }
 .projects-rest a:focus-visible::after { outline: 2px solid var(--focus); outline-offset: 2px; }
 .projects-rest-name { overflow-wrap: anywhere; }
-.projects-access { position: relative; z-index: 1; display: inline-flex; color: var(--muted); }
+.projects-access { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: .25rem; color: var(--muted); font-size: var(--text-xs); }
+.projects-access .icon { inline-size: 14px; block-size: 14px; }
 @media (hover: hover) { .projects-rest li:hover { border-color: var(--line-hover); } }
 @media (pointer: coarse) { .projects-issues a { min-block-size: var(--target); } }
+@media (forced-colors: active) { .projects-tile { border: 1px solid CanvasText; } }
 
 @media (max-width: 40rem) {
   .projects-go { display: none; }

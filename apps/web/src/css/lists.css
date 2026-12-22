@@ -17,10 +17,10 @@
 .issue-list .group-head { position: sticky; inset-block-start: 0; z-index: 1; min-block-size: 2.75rem; padding-inline: .5rem; border-radius: 0;
   background: var(--panel); border-block-end: 1px solid var(--line); }
 .issue-list .group-head h3 { margin: 0; font-size: var(--text-base); font-weight: 600; }
-.issue-list .group-toggle { gap: .5rem; min-block-size: 2rem; padding-inline: .25rem .5rem; color: var(--ink); font-weight: 600; }
+.issue-list .group-toggle { gap: .5rem; min-block-size: max(2rem, var(--target)); padding-inline: .25rem .5rem; color: var(--ink); font-weight: 600; }
 .issue-list .group-toggle > .icon:first-child { inline-size: 14px; block-size: 14px; color: var(--faint); transition: rotate var(--fast) var(--ease); }
 .issue-list .group-toggle .count { color: var(--faint); font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
-.issue-list .group-add { min-inline-size: 1.75rem; min-block-size: 1.75rem; margin-inline-start: auto; color: var(--faint); }
+.issue-list .group-add { min-inline-size: max(1.75rem, var(--target)); min-block-size: max(1.75rem, var(--target)); margin-inline-start: auto; color: var(--faint); }
 .issue-list .group-add:hover { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) {
   .issue-list .group-head:not(:hover, :focus-within) .group-add:not([aria-expanded="true"]) { opacity: 0; }
@@ -56,15 +56,21 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 
 /* Rows (ADR 0165): two lines, roomy. The priority mark, then the title over a quieter line of key, status, type, the
    title's context, labels and fields; dates and avatars sit flush right in fixed slots so they line up down the list. */
-.issue-list .issue-row { flex-wrap: nowrap; gap: .75rem; min-block-size: 3.75rem; padding: .625rem .75rem .625rem .5rem; }
+/* The title's link is the row's: it covers it, under the checkbox, the buttons and what has a tooltip of its own. */
+.issue-list .issue-row { position: relative; flex-wrap: nowrap; gap: .75rem; min-block-size: 3.75rem; padding: .625rem .75rem .625rem .5rem; }
 .issue-list .row-priority { inline-size: 1.25rem; }
 .issue-list .row-main { flex: 1 1 0; min-inline-size: 0; display: grid; gap: .1875rem; }
 .issue-list .row-title { display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; min-inline-size: 0; }
 .issue-list .row-title > a { display: block; min-inline-size: 0; min-block-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--ink); font-size: var(--text-base); font-weight: 500; line-height: 1.375rem; }
+.issue-list .row-title > a::after { content: ""; position: absolute; z-index: 1; inset: 0; }
+.issue-list .row-title > a:focus-visible { outline: none; }
+.issue-list .row-title > a:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -2px; }
+.issue-list .issue-row :is(.row-check, button) { position: relative; z-index: 2; }
+@media (hover: hover) { .issue-list .issue-row [data-tooltip]:not(a) { position: relative; z-index: 2; } }
 .issue-list .row-title > :not(a) { flex: none; }
 /* The sub line keeps to one line: items that do not fit drop whole onto a clipped second line instead of being cut. */
-.issue-list .row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .875rem; min-inline-size: 0; max-block-size: 1.25rem; overflow: hidden;
+.issue-list .row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .875rem; min-inline-size: 0; max-block-size: 1.25rem; overflow: hidden; position: relative; /* clips its hidden labels too */
   color: var(--faint); font-size: var(--text-sm); line-height: 1.25rem; white-space: nowrap; }
 .issue-list .row-sub > * { flex: none; display: inline-flex; align-items: center; }
 .issue-list .issue-row .row-key { min-inline-size: 0; color: var(--muted); font-size: var(--text-sm); }
@@ -96,7 +102,7 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
   .issue-list .issue-row { flex-wrap: wrap; align-items: start; row-gap: .25rem; padding-inline-end: .25rem; }
   .issue-list .row-priority { margin-block-start: .1875rem; }
   .issue-list .row-meta { order: 1; flex-basis: 100%; gap: .75rem; padding-inline-start: 2rem; justify-content: flex-start; }
-  .issue-list .issue-row:has(> .row-check) .row-meta { padding-inline-start: calc(2.75rem + var(--check-size)); }
+  .issue-list .issue-row:has(> .row-check) .row-meta { padding-inline-start: calc(2.75rem + var(--hit)); }
   .issue-list .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 0; text-align: start; }
   .issue-list .row-meta > :is(.avatars, .row-people) { min-inline-size: 0; margin-inline-start: auto; }
   .issue-list .row-meta:not(:has(> :not(:empty))) { display: none; }
@@ -114,10 +120,10 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .home-summary > div { display: grid; gap: .375rem; }
 .home-summary p { margin: 0; }
 .home-today { color: var(--ink); font-size: var(--text-lg); font-weight: 600; letter-spacing: -.011em; }
-.home-inbox { display: inline-flex; align-items: center; gap: .5rem; min-block-size: var(--target); padding: 0 .75rem; border: 1px solid var(--line);
+.home-inbox { display: inline-flex; align-items: center; gap: .5rem; min-block-size: var(--target); padding: 0 .75rem; border: 1px solid var(--control-line);
   border-radius: var(--radius); background: var(--panel); color: var(--muted); font-size: var(--text-md); text-decoration: none; font-variant-numeric: tabular-nums; }
 .home-inbox strong { color: var(--ink); font-weight: 600; }
-.home-inbox:hover { border-color: var(--line-hover); color: var(--ink); }
+.home-inbox:hover { background: var(--hover); color: var(--ink); }
 .home-columns { display: grid; gap: 1.5rem; align-items: start; }
 @container (min-width: 64rem) { .home-columns:has(> .home-side) { grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem); } }
 .home-main, .home-side { display: grid; gap: 1rem; min-inline-size: 0; }
@@ -133,14 +139,14 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .home-side .issue-list .row-meta { display: none; }
 
 /* Planning pages (ADR 0166): Epics and Milestones open with a one-line summary, then bordered groups with a lane head. */
-.plan-page { display: grid; gap: 1rem; padding-block-start: .25rem; }
+.plan-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding-block-start: .25rem; }
 .plan-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.5rem; margin: 0; color: var(--muted); font-size: var(--text-md); font-variant-numeric: tabular-nums; }
 .plan-summary > span { display: inline-flex; align-items: center; gap: .375rem; }
 .plan-summary strong { color: var(--ink); font-weight: 600; }
 .plan-summary .late, .plan-summary .late strong { color: var(--danger); }
 .plan-summary .icon { inline-size: 14px; block-size: 14px; }
 .plan-group { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); overflow: clip; }
-.plan-group-head { display: flex; align-items: center; gap: .5rem; min-block-size: 2.75rem; padding-inline: .75rem; background: var(--lane); color: var(--ink);
+.plan-group-head { display: flex; align-items: center; gap: .5rem; min-block-size: max(2.75rem, var(--target)); padding-inline: .75rem; background: var(--lane); color: var(--ink);
   font-weight: 600; list-style: none; cursor: pointer; }
 .plan-group-head::-webkit-details-marker { display: none; }
 :is(h3, h4).plan-group-head { margin: 0; border-block-end: 1px solid var(--line); font-size: var(--text-base); cursor: auto; }
@@ -228,7 +234,7 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 @media (hover: hover) and (pointer: fine) {
   .milestone-row:not(:hover, :focus-within) .milestone-more { opacity: 0; }
 }
-@media (pointer: coarse) { .milestone-actions :is(a, button) { min-block-size: var(--target); } }
+@media (pointer: coarse) { .milestone-actions :is(a, button) { min-block-size: var(--target); min-inline-size: var(--target); justify-content: center; } }
 @container (max-width: 44rem) {
   .milestone-list > li.milestone-row { grid-template-columns: minmax(0, 1fr); }
   .actions.milestone-actions { justify-content: flex-start; margin-inline-start: -.5rem; }

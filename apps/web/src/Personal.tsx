@@ -6,12 +6,14 @@ import { distinctIssues, groupNotifications } from "./inbox.ts";
 import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
-import { href, navigate, follow, plainClick } from "./route.ts";
+import { href, navigate, follow, plainClick, rowClick } from "./route.ts";
 import { NavIcon } from "@schoty/design-tokens";
 import { formatDateTime, formatDay, formatWhen, useTimeZone } from "./time.ts";
 import { Loading } from "./loading.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 import "./css/feeds.css";
+import { TableScroll } from "./Table.tsx";
+import { cut, tip } from "./tooltip.ts";
 
 type Notification = components["schemas"]["Notification"];
 type Kind = components["schemas"]["NotificationKind"];
@@ -123,13 +125,13 @@ export function Preferences({ page = false }: { page?: boolean }) {
   const settings = <>
     {!prefs.data.emailAvailable && <p className="muted">This server does not send email; email settings take effect once an administrator configures it.</p>}
     {push && <p className="muted">Push goes to the Schoty iOS app on devices where you allowed notifications. A kind is pushed only while “In Schoty” is also on for it.</p>}
-    <div className="table-scroll"><table className="issues"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
+    <TableScroll label="Notification kinds"><table className="issues"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
       <tbody>{prefs.data.items.map((p) => <tr key={p.kind}>
         <th scope="row">{kindLabel[p.kind]}</th>
-        <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} in Schoty`} checked={p.inApp} disabled={action.busy} onChange={(e) => { set(p.kind, { inApp: e.target.checked }); }} /></td>
-        <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} by email`} checked={p.email} disabled={action.busy} onChange={(e) => { set(p.kind, { email: e.target.checked }); }} /></td>
-        {push && <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} by push`} checked={p.push ?? false} disabled={action.busy} onChange={(e) => { set(p.kind, { push: e.target.checked }); }} /></td>}
-      </tr>)}</tbody></table></div>
+        <td><label className="check-target"><input type="checkbox" aria-label={`${kindLabel[p.kind]} in Schoty`} checked={p.inApp} disabled={action.busy} onChange={(e) => { set(p.kind, { inApp: e.target.checked }); }} /></label></td>
+        <td><label className="check-target"><input type="checkbox" aria-label={`${kindLabel[p.kind]} by email`} checked={p.email} disabled={action.busy} onChange={(e) => { set(p.kind, { email: e.target.checked }); }} /></label></td>
+        {push && <td><label className="check-target"><input type="checkbox" aria-label={`${kindLabel[p.kind]} by push`} checked={p.push ?? false} disabled={action.busy} onChange={(e) => { set(p.kind, { push: e.target.checked }); }} /></label></td>}
+      </tr>)}</tbody></table></TableScroll>
     <Alert>{action.error}</Alert>
   </>;
   return page ? <section className="panel" aria-labelledby="channels-title"><h2 id="channels-title">Notification channels</h2>{settings}</section>
@@ -161,7 +163,7 @@ export function ProjectLevels() {
       in the project. Mute: only mentions, assignments and agent approval requests.</p>
     {rules.error && <Alert>{message(rules.error)}</Alert>}
     {rules.data && (projects.length === 0 ? <p>No projects are available to this account.</p> :
-      <div className="table-scroll"><table className="issues"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
+      <TableScroll label="Projects and levels"><table className="issues"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
         <tbody>{projects.map((project) => <tr key={project.id}>
           <th scope="row">{project.name}</th>
           <td><select aria-label={`Notifications for ${project.name}`} disabled={action.busy}
@@ -169,7 +171,7 @@ export function ProjectLevels() {
             onChange={(event) => { set(project.id, event.target.value as Level); }}>
             {Object.entries(levelLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
           </select></td>
-        </tr>)}</tbody></table></div>)}
+        </tr>)}</tbody></table></TableScroll>)}
     {rules.isPending && <Loading>Loading project notifications…</Loading>}
     <Alert>{action.error}</Alert>
   </section>;
@@ -225,16 +227,16 @@ export function Inbox() {
   };
   // The link reads as one sentence ("Ava Chen changed the status of ATL-17 API shows the wrong time zone to To do"); the
   // title is what shows, the rest is said by the line under it.
-  const link = (n: Notification, className?: string) => <a className={className} href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`}
+  const link = (n: Notification, className?: string) => <a className={className} {...cut(className && n.issueTitle)} href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`}
     onClick={(event) => { if (!plainClick(event)) return; event.preventDefault(); open(n); }}>
-    <span className="visually-hidden">{n.actorName} {verb[n.kind]} {n.issueKey} </span>{n.issueTitle}
+    <span className="visually-hidden">{n.actorName} {verb[n.kind]} {n.issueKey} </span><span className="issue-title" {...cut(className ? undefined : n.issueTitle)}>{n.issueTitle}</span>
     {n.kind === "status_changed" && n.message && <span className="visually-hidden"> to {n.message}</span>}</a>;
   const toggle = (group: Notification[], context: string) => {
     const unread = group.filter((n) => !n.readAt);
     return <button className="quiet feed-action" disabled={action.busy} onClick={() => void markAll(unread.length > 0 ? unread : group, unread.length > 0)}>
       {unread.length > 0 ? "Mark read" : "Mark unread"}<span className="visually-hidden"> {context}</span></button>;
   };
-  const when = (n: Notification) => <time className="feed-time" dateTime={n.createdAt} title={formatDateTime(n.createdAt)}>{formatWhen(n.createdAt)}</time>;
+  const when = (n: Notification) => <time className="feed-time" dateTime={n.createdAt} {...tip(formatDateTime(n.createdAt))}>{formatWhen(n.createdAt)}</time>;
   return <div className="feed-page inbox">
     <div className="feed-head">
       <p className="plan-summary">{unreadShown > 0 ? <span><strong>{unreadShown}</strong> unread{kind && ` in ${kindLabel[kind]}`}</span> : <span>Nothing unread{kind && ` in ${kindLabel[kind]}`}</span>}
@@ -272,15 +274,17 @@ export function Inbox() {
           if (!first) return null;
           const unread = group.some((n) => !n.readAt);
           const dot = <span className="feed-lead" aria-hidden="true">{unread && <span className="unread-dot" />}</span>;
-          if (group.length === 1) return <li key={first.id} className={`feed-row ${unread ? "unread" : "read"}`}>
+          if (group.length === 1) return <li key={first.id} className={`feed-row ${unread ? "unread" : "read"}`} onClick={rowClick(() => { open(first); })}>
             {dot}
             <div className="feed-main">
               {link(first, "feed-title")}
               {/* Read as part of the link; without a message of its own the line is only drawn. */}
               <p className="feed-sub" aria-hidden={first.message && first.kind !== "status_changed" ? undefined : true}>
-                <span aria-hidden="true"><strong>{first.actorName}</strong> {did[first.kind]}{first.kind === "status_changed" && first.message && <> to <strong>{first.message}</strong></>}</span>
+                {/* On a narrow page the time moves here, so the row keeps two lines (feeds.css shows one of the two). */}
+                {when(first)}
+                <span className="feed-did" aria-hidden="true"><strong>{first.actorName}</strong> {did[first.kind]}{first.kind === "status_changed" && first.message && <> to <strong>{first.message}</strong></>}</span>
                 <span className="feed-key" aria-hidden="true">{first.issueKey}</span>
-                {first.message && first.kind !== "status_changed" && <span className="feed-message">{first.message}</span>}
+                {first.message && first.kind !== "status_changed" && <span className="feed-message" {...cut(first.message)}>{first.message}</span>}
               </p>
             </div>
             <div className="feed-aside">{toggle(group, first.issueKey)}{when(first)}</div>

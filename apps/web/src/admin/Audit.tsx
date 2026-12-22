@@ -7,6 +7,7 @@ import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { useMembers } from "./Access.tsx";
 import { formatDateTime, fromZonedInput, useTimeZone } from "../time.ts";
 import { Loading } from "../loading.tsx";
+import { TableScroll } from "../Table.tsx";
 import { LoadMore } from "../LoadMore.tsx";
 
 type Page = components["schemas"]["AuditEventPage"];
@@ -97,7 +98,7 @@ export function AuditLog() {
     {events.error && <Alert>{message(events.error)}</Alert>}
     {events.isPending && <Loading>Loading events…</Loading>}
     {events.data && items.length === 0 && <p className="muted">{Object.keys(filters).length > 0 ? "No events match these filters. A target type must match exactly." : "No events yet."}</p>}
-    {items.length > 0 && <div className="table-scroll" tabIndex={0} role="region" aria-label="Audit events"><table className="issues audit">
+    {items.length > 0 && <TableScroll label="Audit events" cards><table className="issues audit">
       <caption className="visually-hidden">Audit events, newest first</caption>
       <thead><tr><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Details</th></tr></thead>
       <tbody>{items.map((item) => <tr key={item.id}>
@@ -114,7 +115,7 @@ export function AuditLog() {
         <td>{item.targetType}{item.targetId && <><br /><code>{item.targetId}</code></>}</td>
         <td>{Object.keys(item.details).length > 0 && <pre className="details">{JSON.stringify(item.details, null, 1)}</pre>}</td>
       </tr>)}</tbody>
-    </table></div>}
+    </table></TableScroll>}
     <LoadMore query={events} rows=".audit tbody tr">{events.isFetchingNextPage ? "Loading…" : "Load more"}</LoadMore>
     {events.isFetchingNextPage && <Loading className="visually-hidden">Loading more events…</Loading>}
   </section>;

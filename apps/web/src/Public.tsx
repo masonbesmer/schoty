@@ -6,6 +6,7 @@ import { StatusLozenge } from "./Badges.tsx";
 import { issueCount } from "./naming.ts";
 import { focusAfter, pageHeading } from "./focus.ts";
 import { Loading } from "./loading.tsx";
+import { TableScroll } from "./Table.tsx";
 
 type Board = components["schemas"]["PublicBoard"];
 type PublicIssue = components["schemas"]["PublicIssue"];
@@ -89,14 +90,14 @@ function value(issue: PublicIssue, field: components["schemas"]["PublicationFiel
 
 function List({ board }: { board: Board }) {
   const fields = board.fields;
-  return <table className="issues">
+  return <TableScroll label="Issues" cards><table className="issues">
     <caption className="visually-hidden">{board.name}</caption>
     <thead><tr><th scope="col">Title</th>{fields.map((field) => <th key={field} scope="col">{label[field]}</th>)}</tr></thead>
     <tbody>{board.issues.map((issue, index) => <tr key={index}>
-      <td>{issue.title}</td>{fields.map((field) => <td key={field}>{field === "status" && issue.status
+      <td>{issue.title}</td>{fields.map((field) => <td key={field} className={field === "key" ? "key" : field === "startDate" || field === "dueDate" ? "date" : undefined}>{field === "status" && issue.status
         ? <StatusLozenge status={issue.status}>{issue.status.name}</StatusLozenge> : value(issue, field)}</td>)}
     </tr>)}</tbody>
-  </table>;
+  </table></TableScroll>;
 }
 
 const categoryOrder = ["backlog", "todo", "active", "done", "canceled"];
