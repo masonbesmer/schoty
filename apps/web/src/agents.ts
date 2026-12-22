@@ -9,7 +9,7 @@ export type AgentRun = components["schemas"]["AgentRun"];
 export type Approval = components["schemas"]["Approval"];
 
 export const runStateLabel: Record<components["schemas"]["AgentRunState"], string> = {
-  queued: "Queued", ready: "Ready", leased: "Claimed", running: "Running", waiting_approval: "Waiting for approval",
+  queued: "Needs start approval", ready: "Ready", leased: "Claimed", running: "Running", waiting_approval: "Waiting for approval",
   cancel_requested: "Cancel requested", succeeded: "Succeeded", failed: "Failed", canceled: "Canceled", unknown: "Unknown (agent lost)",
 };
 
@@ -62,11 +62,13 @@ export function runDuration(from: string, to: string): string {
 
 /**
  * When an approval expires, in words relative to now: "Expires in 45 min", "Expires in 3 h", "Expires in 2 days", or
- * "Expired". `soon` is the last hour, when the card warns, because a missed approval stops the run.
+ * "Expired". `soon` is the last hour, when the card warns, because a missed approval stops the run. `expired` ones can no
+ * longer be decided.
  */
-export function approvalExpiry(expiresAt: string, now: number = Date.now()): { text: string; soon: boolean } {
-  const minutes = Math.floor((Date.parse(expiresAt) - now) / 60_000);
-  if (minutes < 0) return { text: "Expired", soon: true };
+export function approvalExpiry(expiresAt: string, now: number = Date.now()): { text: string; soon: boolean; expired?: boolean } {
+  const left = Date.parse(expiresAt) - now;
+  if (left <= 0) return { text: "Expired", soon: false, expired: true };
+  const minutes = Math.floor(left / 60_000);
   if (minutes < 1) return { text: "Expires in under a minute", soon: true };
   if (minutes < 60) return { text: `Expires in ${String(minutes)} min`, soon: true };
   const hours = Math.floor(minutes / 60);
@@ -79,21 +81,36 @@ export function runStart(run: AgentRun): string {
   return (run.stages ?? []).map((s) => s.startedAt).filter((t) => t !== undefined).sort()[0] ?? run.createdAt;
 }
 
-/** One plain sentence on where a run stands, shown after its state badge (so it does not repeat the state). */
-export function runOutcome(run: AgentRun): string {
+/** One plain sentence on where a run stands, shown after its state badge (so it does not repeat the state); `waits`: what the reader can do about a paused one. */
+export function runOutcome(run: AgentRun, waits: "answer" | "decide" | "wait" = "answer"): string {
   const took = run.finishedAt && runDuration(runStart(run), run.finishedAt);
   switch (run.state) {
     case "succeeded": return took ? `Finished in ${took}.` : "Finished.";
     case "failed": return `Stopped${took ? ` after ${took}` : ""}${run.error ? `: ${run.error}` : " with an error."}`;
     case "canceled": return took ? `Stopped after ${took}.` : "Stopped before it started.";
-    case "queued": return "Waiting for an approval or a free agent before it starts.";
+    case "queued": return "It starts once someone approves it.";
     case "ready": return "Waiting for an agent to pick it up.";
     case "leased": return "An agent picked it up and is getting started.";
     case "running": return "The agent is working on it.";
-    case "waiting_approval": return "Paused until someone answers below.";
+    case "waiting_approval": return waits === "wait" ? "Paused until a project contributor decides." : `Paused until someone ${waits === "answer" ? "answers" : "decides"} below.`;
     case "cancel_requested": return "Stopping: the agent was asked to cancel.";
     case "unknown": return "The agent stopped reporting. Requeue the run to try again, or cancel it.";
   }
+}
+
+/**
+ * Text an agent wrote, with what the eye cannot see spelled out as its code ("\\u{202E}"): control, invisible and
+ * text-reordering characters and odd spaces, so a command cannot look like another one.
+ */
+export function visibleText(value: string): string {
+  return value.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}]/gu,
+    (char) => char === " " || char === "\n" || char === "\t" ? char : `\\u{${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}}`);
+}
+
+/** The reference adapter's summary of a tool call only repeats the call, cut to 1000 characters. */
+export function repeatsCall(a: Approval): boolean {
+  const start = `Allow ${String(a.payload["tool"])} outside the plan`;
+  return a.kind === "permission" && (a.summary === start || a.summary.startsWith(`${start}: {`));
 }
 
 /** Agents report links; only https ones become links (ADR 0046). */
