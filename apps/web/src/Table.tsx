@@ -44,10 +44,10 @@ function nameCells(box: HTMLElement, actions: boolean) {
 /**
  * A table that never widens the page (ADR 0170). It scrolls in its own area, which shows a shaded edge while columns are out
  * of view and, only then, takes focus so the keyboard can scroll it. `actions`: the last column holds the row's buttons and
- * stays in view at the end. `cards`: in an area of 40rem or less each row stacks as a card of labelled values, its first cell the
- * heading. `label` names the scroll area; it should not repeat the section's own name.
+ * stays in view at the end. `cards`: in an area of 48rem or less (`wide`, for a table of many columns: 58rem) each row stacks as a
+ * card of labelled values, its first cell the heading. `label` names the scroll area; it should not repeat the section's own name.
  */
-export function TableScroll({ label, actions = false, cards = false, children }: { label: string; actions?: boolean; cards?: boolean; children: ReactNode }) {
+export function TableScroll({ label, actions = false, cards = false, children }: { label: string; actions?: boolean; cards?: boolean | "wide"; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const scrolls = useScrollEdges(box);
   useLayoutEffect(() => {
@@ -56,7 +56,11 @@ export function TableScroll({ label, actions = false, cards = false, children }:
     nameCells(element, actions);
     const rows = new MutationObserver(() => { nameCells(element, actions); });
     rows.observe(element, { childList: true, subtree: true });
-    return () => { rows.disconnect(); };
+    const fit = () => { element.toggleAttribute("data-cards", element.clientWidth <= (cards === "wide" ? 58 : 48) * parseFloat(getComputedStyle(document.documentElement).fontSize)); };
+    const size = new ResizeObserver(fit);
+    size.observe(element);
+    fit();
+    return () => { rows.disconnect(); size.disconnect(); };
   }, [actions, cards]);
   return <div ref={box} className={`table-scroll${actions ? " with-actions" : ""}${cards ? " as-cards" : ""}`} {...scrolls && { role: "region", "aria-label": label, tabIndex: 0 }}>{children}</div>;
 }

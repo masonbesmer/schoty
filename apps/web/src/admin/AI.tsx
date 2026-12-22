@@ -62,11 +62,12 @@ export function AIProviders() {
       Plain http works only for hosts the server operator lists in SCHOTY_AI_PRIVATE_HOSTS. Keys are stored encrypted and never shown again.</p>
     <Alert>{action.error}</Alert>
     {list.error && <Alert>{message(list.error)}</Alert>}
-    {list.data && list.data.length > 0 && <TableScroll label="Providers" actions cards><table className="issues">
-      <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Model</th><th scope="col">Base URL</th><th scope="col">Key</th>
+    {list.data && list.data.length > 0 && <TableScroll label="Providers" actions cards="wide"><table className="issues">
+      <thead><tr><th scope="col">Name</th><th scope="col">Model</th><th scope="col">Key</th>
         <th scope="col">Price per million tokens</th><th scope="col">Allowed fields</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{list.data.map((p) => <tr key={p.id}>
-        <td>{p.name}</td><td>{kindLabel(p.kind)}</td><td><code>{p.model}</code></td><td><code>{p.baseUrl}</code></td>
+        <td><div className="provider-name">{p.name}<div className="hint muted">{kindLabel(p.kind)}</div></div></td>
+        <td><div className="provider-model"><code>{p.model}</code><div className="hint">{p.baseUrl}</div></div></td>
         <td>{p.hasKey ? "Stored" : "None"}</td>
         <td>{money(p.inputPriceMinor, p.currency)} in · {money(p.outputPriceMinor, p.currency)} out{p.priceVersion && ` (${p.priceVersion})`}</td>
         <td>{p.allowedFields.length ? assistFields.filter((a) => p.allowedFields.includes(a.id)).map((a) => a.label).join(", ") : "None"}</td>

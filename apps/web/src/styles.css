@@ -196,6 +196,11 @@ textarea { resize: vertical; }
 .issues td.date { white-space: nowrap; }
 /* The title column keeps room to read a title in a line or two, however many columns the table shows (A15-4). */
 .issues .title-cell { min-inline-size: min(18rem, 60vw); }
+/* So do names and labels: the table scrolls sideways before they break word by word. */
+.issues .people-cell .avatars > span:last-child { display: block; inline-size: max-content; max-inline-size: 9.5rem; }
+.issues .title-cell > :is(.blocked, .checklist) { vertical-align: middle; }
+.issues :is(.people-cell, .labels-cell):not(:empty) { min-inline-size: 11rem; }
+.issues :is(.status, .type, .priority) { white-space: nowrap; }
 /* ADR 0084: one toolbar row per view (Filter, View options, the view's "…" menu and primary action). */
 .view-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: 0 .75rem; }
 .view-toolbar .filter-bar { flex: 1 1 16rem; margin-block: 0; }
@@ -342,6 +347,8 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 /* A select keeps its longest option readable; a button in a field row keeps its own height (A17-14 b). */
 .inline-form .field:has(> select) { flex: 0 0 auto; }
 .row > button { align-self: end; }
+/* What the select says is long: it takes a line of its own before it is cut. */
+.row:has(> .field > select[name="visibility"]) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
 .chips [aria-current] { background: var(--accent-subtle); color: var(--accent-text); outline: 1px solid var(--accent); }
 .checks { border: 1px solid var(--divider); border-radius: var(--radius); padding: .5rem .8rem; margin-block: .5rem; gap: .2rem; }
@@ -479,27 +486,24 @@ input[type="file"]::file-selector-button { min-height: max(2rem, var(--target));
 /* Row buttons in one line, in a real cell: .actions elsewhere is a flex row. */
 .table-scroll td.actions { display: table-cell; margin: 0; white-space: nowrap; }
 .table-scroll td.actions > * + * { margin-inline-start: .25rem; }
-/* Cards: a row's cells stack, each with its column's name before it; the first is the card's heading, the buttons its foot. */
-.table-scroll.as-cards { container-type: inline-size; }
-@container (max-width: 40rem) {
-  .as-cards > table, .as-cards > table > tbody { display: block; }
-  .as-cards > table > thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-  .as-cards > table > tbody > tr { display: grid; gap: .125rem; padding-block: .75rem; border-block-end: 1px solid var(--divider); }
-  .as-cards > table > tbody > tr:hover { background: none; }
-  .as-cards.as-cards > table > tbody > tr > :is(th, td) { position: static; display: grid; grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); align-items: center; column-gap: .75rem; padding: .125rem 0; border: 0;
-    background: none; box-shadow: none; white-space: normal; overflow-wrap: anywhere; }
-  .as-cards.as-cards > table > tbody > tr > :is(th, td)::before { content: none; }
-  .as-cards.as-cards > table > tbody > tr > [data-label]::before { content: attr(data-label); content: attr(data-label) / ""; /* the column header already names the cell to assistive tech */ position: static; inline-size: auto; align-self: start; padding-block-start: .125rem; background: none; color: var(--muted); font-size: var(--text-sm); font-weight: 400; }
-  .as-cards > table > tbody > tr > td > code { white-space: normal; }
-  .as-cards > table > tbody > tr > td > :is(button, .lozenge) { justify-self: start; }
-  .as-cards > table > tbody > tr > :first-child > code { color: inherit; font-weight: 600; }
-  .table-scroll.as-cards.with-actions tbody tr:hover > td:last-child { background: none; }
-  .as-cards.as-cards > table > tbody > tr > :first-child { display: block; color: var(--ink); font-size: var(--text-base); font-weight: 600; }
-  .as-cards > table > tbody > tr > :first-child .muted { font-weight: 400; }
-  .as-cards.with-actions > table > tbody > tr > td:last-child { display: flex; flex-wrap: wrap; gap: .5rem; padding-block-start: .5rem; }
-  .as-cards.with-actions > table > tbody > tr > td:last-child > .quiet:first-child { margin-inline-start: -.5rem; }
-  .as-cards.as-cards > table > tbody > tr > :empty { display: none; }
-}
+/* Cards (data-cards, set by its width): a row's cells stack, each with its column's name before it; the first is the card's heading, the buttons its foot. */
+.as-cards[data-cards] > table, .as-cards[data-cards] > table > tbody { display: block; }
+.as-cards[data-cards] > table > thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.as-cards[data-cards] > table > tbody > tr { display: grid; gap: .125rem; padding-block: .75rem; border-block-end: 1px solid var(--divider); }
+.as-cards[data-cards] > table > tbody > tr:hover { background: none; }
+.as-cards[data-cards] > table > tbody > tr > :is(th, td) { position: static; display: grid; grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); align-items: center; column-gap: .75rem; padding: .125rem 0; border: 0;
+  background: none; box-shadow: none; white-space: normal; overflow-wrap: anywhere; }
+.as-cards[data-cards] > table > tbody > tr > :is(th, td)::before { content: none; }
+.as-cards[data-cards] > table > tbody > tr > [data-label]::before { content: attr(data-label); content: attr(data-label) / ""; /* the column header already names the cell to assistive tech */ position: static; inline-size: auto; align-self: start; padding-block-start: .125rem; background: none; color: var(--muted); font-size: var(--text-sm); font-weight: 400; }
+.as-cards[data-cards] > table > tbody > tr > td > code { white-space: normal; }
+.as-cards[data-cards] > table > tbody > tr > td > :is(button, .lozenge, select) { justify-self: start; }
+.as-cards[data-cards] > table > tbody > tr > :first-child > code { color: inherit; font-weight: 600; }
+.table-scroll.as-cards[data-cards].with-actions tbody tr:hover > td:last-child { background: none; }
+.as-cards[data-cards] > table > tbody > tr > :first-child { display: block; color: var(--ink); font-size: var(--text-base); font-weight: 600; }
+.as-cards[data-cards] > table > tbody > tr > :first-child .muted { font-weight: 400; }
+.as-cards[data-cards].with-actions > table > tbody > tr > td:last-child { display: flex; flex-wrap: wrap; gap: .5rem; padding-block-start: .5rem; }
+.as-cards[data-cards].with-actions > table > tbody > tr > td:last-child > .quiet:first-child { margin-inline-start: -.5rem; }
+.as-cards[data-cards] > table > tbody > tr > :empty { display: none; }
 table.events { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 table.events th, table.events td { text-align: start; padding: .35rem .5rem; border-block-end: 1px solid var(--divider); vertical-align: top; }
 table.events th { font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
@@ -514,6 +518,7 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
   table.events td:has(> .event-links:empty) { display: none; }
   table.events td:is(.message, :last-child) { flex: 1 0 100%; min-inline-size: 0; }
 }
+.event-links > * { white-space: nowrap; }
 .event-links a { display: inline-flex; align-items: center; min-height: var(--hit); }
 .event-links { display: inline-flex; flex-wrap: wrap; gap: .25rem .75rem; }
 .run-facts { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
@@ -620,6 +625,9 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 .load-failed > * { margin: 0; }
 /* The grants of a plan: the mark for a broad one keeps its shape and takes a line of its own (P23-020). */
 .grants .badge.broad { display: block; inline-size: fit-content; margin: .25rem 0 0; padding: .125rem .5rem; border-radius: var(--radius-sm); text-align: start; white-space: normal; }
+/* Fixed columns: a long command under Only must not squeeze Why to a sliver. */
+.grants { table-layout: fixed; }
+.issues.grants td, .issues.grants td > code { white-space: normal; overflow-wrap: anywhere; }
 .grants th:last-child { inline-size: 45%; }
 .stage-graph { margin: 0 0 1rem; }
 .stage-canvas .react-flow { background: transparent; }
@@ -637,6 +645,7 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 .schedule-bar .switcher { margin-inline-start: auto; }
 /* On a phone the select says "Month" by itself, so the whole toolbar keeps to one row (P09-004). */
 @container schedule (max-width: 32rem) { .switcher-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .schedule-bar { flex-wrap: nowrap; } .schedule-bar h3 { min-inline-size: 0; text-wrap: balance; white-space: normal; line-height: 1.2; } .period-long { display: none; } }
+@container schedule (max-width: 21rem) { .schedule-bar { flex-wrap: wrap; } .schedule-bar h3 { white-space: nowrap; } }
 @container schedule (min-width: 32.01rem) { .period-short { display: none; } }
 .schedule-step { display: flex; gap: calc(4 * var(--px)); }
 .schedule-step .icon-only { display: grid; place-items: center; inline-size: var(--target); padding: 0; }
@@ -783,7 +792,7 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 .dash-crumb { white-space: nowrap; }
 .dash-narrow { display: none; }
 .widget-total { font-size: var(--text-2xl); font-weight: 600; margin: 0; }
-.widget .facts { padding: 0; border: 0; }
+.widget .facts { grid-template-columns: minmax(0, 1fr) auto; align-items: center; justify-content: stretch; gap: 0 1rem; padding: 0; border: 0; }
 .widget .issues :is(th, td) { padding-block: .2rem; }
 /* More of the widget under its edge: the last lines fade (useScrollEdges in Table.tsx). */
 .widget::after { content: ""; position: sticky; inset-block-end: -.75rem; display: none; block-size: 2.5rem; margin: -2.5rem -1rem -.75rem; pointer-events: none;
@@ -803,7 +812,13 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
   .tile-title, .resize, .dash-wide { display: none; }
   .dash-narrow { display: block; } }
 button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
-.public-page { max-width: 80rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+.public-page { --edge: clamp(1rem, 4vw, 3rem); max-width: 80rem; margin-inline: auto; padding: var(--edge); }
+/* The lanes start under the title and scroll out under the page's own edge, never past it. */
+@media (min-width: 651px) {
+  .public-page .board:not([data-background], [data-image]) { margin-inline: calc(-1 * var(--edge)); }
+  .public-page .board:not([data-background], [data-image]) > .column:first-child { margin-inline-start: var(--edge); }
+  .public-page .board:not([data-background], [data-image]) > .column:last-child { margin-inline-end: var(--edge); }
+}
 .public-page .column h2 { display: flex; justify-content: space-between; margin: 0 0 .6rem; font-size: 1rem; }
 .public-card { cursor: default; }
 /* Nothing opens a public card, so its title shows whole. */
@@ -819,14 +834,16 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .audit-filter-toggle { display: none; }
 @media (max-width: 650px) {
   .audit-filter-toggle { display: inline-flex; align-items: center; margin-block-start: .75rem; }
-  .audit-filters:not([data-open]) { display: none; }
+  .panel .audit-filters:not([data-open]) { display: none; }
 }
 .audit-scope { max-inline-size: 16rem; }
-.panel .audit-filters { max-width: 60rem; }
-/* A date and time field needs this much for its text and its button. */
-.audit-filters > .field:has(> input[type=datetime-local]) { flex-basis: 16rem; }
+/* One width for every filter: what a date and time field needs for its text and its button. */
+.panel .audit-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); max-width: 60rem; }
+.audit-filters > .actions { margin: 0; align-self: end; }
 .audit td > div > code { font: 500 .857rem var(--body); color: var(--muted); letter-spacing: .02em; }
 .table-scroll td > button { white-space: nowrap; }
+.provider-name { min-inline-size: 7.5rem; }
+.provider-model { max-inline-size: 13rem; overflow-wrap: anywhere; }
 /* States and notes beside a name or in a cell. */
 .chip-off, .chip-note { display: inline-block; padding: .0625rem .4rem; border-radius: var(--radius-sm); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; }
 .chip-off { background: var(--status-canceled-bg); color: var(--status-canceled-fg); }
@@ -849,7 +866,9 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .table-scroll + form { margin-block-start: 1.75rem; }
 .table-scroll + button { margin-block-start: .75rem; }
 .account-page > .section-head { justify-content: space-between; align-items: center; margin-block-end: 1rem; }
-.audit .details { min-width: 16rem; overflow-wrap: break-word; }
+.audit:not([data-cards] > *) :is(td:first-child, td:nth-child(2)) { min-inline-size: 7rem; }
+.audit:not([data-cards] > *) td:nth-child(4) { min-inline-size: 10.5rem; }
+.audit .details { min-width: 10rem; overflow-wrap: break-word; }
 .publication-issues { max-height: 20rem; overflow-y: auto; }
 .plugin-facts { grid-template-columns: minmax(0, 1fr); margin-block: 1rem; }
 .plugin-facts ul { margin: 0; padding-inline-start: 1.1rem; }

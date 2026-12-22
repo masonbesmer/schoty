@@ -43,7 +43,7 @@ export function AgentProfiles() {
       Schoty never runs agents: it leases runs to them and records their progress.</p>
     <Alert>{action.error}</Alert>
     {profiles.error && <Alert>{message(profiles.error)}</Alert>}
-    {profiles.data && profiles.data.length > 0 && <TableScroll label="Profiles" actions cards><table className="issues">
+    {profiles.data && profiles.data.length > 0 && <TableScroll label="Profiles" actions cards="wide"><table className="issues">
       <thead><tr><th scope="col">Agent</th><th scope="col">Service identity</th><th scope="col">Capabilities</th><th scope="col">Concurrency</th>
         <th scope="col">Start approval</th><th scope="col">Merge</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{profiles.data.map((p) => <tr key={p.id}>

@@ -129,7 +129,7 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 /* On a narrow card the pair fills its width side by side (ADR 0162 §6), measured on the card like everything else here. */
 .approval-list { container-type: inline-size; }
 @container (max-width: 45rem) {
-  .approval-decide > .field { max-inline-size: none; }
+  .approval-card .approval-decide > .field { max-inline-size: none; }
   .approval-decide > .actions { flex: 1 1 100%; }
   .approval-actions > button { flex: 1 1 0; }
 }

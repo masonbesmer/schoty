@@ -111,8 +111,10 @@ export function AuditLog() {
       <datalist id="audit-target-types">{targetTypes.map((type) => <option key={type} value={type} />)}</datalist>
       <label className="field"><span>From</span><input name="from" type="datetime-local" /></label>
       <label className="field"><span>Before</span><input name="to" type="datetime-local" /></label>
-      <button type="submit">Apply filters</button>
-      {applied > 0 && <button type="button" className="secondary" onClick={clear}>Clear filters</button>}
+      <div className="actions">
+        <button type="submit">Apply filters</button>
+        {applied > 0 && <button type="button" className="secondary" onClick={clear}>Clear filters</button>}
+      </div>
     </form>
     <p className="muted">Times are in your time zone ({zone}). The action matches its start (<code>project.</code> finds every project event);
       the target type matches exactly, as listed.</p>

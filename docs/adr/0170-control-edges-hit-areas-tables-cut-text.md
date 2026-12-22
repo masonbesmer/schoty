@@ -27,7 +27,7 @@ only a `title` carried could not be read by keyboard or touch.
 4. **`--hit`** is the least hit area of something drawn smaller: 24px, 44px for a coarse pointer. A checkbox without words
    beside it sits in a `.check-target` label. A row's title link covers its row, under the row's own controls.
 5. **Tables** use `TableScroll`. While columns are out of view the area fades at that edge and takes focus; the column of row
-   buttons stays in view at the end. With `cards`, in 40rem or less each row stacks as labelled values, so nothing scrolls
+   buttons stays in view at the end. With `cards`, in 48rem or less (`cards="wide"`: 58rem) each row stacks as labelled values, so nothing scrolls
    sideways on a phone.
 6. **Cut text** says so in one way: `cut(text)` on the box that cuts it shows the whole text on hover and focus, only while it is
    cut. Where there is no hover, lists give a title a second line. An explanation that is on screen nowhere else is an
