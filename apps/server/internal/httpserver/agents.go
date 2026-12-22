@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"schoty/internal/agentrun"
 	"schoty/internal/api"
@@ -33,12 +34,13 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 		return out, nil
 	}
 	var exceeded tenancy.BudgetExceededError
+	var currency tenancy.BudgetCurrencyError
 	var gap tenancy.SeqGapError
 	var problems agentrun.Problems
 	conflict := func(code, title string) (T, error) { return fail(409, h.prob(ctx, 409, code, title)), nil }
 	switch {
 	case errors.As(err, &exceeded):
-		pb := h.prob(ctx, 402, "budget_exceeded", "The "+exceeded.Scope+" budget does not have room for this run.")
+		pb := h.prob(ctx, 402, "budget_exceeded", budgetExceeded(exceeded, "run"))
 		pb.BudgetId = &exceeded.BudgetID
 		return fail(402, pb), nil
 	case errors.As(err, &gap):
@@ -51,8 +53,9 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 			fields[i] = api.FieldError{Field: "draft." + x.StageID, Code: "invalid", Message: &x.Message}
 		}
 		return fail(422, h.prob(ctx, 422, "invalid_pipeline", "The pipeline has problems; fix them before publishing.", fields...)), nil
-	case errors.Is(err, tenancy.ErrBudgetCurrency):
-		return conflict("budget_currency_mismatch", "A budget that applies is in another currency than the estimate.")
+	case errors.As(err, &currency):
+		return conflict("budget_currency_mismatch", "This run would be counted in "+currency.Wanted+", but "+budgetOwner[currency.Scope]+" budget is in "+currency.Currency+
+			". A workspace admin can put both in one currency in Settings › Budgets.")
 	case errors.Is(err, tenancy.ErrAgentProfileExists):
 		return conflict("agent_profile_exists", "This service identity already has an agent profile.")
 	case errors.Is(err, tenancy.ErrAgentProfileInUse):
@@ -109,6 +112,22 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 	}
 	var zero T
 	return zero, err
+}
+
+// budgetOwner is whose budget a scope's is, for the person who asked for the spend.
+var budgetOwner = map[string]string{"workspace": "the workspace's", "project": "this project's", "user": "your", "agent": "this agent's"}
+
+// budgetExceeded says which budget has no room and who can change it. It leaves out the amounts, which only admins may read.
+func budgetExceeded(e tenancy.BudgetExceededError, what string) string {
+	period, limit := "monthly", "cost"
+	if e.Period == string(api.BudgetPeriodTotal) {
+		period = "total"
+	}
+	if e.Tokens {
+		limit = "token"
+	}
+	owner := budgetOwner[e.Scope]
+	return strings.ToUpper(owner[:1]) + owner[1:] + " " + period + " " + limit + " budget has no room for this " + what + ". A workspace admin can raise it in Settings › Budgets."
 }
 
 // convert copies between the generated and the domain types through JSON, which both

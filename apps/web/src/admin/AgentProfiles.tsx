@@ -47,7 +47,7 @@ export function AgentProfiles() {
       <thead><tr><th scope="col">Agent</th><th scope="col">Service identity</th><th scope="col">Capabilities</th><th scope="col">Concurrency</th>
         <th scope="col">Start approval</th><th scope="col">Merge</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{profiles.data.map((p) => <tr key={p.id}>
-        <td><span className="avatar-dot" style={{ background: p.avatarColor }} aria-hidden="true" /> {p.displayName}{p.harness && <> <span className="muted">({p.harness})</span></>}</td>
+        <td><span className="avatar-dot" style={{ background: p.avatarColor }} aria-hidden="true" />{"\u00a0"}{p.displayName}{p.harness && <> <span className="muted">({p.harness})</span></>}</td>
         <td>{p.serviceIdentityName}{!p.serviceIdentityActive && " (disabled)"}</td>
         <td>{p.capabilities.join(", ") || "None"}</td>
         <td>{p.concurrency}</td>
@@ -94,9 +94,15 @@ function ProfileForm({ profile, identities, repositories, action, onSubmit, onCa
   action: Action; onSubmit: (body: ProfileBody) => void; onCancel: () => void;
 }) {
   return <Form action={action} submit={(f) => {
+    const capabilities = [...new Set(val(f, "capabilities").split(",").map((c) => c.trim().toLowerCase()).filter(Boolean))];
+    const wrong = capabilities.find((c) => !/^[a-z0-9][a-z0-9_.-]{0,49}$/u.test(c));
+    if (wrong !== undefined) {
+      action.fail(`“${wrong}” cannot be a capability. Use one word of up to 50 letters, digits, dots, dashes or underscores, starting with a letter or digit, and commas between them.`, "capabilities");
+      return;
+    }
     const body: ProfileBody = {
       displayName: val(f, "displayName").trim(), avatarColor: val(f, "avatarColor"), harness: val(f, "harness").trim(),
-      capabilities: val(f, "capabilities").split(",").map((c) => c.trim().toLowerCase()).filter(Boolean),
+      capabilities,
       repositoryIds: f.getAll("repository").filter((x): x is string => typeof x === "string"),
       concurrency: Number(val(f, "concurrency")), startApproval: f.get("startApproval") === "on", enabled: f.get("enabled") === "on",
       mergePolicy: val(f, "mergePolicy") === "auto" ? "auto" : "manual",
@@ -112,7 +118,7 @@ function ProfileForm({ profile, identities, repositories, action, onSubmit, onCa
       <label className="field"><span>Avatar color</span><input name="avatarColor" type="color" defaultValue={profile?.avatarColor ?? "#336699"} /></label>
     </div>
     <label className="field"><span>Capabilities (comma-separated)</span>
-      <input name="capabilities" defaultValue={profile?.capabilities.join(", ")} placeholder="planning, coding, review" pattern="[a-z0-9_.\-, ]*" /></label>
+      <input name="capabilities" defaultValue={profile?.capabilities.join(", ")} placeholder="planning, coding, review" /></label>
     <label className="field"><span>Harness</span><input name="harness" maxLength={100} defaultValue={profile?.harness} placeholder="claude-code" /></label>
     <label className="field"><span>Concurrent runs</span><input name="concurrency" type="number" min={1} max={10} required defaultValue={profile?.concurrency ?? 1} /></label>
     {repositories.length > 0 && <fieldset>

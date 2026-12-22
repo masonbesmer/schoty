@@ -173,7 +173,8 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 		"limitTokens": 1000, "currency": "USD"}, "", "")
 	over := runBody(codePipeline, coderProfile)
 	over["budgetEstimate"] = fieldObject{"tokens": 5000}
-	if out, _ := issueRequest(t, dev, 402, "POST", queue, over, "", ""); out["code"] != "budget_exceeded" || out["budgetId"] != budget["id"] {
+	if out, _ := issueRequest(t, dev, 402, "POST", queue, over, "", ""); out["code"] != "budget_exceeded" || out["budgetId"] != budget["id"] ||
+		out["title"] != "This project's total token budget has no room for this run. A workspace admin can raise it in Settings › Budgets." {
 		t.Fatalf("budget: %v", out)
 	}
 	body := runBody(codePipeline, coderProfile)

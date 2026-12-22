@@ -368,7 +368,8 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .labels-list { display: flex; flex-wrap: wrap; gap: calc(6 * var(--px)); margin: 0; padding: 0; list-style: none; }
 .labels-list .card-label { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); max-inline-size: 100%; min-block-size: calc(24 * var(--px)); padding: calc(2 * var(--px)) calc(6 * var(--px));
   border: 1px solid var(--line); border-radius: calc(4 * var(--px)); background: transparent; color: var(--ink); font-size: calc(12 * var(--px)); overflow-wrap: anywhere; }
-.labels-list .select-dot { flex: none; inline-size: calc(8 * var(--px)); block-size: calc(8 * var(--px)); }
+.labels-list a.card-label { min-block-size: max(calc(24 * var(--px)), var(--target)); border-color: var(--control-line); }
+.labels-list a.card-label:hover { background: var(--hover); text-decoration: none; }
 @media (forced-colors: active) { .view-switch a[aria-current], .view-head .mode-switch label:has(:checked) { outline: 2px solid Highlight; outline-offset: -2px; } }
 /* The status by name, on a card in a column that holds several (P18-014). */
 .board .card-status { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); min-width: 0; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }

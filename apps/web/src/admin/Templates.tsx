@@ -1,4 +1,5 @@
 import type { components } from "@schoty/sdk";
+import { labelOptions } from "../labels.tsx";
 import { Suspense, useRef, useState } from "react";
 import { LazyEditor as DescriptionEditor } from "../chunk.tsx";
 import { FieldInputs, type FieldValues } from "../CustomFields.tsx";
@@ -86,7 +87,7 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
         <label className="field"><span>Due date (days after creation)</span><input name="dueOffsetDays" type="number" min={0} max={3650} defaultValue={template?.dueOffsetDays} /></label>
       </div>
       <div className="row">
-        <div data-field="labelIds"><Picker label="Labels" options={(labels ?? []).map((label) => ({ id: label.id, label: label.name }))} selected={labelIds}
+        <div data-field="labelIds"><Picker label="Labels" options={labelOptions(labels)} selected={labelIds}
           nameOf={() => labels ? "Label you can’t see" : "Loading…"} onChange={touch(setLabelIds)} /></div>
         <div data-field="assigneeIds"><Picker label="Assignees" options={(people ?? []).map((person) => ({ id: person.id, label: person.displayName }))} selected={assigneeIds}
           nameOf={() => people ? "Someone who can’t be assigned here" : "Loading…"} onChange={touch(setAssigneeIds)} /></div>

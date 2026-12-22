@@ -9,6 +9,7 @@ import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
 import { TableScroll } from "../Table.tsx";
+import { currencyClash } from "./budgets.ts";
 
 type Provider = components["schemas"]["ModelProvider"];
 type Kind = components["schemas"]["ModelProviderKind"];
@@ -19,12 +20,13 @@ export const assistFields: { id: Field; label: string }[] = [
   { id: "title", label: "Title" }, { id: "description", label: "Description" }, { id: "labels", label: "Labels" },
   { id: "status", label: "Status" }, { id: "comments", label: "Comments (latest 20)" },
 ];
-const kinds: { id: Kind; label: string; base: string }[] = [
+/** `base`: the address the provider is always at; `example` where it is the operator's own, so nothing is filled in that cannot work (P23-016). */
+const kinds: { id: Kind; label: string; base?: string; example?: string }[] = [
   { id: "openai", label: "OpenAI", base: "https://api.openai.com" },
   { id: "anthropic", label: "Anthropic", base: "https://api.anthropic.com" },
   { id: "gemini", label: "Google Gemini", base: "https://generativelanguage.googleapis.com" },
-  { id: "ollama", label: "Ollama", base: "http://127.0.0.1:11434" },
-  { id: "openai_compatible", label: "OpenAI-compatible", base: "https://" },
+  { id: "ollama", label: "Ollama", example: "http://ollama.internal:11434" },
+  { id: "openai_compatible", label: "OpenAI-compatible", example: "https://models.example.com/v1" },
 ];
 const kindLabel = (kind: Kind) => kinds.find((k) => k.id === kind)?.label ?? kind;
 
@@ -111,6 +113,7 @@ function ProviderForm({ provider, action, onSubmit, onCancel }: {
   provider: Provider | undefined; action: Action; onSubmit: (body: ProviderBody) => void; onCancel: () => void;
 }) {
   const [kind, setKind] = useState<Kind>(provider?.kind ?? "openai");
+  const chosen = kinds.find((k) => k.id === kind);
   const keyOptional = kind === "ollama" || kind === "openai_compatible";
   return <Form action={action} submit={(f) => {
     const apiKey = val(f, "apiKey");
@@ -135,8 +138,9 @@ function ProviderForm({ provider, action, onSubmit, onCancel }: {
       </label>
     </div>
     <label className="field"><span>Base URL</span>
-      <input name="baseUrl" type="url" required maxLength={2000} key={kind} defaultValue={provider?.baseUrl ?? kinds.find((k) => k.id === kind)?.base} />
+      <input name="baseUrl" type="url" required maxLength={2000} key={kind} defaultValue={provider?.baseUrl ?? chosen?.base} placeholder={chosen?.example} />
     </label>
+    {kind === "ollama" && <p className="muted">Schoty reaches a private address, this computer included, only when the server operator lists its host in SCHOTY_AI_PRIVATE_HOSTS.</p>}
     <label className="field"><span>Model</span><input name="model" required maxLength={200} defaultValue={provider?.model} placeholder={kind === "ollama" ? "gemma3:12b" : undefined} /></label>
     <label className="field"><span>API key{keyOptional ? " (optional)" : ""}</span>
       <input name="apiKey" type="password" autoComplete="off" maxLength={4000} required={!provider && !keyOptional}
@@ -169,6 +173,9 @@ function ProviderForm({ provider, action, onSubmit, onCancel }: {
 const overLimit = (b: Budget) => (b.limitMinor !== undefined && b.spentMinor >= b.limitMinor) || (b.limitTokens !== undefined && b.spentTokens >= b.limitTokens);
 const scopeLabel = { workspace: "Workspace", project: "Project", user: "Member", agent: "Agent" } as const;
 
+const noLimit = (limits: { limitMinor?: number; limitTokens?: number }) => limits.limitMinor === undefined && limits.limitTokens === undefined;
+const noLimitText = "Set a cost limit, a token limit or both.";
+
 /** Workspace settings › Budgets: limits with current spend (ADR 0045). */
 export function Budgets() {
   const { workspace, role, projects } = useScope();
@@ -182,6 +189,10 @@ export function Budgets() {
   const list = useQuery({
     queryKey: key, enabled: admin,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/budgets", { params: { path: { workspace } }, signal })).items,
+  });
+  const providers = useQuery({
+    queryKey: makeKey("admin", "model-providers"), enabled: admin,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/model-providers", { params: { path: { workspace } }, signal })).items,
   });
   const members = useQuery({
     queryKey: makeKey("admin", "members"), enabled: admin,
@@ -222,6 +233,7 @@ export function Budgets() {
           <td>{editing === b.id
             ? <Form className="inline-form" aria-label={`Limits of ${name}`} action={action} fieldset={false} submit={(fields) => {
               const body = limits(fields);
+              if (noLimit(body)) { action.fail(noLimitText, "limitMinor"); return; }
               action.run(async () => {
                 data(await api.PUT("/workspaces/{workspace}/budgets/{budget}", { params: { path: { workspace, budget: b.id }, header: { "If-Match": versionTag(b.version) } }, body }));
                 setEditing(undefined);
@@ -253,12 +265,18 @@ export function Budgets() {
     <Form action={action} submit={(f, form) => {
       const scopeId = val(f, "scopeId");
       const body = { ...limits(f), scope, period: val(f, "period") as "monthly" | "total", ...(scope !== "workspace" && scopeId && { scopeId }) };
-      action.run(async () => {
-        data(await api.POST("/workspaces/{workspace}/budgets", { params: { path: { workspace } }, body }));
-        form.reset();
-        setScope("workspace");
-        await refresh();
-      });
+      if (noLimit(body)) { action.fail(noLimitText, "limitMinor"); return; }
+      const create = () => {
+        action.run(async () => {
+          data(await api.POST("/workspaces/{workspace}/budgets", { params: { path: { workspace } }, body }));
+          form.reset();
+          setScope("workspace");
+          await refresh();
+        });
+      };
+      const clash = currencyClash(body, list.data ?? [], providers.data ?? []);
+      if (clash.length === 0) { create(); return; }
+      ask({ title: `Create a budget in ${body.currency}?`, action: "Create budget", detail: `Spend in one currency cannot count against a budget in another. ${clash.join(" ")} Where both apply, agent runs and AI requests are refused until they agree.` }, create);
     }}>
       <legend>New budget</legend>
       <div className="row">

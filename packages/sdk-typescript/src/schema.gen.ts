@@ -3277,7 +3277,8 @@ export interface paths {
         };
         /** @description The caller's in-app notifications, newest first. Notifications about issues the caller can no longer read are left out of the list and the unread count. */
         get: operations["listNotifications"];
-        put?: never;
+        /** @description Marks several of the caller's notifications read or unread at once. Ids that are not in the caller's inbox are left out; `updated` counts what changed. */
+        put: operations["markNotifications"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7730,7 +7731,10 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** @enum {string} */
+        /**
+         * @description What a run needs. `attention`: a person (a start approval while queued, another approval, a failure, a lost agent or a passed budget). `finished`: succeeded or canceled. `active`: the rest.
+         * @enum {string}
+         */
         AgentRunGroup: "attention" | "active" | "finished";
         AgentRunList: {
             items: components["schemas"]["AgentRun"][];
@@ -14176,6 +14180,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    markNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                    read: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        updated: number;
+                    };
                 };
             };
             default: components["responses"]["Problem"];

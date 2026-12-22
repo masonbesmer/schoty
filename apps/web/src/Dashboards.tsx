@@ -5,17 +5,22 @@ import { sameDoc } from "./richtext.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
-import { ScheduleFlags } from "./Schedule.tsx";
+import { ScheduleFlags, markLabel } from "./Schedule.tsx";
+import { DateText } from "./Badges.tsx";
+import { ViewHead } from "./ProjectHeader.tsx";
+import { NavIcon } from "@schoty/design-tokens";
+import "./css/board.css";
 import { APIError, api, check, data, message, pages, problemCode, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { focusAfter, focusSoon, pageHeading } from "./focus.ts";
 import { adjust, freeSpot, type Box } from "./grid.ts";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
-import { isWorkspaceAdmin, priorityLabel, useKey, usePeople, useRefresh, useScope, useUnnamed, useViews } from "./issues.ts";
+import { isWorkspaceAdmin, priorityLabel, useKey, usePeople, useRefresh, useScope, useTypesOf, useUnnamed, useViews, workflowStatus, type Issue } from "./issues.ts";
 import { href, navigate, useRoute, follow } from "./route.ts";
-import { useTimeZone } from "./time.ts";
+import { formatDay, useTimeZone } from "./time.ts";
 import { issueCount } from "./naming.ts";
-import { dateRange } from "./dates.ts";
+import { agenda } from "./dates.ts";
+import { firstEntries, viewGroups, narrowerThan, inLayoutOrder } from "./dashboards.ts";
 import { Loading } from "./loading.tsx";
 import { useScrollEdges } from "./Table.tsx";
 import { cut } from "./tooltip.ts";
@@ -75,6 +80,7 @@ function DashboardList() {
     }))),
   });
   return <>
+    <ViewHead top title={<h1 className="view-project">Dashboards</h1>} />
     {list.error && <Alert>{message(list.error)}</Alert>}
     {list.isPending && <Loading>Loading dashboards…</Loading>}
     {list.data?.length === 0 && <p>No dashboards yet.</p>}
@@ -130,31 +136,27 @@ function DashboardPage({ id }: { id: string }) {
     if (behind === "dashboard") void dashboard.refetch();
     else if (behind === "data") void result.refetch();
   }, [behind]); // eslint-disable-line react-hooks/exhaustive-deps
-  const back = <a className="back" href={href({ workspace, page: "dashboards" })} onClick={(event) => { follow(event, { workspace, page: "dashboards" }); }}>All dashboards</a>;
+  const head = (name: string, actions?: ReactNode) => <ViewHead top actions={actions} title={<>
+    <a className="view-project dash-crumb" href={href({ workspace, page: "dashboards" })} onClick={(event) => { follow(event, { workspace, page: "dashboards" }); }}>Dashboards</a>
+    <span className="view-sep" aria-hidden="true">›</span><h1 id="dashboard-title" className="view-page-name" {...cut(name)}>{name}</h1></>} />;
   if (dashboard.error) {
-    return <>{back}<Alert>{dashboard.error instanceof APIError && (dashboard.error.status === 404 || dashboard.error.status === 400) ? "This dashboard is not available." : message(dashboard.error)}</Alert></>;
+    return <>{head("Dashboard")}<Alert>{dashboard.error instanceof APIError && (dashboard.error.status === 404 || dashboard.error.status === 400) ? "This dashboard is not available." : message(dashboard.error)}</Alert></>;
   }
-  if (!d) return <Loading>Loading dashboard…</Loading>;
+  if (!d) return <>{head("Dashboard")}<Loading>Loading dashboard…</Loading></>;
   const title = (w: Widget) => w.viewId ? `${kindLabel[w.kind]} · ${views.data?.find((v) => v.id === w.viewId)?.name ?? "Saved view"}` : kindLabel[w.kind];
   return <section aria-labelledby="dashboard-title">
-    <div className="section-head">
-      <h2 id="dashboard-title">{d.name}</h2>
-      <span className="actions">
-        {d.canEdit && !editing && <>
-          <button id="edit-dashboard" className="secondary" onClick={() => { setEditing(true); focusSoon("dashboard-name"); }}>Edit dashboard</button>
-          <button className="secondary danger" onClick={() => { setDeleting(true); }}>Delete dashboard</button>
-        </>}
-        {back}
-      </span>
-    </div>
+    {head(d.name, d.canEdit && !editing && <>
+      <button className="quiet danger" onClick={() => { setDeleting(true); }}>Delete dashboard</button>
+      <button id="edit-dashboard" className="secondary" onClick={() => { setEditing(true); focusSoon("dashboard-name"); }}>Edit dashboard</button>
+    </>)}
     {editing ? <DashboardEditor dashboard={d} title={title} onDone={() => { setEditing(false); focusSoon("edit-dashboard"); }} /> : <>
       {result.error && <Alert>{message(result.error)}</Alert>}
       {views.error && <Alert>{`Saved view names could not be loaded: ${message(views.error)}`}</Alert>}
       {d.widgets.length === 0 && <p>This dashboard has no widgets yet.</p>}
-      <div className="dash-grid" aria-busy={result.isFetching}>{d.widgets.map((w, at) => {
+      <div className="dash-grid" aria-busy={result.isFetching}>{inLayoutOrder(d.widgets).map(({ widget: w, at }) => {
         const widget = result.data?.version === d.version ? result.data.widgets[at] : undefined;
-        return <WidgetBox key={at} id={`widget-${String(at)}`} title={title(w)} style={place(w)}>
-          {widget ? <WidgetBody widget={w} result={widget} /> : !result.error && <p role="status">{result.data ? "This dashboard changed; updating…" : "Loading…"}</p>}
+        return <WidgetBox key={at} id={`widget-${String(at)}`} title={<WidgetTitle widget={w} name={w.viewId ? views.data?.find((v) => v.id === w.viewId)?.name : undefined} />} style={place(w)}>
+          {widget ? <WidgetBody widget={w} result={widget} today={result.data?.today ?? ""} /> : !result.error && <p role="status">{result.data ? "This dashboard changed; updating…" : "Loading…"}</p>}
         </WidgetBox>;
       })}</div>
     </>}
@@ -163,7 +165,19 @@ function DashboardPage({ id }: { id: string }) {
 }
 
 /** A widget scrolls inside its grid cell; its last lines fade while more is below (styles.css). */
-function WidgetBox({ id, title, style, children }: { id: string; title: string; style: CSSProperties; children: ReactNode }) {
+/** The view a widget shows, as a link to it, under what kind of widget it is (P05-020). */
+function WidgetTitle({ widget: w, name }: { widget: Widget; name: string | undefined }) {
+  const { workspace } = useScope();
+  if (!w.viewId) {
+    const to = { workspace, page: "home" as const };
+    return <a href={href(to)} onClick={(event) => { follow(event, to); }}>{kindLabel[w.kind]}</a>;
+  }
+  const to = { workspace, view: w.viewId, ...(w.kind === "calendar" && { as: "calendar" as const }) };
+  return <><span className="widget-kind">{kindLabel[w.kind]}<span className="visually-hidden"> ·{" "}</span></span>
+    {name === undefined ? "Saved view" : <a href={href(to)} onClick={(event) => { follow(event, to); }}>{name}</a>}</>;
+}
+
+function WidgetBox({ id, title, style, children }: { id: string; title: ReactNode; style: CSSProperties; children: ReactNode }) {
   const box = useRef<HTMLElement>(null);
   useScrollEdges(box);
   return <section ref={box} className="widget" style={style} tabIndex={0} aria-labelledby={id}><h3 id={id}>{title}</h3>{children}</section>;
@@ -195,22 +209,45 @@ function DeleteDashboard({ dashboard, onClose }: { dashboard: Dashboard; onClose
   </Dialog>;
 }
 
-type Linked = { id: string; key: string; title: string; startDate?: string | null | undefined; dueDate?: string | null | undefined };
-
-function IssueLinks({ items, range = false }: { items: Linked[]; range?: boolean }) {
+function IssueLink({ issue }: { issue: { key: string; title: string } }) {
   const route = useRoute();
+  return <a href={href({ ...route, issue: issue.key })} onClick={(event) => { follow(event, { ...route, issue: issue.key }); }}>
+    <code>{issue.key}</code> <span className="issue-title" {...cut(issue.title)}>{issue.title}</span></a>;
+}
+
+/** The issues of a view with their due dates, an open one past its date marked as on Projects (ADR 0163). */
+function IssueLinks({ items, today }: { items: Issue[]; today: string }) {
+  const projects = [...new Set(items.map((issue) => issue.projectId))];
+  const types = useTypesOf(projects);
   return <ul className="widget-issues">{items.map((issue) => {
-    const when = range ? dateRange(issue) : issue.dueDate;
+    const category = workflowStatus(types[projects.indexOf(issue.projectId)]?.data, issue)?.category;
+    const late = Boolean(issue.dueDate) && (issue.dueDate ?? "") < today && category !== undefined && category !== "done" && category !== "canceled";
     return <li key={issue.id}>
-      <a href={href({ ...route, issue: issue.key })} onClick={(event) => { follow(event, { ...route, issue: issue.key }); }}>
-        <code>{issue.key}</code> <span className="issue-title" {...cut(issue.title)}>{issue.title}</span></a>{when && <span className="muted"><span className="visually-hidden">, </span>{when}</span>}
+      <IssueLink issue={issue} />{issue.dueDate && <span className={late ? "widget-due late" : "widget-due"}><span className="visually-hidden">, </span>
+        {late && <NavIcon name="clock" />}{late ? "Overdue " : "Due "}<DateText value={issue.dueDate} /></span>}
     </li>;
   })}</ul>;
 }
 
+type ScheduleData = NonNullable<WidgetData["calendar"]>;
+
+/** The period as an agenda, like the narrow calendar: its days, today always, with their milestones and at most `limit` issues. */
+function Agenda({ schedule: s, today, limit }: { schedule: ScheduleData; today: string; limit: number }) {
+  const milestones = s.milestones.flatMap((m) => { const day = m.targetDate ?? m.startDate; return day ? [{ id: m.id, name: m.name, day }] : []; });
+  const days = firstEntries(agenda(s.issues, s, today, milestones.map((m) => m.day)), limit);
+  return <ol className="widget-agenda">{days.map(({ day, entries: shown }) => ({ day, shown, names: milestones.filter((m) => m.day === day) })).map(({ day, shown, names }) => <li key={day}>
+    <p className="widget-day">{formatDay(day, { weekday: "short", month: "short", day: "numeric" })}{day === today && <span className="agenda-today">Today</span>}</p>
+    <ul className="widget-issues">
+      {names.map((m) => <li key={m.id}><span className="agenda-diamond" aria-hidden="true">◆</span>Milestone: {m.name}</li>)}
+      {shown.map(({ item, mark }) => <li key={item.id}><IssueLink issue={item} /><span className="widget-due"><span className="visually-hidden">, </span>{markLabel[mark]}</span></li>)}
+      {shown.length === 0 && names.length === 0 && <li className="muted">Nothing on this day.</li>}
+    </ul>
+  </li>)}</ol>;
+}
+
 const redactedNote = <p className="muted">The view’s filter refers to things you can’t see; those conditions match nothing for you.</p>;
 
-function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) {
+function WidgetBody({ widget, result, today }: { widget: Widget; result: WidgetData; today: string }) {
   const { workspace, user } = useScope();
   const people = usePeople([]);
   const unnamed = useUnnamed("");
@@ -220,7 +257,7 @@ function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) 
   }
   const { list, count, calendar, myWork } = result;
   if (list) return <>
-    {list.items.length === 0 ? <p className="muted">No matching issues.</p> : <IssueLinks items={list.items} />}
+    {list.items.length === 0 ? <p className="muted">No matching issues.</p> : <IssueLinks items={list.items} today={today} />}
     <p className="muted">{list.truncated ? `Showing ${String(list.items.length)} of ${String(list.total)} issues` : issueCount(list.total)}</p>
     {list.filterRedacted && redactedNote}
   </>;
@@ -237,22 +274,27 @@ function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) 
   }
   if (calendar) {
     // As many issues as the widget has lines for (a grid row is about three); the view's calendar has them all.
-    const shown = calendar.issues.slice(0, Math.max(5, widget.h * 3 - 3));
+    const limit = Math.max(5, widget.h * 3 - 3);
     const all = widget.viewId && { workspace, view: widget.viewId, as: "calendar" as const };
     return <>
       <ScheduleFlags schedule={calendar} />
-      {calendar.issues.length === 0 ? <p className="muted">Nothing scheduled from {calendar.from} to {calendar.to}.</p> : <IssueLinks items={shown} range />}
-      {shown.length < calendar.issues.length && <p className="muted">Showing {shown.length} of {issueCount(calendar.issues.length)}.{all && <>{" "}
+      {calendar.issues.length + calendar.milestones.length === 0 ? <p className="muted">Nothing scheduled from <DateText value={calendar.from} /> to <DateText value={calendar.to} />.</p>
+        : <Agenda schedule={calendar} today={today} limit={limit} />}
+      {calendar.issues.length > 0 && <p className="muted">{issueCount(calendar.issues.length)} in this period.{all && <>{" "}
         <a href={href(all)} onClick={(event) => { follow(event, all); }}>Open the calendar</a></>}</p>}
     </>;
   }
-  if (myWork) return <dl className="facts">
-    <dt>Overdue</dt><dd>{myWork.overdue.length}</dd>
-    <dt>Due today</dt><dd>{myWork.dueToday.length}</dd>
-    <dt>Next 7 days</dt><dd>{myWork.upcoming.length}</dd>
-    <dt>Later or no due date</dt><dd>{myWork.later.length}</dd>
-    <dt>Unread notifications</dt><dd>{myWork.unreadNotifications}</dd>
-  </dl>;
+  if (myWork) {
+    const fact = (name: string, count: number, page: "home" | "inbox" = "home") => <><dt>{name}</dt><dd>
+      <a href={href({ workspace, page })} aria-label={`${name}: ${String(count)}`} onClick={(event) => { follow(event, { workspace, page }); }}>{count}</a></dd></>;
+    return <dl className="facts">
+      {fact("Overdue", myWork.overdue.length)}
+      {fact("Due today", myWork.dueToday.length)}
+      {fact("Next 7 days", myWork.upcoming.length)}
+      {fact("Later or no due date", myWork.later.length)}
+      {fact("Unread notifications", myWork.unreadNotifications, "inbox")}
+    </dl>;
+  }
   return <p className="notice error">This widget can’t be shown: the server returned no data for it.</p>;
 }
 
@@ -269,6 +311,7 @@ function DashboardForm({ dashboard, title, onLoad, onDone }: { dashboard: Dashbo
   const { workspace } = useScope();
   const refresh = useRefresh();
   const views = useViews();
+  const { projects } = useScope();
   const action = useAction();
   const [name, setName] = useState(dashboard.name);
   const [scope, setScope] = useState(dashboard.scope);
@@ -287,13 +330,14 @@ function DashboardForm({ dashboard, title, onLoad, onDone }: { dashboard: Dashbo
   const add = () => {
     const size = sizes[kind];
     const spot = freeSpot(widgets, size.w, size.h);
-    const view = views.data?.[0]?.id;
+    // A view of the dashboard's own project where there is one; else the person chooses (P05-001).
+    const view = scope === "project" ? views.data?.find((v) => v.scope === "project" && v.scopeId === project)?.id : undefined;
     if (widgets.length >= 24) { setAnnouncement("A dashboard holds at most 24 widgets."); return; }
     if (!spot) { setAnnouncement("There is no free space for another widget of this size."); return; }
     if (kind !== "my_work" && !views.data) { setAnnouncement("Saved views are not loaded yet; try again."); return; }
-    if (kind !== "my_work" && !view) { setAnnouncement("Create a saved view first; this widget shows one."); return; }
+    if (kind !== "my_work" && views.data?.length === 0) { setAnnouncement("Create a saved view first; this widget shows one."); return; }
     setWidgets([...widgets, { ...size, ...spot, kind, ...(kind !== "my_work" && view ? { viewId: view } : {}) }]);
-    setAnnouncement(`Added widget ${String(widgets.length + 1)}, ${kindLabel[kind]}, at ${where(spot)}.`);
+    setAnnouncement(`Added widget ${String(widgets.length + 1)}, ${kindLabel[kind]}, at ${where(spot)}.${kind !== "my_work" && !view ? " Choose its saved view below." : ""}`);
   };
   const change = (at: number, delta: Partial<Box>) => {
     const next = adjust(widgets, at, delta);
@@ -351,12 +395,13 @@ function DashboardForm({ dashboard, title, onLoad, onDone }: { dashboard: Dashbo
     </div>
     <p role="status" className="instruction">{announcement}</p>
     {views.error && <Alert>{`Saved views could not be loaded: ${message(views.error)}`}</Alert>}
-    <p className="instruction">Drag a widget to move it or its corner to resize it, or use the buttons for each widget below.</p>
+    <p className="instruction dash-wide">Drag a widget to move it or its corner to resize it, or use the buttons for each widget below.</p>
+    <p className="instruction dash-narrow">The layout on a wide screen. Use the buttons for each widget below to move and resize it.</p>
     <div className="dash-grid editing" ref={grid} aria-label="Layout preview">{widgets.map((w, at) =>
       <div key={at} className="tile" style={{ ...place(w), ...(drag?.index === at && drag.edge === "move" && { transform: `translate(${String(drag.dx)}px, ${String(drag.dy)}px)` }) }}
         onPointerDown={(event) => { down(event, at); }} onPointerUp={drop} onPointerCancel={() => { setDrag(undefined); }}
         onPointerMove={(event) => { if (drag?.index === at) setDrag({ ...drag, dx: event.clientX - drag.x, dy: event.clientY - drag.y }); }}>
-        <span>{at + 1}. {title(w)}</span>
+        <span>{at + 1}<span className="tile-title">. {title(w)}</span></span>
         <span className="resize" data-edge="resize" aria-hidden="true" />
       </div>)}</div>
     {widgets.map((w, at) => {
@@ -367,10 +412,13 @@ function DashboardForm({ dashboard, title, onLoad, onDone }: { dashboard: Dashbo
       const hidden = views.data !== undefined && !views.data.some((v) => v.id === w.viewId);
       return <fieldset key={at} className="widget-settings">
         <legend>Widget {n}: {kindLabel[w.kind]}</legend>
-        {w.kind !== "my_work" && <label className="field"><span>Saved view</span><select value={w.viewId ?? ""} onChange={(event) => { set(at, { viewId: event.target.value }); }}>
-          {(hidden || !views.data) && <option value={w.viewId ?? ""}>{hidden ? "A view you can’t see (kept)" : "Loading views…"}</option>}
-          {views.data?.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+        {w.kind !== "my_work" && <label className="field"><span>Saved view</span><select value={w.viewId ?? ""} onChange={(event) => { set(at, { viewId: event.target.value }); }} required>
+          {!views.data ? <option value={w.viewId ?? ""}>Loading views…</option> : !w.viewId ? <option value="">Choose a view…</option> : hidden && <option value={w.viewId}>A view you can’t see (kept)</option>}
+          {viewGroups(views.data ?? [], projects).map((group) => <optgroup key={group.name} label={group.name}>
+            {group.views.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</optgroup>)}
         </select></label>}
+        {narrowerThan(views.data?.find((v) => v.id === w.viewId), scope, project) && <p className="notice" role="note">Not everyone who sees this dashboard can see this view.
+          The others read “You don’t have access to this widget’s view.” Choose a view shared as widely, or share this one.</p>}
         {w.kind === "view_list" && <label className="field"><span>Issues shown</span>
           <input type="number" min={1} max={50} required value={w.limit ?? ""} onChange={(event) => { set(at, { limit: Number(event.target.value) }); }} /></label>}
         {w.kind === "calendar" && <label className="field"><span>Days ahead</span>

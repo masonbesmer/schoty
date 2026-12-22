@@ -62,9 +62,8 @@
 
 @media (max-width: 40rem) {
   .projects-go { display: none; }
-  .projects-issues a { grid-template-columns: minmax(0, 1fr) auto; }
-  /* The key stays in the link's name. */
-  .projects-issue-key { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* The key stays: it alone tells two issues of the same title apart (P04-001). */
+  .projects-issues a { grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem; }
 }
 
 /* Archived projects: folded at the end, the same links once open. */

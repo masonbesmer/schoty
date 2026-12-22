@@ -28,16 +28,18 @@ func aiCall[T any](h *handlers, ctx context.Context, recent bool, fn func(uuid.U
 		return out, nil
 	}
 	var exceeded tenancy.BudgetExceededError
+	var currency tenancy.BudgetCurrencyError
 	switch {
 	case errors.As(err, &exceeded):
-		pb := h.prob(ctx, 402, "budget_exceeded", "The "+exceeded.Scope+" budget does not have room for this request.")
+		pb := h.prob(ctx, 402, "budget_exceeded", budgetExceeded(exceeded, "request"))
 		pb.BudgetId = &exceeded.BudgetID
 		return fail(402, pb), nil
 	case errors.Is(err, identity.ErrRecentAuthRequired):
 		code, pb := h.tenancyProblem(ctx, err)
 		return fail(code, pb), nil
-	case errors.Is(err, tenancy.ErrBudgetCurrency):
-		return fail(409, h.prob(ctx, 409, "budget_currency_mismatch", "A budget that applies is in another currency than the provider's prices.")), nil
+	case errors.As(err, &currency):
+		return fail(409, h.prob(ctx, 409, "budget_currency_mismatch", "This provider's prices are in "+currency.Wanted+", but "+budgetOwner[currency.Scope]+" budget is in "+currency.Currency+
+			". A workspace admin can put both in one currency in Settings › Budgets.")), nil
 	case errors.Is(err, tenancy.ErrBudgetExists):
 		return fail(409, h.prob(ctx, 409, "budget_exists", "A budget for this scope and period exists.")), nil
 	case errors.Is(err, tenancy.ErrAIUnavailable):

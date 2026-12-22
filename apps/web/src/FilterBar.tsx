@@ -8,6 +8,7 @@ import { categoryLabel } from "./IssueRows.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { MAX_VALUES, ME, UNASSIGNED, chipsFromParam, combine, filterProjects, fits, invalidValue, leafChip, namedLeaf, paramFromChips, ruleText, savedFilter, toFilter, withFilter, type Chip, type ChipField, type Condition, type IssueFilter, type Operator } from "./filters.ts";
+import { mergeLabels, pickedOptions, valuesOf } from "./labels.tsx";
 import { fieldGone } from "./grouping.ts";
 import { priorities, priorityLabel, statusesOf, useEpics, useLabelsOf, useMilestonesOf, usePeople, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
@@ -17,7 +18,7 @@ import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.
 
 type Input = "values" | "date" | "datetime" | "number" | "text" | "url";
 /** A field the bar can filter on, with the values the reader may see. */
-type Spec = { field: ChipField; id?: string | undefined; label: string; input: Input; options?: Option[]; operators: Operator[] };
+type Spec = { field: ChipField; id?: string | undefined; label: string; input: Input; options?: (Option & { ids?: string[] })[]; operators: Operator[] };
 
 const ordered: Operator[] = ["lt", "lte", "eq", "gte", "gt"];
 const dateWords: Record<string, string> = { lt: "before", lte: "on or before", eq: "on", gte: "on or after", gt: "after" };
@@ -47,7 +48,7 @@ function useSpecs(projects: string[], epics: string | undefined): Spec[] {
     { field: "type", label: "Type", input: "values", operators: [], options: unique(types.map((type) => ({ id: type.type.key, label: type.type.settings.name }))) },
     { field: "priority", label: "Priority", input: "values", operators: [], options: priorities.map((p) => ({ id: p, label: priorityLabel[p] ?? p })) },
     { field: "assignee", label: "Assignee", input: "values", operators: [], options: [{ id: ME, label: "Me" }, { id: UNASSIGNED, label: "Unassigned" }, ...peopleOptions] },
-    { field: "label", label: "Label", input: "values", operators: [], options: unique(labels.flatMap((q) => q.data ?? []).map((l) => ({ id: l.id, label: l.name }))) },
+    { field: "label", label: "Label", input: "values", operators: [], options: mergeLabels(labels.flatMap((q) => q.data ?? [])) },
     { field: "milestone", label: "Milestone", input: "values", operators: [], options: unique(milestones.flatMap((q) => q.data ?? []).map((m) => ({ id: m.id, label: m.name }))) },
     ...(epics ? [{ field: "epic" as const, label: "Epic", input: "values" as const, operators: [], options: (epicList ?? []).map((e) => ({ id: e.id, label: `${e.key} ${e.title}` })) }] : []),
     { field: "start-date", label: "Start date", input: "date", operators: ordered },
@@ -81,7 +82,7 @@ const specOf = (specs: Spec[], chip: Chip) => specs.find((spec) => spec.field ==
 function summary(spec: Spec | undefined, chip: Chip) {
   const label = spec?.label ?? (chip.field === "custom-field" ? "Field" : chip.field);
   if (!spec || spec.input === "values") {
-    const names = chip.values.map((value) => spec?.options?.find((option) => option.id === value)?.label ?? "Unknown");
+    const names = pickedOptions(spec?.options ?? [], chip.values).map((value) => spec?.options?.find((option) => option.id === value)?.label ?? "Unknown");
     return `${label}: ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${String(names.length - 2)}` : ""}`;
   }
   const value = spec.input === "datetime" ? formatDateTime(chip.values[0] ?? "") : chip.values[0] ?? "";
@@ -106,7 +107,7 @@ function condition(node: IssueFilter, specs: Spec[], projectName: (id: string) =
   const spec = leaf && specOf(specs, { ...leaf, values: [] });
   if (!leaf || !spec) return { field: leaf?.field === "custom-field" ? "A custom field" : node.kind, value: "a value you can’t see" };
   switch (spec.input) {
-    case "values": return { field: spec.label, value: spec.options?.find((option) => option.id === leaf.value)?.label ?? "Unknown" };
+    case "values": return { field: spec.label, value: spec.options?.find((option) => option.id === leaf.value || option.ids?.includes(leaf.value))?.label ?? "Unknown" };
     case "date": return { field: spec.label, value: `${dateWords[leaf.operator ?? "eq"] ?? ""} ${formatDay(leaf.value)}` };
     case "datetime": return { field: spec.label, value: `${dateWords[leaf.operator ?? "eq"] ?? ""} ${formatDateTime(leaf.value)}` };
     case "number": return { field: spec.label, value: `${numberWords[leaf.operator ?? "eq"] ?? ""} ${leaf.value}` };
@@ -158,9 +159,12 @@ function ChipEditor({ spec, chip, onChange }: { spec: Spec; chip: Chip; onChange
   // Keyed by the chip, so an editor never keeps another chip's unapplied operator or value.
   if (spec.input !== "values") return <ValueForm key={`${chip.operator ?? ""}:${chip.values.join()}`} spec={spec} chip={chip} onApply={onChange} />;
   return <>
-    <Picker label={spec.label} options={spec.options ?? []} selected={chip.values} nameOf={() => "Unknown"}
+    <Picker label={spec.label} options={spec.options ?? []} selected={pickedOptions(spec.options ?? [], chip.values)} nameOf={() => "Unknown"}
       // An epic chip names one epic: the newest choice replaces the last.
-      onChange={(values) => { onChange({ ...chip, operator: spec.operators[0], values: spec.field === "epic" ? values.slice(-1) : values.slice(0, MAX_VALUES) }); }} />
+      onChange={(picked) => {
+        const values = valuesOf(spec.options ?? [], picked, chip.values);
+        onChange({ ...chip, operator: spec.operators[0], values: spec.field === "epic" ? values.slice(-1) : values.slice(0, MAX_VALUES) });
+      }} />
     {chip.values.length >= MAX_VALUES && <p className="hint">A filter takes at most {MAX_VALUES} values.</p>}
   </>;
 }

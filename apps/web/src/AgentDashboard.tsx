@@ -2,6 +2,7 @@ import type { components } from "@schoty/sdk";
 import { NavIcon } from "@schoty/design-tokens";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, type ReactNode } from "react";
+import { AgentCall } from "./AgentCall.tsx";
 import { ApprovalItem, PlanView, planOf, questionText, RunControls, RunState, ToneIcon, usePoll } from "./AgentRuns.tsx";
 import { StageGraph } from "./StageGraph.tsx";
 import { approvalKindLabel, isHttps, runDuration, runOutcome, runStateLabel, runTone, stageStateLabel, stageTone, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
@@ -19,6 +20,7 @@ import { Loading } from "./loading.tsx";
 import { TableScroll } from "./Table.tsx";
 import { InfoTip } from "./Tip.tsx";
 import { cut, tip } from "./tooltip.ts";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 
 type State = AgentRun["state"];
@@ -92,7 +94,7 @@ function RunList() {
     <h2 id="runs-title" className="visually-hidden">Agent runs</h2>
     <div className="feed-head">
       <p className="plan-summary">
-        {total === 0 ? !pending && <span>No runs</span> : <>
+        {pending || error ? null : total === 0 ? <span>No runs</span> : <>
           {attention.count > 0 && <span className="attention"><WarningIcon /><strong>{attention.count}</strong> {attention.count === 1 ? "needs" : "need"} attention</span>}
           <span><strong>{active.count}</strong> in progress</span>
           <span><strong>{finished.count}</strong> finished</span>
@@ -107,8 +109,8 @@ function RunList() {
           <option value="">Any</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>
       </form>
     </div>
-    {error && <Alert>{message(error)}</Alert>}
-    {pending && <Loading>Loading runs…</Loading>}
+    {error && <LoadFailed what="Agent runs" error={error} busy={all.some((g) => g.query.isFetching)} onRetry={() => { for (const g of all) if (g.query.error) void g.query.refetch(); }} />}
+    {pending && !error && <Loading>Loading runs…</Loading>}
     {!pending && !error && groups.length === 0 && <div className="plan-empty">
       <span className="plan-empty-icon"><NavIcon name="agents" /></span>
       {filtered ? <p><strong>No agent runs match.</strong> Choose Any in a filter to see more runs.</p>
@@ -137,11 +139,12 @@ function RunRow({ run: r, requester }: { run: AgentRun; requester: string }) {
         <span className="visually-hidden"> — {r.agentName} · {r.pipelineName} v{r.pipelineVersion}</span></Go>
       <p className="feed-sub">
         <span className="feed-key">{r.issueKey}</span>
-        <span aria-hidden="true">{r.agentName} · {r.pipelineName} v{r.pipelineVersion}</span>
-        <span>Requested by {requester}</span>
+        {/* What is wrong comes before who ran it, so a narrow row never hides it (P23-002). */}
         {r.stale && <span className="flag warn">No heartbeat</span>}
         {r.budgetBreached && <span className="flag danger">Budget exceeded</span>}
         {r.costUnknown && !r.budgetBreached && <InfoTip className="flag" text="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</InfoTip>}
+        <span className="feed-context" aria-hidden="true">{r.agentName} · {r.pipelineName} v{r.pipelineVersion}</span>
+        <span>Requested by {requester}</span>
       </p>
     </div>
     <div className="feed-aside">
@@ -185,6 +188,7 @@ function RunDetail({ id }: { id: string }) {
   const decided = (run.approvals ?? []).filter((a) => a.state !== "pending");
   const stageName = (stageId: string | undefined) => stages.find((s) => s.id === stageId)?.name ?? stageId;
   const usage = run.usage;
+  const used = usage && (usage.inputTokens > 0 || usage.outputTokens > 0 || usage.costUnknown || (usage.costMinor ?? 0) > 0);
   const pullRequest = isHttps(run.pullRequestUrl) && run.pullRequestUrl;
   const stageMeta = (s: (typeof stages)[number]) => [
     s.needs.length > 0 && <>after {s.needs.map(stageName).join(", ")}</>,
@@ -199,7 +203,7 @@ function RunDetail({ id }: { id: string }) {
       <div className="run-title">
         <h2 id="run-title" ref={heading} tabIndex={-1}>{run.pipelineName}<span className="visually-hidden"> on {run.issueKey}</span></h2>
         <p className="muted">{run.agentName} on <Go className="key-title" to={{ workspace, project: run.projectId, issue: run.issueId }}><code>{run.issueKey}</code> {run.issueTitle}</Go></p>
-        <p className="run-outcome"><RunState run={run} cost={false} /> <span>{runOutcome(run)}</span></p>
+        <p className="run-outcome"><RunState run={run} cost={false} /> <span>{runOutcome(run, pending.some((a) => a.kind === "question") ? "answer" : contributor ? "decide" : "wait")}</span></p>
       </div>
       {(pullRequest || contributor) && <div className="run-actions">
         {pullRequest && <a className="button" href={pullRequest} target="_blank" rel="noreferrer">Review pull request #{run.pullRequestNumber}</a>}
@@ -238,7 +242,7 @@ function RunDetail({ id }: { id: string }) {
               {a.answer !== undefined && <><dt>Answer</dt><dd><pre className="release-notes" tabIndex={0}>{a.answer}</pre></dd></>}
             </dl>}
             {a.kind === "plan" && <PlanDetails approval={a} label={run.issueKey} />}
-            {a.kind === "permission" && <pre className="release-notes" tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre>}
+            {(a.kind === "permission" || a.kind === "stage" || a.kind === "merge" || a.kind === "custom") && <AgentCall approval={a} label={run.issueKey} />}
           </li>)}</ul>
         </section>}
       </div>
@@ -253,15 +257,15 @@ function RunDetail({ id }: { id: string }) {
           {!run.finishedAt && run.state === "running" && <><dt>Last update</dt><dd>{when(run.updatedAt)}</dd></>}
           <dt>Agent</dt><dd>{run.agentName}</dd>
           <dt>Pipeline</dt><dd>{run.pipelineName}, version {run.pipelineVersion}</dd>
-          {run.lease && !run.finishedAt && <><dt>Connection</dt><dd>{run.stale ? <strong className="run-warn">The agent seems disconnected. </strong> : null}Last heartbeat {when(run.lease.heartbeatAt)}, lease until {when(run.lease.expiresAt)}</dd></>}
+          {run.lease?.heartbeatAt && !run.finishedAt && <><dt>Connection</dt><dd>{run.stale ? <strong className="run-warn">The agent seems disconnected. </strong> : null}Last heartbeat {when(run.lease.heartbeatAt)}, lease until {when(run.lease.expiresAt)}</dd></>}
         </dl>
         <section aria-labelledby="usage-title">
           <h3 id="usage-title">Usage and budget</h3>
-          {usage ? <dl className="run-facts">
-            <dt>Tokens</dt><dd>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</dd>
-            <dt>Cost</dt><dd>{usage.costUnknown || usage.costMinor === undefined ? "Cost unknown: the model has no price set, so only token limits apply." : money(usage.costMinor, usage.currency)}</dd>
-            <dt>Budget</dt><dd>{run.budgetBreached ? <strong className="run-warn">Exceeded; cancellation requested.</strong> : "Within budget."} Reserved {money(usage.estimateMinor, usage.currency)} and {usage.estimateTokens.toLocaleString()} tokens{usage.reservation === "settled" ? ", now settled" : usage.reservation ? ` (${usage.reservation})` : ""}.</dd>
-          </dl> : <p className="muted">No usage reported.</p>}
+          {usage ? used || usage.reservation || run.budgetBreached ? <dl className="run-facts">
+            {used ? <><dt>Tokens</dt><dd>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</dd>
+            <dt>Cost</dt><dd>{usage.costUnknown || usage.costMinor === undefined ? "Cost unknown: the model has no price set, so only token limits apply." : money(usage.costMinor, usage.currency)}</dd></> : <><dt>Usage</dt><dd>None reported yet.</dd></>}
+            <dt>Budget</dt><dd>{run.budgetBreached ? <strong className="run-warn">Exceeded; cancellation requested.</strong> : "Within budget."}{(usage.estimateMinor > 0 || usage.estimateTokens > 0) && ` ${usage.reservation === "settled" ? "It had reserved" : usage.reservation === "released" ? "It no longer reserves" : "Reserved"} ${money(usage.estimateMinor, usage.currency)} and ${usage.estimateTokens.toLocaleString()} tokens.`}</dd>
+          </dl> : <p className="muted">No usage reported.</p> : <p className="muted">No usage reported.</p>}
         </section>
       </aside>
     </div>

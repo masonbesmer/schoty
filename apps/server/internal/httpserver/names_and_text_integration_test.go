@@ -261,3 +261,33 @@ func TestDeletedCommentTextIsGone(t *testing.T) {
 		t.Errorf("unknown format: %v", out)
 	}
 }
+
+// P18-010, P19-009: pickers show statuses and templates by name alone, so one list holds each name once.
+func TestNamesInOneListAreUnique(t *testing.T) {
+	_, owner, workspace, _, _ := bootMembershipServer(t)
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
+	input := func(name string) fieldObject { return fieldObject{"name": name, "type": "task", "title": "x"} }
+	bug := issueBody(t, owner, 201, "POST", eng+"/templates", input("Bug"), "", "")
+	chore := issueBody(t, owner, 201, "POST", eng+"/templates", input("Chore"), "", "")
+	issueBody(t, owner, 201, "POST", ops+"/templates", input("Bug"), "", "") // another project's list
+	if out := issueBody(t, owner, 409, "POST", eng+"/templates", input(" bUG "), "", ""); out["code"] != "name_taken" {
+		t.Errorf("second template: %v", out)
+	}
+	if out := issueBody(t, owner, 409, "PUT", eng+"/templates/"+chore["id"].(string), input("BUG"), `"1"`, ""); out["code"] != "name_taken" {
+		t.Errorf("renamed template: %v", out)
+	}
+	issueBody(t, owner, 200, "PUT", eng+"/templates/"+bug["id"].(string), input("BUG"), `"1"`, "")
+
+	status := func(id, name string) fieldObject {
+		return fieldObject{"id": id, "name": name, "category": "todo", "color": "#6b7280"}
+	}
+	flow := func(second string) fieldObject {
+		return fieldObject{"name": "Flow", "definition": fieldObject{"initialStatus": "in-review", "transitions": []any{},
+			"statuses": []any{status("in-review", "In review"), status("in-review-2", second)}}}
+	}
+	if out := issueBody(t, owner, 422, "POST", workspace+"/workflows", flow("in REVIEW "), "", "flow-1"); fieldCode(out) != "definition.statuses:duplicate" {
+		t.Errorf("two statuses of one name: %v", out)
+	}
+	issueBody(t, owner, 201, "POST", workspace+"/workflows", flow("In QA"), "", "flow-2")
+}
