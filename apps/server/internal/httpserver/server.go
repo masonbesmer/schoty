@@ -86,6 +86,10 @@ func New(d Deps) http.Handler {
 	if d.Hub == nil {
 		d.Hub = realtime.NewHub(60 * time.Second)
 	}
+	// A revoked session or a disabled account ends its open streams now, not at the next heartbeat.
+	if d.Identity != nil {
+		d.Identity.OnSessionsEnded(d.Hub.NotifyUser)
+	}
 	ops := opsCollector{pool: d.Pool, hub: d.Hub, log: d.Log, push: d.Push}
 	if d.Attachments != nil {
 		ops.quotaBytes = d.Attachments.QuotaBytes

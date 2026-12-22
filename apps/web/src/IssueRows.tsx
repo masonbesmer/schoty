@@ -207,7 +207,7 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
         onChange={(event) => { selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked); }} /></label>}
       {/* An empty group keeps the checkbox's slot, so every group's name starts at the same place (A17-10). */}
       {selection && group.issues.length === 0 && <span className="row-check" aria-hidden="true" />}
-      <h3><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
+      <h3 aria-level={2}><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
         <NavIcon name="expand" />{category && <span className={`row-status status-${category}`}><StatusIcon category={category} /></span>}
         <span>{group.label}</span> {loadedOnly
           // Groups of a list still loading count only what has loaded: the header says so (A06-7).

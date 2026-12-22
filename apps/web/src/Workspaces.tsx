@@ -32,8 +32,18 @@ export function Workspaces({ user }: { user: Me }) {
   useEffect(() => {
     if (location.hash !== "#new-workspace") return;
     const field = document.getElementById("new-workspace");
-    field?.scrollIntoView({ block: "center" });
-    field?.focus();
+    const page = field?.closest("main");
+    if (!field || !page) return;
+    const show = () => { field.scrollIntoView({ block: "center" }); };
+    field.focus({ preventScroll: true });
+    show();
+    // The sections above the form load after it and push it down: the page stays with the field until the person acts (P20-001).
+    const moved = new ResizeObserver(show);
+    moved.observe(page);
+    const acts = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const stop = () => { moved.disconnect(); acts.forEach((act) => { removeEventListener(act, stop); }); };
+    acts.forEach((act) => { addEventListener(act, stop, { passive: true }); });
+    return stop;
   }, []);
   const open = (workspace: string) => { location.assign(`/?workspace=${workspace}`); };
   const path = (workspace: string) => ({ params: { path: { workspace } } });
@@ -51,7 +61,7 @@ export function Workspaces({ user }: { user: Me }) {
     }}>
       <fieldset disabled={action.busy}>
         <Field id="new-workspace" label="Workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
-        <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
+        <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
         <p id="workspace-slug-rule" className="muted">Use {slugRule}.</p>
         <button type="submit">{action.busy ? "Working…" : "Create workspace"}</button>
       </fieldset>
@@ -64,20 +74,20 @@ export function Workspaces({ user }: { user: Me }) {
         {row.deletedByName ? ` by ${row.deletedByName}` : ""}</>})</span>{" "}
         {row.deletedAt ? <><button type="button" className="secondary" disabled={action.busy} onClick={() => {
           action.run(async () => { check(await api.POST("/admin/workspaces/{workspace}/restore", path(row.id))); await load(); });
-        }}>Restore</button>{" "}<button type="button" className="secondary danger" disabled={action.busy} onClick={() => {
+        }}>Restore<span className="visually-hidden"> {row.name}</span></button>{" "}<button type="button" className="secondary danger" disabled={action.busy} onClick={() => {
           // Typing the name guards the one step that cannot be undone (A03-13, ADR 0104).
           ask({ title: `Permanently delete ${row.name}?`, detail: "All of its data, files and audit log are erased and cannot be restored.", action: "Delete permanently", typed: row.name }, () => {
             action.run(async () => { check(await api.POST("/admin/workspaces/{workspace}/purge", path(row.id))); await load(); });
           });
-        }}>Delete permanently</button></> : <>
-          {row.isMember ? <a href={`/?workspace=${row.id}`}>Open</a> : <button type="button" className="secondary" disabled={action.busy} onClick={() => {
+        }}>Delete permanently<span className="visually-hidden"> {row.name}</span></button></> : <>
+          {row.isMember ? <a href={`/?workspace=${row.id}`}>Open<span className="visually-hidden"> {row.name}</span></a> : <button type="button" className="secondary" disabled={action.busy} onClick={() => {
             action.run(async () => { check(await api.POST("/admin/workspaces/{workspace}/join", path(row.id))); open(row.id); });
-          }}>Join as owner</button>}{" "}
+          }}>Join as owner<span className="visually-hidden"> of {row.name}</span></button>}{" "}
           <button type="button" className="secondary danger" disabled={action.busy} onClick={() => {
             ask({ title: `Delete ${row.name}?`, detail: "It disappears for every member at once. You can restore it here.", action: "Delete" }, () => {
               action.run(async () => { check(await api.DELETE("/workspaces/{workspace}", path(row.id))); await load(); });
             });
-          }}>Delete</button>
+          }}>Delete<span className="visually-hidden"> {row.name}</span></button>
         </>}
       </li>)}</ul>
     </>}

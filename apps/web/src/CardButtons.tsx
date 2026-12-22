@@ -18,10 +18,10 @@ import { tip } from "./tooltip.ts";
  * A card's property button (ADR 0091): a 28px bordered link button that opens `popup` 16px under it. `name` is its
  * accessible name. Read-only viewers get the same content as text.
  */
-function PopButton({ name, className, editable, children, popup, textNamed = false, tooltip }: {
+function PopButton({ name, issue, className, editable, children, popup, textNamed = false, tooltip }: {
   /** The hover text for the button (ADR 0092); read-only marks show `name`. */
   tooltip?: string | undefined;
-  name: string; className: string; editable: boolean; children: ReactNode; popup: (close: () => void) => ReactNode;
+  name: string; /** The issue's key, at the end of the button's name: a board has dozens of the same button (P16-008). */ issue: string; className: string; editable: boolean; children: ReactNode; popup: (close: () => void) => ReactNode;
   /** The visible text names the button (dates), so `name` only titles the popup: a spoken name must contain the visible text. */
   textNamed?: boolean;
 }) {
@@ -37,7 +37,7 @@ function PopButton({ name, className, editable, children, popup, textNamed = fal
   return <>
     {/* Named by hidden text, not aria-label: the visible marks (initials, icons, a short value) are decoration beside it. */}
     <button ref={anchor} id={`${id}-button`} type="button" className={className} {...tip(tooltip ?? (textNamed ? undefined : name))} popoverTarget={`${id}-pop`} draggable={false}
-      onClick={() => { setOpen(true); }}>{textNamed ? children : <><span className="pop-marks" aria-hidden="true">{children}</span><span className="visually-hidden">{name}</span></>}</button>
+      onClick={() => { setOpen(true); }}>{textNamed ? <>{children}<span className="visually-hidden">, {issue}</span></> : <><span className="pop-marks" aria-hidden="true">{children}</span><span className="visually-hidden">{name}, {issue}</span></>}</button>
     <Popover id={`${id}-pop`} anchor={anchor} label={name} className="select-pop" placement={{ gap: 16 }} onClosed={() => { setOpen(false); }}>{open && popup(close)}</Popover>
   </>;
 }
@@ -68,7 +68,7 @@ export function CardAssignee({ issue, editable, names }: { issue: Issue; editabl
   };
   const [first] = names;
   const name = first ? `Assignees: ${names.join(", ")}` : "Add assignee";
-  return <PopButton name={name} className="card-assignee" editable={editable} tooltip={first ? `Assigned to ${names.join(", ")}` : "Unassigned"}
+  return <PopButton issue={issue.key} name={name} className="card-assignee" editable={editable} tooltip={first ? `Assigned to ${names.join(", ")}` : "Unassigned"}
     popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={items()} selected={issue.assigneeIds} empty="No people"
       onPick={(value) => { send({ assigneeIds: toggle(issue.assigneeIds, value) }, "assignees"); }} />}>
     {first ? <Avatar name={first} /> : <NoAssigneeIcon />}
@@ -86,23 +86,23 @@ export function CardButtons({ issue, editable, priority, dates, children }: { is
   const milestone = milestoneItems.find((item) => item.id && item.id === issue.milestoneId)?.label;
   const level = priorityLabel[issue.priority] ?? issue.priority;
   return <div className="card-buttons">
-    {priority && <PopButton name={issue.priority === "none" ? "Set priority" : `Priority: ${level}`} className={`card-button icon-only card-priority priority-${issue.priority}`} editable={editable} tooltip="Set priority…"
+    {priority && <PopButton issue={issue.key} name={issue.priority === "none" ? "Set priority" : `Priority: ${level}`} className={`card-button icon-only card-priority priority-${issue.priority}`} editable={editable} tooltip="Set priority…"
       popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems} selected={[issue.priority]}
         onPick={(value) => { close(); if (value !== issue.priority) send({ priority: value as Issue["priority"] }, "priority"); }} />}>
       {issue.priority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={issue.priority} />}
     </PopButton>}
     {children}
-    {milestones.length > 0 && <PopButton name={milestone ? `Milestone: ${milestone}` : "Milestone"} className={`card-button${milestone ? "" : " empty"}`} editable={editable} tooltip="Add to Milestone"
+    {milestones.length > 0 && <PopButton issue={issue.key} name={milestone ? `Milestone: ${milestone}` : "Milestone"} className={`card-button${milestone ? "" : " empty"}`} editable={editable} tooltip="Add to Milestone"
       popup={(close) => <SelectPopup label="Milestone" search="Select Milestone" items={milestoneItems} selected={[issue.milestoneId ?? ""]}
         onPick={(value) => { close(); if (value !== (issue.milestoneId ?? "")) send({ milestoneId: { value: value || null } }, "milestone"); }} />}>
       <NavIcon name="milestones" /><span className="card-button-text">{milestone ?? "Milestone"}</span>
     </PopButton>}
-    {dates && issue.startDate && <PopButton name="Start date" textNamed className="card-button card-date" editable={editable}
+    {dates && issue.startDate && <PopButton issue={issue.key} name="Start date" textNamed className="card-button card-date" editable={editable}
       popup={(close) => <DuePopup title="Start date" caption="Work starts on this date" value={issue.startDate ?? ""} close={close}
         onPick={(value) => { if (value !== issue.startDate) send({ startDate: { value: value || null } }, "start date"); }} />}>
       <DateIcon /><DateText prefix="Start " value={issue.startDate} />
     </PopButton>}
-    {dates && issue.dueDate && <PopButton name="Due date" textNamed className="card-button card-date" editable={editable}
+    {dates && issue.dueDate && <PopButton issue={issue.key} name="Due date" textNamed className="card-button card-date" editable={editable}
       popup={(close) => <DuePopup value={issue.dueDate ?? ""} close={close}
         onPick={(value) => { if (value !== issue.dueDate) send({ dueDate: { value: value || null } }, "due date"); }} />}>
       <DateIcon /><DateText prefix="Due " value={issue.dueDate} />

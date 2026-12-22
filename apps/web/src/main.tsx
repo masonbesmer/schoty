@@ -9,7 +9,8 @@ import "./styles.css";
 import { installTooltips } from "./tooltip.ts";
 
 applyTheme(readPreference("theme") ?? "system");
-applyAccent(cachedAccent());
+// Without a known accent the workspace's outline is drawn in graphite, so it does not turn from blue to the person's own (P28-007).
+applyAccent(cachedAccent() ?? (location.pathname === "/" ? "graphite" : "blue"));
 installTooltips();
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");

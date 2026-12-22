@@ -88,7 +88,7 @@ func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, targ
 	if err := s.RequireRecentAuth(p); err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	return s.sessionsEnded(target, pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		u, err := q.GetUser(ctx, target)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && u.Kind != "person") {
@@ -148,7 +148,7 @@ func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, targ
 		}
 		return s.audit(ctx, q, m, &p.UserID, "admin.user_updated", "user", target.String(), map[string]any{
 			"name": name != u.DisplayName, "email": normalized != u.EmailNormalized, "status": status, "instance_admin": admin})
-	})
+	}))
 }
 
 // AdminSetPassword sets a person's password without email and signs them out everywhere.
@@ -165,7 +165,7 @@ func (s *Service) AdminSetPassword(ctx context.Context, m Meta, p Principal, tar
 	if err != nil {
 		return err
 	}
-	return s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
+	return s.sessionsEnded(target, s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
 		if err := selfFactorChange(ctx, q, p, target); err != nil {
 			return err
 		}
@@ -181,7 +181,7 @@ func (s *Service) AdminSetPassword(ctx context.Context, m Meta, p Principal, tar
 			}
 		}
 		return s.audit(ctx, q, m, &p.UserID, "admin.user_password_set", "user", target.String(), nil)
-	})
+	}))
 }
 
 // selfFactorChange guards an administrator setting their own password or resetting their
@@ -197,7 +197,7 @@ func selfFactorChange(ctx context.Context, q *sqlcdb.Queries, p Principal, targe
 
 // AdminResetTwoFactor removes a person's authenticator, recovery codes and passkeys.
 func (s *Service) AdminResetTwoFactor(ctx context.Context, m Meta, p Principal, target uuid.UUID) error {
-	return s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
+	return s.sessionsEnded(target, s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
 		if err := selfFactorChange(ctx, q, p, target); err != nil {
 			return err
 		}
@@ -215,14 +215,14 @@ func (s *Service) AdminResetTwoFactor(ctx context.Context, m Meta, p Principal, 
 			return err
 		}
 		return s.audit(ctx, q, m, &p.UserID, "admin.user_two_factor_reset", "user", target.String(), nil)
-	})
+	}))
 }
 
 // AdminSignOut ends all of a person's sessions and API tokens.
 func (s *Service) AdminSignOut(ctx context.Context, m Meta, p Principal, target uuid.UUID) error {
-	return s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
+	return s.sessionsEnded(target, s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
 		return s.signOutEverywhere(ctx, q, m, p, target, "admin")
-	})
+	}))
 }
 
 // AdminUnlinkSSO removes a person's single sign-on link.

@@ -13,8 +13,9 @@ import { accents, showAccent, type Accent } from "./accent.ts";
 import { Picker } from "./Picker.tsx";
 import { QrCode } from "./QrCode.tsx";
 import { describeClient, signInMethod } from "./sessions.ts";
-import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, timeZones, zoneAliases, zoneLabel } from "./time.ts";
+import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, timeZone, timeZones, zoneAliases, zoneLabel } from "./time.ts";
 import { Loading } from "./loading.tsx";
+import { useTitle } from "./title.ts";
 
 type Security = {
   enabled: boolean;
@@ -47,7 +48,10 @@ function PasswordField({ label = "Current password" }: { label?: string }) {
   return <Field label={label} name="password" type="password" autoComplete="current-password" />;
 }
 
+const sessionName = (session: components["schemas"]["SessionInfo"]) => session.kind === "native" ? session.clientLabel || "Schoty for iOS" : describeClient(session.clientLabel);
+
 export function Account({ instance, user }: { instance: Instance; user: Me }) {
+  useTitle("Account");
   const [security, setSecurity] = useState<Security>();
   const [loadError, setLoadError] = useState("");
   const [enrollment, setEnrollment] = useState<{ secret: string; uri: string }>();
@@ -271,10 +275,12 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       </section>}
       <section className="panel">
         <h2 id="sessions-title" tabIndex={-1}>Sessions</h2>
+        <p className="muted">Times are shown in {timeZone()}.</p>
         <ul className="records">
-          {security.sessions.map((session) => <li key={session.id}>
-            <div><strong>{session.kind === "native" ? (session.clientLabel || "Schoty for iOS") : describeClient(session.clientLabel)}</strong>
-              {session.current && <span className="badge">This session</span>}
+          {/* This session first, the others as the server lists them: last active first (P01-012). */}
+          {[...security.sessions].sort((a, b) => Number(b.current) - Number(a.current)).map((session) => <li key={session.id}>
+            <div><strong>{sessionName(session)}</strong>
+              {session.current && <> <span className="badge">This session</span></>}
               <p>Signed in {formatDateTime(session.createdAt)}{signInMethod[session.authMethod] && ` with ${signInMethod[session.authMethod] ?? ""}`}
                 {!session.current && <> · Last active {formatDateTime(session.lastSeenAt)}</>}</p></div>
             {!session.current && <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
@@ -282,7 +288,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
               refocus.current = "sessions-title";
               setNotice("Session revoked.");
               await refresh();
-            })}>Revoke session</button>}
+            })}>Revoke session<span className="visually-hidden">: {sessionName(session)}, signed in {formatDateTime(session.createdAt)}</span></button>}
           </li>)}
         </ul>
         {/* One call ends them all at once (A01-8, ADR 0102). */}

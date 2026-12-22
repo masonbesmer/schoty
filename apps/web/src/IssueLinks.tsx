@@ -131,7 +131,7 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
   const items = files.data ?? [];
   if (items.length === 0) return files.error ? <Alert>{message(files.error)}</Alert> : null;
   return <section aria-labelledby={`${id}-title`} className="attachments">
-    <h3 id={`${id}-title`}>Attachments</h3>
+    <h3 aria-level={2} id={`${id}-title`}>Attachments</h3>
     {files.error && <Alert>{message(files.error)}</Alert>}
     <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
       {/* A verified PNG, JPEG or GIF shows a thumbnail (A17-20); the name beside it is the link. */}

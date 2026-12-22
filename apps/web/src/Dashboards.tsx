@@ -12,6 +12,7 @@ import { useTimeZone } from "./time.ts";
 import { issueCount } from "./naming.ts";
 import { dateRange } from "./dates.ts";
 import { Loading } from "./loading.tsx";
+import { useTitle } from "./title.ts";
 
 type Dashboard = components["schemas"]["Dashboard"];
 type Widget = components["schemas"]["DashboardWidget"];
@@ -109,6 +110,7 @@ function DashboardPage({ id }: { id: string }) {
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/dashboards/{dashboard}", { params: { path: { workspace, dashboard: id } }, signal })),
   });
   const d = dashboard.data;
+  useTitle(d?.name ?? "Dashboard");
   // Relative date filters ("due this week") resolve in the display time zone (ADR 0095).
   const zone = useTimeZone();
   const result = useQuery({

@@ -446,7 +446,7 @@ function DeletedProjects() {
           await client.invalidateQueries({ queryKey: key("admin", "deleted-projects") });
           await refresh();
         });
-      }}>Restore</button>
+      }}>Restore<span className="visually-hidden"> {p.name}</span></button>
       {(role === "owner" || instanceAdmin) && <>{" "}<button className="secondary danger" disabled={action.busy} onClick={() => {
         ask({ title: `Permanently delete ${p.name}?`, detail: "Its issues, comments and files are erased and cannot be restored. The key stays reserved.", action: "Delete permanently" }, () => {
           action.run(async () => {
@@ -454,7 +454,7 @@ function DeletedProjects() {
             await client.invalidateQueries({ queryKey: key("admin", "deleted-projects") });
           });
         });
-      }}>Delete permanently</button></>}</li>)}</ul>
+      }}>Delete permanently<span className="visually-hidden"> {p.name}</span></button></>}</li>)}</ul>
     <Alert>{action.error}</Alert>
   </section>;
 }

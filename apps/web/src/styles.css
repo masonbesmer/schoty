@@ -61,8 +61,11 @@ form button { justify-self: start; }
 .check { min-height: var(--target); display: flex; align-items: center; gap: .5rem; }
 .notice { background: var(--notice); border-radius: var(--radius-md); padding: .75rem 1rem; overflow-wrap: anywhere; border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent); }
 .upgrade-notice { display: grid; gap: .5rem; margin: .75rem 1rem; }
-.upgrade-notice :is(h2, ul, p) { margin: 0; }
-.upgrade-notice h2 { font-size: 1rem; }
+.upgrade-notice :is(ul, p) { margin: 0; }
+.upgrade-notice .upgrade-title { font: 600 1rem/1.3 var(--display); }
+.upgrade-notice summary { min-block-size: 24px; color: var(--muted); cursor: pointer; }
+@media (min-width: 651px) { .upgrade-notice summary { display: none; } }
+@media (max-width: 650px) { .upgrade-notice { margin-block: .25rem .5rem; padding-block: .5rem; } }
 .error { color: var(--danger); border-inline-start: 3px solid var(--danger); padding-inline-start: .625rem; }
 .skip { position: fixed; z-index: 5; inset: .5rem auto auto .5rem; transform: translateY(-150%); background: var(--panel); padding: .6rem; }
 .skip:focus { transform: translateY(0); }
@@ -113,6 +116,7 @@ code { font-family: var(--mono); }
 .panel form { max-width: 25rem; }
 .records li { border-block-end: 1px solid var(--divider); padding-block: .75rem; }
 .records li p { margin-block: .2rem .6rem; }
+.records li .badge { margin-inline-start: .35rem; }
 .one-time, .command { display: block; padding: .75rem; margin-block: .75rem; background: var(--sunken); border-radius: var(--radius); overflow-wrap: anywhere; user-select: all; }
 .codes { columns: 2; }
 /* A code stays on one line; a phone gets one column (A02-7). */
@@ -270,8 +274,15 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
   .auth-card { padding: 1.5rem 1.25rem; }
   .content { margin-inline-start: .5rem; }
   .workspace-main { padding: 1rem; }
-  .toolbar-actions { margin-inline-start: 0; }
+  /* The search takes what the row leaves; where that is too little to read, it has the second row to itself (below), so the
+     account button never stands alone on one (P28-013). */
+  .toolbar .search { flex-basis: 10rem; }
+  .toolbar input[type="search"] { text-overflow: ellipsis; }
+  /* Back on scrolling up (useRevealOnScrollUp), over what sticks to the top of the page. */
+  .toolbar[data-reveal] { position: sticky; inset-block-start: 0; z-index: 5; background: var(--canvas); box-shadow: 0 1px var(--line), var(--shadow-1); animation: bar-in var(--fast) var(--ease); }
 }
+@media (max-width: 27.5em) { .toolbar .search { order: 1; flex-basis: 100%; max-width: none; } }
+@keyframes bar-in { from { transform: translateY(-50%); } }
 .inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; margin-block: .75rem; }
 .inline-form .field { flex: 1 1 12rem; }
 /* A select keeps its longest option readable; a button in a field row keeps its own height (A17-14 b). */
@@ -324,6 +335,9 @@ kbd { font: 500 var(--text-xs)/1.6 var(--mono); border: 1px solid var(--line); b
 .bulk-bar fieldset { flex-wrap: wrap; align-items: end; }
 .bulk-bar p { margin-block: 0 .5rem; }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem 1rem; border: 0; padding: 0; }
+.not-available { display: grid; justify-items: start; gap: .75rem; }
+.not-available > * { margin: 0; }
+.archived-note { margin: .75rem 0; max-inline-size: none; }
 .badge { margin-inline-start: auto; min-width: 1.4rem; padding: 0 .4rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: .75rem; font-weight: 700; text-align: center; }
 /* A group's toggle is at least 24px tall (WCAG 2.5.8) and a full touch target under a finger, the text centred in it;
    the row's dot and title say what it is (ADR 0167). */
@@ -656,10 +670,11 @@ a.key-title { gap: .35em; }
 .view-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-block-end: 1rem; box-shadow: inset 0 -2px var(--divider); }
 .view-bar .tabs { margin-block-end: 0; box-shadow: none; }
 #board-title, #view-title { font-size: 1.15rem; }
-/* Announcements (copy, move, trash) also show briefly as a toast. */
-.toast { position: fixed; z-index: 60; inset: auto 1rem 1rem auto; max-width: min(28rem, calc(100vw - 2rem)); margin: 0; padding: .5rem .75rem;
-  background: var(--panel); border-radius: var(--radius-lg); box-shadow: var(--overlay); }
-.toast:empty { display: none; }
+/* What is read out stays at the window's corner, so it never makes the page taller. */
+#announcer { position: fixed; inset: 0 auto auto 0; }
+/* Announcements (copy, move, trash) also show briefly as a toast, in the top layer. */
+.toast { inset: auto 1rem 1rem auto; max-width: min(28rem, calc(100vw - 2rem)); margin: 0; padding: .5rem .75rem;
+  background: var(--panel); color: var(--ink); border: 0; border-radius: var(--radius-lg); box-shadow: var(--overlay); }
 /* Filter bar (V12-2): chips combine with AND; each opens a popover editor in the top layer. */
 .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .75rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; margin: 0; padding: 0; }

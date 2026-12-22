@@ -1,5 +1,5 @@
 import { useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from "react";
 import { api } from "./api.ts";
 import { tip } from "./tooltip.ts";
 
@@ -13,10 +13,38 @@ type Message = {
 };
 
 // Query key segments (after ["schoty", user, workspace]) that an issue event can affect.
-const issueKeys = new Set(["issues", "backlog", "board", "search", "trash", "issue", "home", "notifications", "schedule", "dashboard"]);
-const viewKeys = new Set(["views", "view", "board", "schedule", "dashboard"]);
-const notificationKeys = new Set(["notifications", "home"]);
-const agentRunKeys = new Set(["agent-runs", "approvals"]);
+const issueKeys = new Set(["issues", "issue-children", "backlog", "board", "epics", "milestones", "search", "trash", "issue", "home", "notifications", "schedule", "dashboard"]);
+/** The segments each kind of resource can affect. */
+const resourceKeys: Record<string, Set<string>> = {
+  issue: issueKeys, issue_relation: issueKeys,
+  comment: new Set(["issue"]), attachment: new Set(["issue"]),
+  view: new Set(["views", "view", "board", "schedule", "dashboard"]),
+  dashboard: new Set(["dashboard"]),
+  notification: new Set(["notifications", "home"]),
+  agent_run: new Set(["agent-runs", "approvals"]),
+  label: new Set(["labels", "search"]),
+  field: new Set(["admin", "project-types"]),
+  publication: new Set(["admin"]),
+};
+/** Events about one part of a project, a workflow or the workspace, whose resource says less than their type. */
+const eventKeys: Record<string, Set<string>> = {
+  "project.milestones_changed": new Set(["milestones", "schedule", "board", "home"]),
+  "project.template_created": new Set(["templates"]), "project.template_updated": new Set(["templates"]), "project.template_deleted": new Set(["templates"]),
+  "project.recurrence_created": new Set(["recurrences"]), "project.recurrence_updated": new Set(["recurrences"]), "project.recurrence_deleted": new Set(["recurrences"]),
+  "project.recurrence_paused": new Set(["recurrences"]), "project.recurrence_resumed": new Set(["recurrences"]),
+  "project.pipelines_changed": new Set(["pipelines", "pipeline-versions"]),
+  "project.automations_changed": new Set(["automations"]),
+  "workflow.created": new Set(["admin"]), "workflow.draft_updated": new Set(["admin"]), "workflow.draft_cloned": new Set(["admin"]),
+  "workspace.agent_profiles_changed": new Set(["agent-profiles", "admin"]),
+};
+
+/**
+ * What an event can have changed, as key segments, or undefined for everything (P26-011). A comment refetches the issue
+ * it is on, not every list and the rate-limited schedule and dashboards; a project, a published workflow, a membership
+ * or a kind this client does not know can change anything on screen.
+ */
+export const eventSegments = (eventType: string | undefined, resourceType: string | undefined): Set<string> | undefined =>
+  eventKeys[eventType ?? ""] ?? resourceKeys[resourceType ?? ""];
 
 const fetching = (query: Query) => query.state.fetchStatus === "fetching";
 /** Queries already set to refetch once their fetch in flight lands. */
@@ -118,6 +146,9 @@ export class Stream {
   private watching: string | undefined;
   private presenceTimer: ReturnType<typeof setInterval> | undefined;
   private presenceEvery = 20_000;
+  /** How long the stream may be silent before it counts as dead; the server says how often it speaks (`heartbeatMs`). */
+  private silence: number | undefined;
+  private watchdog: ReturnType<typeof setTimeout> | undefined;
   private listeners = new Set<() => void>();
   private refetches = coalescer((segments) => { invalidateScope(this.client, this.key(), segments); });
   /**
@@ -183,21 +214,48 @@ export class Stream {
     const url = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/v2/events`;
     const socket = new WebSocket(url);
     this.socket = socket;
+    let greeted = false;
     socket.onmessage = (event) => {
-      if (typeof event.data === "string") this.receive(JSON.parse(event.data) as Message);
+      if (this.socket !== socket || typeof event.data !== "string") return;
+      greeted = true;
+      this.receive(JSON.parse(event.data) as Message);
+      this.listen(socket);
     };
-    socket.onclose = (event) => {
-      if (this.socket !== socket) return;
-      this.socket = undefined;
-      clearInterval(this.presenceTimer);
-      this.release(false);
-      if (this.closed || this.status === "revoked") return;
-      if (event.code === 4403) { this.revoke(); return; }
-      this.setStatus("offline");
-      // Exponential backoff with full jitter, capped at 30 seconds.
-      const delay = Math.random() * Math.min(30_000, 1_000 * 2 ** this.attempts++);
-      this.timer = setTimeout(() => { this.connect(); }, delay);
-    };
+    socket.onclose = (event) => { this.lost(socket, event.code, greeted); };
+  }
+
+  /**
+   * Expects to hear from the server again within two and a half heartbeats. A connection that died without a close
+   * (sleep, a changed network) would otherwise read as live while nothing arrives (P26-010).
+   */
+  private listen(socket: WebSocket) {
+    clearTimeout(this.watchdog);
+    if (this.socket !== socket || !this.silence) return;
+    this.watchdog = setTimeout(() => {
+      // The close handshake needs the dead connection too, so its close event is not waited for.
+      this.lost(socket, undefined, true);
+      socket.close();
+    }, this.silence);
+  }
+
+  /** The connection ended or fell silent: says so, forgets who else is viewing, and reconnects unless access ended. */
+  private lost(socket: WebSocket, code: number | undefined, greeted: boolean) {
+    if (this.socket !== socket) return;
+    this.socket = undefined;
+    clearTimeout(this.watchdog);
+    clearInterval(this.presenceTimer);
+    this.release(false);
+    if (this.closed || this.status === "revoked") return;
+    if (code === 4403) { this.revoke(); return; }
+    // A refused connection looks like a broken one from here: asking who is signed in tells an ended session apart, which
+    // switches the tab to its "session ended" screen (P01-019).
+    if (!greeted) void api.GET("/me").catch(() => undefined);
+    // Who is viewing is unknown until the next subscription (P14-017).
+    this.presence.clear();
+    this.setStatus("offline");
+    // Exponential backoff with full jitter, capped at 30 seconds.
+    const delay = Math.random() * Math.min(30_000, 1_000 * 2 ** this.attempts++);
+    this.timer = setTimeout(() => { this.connect(); }, delay);
   }
 
   private send(message: object) {
@@ -229,6 +287,7 @@ export class Stream {
   private receive(m: Message) {
     switch (m.type) {
       case "hello":
+        this.silence = m.heartbeatMs && m.heartbeatMs * 2.5;
         if (m.presenceTtlMs) this.presenceEvery = Math.max(1_000, m.presenceTtlMs / 3);
         this.send({ type: "subscribe", workspace: this.workspace, ...(this.cursor && { cursor: this.cursor }) });
         return;
@@ -269,6 +328,12 @@ export class Stream {
           this.notify();
         }
         return;
+      case "error": {
+        // The server no longer counts this person among an issue's viewers and sends no more of its list (P26-014).
+        const issue = m.issueId ?? this.watching;
+        if (m.code === "presence_denied" && issue && this.presence.delete(issue)) this.notify();
+        return;
+      }
       case "event": {
         if (m.cursor) this.cursor = m.cursor;
         if (!m.eventId || this.seen.has(m.eventId)) return;
@@ -280,8 +345,7 @@ export class Stream {
           this.versions.set(m.resourceId, m.version);
         }
         if (m.resourceType === "workspace") this.refreshWorkspaces();
-        this.invalidate(m.resourceType === "issue" ? issueKeys : m.resourceType === "view" ? viewKeys
-          : m.resourceType === "notification" ? notificationKeys : m.resourceType === "agent_run" ? agentRunKeys : undefined);
+        this.invalidate(eventSegments(m.eventType, m.resourceType));
         return;
       }
       default:
@@ -301,6 +365,7 @@ export class Stream {
     this.release(false);
     this.closed = true;
     clearTimeout(this.timer);
+    clearTimeout(this.watchdog);
     this.refetches.cancel();
     clearInterval(this.presenceTimer);
     const socket = this.socket;
@@ -311,7 +376,7 @@ export class Stream {
 
 const StreamContext = createContext<Stream | undefined>(undefined);
 
-export function RealtimeProvider({ user, workspace, children }: { user: string; workspace: string; children: ReactNode }) {
+export function RealtimeProvider({ user, workspace, onRevoked, children }: { user: string; workspace: string; onRevoked?: () => void; children: ReactNode }) {
   const client = useQueryClient();
   // The provider is keyed by user and workspace, so one stream serves one scope.
   const [stream] = useState(() => new Stream(client, user, workspace));
@@ -319,6 +384,8 @@ export function RealtimeProvider({ user, workspace, children }: { user: string; 
     stream.start();
     return () => { stream.close(); };
   }, [stream]);
+  const revoked = useEffectEvent(() => onRevoked?.());
+  useEffect(() => stream.subscribe(() => { if (stream.status === "revoked") revoked(); }), [stream]);
   return <StreamContext value={stream}>{children}</StreamContext>;
 }
 

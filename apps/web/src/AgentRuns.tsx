@@ -32,7 +32,7 @@ export function IssueAgentRuns({ issue }: { issue: Issue }) {
   const canRun = (project?.capabilities.mutateIssues ?? false) && hasAgents;
   if (!canRun && (runs.data?.length ?? 0) === 0) return null; // like AI assist: nothing to show without agents
   return <section aria-labelledby="agent-runs-title">
-    <h3 id="agent-runs-title">Agent runs</h3>
+    <h3 aria-level={2} id="agent-runs-title">Agent runs</h3>
     {runs.error && <Alert>{message(runs.error)}</Alert>}
     {(runs.data?.length ?? 0) > 0 && <ul className="plain" aria-label="Agent runs">{runs.data?.map((run) => <li key={run.id} className="agent-run">
       <span className="avatar-dot" style={{ background: run.avatarColor }} aria-hidden="true" />

@@ -328,7 +328,7 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 		if _, err := h.Tenancy.GetIssue(ctx, c.user, c.workspace, *m.IssueID); err != nil {
 			h.leave(c)
 			if errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
-				return write(serverMessage{Type: "error", Code: "presence_denied"})
+				return write(serverMessage{Type: "error", Code: "presence_denied", IssueID: m.IssueID})
 			}
 			return err
 		}

@@ -160,7 +160,7 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, m Meta, p Princ
 	if owner == nil || *owner != p.UserID {
 		return ErrCeremonyExpired
 	}
-	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+	return s.sessionsEnded(p.UserID, s.tx(ctx, func(q *sqlcdb.Queries) error {
 		u, err := q.GetUser(ctx, p.UserID)
 		if err != nil {
 			return err
@@ -197,7 +197,7 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, m Meta, p Princ
 			}
 		}
 		return s.audit(ctx, q, m, &p.UserID, "passkey.registered", "user", p.UserID.String(), nil)
-	})
+	}))
 }
 
 // BeginPasskeyLogin returns discoverable-credential request options (no account hint, so

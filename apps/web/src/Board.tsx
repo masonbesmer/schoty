@@ -9,12 +9,12 @@ import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ViewMenu } from "./ViewList.tsx";
-import { CardProperties, HideClosed, ProjectHeader, ViewHead, ViewOptions, hiddenNote, type ViewChrome } from "./ProjectHeader.tsx";
+import { CardProperties, HideClosed, ProjectHeader, ReadOnlyNote, ViewHead, ViewOptions, hiddenNote, type ViewChrome } from "./ProjectHeader.tsx";
 import { CardAssignee, CardButtons } from "./CardButtons.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { SubIssuesIcon } from "./icons/board.tsx";
 import { SaveAsView, copyColumns } from "./SaveView.tsx";
-import { projectOfView, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, viewOnly, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { projectOfView, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
@@ -234,9 +234,9 @@ function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, o
     onDragOver={(event) => { if (droppable) { event.preventDefault(); setOver(true); } }}
     onDragLeave={() => { setOver(false); }} onDrop={drop}>
     {/* The 40px header (ADR 0091; drawn as a quiet lane header by ADR 0133): icon, name, count. */}
-    <h3 id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
+    <h3 aria-level={2} id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
       {status && <StatusIcon category={status.category} />}<span className="column-name">{name}</span>
-      <span className="count" aria-label={`${String(total ?? 0)} cards`}>{total ?? "…"}</span>
+      <span className="count"><span className="visually-hidden">{" "}</span>{total ?? "…"}{total !== undefined && <span className="visually-hidden"> {total === 1 ? "card" : "cards"}</span>}</span>
     </h3>
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
     {cards.error ? <Alert>{message(cards.error)}</Alert> : null}
@@ -525,9 +525,9 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
     {notice}
+    {/* A project viewer's cards do not move, nor an archived project's; this says why and what to ask for (A17-3). */}
+    {projectPage && <ReadOnlyNote project={projectPage} />}
     {board && board.columns.length > 0 && !queried && board.unmappedCount === 0 && board.columns.every((column) => order[column.id]?.length === 0) && emptyNote}
-    {/* A project viewer's cards do not move; this says why and what to ask for (A17-3). */}
-    {projectPage && !projectPage.capabilities.mutateIssues && <p className="muted view-note">{viewOnly}</p>}
     {note && <p className="muted view-note">{note}</p>}
     {hidden && <p className="muted view-note">{hidden}</p>}
     <Alert>{action.error}</Alert>

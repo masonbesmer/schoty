@@ -270,7 +270,7 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
   };
   return <form className="composer" onKeyDownCapture={enterSends} onKeyDown={(event) => {
     // Escape closes an empty reply box; with text it does nothing, so typed text is never lost. An IME composition keeps its Escape.
-    if (event.key !== "Escape" || !onDone || !empty || event.nativeEvent.isComposing || document.querySelector(":popover-open:not(.tooltip)")) return;
+    if (event.key !== "Escape" || !onDone || !empty || event.nativeEvent.isComposing || document.querySelector(":popover-open:not(.tooltip, .toast)")) return;
     event.preventDefault();
     onDone();
   }} onSubmit={(event) => {
@@ -541,7 +541,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   };
   return <section className="activity" aria-labelledby={`${id}-title`}>
     <div className="activity-head">
-      <h3 id={`${id}-title`}><ActivityIcon name="activity" />Activity</h3>
+      <h3 aria-level={2} id={`${id}-title`}><ActivityIcon name="activity" />Activity</h3>
       <button {...menu.props} className="quiet activity-filter"><span className="visually-hidden">Show in activity: </span>{label}</button>
       {menu.at && <Menu label="Show in activity" at={menu.at} trigger={menu.button} onClose={menu.close}>
         {filters.map((item) => <button key={item.id} type="button" role="menuitemradio" tabIndex={-1} aria-checked={filter === item.id}

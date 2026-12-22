@@ -251,8 +251,10 @@ func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password str
 	if err != nil {
 		return err
 	}
-	return s.tx(ctx, func(q *sqlcdb.Queries) error {
-		user, err := q.ClaimPasswordReset(ctx, HashSecret(token))
+	var user uuid.UUID
+	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
+		var err error
+		user, err = q.ClaimPasswordReset(ctx, HashSecret(token))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrInvalidToken
 		} else if err != nil {
@@ -291,4 +293,5 @@ func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password str
 		}
 		return s.audit(ctx, q, m, &user, "password.reset", "user", user.String(), nil)
 	})
+	return s.sessionsEnded(user, err)
 }

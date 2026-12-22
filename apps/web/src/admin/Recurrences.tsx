@@ -167,19 +167,19 @@ export function Recurrences({ project }: { project: Project }) {
     {action.dialog}
     <h3 id="recurrences-title">Recurring issues</h3>
     {rules.data?.length === 0 && <p>No recurring issues. Each rule creates an issue from a template on a schedule.</p>}
-    <ul className="plain">{(rules.data ?? []).map((r) => <li key={r.id} aria-label={templates?.find((t) => t.id === r.templateId)?.name ?? "Recurring issue"}>
-      <p><strong>{templates?.find((t) => t.id === r.templateId)?.name}</strong> — {describeRule(r)}</p>
+    <ul className="plain">{(rules.data ?? []).map((r) => ({ r, name: templates?.find((t) => t.id === r.templateId)?.name })).map(({ r, name }) => <li key={r.id} aria-label={name ?? "Recurring issue"}>
+      <p><strong>{name}</strong> — {describeRule(r)}</p>
       <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${formatStampIn(r.nextOccurrenceAt, r.timeZone)}` : reasons[r.pauseReason ?? "manual"]}
         {r.lastOccurrenceDate && ` · Last: ${r.lastOccurrenceDate}`}{(r.skippedCount ?? 0) > 0 && ` · ${String(r.skippedCount)} skipped`}</p>
       <History project={project} rule={r} />
       <div className="actions">
-        <button className="secondary" onClick={() => { setEditing(r); }}>Edit</button>
+        <button className="secondary" onClick={() => { setEditing(r); }}>Edit<span className="visually-hidden"> {name}</span></button>
         <button className="secondary" disabled={action.busy} onClick={() => {
           action.run(async () => {
             data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/state", { params: path(r), body: { state: r.state === "active" ? "paused" : "active" } }));
             await refresh();
           });
-        }}>{r.state === "active" ? "Pause" : "Resume"}</button>
+        }}>{r.state === "active" ? "Pause" : "Resume"}<span className="visually-hidden"> {name}</span></button>
         {(r.skippedCount ?? 0) > 0 && <button className="secondary" disabled={action.busy} onClick={() => {
           action.run(async () => {
             data(await api.POST("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/catch-up", { params: path(r), body: { limit: Math.min(20, r.skippedCount ?? 1) } }));
@@ -193,7 +193,7 @@ export function Recurrences({ project }: { project: Project }) {
               await refresh();
             });
           });
-        }}>Delete</button>
+        }}>Delete<span className="visually-hidden"> {name}</span></button>
       </div>
     </li>)}</ul>
     <Alert>{action.error}</Alert>

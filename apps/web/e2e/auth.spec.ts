@@ -60,7 +60,7 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
   await page.getByLabel("Password to add a passkey").fill(ownerPassword);
   await page.getByRole("button", { name: "Add passkey" }).click();
   await expect(page.getByRole("status")).toContainText("Passkey added");
-  await page.getByRole("link", { name: "Workspace" }).click();
+  await page.getByRole("link", { name: "← Workspace" }).click();
   await signOut(page);
   await page.getByRole("button", { name: "Use a passkey" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();

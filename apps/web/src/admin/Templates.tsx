@@ -116,7 +116,7 @@ export function Templates({ project }: { project: Project }) {
     {templates.data?.length === 0 && <p>No templates yet. Templates prefill new issues and drive recurring issues.</p>}
     <ul className="plain">{(templates.data ?? []).map((t) => <li key={t.id} className="row">
       <span>{t.name}</span>
-      <button className="secondary" onClick={() => { setEditing(t); }}>Edit</button>
+      <button className="secondary" onClick={() => { setEditing(t); }}>Edit<span className="visually-hidden"> {t.name}</span></button>
       <button className="secondary danger" disabled={action.busy} onClick={() => {
         ask({ title: `Delete the template ${t.name}?`, action: "Delete" }, () => {
           action.run(async () => {
@@ -126,7 +126,7 @@ export function Templates({ project }: { project: Project }) {
             await refresh();
           });
         });
-      }}>Delete</button>
+      }}>Delete<span className="visually-hidden"> {t.name}</span></button>
     </li>)}</ul>
     <Alert>{action.error}</Alert>
     {!project.archivedAt && <button onClick={() => { setEditing("new"); }}>New template</button>}
