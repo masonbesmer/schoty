@@ -5,3 +5,4 @@ export { schotyExtensions, isSafeHref, isSafeImageSrc, linkHref, EXTERNAL_IMAGE,
 export { markdownToContent } from "./markdown.ts";
 export type { ResolveIssueKey } from "./issue-keys.ts";
 export { CODE_LANGUAGES, findLanguage, normalizeLanguage, languageLabel, type CodeLanguage } from "./languages.ts";
+export { HeadingOutline } from "./outline.ts";

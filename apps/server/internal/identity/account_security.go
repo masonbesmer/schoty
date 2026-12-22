@@ -74,7 +74,7 @@ func (s *Service) RevokeOtherSessions(ctx context.Context, m Meta, p Principal) 
 		}
 		return s.audit(ctx, q, m, &p.UserID, "auth.other_sessions_revoked", "user", p.UserID.String(), map[string]any{"count": n.Revoked})
 	})
-	return n.Listed, err
+	return n.Listed, s.sessionsEnded(p.UserID, err)
 }
 
 // endOtherSessions ends every session of target but keep (uuid.Nil keeps none), browser and native, when

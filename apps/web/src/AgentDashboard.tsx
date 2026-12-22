@@ -5,7 +5,8 @@ import { ApprovalItem, PlanView, planOf, questionText, RunControls, RunState, To
 import { StageGraph } from "./StageGraph.tsx";
 import { approvalKindLabel, isHttps, runDuration, runOutcome, runStateLabel, runTone, stageStateLabel, stageTone, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
 import { money } from "./admin/AI.tsx";
-import { api, data, message } from "./api.ts";
+import { APIError, api, data, message } from "./api.ts";
+import { useTitle } from "./title.ts";
 import { Alert } from "./forms.tsx";
 import { useKey, usePeople, useScope } from "./issues.ts";
 import { href, type Route, follow } from "./route.ts";
@@ -148,6 +149,7 @@ function RunDetail({ id }: { id: string }) {
     refetchInterval: poll,
   });
   const run = query.data;
+  useTitle(run ? `${run.pipelineName} on ${run.issueKey}` : "Agent run");
   const loaded = Boolean(run);
   useEffect(() => { if (loaded) heading.current?.focus(); }, [loaded]); // move focus to the run once it is shown
   const project = projects.find((p) => p.id === run?.projectId);
@@ -160,7 +162,7 @@ function RunDetail({ id }: { id: string }) {
       params: { path: { workspace, project: run?.projectId ?? "", pipeline: run?.pipelineId ?? "" } }, signal })).items,
   });
   const back = <p className="run-back"><Go to={{ workspace, page: "agents" }}><NavIcon name="expand" />All runs</Go></p>;
-  if (query.error) return <>{back}<Alert>{message(query.error)}</Alert></>;
+  if (query.error) return <>{back}<Alert>{query.error instanceof APIError && query.error.status === 404 ? "This agent run is not available." : message(query.error)}</Alert></>;
   if (!run) return <>{back}<Loading>Loading run…</Loading></>;
   const definition = versions.data?.find((v) => v.number === run.pipelineVersion)?.definition;
   const stages = (run.stages ?? []).map((s) => ({ ...s, needs: definition?.stages.find((d) => d.id === s.id)?.needs ?? [] }));

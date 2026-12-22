@@ -99,7 +99,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* Wide (the panel beside the column): the column reads as three bands, not an even list. The header (parent card,
    title, description and its insert row) is one tight group (16px, 10px); 36px separates the parts below it; Activity
    starts a further 16px down (52px). 920px wide, 40px above and 64px below. Narrow keeps the 24px stack. */
-@container (min-width: 721px) {
+@container (min-width: 51.5rem) {
   .issue-column { width: min(calc(920 * var(--px)), 100% - calc(48 * var(--px))); gap: calc(36 * var(--px)); padding-block: calc(40 * var(--px)) calc(64 * var(--px)); }
   .issue-column > .parent-card { margin-block-end: calc(-20 * var(--px)); }
   .issue-column > .title-field + .description-field { margin-block-start: calc(-26 * var(--px)); }
@@ -170,8 +170,10 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-view .issue-aside .prop.pill .prop-value { justify-self: start; padding: 0 calc(10 * var(--px)) 0 calc(8 * var(--px)); font-size: calc(14 * var(--px)); border-radius: calc(16 * var(--px)); }
 
 /* Narrow: the panel stacks under the main column and the page scrolls as one. A narrow view in a wide window (the
-   navigator open at 1024px) has one scroll area too, the body, not a strip each for the column and the panel (A17-2). */
-@container (max-width: 720px) {
+   navigator open at 1024px) has one scroll area too, the body, not a strip each for the column and the panel (A17-2). The
+   widths are 720px at the default text size, in rem here and em for the window, so larger text stacks the panel sooner
+   instead of squeezing the column (P16-002). */
+@container (max-width: 51.49rem) {
   .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
   .issue-main, .issue-view .issue-aside { overflow: visible; }
   .issue-view .issue-aside { border-inline-start: 0; border-block-start: 1px solid var(--divider); }
@@ -186,7 +188,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .issue-view .issue-body > .issue-aside { order: 1; padding: calc(4 * var(--px)) calc(24 * var(--px)); border-block: 1px solid var(--divider); }
   .issue-view .issue-body > .issue-aside .prop-divider { margin-inline: calc(-24 * var(--px)); }
 }
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .issue-view { height: auto; overflow: visible; }
   /* The page scrolls here, so the body must not stay a scroll container: with `contain` it swallowed the wheel. */
   .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); overflow: visible; overscroll-behavior: auto; }

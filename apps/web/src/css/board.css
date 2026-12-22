@@ -117,7 +117,8 @@
 .board .column-head[data-category="canceled"] { --col-icon: var(--cat-canceled); }
 .board .column-head .icon { flex: none; color: var(--col-icon); }
 .board .column-head .column-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.board .column-head .count { display: inline-grid; place-items: center; min-inline-size: calc(20 * var(--px)); margin-inline-start: 0; padding: 0 calc(6 * var(--px));
+/* Positioned, as every box that scrolls sideways or holds them is, so the hidden words stay inside the board. */
+.board .column-head .count { position: relative; display: inline-grid; place-items: center; min-inline-size: calc(20 * var(--px)); margin-inline-start: 0; padding: 0 calc(6 * var(--px));
   border-radius: 999px; background: var(--hover); color: var(--muted); font-size: var(--text-xs); font-weight: 600; line-height: 1.6; }
 .board .column-empty { margin: calc(8 * var(--px)) calc(8 * var(--px)) 0; padding: calc(16 * var(--px)) 0; border: 1px dashed var(--line); border-radius: var(--radius);
   color: var(--faint); font-size: var(--text-sm); text-align: center; }

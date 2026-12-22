@@ -49,6 +49,24 @@ func (h *Hub) Notify(workspace uuid.UUID) {
 	}
 }
 
+// NotifyUser wakes a person's local subscribers, which check their session again and end if it is gone.
+// It never blocks.
+func (h *Hub) NotifyUser(user uuid.UUID) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, clients := range h.workspaces {
+		for c := range clients {
+			if c.user != user {
+				continue
+			}
+			select {
+			case c.wake <- struct{}{}:
+			default:
+			}
+		}
+	}
+}
+
 // Clients counts subscribed event streams on this process.
 func (h *Hub) Clients() int {
 	h.mu.Lock()

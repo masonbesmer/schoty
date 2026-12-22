@@ -21,7 +21,7 @@ function busy(target: EventTarget | null) {
   const element = target instanceof Element ? target : null;
   if (element?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox']")) return true;
   // A tooltip (ADR 0092) is a manual popover too, but it never owns the keyboard.
-  return document.querySelector("dialog[open], :popover-open:not(.tooltip), [role='menu']") !== null;
+  return document.querySelector("dialog[open], :popover-open:not(.tooltip, .toast), [role='menu']") !== null;
 }
 
 /** A shortcut key within this long after a typed character is taken as more typing, not a shortcut. */

@@ -12,7 +12,7 @@ import { ask } from "./confirm.tsx";
 import { dayIn, formatDay, formatDayRange, timeZone, today } from "./time.ts";
 import { daysBetween } from "./dates.ts";
 import { NavIcon } from "@schoty/design-tokens";
-import { ProjectHeader } from "./ProjectHeader.tsx";
+import { ProjectHeader, ReadOnlyNote } from "./ProjectHeader.tsx";
 import { tip } from "./tooltip.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 import { href, navigate, type Route } from "./route.ts";
@@ -204,7 +204,7 @@ export function Milestones({ project, page = false }: { project: Project; page?:
   const [editing, setEditing] = useState<Milestone | "new">();
   const [releasing, setReleasing] = useState<Milestone>();
   const [notes, setNotes] = useState<Milestone>();
-  const manage = project.capabilities.administer;
+  const manage = project.capabilities.administer && !project.archivedAt;
   // A dialog's close returns focus to the button that opened it (A15-13); a removed opener leaves it where the browser puts it.
   const opener = useRef<HTMLElement | null>(null);
   const opening = () => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; };
@@ -225,7 +225,8 @@ export function Milestones({ project, page = false }: { project: Project; page?:
     const live = m.state === "open" && !m.releasedAt;
     const when = live ? schedule(m, now) : undefined;
     const share = (count: number) => total > 0 ? `${String(count / total * 100)}%` : "0%";
-    return <li key={m.id} className={live ? "milestone-row" : "milestone-row finished"} aria-label={m.name}>
+    return <li key={m.id} className={live ? "milestone-row" : "milestone-row finished"}
+      aria-label={m.releaseName && m.releaseName !== m.name ? `${m.releaseName} (${m.name})` : m.name}>
       <div className="milestone-head">
         <p className="milestone-name"><a href={href(issuesOf(m))} {...tip("Show its issues")}
           onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}><span className="visually-hidden">Issues in </span>{m.releaseName ?? m.name}</a>
@@ -245,8 +246,8 @@ export function Milestones({ project, page = false }: { project: Project; page?:
           {when && <span className={when.late ? "milestone-left late" : "milestone-left"}>{when.late && <NavIcon name="clock" />}{when.text}</span>}</p>
       </div>
       <div className="actions milestone-actions">
-        {manage && live && <button className={total > 0 && done + canceled === total ? "quiet milestone-release ready" : "quiet milestone-release"} onClick={() => { opening(); setReleasing(m); }}>Release…</button>}
-        <button className="quiet" onClick={() => { opening(); setNotes(m); }}>Release notes</button>
+        {manage && live && <button className={total > 0 && done + canceled === total ? "quiet milestone-release ready" : "quiet milestone-release"} onClick={() => { opening(); setReleasing(m); }}>Release…<span className="visually-hidden"> {m.name}</span></button>}
+        <button className="quiet" onClick={() => { opening(); setNotes(m); }}>Release notes<span className="visually-hidden"> of {m.name}</span></button>
         {manage && <>
           {m.state === "closed" && <button className="quiet" disabled={action.busy} onClick={() => {
             action.run(async () => {
@@ -255,8 +256,8 @@ export function Milestones({ project, page = false }: { project: Project; page?:
                 body: { name: m.name, description: m.description, state: "open", ...(m.startDate && { startDate: m.startDate }), ...(m.targetDate && { targetDate: m.targetDate }) } }));
               await refresh();
             });
-          }}>Reopen</button>}
-          <button className="quiet milestone-more" onClick={() => { opening(); setEditing(m); }}>Edit</button>
+          }}>Reopen<span className="visually-hidden"> {m.name}</span></button>}
+          <button className="quiet milestone-more" onClick={() => { opening(); setEditing(m); }}>Edit<span className="visually-hidden"> {m.name}</span></button>
           <button className="quiet danger milestone-more" disabled={action.busy} onClick={() => {
             ask({ title: `Delete ${m.name}?`, detail: "Its issues stay and lose the milestone.", action: "Delete" }, () => {
               action.run(async () => {
@@ -265,7 +266,7 @@ export function Milestones({ project, page = false }: { project: Project; page?:
                 await refresh();
               });
             });
-          }}>Delete</button>
+          }}>Delete<span className="visually-hidden"> {m.name}</span></button>
         </>}
       </div>
     </li>;
@@ -273,6 +274,7 @@ export function Milestones({ project, page = false }: { project: Project; page?:
   // On the project page the header sits inside the section, as on the Issues page, so both share one centred column (lists.css).
   return <section className={page ? "milestones-page plan-page" : "panel"} aria-labelledby="milestones-title">
     {page && <ProjectHeader project={project} current="milestones" actions={manage && <button type="button" className="head-primary" onClick={create}>New milestone</button>} />}
+    {page && project.archivedAt && <ReadOnlyNote project={project} />}
     {action.dialog}
     {/* On the project's Milestones page the header names it: the heading stays for screen readers, one level under the project. */}
     {page ? <h2 id="milestones-title" className="visually-hidden">Milestones</h2> : <h3 id="milestones-title">Milestones</h3>}

@@ -6,7 +6,7 @@ import { DateText, IssueStatus } from "./Badges.tsx";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { useState } from "react";
 import { CreateIssue } from "./CreateIssue.tsx";
-import { ProjectHeader } from "./ProjectHeader.tsx";
+import { ProjectHeader, ReadOnlyNote } from "./ProjectHeader.tsx";
 import { today } from "./time.ts";
 import { CreatedNotice, ProjectTabs, modeFilter } from "./IssueList.tsx";
 import { combine } from "./filters.ts";
@@ -83,6 +83,7 @@ export function Epics({ project }: { project: Project }) {
     <section aria-labelledby="tab-epics" className="plan-page epics-page">
       <ProjectHeader project={project} current="epics"
         actions={canCreate && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New epic</button>} />
+      {project.archivedAt && <ReadOnlyNote project={project} />}
       {epics.error && <Alert>{message(epics.error)}</Alert>}
       {(epics.isPending || (!types && !epics.error)) && <Loading>Loading epics…</Loading>}
       {epics.data && types && epics.data.length === 0 && <div className="plan-empty">
@@ -152,6 +153,7 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
   });
   return <>
     <ProjectTabs project={project} current="epics" />
+    {project.archivedAt && <ReadOnlyNote project={project} />}
     <nav className="crumbs" aria-label="Epic"><ol>
       <li><a href={href({ workspace, project: project.id, tab: "epics" })} onClick={(event) => { follow(event, { workspace, project: project.id, tab: "epics" }); }}>Epics</a></li>
       <li aria-current="page">{item?.key ?? "Epic"}</li>

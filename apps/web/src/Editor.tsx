@@ -1,5 +1,5 @@
 import "katex/dist/katex.min.css";
-import { createSchotyEditor, escapeLeaves, insertCodeBlock, isSafeHref, linkHref, TEXT_COLORS, toEditorContent, type DocumentLimit, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import { HeadingOutline, createSchotyEditor, escapeLeaves, insertCodeBlock, isSafeHref, linkHref, TEXT_COLORS, toEditorContent, type DocumentLimit, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
 import { CodeBlockChrome } from "@schoty/editor/code-block";
 import type { RichTextDoc } from "@schoty/sdk";
 import type { JSONContent, Editor as Tiptap } from "@tiptap/core";
@@ -93,6 +93,7 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
       onChange: (next) => { change.current(next as unknown as RichTextDoc); },
       extensions: [
         CodeBlockChrome,
+        HeadingOutline,
         // Escape closes the "@" list or the format menu first; with neither open it is the dialog's or the view's (A04-3, A05-2).
         escapeLeaves(() => {
           if (suggestOpen.current) return true;

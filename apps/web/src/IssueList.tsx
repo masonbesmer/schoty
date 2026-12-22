@@ -1,6 +1,6 @@
 import { useMilestones } from "./Milestones.tsx";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
-import { ProjectHeader, ViewOptions } from "./ProjectHeader.tsx";
+import { ProjectHeader, ReadOnlyNote, ViewOptions } from "./ProjectHeader.tsx";
 import { SaveAsView } from "./SaveView.tsx";
 import { MAX_VALUES, combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
@@ -16,7 +16,7 @@ import { APIError, api, data, message, problemCode, problemText, requestKey, ver
 import { announce } from "./announce.tsx";
 import { TransitionChoice } from "./Board.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { priorities, priorityLabel, statusName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, viewOnly, workflowStatus, type Issue, type Project } from "./issues.ts";
+import { priorities, priorityLabel, statusName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
 import { isDay } from "./dates.ts";
 import { follow, guardLeave, href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
 import { holdUnsaved } from "./unsaved.ts";
@@ -677,7 +677,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       <ModeSwitch mode={mode} />
     </ProjectHeader>}
     {csv ? <CsvImport project={project} /> : trash ? <><h2 id="trash-title">Trash</h2><Trash project={project} /></> : <>
-      {!editable && <p className="muted view-note">{viewOnly}</p>}
+      <ReadOnlyNote project={project} />
       {reorderOff && <p className="muted view-note">{reorderOff}</p>}
       {list.error && <Alert>{message(list.error)}</Alert>}
       <Alert>{actions.error}</Alert>

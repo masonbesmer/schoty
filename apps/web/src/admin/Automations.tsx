@@ -127,7 +127,7 @@ export function Automations({ project }: { project: Project }) {
         : r.disabledReason === "owner_two_factor" ? "Disabled: its owner must turn on two-step verification" : "Disabled"}
         {r.publishedVersion ? ` · version ${String(r.publishedVersion)}` : " · not published"}
         {r.skippedRuns > 0 && <span className="danger"> · {String(r.skippedRuns)} triggers skipped ({r.lastSkipReason === "depth_limit" ? "loop limit" : "run limit"})</span>}</p>
-      <button className="quiet" onClick={() => { setOpen(open === r.id ? undefined : r.id); }} aria-expanded={open === r.id}>{open === r.id ? "Close" : "Open"}</button>
+      <button className="quiet" onClick={() => { setOpen(open === r.id ? undefined : r.id); }} aria-expanded={open === r.id}>{open === r.id ? "Close" : "Open"}<span className="visually-hidden"> {r.name}</span></button>
     </li>)}</ul>
     <form className="row" onSubmit={(event) => {
       event.preventDefault();

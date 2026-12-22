@@ -55,7 +55,7 @@ export function Settings({ section }: { section: string }) {
     case "ai-providers": content = <AIProviders />; break;
     case "budgets": content = <Budgets />; break;
     case "agent-profiles": content = <AgentProfiles />; break;
-    case "notifications": content = <><ProjectLevels /><Preferences open /></>; break;
+    case "notifications": content = <><ProjectLevels /><Preferences page /></>; break;
     case "fields": content = <TypesAndFields />; break;
     case "workflows": content = <Workflows />; break;
     case "github": content = isWorkspaceAdmin(role) ? <GitHub /> : <p className="notice">Only workspace owners and admins manage GitHub.</p>; break;
@@ -70,8 +70,7 @@ export function Settings({ section }: { section: string }) {
     if (!strip || getComputedStyle(strip).flexDirection !== "row") return;
     strip.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [current]);
-  return <section aria-labelledby="settings-title" className="settings">
-    <h2 id="settings-title" className="visually-hidden">Settings</h2>
+  return <section aria-label="Settings" className="settings">
     <div className="settings-layout">
       <nav ref={nav} className="settings-nav" aria-label="Settings sections">{groups.map((group) => {
         const items = visible.filter((item) => item.group === group);

@@ -48,7 +48,7 @@ test("A15-13: closing a milestone's Edit or Release notes dialog returns focus t
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   const item = page.getByRole("region", { name: "Milestones" }).getByRole("listitem", { name: `Spring ${run}` });
   for (const [button, title] of [["Edit", `Edit Spring ${run}`], ["Release notes", `Release notes: Spring ${run}`]] as const) {
-    const opener = item.getByRole("button", { name: button, exact: true });
+    const opener = item.getByRole("button", { name: button });
     await opener.focus();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: title });

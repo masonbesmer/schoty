@@ -23,7 +23,7 @@ export function Assist({ issue }: { issue: Issue }) {
   const usable = (providers.data ?? []).filter((p) => p.allowedFields.length > 0);
   if (usable.length === 0) return null;
   return <section aria-labelledby="assist-title">
-    <h3 id="assist-title">AI assist</h3>
+    <h3 aria-level={2} id="assist-title">AI assist</h3>
     <div className="actions">
       <button type="button" className="secondary" onClick={() => { setMode("summary"); }}>Summarize</button>
       <button type="button" className="secondary" onClick={() => { setMode("subtasks"); }}>Suggest subtasks</button>

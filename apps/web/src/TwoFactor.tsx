@@ -65,7 +65,7 @@ export function TwoFactorRequired({ user, workspace, recheck }: { user: string; 
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/me/api-tokens", { params: { path: { workspace: workspace.id } }, signal })).items,
   });
   const live = (tokens.data ?? []).filter((token) => !token.revokedAt);
-  return <article className="workspace-main" id="main-content">
+  return <main className="workspace-main" id="main-content">
     {action.dialog}
     <h1>{workspace.name}</h1>
     <section className="panel" aria-labelledby="two-factor-title">
@@ -115,5 +115,5 @@ export function TwoFactorRequired({ user, workspace, recheck }: { user: string; 
       }}>Leave workspace</button>
     </section>
     <Alert>{action.error}</Alert>
-  </article>;
+  </main>;
 }

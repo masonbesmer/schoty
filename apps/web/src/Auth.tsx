@@ -4,6 +4,7 @@ import { api, check, data, safeNext } from "./api.ts";
 import { Alert, Field, Form, totpCode, useAction, val } from "./forms.tsx";
 import { passkeyLogin, supportsPasskeys } from "./passkeys.ts";
 import { useAdminAction } from "./admin/common.tsx";
+import { useTitle } from "./title.ts";
 
 export type Instance = components["schemas"]["Instance"];
 export type Me = components["schemas"]["Me"];
@@ -27,6 +28,7 @@ function finish(next: string) {
 }
 
 export function AuthFrame({ title, children }: { title: string; children: ReactNode }) {
+  useTitle(title === "Schoty" ? "" : title);
   return <main className="auth-layout" id="main-content">
     <div className="auth-band"><a className="brand" href="/"><span aria-hidden="true" className="mark">S</span>Schoty</a></div>
     <section className="auth-card">

@@ -167,6 +167,7 @@ func (s *Service) RefreshNative(ctx context.Context, m Meta, token string) (Nati
 	}
 	var out NativeTokens
 	var reuse bool
+	var owner uuid.UUID
 	err := s.tx(ctx, func(q *sqlcdb.Queries) error {
 		r, err := q.GetRefreshForUpdate(ctx, HashSecret(token))
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -179,7 +180,7 @@ func (s *Service) RefreshNative(ctx context.Context, m Meta, token string) (Nati
 			return ErrInvalidGrant
 		}
 		if r.UsedAt != nil {
-			reuse = true
+			reuse, owner = true, r.UserID
 			if err := q.RevokeSessionByID(ctx, r.SessionID); err != nil {
 				return err
 			}
@@ -198,6 +199,7 @@ func (s *Service) RefreshNative(ctx context.Context, m Meta, token string) (Nati
 		return err
 	})
 	if reuse && err == nil {
+		_ = s.sessionsEnded(owner, nil)
 		return NativeTokens{}, ErrInvalidGrant // revocation committed; caller must sign in again
 	}
 	return out, err

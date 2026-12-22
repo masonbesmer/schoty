@@ -149,7 +149,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   };
   return <section className="subissues" aria-label="Child issues">
     <div className="subissues-head">
-      <h3><button type="button" className="quiet subissues-toggle" aria-expanded={open} aria-controls={id}
+      <h3 aria-level={2}><button type="button" className="quiet subissues-toggle" aria-expanded={open} aria-controls={id}
         onClick={() => { setCollapsed(open ? "true" : "false"); }}><NavIcon name="expand" />Sub-issues ({items.length})</button></h3>
       <div className="subissues-tools">
         <ToolPopover label="View options" tooltip="Customize view" icon={<ViewOptionsIcon />} wide>

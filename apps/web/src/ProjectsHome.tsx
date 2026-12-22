@@ -1,7 +1,7 @@
 import { NavIcon } from "@schoty/design-tokens";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { api, data, message } from "./api.ts";
+import { api, data, message, pages } from "./api.ts";
 import { DateText } from "./Badges.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
 import { follow, href, type Route } from "./route.ts";
@@ -112,6 +112,28 @@ export function ProjectsHome() {
           <Access project={project} />
         </li>)}</ul>
       </section>}
+      <ArchivedProjects />
     </>}
   </div>;
+}
+
+/** Archived projects the reader can still open, read-only (ADR 0011): folded, last, and only where there are any (P19-002). */
+function ArchivedProjects() {
+  const { workspace } = useScope();
+  const archived = useQuery({
+    queryKey: useKey()("projects", "archived"),
+    queryFn: async ({ signal }) => (await pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects", {
+      params: { path: { workspace }, query: { includeArchived: true, ...(cursor && { cursor }) } }, signal,
+    })))).filter((project) => project.archivedAt),
+  }).data ?? [];
+  if (archived.length === 0) return null;
+  return <details className="projects-archived">
+    <summary>Archived projects <span className="projects-count">{archived.length}</span></summary>
+    <ul className="projects-rest">{archived.map((project) => <li key={project.id}>
+      <Link to={{ workspace, project: project.id }}>
+        <Tile project={project} /><span className="projects-key">{project.key}</span>{" "}<span className="projects-rest-name">{project.name}</span>
+      </Link>
+      <Access project={project} />
+    </li>)}</ul>
+  </details>;
 }

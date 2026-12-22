@@ -85,7 +85,7 @@ function IssueTypes() {
         });
       }}>
         <label className="field"><span>Name for <code>{type.key}</code></span><input name="name" defaultValue={type.settings.name} required maxLength={100} /></label>
-        <button type="submit" className="secondary" disabled={action.busy}>Rename</button>
+        <button type="submit" className="secondary" disabled={action.busy}>Rename<span className="visually-hidden"> {type.settings.name}</span></button>
       </form>
     </li>)}</ul>
     <form className="inline-form" onSubmit={(event) => {

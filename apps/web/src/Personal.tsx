@@ -37,7 +37,7 @@ const bucketIcon: Record<BucketKind, ReactNode> = {
 function Bucket({ title, kind, issues }: { title: string; kind: BucketKind; issues: Issue[] }) {
   const id = `bucket-${title.toLowerCase().replace(/\W+/gu, "-")}`;
   return <section className={`home-bucket ${kind}`} aria-labelledby={id}>
-    <h3 id={id}><span className="home-bucket-icon">{bucketIcon[kind]}</span>{title} <span className="count">{issues.length}</span></h3>
+    <h3 aria-level={2} id={id}><span className="home-bucket-icon">{bucketIcon[kind]}</span>{title} <span className="count">{issues.length}</span></h3>
     <IssueRows issues={issues} label={title} />
   </section>;
 }
@@ -95,7 +95,8 @@ export function Home() {
   </div>;
 }
 
-export function Preferences({ open = false }: { open?: boolean }) {
+/** Which notifications reach the person where: folded under the Inbox, or (`page`) a section of Settings › Notifications. */
+export function Preferences({ page = false }: { page?: boolean }) {
   const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
@@ -118,8 +119,7 @@ export function Preferences({ open = false }: { open?: boolean }) {
       client.setQueryData(key("notifications", "preferences"), next);
     });
   };
-  return <details className="panel" open={open}>
-    <summary>Notification settings</summary>
+  const settings = <>
     {!prefs.data.emailAvailable && <p className="muted">This server does not send email; email settings take effect once an administrator configures it.</p>}
     {push && <p className="muted">Push goes to the Schoty iOS app on devices where you allowed notifications. A kind is pushed only while “In Schoty” is also on for it.</p>}
     <div className="table-scroll"><table className="issues"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
@@ -130,7 +130,9 @@ export function Preferences({ open = false }: { open?: boolean }) {
         {push && <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} by push`} checked={p.push ?? false} disabled={action.busy} onChange={(e) => { set(p.kind, { push: e.target.checked }); }} /></td>}
       </tr>)}</tbody></table></div>
     <Alert>{action.error}</Alert>
-  </details>;
+  </>;
+  return page ? <section className="panel" aria-labelledby="channels-title"><h2 id="channels-title">Notification channels</h2>{settings}</section>
+    : <details className="panel"><summary>Notification settings</summary>{settings}</details>;
 }
 
 type Level = components["schemas"]["NotificationLevel"];
@@ -268,7 +270,8 @@ export function Inbox() {
             {dot}
             <div className="feed-main">
               {link(first, "feed-title")}
-              <p className="feed-sub">
+              {/* Read as part of the link; without a message of its own the line is only drawn. */}
+              <p className="feed-sub" aria-hidden={first.message && first.kind !== "status_changed" ? undefined : true}>
                 <span aria-hidden="true"><strong>{first.actorName}</strong> {did[first.kind]}{first.kind === "status_changed" && first.message && <> to <strong>{first.message}</strong></>}</span>
                 <span className="feed-key" aria-hidden="true">{first.issueKey}</span>
                 {first.message && first.kind !== "status_changed" && <span className="feed-message">{first.message}</span>}

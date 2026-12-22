@@ -346,7 +346,7 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
         <span className="prop-label" id={`${id}-${field.id}`}>{field.definition.name}{!field.definition.active && " (inactive)"}</span>
         <button type="button" className="prop-value" disabled={!editable} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-${field.id} ${id}-${field.id}-value${edited ? ` ${id}-${field.id}-unsaved` : ""}`}
           onClick={(event) => { anchor.current = event.currentTarget; }}>
-          <Value id={`${id}-${field.id}-value`} text={text} placeholder={editable ? "Add value" : ""} />
+          <Value id={`${id}-${field.id}-value`} text={text} placeholder={editable ? "Add value" : "None"} />
           {/* The space keeps the visible text inside the accessible name (WCAG 2.5.3). */}
           {edited && <> <span id={`${id}-${field.id}-unsaved`} className="prop-unsaved">Not saved</span></>}
         </button>
@@ -426,7 +426,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     <ApprovalsRow issue={issue} />
     <Row>
       {/* "none" is the empty value (X03): the button shows "Set priority" (nothing read-only); picking "No priority" saves "none". */}
-      <Chip label="Priority" text={shownPriority === "none" ? "" : priorityLabel[shownPriority] ?? shownPriority} placeholder={editable ? "Set priority" : ""} disabled={!editable}
+      <Chip label="Priority" text={shownPriority === "none" ? "" : priorityLabel[shownPriority] ?? shownPriority} placeholder={editable ? "Set priority" : "None"} disabled={!editable}
         icon={shownPriority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={shownPriority} />}
         popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems} selected={[shownPriority]}
           onPick={(value) => { close(); if (value !== shownPriority) priority.send(value as Issue["priority"]); }} />} />
@@ -434,14 +434,14 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     </Row>
     <CreatedBy issue={issue} />
     <Row>
-      <Chip label="Assignees" text={shownAssignees.map((id) => known.get(id) ?? unnamed("Person without access")).join(", ")} placeholder={editable ? "Add assignee" : ""} disabled={!editable} icon={<PersonIcon />}
+      <Chip label="Assignees" text={shownAssignees.map((id) => known.get(id) ?? unnamed("Person without access")).join(", ")} placeholder={editable ? "Add assignee" : "None"} disabled={!editable} icon={<PersonIcon />}
         popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={shownAssignees} empty="No people"
           onPick={(value) => { assignees.send(toggle(shownAssignees, value)); }} />} />
       {assignees.trouble("assignees")}
     </Row>
     <Row>
       {/* Empty, a rounded "Add label" button. */}
-      <Chip label="Labels" pill text={names(shownLabels, labels, "Label")} placeholder={editable ? "Add label" : ""} disabled={!editable} icon={<TagIcon />}
+      <Chip label="Labels" pill text={names(shownLabels, labels, "Label")} placeholder={editable ? "Add label" : "None"} disabled={!editable} icon={<TagIcon />}
         popup={() => <SelectPopup label="Labels" search="Search…" multi items={labelItems} selected={shownLabels} empty="No labels"
           onPick={(value) => { labelIds.send(toggle(shownLabels, value)); }} />} />
       {labelIds.trouble("labels")}
@@ -449,7 +449,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     {(milestones.length > 0 || issue.milestoneId) && <>
       <hr className="prop-divider" />
       <Row>
-        <Chip label="Milestone" text={shownMilestone ? milestoneItems.find((item) => item.id === shownMilestone)?.label ?? "" : ""} placeholder={editable ? "Add milestone" : ""} disabled={!editable}
+        <Chip label="Milestone" text={shownMilestone ? milestoneItems.find((item) => item.id === shownMilestone)?.label ?? "" : ""} placeholder={editable ? "Add milestone" : "None"} disabled={!editable}
           icon={<NavIcon name="milestones" />}
           popup={(close) => <SelectPopup label="Milestone" search="Select Milestone" items={milestoneItems} selected={[shownMilestone]}
             onPick={(value) => { close(); if (value !== shownMilestone) milestone.send(value); }} />} />
@@ -459,13 +459,13 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     <hr className="prop-divider" />
     <Static label="Type"><TypeLabel types={types} type={issue.type} /></Static>
     <Row>
-      <Chip label="Start date" over text={shortDay(shownStart)} placeholder={editable ? "Add date" : ""} disabled={!editable} icon={<CalendarIcon />}
+      <Chip label="Start date" over text={shortDay(shownStart)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
         popup={(close) => <DuePopup key={shownStart} title="Start date" caption="Work starts on this date" value={shownStart} close={close}
           onPick={(value) => { if (value !== shownStart) start.send(value); }} />} />
       {start.trouble("start date")}
     </Row>
     <Row>
-      <Chip label="Due date" over text={shortDay(shownDue)} placeholder={editable ? "Add date" : ""} disabled={!editable} icon={<CalendarIcon />}
+      <Chip label="Due date" over text={shortDay(shownDue)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
         popup={(close) => <DuePopup key={shownDue} value={shownDue} close={close} onPick={(value) => { if (value !== shownDue) due.send(value); }} />} />
       {due.trouble("due date")}
     </Row>

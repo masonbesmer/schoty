@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useCallback, useEffect, useState } from "react";
 import { api, check, data, message, pages } from "../api.ts";
-import { Alert, CopyButton, val } from "../forms.tsx";
+import { Alert, CopyButton, focusSoon, val } from "../forms.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
 import { useAdminAction } from "./common.tsx";
@@ -44,11 +44,14 @@ export function Users({ self }: { self: string }) {
         <td>{u.displayName}{u.isInstanceAdmin && <span className="badge"> admin</span>}<br /><span className="muted">{u.email}</span></td>
         <td>{u.status === "active" ? "Active" : "Disabled"}</td>
         <td className="muted">{[u.hasPassword && "password", u.ssoLinked && "single sign-on", u.totp && "authenticator", u.passkeys > 0 && `${String(u.passkeys)} passkey${u.passkeys === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "none"}</td>
-        <td><button className="secondary" aria-expanded={open === u.id} onClick={() => { setOpen(open === u.id ? undefined : u.id); }}>Manage</button></td>
+        {/* The panel is after the table: opening it moves focus to its heading, and Close brings it back. */}
+        <td><button id={`manage-${u.id}`} className="secondary" aria-expanded={open === u.id} aria-controls={open === u.id ? `person-${u.id}` : undefined}
+          onClick={() => { if (open === u.id) setOpen(undefined); else { setOpen(u.id); focusSoon(`person-${u.id}-title`); } }}>Manage<span className="visually-hidden"> {u.displayName}</span></button></td>
       </tr>)}</tbody>
     </table></div>}
-    {users?.filter((u) => u.id === open).map((u) => <div key={u.id} className="panel" aria-label={`Manage ${u.displayName}`}>
-      <h3>{u.displayName}</h3>
+    {users?.filter((u) => u.id === open).map((u) => <div key={u.id} id={`person-${u.id}`} role="group" className="panel" aria-label={`Manage ${u.displayName}`}>
+      <div className="section-head"><h3 id={`person-${u.id}-title`} tabIndex={-1}>{u.displayName}</h3>
+        <button type="button" className="secondary" onClick={() => { setOpen(undefined); focusSoon(`manage-${u.id}`); }}>Close<span className="visually-hidden"> {u.displayName}</span></button></div>
       {reset?.user === u.id && <div className="notice" role="status">
         <p>Send {reset.name} this link and the one-time recovery token below, privately. The token works once, until {formatDateTime(reset.expiresAt)}, and won’t be shown again.</p>
         <code className="command">{resetLink()}</code>
@@ -90,8 +93,8 @@ export function Users({ self }: { self: string }) {
         });
       }}>
         <fieldset disabled={action.busy}>
-          <label className="field"><span>New password</span><input name="password" type="password" required minLength={12} maxLength={256} autoComplete="new-password" />
-            <span className="hint" aria-hidden="true">At least 12 characters.</span></label>
+          <label className="field"><span>New password</span><input name="password" type="password" required minLength={12} maxLength={256} autoComplete="new-password" aria-describedby={`password-hint-${u.id}`} />
+            <span id={`password-hint-${u.id}`} className="hint" aria-hidden="true">At least 12 characters.</span></label>
           <button type="submit" className="secondary">Set password</button>
         </fieldset>
       </form>
