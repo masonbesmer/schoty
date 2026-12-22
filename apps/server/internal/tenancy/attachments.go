@@ -336,7 +336,7 @@ func (s *Service) FinishIssueAttachment(ctx context.Context, actor, workspace, i
 			if err := record(ctx, m.q, actor, meta, workspace, "attachment.canceled", "attachment", row.ID, row.Version); err != nil {
 				return err
 			}
-		} else if err := m.recordCollaboration(ctx, meta, id, action, "attachment", row.ID, row.Version); err != nil {
+		} else if err := m.recordCollaboration(ctx, meta, id, action, "attachment", row.ID, row.Version, api.IssueActivityChange{Field: "attachment", To: &row.Name}); err != nil {
 			return err
 		}
 		value = attachmentValue(row)

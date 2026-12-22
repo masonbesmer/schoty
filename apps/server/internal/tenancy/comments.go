@@ -41,8 +41,8 @@ func beforeCursor(cursor *string, id uuid.UUID) *uuid.UUID {
 	return &id
 }
 
-func (m issueMutation) recordCollaboration(ctx context.Context, meta AuditMeta, issue uuid.UUID, kind, resource string, id uuid.UUID, version int64) error {
-	if err := appendIssueActivity(ctx, m.q, m.actor, m.workspace, issue, kind, version, nil); err != nil {
+func (m issueMutation) recordCollaboration(ctx context.Context, meta AuditMeta, issue uuid.UUID, kind, resource string, id uuid.UUID, version int64, changes ...api.IssueActivityChange) error {
+	if err := appendIssueActivity(ctx, m.q, m.actor, m.workspace, issue, kind, version, changes); err != nil {
 		return err
 	}
 	return record(ctx, m.q, m.actor, meta, m.workspace, kind, resource, id, version)
