@@ -101,5 +101,5 @@ test("A10-7: a webhook to a host that cannot be reached shows the failed attempt
     await panel.getByRole("listitem", { name }).getByRole("button", { name: "Open" }).click();
     await expect(runs).toContainText(/Step out, attempt \d of 5: webhook failed: the destination could not be reached; retrying\./u, { timeout: 3_000 });
   }).toPass({ timeout: 60_000 });
-  await expect(runs).toContainText("out: waiting");
+  await expect(runs).toContainText("Send webhook (out): waiting");
 });

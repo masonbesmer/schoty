@@ -165,13 +165,13 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/display=table/u);
   await expect(page.getByRole("region", { name: "Urgent", exact: true })).toContainText("Bulk one");
-  await expect(page.getByRole("region", { name: "Urgent", exact: true }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority"]);
+  await expect(page.getByRole("region", { name: "Urgent", exact: true }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Actions"]);
   await viewAction(page, "View settings");
   const dialog = page.getByRole("dialog", { name: "View settings" });
   await dialog.getByLabel("Group by").selectOption("status");
   await dialog.getByRole("checkbox", { name: "Due" }).check();
   await dialog.getByRole("button", { name: "Save view" }).click();
-  await expect(page.getByRole("region", { name: "Backlog" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Due"]);
+  await expect(page.getByRole("region", { name: "Backlog" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Due", "Actions"]);
   await viewAction(page, "Duplicate");
   await expect(page.getByRole("heading", { name: "Triage list (copy)" })).toBeVisible();
 });

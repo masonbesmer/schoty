@@ -249,11 +249,11 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
     save({ description: doc }, version ?? from, keepalive).then((outcome) => {
       if ("conflict" in outcome) { setProblem({ conflict: outcome.conflict }); setSaving(undefined); return; }
       setBase(outcome.saved);
-      setSaving("saved");
-      // Typing while the save ran is still a draft, now against the saved version.
-      const latest = now.current.draft;
-      if (!latest || latest === doc || same(latest, outcome.saved.description)) { drafts.delete(issue.id); setDraft(undefined); }
-      else drafts.set(issue.id, { doc: latest, base: outcome.saved });
+      // Typing while the save ran is still a draft, now against the saved version. It is read from `drafts`, which an edit
+      // sets at once: `now` follows a render later, and an edit made in between was dropped as if it had been saved.
+      const latest = drafts.get(issue.id)?.doc;
+      if (!latest || latest === doc || same(latest, outcome.saved.description)) { drafts.delete(issue.id); setDraft(undefined); setSaving("saved"); }
+      else { drafts.set(issue.id, { doc: latest, base: outcome.saved }); setSaving(undefined); }
     }, (error: unknown) => { setProblem({ error: saveError(error) }); setSaving(undefined); });
   };
   const flush = useRef(commit);

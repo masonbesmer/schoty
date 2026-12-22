@@ -357,7 +357,7 @@ function Trash({ project }: { project: Project }) {
       return <li key={issue.id} className="trash-row">
         <span className="trash-issue"><a className="key-title" href={href({ ...route, issue: issue.key })} onClick={(event) => { follow(event, { ...route, issue: issue.key }); }}><code>{issue.key}</code> {issue.title}</a>
           <span className="muted">{issue.deletedAt && <>Trashed <DateText value={dayIn(issue.deletedAt)} /></>}{parent && ` · sub-issue of ${parent.key}`}</span></span>
-        <button className="secondary" disabled={action.busy} onClick={(event) => { const next = nextRow(event.currentTarget); void action.run(async () => {
+        <button className="secondary" disabled={action.busy} onClick={(event) => { const next = nextRow(event.currentTarget, "li", "button"); void action.run(async () => {
           // The row goes also when someone else was first: the list is refreshed either way.
           try { await restore(issue, parent); } finally { focusAfter(next, "trash-empty"); }
         }); }}>Restore {issue.key}</button>

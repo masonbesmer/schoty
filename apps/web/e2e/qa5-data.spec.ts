@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { allPages, base, login } from "./helpers.ts";
 
 // QA run f275947 (2026-12-22), fix agent data: CSV export and import (P08-002, P08-004 to P08-009, P08-011, P08-012,
 // P08-014), workspace export, import and the backup schedule (P24-003, P24-004, P24-005, P24-009, P24-012, P24-013), public
@@ -95,12 +95,14 @@ test("Import CSV: an exported label with a comma stays one label, and a repeated
   const other = await newProject("b", "Copy");
   await page.goto(`/?workspace=${workspace}&project=${other.id}&csv=1`);
   const choose = async () => {
+    // The form is disabled until an import's refresh has finished; a file set before that is not read.
+    await expect(page.getByLabel("CSV file")).toBeEnabled();
     await page.getByLabel("CSV file").setInputFiles(file("export.csv", exported));
     await page.getByRole("button", { name: "Preview" }).click();
-    await expect(page.getByRole("region", { name: "Preview" }).getByRole("row")).toHaveCount(3);
+    await expect(page.getByRole("table", { name: "Preview" }).getByRole("row")).toHaveCount(3);
   };
   await choose();
-  await expect(page.getByRole("region", { name: "Preview" })).toContainText(`Creates labels ${label}`);
+  await expect(page.getByRole("table", { name: "Preview" })).toContainText(`Creates labels ${label}`);
   await page.getByRole("button", { name: "Import 2 issues", exact: true }).click();
   await expect(page.getByRole("list", { name: "Imported issues" }).getByRole("listitem")).toHaveCount(2);
   const labels = (await call<{ items: Item[] }>("GET", `/workspaces/${workspace}/labels?projectId=${other.id}&limit=100`)).items.map((item) => item.name);
@@ -279,7 +281,7 @@ test("Demo data: refused and lost steps are told, and the project is always link
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("link", { name: /^Open the demo project/u }).click();
   await expect(page.getByRole("heading", { level: 1, name: `Demo T${run.toUpperCase()}` })).toBeVisible();
-  const demo = (await call<{ items: Item[] }>("GET", `/workspaces/${workspace}/projects?limit=100`)).items.find((item) => item.key === `T${run}`.toUpperCase());
+  const demo = (await allPages<Item>(page, `/workspaces/${workspace}/projects`)).find((item) => item.key === `T${run}`.toUpperCase());
   const me = await call<Item>("GET", "/me");
   const seeded = (await call<{ items: { title: string; assigneeIds: string[] }[] }>("GET", `/workspaces/${workspace}/issues?projectId=${demo?.id ?? ""}&limit=100`)).items;
   expect(new Set(seeded.map((issue) => issue.title)).size).toBe(12);

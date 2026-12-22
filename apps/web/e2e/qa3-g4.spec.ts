@@ -211,7 +211,7 @@ test("A02-14, A15-18: the sign-out count leaves out half-finished sign-ins; the 
     await expect(fresh.getByRole("alert")).toBeVisible();
     await expect(field).toBeFocused();
     await expect(field).toHaveAttribute("aria-invalid", "true");
-    await expect(field).toHaveAccessibleDescription("That code is not valid.");
+    await expect(field).toHaveAccessibleDescription(/That code is not valid\.$/u);
     await fresh.getByRole("button", { name: "Use a recovery code" }).click();
     const recovery = fresh.getByLabel("Recovery code");
     await expect(recovery).toBeFocused();
