@@ -12,7 +12,7 @@ async function starterWorkspace(page: Page) {
   throw new Error("starter workspace not found");
 }
 
-const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
+const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
 requiredEnv("SCHOTY_E2E_URL");
 
 test("admin configuration changes the board and is denied to members", async ({ page, browser }) => {

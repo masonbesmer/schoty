@@ -44,8 +44,10 @@ test("connect a private Git host, see checks, and create a branch (B02, B03, B05
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByLabel("Repository (owner/name, or group/subgroup/project on GitLab)").fill("acme/widgets");
   await page.getByRole("button", { name: "Add repository" }).click();
+  await page.getByRole("button", { name: "Choose projects… for acme/widgets" }).click();
   await page.getByRole("checkbox", { name: "Link acme/widgets to Starter" }).click();
   await expect(page.getByRole("checkbox", { name: "Link acme/widgets to Starter" })).toBeChecked();
+  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Allow branches…" }).click();
   await page.getByRole("checkbox", { name: "Contributors can create branches from an issue" }).check();
