@@ -143,11 +143,11 @@ test("a description edit made at the moment an earlier save is answered is saved
   const item = await make(page, `Autosave ${run}`);
   // The first save's answer arrives with an edit in the same task, before the page has drawn that edit.
   await page.addInitScript(() => {
-    const { fetch } = window;
+    const send = window.fetch.bind(window);
     let left = 1;
     window.fetch = async (...args) => {
       const request = new Request(...args);
-      const response = await fetch(request);
+      const response = await send(request);
       if (request.method !== "PATCH" || !left--) return response;
       const body = await response.text();
       const late = () => {
