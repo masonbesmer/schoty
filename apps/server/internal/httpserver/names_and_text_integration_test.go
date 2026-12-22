@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"encoding/json"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -149,11 +150,15 @@ func TestGuestsReadNoNames(t *testing.T) {
 	mentionGuest := fieldObject{"type": "mention", "attrs": fieldObject{"id": guestID, "label": "x"}}
 	issueBody(t, member, 201, "POST", path+"/comments", fieldObject{"body": document(paragraph(mentionGuest))}, issueTag(t, owner, path), "c3")
 	issueBody(t, member, 200, "POST", path+"/approvals", nil, issueTag(t, owner, path), "")
+	// Past 20,000 characters a search result's text comes from the index instead (ADR 0175).
+	issueBody(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Longread",
+		"description": document(paragraph(richText("Start "), mention, richText(strings.Repeat(" filler", 3000))))}, "", "long")
 	view := issueBody(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Shared", "scope": "project", "scopeId": leafID(eng),
 		"query": fieldObject{}, "display": fieldObject{"layout": "list", "grouping": "none"}}, "", "v1")
 
 	reads := []string{path, path + "/comments", path + "/comments?order=newest", path + "/activity", path + "/approvals", path + "/markdown", workspace + "/people",
 		workspace + "/notifications", workspace + "/search?q=milo", workspace + "/search?q=olivia&kind=user", workspace + "/views/" + view["id"].(string) + "/export.csv",
+		workspace + "/search?q=shared&limit=8", workspace + "/search?q=ask&kind=issue", workspace + "/search?q=longread&limit=8",
 		eng + "/assignable-users", workspace + "/views/" + view["id"].(string) + "/results"}
 	read := func(c *client, path string) string {
 		code, raw := rawRequest(t, c, "GET", path, "", nil)
@@ -173,6 +178,21 @@ func TestGuestsReadNoNames(t *testing.T) {
 	}
 	if raw := read(guest, path+"/comments"); !strings.Contains(raw, `"label":"Name not shown"`) || !strings.Contains(raw, `"label":"Gina Guest"`) {
 		t.Errorf("mentions: %s", raw)
+	}
+	// Search: the suggestions under the search field and the results page show a mention as the reader may see it, and
+	// the name of someone mentioned finds nothing for a guest, so it cannot be guessed either (ADR 0173, ADR 0175).
+	for _, query := range []string{"q=shared&limit=8", "q=ask&kind=issue"} {
+		for who, want := range map[*client]string{guest: "Ask @" + tenancy.HiddenName, member: "Ask @Milo Member"} {
+			items := issueBody(t, who, 200, "GET", workspace+"/search?"+query, nil, "", "")["items"].([]any)
+			if len(items) != 1 || items[0].(map[string]any)["snippet"] != want {
+				t.Errorf("search %s: %v, want the snippet %q", query, items, want)
+			}
+		}
+	}
+	for _, name := range []string{"milo", "Milo Member", "olivia"} {
+		if out := issueBody(t, guest, 200, "GET", workspace+"/search?q="+url.QueryEscape(name), nil, "", ""); len(out["items"].([]any)) != 0 {
+			t.Errorf("a guest finds %s: %v", name, out)
+		}
 	}
 	if items, _ := inbox(t, guest, workspace, ""); len(items) != 1 || items[0]["actorName"] != tenancy.HiddenName {
 		t.Errorf("guest inbox: %v", items)
