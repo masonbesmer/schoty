@@ -69,8 +69,8 @@
       "faint": {
         "role": "neutral",
         "displayName": "Faint",
-        "canonical": "light-dark(#697080, #8d94a1)",
-        "dark": "#8d94a1"
+        "canonical": "light-dark(#626978, #939aa7)",
+        "dark": "#939aa7"
       },
       "line": {
         "role": "neutral",
@@ -84,10 +84,10 @@
         "canonical": "light-dark(#c9ccd3, #3d424b)",
         "dark": "#3d424b"
       },
-      "input-line": {
+      "control-line": {
         "role": "neutral",
-        "displayName": "Input Line",
-        "canonical": "light-dark(#8a909b, #6c7380)",
+        "displayName": "Control Line",
+        "canonical": "light-dark(#858b97, #6c7380)",
         "dark": "#6c7380"
       },
       "notice": {
@@ -117,7 +117,7 @@
       "success": {
         "role": "status",
         "displayName": "Success",
-        "canonical": "light-dark(#1f7a4d, #7ee2b8)",
+        "canonical": "light-dark(#1b6e44, #7ee2b8)",
         "dark": "#7ee2b8"
       }
     },
@@ -311,7 +311,7 @@
       "**Do** draw colour, spacing, radius and shadow from `@schoty/design-tokens` directly.",
       "**Do** end every project header with its one filled primary action, on every width.",
       "**Do** keep accessible names, roles and keyboard behaviour when restyling: the Playwright suite drives the UI by them.",
-      "**Do** use `--input-line` for any focusable edge and check it reaches 3:1 against `--panel`.",
+      "**Do** use `--control-line` for the edge of anything clickable or editable (3:1 on every surface, ADR 0170) and keep `--line` for frames and separators.",
       "**Do** keep motion to state changes at `--fast` (120ms) with `--ease`, and remove it under `prefers-reduced-motion`."
     ],
     "donts": [

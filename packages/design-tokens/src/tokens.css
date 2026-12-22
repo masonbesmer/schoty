@@ -18,26 +18,43 @@
   --lane: light-dark(#f6f7f9, #15171b);
   --hover: light-dark(rgb(15 23 42 / .05), rgb(226 232 240 / .06));
   --pressed: light-dark(rgb(15 23 42 / .1), rgb(226 232 240 / .12));
-  /* Text, three steps: primary, secondary (labels, metadata) and tertiary (placeholders, counts); all AA on every surface. */
+  /* Text, three steps: primary, secondary (labels, metadata) and tertiary (placeholders, counts); all AA on every
+     surface and on --hover over it. On --pressed, tertiary text steps up to --muted. */
   --ink: light-dark(#1b1f27, #e6e8ec);
   --muted: light-dark(#575e6b, #a3a9b5);
-  --faint: light-dark(#697080, #8d94a1);
-  /* Edges: --line between controls and regions, --divider inside the panel (ADR 0084), --input-line for focusable edges
-     (3:1 non-text contrast against --panel, WCAG 1.4.11). */
+  --faint: light-dark(#626978, #939aa7);
+  /* Edges (ADR 0170): --line and --line-hover only separate or frame things, --divider does so inside the panel (ADR 0084).
+     --control-line is the edge of anything that can be clicked, picked or typed in: 3:1 on every surface (WCAG 1.4.11).
+     --input-line is its older name. */
   --line: light-dark(#e3e5ea, #2c3038);
   --line-hover: light-dark(#c9ccd3, #3d424b);
   --divider: light-dark(rgb(15 23 42 / .07), rgb(226 232 240 / .07));
-  --input-line: light-dark(#8a909b, #6c7380);
+  --control-line: light-dark(#858b97, #6c7380);
+  --input-line: var(--control-line);
   /* Accent pairs come from the web app's accent.ts (account preference), defaulting to blue. */
   --accent: light-dark(var(--accent-light, #0c66e4), var(--accent-dark, #579dff));
   --on-accent: light-dark(var(--on-accent-light, #fff), var(--on-accent-dark, #1d2125));
+  /* The current or picked item: --accent-text on --accent-subtle. Plain --accent misses 4.5:1 on its own tints. */
   --accent-subtle: color-mix(in srgb, var(--accent) 10%, transparent);
+  --accent-tint: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  --selection: color-mix(in srgb, var(--accent) 24%, var(--panel));
+  --accent-text: color-mix(in srgb, var(--accent) 80%, var(--ink));
   --focus: light-dark(#2f7cf6, #85b8ff);
   --danger: light-dark(#b42318, #fd9891);
   --danger-subtle: light-dark(#fef3f2, #3a1c1a);
   --warn: light-dark(#a54800, #fea362);
-  --success: light-dark(#1f7a4d, #7ee2b8);
+  --success: light-dark(#1b6e44, #7ee2b8);
   --notice: light-dark(#eef3fd, #1a2333);
+  /* The editor's highlight, and its seven text colours by the name of the stored one (@schoty/editor TEXT_COLORS): each
+     reads at 4.5:1 on the panel and on the highlight. */
+  --mark: light-dark(#fff3b0, #4d3e00);
+  --text-red: light-dark(#b42318, #ffa198);
+  --text-orange: light-dark(#a1410a, #ffab70);
+  --text-yellow: light-dark(#7d5700, #ffd666);
+  --text-green: light-dark(#1b6e44, #7ee2a0);
+  --text-blue: light-dark(#0b5cad, #8cc2ff);
+  --text-purple: light-dark(#7a3fb0, #d5b3f5);
+  --text-grey: light-dark(#5b616e, #b4bac6);
   /* Status lozenges by category: background, then text. */
   --status-backlog-bg: light-dark(#dcdfe4, #2c333a);
   --status-backlog-fg: light-dark(#44546f, #9fadbc);
@@ -87,6 +104,9 @@
   /* 28px controls for a mouse (2rem of the 14px root), 44px for touch (docs/06 responsive touch targets). Header, navigator
      and view-switch controls use max(32px, var(--target)). */
   --target: 2rem;
+  /* The least hit area of something drawn smaller or without a box of its own: a standalone link, a checkbox, an icon in a
+     row. 24px (WCAG 2.5.8), 44px for touch. */
+  --hit: 24px;
   --body: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", sans-serif;
   --display: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
@@ -96,4 +116,8 @@
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
-@media (pointer: coarse) { :root { --target: 44px; } }
+@media (pointer: coarse) { :root { --target: 44px; --hit: 44px; } }
+/* A reader who asks for more contrast gets the control edge on every line and secondary ink for tertiary text. */
+@media (prefers-contrast: more) {
+  :root { --line: var(--control-line); --line-hover: var(--muted); --divider: var(--control-line); --faint: var(--muted); }
+}
