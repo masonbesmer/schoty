@@ -70,7 +70,7 @@ const elsewhere: { place: string; keys: [string, string][] }[] = [
   { place: "In an issue", keys: [
     ["Close the issue", "Esc"], ["Save the title", "Enter"], ["Send a comment", "Enter"], ["Start a new line in a comment", chord("Shift Enter")], ["Create the issue being written", chord("Ctrl Enter")]] },
   { place: "In the text editor", keys: [
-    ["Bold, italic, underline", `${chord("Ctrl B")}, ${chord("Ctrl I")}, ${chord("Ctrl U")}`], ["Strikethrough", chord("Ctrl Shift S")], ["Inline code", chord("Ctrl E")], ["Link the selected text", chord("Ctrl K")],
+    ["Bold, italic, underline", `${chord("Ctrl B")}, ${chord("Ctrl I")}, ${chord("Ctrl U")}`], ["Strikethrough", chord("Ctrl Shift S")], ["Inline code", chord("Ctrl E")], ["Link the selected text", chord("Ctrl K")], ["Go to the format menu of the selected text", chord("Alt F10")],
     ["Heading 1, 2 or 3", `${chord("Ctrl Alt 1")}, 2, 3`], ["Numbered, bulleted or check list", `${chord("Ctrl Shift 7")}, 8, 9`], ["Quote", chord("Ctrl Shift B")],
     ["Mention a person", "@"], ["Start a code block", "```"], ["Paste as plain text", chord("Ctrl Shift V")]] },
   { place: "In a calendar", keys: [["Move by day or week", "← ↑ ↓ →"], ["Move by month", "Page Up, Page Down"]] },
