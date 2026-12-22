@@ -15,6 +15,7 @@ import { Dialog } from "./Dialog.tsx";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import { AttachIcon, EmojiIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
+import { shortcutKey } from "./keyboard.ts";
 import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
 import { href, navigate, plainClick, type Route } from "./route.ts";
@@ -62,6 +63,8 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
   const [formula, setFormula] = useState<Formula>();
   const [editor, setEditor] = useState<Tiptap>();
   const [, render] = useReducer((n: number) => n + 1, 0);
+  // Counts the presses of Ctrl/⌘+K over selected text: the format menu shows its link field for each (P03-023).
+  const [linking, link] = useReducer((n: number) => n + 1, 0);
   // The "@" suggestion (ADR 0109): the people known now, the open list and its active row, and its keys.
   const known = useRef(people);
   useEffect(() => { known.current = people; }, [people]);
@@ -167,6 +170,16 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
         else e.chain().focus().updateBlockMath({ latex, pos }).run();
       } });
     };
+    // Ctrl/⌘+K links the selected text, as in other editors; with nothing selected it stays the page's (Commands).
+    const linkKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || shortcutKey(event) !== "k") return;
+      if (!e.isEditable || e.state.selection.empty || e.isActive("codeBlock")) return;
+      event.preventDefault();
+      // Escape may have hidden the menu, and a selection just made shows it a moment later: it shows now.
+      e.view.dispatch(e.state.tr.setMeta("bubbleMenu", "show"));
+      link();
+    };
+    e.view.dom.addEventListener("keydown", linkKey);
     e.view.dom.addEventListener("click", edit);
     e.view.dom.addEventListener("auxclick", edit);
     setEditor(e);
@@ -174,6 +187,7 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
     // after this one and would put the caret back at the start.
     if (autoFocus) queueMicrotask(() => { if (!e.isDestroyed) e.commands.focus("end"); });
     return () => {
+      e.view.dom.removeEventListener("keydown", linkKey);
       e.view.dom.removeEventListener("click", edit);
       e.view.dom.removeEventListener("auxclick", edit);
       e.view.dom.removeEventListener("pointerdown", press);
@@ -222,7 +236,7 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
   }, [editor, suggesting, current, listId]);
   return <div className="rich-editor">
     <div ref={element} className="editor" />
-    {editor && createPortal(<FormatMenu editor={editor} />, menuElement)}
+    {editor && createPortal(<FormatMenu editor={editor} linking={linking} />, menuElement)}
     {suggesting && <MentionSuggestions id={listId} suggesting={suggesting} current={current} />}
     {insert && editable && editor && <InsertRow editor={editor} people={people} onAttach={onAttach} onFormula={setFormula} />}
     {formula && editor && <FormulaDialog formula={formula} onClose={() => { setFormula(undefined); editor.commands.focus(); }} />}
@@ -288,11 +302,14 @@ function Button({ name, active, onPress, children }: { name: string; active?: bo
 }
 
 /** The toolbar's order (ADR 0085): headings, marks, link, lists, alignment, quote, code and math. */
-function FormatMenu({ editor }: { editor: Tiptap }) {
+function FormatMenu({ editor, linking }: { editor: Tiptap; linking: number }) {
   const [mode, setMode] = useState<Mode>("format");
   const [href, setHref] = useState("");
   const [refused, setRefused] = useState(false);
   const errorId = useId();
+  const editLink = () => { setHref(String(editor.getAttributes("link")["href"] ?? "")); setRefused(false); setMode("link"); };
+  const [linked, setLinked] = useState(linking);
+  if (linked !== linking) { setLinked(linking); editLink(); }
   const run = (command: (c: ReturnType<Tiptap["chain"]>) => ReturnType<Tiptap["chain"]>) => { command(editor.chain().focus()).run(); };
   const math = (block: boolean) => {
     const { from, to } = editor.state.selection;
@@ -332,7 +349,7 @@ function FormatMenu({ editor }: { editor: Tiptap }) {
     <Button name="Subscript" active={editor.isActive("subscript")} onPress={() => { run((c) => c.toggleSubscript()); }}>x₂</Button>
     <Button name="Superscript" active={editor.isActive("superscript")} onPress={() => { run((c) => c.toggleSuperscript()); }}>x²</Button>
     {sep}
-    <Button name="Link" active={editor.isActive("link")} onPress={() => { setHref(String(editor.getAttributes("link")["href"] ?? "")); setMode("link"); }}>🔗</Button>
+    <Button name="Link" active={editor.isActive("link")} onPress={editLink}>🔗</Button>
     {sep}
     <Button name="Numbered list" active={editor.isActive("orderedList")} onPress={() => { run((c) => c.toggleOrderedList()); }}>1.</Button>
     <Button name="Bulleted list" active={editor.isActive("bulletList")} onPress={() => { run((c) => c.toggleBulletList()); }}>•</Button>

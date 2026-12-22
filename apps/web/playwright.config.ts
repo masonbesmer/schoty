@@ -64,7 +64,9 @@ export default defineConfig({
     { name: "qa4-w1", testMatch: "qa4-w1.spec.ts", dependencies: ["qa3-g6"] },
     // Journeys for the f275947 QA run's fixes (2026-12-22), fix agent shell.
     { name: "qa5-shell", testMatch: "qa5-shell.spec.ts", dependencies: ["qa4-w1"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa5-shell"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa5-shell"] },
+    // Fix agent search.
+    { name: "qa5-search", testMatch: "qa5-search.spec.ts", dependencies: ["qa5-shell"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa5-search"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa5-search"] },
   ],
 });
