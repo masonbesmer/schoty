@@ -1,4 +1,5 @@
 import { useMilestones } from "./Milestones.tsx";
+import { LabelOptions, labelOptions } from "./labels.tsx";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
 import { ProjectHeader, ReadOnlyNote, ViewOptions } from "./ProjectHeader.tsx";
 import { SaveAsView } from "./SaveView.tsx";
@@ -140,8 +141,8 @@ function BulkBar({ project, issues, hidden, onAll, outcome, onDone }: {
     return [
       changes.priority && `Priority: ${priorityLabel[changes.priority] ?? changes.priority}`,
       changes.status && `Status: ${statuses.find(([id]) => id === changes.status)?.[1] ?? changes.status}`,
-      changes.addLabelIds && `Add label: ${name(labels, changes.addLabelIds[0])}`,
-      changes.removeLabelIds && `Remove label: ${name(labels, changes.removeLabelIds[0])}`,
+      changes.addLabelIds && `Add label: ${name(labelOptions(labels).map(({ id, label }) => ({ id, name: label })), changes.addLabelIds[0])}`,
+      changes.removeLabelIds && `Remove label: ${name(labelOptions(labels).map(({ id, label }) => ({ id, name: label })), changes.removeLabelIds[0])}`,
       changes.milestoneId && `Milestone: ${changes.milestoneId.value === null ? "none" : name(milestones, changes.milestoneId.value)}`,
       changes.addAssigneeIds && `Add assignee: ${name(people, changes.addAssigneeIds[0])}`,
       changes.removeAssigneeIds && `Remove assignee: ${name(people, changes.removeAssigneeIds[0])}`,
@@ -205,10 +206,10 @@ function BulkBar({ project, issues, hidden, onAll, outcome, onDone }: {
     {status}
     {priority}
     <label className="field"><span>Add label</span><select value={shown(pending.addLabelIds?.[0])} onChange={(e) => { pick({ addLabelIds: [e.target.value] }); }}>
-      <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+      <option value="" disabled>Choose…</option><LabelOptions labels={labels} />
     </select></label>
     <label className="field"><span>Remove label</span><select value={shown(pending.removeLabelIds?.[0])} onChange={(e) => { pick({ removeLabelIds: [e.target.value] }); }}>
-      <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+      <option value="" disabled>Choose…</option><LabelOptions labels={labels} />
     </select></label>
     {milestones.length > 0 && <label className="field"><span>Set milestone</span><select value={shown(pending.milestoneId && (pending.milestoneId.value ?? "none"))} onChange={(e) => {
       pick({ milestoneId: { value: e.target.value === "none" ? null : e.target.value } });

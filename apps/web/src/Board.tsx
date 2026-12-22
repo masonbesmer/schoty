@@ -91,7 +91,7 @@ function Card({ issue, column, columns, order, manual, fields, mark, onDrag, onM
   const parent = issue.parentId ? Object.values(order).flat().find((item) => item.id === issue.parentId) : undefined;
   const children = issue.childCounts;
   const assignees = issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : `Person ${id.slice(-4)}`));
-  const labelNames = issue.labelIds.map((id) => labels?.find((item) => item.id === id)?.name ?? "Label");
+  const labelNames = [...new Set(issue.labelIds.map((id) => labels?.find((item) => item.id === id)?.name ?? "Label"))];
 
   function keyboard(event: KeyboardEvent) {
     if (!event.altKey || !movable || !/^Arrow(?:Up|Down|Left|Right)$/u.test(event.key)) return;

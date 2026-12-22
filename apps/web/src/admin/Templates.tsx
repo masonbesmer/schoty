@@ -1,4 +1,5 @@
 import type { components } from "@schoty/sdk";
+import { LabelOptions } from "../labels.tsx";
 import { Suspense, useState } from "react";
 import { LazyEditor as DescriptionEditor } from "../chunk.tsx";
 import { FieldInputs, type FieldValues } from "../CustomFields.tsx";
@@ -79,7 +80,7 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
       </div>
       <div className="row">
         <label className="field"><span>Labels</span><select multiple value={labelIds} onChange={(event) => { setLabelIds(picked(event.target)); }}>
-          {(labels ?? []).map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}
+          <LabelOptions labels={labels} />
           {labels && labelIds.filter((id) => !labels.some((label) => label.id === id)).map((id) => <option key={id} value={id}>Label you can’t see</option>)}
         </select></label>
         <label className="field"><span>Assignees</span><select multiple value={assigneeIds} onChange={(event) => { setAssigneeIds(picked(event.target)); }}>
