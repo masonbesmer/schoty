@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
-import { Alert, useSuggested, val } from "../forms.tsx";
+import { Alert, fieldError, Form, FormError, useSuggested, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { follow, href, navigate, useRoute } from "../route.ts";
 import { useMembers } from "./Access.tsx";
@@ -52,9 +52,7 @@ function ProjectSettings({ project }: { project: Project }) {
   return <section className="panel" aria-labelledby="project-settings">
     {action.dialog}
     <h3 id="project-settings">Settings</h3>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+    <Form action={action} fieldset={false} submit={(fields) => {
       action.run(async () => {
         data(await api.PATCH("/workspaces/{workspace}/projects/{project}", {
           params: { path: { workspace, project: project.id }, header: { "If-Match": tag } },
@@ -68,9 +66,10 @@ function ProjectSettings({ project }: { project: Project }) {
           <label className="field"><span>Project name</span><input name="name" defaultValue={project.name} required maxLength={200} /></label>
           <VisibilityField defaultValue={project.visibility} />
         </div>
+        <FormError />
         <button type="submit">Save project</button>
       </fieldset>
-    </form>
+    </Form>
     <Alert>{action.error}</Alert>
     <div className="settings-danger">
     <h4>Danger zone</h4>
@@ -200,9 +199,7 @@ function Grants({ project }: { project: Project }) {
       </li>;
     })}</ul>
     {grants.data?.length === 0 && <p className="muted">Only workspace owners and admins have access{project.visibility === "workspace" && ", and everyone in the workspace can view it"}.</p>}
-    {choices.length > 0 ? <form className="inline-form" onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+    {choices.length > 0 ? <Form className="inline-form" action={action} fieldset={false} submit={(fields) => {
       action.run(async () => {
         data(await api.POST("/workspaces/{workspace}/projects/{project}/grants", {
           params: { path: { workspace, project: project.id }, header: { "If-Match": tag } },
@@ -217,8 +214,9 @@ function Grants({ project }: { project: Project }) {
       <label className="field"><span>Project role</span><select key={chosen?.role === "guest" ? "guest" : "member"} name="role" defaultValue={chosen?.role === "guest" ? "viewer" : "contributor"}>
         {roles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
       </select></label>
+      <FormError />
       <button type="submit" disabled={action.busy}>Grant</button>
-    </form> : (admin ? members.data : grantable.data) && <p className="muted">Everyone in the workspace who could get a grant already has one.</p>}
+    </Form> : (admin ? members.data : grantable.data) && <p className="muted">Everyone in the workspace who could get a grant already has one.</p>}
     <Alert>{action.error}</Alert>
   </section>;
 }
@@ -240,9 +238,7 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
   const shown = shownFields(fields.data, !admin || fields.isError, config.fields, config.definitions);
   const current = config.workflow ? `${config.workflow.workflowId}:${String(config.workflow.version)}` : "";
   return <li className="type-config">
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget);
+    <Form action={action} fieldset={false} submit={(form) => {
       action.run(async () => {
         data(await api.PUT("/workspaces/{workspace}/projects/{project}/issue-types/{typeId}", {
           params: { path: { workspace, project: project.id, typeId: config.type.key }, header: { "If-Match": tag } },
@@ -263,9 +259,10 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
           </tr>)}</tbody>
         </table></TableScroll>}
         {(!admin || fields.isError) && <p className="muted">{shown?.length ? "These are the fields this type uses." : "This type uses no custom fields."} Workspace owners and admins add other fields.</p>}
+        <FormError />
         <button type="submit" className="secondary">Save {name}</button>
       </fieldset>
-    </form>
+    </Form>
     {!admin ? <p className="muted">Workflow for {name}: {config.workflow ? `a published workflow (version ${String(config.workflow.version)})` : "the built-in default"}. Workspace owners and admins choose workflows.</p>
     : <div className="inline-form">
       <label className="field"><span>Workflow for {name}</span>
@@ -367,7 +364,7 @@ export function Projects() {
           onClick={() => { navigate({ workspace, settings: "projects", item: project.id }); }}>
           <code>{project.key}</code> {project.name}{project.archivedAt && " (archived)"}
         </button>)}</nav>
-      {isWorkspaceAdmin(role) && <NewProject run={action.run} busy={action.busy} />}
+      {isWorkspaceAdmin(role) && <NewProject action={action} />}
       <Alert>{action.error}</Alert>
       {action.dialog}
     </section>
@@ -394,22 +391,20 @@ export function Projects() {
  * Settings › Projects › New project: name, key and slug. Key and slug follow the name until edited (A17-14); the slug falls back
  * to the key for names without Latin letters, and must differ from every project's, deleted and purged ones included (A03-6).
  */
-function NewProject({ run, busy }: { run: (task: () => Promise<void>) => void; busy: boolean }) {
+function NewProject({ action }: { action: ReturnType<typeof useAdminAction> }) {
   const { workspace } = useScope();
   const refresh = useEverythingRefresh();
   const [name, setName] = useState("");
   const key = useSuggested(suggestKey(name));
   const slug = useSuggested(slugify(name) || slugify(key.value));
-  return <form className="inline-form" onSubmit={(event) => {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    run(async () => {
+  return <Form className="inline-form" action={action} fieldset={false} submit={(fields) => {
+    action.run(async () => {
       const result = await api.POST("/workspaces/{workspace}/projects", {
         params: { path: { workspace } },
         body: { name: name.trim(), slug: val(fields, "slug"), key: val(fields, "key").toUpperCase(), visibility: val(fields, "visibility") as Project["visibility"] },
       });
-      if (result.error?.code === "slug_taken") throw new Error("Another project uses this slug, or used it before it was deleted. Choose another slug.");
-      if (result.error?.code === "project_key_taken") throw new Error("Another project uses this key, or used it before it was deleted. Choose another key.");
+      if (result.error?.code === "slug_taken") throw fieldError("Another project uses this slug, or used it before it was deleted. Choose another slug.", "slug");
+      if (result.error?.code === "project_key_taken") throw fieldError("Another project uses this key, or used it before it was deleted. Choose another key.", "key");
       const project = data(result);
       await refresh();
       navigate({ workspace, settings: "projects", item: project.id });
@@ -419,9 +414,10 @@ function NewProject({ run, busy }: { run: (task: () => Promise<void>) => void; b
     <label className="field"><span>Key</span><input name="key" required pattern="[A-Za-z][A-Za-z0-9]{1,9}" maxLength={10} title="2 to 10 letters or digits, starting with a letter" {...key} /></label>
     <label className="field"><span>Slug</span><input name="slug" required pattern={slugPattern} maxLength={63} title={`Use ${slugRule}.`} aria-describedby="project-slug-rule" {...slug} /></label>
     <VisibilityField defaultValue="private" />
-    <button type="submit" disabled={busy}>Create project</button>
+    <FormError />
+    <button type="submit" disabled={action.busy}>Create project</button>
     <p id="project-slug-rule" className="muted">Key and slug must be unique in the workspace. The slug uses {slugRule}.</p>
-  </form>;
+  </Form>;
 }
 
 /** Soft-deleted projects (ADR 0081), restorable by workspace owners and admins;

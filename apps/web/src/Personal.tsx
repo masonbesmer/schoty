@@ -10,6 +10,7 @@ import { href, navigate, follow, plainClick, rowClick } from "./route.ts";
 import { NavIcon } from "@schoty/design-tokens";
 import { formatDateTime, formatDay, formatWhen, useTimeZone } from "./time.ts";
 import { Loading } from "./loading.tsx";
+import { LoadMore } from "./LoadMore.tsx";
 import "./css/feeds.css";
 import { TableScroll } from "./Table.tsx";
 import { cut, tip } from "./tooltip.ts";
@@ -301,7 +302,7 @@ export function Inbox() {
         })}</ul>
       </div>;
     })}</div>}
-    {list.hasNextPage && <button className="secondary" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</button>}
+    <LoadMore query={list} rows=".inbox .feed-row > a, .inbox .feed-main > a, .inbox .feed-main > summary" />
     <Preferences />
   </div>;
 }

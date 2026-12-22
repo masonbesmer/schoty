@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { FilterIcon } from "./icons/board.tsx";
+import { announce } from "./announce.tsx";
+import { focusAfter } from "./focus.ts";
 import { Popover } from "./Popover.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
@@ -228,7 +230,7 @@ export function FilterBar({ chips, onChange, base, saved, projects, epics, unava
         </button>)}
       </div>
     </Popover>
-    {chips.length > 0 && <button type="button" className="quiet" onClick={() => { change([]); }}>Clear filters</button>}
+    {chips.length > 0 && <button type="button" className="quiet" onClick={() => { change([]); add.current?.focus(); }}>Clear filters</button>}
     {full && <p className="hint" role="status">That is as many filters as one view can take. Remove one to add another.</p>}
     {children}
   </div>;
@@ -273,6 +275,8 @@ export function SaveToView({ view, chips }: { view: SavedView; chips: Chip[] }) 
       }));
       await refresh();
       navigate({ ...route, filter: undefined }, true);
+      announce(`Saved to ${view.name}.`);
+      focusAfter(() => document.querySelector(".filter-bar .filter-add"));
     })}>Save to view</button>
     <Alert>{action.error}</Alert>
   </>;

@@ -3,7 +3,8 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, data, message, requestKey, versionTag } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { focusSoon } from "../focus.ts";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { guardLeave, href, navigate, useRoute } from "../route.ts";
 import { ask } from "../confirm.tsx";
@@ -260,8 +261,7 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
       transitions: def.transitions.filter((edge) => edge.from !== id && edge.to !== id) });
   };
   const statusId = newStatusId(newStatus, def.statuses.map((item) => item.id));
-  return <form onSubmit={(event) => {
-    event.preventDefault();
+  return <Form action={action} fieldset={false} submit={() => {
     action.run(async () => {
       const problems = draftProblems(def);
       if (problems.length > 0) throw new Error(problems.join(" "));
@@ -317,11 +317,11 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
         const first = def.statuses[0]?.id ?? "";
         setDef({ ...def, transitions: [...def.transitions, { id: crypto.randomUUID(), name: "New transition", from: first, to: def.statuses[1]?.id ?? first }] });
       }}>Add transition</button>
-      <Alert>{action.error}</Alert>
+      <FormError />
       <button type="submit">Save draft</button>
     </fieldset>
     {action.dialog}
-  </form>;
+  </Form>;
 }
 
 function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; statuses: Status[]; onPublished: (published: Workflow) => void }) {
@@ -488,10 +488,7 @@ export function Workflows() {
       <nav className="chips" aria-label="Workflows">{(workflows.data ?? []).map((flow) =>
         <button key={flow.id} className="secondary" aria-current={flow.id === route.item ? "true" : undefined}
           onClick={() => { navigate({ workspace, settings: "workflows", item: flow.id }); }}>{flow.name}</button>)}</nav>
-      <form className="inline-form" onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
-        const form = event.currentTarget;
+      <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {
           const flow = data(await api.POST("/workspaces/{workspace}/workflows", {
             params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } }, body: { name: val(fields, "name").trim(), definition: starter() },
@@ -499,11 +496,13 @@ export function Workflows() {
           form.reset();
           await client.invalidateQueries({ queryKey: key("admin") });
           navigate({ workspace, settings: "workflows", item: flow.id });
+          focusSoon("workflow-title");
         });
       }}>
         <label className="field"><span>New workflow name</span><input name="name" required maxLength={100} /></label>
+        <FormError />
         <button type="submit" disabled={action.busy}>Create workflow</button>
-      </form>
+      </Form>
       <Alert>{action.error}</Alert>
       {action.dialog}
     </section>

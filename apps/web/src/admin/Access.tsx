@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
-import { Alert, CopyButton, val } from "../forms.tsx";
+import { Alert, CopyButton, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, invitedRoles, workspaceRoles, roleLabel, useAdminAction, withArticle } from "./common.tsx";
 import { ask } from "../confirm.tsx";
@@ -115,10 +115,7 @@ export function Members() {
     </section>
     <section className="panel" aria-labelledby="invites-title">
       <h2 id="invites-title">Invitations</h2>
-      <form className="inline-form" onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
-        const form = event.currentTarget;
+      <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {
           const created = data(await api.POST("/workspaces/{workspace}/invites", {
             params: { path: { workspace } }, body: { email: val(fields, "email").trim(), role: val(fields, "role") as (typeof invitedRoles)[number] },
@@ -132,8 +129,9 @@ export function Members() {
         <label className="field"><span>Role</span><select name="role" defaultValue="member">
           {invitedRoles.filter((item) => owner || item !== "admin").map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
         </select></label>
+        <FormError />
         <button type="submit" disabled={action.busy}>Invite</button>
-      </form>
+      </Form>
       {/* The link names the workspace; the token goes separately, never in a URL (A03-2). */}
       {token && <div className="notice" role="status">
         <p>Send {token.email} this link and the one-time invitation token below, privately. The token won’t be shown again.</p>

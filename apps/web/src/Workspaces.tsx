@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useCallback, useEffect, useState } from "react";
 import { api, check, data, message, pages } from "./api.ts";
 import type { Me } from "./Auth.tsx";
-import { Alert, Field, useSuggested, val } from "./forms.tsx";
+import { Alert, Field, Form, FormError, useSuggested, val } from "./forms.tsx";
 import { ask } from "./confirm.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { slugify, slugPattern, slugRule } from "./naming.ts";
@@ -51,21 +51,18 @@ export function Workspaces({ user }: { user: Me }) {
     {action.dialog}
     <h2 id="workspaces-title">Workspaces</h2>
     <p>Create a workspace to hold your projects. You become its owner.</p>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+    <Form action={action} submit={(fields) => {
       action.run(async () => {
         const workspaceName = val(fields, "name").trim();
         open(data(await api.POST("/workspaces", { body: { name: workspaceName, slug: val(fields, "slug") } })).id);
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <Field id="new-workspace" label="Workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
-        <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
-        <p id="workspace-slug-rule" className="muted">Use {slugRule}.</p>
-        <button type="submit">{action.busy ? "Working…" : "Create workspace"}</button>
-      </fieldset>
-    </form>
+      <Field id="new-workspace" label="Workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
+      <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
+      <p id="workspace-slug-rule" className="muted">Use {slugRule}.</p>
+      <FormError />
+      <button type="submit">{action.busy ? "Working…" : "Create workspace"}</button>
+    </Form>
     {user.isInstanceAdmin && all && all.length > 0 && <>
       <h3>All workspaces on this instance</h3>
       <p className="muted">As an instance administrator you can join any workspace as an owner, delete it, restore a deleted one, or delete it permanently.

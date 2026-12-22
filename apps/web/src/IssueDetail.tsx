@@ -26,6 +26,7 @@ import "./css/issue-chrome.css";
 import "./css/issue-view.css";
 import { Loading } from "./loading.tsx";
 import { cut } from "./tooltip.ts";
+import { LoadMore } from "./LoadMore.tsx";
 
 type IssueBacklinkPage = components["schemas"]["IssueBacklinkPage"];
 
@@ -72,7 +73,7 @@ function ReferencedBy({ issue }: { issue: Issue }) {
       <span className="muted"> · {item.statusName ?? item.status} · {item.source === "comment" ? "in a comment" : "in the description"}</span>
     </li>)}</ul>
     {sources.error && <Alert>{message(sources.error)}</Alert>}
-    {sources.hasNextPage && <button className="secondary" disabled={sources.isFetchingNextPage} onClick={() => void sources.fetchNextPage()}>Load more</button>}
+    <LoadMore query={sources} rows="[aria-labelledby=referenced-by-title] .records .link" />
   </section>;
 }
 

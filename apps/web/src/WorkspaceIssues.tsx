@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api, data, message } from "./api.ts";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
 import { combine, type IssueFilter } from "./filters.ts";
-import { Alert, useAction } from "./forms.tsx";
+import { fieldError, Alert, Form, FormError, useAction } from "./forms.tsx";
 import { ModeSwitch, modeFilter, type Mode } from "./IssueList.tsx";
 import { IssueRows } from "./IssueRows.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
@@ -14,6 +14,9 @@ import { parseSort, sortLabel, sorts } from "./display.ts";
 import "./css/board.css";
 import { issueCount } from "./naming.ts";
 import { Loading } from "./loading.tsx";
+import { announce } from "./announce.tsx";
+import { focusAfter } from "./focus.ts";
+import { LoadMore } from "./LoadMore.tsx";
 
 type IssuePage = { items: Issue[]; nextCursor?: string | undefined; total?: number | undefined };
 
@@ -59,7 +62,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
     {issues.isPending && <Loading>Loading issues…</Loading>}
     {issues.data && items.length === 0 && <p className="muted">{filter || mode !== "all" ? "No issues match." : mine ? "Nothing is assigned to you." : "No issues yet."}</p>}
     {items.length > 0 && <IssueRows issues={items} grouping="status" categories label={title} partial={issues.hasNextPage} />}
-    {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
+    <LoadMore query={issues} rows=".issue-rows .row-title > a" />
   </section>;
 }
 
@@ -97,24 +100,26 @@ export function Labels() {
   const action = useAction();
   return <section aria-labelledby="labels-title">
     <ViewHead top title={<h1 id="labels-title" className="view-project">Labels</h1>} />
-    <form className="labels-new" onSubmit={(event) => {
-      event.preventDefault();
+    <Form className="labels-new" action={action} fieldset={false} submit={() => {
       void action.run(async () => {
-        if (!name.trim()) throw new Error("Enter a name for the label.");
+        if (!name.trim()) throw fieldError("Enter a name for the label.", "name");
         data(await api.POST("/workspaces/{workspace}/labels", { params: { path: { workspace } },
           body: { name: name.trim(), ...(scope && { projectId: scope }) } }));
         setName("");
         await client.invalidateQueries({ queryKey: key("labels") });
+        announce(`Added label ${name.trim()} to ${scopes.find((item) => item.id === scope)?.name ?? "the workspace"}.`);
+        // The field takes focus, ready for the next label.
+        focusAfter("new-label");
       });
     }}>
-      <label className="field"><span>New label</span><input value={name} required maxLength={100} onChange={(event) => { setName(event.target.value); }} /></label>
+      <label className="field"><span>New label</span><input id="new-label" name="name" value={name} required maxLength={100} onChange={(event) => { setName(event.target.value); }} /></label>
       <label className="field"><span>In</span><select value={scope} onChange={(event) => { setScope(event.target.value); }}>
         {scopes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
+      <FormError />
       <button type="submit" disabled={action.busy}>Add label</button>
-    </form>
+    </Form>
     <p className="muted">{scope ? "A project’s label is offered only in that project." : "A workspace label is offered in every project, also to CSV imports."}</p>
-    <Alert>{action.error}</Alert>
     {lists.some((list) => list.isPending) && <Loading>Loading labels…</Loading>}
     {groups.filter((group) => group.labels.length > 0).map((group) => <section key={group.id || "workspace"} className="labels-group" aria-label={group.name}>
       <h2>{group.name} <span className="count">{group.labels.length}</span></h2>

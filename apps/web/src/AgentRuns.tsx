@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { useEffect, useState } from "react";
-import { Dialog } from "./Dialog.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
 import { approvalExpiry, approvalKindLabel, isHttps, runStateLabel, runTone, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type RunTone } from "./agents.ts";
 import { announce } from "./announce.tsx";
 import { api, data, message, versionTag } from "./api.ts";
-import { Alert, useAction, val } from "./forms.tsx";
+import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
+import { focusAfter, nextRow } from "./focus.ts";
+import { LoadMore } from "./LoadMore.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useStreamStatus } from "./realtime.tsx";
 import { href, follow } from "./route.ts";
@@ -99,9 +101,7 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
   const profiles = (useAgentProfiles().data ?? []).filter((p) => p.enabled && p.serviceIdentityActive);
   const pipelines = (usePipelines(issue.projectId).data ?? []).filter((p) => p.publishedVersion !== undefined);
   return <Dialog title="Run agent" onClose={onClose}>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const f = new FormData(event.currentTarget);
+    <Form action={action} submit={(f) => {
       void action.run(async () => {
         data(await api.POST("/workspaces/{workspace}/issues/{issue}/agent-runs", { params: { path: { workspace, issue: issue.id } },
           body: { agentProfileId: val(f, "profile"), pipelineId: val(f, "pipeline") } }));
@@ -109,18 +109,16 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
         onClose();
       });
     }}>
-      <fieldset disabled={action.busy}>
-        {profiles.length === 0 && <p className="notice">No enabled agent profiles. A workspace admin adds them in settings.</p>}
-        {pipelines.length === 0 && <p className="notice">This project has no published pipelines. A project manager publishes them in project settings.</p>}
-        <label className="field"><span>Agent</span><select name="profile" required data-autofocus>
-          {profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.startApproval ? " (needs start approval)" : ""}</option>)}</select></label>
-        <label className="field"><span>Pipeline</span><select name="pipeline" required>
-          {pipelines.map((p) => <option key={p.id} value={p.id}>{p.name} (version {p.publishedVersion})</option>)}</select></label>
-        <p className="muted">The agent reads this issue as untrusted input and acts as its service identity.</p>
-        <Alert>{action.error}</Alert>
-        <button type="submit" disabled={profiles.length === 0 || pipelines.length === 0}>Queue run</button>
-      </fieldset>
-    </form>
+      {profiles.length === 0 && <p className="notice">No enabled agent profiles. A workspace admin adds them in settings.</p>}
+      {pipelines.length === 0 && <p className="notice">This project has no published pipelines. A project manager publishes them in project settings.</p>}
+      <label className="field"><span>Agent</span><select name="profile" required data-autofocus>
+        {profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.startApproval ? " (needs start approval)" : ""}</option>)}</select></label>
+      <label className="field"><span>Pipeline</span><select name="pipeline" required>
+        {pipelines.map((p) => <option key={p.id} value={p.id}>{p.name} (version {p.publishedVersion})</option>)}</select></label>
+      <p className="muted">The agent reads this issue as untrusted input and acts as its service identity.</p>
+      <FormError />
+      <DialogActions><button type="submit" disabled={profiles.length === 0 || pipelines.length === 0}>Queue run</button></DialogActions>
+    </Form>
   </Dialog>;
 }
 
@@ -161,7 +159,8 @@ function IssuesAwaitingApproval({ list }: { list: ReturnType<typeof useIssuesAwa
   const refresh = useRefresh();
   const action = useAction();
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
-  const approve = (issue: Issue) => {
+  const approve = (issue: Issue, button: HTMLElement) => {
+    const next = nextRow(button);
     void action.run(async () => {
       const result = await api.POST("/workspaces/{workspace}/issues/{issue}/approvals", {
         params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } },
@@ -170,6 +169,7 @@ function IssuesAwaitingApproval({ list }: { list: ReturnType<typeof useIssuesAwa
       if (result.response.status === 412) throw new Error(`${issue.key} changed since this list loaded. It has been refreshed; open it to check before approving.`);
       data(result);
       announce(`Approved ${issue.key}.`);
+      focusAfter(next, "issue-approvals-title");
     });
   };
   return <section aria-labelledby="issue-approvals-title" className="plan-group feed-group">
@@ -188,11 +188,11 @@ function IssuesAwaitingApproval({ list }: { list: ReturnType<typeof useIssuesAwa
           <p className="feed-sub"><span className="feed-key">{issue.key}</span><span>{projects.find((project) => project.id === issue.projectId)?.name}</span></p>
         </div>
         <div className="feed-aside">
-          <button type="button" className="secondary" disabled={action.busy} onClick={() => { approve(issue); }}>Approve<span className="visually-hidden"> {issue.key}</span></button>
+          <button type="button" className="secondary" disabled={action.busy} onClick={(event) => { approve(issue, event.currentTarget); }}>Approve<span className="visually-hidden"> {issue.key}</span></button>
         </div>
       </li>;
     })}</ul>}
-    {list.hasNextPage && <button type="button" className="secondary feed-more" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</button>}
+    <LoadMore query={list} rows="[aria-labelledby=issue-approvals-title] .feed-title" className="secondary feed-more" />
   </section>;
 }
 
@@ -218,17 +218,22 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
   const [answer, setAnswer] = useState("");
   const now = useNow();
   const question = a.kind === "question" ? questionText(a) : undefined;
-  const decide = (approve: boolean) => {
+  const permission = a.kind === "permission";
+  const decide = (approve: boolean, button: HTMLElement) => {
+    // The decided card goes: focus moves to the next request, else to the group's heading (P04-006).
+    const next = nextRow(button, ".approval-card", ".approval-headline");
     void action.run(async () => {
       const params = { path: { workspace, approval: a.id } };
       const body = { ...(comment.trim() ? { comment: comment.trim() } : {}), ...(question !== undefined && approve ? { answer: answer.trim() } : {}) };
       data(approve ? await api.POST("/workspaces/{workspace}/approvals/{approval}/approve", { params, body })
         : await api.POST("/workspaces/{workspace}/approvals/{approval}/reject", { params, body }));
       await refresh();
+      announce(question !== undefined ? approve ? `Answered the question on ${a.issueKey}.` : `Stopped the run on ${a.issueKey}.`
+        : `${approve ? permission ? "Allowed one call" : "Approved" : permission ? "Denied the call" : "Rejected"} for ${a.issueKey}.`);
+      focusAfter(next, "approvals-title");
     });
   };
   const plan = a.kind === "plan" ? planOf(a) : undefined;
-  const permission = a.kind === "permission";
   const label = question !== undefined ? `Question for ${a.issueKey}` : `${approvalKindLabel[a.kind]} approval for ${a.issueKey}`;
   const issue = { workspace, project: a.projectId, issue: a.issueId };
   const key = <a href={href(issue)} onClick={(e) => { follow(e, issue); }}>{a.issueKey}</a>;
@@ -265,9 +270,9 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
         <Alert>{action.error}</Alert>
         <div className="actions approval-actions">
           {question !== undefined
-            ? <button disabled={action.busy || answer.trim() === ""} onClick={() => { decide(true); }}>Send answer<span className="visually-hidden"> to {label}</span></button>
-            : <button disabled={action.busy} onClick={() => { decide(true); }}>{permission ? "Allow once" : "Approve"}<span className="visually-hidden"> {label}</span></button>}
-          <button className="secondary danger" disabled={action.busy} onClick={() => { decide(false); }}>{question !== undefined ? "Stop the run" : permission ? "Deny" : "Reject"}<span className="visually-hidden"> {label}</span></button>
+            ? <button disabled={action.busy || answer.trim() === ""} onClick={(event) => { decide(true, event.currentTarget); }}>Send answer<span className="visually-hidden"> to {label}</span></button>
+            : <button disabled={action.busy} onClick={(event) => { decide(true, event.currentTarget); }}>{permission ? "Allow once" : "Approve"}<span className="visually-hidden"> {label}</span></button>}
+          <button className="secondary danger" disabled={action.busy} onClick={(event) => { decide(false, event.currentTarget); }}>{question !== undefined ? "Stop the run" : permission ? "Deny" : "Reject"}<span className="visually-hidden"> {label}</span></button>
         </div>
       </div>
     </article>

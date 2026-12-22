@@ -2,7 +2,8 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { APIError, api, check, data, message, pages, versionTag } from "../api.ts";
-import { Alert, focusSoon, val } from "../forms.tsx";
+import { focusNext, focusSoon } from "../focus.ts";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
@@ -40,6 +41,11 @@ function fieldErrors(error: unknown): FieldErrors {
   if (!(error instanceof APIError)) return {};
   return Object.fromEntries((error.problem?.fieldErrors ?? []).map((item) => [item.field, fieldErrorText[item.code] ?? item.message ?? item.code]));
 }
+
+/** Whether the forms show all of these at their own fields, so no message of the whole form repeats them (P22-007). */
+const shownAtFields = (errors: FieldErrors) => Object.keys(errors).length > 0
+  && Object.keys(errors).every((field) => field.startsWith("config.") || field === "projects" || field === "grant");
+const firstInvalid = () => document.querySelector("form [aria-invalid=true], form fieldset[aria-describedby] input");
 
 /** Moves focus to a region that replaces the control the user just used. */
 function useFocusOnMount<T extends HTMLElement>() {
@@ -205,15 +211,14 @@ export function Plugins() {
           <td><code>{host(item.manifest)}</code></td>
           <td>{item.enabled ? "Enabled" : "Disabled"}</td>
           <td><button className="secondary" aria-current={item.id === route.item ? "true" : undefined}
-            onClick={() => { navigate({ workspace, settings: "plugins", item: item.id }); }}>Manage<span className="visually-hidden"> {item.manifest.name}</span></button></td>
+            onClick={() => { navigate({ workspace, settings: "plugins", item: item.id }); focusSoon("plugin-detail-title"); }}>Manage<span className="visually-hidden"> {item.manifest.name}</span></button></td>
         </tr>)}</tbody>
       </table></TableScroll>}
     </section>
     {!pasted && !installed && <section className="panel" aria-labelledby="plugin-install-title">
       <h3 id="plugin-install-title">Install a plugin</h3>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        const text = val(new FormData(event.currentTarget), "manifest");
+      <Form action={action} submit={(fields) => {
+        const text = val(fields, "manifest");
         let manifest: unknown;
         try { manifest = JSON.parse(text); } catch { setPasteError({ text: "The manifest is not valid JSON.", fields: {} }); return; }
         if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) { setPasteError({ text: "The manifest must be a JSON object.", fields: {} }); return; }
@@ -231,26 +236,24 @@ export function Plugins() {
           }
         });
       }}>
-        <fieldset disabled={action.busy}>
-          <label className="field"><span>Plugin manifest (JSON)</span>
-            <textarea id="plugin-manifest" name="manifest" rows={10} required spellCheck={false} aria-describedby="plugin-manifest-help"
-              aria-invalid={pasteError.text ? true : undefined} /></label>
-          <p id="plugin-manifest-help" className="muted">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
-          {pasteError.text && <div className="notice error" role="alert"><p>{pasteError.text}</p>
-            {Object.keys(pasteError.fields).length > 0 && <ul>{Object.entries(pasteError.fields).map(([field, text]) =>
-              <li key={field}>{manifestFieldLabel[field] ?? field}: {text.charAt(0).toLowerCase() + text.slice(1)}</li>)}</ul>}</div>}
-          <Alert>{action.error}</Alert>
-          <button type="submit">Review plugin</button>
-        </fieldset>
-      </form>
+        <label className="field"><span>Plugin manifest (JSON)</span>
+          <textarea id="plugin-manifest" name="manifest" rows={10} required spellCheck={false} aria-describedby="plugin-manifest-help"
+            aria-invalid={pasteError.text ? true : undefined} /></label>
+        <p id="plugin-manifest-help" className="muted">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
+        {pasteError.text && <div className="notice error" role="alert"><p>{pasteError.text}</p>
+          {Object.keys(pasteError.fields).length > 0 && <ul>{Object.entries(pasteError.fields).map(([field, text]) =>
+            <li key={field}>{manifestFieldLabel[field] ?? field}: {text.charAt(0).toLowerCase() + text.slice(1)}</li>)}</ul>}</div>}
+        <FormError />
+        <button type="submit">Review plugin</button>
+      </Form>
     </section>}
     {pasted && <section className="panel" aria-labelledby="plugin-review-title">
       <ReviewHeading name={pasted.review.manifest.name} />
       <p>Check what this plugin asks for. Installing gives it an API token with these scopes in the projects you choose, and sends the chosen events to its endpoint.</p>
       <ManifestFacts manifest={pasted.review.manifest} endpointHost={pasted.review.endpointHost} />
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
+      {/* Its own action: Cancel drops the review and its error with it (A10-9). */}
+      {installing.dialog}
+      <Form action={installing} onChange={() => { setErrors({}); }} submit={(fields) => {
         const { manifest, review } = pasted;
         const install = () => { installing.run(async () => {
           try {
@@ -264,24 +267,22 @@ export function Plugins() {
             setInstalled(created);
             await refresh();
           } catch (error) {
-            setErrors(fieldErrors(error));
-            throw error;
+            const refused = fieldErrors(error);
+            setErrors(refused);
+            if (!shownAtFields(refused)) throw error;
+            focusNext(firstInvalid)();
           }
         }); };
         if (chosenProjects(fields).length === 0) ask(noProjectQuestion(review.manifest.name, "Install"), install); else install();
       }}>
-        {/* Its own action: Cancel drops the review and its error with it (A10-9). */}
-        {installing.dialog}
-        <fieldset disabled={installing.busy}>
-          <ProjectPicker projects={pasted.review.projects} chosen={[]} grant="viewer" errors={errors} />
-          <ConfigFields schema={pasted.review.manifest.configSchema} values={{}} errors={errors} />
-          <Alert>{installing.error}</Alert>
-          <div className="actions">
-            <button type="submit">Install {pasted.review.manifest.name}</button>
-            <button type="button" className="secondary" onClick={() => { setPasted(undefined); setErrors({}); focusSoon("plugin-manifest"); }}>Cancel</button>
-          </div>
-        </fieldset>
-      </form>
+        <ProjectPicker projects={pasted.review.projects} chosen={[]} grant="viewer" errors={errors} />
+        <ConfigFields schema={pasted.review.manifest.configSchema} values={{}} errors={errors} />
+        <FormError />
+        <div className="actions">
+          <button type="submit">Install {pasted.review.manifest.name}</button>
+          <button type="button" className="secondary" onClick={() => { setPasted(undefined); setErrors({}); focusSoon("plugin-manifest"); }}>Cancel</button>
+        </div>
+      </Form>
     </section>}
     {selected && <PluginDetail key={selected.id} install={selected} onChanged={refresh} />}
   </>;
@@ -320,8 +321,11 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
       try {
         data(await api.PATCH("/workspaces/{workspace}/plugins/{install}", { params, body }));
       } catch (error) {
-        setErrors(fieldErrors(error));
-        throw error;
+        const refused = fieldErrors(error);
+        setErrors(refused);
+        if (!shownAtFields(refused)) throw error;
+        focusNext(firstInvalid)();
+        return;
       }
       setErrors({});
       setNotice(done);
@@ -350,7 +354,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
           });
         });
       }}>Rotate webhook secret</button>
-      <button className="secondary" disabled={action.busy || !install.enabled} onClick={() => {
+      <button className="secondary" disabled={action.busy || !install.enabled} aria-describedby={install.enabled ? undefined : "plugin-ping-hint"} onClick={() => {
         setNotice("");
         action.run(async () => {
           check(await api.POST("/workspaces/{workspace}/plugins/{install}/ping", { params: { path: { workspace, install: install.id } } }));
@@ -359,27 +363,23 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
         });
       }}>Send ping</button>
     </div>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      patch({ config: readConfig(install.manifest.configSchema, new FormData(event.currentTarget)) }, "Settings saved.");
+    {!install.enabled && <p id="plugin-ping-hint" className="hint">Enable {name} to send a ping.</p>}
+    <Form action={action} onChange={() => { setErrors({}); }} submit={(fields) => {
+      patch({ config: readConfig(install.manifest.configSchema, fields) }, "Settings saved.");
     }}>
-      <fieldset disabled={action.busy}>
-        <ConfigFields schema={install.manifest.configSchema} values={install.config} errors={errors} />
-        {Object.keys(install.manifest.configSchema.properties).length > 0 && <button type="submit">Save settings</button>}
-      </fieldset>
-    </form>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+      <ConfigFields schema={install.manifest.configSchema} values={install.config} errors={errors} />
+      <FormError />
+      {Object.keys(install.manifest.configSchema.properties).length > 0 && <button type="submit">Save settings</button>}
+    </Form>
+    <Form action={action} submit={(fields) => {
       const save = () => { patch({ projects: chosenProjects(fields), grant: chosenGrant(fields) }, "Project access saved."); };
       if (chosenProjects(fields).length === 0) ask(noProjectQuestion(name, "Save project access"), save); else save();
     }}>
-      <fieldset disabled={action.busy}>
-        {projects.error && <Alert>{message(projects.error)}</Alert>}
-        <ProjectPicker projects={grantable} chosen={install.projects.map((p) => p.id)} grant={install.grant} errors={errors} />
-        <button type="submit">Save project access</button>
-      </fieldset>
-    </form>
+      {projects.error && <Alert>{message(projects.error)}</Alert>}
+      <ProjectPicker projects={grantable} chosen={install.projects.map((p) => p.id)} grant={install.grant} errors={errors} />
+      <FormError />
+      <button type="submit">Save project access</button>
+    </Form>
     <h4>Recent deliveries</h4>
     {deliveries.error && <Alert>{message(deliveries.error)}</Alert>}
     {deliveries.data?.length === 0 && <p className="muted">No deliveries yet.</p>}
@@ -392,8 +392,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
       </tr>)}</tbody>
     </table></TableScroll>}
     <button className="secondary" disabled={deliveries.isFetching} onClick={() => void deliveries.refetch()}>Refresh deliveries</button>
-    <form className="danger-zone" onSubmit={(event) => {
-      event.preventDefault();
+    <Form className="danger-zone" action={action} submit={() => {
       if (confirmName !== name) return;
       action.run(async () => {
         check(await api.DELETE("/workspaces/{workspace}/plugins/{install}", { params }));
@@ -402,13 +401,12 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
         focusSoon("plugins-title");
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <legend>Uninstall</legend>
-        <p>Uninstalling revokes the plugin’s token, removes its project access, settings and webhook secret, and deletes its delivery log.</p>
-        <label className="field"><span>Type {name} to confirm</span>
-          <input value={confirmName} autoComplete="off" onChange={(event) => { setConfirmName(event.target.value); }} /></label>
-        <button type="submit" className="secondary danger" disabled={confirmName !== name}>Uninstall {name}</button>
-      </fieldset>
-    </form>
+      <legend>Uninstall</legend>
+      <p>Uninstalling revokes the plugin’s token, removes its project access, settings and webhook secret, and deletes its delivery log.</p>
+      <label className="field"><span>Type {name} to confirm</span>
+        <input value={confirmName} autoComplete="off" onChange={(event) => { setConfirmName(event.target.value); }} /></label>
+      <FormError />
+      <button type="submit" className="secondary danger" disabled={confirmName !== name}>Uninstall {name}</button>
+    </Form>
   </section>;
 }

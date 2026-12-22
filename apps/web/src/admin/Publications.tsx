@@ -2,7 +2,8 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { APIError, api, check, data, message, pages, problemCode, versionTag } from "../api.ts";
-import { Alert, focusSoon, val } from "../forms.tsx";
+import { focusSoon } from "../focus.ts";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
@@ -162,10 +163,7 @@ function PublicationForm({ project, existing, onSaved, onCancel }: {
     const issue = issues.data?.find((item) => item.id === issueId);
     return issue ? `${issue.key} ${issue.title}` : issueId;
   };
-  return <form onSubmit={(event) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const fields = new FormData(form);
+  return <Form action={action} submit={(fields, form) => {
     const issueIds = fields.getAll("issue").filter((v): v is string => typeof v === "string");
     const chosen = fields.getAll("field").filter((v): v is PublicationField => fieldOptions.some((o) => o.id === v));
     const layout = val(fields, "layout") === "board" ? "board" : "list";
@@ -202,43 +200,42 @@ function PublicationForm({ project, existing, onSaved, onCancel }: {
       }
     });
   }}>
-    <fieldset disabled={action.busy}>
-      <legend>{existing ? `Edit ${existing.name}` : "New public board"}</legend>
-      {existing && <p className="muted">Changes show on the public page at once; its links stay the same.</p>}
-      <label className="field"><span>Public board name</span><input name="name" required maxLength={200} defaultValue={existing?.name} /></label>
-      <label className="field"><span>Layout</span><select name="layout" defaultValue={existing?.layout ?? "board"}>
-        <option value="board">Board, by status</option><option value="list">List</option>
-      </select></label>
-      <fieldset>
-        <legend>Fields shown besides the title</legend>
-        <div className="check-row">{fieldOptions.map((option) => <label key={option.id} className="check">
-          <input type="checkbox" name="field" value={option.id} defaultChecked={existing ? existing.fields.includes(option.id) : option.id === "status"} /> {option.label}
-        </label>)}</div>
-      </fieldset>
-      <fieldset aria-describedby={errors.issues.length > 0 ? `${id}-issues` : undefined}>
-        <legend>Issues to publish</legend>
-        {issues.error && <Alert>{message(issues.error)}</Alert>}
-        {issues.isPending && <Loading>Loading issues…</Loading>}
-        {issues.data?.length === 0 && <p className="muted">This project has no issues.</p>}
-        <div className="publication-issues">{(issues.data ?? []).map((issue) => <label key={issue.id} className="check">
-          <input type="checkbox" name="issue" value={issue.id} defaultChecked={existing?.issueIds.includes(issue.id)} /> <code>{issue.key}</code> {issue.title}
-        </label>)}</div>
-        {errors.issues.length > 0 && <div id={`${id}-issues`} className="notice error" role="alert"><ul>{errors.issues.map((text) => <li key={text}>{text}</li>)}</ul></div>}
-      </fieldset>
-      <label className="field"><span>Slug (optional)</span>
-        <input name="slug" defaultValue={existing?.slug} pattern="[a-z0-9\-]{3,40}" title="3 to 40 lowercase letters, digits or hyphens" required={false}
-          aria-describedby={`${id}-slug`} aria-invalid={Boolean(errors.slug) || undefined} />
-      </label>
-      <p id={`${id}-slug`} className={errors.slug ? "notice error" : "muted"} role={errors.slug ? "alert" : undefined}>
-        {errors.slug || "Also serves the board at /p/s/your-slug. Leave empty for the private link only."}</p>
-      <label className="check"><input type="checkbox" name="indexable" defaultChecked={existing?.indexable} /> Allow search engines to index this board</label>
-      <Alert>{errors.form || action.error}</Alert>
-      <div className="actions">
-        <button type="submit">{existing ? "Save public board" : "Publish"}</button>
-        {onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}
-      </div>
+    <legend>{existing ? `Edit ${existing.name}` : "New public board"}</legend>
+    {existing && <p className="muted">Changes show on the public page at once; its links stay the same.</p>}
+    <label className="field"><span>Public board name</span><input name="name" required maxLength={200} defaultValue={existing?.name} /></label>
+    <label className="field"><span>Layout</span><select name="layout" defaultValue={existing?.layout ?? "board"}>
+      <option value="board">Board, by status</option><option value="list">List</option>
+    </select></label>
+    <fieldset>
+      <legend>Fields shown besides the title</legend>
+      <div className="check-row">{fieldOptions.map((option) => <label key={option.id} className="check">
+        <input type="checkbox" name="field" value={option.id} defaultChecked={existing ? existing.fields.includes(option.id) : option.id === "status"} /> {option.label}
+      </label>)}</div>
     </fieldset>
-  </form>;
+    <fieldset aria-describedby={errors.issues.length > 0 ? `${id}-issues` : undefined}>
+      <legend>Issues to publish</legend>
+      {issues.error && <Alert>{message(issues.error)}</Alert>}
+      {issues.isPending && <Loading>Loading issues…</Loading>}
+      {issues.data?.length === 0 && <p className="muted">This project has no issues.</p>}
+      <div className="publication-issues">{(issues.data ?? []).map((issue) => <label key={issue.id} className="check">
+        <input type="checkbox" name="issue" value={issue.id} defaultChecked={existing?.issueIds.includes(issue.id)} /> <code>{issue.key}</code> {issue.title}
+      </label>)}</div>
+      {errors.issues.length > 0 && <div id={`${id}-issues`} className="notice error" role="alert"><ul>{errors.issues.map((text) => <li key={text}>{text}</li>)}</ul></div>}
+    </fieldset>
+    <label className="field"><span>Slug (optional)</span>
+      <input name="slug" defaultValue={existing?.slug} pattern="[a-z0-9\-]{3,40}" title="3 to 40 lowercase letters, digits or hyphens" required={false}
+        aria-describedby={`${id}-slug`} aria-invalid={Boolean(errors.slug) || undefined} />
+    </label>
+    <p id={`${id}-slug`} className={errors.slug ? "notice error" : "muted"} role={errors.slug ? "alert" : undefined}>
+      {errors.slug || "Also serves the board at /p/s/your-slug. Leave empty for the private link only."}</p>
+    <label className="check"><input type="checkbox" name="indexable" defaultChecked={existing?.indexable} /> Allow search engines to index this board</label>
+    <Alert>{errors.form || action.error}</Alert>
+    <FormError />
+    <div className="actions">
+      <button type="submit">{existing ? "Save public board" : "Publish"}</button>
+      {onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}
+    </div>
+  </Form>;
 }
 
 const settingLabel: Record<components["schemas"]["PublicBoardsSetting"], string> = {
@@ -262,9 +259,7 @@ export function WorkspaceSettings() {
     {(instance.error ?? workspaceQuery.error) && <Alert>{message(instance.error ?? workspaceQuery.error)}</Alert>}
     {instance.data && !instance.data.publicBoardsEnabled && <p className="notice">Public boards are turned off on this server (<code>SCHOTY_PUBLIC_BOARDS</code>).
       Existing public boards stay unreachable; owners and admins can still revoke and delete them in each project’s settings.</p>}
-    {instance.data?.publicBoardsEnabled && current && <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+    {instance.data?.publicBoardsEnabled && current && <Form action={action} submit={(fields) => {
       setSaved(false);
       action.run(async () => {
         data(await api.PATCH("/workspaces/{workspace}", {
@@ -275,17 +270,15 @@ export function WorkspaceSettings() {
         setSaved(true);
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <label className="field"><span>Who may publish public boards</span>
-          <select name="publicBoards" defaultValue={current.publicBoards ?? "off"}>
-            {Object.entries(settingLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-          </select>
-        </label>
-        <p className="muted">Public boards show chosen issues and fields to anyone with the link. Turning this off makes every existing public board unreachable.</p>
-        <Alert>{action.error}</Alert>
-        {saved && <p role="status">Saved.</p>}
-        <button type="submit">Save workspace settings</button>
-      </fieldset>
-    </form>}
+      <label className="field"><span>Who may publish public boards</span>
+        <select name="publicBoards" defaultValue={current.publicBoards ?? "off"}>
+          {Object.entries(settingLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+        </select>
+      </label>
+      <p className="muted">Public boards show chosen issues and fields to anyone with the link. Turning this off makes every existing public board unreachable.</p>
+      <FormError />
+      {saved && <p role="status">Saved.</p>}
+      <button type="submit">Save workspace settings</button>
+    </Form>}
   </section>;
 }

@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, data, message } from "../api.ts";
-import { Alert, Form, val } from "../forms.tsx";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { useKey } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { formatDateTime } from "../time.ts";
@@ -65,7 +65,7 @@ export function Backups() {
     <section className="panel" aria-labelledby="backup-schedule-title">
       <h2 id="backup-schedule-title">Schedule and retention</h2>
       <p className="muted">{st.settingsSource === "configuration" ? "Using the server configuration defaults." : "Set by an administrator."}</p>
-      <Form key={JSON.stringify(st.settings)} busy={action.busy} submit={(fields) => {
+      <Form key={JSON.stringify(st.settings)} action={action} submit={(fields) => {
         action.run(async () => {
           const body = { enabled: fields.get("enabled") === "on", time: val(fields, "time"),
             keepDaily: Number(val(fields, "keepDaily")), keepWeekly: Number(val(fields, "keepWeekly")) };
@@ -76,6 +76,7 @@ export function Backups() {
         <label className="field"><span>Time (UTC)</span><input type="time" name="time" required defaultValue={st.settings.time} /></label>
         <label className="field"><span>Daily backups to keep</span><input type="number" name="keepDaily" min={1} max={1000} required defaultValue={st.settings.keepDaily} /></label>
         <label className="field"><span>Weekly backups to keep</span><input type="number" name="keepWeekly" min={1} max={1000} required defaultValue={st.settings.keepWeekly} /></label>
+        <FormError />
         <button>Save schedule</button>
       </Form>
     </section>

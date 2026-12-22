@@ -4,7 +4,7 @@ import type { Instance, Me } from "./Auth.tsx";
 import { api, check, data, message, pages, problemCode, safeNext } from "./api.ts";
 import { ask } from "./confirm.tsx";
 import { holdUnsaved } from "./unsaved.ts";
-import { Alert, CopyButton, Field, Form, totpCode, useAction, val } from "./forms.tsx";
+import { Alert, CopyButton, Field, Form, FormError, totpCode, useAction, val } from "./forms.tsx";
 import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
 import { Workspaces } from "./Workspaces.tsx";
 import { Password } from "./Password.tsx";
@@ -151,13 +151,14 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           {/* Count and replace the recovery codes (A02-7, ADR 0102). */}
           <p>{security.recoveryLeft === 1 ? "1 recovery code left." : `${String(security.recoveryLeft)} recovery codes left.`}
             {security.recoveryLeft <= 3 && " Make new ones before you run out."}</p>
-          <Form busy={action.busy} submit={(fields) => void action.run(() => totp(async () => {
+          <Form action={action} submit={(fields) => void action.run(() => totp(async () => {
             await reauthOnce(fields);
             setRecovery(data(await api.POST("/me/recovery-codes")).recoveryCodes);
             refocus.current = "recovery-title";
             await refresh();
           }))}>
             {!recentAuth && <PasswordField label="Password for new recovery codes" />}
+            <FormError />
             <button className="secondary">Make new recovery codes</button>
             <p className="muted">Your current codes stop working.</p>
           </Form>
@@ -167,7 +168,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <QrCode text={enrollment.uri} label="QR code for your authenticator app" />
           <code className="one-time">{enrollment.secret}</code>
           <div className="actions"><CopyButton text={enrollment.secret}>Copy setup key</CopyButton></div>
-          <Form busy={action.busy} submit={(fields) => void action.run(() => totp(async () => {
+          <Form action={action} submit={(fields) => void action.run(() => totp(async () => {
             const codes = data(await api.POST("/me/totp/confirm", { body: { code: totpCode(val(fields, "code")) } }));
             setEnrollment(undefined);
             setRecovery(codes.recoveryCodes);
@@ -177,10 +178,11 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             await refresh();
           }))}>
             <Field id="totp-code" name="code" label="Verify authenticator code" autoComplete="one-time-code" inputMode="numeric" />
+            <FormError />
             <button>Verify and enable</button>
           </Form>
           <button className="quiet" disabled={action.busy} onClick={() => { refocus.current = "totp-setup"; setEnrollment(undefined); }}>Cancel enrollment</button>
-        </> : recovery.length === 0 && <Form busy={action.busy} submit={(fields) => {
+        </> : recovery.length === 0 && <Form action={action} submit={(fields) => {
           const run = () => void action.run(() => totp(async () => {
             await reauthOnce(fields);
             refocus.current = "totp-setup";
@@ -197,6 +199,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           if (security.enabled) askToRemove("the authenticator", "Disable two-step verification with your authenticator?", "Disable authenticator", run); else run();
         }}>
           {!recentAuth && <PasswordField label="Password for two-step verification" />}
+          <FormError />
           <button id="totp-setup" className="secondary">{security.enabled ? "Disable authenticator" : "Set up authenticator"}</button>
           {firstFactor && <p className="muted">Turning it on signs you out of your other sessions.</p>}
         </Form>}
@@ -217,15 +220,16 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           {security.passkeys.map((key) => <li key={key.id}>
             <strong>{key.name || "Passkey"}</strong>
             {/* A label only: no password needed (A02-7, ADR 0102). */}
-            <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+            <Form action={action} submit={(fields) => void action.run(async () => {
               check(await api.PATCH("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } }, body: { name: val(fields, "name") } }));
               setNotice("Passkey renamed.");
               await refresh();
             })}>
               <Field name="name" label={`New name for ${key.name || "this passkey"}`} maxLength={100} defaultValue={key.name} />
+              <FormError />
               <button className="secondary">Rename passkey</button>
             </Form>
-            <Form busy={action.busy} submit={(fields) => { askToRemove("this passkey", `Remove ${key.name || "this passkey"}?`, "Remove passkey", () => void action.run(async () => {
+            <Form action={action} submit={(fields) => { askToRemove("this passkey", `Remove ${key.name || "this passkey"}?`, "Remove passkey", () => void action.run(async () => {
               await reauthOnce(fields);
               check(await api.DELETE("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } } }));
               refocus.current = "passkeys-title";
@@ -233,12 +237,13 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
               await refresh();
             })); }}>
               {!recentAuth && <PasswordField label={`Password to remove ${key.name || "this passkey"}`} />}
+              <FormError />
               <button className="secondary">Remove passkey</button>
             </Form>
           </li>)}
         </ul>}
         {/* Keyed so a successful add empties the name and password (A02-6). */}
-        {instance.passkeysAvailable && supportsPasskeys() ? <Form key={passkeyForm} busy={action.busy} submit={(fields) => void action.run(async () => {
+        {instance.passkeysAvailable && supportsPasskeys() ? <Form key={passkeyForm} action={action} submit={(fields) => void action.run(async () => {
           await reauthOnce(fields);
           await registerPasskey(val(fields, "name"));
           setNotice(firstFactor ? "Passkey added. Any other sessions you had are signed out." : "Passkey added.");
@@ -247,6 +252,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         })}>
           <Field name="name" label="Passkey name" maxLength={100} />
           {!recentAuth && <PasswordField label="Password to add a passkey" />}
+          <FormError />
           <button className="secondary">Add passkey</button>
           {firstFactor && <p className="muted">Adding your first passkey signs you out of your other sessions.</p>}
         </Form> : <p>Passkey enrollment requires HTTPS and a browser with passkey support.</p>}
@@ -256,20 +262,22 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         {security.sso.linked ? <>
           <p>Linked to {instance.oidcProvider}{security.sso.linkedAt && ` since ${formatDate(security.sso.linkedAt)}`}.
             If you did not link it, unlink it now and change your password.</p>
-          <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+          <Form action={action} submit={(fields) => void action.run(async () => {
             await reauthOnce(fields);
             check(await api.DELETE("/me/sso"));
             setNotice(`${instance.oidcProvider ?? "Single sign-on"} is unlinked.`);
             await refresh();
           })}>
             {!recentAuth && <PasswordField label="Password to unlink single sign-on" />}
+            <FormError />
             <button className="secondary danger">Unlink {instance.oidcProvider}</button>
           </Form>
-        </> : <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+        </> : <Form action={action} submit={(fields) => void action.run(async () => {
           await reauthOnce(fields);
           location.assign("/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "link", next: "/account" }).toString());
         })}>
           {!recentAuth && <PasswordField label="Password to link single sign-on" />}
+          <FormError />
           <button className="secondary">Link {instance.oidcProvider}</button>
         </Form>}
       </section>}

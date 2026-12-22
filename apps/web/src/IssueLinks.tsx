@@ -1,13 +1,12 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import type { AttachedLink } from "./Editor.tsx";
 import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
 import { announce } from "./announce.tsx";
 import { api, data, message, pages, requestKey, versionTag } from "./api.ts";
-import { Dialog } from "./Dialog.tsx";
-import { Alert, useAction } from "./forms.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
+import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
 import { href, useRoute, follow } from "./route.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
@@ -123,11 +122,6 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
   const id = useId();
   const [removing, setRemoving] = useState<Attachment>();
   const files = useAttachmentList(issue.id);
-  const close = (deleted: boolean) => {
-    const trigger = removing && document.querySelector<HTMLElement>(`[data-attachment="${removing.id}"] button`);
-    flushSync(() => { setRemoving(undefined); });
-    (deleted || !trigger?.isConnected ? opener("files") : trigger)?.focus();
-  };
   const items = files.data ?? [];
   if (items.length === 0) return files.error ? <Alert>{message(files.error)}</Alert> : null;
   return <section aria-labelledby={`${id}-title`} className="attachments">
@@ -142,7 +136,7 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
       {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="quiet" onClick={() => { setRemoving(item); }}>
         Delete<span className="visually-hidden"> {fileName(item.name)}</span></button>}
     </li>)}</ul>
-    {removing && <DeleteAttachment issue={issue} attachment={removing} onClose={close} />}
+    {removing && <DeleteAttachment issue={issue} attachment={removing} onClose={() => { setRemoving(undefined); }} />}
   </section>;
 }
 
@@ -254,19 +248,21 @@ export function AttachForm({ issue, onDone }: { issue: Issue; onDone: () => void
     <span id={`${id}-limit`} className="hint">{limit.data === undefined ? "The server checks the file size." : `Up to ${fileSize(limit.data)} per file.`}</span>
     {progress && <p role="status" className="muted">{progress}</p>}
     <Alert>{action.error}</Alert>
-    <div className="actions"><button type="button" className="secondary" onClick={onDone}>Cancel</button></div>
+    <DialogActions />
   </div>;
 }
 
-function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attachment: Attachment; onClose: (deleted: boolean) => void }) {
+function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attachment: Attachment; onClose: () => void }) {
   const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
-  return <Dialog title="Delete attachment" onClose={() => { onClose(false); }}>
+  return <Dialog title="Delete attachment" onClose={onClose}
+    returnFocus={() => document.querySelector(`[data-attachment="${attachment.id}"] button`) ?? opener("files")}>
     <p>Delete <strong>{fileName(attachment.name)}</strong> ({fileSize(attachment.byteSize)})? It is removed for everyone and cannot be restored.</p>
     <Alert>{action.error}</Alert>
-    <div className="actions">
+    {/* Deleting cannot be undone, so the safe action has focus (A15-10, docs/06). */}
+    <DialogActions safe>
       <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void action.run(async () => {
         const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}", {
           params: { path: { workspace, issue: issue.id, attachment: attachment.id }, header: { "If-Match": versionTag(attachment.version) } },
@@ -277,11 +273,9 @@ function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attach
         }
         await client.invalidateQueries({ queryKey: key("issue", issue.id) });
         announce(`Deleted ${fileName(attachment.name)}.`);
-        onClose(true);
+        onClose();
       })}>Delete attachment</button>
-      {/* Deleting cannot be undone, so the safe action has focus (A15-10, docs/06). */}
-      <button type="button" className="secondary" data-autofocus onClick={() => { onClose(false); }}>Cancel</button>
-    </div>
+    </DialogActions>
   </Dialog>;
 }
 
@@ -355,8 +349,7 @@ export function RelationForm({ issue, onDone }: { issue: Issue; onDone: () => vo
   const [kind, setKind] = useState<RelationKind>("relates");
   // The New issue dialog's issue search (A17-6): any readable issue, by title, key or number.
   const [target, setTarget] = useState<IssueRef>();
-  return <form className="relation-form" onSubmit={(event) => {
-    event.preventDefault();
+  return <Form className="relation-form" action={action} fieldset={false} submit={() => {
     if (!target) return;
     void action.run(async () => {
       const created = await api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
@@ -374,10 +367,7 @@ export function RelationForm({ issue, onDone }: { issue: Issue; onDone: () => vo
     </select></label>
     <p role="status">{target ? <>Issue: <strong>{target.key}</strong></> : "Choose the issue."}</p>
     <IssueSearch project={issue.projectId} exclude={[issue.id]} label="Issue" search="Search issues by title, key or number…" value={target} onPick={setTarget} />
-    <div className="row">
-      <button type="submit" disabled={action.busy || !target}>Add relation</button>
-      <button type="button" className="secondary" onClick={onDone}>Cancel</button>
-    </div>
-    <Alert>{action.error}</Alert>
-  </form>;
+    <FormError />
+    <DialogActions><button type="submit" disabled={action.busy || !target}>Add relation</button></DialogActions>
+  </Form>;
 }

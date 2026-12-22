@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { api, data, message, problemCode } from "./api.ts";
+import { useAdminAction } from "./admin/common.tsx";
+import { api, data, message } from "./api.ts";
 import { AuthFrame } from "./Auth.tsx";
-import { Alert } from "./forms.tsx";
+import { Alert, Form, FormError } from "./forms.tsx";
 import { href } from "./route.ts";
 import { runSeed, seedSizes, type SeedSize } from "./seed.ts";
 import { Loading } from "./loading.tsx";
@@ -22,11 +23,10 @@ export function Seed() {
   const [key, setKey] = useState("DEMO");
   const [size, setSize] = useState<SeedSize>("medium");
   const [log, setLog] = useState<string[]>([]);
-  const [running, setRunning] = useState(false);
+  // Creating a project needs a recent sign-in: the shared dialog asks for the password and the run goes on by itself (P27-025).
+  const action = useAdminAction();
+  const running = action.busy;
   const [done, setDone] = useState<{ workspace: string; project: string }>();
-  // Creating a project needs a recent sign-in; the server says so, and the page asks for the password once.
-  const [needPassword, setNeedPassword] = useState(false);
-  const [password, setPassword] = useState("");
   const stop = useRef(false);
   useEffect(() => {
     const request = new AbortController();
@@ -43,45 +43,38 @@ export function Seed() {
       and comments, through the normal API as you. For dev and demo instances; nothing is removed.</p>
     <Alert>{error}</Alert>
     {workspaces && workspaces.length === 0 && <p>You are not an owner or admin of any workspace, so you cannot create projects here.</p>}
-    {workspaces && workspaces.length > 0 && <form className="seed-form" onSubmit={(event) => {
-      event.preventDefault();
-      if (!validKey || running) return;
+    {action.dialog}
+    {workspaces && workspaces.length > 0 && <Form className="seed-form" action={action} fieldset={false} submit={() => {
+      if (running) return;
+      if (!validKey) { action.fail("Use 2–10 capital letters or digits for the key, starting with a letter.", "key"); return; }
       stop.current = false;
-      setRunning(true); setError(""); setDone(undefined); setLog([]);
+      setDone(undefined); setLog([]);
       const append = (line: string) => { setLog((lines) => [...lines, line]); };
-      const run = async () => {
-        if (needPassword) {
-          const confirmed = await api.POST("/auth/reauthenticate", { body: { password } });
-          if (!confirmed.response.ok) throw new Error(confirmed.error?.title ?? "That password is not right.");
-          setNeedPassword(false); setPassword("");
-        }
-        return runSeed({ workspace, name: name.trim() || "Demo project", key, size, log: append, stopped: () => stop.current });
-      };
-      run().then((result) => { if (!result.stopped) append("Done."); setDone({ workspace, project: result.project }); }, (problem: unknown) => {
-        if (problemCode(problem) === "recent_auth_required") { setNeedPassword(true); setError("Creating a project needs your password again. Enter it and press Create demo data."); }
-        else setError(message(problem));
-      }).finally(() => { setRunning(false); });
+      action.run(async () => {
+        const result = await runSeed({ workspace, name: name.trim() || "Demo project", key, size, log: append, stopped: () => stop.current });
+        if (!result.stopped) append("Done.");
+        setDone({ workspace, project: result.project });
+      });
     }}>
       <fieldset disabled={running}>
         <label className="field"><span>Workspace</span><select value={workspace} onChange={(event) => { setWorkspace(event.target.value); }}>
           {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
         <label className="field"><span>Project name</span><input value={name} maxLength={200} onChange={(event) => { setName(event.target.value); }} /></label>
-        <label className="field"><span>Project key</span><input value={key} maxLength={10} aria-describedby={`${id}-key`} aria-invalid={!validKey}
+        <label className="field"><span>Project key</span><input name="key" value={key} maxLength={10} aria-describedby={`${id}-key`}
           onChange={(event) => { setKey(event.target.value.toUpperCase()); }} /></label>
         <span id={`${id}-key`} className="hint">2–10 capital letters or digits, starting with a letter. If it is taken, a number is added.</span>
         <fieldset className="choices"><legend>Size</legend>
           {(Object.keys(seedSizes) as SeedSize[]).map((item) => <label key={item} className="check">
             <input type="radio" name="size" value={item} checked={size === item} onChange={() => { setSize(item); }} />{seedSizes[item].label}</label>)}
         </fieldset>
-        {needPassword && <label className="field"><span>Your password</span><input type="password" autoComplete="current-password" required value={password}
-          onChange={(event) => { setPassword(event.target.value); }} /></label>}
+        <FormError />
       </fieldset>
       <div className="actions">
-        <button type="submit" disabled={running || !validKey}>{running ? "Creating…" : "Create demo data"}</button>
+        <button type="submit" disabled={running}>{running ? "Creating…" : "Create demo data"}</button>
         {running && <button type="button" className="secondary" onClick={() => { stop.current = true; }}>Stop</button>}
       </div>
-    </form>}
+    </Form>}
     {!workspaces && !error && <Loading>Loading workspaces…</Loading>}
     {log.length > 0 && <ol className="seed-log" role="log" aria-label="Progress">{log.map((line, at) => <li key={at}>{line}</li>)}</ol>}
     {workspaces && !done && !running && <p className="auth-links"><a href="/">Back to Schoty</a></p>}

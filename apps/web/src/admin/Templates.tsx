@@ -2,9 +2,9 @@ import type { components } from "@schoty/sdk";
 import { Suspense, useState } from "react";
 import { LazyEditor as DescriptionEditor } from "../chunk.tsx";
 import { FieldInputs, type FieldValues } from "../CustomFields.tsx";
-import { Dialog } from "../Dialog.tsx";
+import { Dialog, DialogActions } from "../Dialog.tsx";
 import { api, check, data, versionTag } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { priorities, priorityLabel, textDoc, useAssignable, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type IssueTemplate, type Project } from "../issues.ts";
 import { templateFieldValues } from "./templateValues.ts";
 import { useAdminAction } from "./common.tsx";
@@ -38,9 +38,7 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
   const stored: FieldValues = Object.fromEntries((template?.customFields ?? []).map((item) => [item.fieldId, item.value ?? null]));
   return <Dialog title={template ? `Edit ${template.name}` : "New template"} onClose={onClose}>
     {action.dialog}
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+    <Form action={action} submit={(fields) => {
       action.run(async () => {
         const start = offset(val(fields, "start")), due = offset(val(fields, "due"));
         const doc = description ?? template?.description;
@@ -64,42 +62,40 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
         onClose();
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <div className="row">
-          <label className="field"><span>Template name</span><input name="name" required maxLength={100} defaultValue={template?.name} data-autofocus /></label>
-          <label className="field"><span>Type</span><select value={type} onChange={(event) => { setType(event.target.value); }}>
-            {!types?.some((item) => item.type.key === type) && <option value={type}>{type}</option>}
-            {(types ?? []).map((item) => <option key={item.type.key} value={item.type.key}>{item.type.settings.name}{!item.active && " (not accepting new issues)"}</option>)}
-          </select></label>
-          <label className="field"><span>Priority</span><select name="priority" defaultValue={template?.priority ?? "none"}>
-            {priorities.map((item) => <option key={item} value={item}>{priorityLabel[item]}</option>)}
-          </select></label>
-        </div>
-        <label className="field"><span>Issue title</span><input name="title" maxLength={500} defaultValue={template?.title} placeholder="Leave empty to ask for a title" /></label>
-        <div className="row">
-          <label className="field"><span>Start date (days after creation)</span><input name="start" type="number" min={0} max={3650} defaultValue={template?.startOffsetDays} /></label>
-          <label className="field"><span>Due date (days after creation)</span><input name="due" type="number" min={0} max={3650} defaultValue={template?.dueOffsetDays} /></label>
-        </div>
-        <div className="row">
-          <label className="field"><span>Labels</span><select multiple value={labelIds} onChange={(event) => { setLabelIds(picked(event.target)); }}>
-            {(labels ?? []).map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}
-            {labels && labelIds.filter((id) => !labels.some((label) => label.id === id)).map((id) => <option key={id} value={id}>Label you can’t see</option>)}
-          </select></label>
-          <label className="field"><span>Assignees</span><select multiple value={assigneeIds} onChange={(event) => { setAssigneeIds(picked(event.target)); }}>
-            {(people ?? []).map((person) => <option key={person.id} value={person.id}>{person.displayName}</option>)}
-            {people && assigneeIds.filter((id) => !people.some((person) => person.id === id)).map((id) => <option key={id} value={id}>Someone who can’t be assigned here</option>)}
-          </select></label>
-        </div>
-        <div className="field"><span>Description</span>
-          <Suspense fallback={<Loading>Loading editor…</Loading>}>
-            <DescriptionEditor doc={template?.description ?? textDoc("")} label="Description" onChange={setDescription} />
-          </Suspense>
-        </div>
-        <FieldInputs project={project.id} config={config} current={stored} edits={fieldEdits} onChange={setFieldEdits} optional />
-        <Alert>{action.error}</Alert>
-        <button type="submit">{template ? "Save template" : "Create template"}</button>
-      </fieldset>
-    </form>
+      <div className="row">
+        <label className="field"><span>Template name</span><input name="name" required maxLength={100} defaultValue={template?.name} data-autofocus /></label>
+        <label className="field"><span>Type</span><select value={type} onChange={(event) => { setType(event.target.value); }}>
+          {!types?.some((item) => item.type.key === type) && <option value={type}>{type}</option>}
+          {(types ?? []).map((item) => <option key={item.type.key} value={item.type.key}>{item.type.settings.name}{!item.active && " (not accepting new issues)"}</option>)}
+        </select></label>
+        <label className="field"><span>Priority</span><select name="priority" defaultValue={template?.priority ?? "none"}>
+          {priorities.map((item) => <option key={item} value={item}>{priorityLabel[item]}</option>)}
+        </select></label>
+      </div>
+      <label className="field"><span>Issue title</span><input name="title" maxLength={500} defaultValue={template?.title} placeholder="Leave empty to ask for a title" /></label>
+      <div className="row">
+        <label className="field"><span>Start date (days after creation)</span><input name="start" type="number" min={0} max={3650} defaultValue={template?.startOffsetDays} /></label>
+        <label className="field"><span>Due date (days after creation)</span><input name="due" type="number" min={0} max={3650} defaultValue={template?.dueOffsetDays} /></label>
+      </div>
+      <div className="row">
+        <label className="field"><span>Labels</span><select multiple value={labelIds} onChange={(event) => { setLabelIds(picked(event.target)); }}>
+          {(labels ?? []).map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}
+          {labels && labelIds.filter((id) => !labels.some((label) => label.id === id)).map((id) => <option key={id} value={id}>Label you can’t see</option>)}
+        </select></label>
+        <label className="field"><span>Assignees</span><select multiple value={assigneeIds} onChange={(event) => { setAssigneeIds(picked(event.target)); }}>
+          {(people ?? []).map((person) => <option key={person.id} value={person.id}>{person.displayName}</option>)}
+          {people && assigneeIds.filter((id) => !people.some((person) => person.id === id)).map((id) => <option key={id} value={id}>Someone who can’t be assigned here</option>)}
+        </select></label>
+      </div>
+      <div className="field"><span>Description</span>
+        <Suspense fallback={<Loading>Loading editor…</Loading>}>
+          <DescriptionEditor doc={template?.description ?? textDoc("")} label="Description" onChange={setDescription} />
+        </Suspense>
+      </div>
+      <FieldInputs project={project.id} config={config} current={stored} edits={fieldEdits} onChange={setFieldEdits} optional />
+      <FormError />
+      <DialogActions><button type="submit">{template ? "Save template" : "Create template"}</button></DialogActions>
+    </Form>
   </Dialog>;
 }
 

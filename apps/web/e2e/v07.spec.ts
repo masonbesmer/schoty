@@ -519,7 +519,7 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     await page.getByRole("button", { name: "I’ve saved my codes" }).click();
     await page.getByRole("link", { name: "← Workspace" }).click();
     await settled(page);
-    await expect(page.getByRole("button", { name: `Workspace: Secure ${run}` })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Two-step verification required" })).toHaveCount(0);
     await expect(page.getByText("Live", { exact: true })).toBeVisible();
   } finally {

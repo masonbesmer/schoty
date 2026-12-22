@@ -38,6 +38,7 @@ import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useProject, useS
 import { href, navigate, useRoute, type Route, follow } from "./route.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
 import "./css/navigator.css";
+import { focusAfter, pageHeading } from "./focus.ts";
 import { Loading } from "./loading.tsx";
 import { LazyEditor, lazyComponent } from "./chunk.tsx";
 import { Elsewhere, NotAvailable } from "./NotAvailable.tsx";
@@ -592,14 +593,10 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
 function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout }) {
   const { projects } = useScope();
   const [open, setOpen] = useState<"new-issue" | "help">();
-  const opener = useRef<HTMLElement | null>(null);
   const creatable = projects.some((item) => item.capabilities.mutateIssues);
   const here = useRoute().project;
   const run = useCallback((action: ShortcutAction) => {
-    if (action === "new-issue" ? creatable : action === "help") {
-      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setOpen(action as "new-issue" | "help");
-    }
+    if (action === "new-issue" ? creatable : action === "help") setOpen(action as "new-issue" | "help");
     else if (action === "home" || action === "inbox") navigate({ workspace, page: action });
     else if (action === "settings") navigate({ workspace, settings: "projects" });
     // The board of the project on screen, else of the one last opened on this device, else of the navigator's first; focus goes to that project's Board link in the
@@ -614,11 +611,7 @@ function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout })
   }, [workspace, creatable, projects, here]);
   useShortcuts(run);
   useEffect(() => { if (here && projects.some((item) => item.id === here)) writePreference(`last-project:${workspace}`, here); }, [here, projects, workspace]);
-  // The dialog leaves the page before focus goes back to what opened it (the button, or the page for a key).
-  const close = () => {
-    flushSync(() => { setOpen(undefined); });
-    if (opener.current?.isConnected) opener.current.focus();
-  };
+  const close = () => { setOpen(undefined); };
   return <>
     <Sidebar open={layout.navOpen} collapsed={layout.collapsed} badge={layout.badge} account={layout.account} version={layout.version} onDismiss={layout.dismiss}
       onNewIssue={() => { run("new-issue"); }} />
@@ -709,16 +702,8 @@ export function Shell({ user, version }: { user: Me; version: string }) {
   const [navOpenAt, setNavOpenAt] = useState<string>();
   const navOpen = navOpenAt === here;
   const [palette, setPalette] = useState(false);
-  // Closing the palette gives focus back to what opened it (the account menu button, or the page for ⌘K).
-  const paletteOpener = useRef<HTMLElement | null>(null);
-  const openPalette = useCallback(() => {
-    paletteOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setPalette(true);
-  }, []);
-  const closePalette = () => {
-    flushSync(() => { setPalette(false); });
-    if (paletteOpener.current?.isConnected) paletteOpener.current.focus();
-  };
+  const openPalette = useCallback(() => { setPalette(true); }, []);
+  const closePalette = () => { setPalette(false); };
   usePaletteShortcut(openPalette, !bare);
   useEffect(() => { applyTheme(theme); }, [theme]);
   // Unsaved text is asked about while the person is still signed in and can go back to it (P01-003).
@@ -737,6 +722,15 @@ export function Shell({ user, version }: { user: Me; version: string }) {
       detail: texts.length > 0 ? `This text was typed here and not saved, and will be lost: ${texts.join(", ")}.` : "Changes on this page are not saved and will be lost." }, leave);
   };
   const narrow = useMedia("(max-width: 650px)");
+  // Turning or unfolding the phone leaves the narrow layout: its menu does not come back by itself on turning back (P15-004).
+  if (!narrow && navOpenAt !== undefined) setNavOpenAt(undefined);
+  // Choosing a destination hides the panel that had focus: focus goes on to the page's heading (P02-005).
+  const panelOpen = navOpen || drawerOpen;
+  const panelWas = useRef(false);
+  useEffect(() => {
+    if (panelWas.current && !panelOpen) focusAfter(pageHeading);
+    panelWas.current = panelOpen;
+  }, [panelOpen]);
   // Escape closes the open narrow-screen menu, like every other layer, unless a dialog, popover or menu over it takes the
   // key (A15-11); focus goes back to the Menu button.
   const menuToggle = useRef<HTMLButtonElement>(null);

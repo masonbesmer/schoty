@@ -8,6 +8,7 @@ import { useMembers } from "./Access.tsx";
 import { formatDateTime, fromZonedInput, useTimeZone } from "../time.ts";
 import { Loading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
+import { LoadMore } from "../LoadMore.tsx";
 
 type Page = components["schemas"]["AuditEventPage"];
 type Filters = { actor?: string; action?: string; targetType?: string; from?: string; to?: string };
@@ -115,8 +116,7 @@ export function AuditLog() {
         <td>{Object.keys(item.details).length > 0 && <pre className="details">{JSON.stringify(item.details, null, 1)}</pre>}</td>
       </tr>)}</tbody>
     </table></TableScroll>}
-    {events.hasNextPage && <button className="secondary" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>
-      {events.isFetchingNextPage ? "Loading…" : "Load more"}</button>}
+    <LoadMore query={events} rows=".audit tbody tr">{events.isFetchingNextPage ? "Loading…" : "Load more"}</LoadMore>
     {events.isFetchingNextPage && <Loading className="visually-hidden">Loading more events…</Loading>}
   </section>;
 }

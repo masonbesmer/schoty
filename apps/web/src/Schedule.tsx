@@ -2,11 +2,12 @@ import type { components } from "@schoty/sdk";
 import { StatusIcon } from "@schoty/design-tokens";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
-import { Dialog } from "./Dialog.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, message, problemCode } from "./api.ts";
 import { addDays, agenda, calendarRange, dayList, daysBetween, monthPager, resize, shift, span, step, timelineRange, weekStart,
   type AgendaMark, type CalendarMode, type Dates, type Range, type Zoom } from "./dates.ts";
-import { Alert, useAction, val } from "./forms.tsx";
+import { focusLost, trigger } from "./focus.ts";
+import { Alert, Form, FormError, useAction, val, type Action } from "./forms.tsx";
 import { categoryLabel } from "./IssueRows.tsx";
 import { dateAfter, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
@@ -86,10 +87,11 @@ function useReschedule(restore: (item: Item) => void) {
   const [applied, setApplied] = useState<Item>();
   // The Dates dialog stays open until its preview is accepted, so a refused value can be corrected.
   const [editing, setEditing] = useState<Item>();
-  const [dialogTried, setDialogTried] = useState(false);
+  // What the change started from: the Dates dialog and the preview that follows it give focus back there (P09-002).
+  const origin = useRef<HTMLElement>(undefined);
   useEffect(() => {
-    // Runs after the dialog has closed and returned focus, so this placement wins.
-    if (applied) restore(applied);
+    // The dialog has returned focus to where the change started; this placement wins, unless the person has moved on since.
+    if (applied && (focusLost() || document.activeElement === origin.current)) restore(applied);
   }, [applied]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const preview = async (item: Item, dates: Dates) => {
@@ -101,13 +103,15 @@ function useReschedule(restore: (item: Item) => void) {
   };
   const apply = async (item: Item, token: string) => {
     data(await api.POST("/workspaces/{workspace}/issues/{issue}/reschedule", { params: { path: { workspace, issue: item.id } }, body: { token } }));
+    // The preview closes once the new dates have arrived, so the next change starts from them.
+    await refresh();
     setPlan(undefined);
     setNotice(`Rescheduled ${item.key}.`);
-    await refresh();
     setApplied(item);
   };
   const start = (item: Item, dates: Dates, confirmFirst = false) => {
     if (action.busy || plan) { setNotice("Wait for the current change to finish."); return; }
+    if (!editing) origin.current = trigger();
     void action.run(async () => {
       setNotice("");
       setApplied(undefined);
@@ -136,26 +140,25 @@ function useReschedule(restore: (item: Item) => void) {
     setPlan(next);
   });
 
-  const dialog = plan && <Dialog title={`Reschedule ${plan.item.key}`} onClose={() => { setPlan(undefined); }}>
+  const dialog = plan && <Dialog title={`Reschedule ${plan.item.key}`} returnFocus={() => origin.current} onClose={() => { setPlan(undefined); }}>
     <RescheduleBody preview={plan.preview} />
     {plan.refused && <div className="notice error" role="alert">
       <p>{plan.refused === "stale" ? "Some of these issues changed after the preview, so nothing was applied." : "This preview expired or was already used, so nothing was applied. Preview again."}</p>
       <button type="button" onClick={retry} disabled={action.busy}>Preview again</button>
     </div>}
     <Alert>{action.error}</Alert>
-    <div className="actions">
-      <button type="button" onClick={confirm} disabled={action.busy || Boolean(plan.refused)}>Apply {plan.preview.changes.length} {plan.preview.changes.length === 1 ? "change" : "changes"}</button>
-      <button type="button" className="secondary" onClick={() => { setPlan(undefined); }}>Cancel</button>
-    </div>
+    <DialogActions>
+      <button type="button" data-autofocus onClick={confirm} disabled={action.busy || Boolean(plan.refused)}>Apply {plan.preview.changes.length} {plan.preview.changes.length === 1 ? "change" : "changes"}</button>
+    </DialogActions>
   </Dialog>;
   const status = <>
     <p role="status" className={notice ? "notice" : "visually-hidden"}>{notice}</p>
     {!plan && !editing && <Alert>{action.error}</Alert>}
     {dialog}
-    {editing && <DatesDialog item={editing} busy={action.busy} error={dialogTried ? action.error : ""} onClose={() => { setEditing(undefined); }}
-      onSubmit={(dates) => { setDialogTried(true); start(editing, dates, true); }} />}
+    {editing && <DatesDialog item={editing} action={action} returnFocus={() => origin.current} onClose={() => { setEditing(undefined); }}
+      onSubmit={(dates) => { start(editing, dates, true); }} />}
   </>;
-  const edit = (item: Item) => { setDialogTried(false); setEditing(item); };
+  const edit = (item: Item) => { origin.current = trigger(); action.clear(); setEditing(item); };
   return { start, edit, notify: setNotice, busy: action.busy || Boolean(plan), status };
 }
 
@@ -180,28 +183,22 @@ function RescheduleBody({ preview }: { preview: Preview }) {
 }
 
 /** Keyboard path for every date change: plain date fields, then the same preview. */
-function DatesDialog({ item, busy, error: refused, onClose, onSubmit }: {
-  item: Item; busy: boolean; error: string; onClose: () => void; onSubmit: (dates: Dates) => void;
+function DatesDialog({ item, action, returnFocus, onClose, onSubmit }: {
+  item: Item; action: Action; returnFocus: () => Element | undefined; onClose: () => void; onSubmit: (dates: Dates) => void;
 }) {
-  const [error, setError] = useState("");
-  return <Dialog title={`Dates for ${item.key}`} onClose={onClose}>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+  return <Dialog title={`Dates for ${item.key}`} returnFocus={returnFocus} onClose={onClose}>
+    <Form action={action} submit={(fields) => {
       const dates: Dates = { ...(val(fields, "startDate") && { startDate: val(fields, "startDate") }), ...(val(fields, "dueDate") && { dueDate: val(fields, "dueDate") }) };
-      if (!dates.startDate && !dates.dueDate) { setError("Choose a start or a due date."); return; }
-      setError("");
+      if (!dates.startDate && !dates.dueDate) { action.fail("Choose a start or a due date.", "startDate"); return; }
       onSubmit(dates);
     }}>
-      <fieldset disabled={busy}>
-        <p className="instruction">{item.title}</p>
-        <label className="field"><span>Start date</span><input type="date" name="startDate" max={MAX_DAY} defaultValue={item.startDate} data-autofocus /></label>
-        <label className="field"><span>Due date</span><input type="date" name="dueDate" max={MAX_DAY} defaultValue={item.dueDate} /></label>
-        <p className="instruction">Issues this one blocks may move too; you’ll see every change before it’s applied.</p>
-        <Alert>{error || refused}</Alert>
-        <button type="submit">Preview changes</button>
-      </fieldset>
-    </form>
+      <p className="instruction">{item.title}</p>
+      <label className="field"><span>Start date</span><input type="date" name="startDate" max={MAX_DAY} defaultValue={item.startDate} data-autofocus /></label>
+      <label className="field"><span>Due date</span><input type="date" name="dueDate" max={MAX_DAY} defaultValue={item.dueDate} /></label>
+      <p className="instruction">Issues this one blocks may move too; you’ll see every change before it’s applied.</p>
+      <FormError />
+      <DialogActions><button type="submit">Preview changes</button></DialogActions>
+    </Form>
   </Dialog>;
 }
 

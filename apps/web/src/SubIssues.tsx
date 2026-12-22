@@ -2,7 +2,6 @@ import { NavIcon, PriorityIcon, StatusIcon } from "@schoty/design-tokens";
 import { formatDateTime } from "./time.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
 import { api, data, message } from "./api.ts";
 import { Avatars, DateText, TypeLabel } from "./Badges.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
@@ -121,10 +120,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   const milestones = useMilestones(issue.projectId).data ?? [];
   const own = workflowStatus(useProjectTypes(issue.projectId).data, issue);
   const refresh = useRefresh();
-  const dialog = creating && project && <CreateIssue project={project} parent={issue} onClose={() => {
-    flushSync(() => { setCreating(false); });
-    add.current?.focus();
-  }} />;
+  const dialog = creating && project && <CreateIssue project={project} parent={issue} returnFocus={() => add.current} onClose={() => { setCreating(false); }} />;
   if (children.error) return <Alert>{message(children.error)}</Alert>;
   // With no children, one "+ Add sub-issue" row for editors (ADR 0089); nothing for readers.
   if (items.length === 0) return children.isPending || !project ? null : <div className="add-subissue">
@@ -171,7 +167,11 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
         </ToolPopover>
         <ToolPopover label="Display properties" tooltip="Display properties" icon={<PropertiesIcon />}>
           <div className="card-props">
-            <button type="button" className="restore" disabled={props.length === allProps.length} onClick={() => { setProps(""); }}>Restore defaults</button>
+            <button type="button" className="restore" disabled={props.length === allProps.length} onClick={(event) => {
+              setProps("");
+              // The button turns off: the first switch takes its place (P12-007).
+              event.currentTarget.parentElement?.querySelector("input")?.focus();
+            }}>Restore defaults</button>
             {allProps.map((prop) => <label key={prop} className="switch-row">
               <span>{propLabel[prop]}</span>
               <input type="checkbox" role="switch" checked={shown.has(prop)} onChange={(event) => { toggleProp(prop, event.target.checked); }} />
@@ -186,7 +186,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
     </div>
     {finished && project && <div className="notice subissues-done" role="status">
       <p>All sub-issues are done; {issue.key} is still {own.name}.</p>
-      <MarkDone issue={issue} onChanged={refresh} />
+      <MarkDone issue={issue} onChanged={refresh} after={() => document.querySelector('.issue-view [data-prop="Status"]')} />
     </div>}
     {open && <div id={id} className="subissue-list">
       {groups.map((group) => {

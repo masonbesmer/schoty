@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useCallback, useEffect, useState } from "react";
 import { api, check, data, message } from "../api.ts";
-import { Alert, CopyButton, val } from "../forms.tsx";
+import { Alert, CopyButton, Form, FormError, val } from "../forms.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDate } from "../time.ts";
 import { useAdminAction } from "./common.tsx";
@@ -28,10 +28,8 @@ export function Invitations() {
     <h2 id="instance-invites-title">Invitations</h2>
     <p className="muted">An invitation lets one person create a password account on this instance, without joining a workspace.
       To bring someone into a workspace, invite them from that workspace’s Members settings instead.</p>
-    <form className="inline-form" onSubmit={(event) => {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const email = val(new FormData(form), "email").trim();
+    <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
+      const email = val(fields, "email").trim();
       setCreated(undefined);
       action.run(async () => {
         const result = data(await api.POST("/admin/invites", { body: { email } }));
@@ -41,8 +39,9 @@ export function Invitations() {
       });
     }}>
       <label className="field"><span>Email</span><input name="email" type="email" required maxLength={320} /></label>
+      <FormError />
       <button type="submit" disabled={action.busy}>Invite</button>
-    </form>
+    </Form>
     {/* As for workspace invitations: the link carries no token; the token goes separately and is shown once (A03-2). */}
     {created && <div className="notice" role="status">
       <p>Send {created.email} this link and the one-time invitation token below, privately. The token won’t be shown again.</p>

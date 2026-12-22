@@ -8,8 +8,8 @@ import { CodeBlock } from "./CodeBlock.tsx";
 import { ActivityIcon, type ActivityIconName } from "./icons/activity.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { LazyEditor as CommentEditor } from "./chunk.tsx";
-import { Dialog } from "./Dialog.tsx";
-import { Alert, useAction } from "./forms.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
+import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
 import { imageSource, settledVersion, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
 import { priorityLabel, statusName, textDoc, useKey, useMilestones, usePeople, useProjectTypes, useScope, useUnnamed, type Issue } from "./issues.ts";
@@ -128,7 +128,7 @@ function rights(comment: Comment, user: string, can: Capabilities) {
   return { edit: live && mine && can.comment, remove: live && can.comment && (mine || can.administer) };
 }
 
-function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comment; onClose: () => void }) {
+function EditComment({ issue, comment, onClose, returnFocus }: { issue: Issue; comment: Comment; onClose: () => void; returnFocus: () => Element | null }) {
   const { workspace } = useScope();
   const resolveIssueKey = useIssueKeys();
   const ownsAttachment = useOwnImages(issue.id);
@@ -136,9 +136,8 @@ function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comme
   const client = useQueryClient();
   const action = useAction();
   const [body, setBody] = useState<RichTextDoc>();
-  return <Dialog title="Edit comment" onClose={onClose}>
-    <form onKeyDownCapture={enterSends} onSubmit={(event) => {
-      event.preventDefault();
+  return <Dialog title="Edit comment" returnFocus={returnFocus} onClose={onClose}>
+    <Form onKeyDownCapture={enterSends} action={action} fieldset={false} submit={() => {
       void action.run(async () => {
         if (!body) { onClose(); return; }
         const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}/comments/{comment}", {
@@ -159,24 +158,22 @@ function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comme
             ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey} />
         </Suspense>
       </div>
-      <Alert>{action.error}</Alert>
-      <div className="actions">
-        <button type="submit" disabled={action.busy}>Save comment</button>
-        <button type="button" className="secondary" onClick={onClose}>Cancel</button>
-      </div>
-    </form>
+      <FormError />
+      <DialogActions><button type="submit" disabled={action.busy}>Save comment</button></DialogActions>
+    </Form>
   </Dialog>;
 }
 
-function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Comment; onClose: () => void }) {
+function DeleteComment({ issue, comment, onClose, returnFocus }: { issue: Issue; comment: Comment; onClose: () => void; returnFocus: () => Element | null }) {
   const { workspace, user } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
-  return <Dialog title="Delete comment" onClose={onClose}>
+  return <Dialog title="Delete comment" returnFocus={returnFocus} onClose={onClose}>
     <p>{comment.authorId === user ? "Delete your comment?" : `Delete this comment by ${comment.authorName ?? "another member"}?`} Its text is removed for everyone; replies stay.</p>
     <Alert>{action.error}</Alert>
-    <div className="actions">
+    {/* Deleting cannot be undone, so the safe action has focus (A15-10, docs/06). */}
+    <DialogActions safe>
       <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void action.run(async () => {
         const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}/comments/{comment}", {
           params: { path: { workspace, issue: issue.id, comment: comment.id }, header: { "If-Match": versionTag(comment.version) } },
@@ -189,9 +186,7 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
         await client.invalidateQueries({ queryKey: key("issue", issue.id) });
         onClose();
       })}>Delete comment</button>
-      {/* Deleting cannot be undone, so the safe action has focus (A15-10, docs/06). */}
-      <button type="button" className="secondary" data-autofocus onClick={onClose}>Cancel</button>
-    </div>
+    </DialogActions>
   </Dialog>;
 }
 
@@ -534,12 +529,10 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
     ...(filter !== "changes" && comments.hasNextPage ? [() => comments.fetchNextPage()] : []),
     ...(filter !== "comments" && history.hasNextPage ? [() => history.fetchNextPage()] : []),
   ];
-  // Focus goes back to the button that opened the dialog, or to the filter when that button is gone (a deleted comment).
-  const close = () => {
-    const trigger = open && document.querySelector<HTMLElement>(`[data-comment="${open.comment.id}"] > .comment-actions [data-more]`);
-    flushSync(() => { setOpen(undefined); });
-    (trigger?.isConnected ? trigger : menu.button.current)?.focus();
-  };
+  // The dialogs open from a comment's menu, which is gone by then: focus goes back to the menu's button, or to the filter
+  // when that button is gone too (a deleted comment).
+  const close = () => { setOpen(undefined); };
+  const returnFocus = () => (open && document.querySelector(`[data-comment="${open.comment.id}"] > .comment-actions [data-more]`)) ?? menu.button.current;
   return <section className="activity" aria-labelledby={`${id}-title`}>
     <div className="activity-head">
       <h3 aria-level={2} id={`${id}-title`}><ActivityIcon name="activity" />Activity</h3>
@@ -572,7 +565,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
     }}>Show older {filter === "comments" ? "comments" : filter === "changes" ? "changes" : "activity"}</Older>}
     {filter === "changes" && entries.length === 0 && !history.isPending && <p className="muted">No changes yet.</p>}
     {filter === "comments" && comments.data && comments.items.length === 0 && <p className="muted">No comments yet.</p>}
-    {open?.kind === "edit" && <EditComment issue={issue} comment={open.comment} onClose={close} />}
-    {open?.kind === "delete" && <DeleteComment issue={issue} comment={open.comment} onClose={close} />}
+    {open?.kind === "edit" && <EditComment issue={issue} comment={open.comment} onClose={close} returnFocus={returnFocus} />}
+    {open?.kind === "delete" && <DeleteComment issue={issue} comment={open.comment} onClose={close} returnFocus={returnFocus} />}
   </section>;
 }
