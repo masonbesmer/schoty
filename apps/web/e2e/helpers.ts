@@ -155,3 +155,17 @@ export async function expectSwitcher(page: Page, current: "Issues" | "Board") {
 
 /** Moves the caret to the end of the focused editor. Cmd+End does nothing on macOS; Cmd+Down is its key. */
 export const toDocumentEnd = (page: Page) => page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
+
+/** Every item of the list at `path` ("/workspaces/…/views"), over all pages: the suite's journeys leave more than one page of views and projects. */
+export async function allPages<T>(page: Page, path: string): Promise<T[]> {
+  const items: T[] = [];
+  let cursor: string | undefined;
+  do {
+    const response = await page.request.get(`/api/v2${path}?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    expect(response.status(), path).toBe(200);
+    const found = await response.json() as { items: T[]; nextCursor?: string };
+    items.push(...found.items);
+    cursor = found.nextCursor;
+  } while (cursor);
+  return items;
+}

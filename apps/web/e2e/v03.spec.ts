@@ -132,13 +132,14 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   const released = panel.getByRole("listitem", { name: "Release 1" });
   await expect(released).toContainText("Released");
   await released.getByRole("button", { name: "Release notes" }).click();
-  const notes = page.getByRole("dialog", { name: "Release notes: Release 1" });
+  const notes = page.getByRole("dialog", { name: "Release notes: v1.0.0 (Release 1)" });
   await expect(notes.getByLabel("Release notes in Markdown")).toContainText("# v1.0.0 (Release 1)");
   await expect(notes.getByLabel("Release notes in Markdown")).toContainText(`- ${issue.key} Milestone \\*journey\\*`);
   await page.keyboard.press("Escape");
   // The release date reads like the other dates on the page, and the milestone links to its issues (QA A08-10, A17-8).
   await expect(released).toContainText(/Released [A-Z][a-z]{2} \d{1,2}, \d{4}/u);
-  await released.getByRole("link", { name: "Issues in v1.0.0", exact: true }).click();
+  // The position is on the visible text: Playwright otherwise aims at the link's one-pixel hidden words, which can lie above its line.
+  await released.getByRole("link", { name: "Issues in v1.0.0", exact: true }).click({ position: { x: 8, y: 8 } });
   await expect(page.getByRole("group", { name: "Filters" })).toContainText("Milestone: Release 1");
   await expect(page.getByText("1 issue", { exact: true })).toBeVisible();
 });

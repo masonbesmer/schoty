@@ -51,12 +51,15 @@ test.afterAll(async () => { await page.context().close(); });
 const open = async (query: string) => { await page.goto(`/?workspace=${workspace}${query}`); };
 
 test("P15-001, P02-006, P16-007: a short page fits the window, names its tab and has one main landmark", async () => {
-  await open("&page=labels");
-  await expect(page.getByRole("heading", { level: 1, name: "Labels" })).toBeVisible();
+  // An empty page: how long the others are depends on the journeys before this one.
+  await open(`&project=${project}&tab=milestones`);
+  await expect(page.getByText("No milestones yet.")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Your projects" }).getByRole("button", { name: `Pages of Shell e ${run}` })).toBeAttached();
   expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
-  await expect(page).toHaveTitle("Labels · Schoty");
   await expect(page.getByRole("main")).toHaveCount(1);
+  await open("&page=labels");
+  await expect(page.getByRole("heading", { level: 1, name: "Labels" })).toBeVisible();
+  await expect(page).toHaveTitle("Labels · Schoty");
   await open(`&project=${project}&tab=issues`);
   await expect(page).toHaveTitle(`Issues · Shell a ${run} · Schoty`);
   await open(`&issue=${issue.key}`);

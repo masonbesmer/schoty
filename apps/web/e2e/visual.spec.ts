@@ -67,7 +67,7 @@ test("board and issue panel", async ({ page }) => {
     await page.getByRole("button", { name: "Move card" }).click();
     await expect(column(page, target).getByRole("link", { name: new RegExp(`^${key} `, "u") })).toBeVisible();
   }
-  await expect(column(page, "In progress")).toHaveAccessibleName("In progress 1 cards");
+  await expect(column(page, "In progress")).toHaveAccessibleName("In progress 1 card");
   const boardUrl = page.url();
 
   for (const theme of themes) {
