@@ -64,6 +64,8 @@ form button { justify-self: start; }
 .field > :not(span) { font-size: 1rem; font-weight: 400; color: var(--ink); }
 .check { min-height: var(--target); display: flex; align-items: center; gap: .5rem; }
 .notice { background: var(--notice); border-radius: var(--radius-md); padding: .75rem 1rem; overflow-wrap: anywhere; border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent); }
+/* A warning before something that may be a mistake: louder than a note, not yet an error. */
+.notice.warning { background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: var(--warn); }
 .upgrade-notice { display: grid; gap: .5rem; margin: .75rem 1rem; }
 .upgrade-notice :is(ul, p) { margin: 0; }
 .upgrade-notice .upgrade-title { font: 600 1rem/1.3 var(--display); }
@@ -633,7 +635,8 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .public-page { max-width: 80rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
 .public-page .column h2 { display: flex; justify-content: space-between; margin: 0 0 .6rem; font-size: 1rem; }
 .public-card { cursor: default; }
-.public-card .card-meta { margin-block-end: 0; }
+.public-card .card-meta { margin: calc(6 * var(--px)) calc(12 * var(--px)) 0; }
+.public-card .card-meta > div { display: flex; gap: .3em; }
 .public-card .card-meta dd { margin: 0; }
 .public-foot { margin-block-start: 2rem; }
 .details { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
@@ -840,6 +843,7 @@ a.key-title { gap: .35em; }
 .seed-form .choices { display: grid; gap: .25rem; }
 .seed-form .choices legend { margin-block-end: .25rem; font-weight: 600; font-size: .857em; color: var(--muted); }
 .seed-form input[type=radio] { width: auto; min-height: 0; margin: 0; }
+.seed-form .actions { align-items: stretch; } /* Creating… and Stop are one height (P27-027). */
 .seed-log { max-height: 16rem; overflow-y: auto; margin: 1rem 0 0; padding: .5rem .5rem .5rem 1.75rem; border-radius: var(--radius); background: var(--sunken); font-size: .857rem; }
 /* A grant's role select sits in its row (A03-10, ADR 0103). */
 .grant-role { width: auto; margin-left: auto; }

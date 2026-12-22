@@ -51,14 +51,15 @@ func (h *handlers) ImportWorkspace(ctx context.Context, req api.ImportWorkspaceR
 	}
 	archive, err := zip.NewReader(tmp, n)
 	if err != nil {
-		return fail(422, h.prob(ctx, 422, "invalid_archive", "The upload is not a Schoty workspace archive."))
+		return fail(422, h.prob(ctx, 422, "invalid_archive", "The file is not a Schoty workspace archive. Use the ZIP file from Settings › Data › Download archive."))
 	}
 	result, err := h.tenancy.ImportWorkspace(ctx, p.UserID, tenancyMeta(ctx), archive, req.Params.Slug, req.Params.Name, limit)
+	var refused tenancy.ImportArchiveError
 	switch {
-	case errors.Is(err, tenancy.ErrImportArchive):
+	case errors.As(err, &refused):
+		h.Log.InfoContext(ctx, "workspace import refused", "err", err, "request_id", RequestID(ctx))
 		pb := h.prob(ctx, 422, "invalid_archive", "The archive cannot be imported.")
-		detail := strings.TrimPrefix(err.Error(), tenancy.ErrImportArchive.Error()+": ")
-		pb.Detail = &detail
+		pb.Detail = &refused.Detail
 		return fail(422, pb)
 	case errors.Is(err, tenancy.ErrAttachmentQuota):
 		return fail(413, h.prob(ctx, 413, "quota_exceeded", "The archive's attachments exceed this server's limits."))
@@ -68,7 +69,16 @@ func (h *handlers) ImportWorkspace(ctx context.Context, req api.ImportWorkspaceR
 		}
 		return nil, err
 	}
+	matched := make([]api.ImportedMember, 0, len(result.MatchedAccounts))
+	for _, a := range result.MatchedAccounts {
+		member := api.ImportedMember{Email: a.Email, DisplayName: a.DisplayName, Active: a.Active}
+		if a.Role != "" {
+			member.Role = new(api.WorkspaceRole(a.Role))
+		}
+		matched = append(matched, member)
+	}
 	out := api.WorkspaceImport{Workspace: workspaceValue(result.Workspace, p), Rows: result.Rows, MatchedMembers: result.MatchedMembers,
+		MatchedAccounts: &matched, SkippedRows: &result.Skipped,
 		CreatedAccounts: []struct {
 			DisplayName string `json:"displayName"`
 			Email       string `json:"email"`

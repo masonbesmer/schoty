@@ -3,6 +3,7 @@ package tenancy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"schoty/internal/access"
@@ -112,8 +113,14 @@ func (s *Service) PurgeWorkspace(ctx context.Context, admin, workspace uuid.UUID
 				return err
 			}
 		}
+		// The disabled accounts an import made for this workspace go with it, unless something else needs them (ADR 0181).
+		placeholders, err := q.PurgeImportPlaceholders(ctx)
+		if err != nil {
+			return err
+		}
 		target, kind := workspace.String(), "workspace"
-		row := sqlcdb.InsertAuditParams{ActorUserID: &admin, Action: "workspace.purged", TargetType: &kind, TargetID: &target, Details: []byte("{}")}
+		row := sqlcdb.InsertAuditParams{ActorUserID: &admin, Action: "workspace.purged", TargetType: &kind, TargetID: &target,
+			Details: fmt.Appendf(nil, `{"placeholderAccounts":%d}`, placeholders)}
 		meta.apply(&row)
 		return q.InsertAudit(ctx, row)
 	})

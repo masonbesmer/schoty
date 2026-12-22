@@ -4,6 +4,9 @@ import { api, check, problemCode } from "../api.ts";
 import { trigger } from "../focus.ts";
 import { Form, FormError, useAction, val } from "../forms.tsx";
 
+/** Thrown by an action to have the password asked before it goes on, as the server's `recent_auth_required` does. */
+export class ConfirmPassword extends Error {}
+
 /**
  * Runs an admin action. When the server asks for recent authentication,
  * it asks for the password, re-authenticates, and retries the same action.
@@ -27,7 +30,7 @@ export function useAdminAction() {
       try {
         await task();
       } catch (error) {
-        if (problemCode(error) === "recent_auth_required") { confirm.clear(); setRetry({ task, from }); return; }
+        if (error instanceof ConfirmPassword || problemCode(error) === "recent_auth_required") { confirm.clear(); setRetry({ task, from }); return; }
         throw error;
       }
     }, from);

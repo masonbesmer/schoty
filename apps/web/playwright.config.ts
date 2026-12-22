@@ -67,7 +67,9 @@ export default defineConfig({
     { name: "qa5-search", testMatch: "qa5-search.spec.ts", dependencies: ["qa5-shell"] },
     { name: "qa5-server", testMatch: "qa5-server.spec.ts", dependencies: ["qa5-search"] },
     { name: "qa5-dialogs", testMatch: "qa5-dialogs.spec.ts", dependencies: ["qa5-server"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa5-dialogs"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa5-dialogs"] },
+    // QA f275947, agent data: CSV, workspace archives, public boards and demo data (ADR 0181).
+    { name: "qa5-data", testMatch: "qa5-data.spec.ts", dependencies: ["qa5-dialogs"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa5-data"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa5-data"] },
   ],
 });

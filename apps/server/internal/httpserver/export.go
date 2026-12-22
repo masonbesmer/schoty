@@ -23,7 +23,7 @@ func (h *handlers) ExportWorkspace(ctx context.Context, req api.ExportWorkspaceR
 	if archive {
 		begin = h.tenancy.BeginArchiveExport
 	}
-	stream, err := begin(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), h.Version)
+	slug, stream, err := begin(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), h.Version)
 	if code, pb := h.tenancyProblem(ctx, err); code != 0 {
 		return api.ExportWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
 	} else if err != nil {
@@ -39,7 +39,7 @@ func (h *handlers) ExportWorkspace(ctx context.Context, req api.ExportWorkspaceR
 		}
 		_ = w.CloseWithError(err)
 	}()
-	base := "attachment; filename=\"schoty-export-" + time.Now().UTC().Format("20060102T150405Z")
+	base := "attachment; filename=\"schoty-" + slug + "-" + time.Now().UTC().Format("20060102T150405Z")
 	if archive {
 		name := base + ".zip\""
 		return api.ExportWorkspace200ApplicationzipResponse{Body: r, Headers: api.ExportWorkspace200ResponseHeaders{ContentDisposition: &name}}, nil
