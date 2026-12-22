@@ -95,6 +95,8 @@ test("Import CSV: an exported label with a comma stays one label, and a repeated
   const other = await newProject("b", "Copy");
   await page.goto(`/?workspace=${workspace}&project=${other.id}&csv=1`);
   const choose = async () => {
+    // The form is disabled until an import's refresh has finished; a file set before that is not read.
+    await expect(page.getByLabel("CSV file")).toBeEnabled();
     await page.getByLabel("CSV file").setInputFiles(file("export.csv", exported));
     await page.getByRole("button", { name: "Preview" }).click();
     await expect(page.getByRole("table", { name: "Preview" }).getByRole("row")).toHaveCount(3);
