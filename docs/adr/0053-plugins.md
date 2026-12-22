@@ -1,6 +1,6 @@
 # ADR 0053 — Plugins
 
-- Status — Accepted
+- Status — Accepted; ADR 0180 adds the review's endpoint warning, names unknown manifest members and records why deliveries fail
 - Date — 2026-12-04
 
 ## Context

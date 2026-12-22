@@ -1,6 +1,6 @@
 # ADR 0032 — GitHub connections, links, webhooks, and polling
 
-- Status — Accepted
+- Status — Accepted; ADR 0180 changes how a credential is checked and answers unreachable hosts with 422
 - Date — 2026-12-02
 
 ## Context
