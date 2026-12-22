@@ -75,10 +75,10 @@ export function GitHub() {
                 data(await api.PATCH("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } }, body: { paused: !c.paused } }));
                 await refresh();
               });
-            }}>{c.paused ? "Resume" : "Pause"}</button>
+            }}>{c.paused ? "Resume" : "Pause"}<span className="visually-hidden"> {c.name}</span></button>
             {/* An inline form instead of a browser prompt, which could not show why a template was refused (A11-5). */}
             <button id={`branches-${c.id}`} className="quiet" disabled={action.busy} aria-expanded={branching === c.id}
-              onClick={() => { setBranching(branching === c.id ? undefined : c.id); }}>{c.branchCreation ? "Branches…" : "Allow branches…"}</button>
+              onClick={() => { setBranching(branching === c.id ? undefined : c.id); }}>{c.branchCreation ? "Branches…" : "Allow branches…"}<span className="visually-hidden"> through {c.name}</span></button>
             <button className="quiet danger" disabled={action.busy} onClick={() => {
               ask({ title: `Delete ${c.name}?`, detail: "Its repositories and links are removed from Schoty. Nothing changes on the Git host.", action: "Delete" }, () => {
                 action.run(async () => {
@@ -87,7 +87,7 @@ export function GitHub() {
                   await client.invalidateQueries({ queryKey: key("project") });
                 });
               });
-            }}>Delete</button>
+            }}>Delete<span className="visually-hidden"> {c.name}</span></button>
           </td>
         </tr>)}</tbody>
       </table></div>}
@@ -188,7 +188,7 @@ export function GitHub() {
                 await client.invalidateQueries({ queryKey: key("project") });
               });
             });
-          }}>Remove</button></td>
+          }}>Remove<span className="visually-hidden"> {r.fullName}</span></button></td>
         </tr>)}</tbody>
       </table></div>}
       {(connections.data?.length ?? 0) > 0 ? <form onSubmit={(event) => {

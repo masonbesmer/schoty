@@ -47,7 +47,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
 
   return <section aria-labelledby="git-title">
     <div className="section-head">
-      <h3 id="git-title">Git</h3>
+      <h3 aria-level={2} id="git-title">Git</h3>
       {(links.data?.length ?? 0) > 0 && <button className="quiet" disabled={action.busy} onClick={() => {
         setRefreshNote("");
         void action.run(async () => {

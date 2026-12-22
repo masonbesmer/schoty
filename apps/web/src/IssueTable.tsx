@@ -104,7 +104,7 @@ export function IssueTable({ issues, columns = defaultColumns, fieldColumns, gro
     </table></div>;
     if (!group.label && !label) return <Fragment key={group.key}>{table}</Fragment>;
     return <section key={group.key} className="view-group" aria-label={group.label || label}>
-      {group.label && <h3>{group.label} <span className="muted">{group.issues.length}</span></h3>}
+      {group.label && <h3 aria-level={2}>{group.label} <span className="muted">{group.issues.length}</span></h3>}
       {table}
     </section>;
   });

@@ -107,7 +107,7 @@ export function Members() {
                 await refresh();
               });
             });
-          }}>Remove</button>}</td>
+          }}>Remove<span className="visually-hidden"> {member.displayName}</span></button>}</td>
         </tr>)}</tbody>
       </table></div>
       {!owner && <p className="muted">Only owners change or remove owners and admins, and invite or appoint admins.</p>}
