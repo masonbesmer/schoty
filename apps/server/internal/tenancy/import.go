@@ -601,6 +601,9 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 				if line.Table == "workspaces" && errors.As(err, &pgErr) && pgErr.ConstraintName == "workspaces_slug_key" {
 					return ErrSlugTaken
 				}
+				if !refusedRow(err) {
+					return err
+				}
 				return ImportArchiveError{Detail: fmt.Sprintf("The archive is damaged or was changed. An entry in %s does not fit the rest of the archive.", line.Table), Cause: err}
 			}
 			result.Rows[line.Table]++
@@ -723,6 +726,13 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 		return record(ctx, q, actor, meta, workspace, "workspace.imported", "workspace", workspace, current.Version)
 	})
 	return result, err
+}
+
+// refusedRow reports whether the database refused the row itself (a constraint, a policy, a value that does not read),
+// rather than failing for a reason of its own: no connection, a canceled request, a full disk.
+func refusedRow(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && !slices.Contains([]string{"08", "40", "53", "57", "58", "XX"}, pg.Code[:min(2, len(pg.Code))])
 }
 
 // standsIn adds the workspace to those an account made by an import stands in for (ADR 0181); it changes no other account.

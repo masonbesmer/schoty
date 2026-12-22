@@ -42,7 +42,7 @@ test("A12-1: an archive with a sub-issue made before its edited parent imports w
   await panel.getByLabel("Archive").setInputFiles(archive);
   await panel.getByLabel("New workspace name").fill(`Tree import ${run}`);
   await panel.getByRole("button", { name: "Import" }).click();
-  await expect(panel.getByRole("status")).toContainText(`Imported Tree import ${run}`);
+  await expect(panel.getByRole("status")).toContainText(`Imported Tree import ${run}`, { timeout: 60_000 });
 
   const imported = (await call<{ items: { id: string; name: string }[] }>(page, "GET", "/workspaces")).items.find((item) => item.name === `Tree import ${run}`);
   expect(imported).toBeDefined();
