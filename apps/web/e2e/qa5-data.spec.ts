@@ -97,10 +97,10 @@ test("Import CSV: an exported label with a comma stays one label, and a repeated
   const choose = async () => {
     await page.getByLabel("CSV file").setInputFiles(file("export.csv", exported));
     await page.getByRole("button", { name: "Preview" }).click();
-    await expect(page.getByRole("region", { name: "Preview" }).getByRole("row")).toHaveCount(3);
+    await expect(page.getByRole("table", { name: "Preview" }).getByRole("row")).toHaveCount(3);
   };
   await choose();
-  await expect(page.getByRole("region", { name: "Preview" })).toContainText(`Creates labels ${label}`);
+  await expect(page.getByRole("table", { name: "Preview" })).toContainText(`Creates labels ${label}`);
   await page.getByRole("button", { name: "Import 2 issues", exact: true }).click();
   await expect(page.getByRole("list", { name: "Imported issues" }).getByRole("listitem")).toHaveCount(2);
   const labels = (await call<{ items: Item[] }>("GET", `/workspaces/${workspace}/labels?projectId=${other.id}&limit=100`)).items.map((item) => item.name);
