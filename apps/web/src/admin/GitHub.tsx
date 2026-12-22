@@ -2,7 +2,8 @@ import type { components } from "@schoty/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, check, data, message } from "../api.ts";
-import { Alert, focusSoon, val } from "../forms.tsx";
+import { focusSoon } from "../focus.ts";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
@@ -95,9 +96,7 @@ export function GitHub() {
         const c = connections.data?.find((item) => item.id === branching);
         if (!c) return null;
         const close = () => { setBranching(undefined); focusSoon(`branches-${c.id}`); };
-        return <form key={c.id} onSubmit={(event) => {
-          event.preventDefault();
-          const f = new FormData(event.currentTarget);
+        return <Form key={c.id} action={action} submit={(f) => {
           const body = f.get("branchCreation") === "on" ? { branchCreation: true, branchTemplate: val(f, "branchTemplate").trim() } : { branchCreation: false };
           action.run(async () => {
             data(await api.PATCH("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } }, body }));
@@ -105,24 +104,20 @@ export function GitHub() {
             close();
           });
         }}>
-          <fieldset disabled={action.busy}>
-            <legend>Branches through {c.name}</legend>
-            <label className="check"><input type="checkbox" name="branchCreation" defaultChecked={c.branchCreation} autoFocus /> Contributors can create branches from an issue</label>
-            <p className="muted">This needs a credential with write access to the repositories.</p>
-            <label className="field"><span>Branch name template</span>
-              <input name="branchTemplate" defaultValue={c.branchTemplate} maxLength={200} aria-describedby={`branch-template-${c.id}`} /></label>
-            <p id={`branch-template-${c.id}`} className="muted">Use <code>{"{key}"}</code>; <code>{"{title}"}</code> and <code>{"{type}"}</code> are optional.</p>
-            <div className="actions">
-              <button type="submit">Save branch settings</button>
-              <button type="button" className="secondary" onClick={close}>Cancel</button>
-            </div>
-          </fieldset>
-        </form>;
+          <legend>Branches through {c.name}</legend>
+          <label className="check"><input type="checkbox" name="branchCreation" defaultChecked={c.branchCreation} autoFocus /> Contributors can create branches from an issue</label>
+          <p className="muted">This needs a credential with write access to the repositories.</p>
+          <label className="field"><span>Branch name template</span>
+            <input name="branchTemplate" defaultValue={c.branchTemplate} maxLength={200} aria-describedby={`branch-template-${c.id}`} /></label>
+          <p id={`branch-template-${c.id}`} className="muted">Use <code>{"{key}"}</code>; <code>{"{title}"}</code> and <code>{"{type}"}</code> are optional.</p>
+          <FormError />
+          <div className="actions">
+            <button type="submit">Save branch settings</button>
+            <button type="button" className="secondary" onClick={close}>Cancel</button>
+          </div>
+        </Form>;
       })()}
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const f = new FormData(form);
+      <Form action={action} submit={(f, form) => {
         const baseUrl = val(f, "baseUrl").trim();
         const body = gitlab || kind === "pat"
           ? { name: val(f, "name"), provider, kind: "pat" as const, token: val(f, "token"), ...(baseUrl && { baseUrl }) }
@@ -134,28 +129,27 @@ export function GitHub() {
           await refresh();
         });
       }}>
-        <fieldset disabled={action.busy}>
-          <legend>Add a connection</legend>
-          <div className="check-row" role="radiogroup" aria-label="Provider">
-            <label className="check"><input type="radio" name="provider" checked={!gitlab} onChange={() => { setProvider("github"); }} /> GitHub</label>
-            <label className="check"><input type="radio" name="provider" checked={gitlab} onChange={() => { setProvider("gitlab"); }} /> GitLab</label>
-          </div>
-          <label className="field"><span>Name</span><input name="name" required maxLength={100} key={provider} defaultValue={gitlab ? "GitLab" : "GitHub"} /></label>
-          {!gitlab && <div className="check-row" role="radiogroup" aria-label="Connection type">
-            <label className="check"><input type="radio" name="kind" checked={kind === "pat"} onChange={() => { setKind("pat"); }} /> Fine-grained access token</label>
-            <label className="check"><input type="radio" name="kind" checked={kind === "app"} onChange={() => { setKind("app"); }} /> GitHub App installation</label>
-          </div>}
-          {gitlab || kind === "pat"
-            ? <label className="field"><span>{gitlab ? "Access token (personal, group, or project; scope read_api, or api to create branches)" : "Token (read-only Contents, Pull requests, Commit statuses)"}</span><input name="token" type="password" required autoComplete="off" /></label>
-            : <>
-              <label className="field"><span>App ID</span><input name="appId" required inputMode="numeric" pattern="[0-9]+" /></label>
-              <label className="field"><span>Installation ID</span><input name="installationId" required inputMode="numeric" pattern="[0-9]+" /></label>
-              <label className="field"><span>Private key (PEM)</span><textarea name="privateKey" required rows={4} spellCheck={false} /></label>
-            </>}
-          <label className="field"><span>{gitlab ? "API URL (self-managed GitLab only)" : "API URL (GitHub Enterprise Server only)"}</span><input name="baseUrl" type="url" placeholder={gitlab ? "https://gitlab.example.com/api/v4" : "https://api.github.com"} /></label>
-          <button type="submit">Add connection</button>
-        </fieldset>
-      </form>
+        <legend>Add a connection</legend>
+        <div className="check-row" role="radiogroup" aria-label="Provider">
+          <label className="check"><input type="radio" name="provider" checked={!gitlab} onChange={() => { setProvider("github"); }} /> GitHub</label>
+          <label className="check"><input type="radio" name="provider" checked={gitlab} onChange={() => { setProvider("gitlab"); }} /> GitLab</label>
+        </div>
+        <label className="field"><span>Name</span><input name="name" required maxLength={100} key={provider} defaultValue={gitlab ? "GitLab" : "GitHub"} /></label>
+        {!gitlab && <div className="check-row" role="radiogroup" aria-label="Connection type">
+          <label className="check"><input type="radio" name="kind" checked={kind === "pat"} onChange={() => { setKind("pat"); }} /> Fine-grained access token</label>
+          <label className="check"><input type="radio" name="kind" checked={kind === "app"} onChange={() => { setKind("app"); }} /> GitHub App installation</label>
+        </div>}
+        {gitlab || kind === "pat"
+          ? <label className="field"><span>{gitlab ? "Access token (personal, group, or project; scope read_api, or api to create branches)" : "Token (read-only Contents, Pull requests, Commit statuses)"}</span><input name="token" type="password" required autoComplete="off" /></label>
+          : <>
+            <label className="field"><span>App ID</span><input name="appId" required inputMode="numeric" pattern="[0-9]+" /></label>
+            <label className="field"><span>Installation ID</span><input name="installationId" required inputMode="numeric" pattern="[0-9]+" /></label>
+            <label className="field"><span>Private key (PEM)</span><textarea name="privateKey" required rows={4} spellCheck={false} /></label>
+          </>}
+        <label className="field"><span>{gitlab ? "API URL (self-managed GitLab only)" : "API URL (GitHub Enterprise Server only)"}</span><input name="baseUrl" type="url" placeholder={gitlab ? "https://gitlab.example.com/api/v4" : "https://api.github.com"} /></label>
+        <FormError />
+        <button type="submit">Add connection</button>
+      </Form>
     </section>
 
     <section className="panel" aria-labelledby="git-repos-title">
@@ -191,23 +185,19 @@ export function GitHub() {
           }}>Remove<span className="visually-hidden"> {r.fullName}</span></button></td>
         </tr>)}</tbody>
       </table></div>}
-      {(connections.data?.length ?? 0) > 0 ? <form onSubmit={(event) => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const f = new FormData(form);
+      {(connections.data?.length ?? 0) > 0 ? <Form action={action} submit={(f, form) => {
         action.run(async () => {
           data(await api.POST("/workspaces/{workspace}/git/repositories", { params: { path: { workspace } }, body: { connectionId: val(f, "connection"), fullName: val(f, "fullName").trim() } }));
           form.reset();
           await refresh();
         });
       }}>
-        <fieldset disabled={action.busy}>
-          <legend>Add a repository</legend>
-          <label className="field"><span>Connection</span><select name="connection">{connections.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-          <label className="field"><span>Repository (owner/name, or group/subgroup/project on GitLab)</span><input name="fullName" required pattern="[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)+" autoComplete="off" /></label>
-          <button type="submit">Add repository</button>
-        </fieldset>
-      </form> : <p className="muted">Add a connection first.</p>}
+        <legend>Add a repository</legend>
+        <label className="field"><span>Connection</span><select name="connection">{connections.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label className="field"><span>Repository (owner/name, or group/subgroup/project on GitLab)</span><input name="fullName" required pattern="[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)+" autoComplete="off" /></label>
+        <FormError />
+        <button type="submit">Add repository</button>
+      </Form> : <p className="muted">Add a connection first.</p>}
       {(repos.data?.length ?? 0) > 0 && <p className="muted">Tick a project to link the repository's pull requests and commits to that project's issues.</p>}
     </section>
   </>;

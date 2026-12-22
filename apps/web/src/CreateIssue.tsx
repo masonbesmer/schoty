@@ -65,7 +65,7 @@ function useDraft(parent: Issue | undefined) {
  * larger popups over the dialog. Without `project` the project chip lists only projects where the user may create issues
  * (the navigator's button and the `C` shortcut, V12-9). With `parent` it creates a child and stays on the parent (V12-8).
  */
-export function CreateIssue({ project: fixed, parent, type, onClose }: { project?: Project; parent?: Issue; type?: string; onClose: () => void }) {
+export function CreateIssue({ project: fixed, parent, type, returnFocus, onClose }: { project?: Project; parent?: Issue; type?: string; returnFocus?: () => Element | null; onClose: () => void }) {
   const { workspace, projects } = useScope();
   const route = useRoute();
   const writable = projects.filter((item) => item.capabilities.mutateIssues);
@@ -83,7 +83,7 @@ export function CreateIssue({ project: fixed, parent, type, onClose }: { project
         flushSync(() => { setChosen(value); update({ project: value }); });
         chipBox.current?.querySelector<HTMLElement>(".prop-value")?.focus();
       }} />} /></span>;
-  return <Dialog title={name} onClose={onClose} className="new-issue" bare>
+  return <Dialog title={name} returnFocus={returnFocus} onClose={onClose} className="new-issue" bare>
     {project ? <IssueForm key={project.id} project={project} parent={parent} type={type} draft={draft} update={update} projectChip={projectChip} onClose={onClose} done={(issue) => {
       clear();
       onClose();
@@ -138,7 +138,7 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
   const [parentRef, setParentRef] = useState<Ref>();
   const [staged, setStaged] = useState<File[]>([]);
   // A required field left empty, said before anything is sent (A07-2).
-  const [missing, setMissing] = useState("");
+  const [missing, setMissing] = useState<{ text: string; ids: string[] }>();
   const fieldsChip = useRef<HTMLDivElement>(null);
   const template = templates?.find((item) => item.id === templateId);
   const config = types?.find((item) => item.type.key === typeKey) ?? types?.find((item) => item.type.key === "task") ?? types?.[0];
@@ -153,12 +153,13 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
     // empty one here and open the popover on it.
     const empty = missingRequired(config, fields, template?.customFields.map((item) => item.fieldId));
     if (empty.length > 0) {
-      setMissing(`${empty.join(", ")} ${empty.length > 1 ? "are" : "is"} required for this type. Fill ${empty.length > 1 ? "them" : "it"} in under Fields.`);
+      setMissing({ ids: empty.map((field) => field.id),
+        text: `${empty.map((field) => field.name).join(", ")} ${empty.length > 1 ? "are" : "is"} required for this type. Fill ${empty.length > 1 ? "them" : "it"} in under Fields.` });
       const chip = fieldsChip.current?.querySelector<HTMLButtonElement>(".prop-value");
       if (chip && !fieldsChip.current?.querySelector(":popover-open")) chip.click();
       return;
     }
-    setMissing("");
+    setMissing(undefined);
     void action.run(async () => {
       const name = (draft.title ?? "").trim();
       const parentId = parent?.id ?? parentRef?.id;
@@ -264,9 +265,9 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
         : <Chip label="Parent" over text={parentRef?.key ?? ""} placeholder="Set parent issue…" icon={<ParentIcon />}
           popup={(close) => <ParentPopup project={project.id} value={parentRef} onPick={setParentRef} close={close} />} />}
       <div ref={fieldsChip} className="new-issue-fields-chip"><FieldsChip project={project.id} config={config} fields={fields}
-        provided={template?.customFields.map((item) => item.fieldId)} onChange={(next) => { setFields(next); setMissing(""); }} /></div>
+        provided={template?.customFields.map((item) => item.fieldId)} onChange={(next) => { setFields(next); setMissing(undefined); }} missing={missing} /></div>
     </fieldset>
-    <Alert>{missing || action.error}</Alert>
+    <Alert>{missing?.text ?? action.error}</Alert>
     <footer className="new-issue-foot">
       <div className="new-issue-files">
         <button type="button" className="new-issue-attach" aria-label="Attach files" title="Attach files" disabled={action.busy} onClick={() => { files.current?.click(); }}><PaperclipIcon /></button>
@@ -289,8 +290,10 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
 }
 
 /** Custom fields of the chosen type: one chip whose popover holds every field; values are sent with the issue. */
-function FieldsChip({ project, config, fields, provided, onChange }: {
+function FieldsChip({ project, config, fields, provided, onChange, missing }: {
   project: string; config: ProjectTypes[number] | undefined; fields: FieldValues; provided: string[] | undefined; onChange: (fields: FieldValues) => void;
+  /** Required fields that Create found empty: the popover opens on the first of them and says so, as it covers the form's message (P11-005). */
+  missing: { text: string; ids: string[] } | undefined;
 }) {
   if (!config || config.fields.length === 0) return null;
   const count = Object.values(fields).filter((value) => value !== null).length;
@@ -298,5 +301,8 @@ function FieldsChip({ project, config, fields, provided, onChange }: {
   const required = missingRequired(config, fields, provided).length;
   return <Chip label="Fields" text={count > 0 ? `${String(count)} set${required > 0 ? `, ${String(required)} required` : ""}` : ""}
     placeholder={required > 0 ? `Fields (${String(required)} required)` : "Fields"} icon={<FieldsIcon />}
-    popup={() => <div className="select-fields"><FieldInputs project={project} config={config} current={{}} edits={fields} onChange={onChange} /></div>} />;
+    popup={() => <div className="select-fields">
+      {missing && <p className="notice error fields-missing">{missing.text.replace(/ Fill .*$/u, "")}</p>}
+      <FieldInputs project={project} config={config} current={{}} edits={fields} onChange={onChange} start={missing?.ids[0]} invalid={missing?.ids} />
+    </div>} />;
 }

@@ -9,7 +9,7 @@ test.describe.configure({ mode: "serial" });
 test.use({ viewport: { width: 1280, height: 900 } });
 
 const themes = ["light", "dark"] as const;
-const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
+const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
 
 test("login", async ({ page }) => {
   for (const theme of themes) {

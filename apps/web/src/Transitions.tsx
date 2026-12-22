@@ -2,6 +2,9 @@ import { StatusIcon, type StatusCategory } from "@schoty/design-tokens";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
+import { announce } from "./announce.tsx";
+import { focusAfter, nextRow, type Target } from "./focus.ts";
+import { DialogActions } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useProjectTypes, useScope, workflowStatus, type Issue } from "./issues.ts";
 import { Chip } from "./PropertyChip.tsx";
@@ -48,7 +51,7 @@ const BlockerCheck = ({ checked, onChange }: { checked: boolean; onChange: (chec
  * a transition called "Cancel" reads "Move to Canceled" and is never taken for the dialog's dismiss button, which says
  * "Keep the current status" and only closes (A17-2).
  */
-export function Transitions({ issue, onChanged, onDismiss }: { issue: Issue; onChanged: () => Promise<void>; onDismiss: () => void }) {
+export function Transitions({ issue, onChanged }: { issue: Issue; onChanged: () => Promise<void> }) {
   const { workspace } = useScope();
   const action = useAction();
   const [acknowledge, setAcknowledge] = useState(false);
@@ -60,7 +63,7 @@ export function Transitions({ issue, onChanged, onDismiss }: { issue: Issue; onC
   return <>
     <div className="transitions">
       {items.length === 0 ? <p className="muted">No transitions are available to you.</p> :
-        <div className="actions">{items.map((item) => <button key={item.id} className="secondary" disabled={action.busy || (warned && !acknowledge)} data-tooltip={item.name}
+        <div className="actions">{items.map((item) => <button key={item.id} className="secondary" disabled={warned && !acknowledge} aria-disabled={action.busy || undefined} data-tooltip={item.name}
           onClick={() => void action.run(async () => {
             await transition(workspace, issue, { transitionId: item.id }, warned);
             setAcknowledge(false);
@@ -69,7 +72,7 @@ export function Transitions({ issue, onChanged, onDismiss }: { issue: Issue; onC
       {warned && <BlockerCheck checked={acknowledge} onChange={setAcknowledge} />}
       <Alert>{action.error}</Alert>
     </div>
-    <div className="actions"><button type="button" className="quiet" onClick={onDismiss}>Keep the current status</button></div>
+    <DialogActions cancel="Keep the current status" />
   </>;
 }
 
@@ -146,8 +149,9 @@ function StatusChoices({ issue, onPick, onClose }: { issue: Issue; onPick: (move
 /**
  * One click that moves the issue to a done status of its workflow (QA A17-7): the defined transition into one, else a
  * direct move (open transitions). Nothing when no done status is available to the caller; a refusal says why.
+ * The button goes with its notice, so focus moves on: to the next issue's button in a list of them, else to `after`.
  */
-export function MarkDone({ issue, onChanged }: { issue: Issue; onChanged: () => Promise<void> }) {
+export function MarkDone({ issue, onChanged, after }: { issue: Issue; onChanged: () => Promise<void>; after: Target }) {
   const { workspace } = useScope();
   const action = useAction();
   const transitions = useTransitions(issue);
@@ -160,10 +164,12 @@ export function MarkDone({ issue, onChanged }: { issue: Issue; onChanged: () => 
   if (!target) return null;
   const move: Move = edge ? { transitionId: edge.id } : { toStatus: target.id };
   return <div className="mark-done">
-    <button type="button" className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+    <button type="button" className="secondary" disabled={action.busy} onClick={(event) => { const next = nextRow(event.currentTarget, "li", ".mark-done button"); void action.run(async () => {
       await transition(workspace, issue, move, false);
       await onChanged();
-    })}>Move {issue.key} to {target.name}</button>
+      announce(`Moved ${issue.key} to ${target.name}.`);
+      focusAfter(next, after);
+    }); }}>Move {issue.key} to {target.name}</button>
     <Alert>{action.error}</Alert>
   </div>;
 }

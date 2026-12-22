@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { usePipelines, type Pipeline } from "../agents.ts";
 import { api, data, message, versionTag } from "../api.ts";
-import { Alert } from "../forms.tsx";
+import { Alert, Form, FormError } from "../forms.tsx";
 import { StageGraph } from "../StageGraph.tsx";
 import { useKey, useRefresh, useScope, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
@@ -45,10 +45,8 @@ export function Pipelines({ project }: { project: Project }) {
         {manage ? "Edit" : "View"}<span className="visually-hidden"> {p.name}</span></button>
     </li>)}</ul>
     {pipelines.data?.length === 0 && <p className="muted">No pipelines yet.</p>}
-    {manage && <form className="inline-form" onSubmit={(event) => {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const name = new FormData(form).get("name");
+    {manage && <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
+      const name = fields.get("name");
       action.run(async () => {
         const created = data(await api.POST("/workspaces/{workspace}/projects/{project}/pipelines", {
           params: { path: { workspace, project: project.id } },
@@ -60,8 +58,9 @@ export function Pipelines({ project }: { project: Project }) {
       });
     }}>
       <label className="field"><span>New pipeline name</span><input name="name" required maxLength={100} /></label>
+      <FormError />
       <button type="submit" disabled={action.busy}>Create pipeline</button>
-    </form>}
+    </Form>}
     {current && <PipelineEditor key={`${current.id}:${String(current.version)}`} project={project} pipeline={current} manage={manage} />}
   </section>;
 }

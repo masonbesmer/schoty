@@ -1,9 +1,10 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Dialog } from "../Dialog.tsx";
+import { Dialog, DialogActions } from "../Dialog.tsx";
 import { api, data, message, pages, versionTag } from "../api.ts";
-import { Alert, focusSoon, val } from "../forms.tsx";
+import { focusSoon } from "../focus.ts";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { announce } from "../announce.tsx";
 import { ask } from "../confirm.tsx";
 import { href, navigate } from "../route.ts";
@@ -73,9 +74,7 @@ function IssueTypes() {
     <h2 id="types-admin">Issue types</h2>
     {types.error && <Alert>{message(types.error)}</Alert>}
     <ul className="records">{(types.data ?? []).map((type) => <li key={`${type.key}:${String(type.version)}`}>
-      <form className="inline-form" onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
+      <Form className="inline-form" action={action} fieldset={false} submit={(fields) => {
         action.run(async () => {
           data(await api.PUT("/workspaces/{workspace}/issue-types/{typeId}", {
             params: { path: { workspace, typeId: type.key }, header: { "If-Match": versionTag(type.version) } },
@@ -85,13 +84,11 @@ function IssueTypes() {
         });
       }}>
         <label className="field"><span>Name for <code>{type.key}</code></span><input name="name" defaultValue={type.settings.name} required maxLength={100} /></label>
+        <FormError />
         <button type="submit" className="secondary" disabled={action.busy}>Rename<span className="visually-hidden"> {type.settings.name}</span></button>
-      </form>
+      </Form>
     </li>)}</ul>
-    <form className="inline-form" onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      const form = event.currentTarget;
+    <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
       action.run(async () => {
         const name = val(fields, "name").trim();
         const typeKey = val(fields, "key");
@@ -102,8 +99,9 @@ function IssueTypes() {
     }}>
       <label className="field"><span>New type name</span><input name="name" required maxLength={100} /></label>
       <label className="field"><span>Key (permanent)</span><input name="key" required pattern="[a-z][a-z0-9\-]{0,39}" title="Lowercase letters, digits and hyphens" /></label>
+      <FormError />
       <button type="submit" disabled={action.busy}>Add type</button>
-    </form>
+    </Form>
     <Alert>{action.error}</Alert>
   </section>;
 }
@@ -156,9 +154,7 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
         <button className="secondary" onClick={() => { setPending(undefined); }}>Back</button>
       </div>
       <Alert>{action.error}</Alert>
-    </div> : <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+    </div> : <Form action={action} submit={(fields) => {
       const maxLength = val(fields, "maxLength");
       const minimum = bound(val(fields, "minimum")), maximum = bound(val(fields, "maximum"));
       const input: FieldInput = {
@@ -184,38 +180,36 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
         await apply(input);
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <label className="field"><span>Field name</span><input name="name" defaultValue={field?.definition.name} required maxLength={100} data-autofocus /></label>
-        <label className="field"><span>Kind</span><select value={kind} onChange={(event) => { setKind(event.target.value as FieldKind); }}>
-          {fieldKinds.map((item) => <option key={item.kind} value={item.kind}>{item.label}</option>)}
-        </select></label>
-        {(kind === "short-text" || kind === "long-text") && <label className="field"><span>Maximum length</span>
-          <input name="maxLength" type="number" min={1} max={16000} defaultValue={field?.definition.maxLength} /></label>}
-        {/* Numbers, days and date-times take bounds (A07-4); a date-time bound is entered in the display time zone. */}
-        {bounded.includes(kind) && <div className="row" key={kind}>
-          <label className="field"><span>Minimum</span><input name="minimum" type={boundInput[kind]} defaultValue={shownBound(field?.definition.minimum)} /></label>
-          <label className="field"><span>Maximum</span><input name="maximum" type={boundInput[kind]} defaultValue={shownBound(field?.definition.maximum)} /></label>
-        </div>}
-        {isSelect(kind) && <fieldset className="options" aria-label="Choices">
-          <legend>Choices</legend>
-          {options.map((option, at) => <div key={option.id} className="inline-form">
-            <label className="field"><span>Choice {at + 1}</span><input id={`choice-${option.id}`} value={option.name} maxLength={100}
-              onChange={(event) => { setOptions(options.map((item) => item.id === option.id ? { ...item, name: event.target.value } : item)); }} /></label>
-            <label className="check"><input type="checkbox" checked={option.active}
-              onChange={(event) => { setOptions(options.map((item) => item.id === option.id ? { ...item, active: event.target.checked } : item)); }} /> Available</label>
-          </div>)}
-          <button type="button" className="secondary" onClick={() => {
-            const id = crypto.randomUUID();
-            setOptions([...options, { id, name: "", active: true }]);
-            focusSoon(`choice-${id}`);
-          }}>Add choice</button>
-        </fieldset>}
-        <label className="check"><input type="checkbox" name="active" defaultChecked={field?.definition.active ?? true} /> Active
-          <span className="muted"> (an inactive field takes no new values and leaves filters and grouping; issues keep its values)</span></label>
-        <Alert>{action.error}</Alert>
-        <button type="submit">{field ? "Review and save" : "Create field"}</button>
-      </fieldset>
-    </form>}
+      <label className="field"><span>Field name</span><input name="name" defaultValue={field?.definition.name} required maxLength={100} data-autofocus /></label>
+      <label className="field"><span>Kind</span><select value={kind} onChange={(event) => { setKind(event.target.value as FieldKind); }}>
+        {fieldKinds.map((item) => <option key={item.kind} value={item.kind}>{item.label}</option>)}
+      </select></label>
+      {(kind === "short-text" || kind === "long-text") && <label className="field"><span>Maximum length</span>
+        <input name="maxLength" type="number" min={1} max={16000} defaultValue={field?.definition.maxLength} /></label>}
+      {/* Numbers, days and date-times take bounds (A07-4); a date-time bound is entered in the display time zone. */}
+      {bounded.includes(kind) && <div className="row" key={kind}>
+        <label className="field"><span>Minimum</span><input name="minimum" type={boundInput[kind]} defaultValue={shownBound(field?.definition.minimum)} /></label>
+        <label className="field"><span>Maximum</span><input name="maximum" type={boundInput[kind]} defaultValue={shownBound(field?.definition.maximum)} /></label>
+      </div>}
+      {isSelect(kind) && <fieldset className="options" aria-label="Choices">
+        <legend>Choices</legend>
+        {options.map((option, at) => <div key={option.id} className="inline-form">
+          <label className="field"><span>Choice {at + 1}</span><input id={`choice-${option.id}`} value={option.name} maxLength={100}
+            onChange={(event) => { setOptions(options.map((item) => item.id === option.id ? { ...item, name: event.target.value } : item)); }} /></label>
+          <label className="check"><input type="checkbox" checked={option.active}
+            onChange={(event) => { setOptions(options.map((item) => item.id === option.id ? { ...item, active: event.target.checked } : item)); }} /> Available</label>
+        </div>)}
+        <button type="button" className="secondary" onClick={() => {
+          const id = crypto.randomUUID();
+          setOptions([...options, { id, name: "", active: true }]);
+          focusSoon(`choice-${id}`);
+        }}>Add choice</button>
+      </fieldset>}
+      <label className="check"><input type="checkbox" name="active" defaultChecked={field?.definition.active ?? true} /> Active
+        <span className="muted"> (an inactive field takes no new values and leaves filters and grouping; issues keep its values)</span></label>
+      <FormError />
+      <DialogActions><button type="submit">{field ? "Review and save" : "Create field"}</button></DialogActions>
+    </Form>}
     {action.dialog}
   </Dialog>;
 }

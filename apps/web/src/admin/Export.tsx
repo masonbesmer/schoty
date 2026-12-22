@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, data, message, problemCode } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { slugify, useAdminAction } from "./common.tsx";
 import { today } from "../time.ts";
@@ -89,10 +89,7 @@ export function Import() {
       and recurring issues arrive paused.</p>
     <p className="muted">To get an archive, a workspace owner or admin on the source server opens Settings › Data and chooses Download archive.
       {" "}<SettingsLink section="data">Go to the download for this workspace</SettingsLink></p>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const fields = new FormData(form);
+    <Form action={action} submit={(fields, form) => {
       const file = fields.get("archive");
       // A new import replaces the last one's outcome; the form empties after success (A12-3).
       setResult(undefined);
@@ -114,12 +111,11 @@ export function Import() {
         form.reset();
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <label className="field"><span>Archive</span><input name="archive" type="file" accept=".zip,application/zip" required /></label>
-        <label className="field"><span>New workspace name</span><input name="name" required maxLength={200} /></label>
-        <button type="submit">{action.busy ? "Importing…" : "Import"}</button>
-      </fieldset>
-    </form>
+      <label className="field"><span>Archive</span><input name="archive" type="file" accept=".zip,application/zip" required /></label>
+      <label className="field"><span>New workspace name</span><input name="name" required maxLength={200} /></label>
+      <FormError />
+      <button type="submit">{action.busy ? "Importing…" : "Import"}</button>
+    </Form>
     <Alert>{action.error}</Alert>
     {result && <div role="status" className="notice">
       <p>Imported <a href={`/?workspace=${result.workspace.id}`}>{result.workspace.name}</a>: {Object.values(result.rows).reduce((a, b) => a + b, 0)} records,

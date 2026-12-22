@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { NavIcon } from "@schoty/design-tokens";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ApprovalItem, PlanView, planOf, questionText, RunControls, RunState, ToneIcon, usePoll } from "./AgentRuns.tsx";
 import { StageGraph } from "./StageGraph.tsx";
 import { approvalKindLabel, isHttps, runDuration, runOutcome, runStateLabel, runTone, stageStateLabel, stageTone, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
@@ -10,12 +10,13 @@ import { APIError, api, data, message } from "./api.ts";
 import { useTitle } from "./title.ts";
 import { Alert } from "./forms.tsx";
 import { useKey, usePeople, useScope, useUnnamed } from "./issues.ts";
-import { href, type Route, follow } from "./route.ts";
+import { href, navigate, type Route, follow, useRoute } from "./route.ts";
 import { formatDateTime, formatWhen } from "./time.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
 import "./css/lists.css";
 import "./css/feeds.css";
 import { Loading } from "./loading.tsx";
+import { LoadMore } from "./LoadMore.tsx";
 
 type State = AgentRun["state"];
 const states = Object.keys(runStateLabel) as State[];
@@ -70,10 +71,13 @@ function RunList() {
   const { projects } = useScope();
   const profiles = useAgentProfiles().data ?? [];
   const requester = useRequester();
-  const [state, setState] = useState("");
-  const [project, setProject] = useState("");
-  const [profile, setProfile] = useState("");
-  const filters = { ...(state && { state: state as State }), ...(project && { projectId: project }), ...(profile && { agentProfileId: profile }) };
+  // The filters live in the address (P23-018), so a reload, Back and a shared link keep them.
+  const route = useRoute();
+  const state = states.find((item) => item === route.state) ?? "";
+  const project = projects.some((item) => item.id === route.in) ? route.in ?? "" : "";
+  const profile = profiles.some((item) => item.id === route.agent) ? route.agent ?? "" : "";
+  const show = (change: Route) => { navigate({ ...route, ...change }, true); };
+  const filters = { ...(state && { state }), ...(project && { projectId: project }), ...(profile && { agentProfileId: profile }) };
   const all = [useRunGroup("attention", filters), useRunGroup("active", filters), useRunGroup("finished", filters)] as const;
   const [attention, active, finished] = all;
   const groups = all.filter((g) => g.runs.length > 0);
@@ -92,11 +96,11 @@ function RunList() {
         </>}
       </p>
       <form className="feed-tools" aria-label="Filter runs" onSubmit={(e) => { e.preventDefault(); }}>
-        <label><span>State</span><select value={state} onChange={(e) => { setState(e.target.value); }}>
+        <label><span>State</span><select value={state} onChange={(e) => { show({ state: e.target.value || undefined }); }}>
           <option value="">Any</option>{states.map((s) => <option key={s} value={s}>{runStateLabel[s]}</option>)}</select></label>
-        <label><span>Project</span><select value={project} onChange={(e) => { setProject(e.target.value); }}>
+        <label><span>Project</span><select value={project} onChange={(e) => { show({ in: e.target.value || undefined }); }}>
           <option value="">Any</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label><span>Agent</span><select value={profile} onChange={(e) => { setProfile(e.target.value); }}>
+        <label><span>Agent</span><select value={profile} onChange={(e) => { show({ agent: e.target.value || undefined }); }}>
           <option value="">Any</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>
       </form>
     </div>
@@ -114,8 +118,7 @@ function RunList() {
       return <details key={group} className={`plan-group feed-group ${group}`} open={!folded}>
         <summary className="plan-group-head"><NavIcon name="expand" />{head}</summary>
         {rows}
-        {query.hasNextPage && <button type="button" className="secondary feed-more" aria-disabled={query.isFetchingNextPage}
-          onClick={() => { if (!query.isFetchingNextPage) void query.fetchNextPage(); }}>Load more runs<span className="visually-hidden"> in {groupHead[group].title}</span></button>}
+        <LoadMore query={query} rows={`.feed-group.${group} .run-row .feed-title`} className="secondary feed-more">Load more runs<span className="visually-hidden"> in {groupHead[group].title}</span></LoadMore>
       </details>;
     })}
   </section>;
@@ -294,7 +297,7 @@ function EventLog({ run, poll, stageName }: { run: AgentRun; poll: number | fals
         </span></td>}
       </tr>)}</tbody>
     </table></div>}
-    {events.hasNextPage && <button className="secondary" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Load more activity</button>}
+    <LoadMore query={events} rows=".events tbody tr">Load more activity</LoadMore>
   </section>;
 }
 

@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, data, message } from "./api.ts";
-import { Alert, useAction, val } from "./forms.tsx";
+import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { formatDate, formatDateTime } from "./time.ts";
 
@@ -95,9 +95,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
         }}>Unlink</button>}
     </li>)}</ul>
     {links.data?.length === 0 && <p className="muted">Mention {issue.key} in a pull request or commit to link it here.</p>}
-    {canEdit && (repos.data?.length ?? 0) > 0 && (adding ? <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+    {canEdit && (repos.data?.length ?? 0) > 0 && (adding ? <Form action={action} submit={(fields) => {
       const ref = val(fields, "ref").trim().replace(/^#/u, "");
       const body = { repositoryId: val(fields, "repository"), ...(/^\d+$/u.test(ref) ? { pullRequest: Number(ref) } : { commit: ref.toLowerCase() }) };
       void action.run(async () => {
@@ -108,13 +106,12 @@ export function GitLinks({ issue }: { issue: Issue }) {
         await links.refetch();
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <label className="field"><span>Repository</span><select name="repository">{repos.data?.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}</select></label>
-        <label className="field"><span>Pull request number or commit SHA</span>
-          <input name="ref" required pattern="#?[0-9]{1,10}|[0-9a-fA-F]{7,40}" autoComplete="off" data-autofocus /></label>
-        <button type="submit">Link</button> <button type="button" className="secondary" onClick={() => { setAdding(false); }}>Cancel</button>
-      </fieldset>
-    </form> : <button className="secondary" onClick={() => { setAdding(true); }}>Link pull request or commit</button>)}
+      <label className="field"><span>Repository</span><select name="repository">{repos.data?.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}</select></label>
+      <label className="field"><span>Pull request number or commit SHA</span>
+        <input name="ref" required pattern="#?[0-9]{1,10}|[0-9a-fA-F]{7,40}" autoComplete="off" data-autofocus /></label>
+      <FormError />
+      <button type="submit">Link</button> <button type="button" className="secondary" onClick={() => { setAdding(false); }}>Cancel</button>
+    </Form> : <button className="secondary" onClick={() => { setAdding(true); }}>Link pull request or commit</button>)}
     {canEdit && (repos.data?.length ?? 0) > 0 && (branching === undefined
       ? <button className="secondary" onClick={() => { setBranching(repos.data?.[0]?.id ?? ""); }}>Create branch</button>
       : <BranchForm issue={issue} repositories={repos.data ?? []} repository={branching} onRepository={setBranching}
@@ -137,9 +134,8 @@ function BranchForm({ issue, repositories, repository, onRepository, onDone }: {
       params: { path: { workspace, issue: issue.id }, query: { repositoryId: repository } }, signal })),
   });
   const enabled = suggestion.data?.enabled ?? false;
-  return <form onSubmit={(event) => {
-    event.preventDefault();
-    const name = val(new FormData(event.currentTarget), "branch").trim();
+  return <Form action={action} submit={(fields) => {
+    const name = val(fields, "branch").trim();
     void action.run(async () => {
       const res = await api.POST("/workspaces/{workspace}/issues/{issue}/git-branches", { params: { path: { workspace, issue: issue.id } },
         body: { repositoryId: repository, ...(name && name !== suggestion.data?.name && { name }) } });
@@ -148,18 +144,16 @@ function BranchForm({ issue, repositories, repository, onRepository, onDone }: {
       await onDone(true);
     });
   }}>
-    <fieldset disabled={action.busy}>
-      <legend>Create branch</legend>
-      <label className="field"><span>Repository</span><select value={repository} onChange={(e) => { onRepository(e.target.value); }}>
-        {repositories.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}</select></label>
-      {suggestion.error && <Alert>{message(suggestion.error)}</Alert>}
-      {suggestion.data && !enabled && <p className="muted">An administrator has not turned on branch creation for this repository's connection.</p>}
-      {suggestion.data && enabled && <label className="field"><span>Branch name</span>
-        <input name="branch" key={suggestion.data.name} defaultValue={suggestion.data.name} required maxLength={100}
-          pattern="[A-Za-z0-9._\/\-]+" title="Letters, digits, dots, underscores, slashes and hyphens" autoComplete="off" spellCheck={false} data-autofocus /></label>}
-      <Alert>{action.error}</Alert>
-      {enabled && <button type="submit">Create</button>}{" "}
-      <button type="button" className="secondary" onClick={() => { void onDone(false); }}>Cancel</button>
-    </fieldset>
-  </form>;
+    <legend>Create branch</legend>
+    <label className="field"><span>Repository</span><select value={repository} onChange={(e) => { onRepository(e.target.value); }}>
+      {repositories.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}</select></label>
+    {suggestion.error && <Alert>{message(suggestion.error)}</Alert>}
+    {suggestion.data && !enabled && <p className="muted">An administrator has not turned on branch creation for this repository's connection.</p>}
+    {suggestion.data && enabled && <label className="field"><span>Branch name</span>
+      <input name="branch" key={suggestion.data.name} defaultValue={suggestion.data.name} required maxLength={100}
+        pattern="[A-Za-z0-9._\/\-]+" title="Letters, digits, dots, underscores, slashes and hyphens" autoComplete="off" spellCheck={false} data-autofocus /></label>}
+    <FormError />
+    {enabled && <button type="submit">Create</button>}{" "}
+    <button type="button" className="secondary" onClick={() => { void onDone(false); }}>Cancel</button>
+  </Form>;
 }

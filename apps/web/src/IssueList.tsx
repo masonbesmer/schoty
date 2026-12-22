@@ -6,10 +6,11 @@ import { MAX_VALUES, combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
 import { ask } from "./confirm.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { CreateIssue, setCreated, useCreated } from "./CreateIssue.tsx";
+import { focusAfter, nextRow } from "./focus.ts";
+import { LoadMore } from "./LoadMore.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedMessage, blockedText } from "./rules.ts";
 import { APIError, api, data, message, problemCode, problemText, requestKey, versionTag } from "./api.ts";
@@ -183,16 +184,9 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
   }, [compact]);
   // A select shows the collected value while it waits for Apply; with one issue it resets after each pick.
   const shown = (value: string | null | undefined) => staged ? value ?? "" : "";
-  const more = useRef<HTMLButtonElement>(null);
   const pendingId = useId();
   // The sheet belongs to the bottom bar: a window that grows past the breakpoint drops it rather than keeping it for later.
   if (!compact && sheet) setSheet(false);
-  // Closing the sheet (its button, Escape, or a change applied) puts focus back on "More…", once the dialog has let go of it.
-  const opened = useRef(false);
-  useEffect(() => {
-    if (sheet) opened.current = true;
-    else if (opened.current) { opened.current = false; more.current?.focus(); }
-  }, [sheet]);
   // The controls are built once and placed by the layout below: in the bar on a wide, tall screen; in the bottom bar's
   // quick picks and the "More…" sheet on a narrow or short one. Every copy calls the same pick, so they stay in step.
   const priority = <label className="field"><span>Set priority</span><select value={shown(pending.priority)} onChange={(e) => { pick({ priority: e.target.value as Issue["priority"] }); }}>
@@ -272,7 +266,7 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
     <div className="bulk-dock-row">
       <strong className="bulk-count">{issues.length} selected</strong>
       <fieldset disabled={action.busy || issues.length === 0} className="bulk-quick">{quick}</fieldset>
-      <button ref={more} type="button" className="secondary" aria-haspopup="dialog" aria-expanded={sheet} onClick={() => { setSheet(true); }}>More…</button>
+      <button type="button" className="secondary" aria-haspopup="dialog" aria-expanded={sheet} onClick={() => { setSheet(true); }}>More…</button>
       <button type="button" className="quiet bulk-clear" aria-label="Clear selection" onClick={clear}>×</button>
     </div>
     {sheet && <Dialog title={`Edit ${issueCount(issues.length)}`} className="bulk-sheet" onClose={() => { setSheet(false); }}>
@@ -329,7 +323,7 @@ function Trash({ project }: { project: Project }) {
   });
   if (trash.error) return <Alert>{message(trash.error)}</Alert>;
   if (!trash.data) return <Loading>Loading trash…</Loading>;
-  if (trash.data.length === 0) return <p>Trash is empty.</p>;
+  if (trash.data.length === 0) return <p id="trash-empty">Trash is empty.</p>;
   return <>
     <Alert>{action.error}</Alert>
     <ul className="records">{trash.data.map((issue) => {
@@ -337,17 +331,25 @@ function Trash({ project }: { project: Project }) {
       const parent = trash.data.find((item) => item.id === issue.parentId);
       return <li key={issue.id} className="trash-row">
         <span><code>{issue.key}</code> {issue.title}{parent && <span className="muted"> · sub-issue of {parent.key}</span>}</span>
-        <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+        <button className="secondary" disabled={action.busy} onClick={(event) => { const next = nextRow(event.currentTarget); void action.run(async () => {
           const result = await api.POST("/workspaces/{workspace}/issues/{issue}/restore", {
             params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
           });
+          // Somebody else restored it, deleted it for good or changed it first; the list then shows what is in the trash now.
+          if (result.response.status === 412 || result.response.status === 404) {
+            await refresh();
+            focusAfter(next, "trash-empty");
+            throw new Error(`${issue.key} was already restored or changed by someone else. This list has been refreshed.`);
+          }
           if (result.error?.code === "issue_hierarchy_conflict") {
             throw new Error(parent ? `Restore ${parent.key} first: ${issue.key} is its sub-issue, and its parent is in the trash too.`
               : `${issue.key}'s parent issue is in the trash. Restore the parent first.`);
           }
           data(result);
           await refresh();
-        })}>Restore {issue.key}</button>
+          announce(`Restored ${issue.key}.`);
+          focusAfter(next, "trash-empty");
+        }); }}>Restore {issue.key}</button>
       </li>;
     })}</ul>
   </>;
@@ -447,21 +449,13 @@ function useBacklogActions(project: Project, items: Issue[], onMoved?: () => voi
         throw error;
       } finally {
         await refresh();
-        if (moved && (!document.activeElement || document.activeElement === document.body)) {
-          const row = neighbour ? document.querySelector<HTMLElement>(`[data-issue="${neighbour.id}"] .row-title a`) : null;
-          const heading = document.querySelector<HTMLElement>("#main-content h1");
-          if (!row && heading) heading.tabIndex = -1;
-          (row ?? heading)?.focus();
-        }
+        if (moved) focusAfter(neighbour && (() => document.querySelector(`[data-issue="${neighbour.id}"] .row-title a`)));
       }
     });
   }
 
-  const choice = pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} target="the board" onClose={() => {
-    // Nothing moved: focus goes back to the row's Move to board.
-    flushSync(() => { setPending(undefined); });
-    document.querySelector<HTMLElement>(`[data-issue="${pending.issue.id}"] .row-move`)?.focus();
-  }}
+  const choice = pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} target="the board" onClose={() => { setPending(undefined); }}
+    returnFocus={() => document.querySelector(`[data-issue="${pending.issue.id}"] .row-move`)}
     onChoose={(next) => { const warned = acknowledged || Boolean(pending.warning); setAcknowledged(warned); move(next, warned); }} />;
   return { reorder, move: (issue: Issue) => { move({ issue }, false); }, choice, error: action.error, busy: action.busy };
 }
@@ -596,7 +590,6 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   };
   const { items, total } = list;
   // The page's own Load more: every page of an ungrouped or otherwise grouped list.
-  const loadMore = !perStatus && issues.hasNextPage && (() => void issues.fetchNextPage());
   const other = bucketState.find((state) => state.bucket.id === "other");
   const retired = (other?.pages ?? []).flatMap((page) => page?.data?.items ?? []).map((issue) => `${project.id}:${issue.status}`);
   const retiredNotes = Object.fromEntries(retired.map((group) => [group, "not in the current workflow"]));
@@ -698,7 +691,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
         grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }} blocked={route.blocked !== "hide"}
         project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts}
         more={perStatus ? groupMore : undefined} notes={retiredNotes} partial={list.more} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
-      {loadMore && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={loadMore}>Load more</button>}
+      {!perStatus && <LoadMore query={issues} rows=".issue-rows .row-title > a" />}
       {creating && <CreateIssue project={project} onClose={() => { setCreating(false); }} />}
       {actions.choice}
     </>}
