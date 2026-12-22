@@ -20,6 +20,7 @@ import { formatDateTime, formatDay } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
 import { blank, plainText } from "./richtext.ts";
 import { Loading } from "./loading.tsx";
+import { textColorName } from "@schoty/editor/colors";
 
 type Comment = components["schemas"]["IssueComment"];
 type Entry = components["schemas"]["IssueActivity"];
@@ -78,7 +79,7 @@ export function RichText({ doc, issue }: { doc: RichTextDoc; issue?: string }) {
         if (mark.type === "subscript") return <sub>{inner}</sub>;
         if (mark.type === "superscript") return <sup>{inner}</sup>;
         const color = mark.type === "textStyle" ? text(mark.attrs?.color) : undefined;
-        if (color && /^#[0-9a-f]{6}$/iu.test(color)) return <span style={{ color }}>{inner}</span>;
+        if (color && /^#[0-9a-f]{6}$/iu.test(color)) return <span style={{ color }} data-text-color={textColorName(color)}>{inner}</span>;
         const link = mark.type === "link" ? safeHref(mark.attrs?.href) : undefined;
         return link ? <a href={link} target="_blank" rel="noopener noreferrer nofollow">{inner}</a> : inner;
       }, node.text ?? "")}</Fragment>;
