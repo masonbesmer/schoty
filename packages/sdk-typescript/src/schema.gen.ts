@@ -16151,7 +16151,10 @@ export interface operations {
     };
     getViewBackgroundImage: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Not read. A client puts `ViewDisplay.backgroundImage` here so that a new image has a new URL. */
+                v?: string;
+            };
             header?: never;
             path: {
                 workspace: components["parameters"]["WorkspaceID"];

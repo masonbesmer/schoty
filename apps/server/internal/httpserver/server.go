@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
-	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -149,12 +148,13 @@ func New(d Deps) http.Handler {
 	publicLimit := ratelimit.New(publicBoardsPerMinute, time.Minute)
 	r.Group(func(g chi.Router) {
 		g.Use(compressAPI, admitToken, h.enforceTwoFactor, h.admitCaller) // run once the route is matched, before parameters are parsed
+		// The last of these runs first, so checkInput reads a body already limited.
 		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v2",
-			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitRoutes(costlyReads, ratelimit.New(costlyReadsPerMinute, time.Minute)),
+			Middlewares: []api.MiddlewareFunc{h.checkInput, limitJSONBody, limitRoutes(costlyReads, ratelimit.New(costlyReadsPerMinute, time.Minute)),
 				limitRoutes(uploads, ratelimit.New(uploadsPerMinute, time.Minute)),
-				h.limitCSVImports(ratelimit.New(cmp.Or(d.CSVImportsPerMinute, csvImportsPerMinute), time.Minute)), publicBoardHeaders(publicLimit), h.readJSONBody}, ErrorHandlerFunc: h.requestProblem})
+				h.limitCSVImports(ratelimit.New(cmp.Or(d.CSVImportsPerMinute, csvImportsPerMinute), time.Minute)), publicBoardHeaders(publicLimit)}, ErrorHandlerFunc: h.requestProblem})
 	})
-	h.bodies = jsonBodies(r)
+	h.inputs = operationInputs(r)
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
 			problem(w, req, 404, "not_found", "Not found.")
@@ -309,7 +309,7 @@ func (h *handlers) limitCSVImports(limit *ratelimit.Limiter) api.MiddlewareFunc 
 type handlers struct {
 	Deps
 	tenancy *tenancy.Service
-	bodies  map[string]reflect.Type // the JSON body of each route that takes one (readJSONBody)
+	inputs  map[string]operationInput // what each route takes (checkInput)
 }
 
 func (h *handlers) GetHealth(context.Context, api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {

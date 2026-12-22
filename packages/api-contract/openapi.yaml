@@ -12,9 +12,18 @@ info:
     project (404) and the role (403) and, on operations marked `x-recent-auth`, a recent sign-in (403
     `recent_auth_required`; `conditional` means only the changes its description names). The values it carries (422) are
     checked before or after the role. A malformed request names the parameter or property in `fieldErrors`.
-    JSON bodies need `Content-Type: application/json` when they send one (else 415 `unsupported_media_type`). Unknown
-    properties are ignored. Every operation may answer 429 `rate_limited` or 503 with `Retry-After`; those with a limit of
-    their own declare it. HEAD works wherever GET does.
+    JSON bodies need `Content-Type: application/json` when they send one (else 415 `unsupported_media_type`). Every
+    operation may answer 429 `rate_limited` or 503 with `Retry-After`; those with a limit of their own declare it. HEAD
+    works wherever GET does.
+
+
+    A request carries only what its operation lists. A JSON property or query parameter that is not in this contract, in
+    exactly this spelling, is 400 `bad_request`, and `fieldErrors` names each one by its path, such as
+    `milestoneId.milestone`, with the code `unknown_property` or `unknown_parameter` (at most 20 of them). A property sent
+    twice in one object is refused the same way (`duplicate_property`), and so is anything after the JSON value. Objects
+    with `additionalProperties` take any names, as rich text `attrs`, passkey credentials, plugin manifests and
+    configuration, and agent payloads and outputs do. The OAuth and OpenID Connect redirects (`authorizeNative`,
+    `oidcCallback`) ignore query parameters they do not know, as RFC 6749 asks.
 
 
     Titles and names are one line of text: line breaks, control characters, characters that reorder text (bidirectional
@@ -5582,6 +5591,11 @@ paths:
         The view's background image bytes, to whoever may read the view (other workspace,
         unreadable view or no image 404). `Content-Type` is the type sniffed at upload;
         `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private`.
+      parameters:
+        - name: v
+          in: query
+          description: Not read. A client puts `ViewDisplay.backgroundImage` here so that a new image has a new URL.
+          schema: { type: string, maxLength: 200 }
       responses:
         "200":
           description: Image bytes.

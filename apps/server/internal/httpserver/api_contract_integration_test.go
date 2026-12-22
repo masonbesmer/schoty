@@ -93,6 +93,77 @@ func TestPublishingRoleBeforeFeature(t *testing.T) {
 	}
 }
 
+// ADR 0174 (P25-002, P17-006): a request that carries what its operation does not take is refused, by name and after
+// the caller, and does nothing.
+func TestUnknownInputIsRefused(t *testing.T) {
+	_, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	outsider, _ := registerWorkspaceMember(t, owner, otherWorkspace, "outsider@example.test", "member")
+	anon := &client{t: t, srv: owner.srv}
+	milestone := issueBody(t, owner, 201, "POST", eng+"/milestones", fieldObject{"name": "One"}, "", "m")
+	issue := issueBody(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "A", "milestoneId": milestone["id"]}, "", "a")
+	path := workspace + "/issues/" + issue["id"].(string)
+	for _, c := range []struct{ method, path, body, want string }{
+		{"POST", workspace + "/issues/query", `{"projectIds":["` + leafID(eng) + `"]}`, "projectIds:unknown_property"},
+		{"PATCH", path, `{"milestoneId":{"milestone":"` + uuid.NewString() + `"}}`, "milestoneId.milestone:unknown_property"},
+		{"PATCH", path, `{"Title":"B"}`, "Title:unknown_property"},
+		{"PATCH", path, `{"title":"B","title":"C"}`, "title:duplicate_property"},
+		{"POST", workspace + "/labels?projectId=" + leafID(eng), `{"name":"x"}`, "projectId:unknown_parameter"},
+		{"GET", workspace + "/issues?project=" + leafID(eng), "", "project:unknown_parameter"},
+		{"DELETE", path + "?hard=true", "", "hard:unknown_parameter"},
+	} {
+		headers := map[string]string{"Origin": origin, "If-Match": `"1"`, "Idempotency-Key": "k"}
+		code, body, _ := owner.do(c.method, c.path, c.body, headers)
+		if code != 400 || body["code"] != "bad_request" || fieldCode(body) != c.want {
+			t.Errorf("%s %s: %d %v, want field %s", c.method, c.path, code, body, c.want)
+		}
+		if code, body, _ := anon.do(c.method, c.path, c.body, headers); code != 401 {
+			t.Errorf("signed out, %s %s: %d %v", c.method, c.path, code, body["code"])
+		}
+		if code, body, _ := outsider.do(c.method, c.path, c.body, headers); code != 404 {
+			t.Errorf("outsider, %s %s: %d %v", c.method, c.path, code, body["code"])
+		}
+	}
+	if code, body, _ := owner.do("PATCH", path, `{"title":"B"} {"title":"C"}`, map[string]string{"Origin": origin, "If-Match": `"1"`}); code != 400 || body["title"] != "The request body is not valid JSON." {
+		t.Errorf("trailing data: %d %v", code, body)
+	}
+	if now := issueBody(t, owner, 200, "GET", path, nil, "", ""); now["title"] != "A" || now["milestoneId"] != milestone["id"] || now["version"] != issue["version"] {
+		t.Errorf("a refused request changed the issue: %v", now)
+	}
+
+	// What the contract leaves open takes any name: a document's attributes, and OAuth's own parameters.
+	heading := fieldObject{"type": "heading", "attrs": fieldObject{"level": 2, "later": "x"}, "content": []any{richText("Hi")}}
+	if code, body, _ := owner.do("POST", workspace+"/issues", mustJSON(t, fieldObject{"projectId": leafID(eng), "title": "Open", "description": document(heading)}),
+		map[string]string{"Origin": origin, "Idempotency-Key": "open"}); body["code"] == "bad_request" {
+		t.Errorf("document attributes: %d %v", code, body)
+	}
+	for _, path := range []string{"/api/v2/auth/oidc/callback?code=x&state=y&session_state=z&iss=w", "/api/v2/auth/authorize?resource=x"} {
+		if _, body, _ := owner.do("GET", path, "", nil); strings.Contains(fmt.Sprint(body), "unknown_parameter") {
+			t.Errorf("%s: %v", path, body)
+		}
+	}
+
+	// Signing in is checked too, and no body is read past its limit, declared or not.
+	if code, body, _ := anon.do("POST", "/api/v2/auth/login", `{"email":"a@example.test","password":"x","remember":true}`, sameOrigin); code != 400 || fieldCode(body) != "remember:unknown_property" {
+		t.Errorf("sign-in: %d %v", code, body)
+	}
+	endless := io.MultiReader(strings.NewReader(`{"email":"`), strings.NewReader(strings.Repeat("x", 3<<20)))
+	req, err := http.NewRequestWithContext(t.Context(), "POST", owner.srv.URL+"/api/v2/auth/login", endless)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 413 || req.ContentLength > 0 {
+		t.Errorf("a chunked body past the limit: %d", res.StatusCode)
+	}
+}
+
 // ADR 0174 (P25-003, P25-007, P25-014, P25-015): a request that cannot be read is answered for the caller
 // first, then names what is wrong.
 func TestRequestInputProblems(t *testing.T) {
@@ -145,8 +216,6 @@ func TestRequestInputProblems(t *testing.T) {
 			t.Errorf("Content-Type %q: %d %v, want %d", media, code, out["code"], want)
 		}
 	}
-	// Unknown properties are still ignored: refusing them would break clients that send them.
-	issueBody(t, owner, 200, "POST", workspace+"/issues/query", fieldObject{"projectIds": []string{leafID(eng)}}, "", "")
 
 	// HEAD is GET without the body, with the same checks.
 	head := func(c *client, path string) (int, int, string) {
