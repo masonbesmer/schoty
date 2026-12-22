@@ -324,7 +324,7 @@ func (s *Service) Login(ctx context.Context, m Meta, email, password string) (Se
 		}
 	}
 	if limited {
-		_ = s.audit(ctx, s.q, m, nil, "auth.login_rate_limited", "", "", nil)
+		s.auditRefusedLogin(ctx, m, "auth.login_rate_limited", normalized, err)
 		return SessionResult{}, ErrRateLimited
 	}
 	if err != nil {
@@ -347,11 +347,7 @@ func (s *Service) Login(ctx context.Context, m Meta, email, password string) (Se
 		return SessionResult{}, err
 	}
 	if uerr != nil || !ok || hash == dummyHash || u.Status != "active" || u.Kind != "person" {
-		var actor *uuid.UUID
-		if uerr == nil {
-			actor = &u.ID
-		}
-		_ = s.audit(ctx, s.q, m, actor, "auth.login_failed", "", "", nil)
+		s.auditRefusedLogin(ctx, m, "auth.login_failed", normalized, nil)
 		return SessionResult{}, ErrInvalidLogin
 	}
 	giveBack()
@@ -376,6 +372,19 @@ func (s *Service) Login(ctx context.Context, m Meta, email, password string) (Se
 		return s.audit(ctx, q, m, &u.ID, "auth.login", "user", u.ID.String(), map[string]any{"mfa_pending": mfa})
 	})
 	return res, err
+}
+
+// auditRefusedLogin records a sign-in nobody proved to be theirs: it has no actor, and the account it was for is the
+// target when there is one (QA P21-011). The address itself is not recorded: people type passwords into that field. The
+// lookup runs whether or not the account exists, so the time an answer takes says nothing about it.
+func (s *Service) auditRefusedLogin(ctx context.Context, m Meta, action, normalized string, invalid error) {
+	kind, target, details := "", "", map[string]any{"account": "unknown"}
+	if invalid == nil {
+		if u, err := s.q.GetUserByEmail(ctx, normalized); err == nil {
+			kind, target, details = "user", u.ID.String(), nil
+		}
+	}
+	_ = s.audit(ctx, s.q, m, nil, action, kind, target, details)
 }
 
 func (s *Service) hasConfirmedTOTP(ctx context.Context, user uuid.UUID) (bool, error) {

@@ -38,6 +38,25 @@ func (s *Service) CreateWorkspaceInvite(ctx context.Context, m Meta, p Principal
 	return invite, token, nil
 }
 
+// RenewWorkspaceInvite issues a new token for an invitation nobody accepted yet; the old one stops working. It has the
+// checks and the limit of issuing one.
+func (s *Service) RenewWorkspaceInvite(ctx context.Context, m Meta, p Principal, workspace, invite uuid.UUID) (tenancy.Invite, string, error) {
+	if err := s.RequireRecentAuth(p); err != nil {
+		return tenancy.Invite{}, "", err
+	}
+	if !s.inviteLimiter.Allow("issue:" + p.UserID.String()) {
+		return tenancy.Invite{}, "", ErrRateLimited
+	}
+	token, hash := NewSecret()
+	renewed, err := s.tenant.RenewWorkspaceInvite(ctx, invite, sqlcdb.InsertWorkspaceInviteParams{
+		WorkspaceID: workspace, TokenHash: hash, CreatedBy: p.UserID, ExpiresAt: s.now().Add(InviteTTL),
+	}, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID})
+	if err != nil {
+		return tenancy.Invite{}, "", err
+	}
+	return renewed, token, nil
+}
+
 func (s *Service) RedeemWorkspaceInvite(ctx context.Context, m Meta, p *Principal, workspace uuid.UUID, token string, name, password *string) (SessionResult, string, error) {
 	if !s.inviteLimiter.Allow("redeem:" + m.IP.String()) {
 		return SessionResult{}, "", ErrRateLimited
@@ -73,7 +92,7 @@ func (s *Service) RedeemWorkspaceInvite(ctx context.Context, m Meta, p *Principa
 			if p != nil {
 				id, err := q.LockInvitedAccount(ctx, sqlcdb.LockInvitedAccountParams{ID: p.UserID, EmailNormalized: email})
 				if errors.Is(err, pgx.ErrNoRows) {
-					return uuid.Nil, tenancy.ErrInvalidInvite
+					return uuid.Nil, tenancy.ErrInviteWrongAccount
 				}
 				return id, err
 			}

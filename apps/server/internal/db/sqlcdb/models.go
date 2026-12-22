@@ -917,6 +917,7 @@ type PluginDelivery struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	DropReason   *string
+	LastError    *string
 }
 
 type PluginInstall struct {

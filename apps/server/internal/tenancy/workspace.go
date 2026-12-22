@@ -339,6 +339,17 @@ func (s *Service) UpdateWorkspace(ctx context.Context, user, workspace uuid.UUID
 		if policyChanged && *requireTwoFactor && (!current.CallerCompliant || !secondFactor) {
 			return ErrTwoFactorNotEnrolled
 		}
+		result = current
+		changes := map[string]any{}
+		if name != current.Name {
+			changes["name"] = map[string]any{"from": current.Name, "to": name}
+		}
+		if setting != current.PublicBoards {
+			changes["publicBoards"] = map[string]any{"from": current.PublicBoards, "to": setting}
+		}
+		if len(changes) == 0 && !policyChanged {
+			return nil // an update that changes nothing does nothing (ADR 0174)
+		}
 		row, err := q.UpdateWorkspace(ctx, sqlcdb.UpdateWorkspaceParams{ID: workspace, Name: name, PublicBoards: setting,
 			RequireTwoFactor: current.RequireTwoFactor != policyChanged})
 		if err != nil {
@@ -356,7 +367,11 @@ func (s *Service) UpdateWorkspace(ctx context.Context, user, workspace uuid.UUID
 				return err
 			}
 		}
-		return record(ctx, q, user, meta, workspace, "workspace.updated", "workspace", workspace, row.Version)
+		if len(changes) == 0 {
+			// The policy has its own audit row; clients still learn that the workspace changed.
+			return q.writer.AppendBy(ctx, q.tx, user, sqlcdb.AppendTenantEventParams{WorkspaceID: workspace, Type: "workspace.updated", ResourceType: "workspace", ResourceID: workspace, Version: &row.Version})
+		}
+		return recordDetails(ctx, q, user, meta, workspace, "workspace.updated", "workspace", workspace, &row.Version, changes)
 	})
 	return result, err
 }

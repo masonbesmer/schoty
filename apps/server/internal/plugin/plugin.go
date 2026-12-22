@@ -10,6 +10,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -116,6 +117,14 @@ type FieldError struct{ Field, Code string }
 
 func (e *FieldError) Error() string { return "plugin: invalid " + e.Field + " (" + e.Code + ")" }
 
+// clip bounds a path made of the manifest's own names, which a refusal sends back.
+func clip(path string) string {
+	if r := []rune(path); len(r) > 200 {
+		return string(r[:200]) + "…"
+	}
+	return path
+}
+
 func invalid(field, code string) error { return &FieldError{Field: field, Code: code} }
 
 var (
@@ -131,6 +140,12 @@ func ParseManifest(raw []byte) (Manifest, []byte, error) {
 	if len(raw) > MaxManifestBytes {
 		return m, nil, invalid("manifest", "too_large")
 	}
+	var members any
+	if json.Unmarshal(raw, &members) == nil {
+		if unknown := unknownMember(members, reflect.TypeFor[Manifest](), ""); unknown != "" {
+			return m, nil, invalid(clip(unknown), "unknown_field")
+		}
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&m); err != nil {
@@ -140,7 +155,7 @@ func ParseManifest(raw []byte) (Manifest, []byte, error) {
 		}
 		return m, nil, invalid("manifest", "invalid")
 	}
-	if dec.More() || !exactMembers(raw, reflect.TypeFor[Manifest]()) {
+	if dec.More() {
 		return m, nil, invalid("manifest", "invalid")
 	}
 	if m.Events == nil {
@@ -159,40 +174,37 @@ func ParseManifest(raw []byte) (Manifest, []byte, error) {
 	return m, normal, err
 }
 
-// exactMembers reports whether every member name in raw equals a json tag of t exactly;
-// encoding/json would also accept names that differ only in letter case.
-func exactMembers(raw []byte, t reflect.Type) bool {
-	var v any
-	if json.Unmarshal(raw, &v) != nil {
-		return false
-	}
-	return exact(v, t)
-}
-
-func exact(v any, t reflect.Type) bool {
+// unknownMember returns the path of the first member of v that t does not have, or "". Names count in their exact
+// letter case; encoding/json would also accept others.
+func unknownMember(v any, t reflect.Type, path string) string {
 	switch t.Kind() {
 	case reflect.Slice:
 		items, _ := v.([]any)
-		return !slices.ContainsFunc(items, func(item any) bool { return !exact(item, t.Elem()) })
-	case reflect.Map:
-		members, _ := v.(map[string]any)
-		for _, item := range members {
-			if !exact(item, t.Elem()) {
-				return false
+		for i, item := range items {
+			if unknown := unknownMember(item, t.Elem(), path+"["+strconv.Itoa(i)+"]"); unknown != "" {
+				return unknown
 			}
 		}
-	case reflect.Struct:
+	case reflect.Map, reflect.Struct:
 		members, _ := v.(map[string]any)
-		for name, item := range members {
-			f, ok := fieldByTag(t, name)
-			if !ok || !exact(item, f.Type) {
-				return false
+		for _, name := range slices.Sorted(maps.Keys(members)) {
+			at := strings.TrimPrefix(path+"."+name, ".")
+			inner := t
+			if t.Kind() == reflect.Map {
+				inner = t.Elem()
+			} else if f, ok := fieldByTag(t, name); ok {
+				inner = f.Type
+			} else {
+				return at
+			}
+			if unknown := unknownMember(members[name], inner, at); unknown != "" {
+				return unknown
 			}
 		}
 	case reflect.Pointer:
-		return exact(v, t.Elem())
+		return unknownMember(v, t.Elem(), path)
 	}
-	return true
+	return ""
 }
 
 func fieldByTag(t reflect.Type, name string) (reflect.StructField, bool) {
@@ -298,8 +310,10 @@ func (m *Manifest) validate() error {
 		return invalid("publisher", "invalid")
 	case len(m.Version) > 40 || !versionPattern.MatchString(m.Version):
 		return invalid("version", "invalid")
-	case !display(m.Description, 0, 1000):
+	case utf8.RuneCountInString(m.Description) > 1000:
 		return invalid("description", "too_long")
+	case !display(m.Description, 0, 1000):
+		return invalid("description", "invalid")
 	case m.APIVersion != 2:
 		return invalid("apiVersion", "unsupported")
 	case len(m.Scopes) == 0 || !subset(m.Scopes, Scopes):
@@ -512,3 +526,45 @@ func HTTPClient(privateHosts []string, roots *x509.CertPool) *http.Client {
 
 // Refused reports whether err is the SSRF policy refusing the endpoint's address.
 func Refused(err error) bool { return errors.Is(err, git.ErrNonPublic) }
+
+// NoAnswer says why a request got no answer, as a code a delivery keeps: the error's own text can hold addresses of the
+// server's network.
+func NoAnswer(err error) string {
+	var dns *net.DNSError
+	var network net.Error
+	var authority x509.UnknownAuthorityError
+	var certificate x509.CertificateInvalidError
+	var hostname x509.HostnameError
+	var verification *tls.CertificateVerificationError
+	switch {
+	case errors.As(err, &dns) && !dns.IsTimeout:
+		return "host_not_found"
+	case errors.As(err, &authority), errors.As(err, &certificate), errors.As(err, &hostname), errors.As(err, &verification):
+		return "tls"
+	case errors.As(err, &network) && network.Timeout():
+		return "timeout"
+	}
+	return "unreachable"
+}
+
+// EndpointWarning looks up an endpoint's host as a delivery would, and says what would stop one: "private_address" when
+// every address is one the policy refuses, "host_not_found" when there is none, "" otherwise. It only informs a reviewer;
+// the address is checked again when connecting, which is what enforces the policy.
+func EndpointWarning(ctx context.Context, lookup func(context.Context, string) ([]netip.Addr, error), endpoint string, privateHosts []string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil || slices.Contains(privateHosts, strings.ToLower(u.Hostname())) {
+		return ""
+	}
+	if _, err := netip.ParseAddr(u.Hostname()); err == nil {
+		return "" // PrivateHostRefused has checked it
+	}
+	addresses, err := lookup(ctx, u.Hostname())
+	var dns *net.DNSError
+	switch {
+	case errors.As(err, &dns) && dns.IsNotFound, err == nil && len(addresses) == 0:
+		return "host_not_found"
+	case err != nil || slices.ContainsFunc(addresses, func(a netip.Addr) bool { return git.PublicAddr(a.Unmap()) }):
+		return ""
+	}
+	return "private_address"
+}

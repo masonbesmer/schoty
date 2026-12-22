@@ -14,7 +14,7 @@ import (
 )
 
 const adminListUsers = `-- name: AdminListUsers :many
-SELECT u.id, u.email, u.display_name, u.status, u.is_instance_admin, u.created_at,
+SELECT u.id, u.email, u.display_name, u.status, u.is_instance_admin, u.created_at, (u.import_workspaces IS NOT NULL)::boolean AS import_placeholder,
   EXISTS (SELECT FROM password_credentials p WHERE p.user_id = u.id) AS has_password,
   EXISTS (SELECT FROM oidc_identities o WHERE o.user_id = u.id) AS sso_linked,
   EXISTS (SELECT FROM totp_factors t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS totp,
@@ -30,16 +30,17 @@ type AdminListUsersParams struct {
 }
 
 type AdminListUsersRow struct {
-	ID              uuid.UUID
-	Email           string
-	DisplayName     string
-	Status          string
-	IsInstanceAdmin bool
-	CreatedAt       time.Time
-	HasPassword     bool
-	SsoLinked       bool
-	Totp            bool
-	Passkeys        int64
+	ID                uuid.UUID
+	Email             string
+	DisplayName       string
+	Status            string
+	IsInstanceAdmin   bool
+	CreatedAt         time.Time
+	ImportPlaceholder bool
+	HasPassword       bool
+	SsoLinked         bool
+	Totp              bool
+	Passkeys          int64
 }
 
 func (q *Queries) AdminListUsers(ctx context.Context, arg AdminListUsersParams) ([]AdminListUsersRow, error) {
@@ -58,6 +59,7 @@ func (q *Queries) AdminListUsers(ctx context.Context, arg AdminListUsersParams) 
 			&i.Status,
 			&i.IsInstanceAdmin,
 			&i.CreatedAt,
+			&i.ImportPlaceholder,
 			&i.HasPassword,
 			&i.SsoLinked,
 			&i.Totp,
@@ -976,12 +978,18 @@ func (q *Queries) InstanceSetupCompleted(ctx context.Context) (bool, error) {
 const listOpenInvites = `-- name: ListOpenInvites :many
 SELECT id, token_hash, email_normalized, created_by, expires_at, redeemed_at, redeemed_user_id, revoked_at, created_at FROM invites WHERE redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now()
   AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email_normalized = invites.email_normalized)
-ORDER BY created_at DESC LIMIT 200
+  AND ($1::uuid IS NULL OR id < $1)
+ORDER BY id DESC LIMIT $2
 `
 
+type ListOpenInvitesParams struct {
+	BeforeID *uuid.UUID
+	PageSize int32
+}
+
 // An invitation whose email already has an account cannot be redeemed (email_taken), so it is not offered as open (A03-16).
-func (q *Queries) ListOpenInvites(ctx context.Context) ([]Invite, error) {
-	rows, err := q.db.Query(ctx, listOpenInvites)
+func (q *Queries) ListOpenInvites(ctx context.Context, arg ListOpenInvitesParams) ([]Invite, error) {
+	rows, err := q.db.Query(ctx, listOpenInvites, arg.BeforeID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}

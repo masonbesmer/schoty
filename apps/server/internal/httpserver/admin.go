@@ -27,22 +27,39 @@ func (h *handlers) CreateInvite(ctx context.Context, req api.CreateInviteRequest
 	return api.CreateInvite201JSONResponse{Invite: toInvite(res.Invite), Token: res.Token}, nil
 }
 
-func (h *handlers) ListInvites(ctx context.Context, _ api.ListInvitesRequestObject) (api.ListInvitesResponseObject, error) {
+func (h *handlers) ListInvites(ctx context.Context, req api.ListInvitesRequestObject) (api.ListInvitesResponseObject, error) {
 	p, pr, code := h.signedIn(ctx)
 	if pr != nil {
 		return api.ListInvitesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
 	}
-	rows, err := h.Identity.Invites(ctx, p)
+	limit := pageLimit(req.Params.Limit)
+	var before *uuid.UUID
+	if c := req.Params.Cursor; c != nil {
+		id, err := uuid.Parse(*c)
+		if before = &id; err != nil {
+			limit = 0
+		}
+	}
+	if limit < 1 || limit > 100 {
+		return api.ListInvitesdefaultApplicationProblemPlusJSONResponse{StatusCode: 400,
+			Body: h.prob(ctx, 400, "invalid_page", "Use a valid cursor and a limit from 1 to 100.")}, nil
+	}
+	rows, err := h.Identity.Invites(ctx, p, before, limit+1)
 	if code, pb := h.identityProblem(ctx, err); code != 0 {
 		return api.ListInvitesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
 	} else if err != nil {
 		return nil, err
 	}
+	var next *string
+	if len(rows) > int(limit) {
+		rows = rows[:limit]
+		next = new(rows[limit-1].ID.String())
+	}
 	items := make([]api.Invite, len(rows))
 	for i, r := range rows {
 		items[i] = toInvite(r)
 	}
-	return api.ListInvites200JSONResponse{Items: items}, nil
+	return api.ListInvites200JSONResponse{Items: items, NextCursor: next}, nil
 }
 
 func (h *handlers) RevokeInvite(ctx context.Context, req api.RevokeInviteRequestObject) (api.RevokeInviteResponseObject, error) {

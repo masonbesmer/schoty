@@ -180,7 +180,7 @@ func TestInstanceInviteIsUniquePerAddress(t *testing.T) {
 		VALUES ('Ivan@Example.test', 'ivan@example.test', 'Ivan', decode(repeat('77', 32), 'hex'))`); err != nil {
 		t.Fatal(err)
 	}
-	open, err := s.Invites(ctx, ap)
+	open, err := s.Invites(ctx, ap, nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

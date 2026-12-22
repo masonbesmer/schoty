@@ -38,6 +38,7 @@ var recentAuthPermission = map[string]tenancy.Permission{
 	"POST " + projectRoutePrefix + "/publications/{publication}/rotate-token":       tenancy.ManageProject,
 	"POST " + workspaceRoutePrefix + "/invites":                                     tenancy.ManageWorkspace,
 	"DELETE " + workspaceRoutePrefix + "/invites/{invite}":                          tenancy.ManageWorkspace,
+	"POST " + workspaceRoutePrefix + "/invites/{invite}/renew":                      tenancy.ManageWorkspace,
 	"PATCH " + workspaceRoutePrefix + "/members/{user}":                             tenancy.ManageWorkspace,
 	"DELETE " + workspaceRoutePrefix + "/members/{user}":                            tenancy.ManageWorkspace,
 	"POST " + workspaceRoutePrefix + "/fields":                                      tenancy.ManageWorkspace,

@@ -986,7 +986,7 @@
     },
     {
       "name": "unknown member",
-      "field": "manifest",
+      "field": "script",
       "manifest": {
         "manifestVersion": 1,
         "id": "dev.schoty.hello",
@@ -1282,7 +1282,7 @@
     },
     {
       "name": "config schema with $ref",
-      "field": "manifest",
+      "field": "configSchema.properties.greeting.$ref",
       "manifest": {
         "manifestVersion": 1,
         "id": "dev.schoty.hello",
@@ -2693,7 +2693,7 @@
     },
     {
       "name": "__proto__ member",
-      "field": "manifest",
+      "field": "__proto__",
       "manifest": {
         "manifestVersion": 1,
         "id": "com.example.min",
@@ -2713,7 +2713,7 @@
     },
     {
       "name": "constructor member",
-      "field": "manifest",
+      "field": "constructor",
       "manifest": {
         "manifestVersion": 1,
         "id": "com.example.min",
@@ -2733,7 +2733,7 @@
     },
     {
       "name": "toString member",
-      "field": "manifest",
+      "field": "toString",
       "manifest": {
         "manifestVersion": 1,
         "id": "com.example.min",
@@ -2753,7 +2753,7 @@
     },
     {
       "name": "member name in other letter case",
-      "field": "manifest",
+      "field": "ID",
       "manifest": {
         "manifestVersion": 1,
         "name": "Minimal",

@@ -179,24 +179,30 @@ paths:
     get:
       operationId: getMe
       tags: [auth]
+      parameters:
+        - $ref: "#/components/parameters/OptionalSession"
       responses:
         "200":
           description: The signed-in user.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
+        "204": { description: Nobody is signed in (only with `optional`). }
         default: { $ref: "#/components/responses/Problem" }
   /me/preferences:
     get:
       operationId: getMyPreferences
       tags: [auth]
       description: The signed-in account's appearance and time zone preferences. API tokens cannot call it.
+      parameters:
+        - $ref: "#/components/parameters/OptionalSession"
       responses:
         "200":
           description: Preferences; defaults when never set.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/UserPreferences" }
+        "204": { description: Nobody is signed in (only with `optional`). }
         default: { $ref: "#/components/responses/Problem" }
     patch:
       operationId: updateMyPreferences
@@ -325,9 +331,12 @@ paths:
     get:
       operationId: listInvites
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Open invitations (tokens are never returned again).
+          description: Open invitations, newest first (tokens are never returned again).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/InviteList" }
@@ -614,6 +623,10 @@ paths:
     post:
       operationId: resetPassword
       tags: [auth]
+      description: >-
+        Sets a new password with a one-time token from an administrator. Only a valid token says anything about its account:
+        403 `account_disabled` when that account is disabled, which changes nothing and leaves the token usable once an
+        administrator enables the account.
       security: []
       requestBody:
         required: true
@@ -1153,8 +1166,9 @@ paths:
       tags: [git]
       description: >-
         Adds a GitHub App installation or fine-grained personal access token connection after checking the credential
-        with GitHub. Requires a workspace owner or admin with recent authentication. The webhook secret is returned
-        only in this response.
+        with the Git host. Requires a workspace owner or admin with recent authentication. The webhook secret is returned
+        only in this response. A token or key without a value is 422 `validation_failed`, one the host refuses 422
+        `git_credential_rejected`, a host that cannot be found or reached 422 `git_host_unreachable`.
       requestBody:
         required: true
         content:
@@ -2505,13 +2519,15 @@ paths:
     get:
       operationId: listWorkspaceInvites
       tags: [workspaces]
-      description: Active invitations visible to the workspace owner or admin.
+      description: >-
+        Invitations nobody has accepted or revoked, visible to the workspace owner or admin. An expired one stays listed, with
+        `expiresAt` in the past, until it is renewed, revoked or replaced by a new invitation for the same address.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Active invitations without credentials.
+          description: Invitations without credentials.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/WorkspaceInvitePage" }
@@ -2545,9 +2561,32 @@ paths:
       operationId: revokeWorkspaceInvite
       x-recent-auth: required
       tags: [workspaces]
-      description: Revokes an open invitation. Requires recent authentication and authority over the invited role.
+      description: Revokes an open or expired invitation. Requires recent authentication and authority over the invited role.
       responses:
         "204": { description: Invitation revoked. }
+        default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/invites/{invite}/renew:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - name: invite
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: renewWorkspaceInvite
+      x-recent-auth: required
+      tags: [workspaces]
+      description: >-
+        Replaces an open or expired invitation with a new one for the same address and role, issued by the caller: the old token
+        stops working and a new one-time token works for seven days. Requires recent authentication and authority over the
+        invited role. 409 `already_member` when the address joined in the meantime.
+      responses:
+        "201":
+          description: The new invitation and its one-time token. Share the token out of band.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceInviteCreated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/invites/redeem:
     parameters:
@@ -2559,7 +2598,10 @@ paths:
         - sessionCookie: []
         - bearer: []
         - {}
-      description: An invitee without an account supplies a display name and password. An existing invitee sends the token using a recently authenticated session for the invited email.
+      description: >-
+        An invitee without an account supplies a display name and password. An existing invitee sends the token using a recently
+        authenticated session for the invited email; with a session of another account a valid token answers 403
+        `invite_wrong_account`, which does not name the invited address, and stays usable.
       requestBody:
         required: true
         content:
@@ -6135,6 +6177,13 @@ components:
       in: query
       required: false
       schema: { type: integer, format: int32, minimum: 1, maximum: 200, default: 50 }
+    OptionalSession:
+      name: optional
+      in: query
+      description: >-
+        `true` answers 204 instead of 401 `unauthenticated` when the request carries no valid session, for a client that
+        only wants to know whether somebody is signed in. A sign-in that waits for its second factor is still 401 `mfa_required`.
+      schema: { type: boolean }
     Cursor:
       name: cursor
       in: query
@@ -6233,6 +6282,12 @@ components:
         action: { type: string }
         targetType: { type: string }
         targetId: { type: string }
+        targetName:
+          type: string
+          description: >-
+            What the target is called now, when it still exists and the caller may see its name: a member's name under the same
+            rule as `actorDisplayName`, a workspace, a project (key and name), an issue key, a view, an invitation's address until
+            it is accepted. Read with the event, never stored in it.
         clientIp: { type: string, description: Instance route only; the workspace route omits client addresses. }
         requestId: { type: string }
         details:
@@ -6278,13 +6333,15 @@ components:
       enum: [admin, member, guest]
     WorkspaceInvite:
       type: object
-      required: [id, email, role, createdAt, expiresAt]
+      required: [id, email, role, createdAt, expiresAt, createdBy, createdByName]
       properties:
         id: { type: string, format: uuid }
         email: { type: string }
         role: { $ref: "#/components/schemas/WorkspaceInvitedRole" }
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid, description: Who sent it. Losing the authority to invite the role revokes it. }
+        createdByName: { type: string }
     WorkspaceInvitePage:
       type: object
       required: [items]
@@ -6481,6 +6538,11 @@ components:
         totp: { type: boolean }
         passkeys: { type: integer, format: int64 }
         createdAt: { type: string, format: date-time }
+        importPlaceholder:
+          type: boolean
+          description: >-
+            True for a disabled account that an import made to keep an absent person's work attributed (ADR 0181). Activating it or
+            changing its address makes it a person's account.
     AdminUserUpdate:
       type: object
       properties:
@@ -6733,6 +6795,13 @@ components:
         manifest: { $ref: "#/components/schemas/PluginManifest" }
         endpointHost: { type: string }
         projects: { type: array, description: Projects that can be granted., items: { $ref: "#/components/schemas/PluginProject" } }
+        endpointWarning:
+          type: string
+          enum: [private_address, host_not_found]
+          description: >-
+            What would stop deliveries to the endpoint as its host resolves now: only private addresses that
+            `SCHOTY_PLUGIN_PRIVATE_HOSTS` does not allow, or no address at all. Absent when neither is so. The address is checked again
+            at every delivery.
     PluginInstallInput:
       type: object
       required: [manifest, scopes, events, projects, grant]
@@ -6805,10 +6874,17 @@ components:
         status: { type: string, enum: [pending, retrying, delivered, failed, dropped, skipped] }
         dropReason:
           type: string
-          enum: [backlog_full]
-          description: "Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries."
+          enum: [backlog_full, endpoint_not_allowed, endpoint_refused]
+          description: >-
+            Why a `dropped` delivery is not sent again: `backlog_full` when the install already had 1,000 pending or retrying
+            deliveries (never sent), `endpoint_not_allowed` when the endpoint's address is private and not allowed (never sent),
+            `endpoint_refused` when the endpoint answered with `responseCode`.
         attempts: { type: integer, format: int32 }
         responseCode: { type: integer, format: int32 }
+        lastError:
+          type: string
+          enum: [host_not_found, tls, timeout, unreachable]
+          description: Why the last attempt got no answer. Absent when it got one, or before the first attempt.
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     PluginDeliveryList:
@@ -7336,6 +7412,7 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Invite" }
+        nextCursor: { type: string }
     OneTimeToken:
       type: object
       required: [token, expiresAt]

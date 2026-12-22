@@ -39,6 +39,9 @@ func (s *Service) ListWorkspaceAuditEvents(ctx context.Context, actor, workspace
 		var err error
 		page, err = auditPage(ctx, q.tx, `m.user_id IS NULL AND u.id IS NOT NULL`, `LEFT JOIN workspace_memberships m ON m.workspace_id = a.workspace_id AND m.user_id = a.actor_user_id
 			LEFT JOIN users u ON u.id = a.actor_user_id AND (m.user_id IS NOT NULL OR u.is_instance_admin) WHERE a.workspace_id = $1`, workspace, f, cursor, limit)
+		if err == nil {
+			err = nameTargets(ctx, q.tx, page.Items, &workspace)
+		}
 		// Client addresses stay with instance administrators (ADR 0054).
 		for i := range page.Items {
 			page.Items[i].ClientIp = nil
@@ -59,9 +62,73 @@ func (s *Service) ListInstanceAuditEvents(ctx context.Context, f AuditFilter, cu
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
 		page, err = auditPage(ctx, tx, `false`, `LEFT JOIN users u ON u.id = a.actor_user_id WHERE a.workspace_id IS NULL AND $1::uuid IS NULL`, nil, f, cursor, limit)
+		if err == nil {
+			err = nameTargets(ctx, tx, page.Items, nil)
+		}
 		return err
 	})
 	return page, err
+}
+
+// targetNames find what the targets of a page's events are called now, by target type: id and name of those in $2,
+// within workspace $1. A person is named under the rule for actors (ADR 0098), an invitation by its address only until
+// somebody accepts it.
+var targetNames = map[string]string{
+	"workspace_membership": `SELECT u.id, u.display_name FROM users u WHERE u.id = ANY($2) AND (u.is_instance_admin
+		OR EXISTS (SELECT FROM workspace_memberships m WHERE m.workspace_id = $1 AND m.user_id = u.id))`,
+	"workspace":        `SELECT id, name FROM workspaces WHERE id = $1 AND id = ANY($2)`,
+	"workspace_invite": `SELECT id, email_normalized FROM workspace_invites WHERE workspace_id = $1 AND id = ANY($2) AND redeemed_at IS NULL`,
+	"project":          `SELECT id, key || ' ' || name FROM projects WHERE workspace_id = $1 AND id = ANY($2) AND purged_at IS NULL`,
+	"issue": `SELECT i.id, p.key || '-' || i.number FROM issues i JOIN projects p ON (p.workspace_id, p.id) = (i.workspace_id, i.project_id)
+		WHERE i.workspace_id = $1 AND i.id = ANY($2)`,
+	"view":           `SELECT id, name FROM saved_views WHERE workspace_id = $1 AND id = ANY($2) AND scope <> 'personal' AND deleted_at IS NULL`,
+	"git_connection": `SELECT id, name FROM git_connections WHERE workspace_id = $1 AND id = ANY($2)`,
+	"git_repository": `SELECT id, full_name FROM git_repositories WHERE workspace_id = $1 AND id = ANY($2)`,
+	"plugin_install": `SELECT id, manifest->>'name' FROM plugin_installs WHERE workspace_id = $1 AND id = ANY($2)`,
+}
+
+// instanceTargetNames are targetNames for the instance's own events; $1 is not used but typed.
+var instanceTargetNames = map[string]string{
+	"user":   `SELECT id, display_name FROM users WHERE id = ANY($2) AND $1::uuid IS NULL`,
+	"invite": `SELECT id, email_normalized FROM invites WHERE id = ANY($2) AND redeemed_at IS NULL AND $1::uuid IS NULL`,
+}
+
+// nameTargets fills in targetName for the events whose target still exists. The name is read with the page and never
+// stored: an event keeps ids only, so removing a person or a project also takes the name out of the log.
+func nameTargets(ctx context.Context, tx pgx.Tx, items []api.AuditEvent, workspace *uuid.UUID) error {
+	queries := targetNames
+	if workspace == nil {
+		queries = instanceTargetNames
+	}
+	wanted := map[string][]uuid.UUID{}
+	for _, item := range items {
+		if item.TargetType == nil || item.TargetId == nil || queries[*item.TargetType] == "" {
+			continue
+		}
+		if id, err := uuid.Parse(*item.TargetId); err == nil {
+			wanted[*item.TargetType] = append(wanted[*item.TargetType], id)
+		}
+	}
+	names := map[string]string{}
+	for kind, ids := range wanted {
+		rows, err := tx.Query(ctx, queries[kind], workspace, ids)
+		if err != nil {
+			return err
+		}
+		var id uuid.UUID
+		var name string
+		if _, err := pgx.ForEachRow(rows, []any{&id, &name}, func() error { names[kind+id.String()] = name; return nil }); err != nil {
+			return err
+		}
+	}
+	for i := range items {
+		if items[i].TargetType != nil && items[i].TargetId != nil {
+			if name, ok := names[*items[i].TargetType+*items[i].TargetId]; ok {
+				items[i].TargetName = &name
+			}
+		}
+	}
+	return nil
 }
 
 func checkAuditQuery(f AuditFilter, limit int32) error {
