@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Form, FormError, useAction, val } from "./forms.tsx";
+import { useMay } from "./may.ts";
 import { useRefresh, useScope, type SavedView } from "./issues.ts";
 import { navigate } from "./route.ts";
 
@@ -23,10 +24,9 @@ export async function copyColumns(workspace: string, columns: components["schema
  * opens it. `save` makes the view from the page's own filter, sort and display.
  */
 export function SaveAsView({ project, save }: { project: string; save: (target: ViewTarget) => Promise<SavedView> }) {
-  const { workspace, projects } = useScope();
+  const { workspace } = useScope();
   // Only the project's administrators may share a view with the project (the server refuses others), so only they are offered it.
-  const target = projects.find((item) => item.id === project);
-  const share = Boolean(target?.capabilities.administer && !target.archivedAt);
+  const share = useMay(project).configure;
   const refresh = useRefresh();
   const action = useAction();
   const id = useId();

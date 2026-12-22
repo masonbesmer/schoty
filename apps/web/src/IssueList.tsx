@@ -17,14 +17,15 @@ import { APIError, api, data, message, problemCode, problemText, requestKey, ver
 import { announce } from "./announce.tsx";
 import { TransitionChoice } from "./Board.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { priorities, priorityLabel, statusName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
+import { priorities, priorityLabel, statusesOf, statusName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
 import { isDay } from "./dates.ts";
 import { follow, href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
 import { useLeaveGuard } from "./leave.ts";
 import { useRestore, useTrash } from "./trash.ts";
+import { may } from "./may.ts";
 import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { IssueRows, type BacklogRows } from "./IssueRows.tsx";
-import { groupableFields, projectFields, type FieldDefinition } from "./grouping.ts";
+import { fieldGone, groupableFields, projectFields, type FieldDefinition } from "./grouping.ts";
 import { FieldInput, fieldText } from "./CustomFields.tsx";
 import { columnsParam, groupParam, parseColumns, parseFieldColumns, parseFieldSort, parseGroup, parseSort, rowColumns, sortLabel, sortableKinds, sorts } from "./display.ts";
 import { issueCount } from "./naming.ts";
@@ -95,12 +96,14 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
   const people = useAssignable(project.id).data ?? [];
   const customFields = projectFields([types]);
   const personNames = people.map((person) => ({ id: person.id, label: person.displayName }));
-  const statuses = [...new Map((types ?? []).filter((t) => t.active).flatMap((t) => t.statuses ?? []).map((s) => [s.id, s.name])).entries()];
+  const statuses = statusesOf(types?.filter((t) => t.active)).map((s): [string, string] => [s.id, s.name]);
   const [pending, setPending] = useState<BulkChanges>({});
   const staged = issues.length > 1;
   // The bottom bar's "More…" sheet (narrow or short screens); it closes once a change is applied, so the result shows.
   const [sheet, setSheet] = useState(false);
   function apply(changes: BulkChanges, sent: string[]) {
+    const from = new Map(issues.map((issue) => [issue.id, statusName(types, issue)]));
+    const to = statuses.find(([id]) => id === changes.status)?.[1];
     void action.run(async () => {
       // The server takes at most 100 issues a request (ADR 0036): a larger selection goes in batches, and their results
       // are reported together (A07-3). Each issue still takes all of the changes or none.
@@ -116,7 +119,7 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
       setPending({});
       setSheet(false);
       await refresh();
-      onDone({ result: outcome, changes: sent });
+      onDone({ result: outcome, changes: sent, from, to });
     });
   }
   const pick = (changes: BulkChanges) => { if (staged) setPending((current) => ({ ...current, ...changes })); else apply(changes, describe(changes)); };
@@ -282,7 +285,7 @@ function useCompact() {
 }
 
 /** A bulk edit's result with the changes it sent, as the bar described them. */
-type BulkOutcome = { result: BulkResult; changes: string[] };
+type BulkOutcome = { result: BulkResult; changes: string[]; /** Each issue's status before, and the one asked for. */ from: Map<string, string>; to: string | undefined };
 /** Issues one bulk request may name (ADR 0036). */
 const BULK_LIMIT = 100;
 
@@ -290,14 +293,17 @@ const BULK_LIMIT = 100;
  * Outcome of the last bulk edit; failed issues stay selected for another try. Each issue takes all of the changes or
  * none (ADR 0036, ADR 0114), so the summary says which changes the updated issues got and that the failed ones got none (A07-3).
  */
-function BulkSummary({ outcome: { result, changes }, keys }: { outcome: BulkOutcome; keys: Map<string, string> }) {
+function BulkSummary({ outcome: { result, changes, from, to }, keys }: { outcome: BulkOutcome; keys: Map<string, string> }) {
+  // Without a rule to name, no transition leads there: said as the board says it (P18-020).
+  const unreachable = (item: BulkResult["results"][number]) => item.problem?.code === "transition_unavailable" && to
+    ? `its workflow has no transition from ${from.get(item.id) ?? "its status"} to ${to}. Its Status menu lists where it can go next.` : undefined;
   const failed = result.results.filter((r) => r.outcome === "failed");
   const updated = result.results.filter((r) => r.outcome === "updated").length;
   return <div role="status" className="notice">
     <p>Updated {updated} of {result.results.length}.{updated > 0 && changes.length > 0 && <> Applied: {changes.join("; ")}.</>}</p>
     {failed.length > 0 && <>
       <p>{failed.length === 1 ? "This issue got" : "These issues got"} none of the changes{changes.length > 1 ? ", since an issue takes all of them or none" : ""}:</p>
-      <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {blockedText(r.problem) ?? problemText(r.problem) ?? "Not updated"}</li>)}</ul>
+      <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {blockedText(r.problem) ?? unreachable(r) ?? problemText(r.problem) ?? "Not updated"}</li>)}</ul>
       {changes.length > 1 && changes.some((change) => change.startsWith("Status: ")) && <p>Failed issues stay selected: to make the other changes, apply them again without the status.</p>}
     </>}
   </div>;
@@ -483,9 +489,9 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const properties = parseColumns(route.columns, rowColumns);
   const fieldColumns = parseFieldColumns(route.columns);
   const show = (next: Partial<Route>) => { navigate({ ...route, ...next }, true); };
-  const { chips, filter, setChips } = useURLFilter(true);
+  const { chips, usable, filter, setChips } = useURLFilter([project.id], true);
   // The ranked backlog comes from the backlog endpoint, which narrows only by epic; other chips and sorts go through the issue query.
-  const ranked = backlogMode && !sorted && chips.every((chip) => chip.field === "epic");
+  const ranked = backlogMode && !sorted && usable.every((chip) => chip.field === "epic");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulk, setBulk] = useState<BulkOutcome>();
   const [creating, setCreating] = useState(false);
@@ -587,7 +593,8 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const customFields = projectFields([types]);
   const sortFields = customFields.filter((field) => sortableKinds.has(field.definition.kind));
   const fieldSorts = sortFields.flatMap((field) => [[`field:${field.id}`, `${field.definition.name} (ascending)`], [`field:${field.id}:desc`, `${field.definition.name} (descending)`]]);
-  const editable = project.capabilities.mutateIssues;
+  const editable = may(project).edit;
+  const groupGone = !backlogMode && grouping === "field" ? fieldGone([types], fieldId) : undefined;
   const taskStatuses = types?.find((type) => type.active && type.type.key === "task")?.statuses;
   // Empty status groups of the default type's workflow keep a "+" for every status of the mode while nothing is filtered out.
   const statuses = editable && !filter ? taskStatuses?.filter((status) => mode === "all" || status.category === "todo" || status.category === "active") : undefined;
@@ -623,7 +630,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
             </select>}
           </label>
           {!backlogMode && <GroupBy grouping={grouping} fieldId={fieldId} fields={fields}
-            hiddenField={types && grouping === "field" && fieldId && !fields.some((field) => field.id === fieldId) ? fieldId : undefined}
+            hiddenName={fieldGone([types], fieldId)} hiddenField={types && grouping === "field" && fieldId && !fields.some((field) => field.id === fieldId) ? fieldId : undefined}
             onChange={(next, field) => { show({ group: next === "status" ? undefined : next === "none" ? "none" : groupParam(next, field) }); }} />}
           <ColumnChoices legend="Display properties" fixed={["key", "title"]} columns={properties} onChange={(next) => { show({ columns: columnsParam(next, rowColumns, fieldColumns) }); }}
             fields={customFields} fieldColumns={fieldColumns} onFields={(ids) => { show({ columns: columnsParam(properties, rowColumns, ids) }); }}
@@ -644,9 +651,11 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
         {!perStatus && items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
       <ModeSwitch mode={mode} />
     </ProjectHeader>}
-    {csv ? <CsvImport project={project} /> : trash ? <><h2 id="trash-title">Trash</h2><Trash project={project} /></> : <>
+    {csv ? editable ? <CsvImport project={project} /> : <><h2 id="import-title">Import CSV</h2><ReadOnlyNote project={project} /></>
+      : trash ? <><h2 id="trash-title">Trash</h2>{editable ? <Trash project={project} /> : <p className="notice">Only people who can change issues in {project.name} see its trash and restore from it.{project.archivedAt && " An archived project has to be restored first."}</p>}</> : <>
       <ReadOnlyNote project={project} />
       {reorderOff && <p className="muted view-note">{reorderOff}</p>}
+      {groupGone && <p className="muted view-note">Not grouped: this page groups by {groupGone}.</p>}
       {list.error && <Alert>{message(list.error)}</Alert>}
       <Alert>{actions.error}</Alert>
       {list.pending && <SkeletonRows label="Loading issues…" />}
@@ -659,7 +668,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
         }} />}
       {list.ready && !backlogMode && items.length === 0 && (filter || !statuses || grouping !== "status") && <p>{filter ? "No issues match these filters." : "No issues yet."}</p>}
       {list.ready && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={listed} properties={properties} fieldColumns={fieldColumns}
-        grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }} blocked={route.blocked !== "hide"}
+        grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={editable ? { selected, onSelect: select } : undefined} blocked={route.blocked !== "hide"}
         project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts}
         more={perStatus ? groupMore : undefined} notes={retiredNotes} partial={list.more} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
       {!perStatus && <LoadMore query={issues} rows=".issue-rows .row-title > a" />}

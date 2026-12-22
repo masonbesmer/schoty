@@ -112,8 +112,8 @@ export function IssueTable({ issues, columns = defaultColumns, fieldColumns, gro
 }
 
 /** The grouping choice of a list; `hiddenField` keeps a stored field the reader cannot use selectable. */
-export function GroupBy({ grouping, fieldId, fields, withProject, hiddenField, className = "field", onChange }: {
-  className?: string | undefined; grouping: Grouping; fieldId: string; fields: FieldDefinition[]; withProject?: boolean | undefined; hiddenField?: string | undefined;
+export function GroupBy({ grouping, fieldId, fields, withProject, hiddenField, hiddenName, className = "field", onChange }: {
+  className?: string | undefined; grouping: Grouping; fieldId: string; fields: FieldDefinition[]; withProject?: boolean | undefined; hiddenField?: string | undefined; hiddenName?: string | undefined;
   onChange: (grouping: Grouping, fieldId: string) => void;
 }) {
   return <>
@@ -127,7 +127,7 @@ export function GroupBy({ grouping, fieldId, fields, withProject, hiddenField, c
     </select></label>
     {grouping === "field" && <label className={className}><span>Group by field</span>
       <select value={fieldId} required onChange={(event) => { onChange("field", event.target.value); }}>
-        {hiddenField && <option value={hiddenField}>Field not available to you</option>}
+        {hiddenField && <option value={hiddenField}>{hiddenName ?? "Not available"}</option>}
         {fields.map((field) => <option key={field.id} value={field.id}>{field.definition.name}</option>)}
       </select>
     </label>}

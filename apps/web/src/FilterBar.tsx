@@ -6,7 +6,8 @@ import { Popover } from "./Popover.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { MAX_VALUES, ME, UNASSIGNED, chipsFromParam, combine, filterProjects, fits, invalidValue, paramFromChips, savedFilter, toFilter, withFilter, type Chip, type ChipField, type IssueFilter, type Operator } from "./filters.ts";
-import { priorities, priorityLabel, useEpics, useLabelsOf, useMilestonesOf, usePeople, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
+import { fieldGone } from "./grouping.ts";
+import { priorities, priorityLabel, statusesOf, useEpics, useLabelsOf, useMilestonesOf, usePeople, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { Picker } from "./Picker.tsx";
 import { navigate, useRoute } from "./route.ts";
@@ -40,7 +41,7 @@ function useSpecs(projects: string[], epics: string | undefined): Spec[] {
     .map((field) => ({ id: field.id, label: field.definition.name }))));
   const definition = (id: string) => types.flatMap((type) => type.definitions).find((field) => field.id === id)?.definition;
   const specs: Spec[] = [
-    { field: "status", label: "Status", input: "values", operators: [], options: unique(types.flatMap((type) => (type.statuses ?? []).map((s) => ({ id: s.id, label: s.name })))) },
+    { field: "status", label: "Status", input: "values", operators: [], options: unique(statusesOf(types).map((s) => ({ id: s.id, label: s.name }))) },
     { field: "type", label: "Type", input: "values", operators: [], options: unique(types.map((type) => ({ id: type.type.key, label: type.type.settings.name }))) },
     { field: "priority", label: "Priority", input: "values", operators: [], options: priorities.map((p) => ({ id: p, label: priorityLabel[p] ?? p })) },
     { field: "assignee", label: "Assignee", input: "values", operators: [], options: [{ id: ME, label: "Me" }, { id: UNASSIGNED, label: "Unassigned" }, ...peopleOptions] },
@@ -133,18 +134,17 @@ function ChipEditor({ spec, chip, onChange }: { spec: Spec; chip: Chip; onChange
   </>;
 }
 
-function ChipItem({ spec, chip, open, onChange, onRemove, onClosed }: {
-  spec: Spec | undefined; chip: Chip; open: "popover" | "focus" | undefined; onChange: (chip: Chip) => void; onRemove: () => void; onClosed: () => void;
+function ChipItem({ spec, gone, chip, open, onChange, onRemove, onClosed }: {
+  spec: Spec | undefined; gone?: string | undefined; chip: Chip; open: "popover" | "focus" | undefined; onChange: (chip: Chip) => void; onRemove: () => void; onClosed: () => void;
 }) {
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
-  const text = chip.values.length > 0 ? summary(spec, chip) : spec?.label ?? "Filter";
+  const text = gone ? gone.replace(/^a field/u, "A field") : chip.values.length > 0 ? summary(spec, chip) : spec?.label ?? "Filter";
   useEffect(() => {
     if (open === "focus") { anchor.current?.focus(); onClosed(); }
   }, [open, onClosed]);
   return <li className="chip">
-    <button ref={anchor} type="button" className="chip-edit" popoverTarget={`${id}-pop`} disabled={!spec}
-      title={spec ? undefined : "This field is not available to you."}>{text}</button>
+    <button ref={anchor} type="button" className="chip-edit" popoverTarget={`${id}-pop`} disabled={!spec}>{text}</button>
     <button type="button" className="quiet chip-remove" aria-label={`Remove filter ${text}`} onClick={onRemove}>×</button>
     {spec && <Popover id={`${id}-pop`} anchor={anchor} label={`Filter by ${spec.label}`} open={open === "popover"} onClosed={() => {
       onClosed();
@@ -174,6 +174,8 @@ export function FilterBar({ chips, onChange, base, saved, projects, epics, unava
   const [wanted, setWanted] = useState(false);
   const want = () => { setWanted(true); };
   const specs = useSpecs(wanted || chips.length > 0 || own.chips.length > 0 ? projects : [], epics);
+  const gone = useGone(chips, projects);
+  const off = chips.flatMap((chip) => gone(chip) ?? []);
   const id = useId();
   const add = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState<Chip>();
@@ -201,7 +203,7 @@ export function FilterBar({ chips, onChange, base, saved, projects, epics, unava
         : own.other === 1 ? "1 saved rule" : `${String(own.other)} saved rules`}</li>}
     </ul>}
     <ul className="chips">
-      {chips.map((chip, at) => <ChipItem key={`${chip.field}:${chip.id ?? ""}:${String(at)}`} spec={specOf(specs, chip)} chip={chip}
+      {chips.map((chip, at) => <ChipItem key={`${chip.field}:${chip.id ?? ""}:${String(at)}`} spec={specOf(specs, chip)} gone={gone(chip)} chip={chip}
         // A new value chip stays open for more values; a new date, number or text chip is done, so it takes focus.
         open={opening !== at ? undefined : specOf(specs, chip)?.input === "values" ? "popover" : "focus"} onClosed={() => { setOpening(undefined); }}
         onChange={(next) => { replace(at, next); }} onRemove={() => { change(chips.filter((_, i) => i !== at)); add.current?.focus(); }} />)}
@@ -231,9 +233,17 @@ export function FilterBar({ chips, onChange, base, saved, projects, epics, unava
       </div>
     </Popover>
     {chips.length > 0 && <button type="button" className="quiet" onClick={() => { change([]); add.current?.focus(); }}>Clear filters</button>}
+    {off.length > 0 && <p className="hint" role="status">Not filtered by {off.join(" or ")}. Remove the filter to hide this note.</p>}
     {full && <p className="hint" role="status">That is as many filters as one view can take. Remove one to add another.</p>}
     {children}
   </div>;
+}
+
+/** A chip that cannot filter, with its field's name and why (P18-007). */
+function useGone(chips: Chip[], projects: string[]): (chip: Chip) => string | undefined {
+  const custom = chips.some((chip) => chip.field === "custom-field");
+  const types = useTypesOf(custom ? projects : []).map((query) => query.data);
+  return (chip) => custom && chip.field === "custom-field" && chip.id ? fieldGone(types, chip.id) : undefined;
 }
 
 /** Readable projects whose options a view's filter bar offers: its project, the projects its filter names, else all. */
@@ -247,12 +257,15 @@ export function useViewProjects(view: SavedView): string[] {
 
 /**
  * The chips in the URL and a setter that replaces them without a history entry. With `epic`, the `epic=` parameter is
- * the first chip (ADR 0084).
+ * the first chip (ADR 0084). A chip on a custom field that was turned off, or that `projects` do not use, is shown but not
+ * sent, since the server refuses the whole filter for it (P18-007); `usable` are the others.
  */
-export function useURLFilter(epic = false) {
+export function useURLFilter(projects: string[], epic = false) {
   const route = useRoute();
   const chips: Chip[] = [...(epic && route.epic ? [{ field: "epic" as const, values: [route.epic] }] : []), ...chipsFromParam(route.filter)];
-  return { chips, filter: toFilter(chips), setChips: (next: Chip[]) => {
+  const gone = useGone(chips, projects);
+  const usable = chips.filter((chip) => !gone(chip));
+  return { chips, usable, filter: toFilter(usable), setChips: (next: Chip[]) => {
     navigate({ ...route, filter: paramFromChips(next.filter((chip) => chip.field !== "epic")),
       ...(epic && { epic: next.find((chip) => chip.field === "epic")?.values[0] }) }, true);
   } };

@@ -4,24 +4,25 @@ import { cardFieldLabel, cardFieldsOf, type CardField } from "./display.ts";
 import { BoardViewIcon, ListViewIcon, PropertiesIcon, ViewOptionsIcon } from "./icons/board.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { useRefresh, useScope, viewOnly, type Project, type SavedView } from "./issues.ts";
+import { may } from "./may.ts";
 import { Popover } from "./Popover.tsx";
 import { href, navigate, type ProjectTab, type Route, follow } from "./route.ts";
 import "./css/board.css";
 
 /**
- * A project's "…" menu (ADR 0084), beside its name in the header and on its navigator row: Trash, Import CSV for those
- * who may create issues, and Project settings for those who administer the project (ADR 0133).
+ * A project's "…" menu (ADR 0084), beside its name in the header and on its navigator row: Trash and Import CSV for those
+ * who may change issues, and Project settings for those who administer the project (ADR 0133).
  */
 export function ProjectMenu({ project }: { project: Project }) {
   const { workspace } = useScope();
   const menu = useMenuButton();
   const base = { workspace, project: project.id };
   const name = `Actions for project ${project.name}`;
+  const { edit, manage } = may(project);
   const items: { label: string; to: Route }[] = [
-    // An archived project has no trash to restore from (the server answers 404 for it).
-    ...(project.archivedAt ? [] : [{ label: "Trash", to: { ...base, trash: true } }]),
-    ...(project.capabilities.mutateIssues ? [{ label: "Import CSV", to: { ...base, csv: true } }] : []),
-    ...(project.capabilities.administer ? [{ label: "Project settings", to: { workspace, settings: "projects", item: project.id } }] : []),
+    // The trash is for those who can restore from it; to others, and for an archived project, the server answers 404 (P07-007).
+    ...(edit ? [{ label: "Trash", to: { ...base, trash: true } }, { label: "Import CSV", to: { ...base, csv: true } }] : []),
+    ...(manage ? [{ label: "Project settings", to: { workspace, settings: "projects", item: project.id } }] : []),
   ];
   if (items.length === 0) return null;
   return <>
