@@ -108,17 +108,17 @@ func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 	issueRequest(t, owner, 404, "GET", b+"/issues/"+id, nil, "", "")
 	issueRequest(t, sourceUser, 428, "PATCH", resource, map[string]any{"title": "missing"}, "", "")
 	issueRequest(t, sourceUser, 400, "PATCH", resource, map[string]any{"title": "weak"}, `W/"1"`, "")
-	issueRequest(t, sourceUser, 422, "PATCH", resource, map[string]any{"status": "done"}, `"1"`, "")
+	issueRequest(t, sourceUser, 400, "PATCH", resource, map[string]any{"status": "done"}, `"1"`, "")
 	issueResponse(t, sourceUser, 413, "PATCH", resource,
 		`{"title":"`+strings.Repeat("a", 1<<20)+`"}`, workspacePrecondition(`"1"`))
 	issueRequest(t, sourceUser, 422, "PATCH", resource, map[string]any{
 		"description": json.RawMessage(`{"type":"doc","schemaVersion":1,"content":[{"type":"image","attrs":{"src":"javascript:alert(1)"}}]}`),
 	}, `"1"`, "")
 	updated, _ := issueRequest(t, sourceUser, 200, "PATCH", resource, map[string]any{
-		"title": "Revised", "dueDate": map[string]any{"value": nil}, "startDate": map[string]any{}, "status": "done",
+		"title": "Revised", "dueDate": map[string]any{"value": nil}, "startDate": map[string]any{},
 	}, `"1"`, "")
 	if updated["status"] != "backlog" || updated["startDate"] != nil || updated["dueDate"] != nil || updated["version"] != float64(2) {
-		t.Fatalf("PATCH altered status or failed to clear dates: %v", updated)
+		t.Fatalf("PATCH failed to clear dates: %v", updated)
 	}
 	stale, _ := issueRequest(t, sourceUser, 412, "PATCH", resource, map[string]any{"title": "stale"}, `"1"`, "")
 	if stale["currentVersion"] != float64(2) {

@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
+	"maps"
 	"mime"
 	"net/http"
 	"reflect"
@@ -111,12 +111,25 @@ type requestBody struct {
 	typ reflect.Type
 }
 
-// jsonBodies maps each route whose operation takes a JSON body to that body's type. The generated
-// router registers the wrapper method named after the operation, and the strict interface's method of
-// that name has the type.
-func jsonBodies(routes chi.Routes) map[string]reflect.Type {
+// operationInput is what the contract lets a request of one operation carry: the type of its JSON body, if it
+// takes one, and the names of its query parameters, nil when it takes any.
+type operationInput struct {
+	body  reflect.Type
+	query map[string]bool
+}
+
+// anyQuery are the operations another party sends people to with parameters of its own: OAuth 2.0 (RFC 6749, 3.1 and
+// 4.1.2) has both sides ignore the ones they do not know.
+var anyQuery = map[string]bool{
+	"GET /api/v2/auth/authorize":     true,
+	"GET /api/v2/auth/oidc/callback": true,
+}
+
+// operationInputs reads each route's input from the generated code. The generated router registers the wrapper method
+// named after the operation, and the strict interface's method of that name has the types.
+func operationInputs(routes chi.Routes) map[string]operationInput {
 	operations := reflect.TypeFor[api.StrictServerInterface]()
-	out := map[string]reflect.Type{}
+	out := map[string]operationInput{}
 	_ = chi.Walk(routes, func(method, route string, handler http.Handler, _ ...func(http.Handler) http.Handler) error {
 		f, ok := handler.(http.HandlerFunc)
 		if !ok {
@@ -127,23 +140,50 @@ func jsonBodies(routes chi.Routes) map[string]reflect.Type {
 		if !ok || op.Type.NumIn() != 2 {
 			return nil
 		}
-		body, ok := op.Type.In(1).FieldByName("Body")
-		if ok && body.Type.Kind() == reflect.Pointer && body.Type.Elem().PkgPath() != "mime/multipart" {
-			out[method+" "+route] = body.Type.Elem()
+		var input operationInput
+		if body, ok := op.Type.In(1).FieldByName("Body"); ok && body.Type.Kind() == reflect.Pointer && body.Type.Elem().PkgPath() != "mime/multipart" {
+			input.body = body.Type.Elem()
 		}
+		if !anyQuery[method+" "+route] {
+			input.query = map[string]bool{}
+			if params, ok := op.Type.In(1).FieldByName("Params"); ok {
+				for i := range params.Type.NumField() { // headers have no form tag
+					if tag, _, _ := strings.Cut(params.Type.Field(i).Tag.Get("form"), ","); tag != "" {
+						input.query[tag] = true
+					}
+				}
+			}
+		}
+		out[method+" "+route] = input
 		return nil
 	})
 	return out
 }
 
-// readJSONBody reads the body of an operation that takes JSON, so that a refusal can name the
-// property at fault. A body that says it is something else is refused; properties the contract does not
-// have are ignored, as they always were, and their names logged at debug level.
-func (h *handlers) readJSONBody(next http.Handler) http.Handler {
+// checkInput refuses a request that carries what its operation does not take: query parameters and JSON properties
+// the contract does not have, a property sent twice, or a body of another media type. Ignoring them would do
+// something other than what was asked. It reads the JSON body itself, so that a later refusal can name the property
+// at fault.
+func (h *handlers) checkInput(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		route := r.Method + " " + chi.RouteContext(r.Context()).RoutePattern()
-		typ, ok := h.bodies[route]
-		if !ok || r.Body == nil {
+		input, ok := h.inputs[r.Method+" "+chi.RouteContext(r.Context()).RoutePattern()]
+		if !ok {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if input.query != nil {
+			var unknown []api.FieldError
+			for _, name := range slices.Sorted(maps.Keys(r.URL.Query())) {
+				if !input.query[name] && len(unknown) < maxNamed {
+					unknown = append(unknown, fieldError(shortName(name), "unknown_parameter", "This operation has no such parameter."))
+				}
+			}
+			if len(unknown) > 0 {
+				h.refuseInput(w, r, "The request has parameters this operation does not take.", unknown)
+				return
+			}
+		}
+		if input.body == nil || r.Body == nil {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -158,15 +198,54 @@ func (h *handlers) readJSONBody(next http.Handler) http.Handler {
 			}
 			return
 		}
-		if h.Log.Enabled(r.Context(), slog.LevelDebug) {
-			if unknown := unknownProperties(raw, typ, "", nil); len(unknown) > 0 {
-				h.Log.DebugContext(r.Context(), "request body has properties the API ignores", "request_id", RequestID(r.Context()), "route", route, "properties", unknown)
+		r = r.WithContext(context.WithValue(r.Context(), requestBodyKey{}, requestBody{raw, input.body}))
+		if len(bytes.TrimSpace(raw)) > 0 {
+			if !json.Valid(raw) { // the generated decoder stops after the first value and would not see what follows
+				h.requestProblem(w, r, errors.New("not one JSON value"))
+				return
+			}
+			if refused := refusedProperties(raw, input.body); len(refused) > 0 {
+				title := "The request body has a property more than once."
+				if slices.ContainsFunc(refused, func(f api.FieldError) bool { return f.Code == "unknown_property" }) {
+					title = "The request body has properties this operation does not take."
+				}
+				h.refuseInput(w, r, title, refused)
+				return
 			}
 		}
-		r = r.WithContext(context.WithValue(r.Context(), requestBodyKey{}, requestBody{raw, typ}))
 		r.Body = io.NopCloser(bytes.NewReader(raw))
 		next.ServeHTTP(w, r)
 	})
+}
+
+// refuseInput answers a request that carries what its operation does not take, after the caller.
+func (h *handlers) refuseInput(w http.ResponseWriter, r *http.Request, title string, fields []api.FieldError) {
+	if h.refuseCaller(w, r) {
+		return
+	}
+	badRequest(w, r, title, fields)
+}
+
+func fieldError(field, code, message string) api.FieldError {
+	return api.FieldError{Field: field, Code: code, Message: &message}
+}
+
+// badRequest names each field and what is wrong with it, for programs in fieldErrors and for people in detail.
+func badRequest(w http.ResponseWriter, r *http.Request, title string, fields []api.FieldError) {
+	pb := api.Problem{Type: "about:blank", Title: title, Status: http.StatusBadRequest, Code: "bad_request", RequestId: RequestID(r.Context())}
+	if len(fields) > 0 {
+		said := make([]string, len(fields))
+		for i, f := range fields {
+			said[i] = f.Field + ": " + *f.Message
+		}
+		pb.FieldErrors = &fields
+		if detail := strings.Join(said, " "); *fields[0].Message != title {
+			pb.Detail = &detail
+		}
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(http.StatusBadRequest)
+	_ = json.NewEncoder(w).Encode(pb)
 }
 
 // requestProblem answers a request that could not be read.
@@ -179,8 +258,8 @@ func (h *handlers) requestProblem(w http.ResponseWriter, r *http.Request, err er
 	if h.refuseCaller(w, r) {
 		return
 	}
-	title, field := "Malformed request.", api.FieldError{}
-	say := func(name, code, message string) { field = api.FieldError{Field: name, Code: code, Message: &message} }
+	title, fields := "Malformed request.", []api.FieldError(nil)
+	say := func(name, code, message string) { fields = []api.FieldError{fieldError(name, code, message)} }
 	var (
 		header  *api.RequiredHeaderError
 		missing *api.RequiredParamError
@@ -208,17 +287,7 @@ func (h *handlers) requestProblem(w http.ResponseWriter, r *http.Request, err er
 			say(path, "invalid", message)
 		}
 	}
-	pb := api.Problem{Type: "about:blank", Title: title, Status: http.StatusBadRequest, Code: "bad_request", RequestId: RequestID(r.Context())}
-	if field.Field != "" {
-		pb.FieldErrors = &[]api.FieldError{field}
-		if title == "Malformed request." {
-			detail := field.Field + ": " + *field.Message
-			pb.Detail = &detail
-		}
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(http.StatusBadRequest)
-	_ = json.NewEncoder(w).Encode(pb)
+	badRequest(w, r, title, fields)
 }
 
 func bodyTooLarge(w http.ResponseWriter, r *http.Request) {
@@ -268,10 +337,11 @@ func plainObject(t reflect.Type) bool {
 	return t.Kind() == reflect.Struct && !reflect.PointerTo(t).Implements(unmarshaler)
 }
 
-// property finds the struct field a JSON property is read into, in any letter case as encoding/json does.
+// property finds the struct field of a JSON property, by its exact name. encoding/json would read it in any letter
+// case; refusedProperties refuses the others first, as names the contract does not have.
 func property(t reflect.Type, name string) (reflect.Type, bool) {
 	for i := range t.NumField() {
-		if tag, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); tag != "" && tag != "-" && strings.EqualFold(tag, name) {
+		if tag, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); tag != "" && tag != "-" && tag == name {
 			return t.Field(i).Type, true
 		}
 	}
@@ -355,36 +425,92 @@ func valueRule(t reflect.Type) string {
 	return "It is not in the right format."
 }
 
-// unknownProperties lists the names, never the values, of properties the contract does not have, at
-// most 20 of them and each cut short: names come from the client too.
-func unknownProperties(raw json.RawMessage, t reflect.Type, path string, out []string) []string {
-	t = inner(t)
-	if len(out) >= 20 {
-		return out
+// maxNamed bounds how many parameters or properties one refusal names, and shortName each name: they are the client's.
+const maxNamed = 20
+
+func shortName(name string) string {
+	if runes := []rune(name); len(runes) > 60 {
+		return string(runes[:60]) + "…"
 	}
-	switch {
-	case plainObject(t):
-		var object map[string]json.RawMessage
-		if json.Unmarshal(raw, &object) != nil {
-			return out
+	return name
+}
+
+// refusedProperties lists by path, never with their values, the properties of a valid JSON body that its type does
+// not have and those sent twice in one object. Objects the contract leaves open (document attributes, passkey
+// credentials, plugin configuration, agent payloads) take any name, once.
+func refusedProperties(raw []byte, t reflect.Type) []api.FieldError {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	p := propertyReader{dec: dec}
+	p.value(t)
+	return p.refused
+}
+
+// propertyReader walks a JSON value in one pass, next to the type it is read into.
+type propertyReader struct {
+	dec     *json.Decoder
+	at      []string // the path so far, joined only for a property that is refused
+	refused []api.FieldError
+}
+
+func (p *propertyReader) refuse(name, code, message string) {
+	if len(p.refused) >= maxNamed {
+		return
+	}
+	path := ""
+	for _, step := range append(slices.Clip(p.at), shortName(name)) {
+		if path != "" && !strings.HasPrefix(step, "[") {
+			path += "."
 		}
-		for _, name := range sortedKeys(object) {
-			if typ, ok := property(t, name); ok {
-				out = unknownProperties(object[name], typ, join(path, name), out)
-			} else if len(out) < 20 {
-				out = append(out, join(path, name[:min(len(name), 60)]))
+		path += step
+	}
+	p.refused = append(p.refused, fieldError(path, code, message))
+}
+
+// value reads the next value. A nil type is one the contract leaves open, or does not have.
+func (p *propertyReader) value(t reflect.Type) {
+	if t != nil {
+		t = inner(t)
+	}
+	token, _ := p.dec.Token() // the body is valid JSON, checked before
+	switch token {
+	case json.Delim('['):
+		var item reflect.Type
+		if t != nil && t.Kind() == reflect.Slice {
+			item = t.Elem()
+		}
+		for i := 0; p.dec.More(); i++ {
+			p.at = append(p.at, "["+strconv.Itoa(i)+"]")
+			p.value(item)
+			p.at = p.at[:len(p.at)-1]
+		}
+	case json.Delim('{'):
+		seen := map[string]bool{}
+		for p.dec.More() {
+			token, _ := p.dec.Token()
+			name, _ := token.(string)
+			var member reflect.Type
+			known := true
+			switch {
+			case t != nil && plainObject(t):
+				member, known = property(t, name)
+			case t != nil && t.Kind() == reflect.Map:
+				member = t.Elem()
 			}
+			if seen[name] {
+				p.refuse(name, "duplicate_property", "Send this property once.")
+			} else if !known {
+				p.refuse(name, "unknown_property", "This operation has no such property.")
+			}
+			seen[name] = true
+			p.at = append(p.at, shortName(name))
+			p.value(member)
+			p.at = p.at[:len(p.at)-1]
 		}
-	case t.Kind() == reflect.Slice && t.Elem().Kind() != reflect.Uint8:
-		var list []json.RawMessage
-		if json.Unmarshal(raw, &list) != nil {
-			return out
-		}
-		for i, item := range list {
-			out = unknownProperties(item, t.Elem(), fmt.Sprintf("%s[%d]", path, i), out)
-		}
+	default:
+		return
 	}
-	return out
+	_, _ = p.dec.Token() // the closing delimiter
 }
 
 func sortedKeys(m map[string]json.RawMessage) []string {

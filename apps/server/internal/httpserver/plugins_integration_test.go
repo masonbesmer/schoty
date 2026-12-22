@@ -594,9 +594,9 @@ func TestPluginsNeedMasterKey(t *testing.T) {
 	recv := startReceiver(t)
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	manifest := testManifest(recv.URL+"/hook", []string{"issues:read"}, nil)
-	for _, path := range []string{"/plugins/review", "/plugins"} {
-		if out, _ := issueRequest(t, owner, 409, "POST", workspace+path, fieldObject{"manifest": manifest, "scopes": []string{"issues:read"}, "events": []string{},
-			"projects": []string{}, "grant": "viewer"}, "", ""); out["code"] != "plugins_unavailable" {
+	for path, body := range map[string]fieldObject{"/plugins/review": {"manifest": manifest},
+		"/plugins": {"manifest": manifest, "scopes": []string{"issues:read"}, "events": []string{}, "projects": []string{}, "grant": "viewer"}} {
+		if out, _ := issueRequest(t, owner, 409, "POST", workspace+path, body, "", ""); out["code"] != "plugins_unavailable" {
 			t.Fatalf("%s: %v", path, out)
 		}
 	}

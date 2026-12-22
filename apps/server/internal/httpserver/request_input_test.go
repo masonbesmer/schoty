@@ -90,12 +90,12 @@ func TestRecentAuthMatchesContract(t *testing.T) {
 func TestJSONBodiesCoverContract(t *testing.T) {
 	r := chi.NewRouter()
 	api.HandlerWithOptions(api.Unimplemented{}, api.ChiServerOptions{BaseRouter: r, BaseURL: "/api/v2"})
-	bodies := jsonBodies(r)
+	inputs := operationInputs(r)
 	n := 0
 	for _, op := range contractOperations(t) {
 		request, _, _ := strings.Cut(op.block, "      responses:\n")
 		takesJSON := strings.Contains(request, "      requestBody:\n") && strings.Contains(request, "          application/json:\n")
-		if _, ok := bodies[op.route]; ok != takesJSON {
+		if ok := inputs[op.route].body != nil; ok != takesJSON {
 			t.Errorf("%s (%s): takes JSON %v, body type found %v", op.route, op.id, takesJSON, ok)
 		} else if ok {
 			n++
@@ -132,19 +132,67 @@ func TestBadPropertyNamesTheField(t *testing.T) {
 	}
 }
 
-// Unknown properties are named by path, never with their values, and the list is bounded.
-func TestUnknownProperties(t *testing.T) {
-	typ := reflect.TypeFor[api.UpdateIssueJSONRequestBody]()
-	got := unknownProperties([]byte(`{"title":"x","Title":"y","projectIds":["secret"],"milestoneId":{"milestone":"secret"},"assigneeIds":[]}`), typ, "", nil)
-	if want := []string{"milestoneId.milestone", "projectIds"}; !slices.Equal(got, want) {
-		t.Errorf("unknown %v, want %v", got, want)
+// The names of query parameters come from the generated code; the contract's text has the ones written in place.
+func TestQueryNamesCoverContract(t *testing.T) {
+	r := chi.NewRouter()
+	api.HandlerWithOptions(api.Unimplemented{}, api.ChiServerOptions{BaseRouter: r, BaseURL: "/api/v2"})
+	inputs := operationInputs(r)
+	named := regexp.MustCompile(`(?m)^        - name: (\S+)\n          in: query$`)
+	n := 0
+	for _, op := range contractOperations(t) {
+		input, ok := inputs[op.route]
+		if !ok || (input.query == nil) != anyQuery[op.route] {
+			t.Errorf("%s: found %v, takes any query %v", op.route, ok, input.query == nil)
+		}
+		for _, m := range named.FindAllStringSubmatch(op.block, -1) {
+			if n++; input.query != nil && !input.query[m[1]] {
+				t.Errorf("%s does not take %s", op.route, m[1])
+			}
+		}
 	}
-	many := `{"` + strings.Repeat("n", 500) + `":1`
+	if n < 15 || !inputs["GET /api/v2/workspaces/{workspace}/labels"].query["limit"] {
+		t.Fatalf("read only %d parameters", n)
+	}
+}
+
+// Properties are refused by path, never with their values, and the list is bounded.
+func TestRefusedProperties(t *testing.T) {
+	issue, create := reflect.TypeFor[api.UpdateIssueJSONRequestBody](), reflect.TypeFor[api.CreateIssueJSONRequestBody]()
+	automation := reflect.TypeFor[api.CreateAutomationJSONRequestBody]()
+	for _, tc := range []struct {
+		typ  reflect.Type
+		body string
+		want []string
+	}{
+		{issue, `{"title":"x","projectIds":["secret"],"milestoneId":{"milestone":"secret"},"assigneeIds":[]}`, []string{"projectIds unknown_property", "milestoneId.milestone unknown_property"}},
+		{issue, `{"Title":"x"}`, []string{"Title unknown_property"}},
+		{issue, `{"title":"a","title":"b","dueDate":{"value":null,"\u0076alue":"2026-01-01"}}`, []string{"title duplicate_property", "dueDate.value duplicate_property"}},
+		{issue, `{"customFields":[{"fieldId":"x","value":{"text":"a"}},{"fieldId":"x","value":{"txt":"a"}}]}`, []string{"customFields[1].value.txt unknown_property"}},
+		// A document's attributes are open, its nodes are not; a name still comes once everywhere.
+		{create, `{"description":{"type":"doc","content":[{"type":"later","attrs":{"new":{"deep":[1e999]}},"content":[{"type":"text","txt":"x"}]}]}}`, []string{"description.content[0].content[0].txt unknown_property"}},
+		{create, `{"description":{"content":[{"attrs":{"a":{"b":1,"b":2}}}]}}`, []string{"description.content[0].attrs.a.b duplicate_property"}},
+		{automation, `{"draft":{"layout":{"any step":{"x":1,"y":2,"z":3}}}}`, []string{"draft.layout.any step.z unknown_property"}},
+		// What does not fit its type is for badProperty to say.
+		{issue, `{"title":{"a":1},"assigneeIds":{"a":1},"dueDate":[{"a":1}]}`, nil},
+		{issue, `null`, nil},
+	} {
+		var got []string
+		for _, f := range refusedProperties([]byte(tc.body), tc.typ) {
+			got = append(got, f.Field+" "+f.Code)
+			if strings.Contains(*f.Message, "secret") {
+				t.Errorf("a value in %q", *f.Message)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %q, want %q", tc.body, got, tc.want)
+		}
+	}
+	many := `{"` + strings.Repeat("é", 500) + `":1`
 	for i := range 40 {
 		many += `,"x` + strings.Repeat("y", i) + `":1`
 	}
-	got = unknownProperties([]byte(many+"}"), typ, "", nil)
-	if len(got) != 20 || slices.ContainsFunc(got, func(s string) bool { return len(s) > 60 }) {
+	got := refusedProperties([]byte(many+"}"), issue)
+	if len(got) != maxNamed || slices.ContainsFunc(got, func(f api.FieldError) bool { return len([]rune(f.Field)) > 61 }) {
 		t.Errorf("not bounded: %d names", len(got))
 	}
 }

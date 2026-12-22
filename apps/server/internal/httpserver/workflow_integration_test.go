@@ -105,8 +105,9 @@ func TestWorkflowTransitionRulesAndWarnings(t *testing.T) {
 	issueRequest(t, writer, 428, "POST", parentPath+"/transition", fieldObject{"transitionId": startTransition}, "", "start")
 	issueRequest(t, writer, 422, "POST", parentPath+"/transition", fieldObject{"transitionId": startTransition,
 		"fields": []fieldObject{{"fieldId": goField, "value": fieldObject{"boolean": true}}}}, tag.Header.Get("ETag"), "start")
-	row, _ := issueRequest(t, writer, 200, "PATCH", parentPath, fieldObject{"status": "done", "customFields": []fieldObject{{"fieldId": goField,
-		"value": fieldObject{"boolean": true}}}}, tag.Header.Get("ETag"), "")
+	setGo := []fieldObject{{"fieldId": goField, "value": fieldObject{"boolean": true}}}
+	issueRequest(t, writer, 400, "PATCH", parentPath, fieldObject{"status": "done", "customFields": setGo}, tag.Header.Get("ETag"), "")
+	row, _ := issueRequest(t, writer, 200, "PATCH", parentPath, fieldObject{"customFields": setGo}, tag.Header.Get("ETag"), "")
 	if row["status"] != "backlog" {
 		t.Fatal("PATCH bypassed workflow")
 	}
