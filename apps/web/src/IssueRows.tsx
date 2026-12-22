@@ -8,7 +8,7 @@ import { useIssueMenu } from "./IssueMenu.tsx";
 import { fieldValueText, shownFields, useNames, type Selection } from "./IssueTable.tsx";
 import { groupIssues, type FieldDefinition, type Grouping } from "./grouping.ts";
 import { rowColumns, type Column } from "./display.ts";
-import { priorityLabel, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
+import { isLate, priorityLabel, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, rowClick, useRoute, follow } from "./route.ts";
 import { cut, tip } from "./tooltip.ts";
@@ -51,10 +51,12 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
   const children = issue.childCounts;
   const parent = issue.parentId && parents.get(issue.parentId);
   const priority = priorityLabel[issue.priority] ?? issue.priority;
+  const late = isLate(issue, status);
   const keyboard = (event: KeyboardEvent) => {
     if (!backlog || !event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
     event.preventDefault();
-    reorder?.(issue.id, index + (event.key === "ArrowUp" ? -1 : 1));
+    if (reorder) reorder(issue.id, index + (event.key === "ArrowUp" ? -1 : 1));
+    else if (move) announce("The backlog can’t be reordered while it is sorted or filtered.");
   };
   const drag = reorder && {
     draggable: true,
@@ -102,9 +104,9 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
     </span>
     {/* Each shown property keeps its slot, empty or not, so dates and avatars line up down the list (BRD-09); a row with none hides it. */}
     <span className="row-meta">
-      {has("start-date") && <span className="row-start">{issue.startDate && <><span className="visually-hidden">Start: </span><DateText value={issue.startDate} /></>}</span>}
-      {has("due-date") && <span className="row-due">{issue.dueDate && <><span className="visually-hidden">Due: </span><DateText value={issue.dueDate} /></>}</span>}
-      {has("updated-at") && <span className="row-updated"><span className="visually-hidden">Updated: </span><DateText value={issue.updatedAt} /></span>}
+      {has("start-date") && <span className="row-start">{issue.startDate && <><span className="visually-hidden row-date-name">Start: </span><DateText value={issue.startDate} /></>}</span>}
+      {has("due-date") && <span className={late ? "row-due overdue" : "row-due"}>{issue.dueDate && <>{late && <NavIcon name="clock" />}<span className="visually-hidden row-date-name">{late ? "Overdue, due: " : "Due: "}</span><DateText value={issue.dueDate} tooltip={late ? "Overdue, due" : undefined} /></>}</span>}
+      {has("updated-at") && <span className="row-updated"><span className="visually-hidden row-date-name">Updated: </span><DateText value={issue.updatedAt} /></span>}
       {has("assignees") && (issue.assigneeIds.length > 0
         ? <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} /> : <span className="row-people" />)}
     </span>
@@ -204,7 +206,11 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
   return <section className="view-group issue-group" aria-label={group.label}>
     <div className="group-head">
       {selection && group.issues.length > 0 && <label className="row-check"><input type="checkbox" aria-label={`Select all in ${group.label}`} checked={all}
-        onChange={(event) => { selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked); }} /></label>}
+        onChange={(event) => {
+          // Nothing is selected out of sight: a folded group opens to show what was picked (P07-006).
+          if (event.target.checked && collapsed) onToggle();
+          selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked);
+        }} /></label>}
       {/* An empty group keeps the checkbox's slot, so every group's name starts at the same place (A17-10). */}
       {selection && group.issues.length === 0 && <span className="row-check" aria-hidden="true" />}
       <h3 aria-level={2}><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
@@ -238,11 +244,13 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
  * `notes` (by group key) says something about a group after its count. `onCreated` hears of each issue a "+" adds.
  */
 export function IssueRows({ issues, properties = rowColumns, fieldColumns, grouping = "none", groupFieldId, label, selection, blocked = true, project, statuses,
-  closed = ["done", "canceled"], categories = false, backlog, counts, partial = false, more, notes, onCreated }: {
+  closed = ["done", "canceled"], categories = false, backlog, counts, partial = false, more, notes, onCreated, onShown }: {
   issues: Issue[]; properties?: Column[] | undefined; fieldColumns?: string[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined; label?: string | undefined;
   selection?: Selection | undefined; blocked?: boolean | undefined; project?: Project | undefined; statuses?: WorkflowStatus[] | undefined;
   closed?: Category[] | undefined; categories?: boolean | undefined; backlog?: BacklogRows | undefined; counts?: Record<string, number> | undefined;
   partial?: boolean | undefined; more?: Record<string, GroupMore> | undefined; notes?: Record<string, string> | undefined; onCreated?: ((issue: Issue) => void) | undefined;
+  /** Hears which issues have a row on the page, whenever that changes: those in collapsed groups have none. */
+  onShown?: ((ids: string[]) => void) | undefined;
 }) {
   const names = useNames(issues);
   const fields = shownFields(fieldColumns, names);
@@ -269,16 +277,22 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
   const row = (issue: Issue, index: number) => <Row key={issue.id} issue={issue} index={index} names={names} properties={properties} fields={fields} blocked={blocked}
     grouped={grouping === "status" || Boolean(backlog)} parents={parents} selection={selection} backlog={backlog} />;
   const selecting = selection && selection.selected.size > 0 ? "" : undefined;
-  if (groups.length === 1 && !groups[0]?.label) {
-    return <div className="issue-list" data-selecting={selecting}><ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
+  // Lists with more than one date fold their dates under the title much earlier (lists.css, P07-001).
+  const dates = properties.includes("start-date") || properties.includes("updated-at") ? "" : undefined;
+  const keyOf = (group: RowGroup) => backlog ? group.key : `${grouping}:${group.key}`;
+  const folded = (group: RowGroup) => toggled[keyOf(group)] ?? (!backlog && group.category !== undefined && closed.includes(group.category));
+  const flat = groups.length === 1 && !groups[0]?.label;
+  const shown = [...new Set(groups.filter((group) => flat || !folded(group)).flatMap((group) => group.issues.map((issue) => issue.id)))].join(" ");
+  useEffect(() => { onShown?.(shown ? shown.split(" ") : []); }, [shown, onShown]);
+  if (flat) {
+    return <div className="issue-list" data-selecting={selecting} data-dates={dates}><ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
   }
-  return <div className="issue-list" data-selecting={selecting}>
+  return <div className="issue-list" data-selecting={selecting} data-dates={dates}>
     {backlog?.reorder && <p id="backlog-help" className="visually-hidden">Press Alt with the up or down arrow key to move the focused issue in the backlog.</p>}
     {groups.map((group) => {
-      const key = backlog ? group.key : `${grouping}:${group.key}`;
-      const collapsed = toggled[key] ?? (!backlog && group.category !== undefined && closed.includes(group.category));
+      const collapsed = folded(group);
       return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} names={names} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated} more={more?.[group.key]} note={notes?.[group.key]}
-        onToggle={() => { setStored(JSON.stringify({ ...toggled, [key]: !collapsed })); }}>{group.issues.map(row)}</Group>;
+        onToggle={() => { setStored(JSON.stringify({ ...toggled, [keyOf(group)]: !collapsed })); }}>{group.issues.map(row)}</Group>;
     })}
   </div>;
 }

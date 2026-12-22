@@ -88,7 +88,7 @@ export function CardAssignee({ issue, editable, names }: { issue: Issue; editabl
 }
 
 /** The card's property row: priority (icon only), milestone and dates as buttons, each opening its popup. */
-export function CardButtons({ issue, editable, priority, dates, children }: { issue: Issue; editable: boolean; priority: boolean; dates: boolean; children?: ReactNode }) {
+export function CardButtons({ issue, editable, priority, milestone: showMilestone, dates, late, children }: { issue: Issue; editable: boolean; priority: boolean; milestone: boolean; dates: boolean; /** Past its due date and not done. */ late: boolean; children?: ReactNode }) {
   const send = useCardSave(issue);
   const milestones = useMilestones(issue.projectId).data?.filter((item) => item.state === "open" || item.id === issue.milestoneId) ?? [];
   const priorityItems = priorityOrder.map((item) => ({ id: item, label: priorityLabel[item] ?? item, icon: item === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={item} /> }));
@@ -103,7 +103,7 @@ export function CardButtons({ issue, editable, priority, dates, children }: { is
       {issue.priority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={issue.priority} />}
     </PopButton>}
     {children}
-    {milestones.length > 0 && <PopButton issue={issue.key} name={milestone ? `Milestone: ${milestone}` : "Milestone"} className={`card-button${milestone ? "" : " empty"}`} editable={editable} tooltip="Add to Milestone"
+    {showMilestone && milestones.length > 0 && <PopButton issue={issue.key} name={milestone ? `Milestone: ${milestone}` : "Milestone"} className={`card-button${milestone ? "" : " empty"}`} editable={editable} tooltip="Add to Milestone"
       popup={(close) => <SelectPopup label="Milestone" search="Select Milestone" items={milestoneItems} selected={[issue.milestoneId ?? ""]}
         onPick={(value) => { close(); if (value !== (issue.milestoneId ?? "")) send({ milestoneId: { value: value || null } }, "milestone"); }} />}>
       <NavIcon name="milestones" /><span className="card-button-text">{milestone ?? "Milestone"}</span>
@@ -113,10 +113,10 @@ export function CardButtons({ issue, editable, priority, dates, children }: { is
         onPick={(value) => { if (value !== issue.startDate) send({ startDate: { value: value || null } }, "start date"); }} />}>
       <DateIcon /><DateText prefix="Start " value={issue.startDate} />
     </PopButton>}
-    {dates && issue.dueDate && <PopButton issue={issue.key} name="Due date" textNamed className="card-button card-date" editable={editable}
+    {dates && issue.dueDate && <PopButton issue={issue.key} name="Due date" textNamed className={late ? "card-button card-date overdue" : "card-button card-date"} editable={editable}
       popup={(close) => <DuePopup value={issue.dueDate ?? ""} close={close}
         onPick={(value) => { if (value !== issue.dueDate) send({ dueDate: { value: value || null } }, "due date"); }} />}>
-      <DateIcon /><DateText prefix="Due " value={issue.dueDate} />
+      {late ? <NavIcon name="clock" /> : <DateIcon />}<DateText prefix={late ? "Overdue, " : "Due "} tooltip={late ? "Overdue, due" : undefined} value={issue.dueDate} />
     </PopButton>}
   </div>;
 }

@@ -7862,13 +7862,13 @@ components:
           items: { type: string, format: uuid }
         cardFields:
           type: array
-          maxItems: 7
+          maxItems: 9
           uniqueItems: true
           description: >-
-            What board cards show besides the key and title (ADR 0074). `blocked` also marks
+            What board cards show besides the key and title (ADR 0074, ADR 0176). `blocked` also marks
             blocked issues in list rows; lists otherwise follow `columns`. Absent means all of
             them; empty means none.
-          items: { type: string, enum: [type, status, priority, assignees, labels, dates, blocked] }
+          items: { type: string, enum: [type, status, priority, assignees, labels, milestone, dates, children, blocked] }
         hideClosedAfterDays:
           type: integer
           format: int32

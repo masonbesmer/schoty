@@ -254,10 +254,9 @@ export function Milestones({ project, page = false }: { project: Project; page?:
           {when && <span className={when.late ? "milestone-left late" : "milestone-left"}>{when.late && <NavIcon name="clock" />}{when.text}</span>}</p>
       </div>
       <div className="actions milestone-actions">
+        {/* Release… and Reopen share the first place, so the actions line up down both groups (P28-021). */}
         {manage && live && <button className={total > 0 && done + canceled === total ? "quiet milestone-release ready" : "quiet milestone-release"} onClick={() => { setReleasing(m); }}>Release…<span className="visually-hidden"> {m.name}</span></button>}
-        <button className="quiet" onClick={() => { setNotes(m); }}>Release notes<span className="visually-hidden"> of {m.name}</span></button>
-        {manage && <>
-          {m.state === "closed" && <button className="quiet milestone-reopen" disabled={action.busy} onClick={() => {
+        {manage && m.state === "closed" && <button className="quiet milestone-reopen" disabled={action.busy} onClick={() => {
             action.run(async () => {
               data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
                 params: { path: { workspace, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } },
@@ -267,6 +266,8 @@ export function Milestones({ project, page = false }: { project: Project; page?:
               focusAfter(() => document.querySelector(`[data-milestone="${m.id}"]:not(:has(.milestone-reopen)) .milestone-name a`));
             });
           }}>Reopen<span className="visually-hidden"> {m.name}</span></button>}
+        <button className="quiet" onClick={() => { setNotes(m); }}>Release notes<span className="visually-hidden"> of {m.name}</span></button>
+        {manage && <>
           <button className="quiet milestone-more" onClick={() => { setEditing(m); }}>Edit<span className="visually-hidden"> {m.name}</span></button>
           <button className="quiet danger milestone-more" disabled={action.busy} onClick={(event) => {
             const next = nextRow(event.currentTarget, "li", ".milestone-name a");

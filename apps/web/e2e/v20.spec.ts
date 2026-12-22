@@ -194,7 +194,7 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   await axe(page, "epics");
   await entry.getByRole("link").click();
   const page2 = page.getByRole("region", { name: new RegExp(epic.key, "u") });
-  await expect(page2).toContainText("1 of 2 done");
+  await expect(page2.locator(".epic-head .epic-progress")).toHaveText("1/2");
   await page2.getByRole("button", { name: "Done 1" }).click();
   await expect(page2.getByRole("region", { name: /^Done/u })).toContainText(done.key);
   await expect(page2.getByRole("region", { name: /^Backlog/u })).toContainText(open.key);
