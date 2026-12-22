@@ -46,7 +46,7 @@ func TestWorkspaceExport(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "application/x-ndjson" ||
-		!strings.HasPrefix(resp.Header.Get("Content-Disposition"), `attachment; filename="schoty-export-`) {
+		!strings.HasPrefix(resp.Header.Get("Content-Disposition"), `attachment; filename="schoty-`+slugOf(t, owner, a)+`-20`) {
 		t.Fatalf("export response: %d %v", resp.StatusCode, resp.Header)
 	}
 	var lines []map[string]any
@@ -103,7 +103,8 @@ func TestWorkspaceExport(t *testing.T) {
 		}
 	}
 	var audits int
-	if err := f.d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'workspace.exported'`).Scan(&audits); err != nil || audits != 1 {
+	if err := f.d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'workspace.exported'
+		AND details @> '{"version": 2, "archive": false}'`).Scan(&audits); err != nil || audits != 1 {
 		t.Fatalf("export audit: %d %v", audits, err)
 	}
 

@@ -90,7 +90,7 @@ func parseCSV(ctx context.Context, data []byte) ([]string, [][]string, error) {
 		return nil, nil, CSVFileError{"invalid_csv", "The file is empty."}
 	}
 	if err != nil {
-		return nil, nil, CSVFileError{"invalid_csv", err.Error()}
+		return nil, nil, csvSyntaxError(err, headers, nil, 0)
 	}
 	if len(headers) > csvMaxColumns {
 		return nil, nil, CSVFileError{"invalid_csv", "The file has more than 1,000 columns."}
@@ -104,6 +104,13 @@ func parseCSV(ctx context.Context, data []byte) ([]string, [][]string, error) {
 	if tooLong(headers) {
 		return nil, nil, CSVFileError{"invalid_csv", "A cell is longer than 64 KiB."}
 	}
+	// One column with another separator in its name is a file saved with that separator (QA P08-005): read as it is,
+	// each whole line would become a title.
+	for _, separator := range []struct{ char, name string }{{";", "semicolons"}, {"\t", "tabs"}} {
+		if len(headers) == 1 && strings.Contains(headers[0], separator.char) {
+			return nil, nil, CSVFileError{"invalid_csv", "The file’s columns seem to be separated by " + separator.name + ". Save it with commas between the columns and send it again."}
+		}
+	}
 	// Headers are stored with the result; PostgreSQL text cannot hold NUL.
 	if slices.ContainsFunc(headers, func(h string) bool { return strings.ContainsRune(h, 0) }) {
 		return nil, nil, CSVFileError{"invalid_csv", "A header contains a NUL character."}
@@ -115,7 +122,7 @@ func parseCSV(ctx context.Context, data []byte) ([]string, [][]string, error) {
 			break
 		}
 		if err != nil {
-			return nil, nil, CSVFileError{"invalid_csv", err.Error()}
+			return nil, nil, csvSyntaxError(err, headers, record, len(records)+1)
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
@@ -132,6 +139,33 @@ func parseCSV(ctx context.Context, data []byte) ([]string, [][]string, error) {
 		return nil, nil, CSVFileError{"invalid_csv", "The file has no rows after the header."}
 	}
 	return headers, records, nil
+}
+
+// csvSyntaxError says in words what the CSV reader refused: row is the row's number after the header (0 for the header
+// itself), as in the result.
+func csvSyntaxError(err error, headers, record []string, row int) error {
+	var parse *csv.ParseError
+	if !errors.As(err, &parse) {
+		return err
+	}
+	where := "The header row"
+	if row > 0 {
+		where = "Row " + strconv.Itoa(row) + " (line " + strconv.Itoa(parse.StartLine) + " of the file)"
+	}
+	detail := where + " cannot be read as CSV."
+	switch {
+	case errors.Is(err, csv.ErrFieldCount):
+		values := strconv.Itoa(len(record)) + " columns"
+		if len(record) == 1 {
+			values = "1 column"
+		}
+		detail = where + " has " + values + ", but the header row has " + strconv.Itoa(len(headers)) + ". Values that contain a comma must be in double quotes."
+	case errors.Is(err, csv.ErrBareQuote):
+		detail = where + " has a double quote inside a value that is not quoted. Put the value in double quotes and write each quote inside it twice."
+	case errors.Is(err, csv.ErrQuote):
+		detail = where + " has a quoted value that does not end properly. Close its double quote, and write each quote inside it twice."
+	}
+	return CSVFileError{"invalid_csv", detail}
 }
 
 // csvColumns resolves the mapping (explicit JSON or a preset) to column indexes per field.
@@ -180,7 +214,16 @@ func csvColumns(headers []string, rawMapping, preset *string) (api.CsvImportMapp
 	}
 	for field, idx := range columns {
 		if len(idx) > 1 && field != api.CsvImportFieldLabels {
-			return nil, nil, invalid("Only labels may come from several columns; " + string(field) + " does not.")
+			names := make([]string, 0, len(idx))
+			for _, i := range idx {
+				if name := strconv.Quote(headers[i]); !slices.Contains(names, name) {
+					names = append(names, name)
+				}
+			}
+			if len(names) == 1 {
+				return nil, nil, invalid("The file has " + strconv.Itoa(len(idx)) + " columns named " + names[0] + ". Only labels may come from several columns: rename all but one of them in the file.")
+			}
+			return nil, nil, invalid("The columns " + strings.Join(names, " and ") + " are all mapped to " + string(field) + ". Only labels may come from several columns.")
 		}
 	}
 	if len(columns[api.CsvImportFieldTitle]) == 0 {
@@ -212,13 +255,50 @@ func parseCSVDate(s string) (pgtype.Date, bool) {
 	return pgtype.Date{}, false
 }
 
-// csvList splits comma-separated cells, trims, and drops empties and case-insensitive
+// csvItem takes the first item off a comma-separated list. An item in double quotes, as csvListItem writes a name
+// with a comma, may hold commas and doubled quotes (ADR 0181); a quote anywhere else is text.
+func csvItem(list string) (item, rest string, more bool) {
+	if quoted, ok := strings.CutPrefix(strings.TrimLeft(list, " \t"), `"`); ok {
+		var b strings.Builder
+		for {
+			at := strings.IndexByte(quoted, '"')
+			if at < 0 {
+				break
+			}
+			b.WriteString(quoted[:at])
+			quoted = quoted[at+1:]
+			if strings.HasPrefix(quoted, `"`) {
+				b.WriteByte('"')
+				quoted = quoted[1:]
+				continue
+			}
+			if after := strings.TrimSpace(quoted); after == "" {
+				return b.String(), "", false
+			}
+			if rest, ok := strings.CutPrefix(strings.TrimLeft(quoted, " \t"), ","); ok {
+				return b.String(), rest, true
+			}
+			break
+		}
+	}
+	return strings.Cut(list, ",")
+}
+
+// csvListItem is an SQL expression for a name in a list column of the export: a name with a comma, or one that starts
+// with a double quote, is quoted so that csvItem reads it back whole.
+func csvListItem(name string) string {
+	return `CASE WHEN ` + name + ` ~ '^\s*"|,' THEN '"' || replace(` + name + `, '"', '""') || '"' ELSE ` + name + ` END`
+}
+
+// csvList splits comma-separated cells (see csvItem), trims, and drops empties and case-insensitive
 // repeats. It stops after one item more than an issue may have, so callers see too_many.
 func csvList(cells []string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, cell := range cells {
-		for item := range strings.SplitSeq(cell, ",") {
+		for more := true; more; {
+			var item string
+			item, cell, more = csvItem(cell)
 			item = strings.TrimSpace(item)
 			if key := strings.ToLower(item); item != "" && !seen[key] {
 				if len(out) > csvMaxListSize {
@@ -302,7 +382,10 @@ func csvRowOf(record []string, columns map[api.CsvImportField][]int) csvRow {
 	if len(row.labels) > csvMaxListSize {
 		fail(api.CsvImportFieldLabels, "too_many")
 	}
-	if slices.ContainsFunc(row.labels, func(l string) bool { return utf8.RuneCountInString(l) > 100 || strings.ContainsRune(l, 0) }) {
+	if slices.ContainsFunc(row.labels, func(l string) bool { return strings.ContainsRune(l, 0) }) {
+		fail(api.CsvImportFieldLabels, "invalid_label")
+	}
+	if slices.ContainsFunc(row.labels, func(l string) bool { return utf8.RuneCountInString(l) > 100 }) {
 		fail(api.CsvImportFieldLabels, "too_long")
 	}
 	row.assignees = csvList([]string{cell(api.CsvImportFieldAssignees)})

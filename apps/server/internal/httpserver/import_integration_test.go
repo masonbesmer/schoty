@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -138,9 +139,10 @@ func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 		t.Fatalf("import: %d %s", code, body)
 	}
 	var result struct {
-		Workspace struct{ ID string } `json:"workspace"`
-		Rows      map[string]int      `json:"rows"`
-		Matched   int                 `json:"matchedMembers"`
+		Workspace struct{ ID string }            `json:"workspace"`
+		Rows      map[string]int                 `json:"rows"`
+		Matched   int                            `json:"matchedMembers"`
+		Accounts  []struct{ Email, Role string } `json:"matchedAccounts"`
 	}
 	mustDecode(t, body, &result)
 	b := "/api/v2/workspaces/" + result.Workspace.ID
@@ -149,6 +151,14 @@ func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 	}
 	if result.Rows["issues"] != 2 || result.Rows["issue_references"] != 0 || result.Rows["issue_attachments"] != 2 || result.Rows["issue_comments"] != 3 || result.Matched != 2 {
 		t.Fatalf("import result: %s", body)
+	}
+	// The people who now have access are named with their role: the importer is an owner whatever the archive says.
+	roles := map[string]string{}
+	for _, account := range result.Accounts {
+		roles[account.Email] = account.Role
+	}
+	if len(roles) != 2 || roles["member@example.test"] != "member" || roles["owner@example.com"] != "owner" {
+		t.Fatalf("matched accounts: %s", body)
 	}
 	// Same data, new identities; the member keeps access, the source is untouched.
 	copied, _ := issueRequest(t, member, 200, "GET", b+"/issues/by-key/OPS-1", nil, "", "")
@@ -347,6 +357,17 @@ func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 		code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=bad-one&name=Bad", "application/zip", payload)
 		if code != 422 {
 			t.Errorf("%s: got %d %s", name, code, body)
+			continue
+		}
+		// The refusal is in sentences for the person importing, without the database's words (QA P24-002).
+		var refusal struct{ Code, Title, Detail string }
+		mustDecode(t, body, &refusal)
+		text := cmp.Or(refusal.Detail, refusal.Title)
+		if refusal.Code != "invalid_archive" || !regexp.MustCompile(`^[A-Z].*\.$`).MatchString(text) || strings.Contains(text, "SQLSTATE") || strings.Contains(text, "constraint") {
+			t.Errorf("%s: refusal %s", name, body)
+		}
+		if name == "other schema" && !strings.HasPrefix(text, "This archive was made by a newer version of Schoty") {
+			t.Errorf("%s: refusal %s", name, body)
 		}
 	}
 	workspacesAfter, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
@@ -621,7 +642,7 @@ func TestWorkspaceArchiveParentOrder(t *testing.T) {
 		}
 		// ADR 0116's wording, not a later table's constraint error (A12-3); a parent that is in
 		// the archive but in another project is refused by the foreign key itself.
-		if name != "parent in another project" && !strings.Contains(string(body), "row refers to a parent the archive does not contain") {
+		if name != "parent in another project" && !strings.Contains(string(body), "refers to a parent the archive does not contain") {
 			t.Errorf("%s: refusal names the wrong cause: %s", name, body)
 		}
 	}

@@ -376,6 +376,7 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 		return nil, err
 	}
 	out.HasPassword = &has
+	out.RecentAuthSeconds = new(h.Identity.RecentAuthSeconds(p))
 	return api.GetMe200JSONResponse(out), nil
 }
 
