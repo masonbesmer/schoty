@@ -1,10 +1,10 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Dialog } from "./Dialog.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, requestKey } from "./api.ts";
 import { assistFields, money } from "./admin/AI.tsx";
-import { Alert, useAction } from "./forms.tsx";
+import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
 
 type Field = components["schemas"]["AssistField"];
@@ -32,6 +32,10 @@ export function Assist({ issue }: { issue: Issue }) {
   </section>;
 }
 
+/** The fields ticked at first: the title, else all that the provider may receive. */
+const startWith = (provider: components["schemas"]["AssistProvider"] | undefined): Field[] =>
+  !provider || provider.allowedFields.includes("title") ? ["title"] : provider.allowedFields;
+
 function AssistDialog({ issue, mode, providers, onClose }: {
   issue: Issue; mode: Mode; providers: components["schemas"]["AssistProvider"][]; onClose: () => void;
 }) {
@@ -40,7 +44,7 @@ function AssistDialog({ issue, mode, providers, onClose }: {
   const action = useAction();
   const create = useAction();
   const [providerId, setProviderId] = useState(providers[0]?.id ?? "");
-  const [fields, setFields] = useState<Field[]>(["title"]);
+  const [fields, setFields] = useState<Field[]>(() => startWith(providers[0]));
   const [result, setResult] = useState<{ summary?: string; subtasks?: string[]; usage: Usage }>();
   const [created, setCreated] = useState<Record<string, string>>({});
   const provider = providers.find((p) => p.id === providerId);
@@ -49,8 +53,7 @@ function AssistDialog({ issue, mode, providers, onClose }: {
   const path = { workspace, issue: issue.id };
 
   return <Dialog title={mode === "summary" ? "Summarize issue" : "Suggest subtasks"} onClose={onClose}>
-    <form onSubmit={(event) => {
-      event.preventDefault();
+    <Form action={action} submit={() => {
       setResult(undefined);
       void action.run(async () => {
         const body = { providerId, fields: chosen };
@@ -59,24 +62,29 @@ function AssistDialog({ issue, mode, providers, onClose }: {
           : data(await api.POST("/workspaces/{workspace}/issues/{issue}/ai/subtasks", { params: { path }, body })));
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <label className="field"><span>Provider</span>
-          <select value={providerId} onChange={(event) => { setProviderId(event.target.value); }} data-autofocus>
-            {providers.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.model})</option>)}
-          </select>
-        </label>
-        <fieldset className="checks" aria-describedby="assist-fields-note">
-          <legend>Fields to send</legend>
-          <p id="assist-fields-note" className="muted">Only the fields you check leave this server, and only to the chosen provider.</p>
-          <div className="check-row">{allowed.map((f) => <label key={f.id} className="check">
-            <input type="checkbox" checked={fields.includes(f.id)}
-              onChange={(event) => { setFields(event.target.checked ? [...fields, f.id] : fields.filter((x) => x !== f.id)); }} /> {f.label}
-          </label>)}</div>
-        </fieldset>
-        <Alert>{action.error}</Alert>
-        <button type="submit" disabled={chosen.length === 0}>{action.busy ? "Asking…" : mode === "summary" ? "Summarize" : "Suggest subtasks"}</button>
+      <label className="field"><span>Provider</span>
+        <select value={providerId} data-autofocus onChange={(event) => {
+          const next = providers.find((p) => p.id === event.target.value);
+          setProviderId(event.target.value);
+          // What was ticked stays, unless this provider may receive none of it (P23-012).
+          if (!fields.some((field) => next?.allowedFields.includes(field))) setFields(startWith(next));
+        }}>
+          {providers.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.model})</option>)}
+        </select>
+      </label>
+      <fieldset className="checks" aria-describedby="assist-fields-note">
+        <legend>Fields to send</legend>
+        <p id="assist-fields-note" className="muted">Only the fields you check leave this server, and only to the chosen provider.</p>
+        <div className="check-row">{allowed.map((f) => <label key={f.id} className="check">
+          <input type="checkbox" checked={fields.includes(f.id)}
+            onChange={(event) => { setFields(event.target.checked ? [...fields, f.id] : fields.filter((x) => x !== f.id)); }} /> {f.label}
+        </label>)}</div>
       </fieldset>
-    </form>
+      <FormError />
+      {chosen.length === 0 && <p id="assist-none" className="hint">Tick at least one field to send.</p>}
+      <DialogActions cancel={result ? "Done" : "Cancel"}><button type="submit" disabled={chosen.length === 0} aria-describedby={chosen.length === 0 ? "assist-none" : undefined}>
+        {action.busy ? "Asking…" : mode === "summary" ? "Summarize" : "Suggest subtasks"}</button></DialogActions>
+    </Form>
     {result && <div role="status" aria-label="Result">
       {result.summary !== undefined && <p className="assist-summary">{result.summary}</p>}
       {result.subtasks && <ul className="records" aria-label="Suggested subtasks">{result.subtasks.map((title) => <li key={title} className="trash-row">

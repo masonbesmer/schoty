@@ -1,5 +1,7 @@
 :root {
   /* Colour, spacing, radius and elevation tokens come from @schoty/design-tokens (ADR 0073). */
+  /* The insets of a notch or the home indicator, where overlay.ts reads them to keep menus and popovers clear. */
+  --safe-top: env(safe-area-inset-top, 0px); --safe-right: env(safe-area-inset-right, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px);
   /* One CSS pixel at the default 14px text size: layout sizes are multiples of it, so they follow the reader's text size. */
   --px: calc(1rem / 14);
   /* .875rem follows the reader's browser text size; layout uses rem and em. */
@@ -21,6 +23,8 @@ a { color: var(--accent); text-decoration: none; }
 /* Links inside sentences stay underlined, so color is never the only cue (WCAG 1.4.1); a muted note is a sentence too. */
 a:hover, p a, .muted a { text-decoration: underline; text-underline-offset: .2em; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* A heading that focus moves to keeps some room above it. */
+:is(h1, h2, h3, h4)[tabindex="-1"] { scroll-margin-block-start: 1rem; }
 /* Tabular figures for keys, counts and dates, so columns of them line up. */
 .count, .issue-key, .row-key, .card-key, .date, time { font-variant-numeric: tabular-nums; }
 button, input, select, textarea { font: inherit; }
@@ -69,6 +73,12 @@ form button { justify-self: start; }
 @media (min-width: 651px) { .upgrade-notice summary { display: none; } }
 @media (max-width: 650px) { .upgrade-notice { margin-block: .25rem .5rem; padding-block: .5rem; } }
 .error { color: var(--danger); border-inline-start: 3px solid var(--danger); padding-inline-start: .625rem; }
+/* A form's message at the field it is about (forms.tsx): close under it, and across a one-line form. */
+.notice.error.at-field { margin: .25rem 0 0; padding-block: .375rem; }
+fieldset > .notice.error.at-field { margin-block-start: -.5rem; }
+:is(.inline-form, .labels-new, .row-add) > .notice.error { flex-basis: 100%; order: 1; }
+.notice.error { background: var(--danger-subtle); border-color: color-mix(in srgb, var(--danger) 30%, transparent); border-inline-start-color: var(--danger); }
+:is(input, select, textarea)[aria-invalid="true"] { border-color: var(--danger); }
 .skip { position: fixed; z-index: 5; inset: .5rem auto auto .5rem; transform: translateY(-150%); background: var(--panel); padding: .6rem; }
 .skip:focus { transform: translateY(0); }
 .auth-layout { min-height: 100svh; display: grid; justify-items: center; align-content: start; gap: 1.5rem; padding: clamp(1.5rem, 12vh, 7rem) 1rem; background: var(--canvas); }
@@ -79,7 +89,7 @@ form button { justify-self: start; }
 .auth-card { width: min(100%, 25rem); padding: 2rem 2.25rem; background: var(--panel); border-radius: var(--radius-xl); box-shadow: var(--shadow-1); }
 .auth-card h1 { font-size: var(--text-xl); font-weight: 600; text-align: center; margin-block-end: 1.5rem; }
 .auth-card form button[type="submit"] { min-height: 2.5rem; }
-.auth-card > p, .instruction { color: var(--muted); }
+.auth-card > p:not(.error), .instruction { color: var(--muted); }
 .auth-card form button { justify-self: stretch; }
 .actions, .auth-links { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin-block: 1rem; }
 .auth-links { justify-content: center; }
@@ -192,7 +202,7 @@ textarea { resize: vertical; }
 @media (forced-colors: active) { .menu-button::before { forced-color-adjust: none; background: ButtonText; } }
 td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 @media (pointer: coarse) { td .menu-button { min-height: var(--target); } }
-.menu { position: fixed; z-index: 50; display: grid; min-width: 12rem; max-height: calc(100vh - 8px); overflow-y: auto; padding: .25rem; background: var(--overlay-bg); border-radius: var(--radius-md); box-shadow: var(--shadow-2); }
+.menu { position: fixed; z-index: 50; display: grid; width: max-content; min-width: 12rem; max-width: calc(100vw - 8px); max-height: calc(100svh - 8px - var(--safe-top) - var(--safe-bottom)); overflow-y: auto; padding: .25rem; background: var(--overlay-bg); border-radius: var(--radius-md); box-shadow: var(--shadow-2); }
 .menu [role^="menuitem"] { display: flex; align-items: center; gap: .5rem; min-height: var(--target); padding: .25rem .625rem; border: 0; border-radius: var(--radius-sm); background: none;
   color: var(--ink); font-weight: 400; text-align: start; text-decoration: none; cursor: pointer; }
 .menu [role^="menuitem"]:is(:hover, :focus-visible) { background: var(--hover); }
@@ -231,8 +241,11 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .priority-urgent, .priority-high { color: var(--danger); }
 .priority-medium { color: var(--warn); }
 .hint { margin-block: 0; color: var(--muted); font-size: .857em; }
-.dialog-head { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
+.dialog-head { display: flex; justify-content: space-between; align-items: start; gap: 1rem; margin-block-end: .75rem; }
+.dialog-actions { margin-block: .5rem 0; }
 .dialog-head h2 { margin: 0; font-size: 1.25rem; font-weight: 500; }
+/* A full-size target, centred on the title's first line (1.3 × 1.25rem); its extra size overlaps the space around the row. */
+.dialog-head .dialog-close { flex: none; display: grid; place-items: center; inline-size: var(--target); block-size: var(--target); padding: 0; margin-block: calc((1.625rem - var(--target)) / 2); margin-inline-end: -.5rem; font-size: 1.25rem; line-height: 1; }
 /* Full-page issue view (V12-6, ADR 0073); its layout is css/issue-view.css (ADR 0089). */
 .issue-view { container-type: inline-size; }
 .issue-view:focus { outline: none; }
@@ -291,6 +304,9 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .chips [aria-current] { background: var(--notice); color: var(--accent); outline: 1px solid var(--accent); }
 .checks { border: 1px solid var(--divider); border-radius: var(--radius); padding: .5rem .8rem; margin-block: .5rem; gap: .2rem; }
 .checks legend, .custom-fields legend, .options legend { font-weight: 600; padding-inline: .3rem; }
+.custom-field { min-width: 0; }
+/* Every custom field's label reads the same, whatever its input is. */
+.custom-field :is(.checks > legend, .picker > label) { font-weight: 500; font-size: var(--text-sm); color: var(--muted); }
 .custom-fields, .options { border: 1px solid var(--divider); border-radius: var(--radius); padding: .8rem; }
 .settings .panel:first-of-type { border-block-start: 0; }
 .type-config, .transition { border-bottom: 1px solid var(--divider); padding-block: 1rem; }
@@ -689,7 +705,7 @@ a.key-title { gap: .35em; }
 .chip-remove { border-radius: 0 999px 999px 0; padding-inline: .5rem .65rem; }
 /* A saved view's own filter (A17-14 e): fixed chips, dashed and muted so they read apart from the reader's removable ones. */
 .chip.saved-chip { border-style: dashed; padding: .2rem .75rem; color: var(--muted); max-width: 24rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.popover { margin: 0; padding: .75rem; width: min(22rem, calc(100vw - 16px)); max-height: 70vh; overflow: auto;
+.popover { margin: 0; padding: .75rem; width: min(22rem, calc(100vw - 16px)); max-height: 70svh; overflow: auto;
   border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); color: var(--ink); box-shadow: var(--overlay); }
 .popover .picker-options { position: static; margin-top: .25rem; }
 .filter-fields { display: grid; }
@@ -772,7 +788,7 @@ a.key-title { gap: .35em; }
 .group-toggle[aria-expanded="true"] > .icon { rotate: 90deg; }
 .group-toggle .count { font-weight: 500; }
 .group-add { display: inline-grid; place-items: center; min-width: var(--target); padding: 0; }
-.row-add { display: flex; padding: .375rem .5rem; border-block-end: 1px solid var(--divider); }
+.row-add { display: flex; flex-wrap: wrap; gap: .25rem; padding: .375rem .5rem; border-block-end: 1px solid var(--divider); }
 .row-add input { max-width: 36rem; }
 .issue-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; min-height: 2.75rem; padding: .25rem .5rem; border-block-end: 1px solid var(--divider); }
 /* --faint falls under 4.5:1 on the hover shade in light mode: a hovered row's faint text steps up to --muted (every kind of row). */

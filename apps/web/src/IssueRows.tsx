@@ -2,7 +2,7 @@ import { NavIcon, PriorityIcon, StatusIcon } from "@schoty/design-tokens";
 import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
-import { Alert, Checklist, useAction } from "./forms.tsx";
+import { Checklist, Form, FormError, useAction } from "./forms.tsx";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, TypeLabel } from "./Badges.tsx";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { fieldValueText, shownFields, useNames, type Selection } from "./IssueTable.tsx";
@@ -159,8 +159,7 @@ function QuickAdd({ project, group, names, onClose, onCreated }: {
   const refresh = useRefresh();
   const action = useAction();
   const [title, setTitle] = useState("");
-  return <form className="row-add" onSubmit={(event) => {
-    event.preventDefault();
+  return <Form className="row-add" action={action} fieldset={false} submit={() => {
     void action.run(async () => {
       const { issue, reached, reason } = await createIn(workspace, project, title.trim(), group.status);
       onCreated?.(issue);
@@ -174,8 +173,8 @@ function QuickAdd({ project, group, names, onClose, onCreated }: {
     <input aria-label={`New issue in ${group.label}`} placeholder="Issue title" value={title} required maxLength={500} autoFocus disabled={action.busy}
       onChange={(event) => { setTitle(event.target.value); }}
       onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }} />
-    <Alert>{action.error}</Alert>
-  </form>;
+    <FormError />
+  </Form>;
 }
 
 /** A status group's own next page (the Issues page): how many issues it has not loaded yet, and how to load them. */

@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type CSSProperties } from "react";
 import { api, data, message } from "../api.ts";
-import { Alert, Field, useSuggested, val } from "../forms.tsx";
+import { Alert, Field, fieldError, Form, FormError, useSuggested, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { ConfirmPassword, roleLabel, slugify, useAdminAction } from "./common.tsx";
 import { slugPattern, slugRule } from "../naming.ts";
@@ -116,15 +116,12 @@ export function Import() {
       and recurring issues arrive paused.</p>
     <p className="muted">To get an archive, a workspace owner or admin on the source server opens Settings › Data and chooses Download archive.
       {" "}<SettingsLink section="data">Go to the download for this workspace</SettingsLink></p>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const fields = new FormData(form);
+    <Form action={action} refuses={{ invalid_archive: ["archive"], archive_too_large: ["archive"] }} submit={(fields, form) => {
       const file = fields.get("archive");
       // A new import replaces the last one's outcome; the form empties after success (A12-3).
       setResult(undefined);
       action.run(async () => {
-        if (!(file instanceof File) || file.size === 0) throw new Error("Choose an archive file.");
+        if (!(file instanceof File) || file.size === 0) throw fieldError("Choose an archive file.", "archive");
         setResult(data(await api.POST("/workspaces/import", {
           params: { query: { slug: val(fields, "slug"), name: name.trim() } },
           body: file as unknown as string,
@@ -136,14 +133,13 @@ export function Import() {
         slug.onChange({ target: { value: "" } });
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <label className="field"><span>Archive</span><input name="archive" type="file" accept=".zip,application/zip" required /></label>
-        <Field label="New workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
-        <Field label="Address (slug)" name="slug" aria-describedby="import-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
-        <p id="import-slug-rule" className="muted">Use {slugRule}.</p>
-        <button type="submit">{action.busy ? "Importing…" : "Import"}</button>
-      </fieldset>
-    </form>
+      <label className="field"><span>Archive</span><input name="archive" type="file" accept=".zip,application/zip" required /></label>
+      <Field label="New workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
+      <Field label="Address (slug)" name="slug" aria-describedby="import-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
+      <p id="import-slug-rule" className="muted">Use {slugRule}.</p>
+      <FormError />
+      <button type="submit">{action.busy ? "Importing…" : "Import"}</button>
+    </Form>
     <Alert>{action.error}</Alert>
     {result && <Imported result={result} />}
   </section>;

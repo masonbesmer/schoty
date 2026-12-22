@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useAdminAction } from "./admin/common.tsx";
 import { api, data, message, pages } from "./api.ts";
 import { AuthFrame } from "./Auth.tsx";
-import { Alert } from "./forms.tsx";
+import { Alert, Form, FormError } from "./forms.tsx";
 import { issueCount } from "./naming.ts";
 import { href } from "./route.ts";
 import { runSeed, seedSizes, suggestDemo, type SeedResult, type SeedSize } from "./seed.ts";
@@ -91,9 +91,9 @@ export function Seed() {
     <Alert>{error}</Alert>
     {workspaces && workspaces.length === 0 && <p>You are not an owner or admin of any workspace, so you cannot create projects here.</p>}
     {action.dialog}
-    {workspaces && workspaces.length > 0 && <form className="seed-form" onSubmit={(event) => {
-      event.preventDefault();
-      if (!validKey || started.current) return;
+    {workspaces && workspaces.length > 0 && <Form className="seed-form" action={action} fieldset={false} submit={() => {
+      if (running || started.current) return;
+      if (!validKey) { action.fail("Use 2–10 capital letters or digits for the key, starting with a letter.", "key"); return; }
       started.current = true;
       stop.current = false;
       setDone(undefined); setLog([]);
@@ -115,20 +115,20 @@ export function Seed() {
         </select></label>
         {demos > 0 && <p className="hint">This workspace already has {demos === 1 ? "a demo project" : `${String(demos)} demo projects`}; a run adds another one.</p>}
         <label className="field"><span>Project name</span><input value={name} maxLength={200} onChange={(event) => { setOwnName(event.target.value || undefined); }} /></label>
-        <label className="field"><span>Project key</span><input name="key" value={key} maxLength={10} aria-describedby={`${id}-key`} aria-invalid={!validKey}
+        <label className="field"><span>Project key</span><input name="key" value={key} maxLength={10} aria-describedby={`${id}-key`}
           onChange={(event) => { setOwnKey(event.target.value.toUpperCase()); }} /></label>
         <span id={`${id}-key`} className="hint">2–10 capital letters or digits, starting with a letter. If it is taken, a number is added.</span>
         <fieldset className="choices"><legend>Size</legend>
           {(Object.keys(seedSizes) as SeedSize[]).map((item) => <label key={item} className="check">
             <input type="radio" name="size" value={item} checked={size === item} onChange={() => { setSize(item); }} />{seedSizes[item].label}</label>)}
         </fieldset>
+        <FormError />
       </fieldset>
       <div className="actions">
-        <button type="submit" disabled={running || !validKey}>{running ? "Creating…" : "Create demo data"}</button>
+        <button type="submit" disabled={running}>{running ? "Creating…" : "Create demo data"}</button>
         {running && <button type="button" className="secondary" onClick={() => { stop.current = true; }}>Stop</button>}
       </div>
-    </form>}
-    <Alert>{action.error}</Alert>
+    </Form>}
     {!workspaces && !error && <Loading>Loading workspaces…</Loading>}
     {log.length > 0 && <Log lines={log} />}
     {done && <Alert>{shortfall(done)}</Alert>}

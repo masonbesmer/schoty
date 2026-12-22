@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, check, data, message, versionTag } from "./api.ts";
-import { Alert } from "./forms.tsx";
+import { Alert, Form, FormError } from "./forms.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { useWorkspace } from "./admin/Publications.tsx";
 import { useKey, useScope } from "./issues.ts";
@@ -27,8 +27,7 @@ export function TwoFactorPolicy() {
     <h2 id="security-title">Security</h2>
     <p>Two-step verification is {required ? "required" : "not required"} for members and guests. While it is required, people without an
       authenticator app or a passkey can only set one up, revoke their API tokens or leave the workspace. Service identities and plugins are not affected.</p>
-    {role === "owner" ? <form onSubmit={(event) => {
-      event.preventDefault();
+    {role === "owner" ? <Form action={action} submit={() => {
       setSaved(false);
       action.run(async () => {
         const result = await api.PATCH("/workspaces/{workspace}", {
@@ -43,12 +42,10 @@ export function TwoFactorPolicy() {
         setSaved(true);
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <Alert>{action.error}</Alert>
-        {saved && <p role="status">Saved.</p>}
-        <button type="submit" className={required ? "secondary danger" : undefined}>{required ? "Stop requiring two-step verification" : "Require two-step verification"}</button>
-      </fieldset>
-    </form> : <p className="muted">Only workspace owners change this setting.</p>}
+      <FormError />
+      {saved && <p role="status">Saved.</p>}
+      <button type="submit" className={required ? "secondary danger" : undefined}>{required ? "Stop requiring two-step verification" : "Require two-step verification"}</button>
+    </Form> : <p className="muted">Only workspace owners change this setting.</p>}
   </section>;
 }
 

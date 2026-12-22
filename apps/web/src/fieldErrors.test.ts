@@ -34,8 +34,8 @@ describe("missingRequired (A07-2)", () => {
       { id: "d", definition: { name: "Defaulted", active: true } }, { id: "i", definition: { name: "Inactive", active: false } }],
   };
   it("names a required, active field without a default that the form leaves empty", () => {
-    expect(missingRequired(config, {})).toEqual(["Customer"]);
-    expect(missingRequired(config, { c: null })).toEqual(["Customer"]);
+    expect(missingRequired(config, {})).toEqual([{ id: "c", name: "Customer" }]);
+    expect(missingRequired(config, { c: null })).toEqual([{ id: "c", name: "Customer" }]);
   });
   it("is satisfied by a value or by the template", () => {
     expect(missingRequired(config, { c: { text: "Acme" } })).toEqual([]);

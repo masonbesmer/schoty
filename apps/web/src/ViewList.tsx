@@ -1,7 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { useState } from "react";
 import { ViewSharing } from "./BoardSettings.tsx";
 import { api, check, data, message, requestKey, versionTag } from "./api.ts";
 import { ask } from "./confirm.tsx";
@@ -18,6 +17,8 @@ import { cardFieldsOf, defaultColumns, rowColumns } from "./display.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter } from "./filters.ts";
 import { Loading } from "./loading.tsx";
+import { focusAfter, pageHeading } from "./focus.ts";
+import { LoadMore } from "./LoadMore.tsx";
 
 type Page = components["schemas"]["IssueQueryPage"];
 
@@ -61,10 +62,7 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
           navigate(project ? { workspace, project } : { workspace });
           await refresh();
           // The menu that asked is gone with the view: focus goes to the heading of the page shown next (A06-3).
-          if (!document.activeElement || document.activeElement === document.body) {
-            const heading = document.querySelector<HTMLElement>("#main-content h1");
-            if (heading) { heading.tabIndex = -1; heading.focus(); }
-          }
+          focusAfter(pageHeading);
         }));
     } }] : []),
   ];
@@ -84,7 +82,6 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
   const { workspace } = useScope();
   const key = useKey();
   const [editing, setEditing] = useState(false);
-  const opener = useRef<HTMLElement | null>(null);
   const { chips, filter, setChips } = useURLFilter();
   const projects = useViewProjects(view);
   // With URL chips the view's own query is sent with them added, so the list equals a direct issues/query call.
@@ -117,7 +114,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
           </label>)}
         </fieldset>
       </ViewOptions>}
-      actions={<>{chrome?.extra}<ViewMenu view={view} onEdit={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(true); }} /></>}>
+      actions={<>{chrome?.extra}<ViewMenu view={view} onEdit={() => { setEditing(true); }} /></>}>
       <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects}
         unavailable={view.query ? undefined : "This view’s filter uses something you can’t see or a custom field that was turned off, so it can’t be filtered here."}>
         <SaveToView view={view} chips={chips} />
@@ -131,7 +128,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
       ? <IssueTable issues={items} columns={columns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />
       : <IssueRows issues={items} properties={view.display.columns.length > 0 ? view.display.columns : rowColumns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping}
         groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />)}
-    {results.hasNextPage && <button className="secondary" disabled={results.isFetchingNextPage} onClick={() => void results.fetchNextPage()}>Load more</button>}
-    {editing && <ViewSharing view={view} onClose={() => { flushSync(() => { setEditing(false); }); opener.current?.focus(); }} />}
+    <LoadMore query={results} rows=".issue-rows .row-title > a, .issues .title-cell a" />
+    {editing && <ViewSharing view={view} onClose={() => { setEditing(false); }} />}
   </section>;
 }

@@ -11,7 +11,7 @@ import "./css/code.css";
 import "./css/editor.css";
 import "./css/insert-row.css";
 import { announce } from "./announce.tsx";
-import { Dialog } from "./Dialog.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import { AttachIcon, EmojiIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
@@ -239,7 +239,7 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
     {editor && createPortal(<FormatMenu editor={editor} linking={linking} />, menuElement)}
     {suggesting && <MentionSuggestions id={listId} suggesting={suggesting} current={current} />}
     {insert && editable && editor && <InsertRow editor={editor} people={people} onAttach={onAttach} onFormula={setFormula} />}
-    {formula && editor && <FormulaDialog formula={formula} onClose={() => { setFormula(undefined); editor.commands.focus(); }} />}
+    {formula && editor && <FormulaDialog formula={formula} returnFocus={() => editor.view.dom} onClose={() => { setFormula(undefined); }} />}
   </div>;
 }
 
@@ -271,9 +271,9 @@ function MentionSuggestions({ id, suggesting, current }: { id: string; suggestin
 }
 
 /** The formula's LaTeX in the app's own dialog (A05-6), in place of the browser's prompt. */
-function FormulaDialog({ formula, onClose }: { formula: Formula; onClose: () => void }) {
+function FormulaDialog({ formula, returnFocus, onClose }: { formula: Formula; returnFocus: () => Element; onClose: () => void }) {
   const [latex, setLatex] = useState(formula.latex);
-  return <Dialog title="Formula" onClose={onClose}>
+  return <Dialog title="Formula" returnFocus={returnFocus} onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -283,10 +283,7 @@ function FormulaDialog({ formula, onClose }: { formula: Formula; onClose: () => 
     }}>
       <label className="field"><span>LaTeX</span>
         <textarea rows={3} value={latex} data-autofocus spellCheck={false} onChange={(event) => { setLatex(event.target.value); }} /></label>
-      <div className="actions">
-        <button type="submit" disabled={!latex.trim()}>Apply</button>
-        <button type="button" className="secondary" onClick={onClose}>Cancel</button>
-      </div>
+      <DialogActions><button type="submit" disabled={!latex.trim()}>Apply</button></DialogActions>
     </form>
   </Dialog>;
 }

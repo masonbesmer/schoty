@@ -41,7 +41,7 @@ export function Chip({ label, text, placeholder, icon, popup, disabled = false, 
   const placement: Placement = over ? { over: true } : { gap: 16 };
   return <div className={`prop${small ? " small" : ""}${caret ? " caret" : ""}${pill && !text ? " pill" : ""}`}>
     <span className="prop-label" id={`${id}-label`}>{label}</span>
-    <button ref={anchor} id={`${id}-chip`} type="button" className="prop-value" disabled={disabled} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`} {...tip(disabled ? undefined : chipTooltip[label])}
+    <button ref={anchor} id={`${id}-chip`} type="button" className="prop-value" data-prop={label} disabled={disabled} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`} {...tip(disabled ? undefined : chipTooltip[label])}
       onClick={() => { setRound(round + 1); }}>
       {tone ? <span className={`lozenge ${tone}`}>{icon}<Value id={`${id}-value`} text={text} placeholder={placeholder} /></span>
         : <>{icon}<Value id={`${id}-value`} text={text} placeholder={placeholder} /></>}{caret && <CaretIcon />}
