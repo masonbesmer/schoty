@@ -20,8 +20,8 @@ few pixels.
    nothing. A drop's place is the gap nearest the pointer, and a line shows it.
 2. **A moved card is drawn from the move's answer**, in the filtered and sorted query too, and keeps focus in its new column
    until the refetched board is drawn.
-3. **Card fields** gain `milestone` and `children`. Absent still means all. A view that stored its own list before this has
-   neither in it, so its cards stop showing the milestone and the child count until someone switches them on.
+3. **Card fields** gain `milestone` and `children`. Absent still means all. Every card showed both before this, so
+   migration 00155 adds them to the views that stored their own list, and their cards stay as they were.
 4. **Display switches are optimistic**: they change at once, are sent one after another with the version the last answer gave,
    and go back if one is refused.
 5. **No board swimlanes in this release.** Boards draw status columns; the stored `grouping` of a board is kept and unused.
