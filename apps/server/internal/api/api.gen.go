@@ -1480,6 +1480,24 @@ func (e GitProvider) Valid() bool {
 	}
 }
 
+// Defines values for GrantableUserKind.
+const (
+	GrantableUserKindPerson  GrantableUserKind = "person"
+	GrantableUserKindService GrantableUserKind = "service"
+)
+
+// Valid indicates whether the value is a known member of the GrantableUserKind enum.
+func (e GrantableUserKind) Valid() bool {
+	switch e {
+	case GrantableUserKindPerson:
+		return true
+	case GrantableUserKindService:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	HealthStatusOk HealthStatus = "ok"
@@ -2500,6 +2518,24 @@ const (
 func (e TokenResponseTokenType) Valid() bool {
 	switch e {
 	case Bearer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UnmetRuleRole.
+const (
+	UnmetRuleRoleContributor UnmetRuleRole = "contributor"
+	UnmetRuleRoleManager     UnmetRuleRole = "manager"
+)
+
+// Valid indicates whether the value is a known member of the UnmetRuleRole enum.
+func (e UnmetRuleRole) Valid() bool {
+	switch e {
+	case UnmetRuleRoleContributor:
+		return true
+	case UnmetRuleRoleManager:
 		return true
 	default:
 		return false
@@ -4036,6 +4072,9 @@ type AvailableTransition struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`
 	To   string             `json:"to"`
+
+	// UnmetRules GET transitions only: the rules checked when the transition runs that the issue does not meet now. A required field can be sent with the transition (`fields`).
+	UnmetRules *[]UnmetRule `json:"unmetRules,omitempty"`
 }
 
 // BackgroundImageForm defines model for BackgroundImageForm.
@@ -4780,8 +4819,14 @@ type GitRepositoryList struct {
 type GrantableUser struct {
 	DisplayName string             `json:"displayName"`
 	Id          openapi_types.UUID `json:"id"`
-	Role        WorkspaceRole      `json:"role"`
+
+	// Kind A person or a service identity.
+	Kind GrantableUserKind `json:"kind"`
+	Role WorkspaceRole     `json:"role"`
 }
+
+// GrantableUserKind A person or a service identity.
+type GrantableUserKind string
 
 // GrantableUserPage defines model for GrantableUserPage.
 type GrantableUserPage struct {
@@ -5980,7 +6025,10 @@ type Problem struct {
 	Title       string                 `json:"title"`
 	Transitions *[]AvailableTransition `json:"transitions,omitempty"`
 	Type        string                 `json:"type"`
-	Warnings    *[]string              `json:"warnings,omitempty"`
+
+	// UnmetRules With transition_unavailable and transition_validation_failed, every rule the change does not meet, with the field or the approvals it asks for (ADR 0179).
+	UnmetRules *[]UnmetRule `json:"unmetRules,omitempty"`
+	Warnings   *[]string    `json:"warnings,omitempty"`
 }
 
 // Project defines model for Project.
@@ -6648,6 +6696,15 @@ type TotpStatus struct {
 	Enabled bool `json:"enabled"`
 }
 
+// TransitionRoute How an issue gets from its status to the status asked for with `to` (ADR 0179).
+type TransitionRoute struct {
+	// Steps The shortest run of defined transitions there whose rules all pass for the caller now. Done and Canceled statuses are entered only by the last one. Empty when there is none.
+	Steps []AvailableTransition `json:"steps"`
+
+	// UnmetRules Without a route, the rules that stop the caller on the way; empty when no transitions lead there at all.
+	UnmetRules *[]UnmetRule `json:"unmetRules,omitempty"`
+}
+
 // UnavailableTransition defines model for UnavailableTransition.
 type UnavailableTransition struct {
 	// FailedRules The kinds of the workflow rules whose failure keeps the transition unavailable (as Problem.failedRules).
@@ -6655,7 +6712,34 @@ type UnavailableTransition struct {
 	Id          openapi_types.UUID `json:"id"`
 	Name        string             `json:"name"`
 	To          string             `json:"to"`
+
+	// UnmetRules The same rules with the field or the approvals they ask for (as Problem.unmetRules).
+	UnmetRules *[]UnmetRule `json:"unmetRules,omitempty"`
 }
+
+// UnmetRule A workflow rule an issue does not meet now, and what would meet it (ADR 0179).
+type UnmetRule struct {
+	// FieldId field-required and field-equals: the field.
+	FieldId *openapi_types.UUID `json:"fieldId,omitempty"`
+
+	// FieldName The field's name.
+	FieldName *string `json:"fieldName,omitempty"`
+
+	// Given approvals: how many count for the caller now.
+	Given *int32 `json:"given,omitempty"`
+
+	// Kind The rule's kind (WorkflowRule.kind).
+	Kind string `json:"kind"`
+
+	// Needed approvals: how many are needed.
+	Needed *int32 `json:"needed,omitempty"`
+
+	// Role approvals: whose approvals count.
+	Role *UnmetRuleRole `json:"role,omitempty"`
+}
+
+// UnmetRuleRole approvals: whose approvals count.
+type UnmetRuleRole string
 
 // UpgradeNotice defines model for UpgradeNotice.
 type UpgradeNotice struct {
@@ -6885,8 +6969,11 @@ type WorkflowTransitionPage struct {
 	Items          []AvailableTransition `json:"items"`
 
 	// OpenTransitions The issue's workflow has open transitions (ADR 0093).
-	OpenTransitions *bool            `json:"openTransitions,omitempty"`
-	Statuses        []WorkflowStatus `json:"statuses"`
+	OpenTransitions *bool `json:"openTransitions,omitempty"`
+
+	// Route How an issue gets from its status to the status asked for with `to` (ADR 0179).
+	Route    *TransitionRoute `json:"route,omitempty"`
+	Statuses []WorkflowStatus `json:"statuses"`
 
 	// Unavailable Defined transitions from the issue's current status whose condition the caller does not meet now, each with the kinds of the rules that failed, so clients can show them disabled with the reason (ADR 0155). Empty for read-only callers.
 	Unavailable *[]UnavailableTransition `json:"unavailable,omitempty"`
@@ -7687,6 +7774,11 @@ type TransitionIssueParams struct {
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListIssueTransitionsParams defines parameters for ListIssueTransitions.
+type ListIssueTransitionsParams struct {
+	To *string `form:"to,omitempty" json:"to,omitempty"`
+}
+
 // ListIssueLabelsParams defines parameters for ListIssueLabels.
 type ListIssueLabelsParams struct {
 	Cursor    *Cursor             `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -8165,6 +8257,12 @@ type ListWorkflowsParams struct {
 type CreateWorkflowParams struct {
 	// IdempotencyKey Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation.
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// DiscardWorkflowDraftParams defines parameters for DiscardWorkflowDraft.
+type DiscardWorkflowDraftParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
 // CloneWorkflowDraftParams defines parameters for CloneWorkflowDraft.
@@ -9074,7 +9172,7 @@ type ServerInterface interface {
 	TransitionIssue(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID, params TransitionIssueParams)
 
 	// (GET /workspaces/{workspace}/issues/{issue}/transitions)
-	ListIssueTransitions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID)
+	ListIssueTransitions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID, params ListIssueTransitionsParams)
 
 	// (DELETE /workspaces/{workspace}/issues/{issue}/watch)
 	UnwatchIssue(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID)
@@ -9492,6 +9590,9 @@ type ServerInterface interface {
 
 	// (GET /workspaces/{workspace}/workflows/{workflow})
 	GetWorkflow(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID)
+
+	// (DELETE /workspaces/{workspace}/workflows/{workflow}/draft)
+	DiscardWorkflowDraft(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params DiscardWorkflowDraftParams)
 
 	// (POST /workspaces/{workspace}/workflows/{workflow}/draft)
 	CloneWorkflowDraft(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params CloneWorkflowDraftParams)
@@ -10356,7 +10457,7 @@ func (_ Unimplemented) TransitionIssue(w http.ResponseWriter, r *http.Request, w
 }
 
 // (GET /workspaces/{workspace}/issues/{issue}/transitions)
-func (_ Unimplemented) ListIssueTransitions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID) {
+func (_ Unimplemented) ListIssueTransitions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID, params ListIssueTransitionsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -11052,6 +11153,11 @@ func (_ Unimplemented) CreateWorkflow(w http.ResponseWriter, r *http.Request, wo
 
 // (GET /workspaces/{workspace}/workflows/{workflow})
 func (_ Unimplemented) GetWorkflow(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /workspaces/{workspace}/workflows/{workflow}/draft)
+func (_ Unimplemented) DiscardWorkflowDraft(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params DiscardWorkflowDraftParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -17785,8 +17891,24 @@ func (siw *ServerInterfaceWrapper) ListIssueTransitions(w http.ResponseWriter, r
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssueTransitionsParams
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListIssueTransitions(w, r, workspace, issue)
+		siw.Handler.ListIssueTransitions(w, r, workspace, issue, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24797,6 +24919,65 @@ func (siw *ServerInterfaceWrapper) GetWorkflow(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// DiscardWorkflowDraft operation middleware
+func (siw *ServerInterfaceWrapper) DiscardWorkflowDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "workflow" -------------
+	var workflow WorkflowID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workflow", chi.URLParam(r, "workflow"), &workflow, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workflow", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DiscardWorkflowDraftParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DiscardWorkflowDraft(w, r, workspace, workflow, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CloneWorkflowDraft operation middleware
 func (siw *ServerInterfaceWrapper) CloneWorkflowDraft(w http.ResponseWriter, r *http.Request) {
 
@@ -26119,6 +26300,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/workflows/{workflow}", wrapper.GetWorkflow)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/workspaces/{workspace}/workflows/{workflow}/draft", wrapper.DiscardWorkflowDraft)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspace}/workflows/{workflow}/draft", wrapper.CloneWorkflowDraft)
@@ -34181,6 +34365,7 @@ func (response TransitionIssuedefaultApplicationProblemPlusJSONResponse) VisitTr
 type ListIssueTransitionsRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Issue     IssueID     `json:"issue"`
+	Params    ListIssueTransitionsParams
 }
 
 type ListIssueTransitionsResponseObject interface {
@@ -41049,6 +41234,63 @@ func (response GetWorkflowdefaultApplicationProblemPlusJSONResponse) VisitGetWor
 	return err
 }
 
+type DiscardWorkflowDraftRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Workflow  WorkflowID  `json:"workflow"`
+	Params    DiscardWorkflowDraftParams
+}
+
+type DiscardWorkflowDraftResponseObject interface {
+	VisitDiscardWorkflowDraftResponse(w http.ResponseWriter) error
+}
+
+type DiscardWorkflowDraft200ResponseHeaders struct {
+	ETag *string
+}
+
+type DiscardWorkflowDraft200JSONResponse struct {
+	Body    Workflow
+	Headers DiscardWorkflowDraft200ResponseHeaders
+}
+
+func (response DiscardWorkflowDraft200JSONResponse) VisitDiscardWorkflowDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardWorkflowDraftdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DiscardWorkflowDraftdefaultApplicationProblemPlusJSONResponse) VisitDiscardWorkflowDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CloneWorkflowDraftRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Workflow  WorkflowID  `json:"workflow"`
@@ -42290,6 +42532,9 @@ type StrictServerInterface interface {
 
 	// (GET /workspaces/{workspace}/workflows/{workflow})
 	GetWorkflow(ctx context.Context, request GetWorkflowRequestObject) (GetWorkflowResponseObject, error)
+
+	// (DELETE /workspaces/{workspace}/workflows/{workflow}/draft)
+	DiscardWorkflowDraft(ctx context.Context, request DiscardWorkflowDraftRequestObject) (DiscardWorkflowDraftResponseObject, error)
 
 	// (POST /workspaces/{workspace}/workflows/{workflow}/draft)
 	CloneWorkflowDraft(ctx context.Context, request CloneWorkflowDraftRequestObject) (CloneWorkflowDraftResponseObject, error)
@@ -47220,11 +47465,12 @@ func (sh *strictHandler) TransitionIssue(w http.ResponseWriter, r *http.Request,
 }
 
 // ListIssueTransitions operation middleware
-func (sh *strictHandler) ListIssueTransitions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID) {
+func (sh *strictHandler) ListIssueTransitions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID, params ListIssueTransitionsParams) {
 	var request ListIssueTransitionsRequestObject
 
 	request.Workspace = workspace
 	request.Issue = issue
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ListIssueTransitions(ctx, request.(ListIssueTransitionsRequestObject))
@@ -51434,6 +51680,34 @@ func (sh *strictHandler) GetWorkflow(w http.ResponseWriter, r *http.Request, wor
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetWorkflowResponseObject); ok {
 		if err := validResponse.VisitGetWorkflowResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DiscardWorkflowDraft operation middleware
+func (sh *strictHandler) DiscardWorkflowDraft(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params DiscardWorkflowDraftParams) {
+	var request DiscardWorkflowDraftRequestObject
+
+	request.Workspace = workspace
+	request.Workflow = workflow
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DiscardWorkflowDraft(ctx, request.(DiscardWorkflowDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DiscardWorkflowDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DiscardWorkflowDraftResponseObject); ok {
+		if err := validResponse.VisitDiscardWorkflowDraftResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

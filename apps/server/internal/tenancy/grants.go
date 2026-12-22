@@ -163,7 +163,7 @@ func (s *Service) ListGrantableUsers(ctx context.Context, actor, workspace, proj
 			page.NextCursor = encodeCursor(rows[limit-1].UserID)
 		}
 		for _, row := range rows {
-			page.Items = append(page.Items, api.GrantableUser{Id: row.UserID, DisplayName: row.DisplayName, Role: api.WorkspaceRole(row.Role)})
+			page.Items = append(page.Items, api.GrantableUser{Id: row.UserID, DisplayName: row.DisplayName, Role: api.WorkspaceRole(row.Role), Kind: api.GrantableUserKind(row.Kind)})
 		}
 		return nil
 	})

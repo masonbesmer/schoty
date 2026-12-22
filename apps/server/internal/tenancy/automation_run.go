@@ -825,11 +825,11 @@ func (m issueMutation) describeTransitionRules(ctx context.Context, project uuid
 	if personal {
 		desc += " Role and approval rules were checked for you; the rule acts as its owner or service identity."
 	}
-	if ok, kinds := flow.Explain(edge.Condition, state.leaf); !ok {
-		return desc, TransitionRuleError{ErrTransitionUnavailable, kinds}
+	if err := state.refused(ErrTransitionUnavailable, edge.Condition); err != nil {
+		return desc, err
 	}
-	if ok, kinds := flow.Explain(edge.Validator, state.leaf); !ok {
-		return desc, TransitionRuleError{ErrTransitionValidator, kinds}
+	if err := state.refused(ErrTransitionValidator, edge.Validator); err != nil {
+		return desc, err
 	}
 	if state.hasIncomplete("blocked-by") {
 		return desc, ErrTransitionWarning
