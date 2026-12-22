@@ -539,9 +539,15 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
       return (element?.getAttribute("aria-label") ?? labelled ?? element?.textContent ?? "").trim();
     }));
   }
-  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Status Backlog", "Description", "Attach files", "Table", "Mention", "Emoji", "More inserts", "Add sub-issue",
+  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Status Backlog", "Description", "Attach files", "Add sub-issue",
     "Add a comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date"]) {
     expect([...reached], name).toContain(name);
+  }
+  // The insert row is one Tab stop; the arrow keys go through its buttons (P16-017).
+  await view.locator(".description-field").getByRole("button", { name: "Attach files" }).focus();
+  for (const name of ["Table", "Mention", "Emoji", "More inserts"]) {
+    await page.keyboard.press("ArrowRight");
+    await expect(view.locator(".description-field").getByRole("button", { name })).toBeFocused();
   }
 
   // Description: typing saves itself; selecting text shows the Formatting menu (ADR 0085).

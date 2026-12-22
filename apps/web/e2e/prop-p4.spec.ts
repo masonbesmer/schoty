@@ -104,7 +104,7 @@ test("A05-12, A17-20: Attach in the comment box inserts the image; it shows in t
   await expect(page.locator(".activity-list .comment img.schoty-image")).toBeVisible();
   const attachments = page.getByRole("region", { name: "Attachments" });
   await expect(attachments.locator("img.attachment-thumb")).toBeVisible();
-  await expect(attachments.getByRole("link", { name: `shot-${run}.png` })).toBeVisible();
+  await expect(attachments.getByRole("link", { name: `shot-${run}.png`, exact: true })).toBeVisible();
 });
 
 test("A05-11: an https image is stored but shown as a link that is not loaded", async ({ page }) => {

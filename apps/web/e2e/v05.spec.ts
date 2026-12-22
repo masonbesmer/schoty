@@ -343,10 +343,12 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   await press("Move widget 1 left");
   await press("Remove widget 1");
   await press("Save dashboard");
-  await expect(page.getByRole("alert")).toContainText("Someone else changed this dashboard");
+  await expect(page.getByRole("alert")).toContainText("This dashboard changed since you started editing");
   const kept = await get<Stored>(page, `/workspaces/${workspace}/dashboards/${dashboardId}`);
   expect([kept.version, kept.name, kept.widgets.length]).toEqual([before.version + 1, "Team overview (renamed)", 2]);
-  await press("Discard my changes and reload");
+  await press("Discard my edits and load it");
+  await expect(page.getByLabel("Dashboard name")).toHaveValue("Team overview (renamed)");
+  await press("Cancel");
 
   // Remove a widget and save: the server keeps only the other one, unmoved.
   await press("Edit dashboard");
