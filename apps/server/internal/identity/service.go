@@ -64,6 +64,7 @@ type Service struct {
 	inviteLimiter *Limiter
 	credentialIP  *Limiter // setup, invitation and password-reset attempts per client IP (ID-2)
 	reauthHourly  *Limiter // failed re-authentications per user over an hour (ID-5)
+	ended         func(user uuid.UUID)
 }
 
 type Option func(*Service)
@@ -407,13 +408,25 @@ func (s *Service) Authenticate(ctx context.Context, secret string) (Principal, e
 		SecondFactor: row.SecondFactor}, nil
 }
 
+// OnSessionsEnded sets what runs after a committed change that may have ended a person's sessions, so
+// their open event streams are checked at once instead of at the next heartbeat. Call it before serving.
+func (s *Service) OnSessionsEnded(fn func(user uuid.UUID)) { s.ended = fn }
+
+// sessionsEnded reports a change that committed (err is nil) and passes err on.
+func (s *Service) sessionsEnded(user uuid.UUID, err error) error {
+	if err == nil && s.ended != nil {
+		s.ended(user)
+	}
+	return err
+}
+
 func (s *Service) Logout(ctx context.Context, m Meta, p Principal) error {
-	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+	return s.sessionsEnded(p.UserID, s.tx(ctx, func(q *sqlcdb.Queries) error {
 		if _, err := q.RevokeSession(ctx, sqlcdb.RevokeSessionParams{ID: p.SessionID, UserID: p.UserID}); err != nil {
 			return err
 		}
 		return s.audit(ctx, q, m, &p.UserID, "auth.logout", "session", p.SessionID.String(), nil)
-	})
+	}))
 }
 
 func (s *Service) User(ctx context.Context, id uuid.UUID) (sqlcdb.User, error) {
@@ -426,7 +439,7 @@ func (s *Service) Sessions(ctx context.Context, user uuid.UUID) ([]sqlcdb.ListUs
 
 // RevokeSession ends one of the caller's own sessions (404 for anyone else's).
 func (s *Service) RevokeSession(ctx context.Context, m Meta, p Principal, id uuid.UUID) error {
-	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+	return s.sessionsEnded(p.UserID, s.tx(ctx, func(q *sqlcdb.Queries) error {
 		n, err := q.RevokeSession(ctx, sqlcdb.RevokeSessionParams{ID: id, UserID: p.UserID})
 		if err != nil {
 			return err
@@ -435,5 +448,5 @@ func (s *Service) RevokeSession(ctx context.Context, m Meta, p Principal, id uui
 			return ErrNotFound
 		}
 		return s.audit(ctx, q, m, &p.UserID, "auth.session_revoked", "session", id.String(), nil)
-	})
+	}))
 }

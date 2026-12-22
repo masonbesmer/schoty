@@ -255,7 +255,7 @@ func (s *Service) ConfirmTOTP(ctx context.Context, m Meta, p Principal, code str
 		}
 		return s.audit(ctx, q, m, &p.UserID, "mfa.totp_enabled", "user", p.UserID.String(), nil)
 	})
-	return codes, err
+	return codes, s.sessionsEnded(p.UserID, err)
 }
 
 func (s *Service) replaceRecoveryCodes(ctx context.Context, q *sqlcdb.Queries, p Principal) ([]string, error) {

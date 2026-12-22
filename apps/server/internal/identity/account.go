@@ -50,7 +50,7 @@ func (s *Service) ChangePassword(ctx context.Context, m Meta, p Principal, curre
 	if err != nil {
 		return err
 	}
-	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+	return s.sessionsEnded(p.UserID, s.tx(ctx, func(q *sqlcdb.Queries) error {
 		if u, err := q.GetUser(ctx, p.UserID); err != nil || u.Kind != "person" || u.Status != "active" {
 			return ErrForbidden
 		}
@@ -68,5 +68,5 @@ func (s *Service) ChangePassword(ctx context.Context, m Meta, p Principal, curre
 			action = "password.set"
 		}
 		return s.audit(ctx, q, m, &p.UserID, action, "user", p.UserID.String(), nil)
-	})
+	}))
 }
