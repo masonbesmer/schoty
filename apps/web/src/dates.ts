@@ -121,13 +121,6 @@ export function shortDate(value: string, now = new Date(), zone = timeZone()): {
     : { short: formatDate(value, short, zone), full: formatDate(value, { dateStyle: "full" }, zone) };
 }
 
-/** "start → due", or the one date set: the Upcoming dates widget lists issues in start-date order, so it shows that date (A08-3). */
-export function dateRange({ startDate, dueDate }: { startDate?: string | null | undefined; dueDate?: string | null | undefined }) {
-  if (startDate && dueDate) return startDate === dueDate ? startDate : `${startDate} → ${dueDate}`;
-  if (startDate) return `starts ${startDate}`;
-  return dueDate ? `due ${dueDate}` : undefined;
-}
-
 /** Why an issue is listed on an agenda day: it starts, is due, both, or is under way (carried in from earlier, or today). */
 export type AgendaMark = "start" | "due" | "both" | "ongoing";
 export type AgendaDay<T> = { day: string; entries: { item: T; mark: AgendaMark }[] };

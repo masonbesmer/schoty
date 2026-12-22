@@ -1,4 +1,5 @@
 import type { IssuePatch } from "@schoty/sdk";
+import { labelOptions } from "./labels.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -389,7 +390,7 @@ function AssigneesForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
 
 function LabelsForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const [labels, setLabels] = useState(issue.labelIds);
-  const options = (useProjectLabels(issue.projectId).data ?? []).map((item) => ({ id: item.id, label: item.name }));
+  const options = labelOptions(useProjectLabels(issue.projectId).data);
   return <FieldForm issue={issue} onDone={onDone} now={(on) => listed(on.labelIds, options, "another label")} change={(on) => Promise.resolve(same(labels, on.labelIds) ? undefined
     : [{ labelIds: labels }, `Updated the labels of ${issue.key}.`])}>
     <Picker label="Labels" options={options} selected={labels} onChange={setLabels} />

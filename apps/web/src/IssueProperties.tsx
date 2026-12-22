@@ -1,4 +1,5 @@
 import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
+import { labelOptions } from "./labels.tsx";
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -427,7 +428,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   const unnamed = useUnnamed(issue.projectId);
   const known = usePeople([issue.projectId]);
-  const labels = (useProjectLabels(issue.projectId).data ?? []).map((item) => ({ id: item.id, label: item.name }));
+  const labels = labelOptions(useProjectLabels(issue.projectId).data);
   const milestones = useMilestones(issue.projectId).data?.filter((m) => m.state === "open" || m.id === issue.milestoneId) ?? [];
   const priority = useProperty<Issue["priority"]>(save, (value) => ({ priority: value }));
   const assignees = useProperty<string[]>(save, (value) => ({ assigneeIds: value }));
@@ -447,7 +448,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const priorityItems = priorityOrder.map((item) => ({ id: item, label: priorityLabel[item] ?? item, icon: item === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={item} /> }));
   const personItems = [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
     .map((person) => ({ ...person, icon: <Avatar name={person.label} />, group: person.id === user ? "Current user" : "Members" }));
-  const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.label} /> }));
+  const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.name} /> }));
   const milestoneItems = [{ id: "", label: "No milestone", icon: <NavIcon name="milestones" /> },
     ...milestones.map((m) => ({ id: m.id, label: m.state === "closed" ? `${m.name} (closed)` : m.name, icon: <NavIcon name="milestones" /> }))];
   return <aside id="issue-aside" className="issue-aside" aria-label="Properties">

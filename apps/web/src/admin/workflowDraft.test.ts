@@ -19,6 +19,8 @@ describe("draftProblems (A07-8)", () => {
   } as unknown as components["schemas"]["WorkflowDefinition"];
   it("names the status and transition in the way", () => {
     expect(draftProblems(def)).toEqual(["Status done needs a name.", "Transition “Loop” goes from To do to itself; choose another To status."]);
+    const twice = { ...def, statuses: [def.statuses[0], { ...def.statuses[1], name: "to DO " }], transitions: [] } as typeof def;
+    expect(draftProblems(twice)).toEqual(["Two statuses are named “to DO”. Give each a name of its own."]); // P18-010
     expect(draftProblems({ ...def, initialStatus: "gone" })).toContain("Choose the status new issues start in.");
   });
 });

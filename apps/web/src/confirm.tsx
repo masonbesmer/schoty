@@ -2,8 +2,11 @@ import { useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 
-/** `typed`: the action stays disabled until this text (a name) is typed exactly, for what cannot be undone (A03-13). */
-type Question = { title: string; detail?: string; action: string; typed?: string };
+/**
+ * `typed`: the action stays disabled until this text (a name) is typed exactly, for what cannot be undone (A03-13).
+ * `dismiss` renames Cancel, for an action that is itself a cancel.
+ */
+type Question = { title: string; detail?: string; action: string; typed?: string; dismiss?: string };
 let open: (Question & { onConfirm: () => void; id: number }) | undefined;
 let asked = 0;
 const listeners = new Set<() => void>();
@@ -30,7 +33,7 @@ function Asking({ question }: { question: NonNullable<typeof open> }) {
     {question.detail && <p>{question.detail}</p>}
     {question.typed !== undefined && <label className="field"><span>Type {question.typed} to confirm</span>
       <input value={typed} data-autofocus autoComplete="off" spellCheck={false} onChange={(event) => { setTyped(event.target.value); }} /></label>}
-    <DialogActions safe={question.typed === undefined}>
+    <DialogActions safe={question.typed === undefined} {...(question.dismiss && { cancel: question.dismiss })}>
       <button type="button" className="danger-fill" disabled={question.typed !== undefined && typed !== question.typed}
         onClick={() => { cancel(); question.onConfirm(); }}>{question.action}</button>
     </DialogActions>

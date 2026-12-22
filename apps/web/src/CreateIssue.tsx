@@ -1,4 +1,5 @@
 import { NavIcon, PriorityIcon, TypeIcon } from "@schoty/design-tokens";
+import { labelOptions } from "./labels.tsx";
 import type { RichTextDoc } from "@schoty/sdk";
 import { Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -121,7 +122,7 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
   const templates = useTemplates(project.id).data;
   const people = (useAssignable(project.id).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   const mentionable = useMentionable(project.id);
-  const labels = (useProjectLabels(project.id).data ?? []).map((item) => ({ id: item.id, label: item.name }));
+  const labels = labelOptions(useProjectLabels(project.id).data);
   const milestones = useMilestones(project.id).data?.filter((item) => item.state === "open") ?? [];
   const { upload } = useUpload();
   const resolveIssueKey = useIssueKeys();
@@ -207,7 +208,7 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
   // People in groups: the current user first, then the others.
   const personItems = [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
     .map((person) => ({ ...person, icon: <Avatar name={person.label} />, group: person.id === user ? "Current user" : "Members" }));
-  const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.label} /> }));
+  const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.name} /> }));
   const milestoneItems = [{ id: "", label: "No milestone", icon: <NavIcon name="milestones" /> }, ...milestones.map((item) => ({ id: item.id, label: item.name, icon: <NavIcon name="milestones" /> }))];
   const typeName = typeItems.find((item) => item.id === config?.type.key)?.label ?? "";
   // Ctrl+Enter (⌘+Enter on a Mac) creates the issue from anywhere in the dialog, the title or the description (INT-05).

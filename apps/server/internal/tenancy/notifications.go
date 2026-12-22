@@ -322,6 +322,29 @@ func (s *Service) MarkNotification(ctx context.Context, actor, workspace, id uui
 	return n, err
 }
 
+// MarkNotifications marks up to 100 of the caller's visible notifications read or unread in one step.
+func (s *Service) MarkNotifications(ctx context.Context, actor, workspace uuid.UUID, ids []uuid.UUID, read bool) (int64, error) {
+	var n int64
+	if len(ids) == 0 {
+		return n, IssueFieldError{Field: "ids", Code: "required"}
+	}
+	if len(ids) > 100 {
+		return n, IssueFieldError{Field: "ids", Code: "too_many"}
+	}
+	err := s.inInbox(ctx, actor, workspace, true, func(m issueMutation, projects []uuid.UUID) error {
+		q := m.q
+		tag, err := q.tx.Exec(ctx, `UPDATE notifications SET read_at = CASE WHEN $5 THEN statement_timestamp() END WHERE workspace_id = $1 AND id IN (
+			SELECT n.id `+notificationVisible+` AND n.id = ANY($4::uuid[]) AND (n.read_at IS NULL) = $5)`, workspace, actor, projects, ids, read)
+		if n = tag.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		// One event about the recipient, as for the whole inbox: their other tabs and devices read it again.
+		return q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{WorkspaceID: workspace, Type: "notification.all_read",
+			ResourceType: "notification", ResourceID: actor})
+	})
+	return n, err
+}
+
 // MarkAllNotificationsRead marks every visible unread notification read, or those of one kind.
 func (s *Service) MarkAllNotificationsRead(ctx context.Context, actor, workspace uuid.UUID, kind *string) (int64, error) {
 	var n int64
