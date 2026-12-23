@@ -221,3 +221,70 @@ test("P07-012, P10-003, P09-015, P02-005: focus moves on when an action takes it
   await openProject(page, name, "Milestones");
   await expect(page.locator("#main-content h1")).toBeFocused();
 });
+
+test("a page the person scrolled away from stays where they are when their action ends", async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 1000, height: 500 });
+  for (let at = 0; at < 14; at++) {
+    const item = await issue(page, `Away ${String(at)} ${run}`);
+    await call(page, "DELETE", `/workspaces/${workspace}/issues/${item.id}`, undefined, 204, { "If-Match": `"${String(item.version)}"` });
+  }
+  await page.goto(`/?workspace=${workspace}&project=${project}&trash=1`);
+  const restore = page.getByRole("button", { name: /^Restore /u });
+  await expect(restore).toHaveCount(14);
+  let go: () => void = () => undefined;
+  await page.route("**/restore", async (route) => { await new Promise<void>((resolve) => { go = resolve; }); await route.continue(); });
+  const scrolled = () => page.evaluate(() => scrollY);
+
+  // Scrolled up meanwhile: the next row gets focus, and the page stays.
+  await restore.nth(12).click();
+  expect(await scrolled()).toBeGreaterThan(200);
+  await page.mouse.wheel(0, -5_000);
+  await expect.poll(scrolled).toBe(0);
+  go();
+  await expect(restore).toHaveCount(13);
+  await expect(restore.nth(12)).toBeFocused();
+  expect(await scrolled()).toBe(0);
+
+  // Not scrolled: the next row comes into view with its focus, also after a double click.
+  await restore.nth(11).dblclick();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.matches("button:not(:disabled)"))).toBe(false);
+  go();
+  await expect(restore).toHaveCount(12);
+  await expect(restore.nth(11)).toBeFocused();
+  await expect(restore.nth(11)).toBeInViewport();
+
+  // Pressed elsewhere: focus stays out of it.
+  const search = page.getByRole("combobox", { name: /^Search/u }).or(page.getByRole("searchbox")).first();
+  await restore.nth(5).click();
+  await search.click();
+  go();
+  await expect(restore).toHaveCount(11);
+  await page.waitForTimeout(300);
+  await expect(search).toBeFocused();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("Escape pressed again and again keeps a dialog that asks about unsaved text, and its text", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("button", { name: "New template" }).click();
+  const form = page.getByRole("dialog", { name: "New template" });
+  const question = page.getByRole("dialog", { name: "Discard your changes?" });
+  await form.getByLabel("Template name").fill(`Kept ${run}`);
+  for (let press = 1; press <= 9; press++) {
+    await page.keyboard.press("Escape");
+    // The question opens and closes in turn; the form stays under it.
+    await expect(question).toHaveCount(press % 2);
+    await expect.poll(() => page.locator("dialog").evaluateAll((all) => all.every((item) => (item as HTMLDialogElement).open))).toBe(true);
+  }
+  // The question is on top and has focus, so it can be answered.
+  await expect.poll(() => question.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(form.getByLabel("Template name")).toHaveValue(`Kept ${run}`);
+  await form.getByLabel("Template name").click();
+  await page.keyboard.press("Escape");
+  await question.getByRole("button", { name: "Discard" }).click();
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New template" })).toBeFocused();
+});

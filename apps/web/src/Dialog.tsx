@@ -4,6 +4,9 @@ import { isShown } from "./overlay.ts";
 import { Contained, marked } from "./Popover.tsx";
 import { isTouch, takesTyping } from "./touch.ts";
 
+/** The open dialogs, the one opened last at the end. */
+const opened: HTMLDialogElement[] = [];
+
 const Close = createContext<() => void>(() => undefined);
 
 /** The control a dialog opens on: the one it marks with `data-autofocus`, else its first field, else its first button or link; never the header's ×. */
@@ -48,9 +51,28 @@ export function Dialog({ title, children, onClose, className, bare = false, retu
       if (document.activeElement !== dialog || enter()) loading?.disconnect();
     });
     loading?.observe(dialog, { childList: true, subtree: true, attributeFilter: ["disabled"] });
+    opened.push(dialog);
+    let last: Element | null = document.activeElement;
+    const focused = (event: FocusEvent) => { last = event.target as Element; };
+    dialog.addEventListener("focusin", focused);
+    // Pressed again and again, Escape (or a phone's Back) makes the browser close a dialog although `onCancel` kept it, to ask
+    // about unsaved text: it shows again as it was, under any dialog opened from it.
+    const closed = () => {
+      if (dialog.open) return;
+      const above = opened.slice(opened.indexOf(dialog) + 1).filter((item) => item.open);
+      const top = above.at(-1) ?? dialog;
+      const focus = above.length > 0 ? document.activeElement : last;
+      dialog.showModal();
+      for (const item of above) { item.close(); item.showModal(); }
+      if (!top.contains(focus) || !focusOn(focus)) (first(top) ?? top).focus();
+    };
+    dialog.addEventListener("close", closed);
     return () => {
       // This runs before React removes the dialog, so the page behind it is no longer inert when focus goes back.
       loading?.disconnect();
+      dialog.removeEventListener("close", closed);
+      dialog.removeEventListener("focusin", focused);
+      opened.splice(opened.indexOf(dialog), 1);
       dialog.close();
       // Read at close on purpose: the latest `returnFocus`.
       const wanted = back.current;

@@ -1,6 +1,6 @@
 import { useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from "react";
-import { api } from "./api.ts";
+import { api, APIError } from "./api.ts";
 import { InfoTip } from "./Tip.tsx";
 
 export type StreamStatus = "connecting" | "live" | "offline" | "revoked";
@@ -67,6 +67,60 @@ export function invalidateScope(client: QueryClient, scope: QueryKey, segments?:
     void query.promise?.then(refetch, refetch);
   }
   void client.invalidateQueries({ queryKey: scope, predicate: (query) => matches(query) && !fetching(query) }, { cancelRefetch: false });
+}
+
+/** How long after a failed recheck of an access change the next one runs, at first and at most. */
+const RECHECK_MS = 2_000;
+const RECHECK_MAX_MS = 30_000;
+
+/**
+ * What the person may read changed: reads everything on the page again without blanking it, since a form, dialog or page
+ * that loses its data unmounts and takes what was typed with it (ADR 0023). What was read before the change is dropped
+ * when the server refuses it (403 or 404), however late that answer comes; until there is one (offline, a server fault) it
+ * is asked for again and again. What no page shows is dropped at once. Returns how to report a change and how to stop.
+ */
+export function accessRecheck(client: QueryClient, scope: QueryKey) {
+  const cache = client.getQueryCache();
+  /** Queries on the page whose data was read before the latest change. */
+  const unproven = new Set<Query>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let changes = 0;
+  const unsubscribe = cache.subscribe((event) => {
+    const query = event.query as Query;
+    if (!unproven.has(query)) return;
+    if (event.type === "removed") unproven.delete(query);
+    if (event.type !== "updated") return;
+    // Data the app writes into the cache itself (`manual`) is no answer from the server.
+    if (event.action.type === "success" && !event.action.manual) unproven.delete(query);
+    if (event.action.type === "error" && event.action.error instanceof APIError && [403, 404].includes(event.action.error.status)) {
+      unproven.delete(query);
+      query.setState({ data: undefined, dataUpdatedAt: 0 });
+    }
+  });
+  const drop = (queries: Iterable<Query>) => {
+    for (const query of [...queries]) if (query.getObserversCount() === 0) cache.remove(query);
+  };
+  const check = async (wait: number, cancelRefetch: boolean) => {
+    const change = changes;
+    await client.refetchQueries({ queryKey: scope, type: "active", predicate: (query) => cancelRefetch || unproven.has(query) }, { cancelRefetch });
+    if (change !== changes) return;
+    drop(unproven);
+    if (unproven.size > 0) timer = setTimeout(() => { void check(Math.min(RECHECK_MAX_MS, wait * 2), false); }, wait);
+  };
+  return {
+    changed() {
+      changes++;
+      clearTimeout(timer);
+      drop(cache.findAll({ queryKey: scope }));
+      for (const query of cache.findAll({ queryKey: scope })) {
+        // A first read under way may be answered from before the change; it shows nothing yet, so it starts over.
+        if (query.state.data === undefined || !query.isActive()) query.reset();
+        else unproven.add(query);
+      }
+      void check(RECHECK_MS, true);
+    },
+    stop() { changes++; clearTimeout(timer); unsubscribe(); unproven.clear(); },
+  };
 }
 
 /** When each query's latest fetch began (performance.now()), for queries of clients that trackFetchStarts watches. */
@@ -151,6 +205,9 @@ export class Stream {
   private watchdog: ReturnType<typeof setTimeout> | undefined;
   private listeners = new Set<() => void>();
   private refetches = coalescer((segments) => { invalidateScope(this.client, this.key(), segments); });
+  private access: ReturnType<typeof accessRecheck> | undefined;
+  /** Everything is being read again since the server refused the cursor: the subscription that follows needs no other refetch. */
+  private resynced = false;
   /**
    * The workspace's reads wait (gated) until the first subscription, so the data they bring is newer than the stream's
    * start and needs no refetch then; without that, every query of a page load ran twice (ADR 0164). `synced` is undefined
@@ -193,6 +250,7 @@ export class Stream {
   start() {
     if (this.status === "revoked") return;
     this.closed = false;
+    this.access ??= accessRecheck(this.client, this.key());
     this.connect();
   }
 
@@ -279,9 +337,24 @@ export class Stream {
     // the "session ended" screen with its sign-in link (A09-3) instead of the general "Access changed" one.
     void api.GET("/me").catch(() => undefined);
     this.closed = true;
+    this.stopAccess();
     this.client.removeQueries({ queryKey: this.key() });
     this.setStatus("revoked");
     this.socket?.close();
+  }
+
+  private stopAccess() {
+    this.access?.stop();
+    this.access = undefined;
+  }
+
+  /** What the person may read changed, or may have (a cursor the server no longer knows, after its restart). */
+  private accessChanged() {
+    this.presence.clear();
+    this.notify();
+    this.watch(this.watching);
+    this.refreshWorkspaces();
+    this.access?.changed();
   }
 
   private receive(m: Message) {
@@ -299,22 +372,15 @@ export class Stream {
         if (this.synced === undefined) {
           this.release(true);
           invalidateScope(this.client, this.key(), undefined, (query) => !this.readBefore(query));
-        } else if (m.reason !== "resumed") this.invalidate();
+        } else if (m.reason !== "resumed" && !this.resynced) this.invalidate();
+        this.resynced = false;
         this.setStatus("live");
         this.watch(this.watching);
         return;
       case "resync_required":
         this.cursor = m.cursor;
-        if (m.reason === "access_changed") {
-          // Cached data may include projects the user can no longer read:
-          // drop it everywhere and refetch what is on screen.
-          this.presence.clear();
-          this.watch(this.watching);
-          this.refreshWorkspaces();
-          void this.client.resetQueries({ queryKey: this.key() });
-          return;
-        }
-        this.invalidate();
+        this.resynced = m.reason !== "access_changed";
+        this.accessChanged();
         return;
       case "permission_revoked":
         this.revoke();
@@ -367,6 +433,7 @@ export class Stream {
     clearTimeout(this.timer);
     clearTimeout(this.watchdog);
     this.refetches.cancel();
+    this.stopAccess();
     clearInterval(this.presenceTimer);
     const socket = this.socket;
     this.socket = undefined;
