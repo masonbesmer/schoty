@@ -209,7 +209,7 @@ export function useUpload(issue?: Pick<Issue, "id" | "version">) {
 /**
  * The insert row's Attach (ADR 0086, ADR 0108), for the description and the comment box: the files join the issue's
  * attachments, and each that uploaded is inserted at the cursor, a verified image as an image and anything else as a
- * link. `failed` says which files did not, and why.
+ * link. `uploading` while any is on its way; `failed` says which files did not, and why.
  */
 export function useAttach(issue: Pick<Issue, "id" | "version">) {
   const { workspace } = useScope();
@@ -217,8 +217,13 @@ export function useAttach(issue: Pick<Issue, "id" | "version">) {
   const client = useQueryClient();
   const { upload } = useUpload(issue);
   const [failures, setFailures] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(0);
   const attach = async (files: File[]) => {
     setFailures([]);
+    setUploading((count) => count + 1);
+    try { return await send(files); } finally { setUploading((count) => count - 1); }
+  };
+  const send = async (files: File[]) => {
     const links: AttachedLink[] = [];
     const failed: string[] = [];
     for (const file of files) {
@@ -233,7 +238,7 @@ export function useAttach(issue: Pick<Issue, "id" | "version">) {
     setFailures(failed);
     return links;
   };
-  return { attach, failed: failures };
+  return { attach, uploading: uploading > 0, failed: failures };
 }
 
 /** The action row's "Attach files" form; closes once every chosen file is attached. */

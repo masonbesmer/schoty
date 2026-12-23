@@ -22,6 +22,11 @@ describe("saving over someone else's version", () => {
     expect(untouched({ title: "mine", priority: "none" }, before, issue({ priority: "high" }))).toBe(false);
   });
 
+  it("is none when only a mentioned issue was renamed or changed its status", () => {
+    const ref = (title: string) => ({ schemaVersion: 1, type: "doc", content: [{ type: "paragraph", content: [{ type: "issueRef", attrs: { id: "1", key: "A-1", title, statusName: title } }] }] });
+    expect(untouched({ description: text("mine") as never }, issue({ description: ref("Old") }), issue({ description: ref("New"), priority: "high" }))).toBe(true);
+  });
+
   it("compares custom fields one by one", () => {
     const with_ = (a: string, b: string) => issue({ customFields: [{ fieldId: "a", value: { text: a } }, { fieldId: "b", value: { text: b } }] });
     expect(untouched({ customFields: [{ fieldId: "a", value: { text: "mine" } }] }, with_("1", "1"), with_("1", "2"))).toBe(true);

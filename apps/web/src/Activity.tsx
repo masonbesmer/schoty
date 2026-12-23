@@ -8,6 +8,7 @@ import { CodeBlock } from "./CodeBlock.tsx";
 import { ActivityIcon, type ActivityIconName } from "./icons/activity.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { LazyEditor as CommentEditor } from "./chunk.tsx";
+import { ask } from "./confirm.tsx";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
@@ -18,7 +19,7 @@ import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
 import { formatDateTime, formatDay } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
-import { blank, plainText } from "./richtext.ts";
+import { blank, plainText, sameText } from "./richtext.ts";
 import { Loading } from "./loading.tsx";
 import { textColorName } from "@schoty/editor/colors";
 
@@ -130,6 +131,10 @@ function rights(comment: Comment, user: string, can: Capabilities) {
 
 const needsText = "A comment needs some text. To remove it, close this and choose Delete.";
 
+/** Edits of comments not saved yet, by comment, with the version each started from: they outlive the dialog's page as drafts do. */
+const commentEdits = new Map<string, { doc: RichTextDoc; version: number; label: string; issue: string }>();
+holdUnsaved(() => commentEdits.size > 0, () => [...commentEdits.values()].map(({ doc, label, issue }) => ({ label, text: plainText(doc), issue })));
+
 function EditComment({ issue, comment, onClose, returnFocus }: { issue: Issue; comment: Comment; onClose: () => void; returnFocus: () => Element | null }) {
   const { workspace } = useScope();
   const resolveIssueKey = useIssueKeys();
@@ -137,14 +142,28 @@ function EditComment({ issue, comment, onClose, returnFocus }: { issue: Issue; c
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
-  const [body, setBody] = useState<RichTextDoc>();
-  return <Dialog title="Edit comment" returnFocus={returnFocus} onClose={onClose}>
+  const [kept] = useState(() => commentEdits.get(comment.id));
+  const [body, setBody] = useState(kept?.doc);
+  // The version the edit began with: once someone changed the comment, pressing Save again must not write over theirs.
+  const [version] = useState(kept?.version ?? comment.version);
+  const change = (doc: RichTextDoc) => {
+    setBody(doc);
+    // The editor adds an empty line after a code block at the end; it is not sent and is no edit.
+    if (sameText(trimmed(doc), trimmed(comment.body ?? textDoc("")))) commentEdits.delete(comment.id);
+    else commentEdits.set(comment.id, { doc, version, label: `Edited comment on ${issue.key}`, issue: issue.id });
+  };
+  // Escape, × and Cancel ask before they drop what was typed, as in the template form; a save on its way keeps it if it fails.
+  const close = () => {
+    if (action.busy || !commentEdits.has(comment.id)) { onClose(); return; }
+    ask({ title: "Discard your changes?", detail: "What you changed in this comment is not saved.", action: "Discard" }, () => { commentEdits.delete(comment.id); onClose(); });
+  };
+  return <Dialog title="Edit comment" returnFocus={returnFocus} onClose={close}>
     <Form onKeyDownCapture={enterSends} action={action} fieldset={false} submit={() => {
       void action.run(async () => {
         if (!body) { onClose(); return; }
         if (blank(body)) throw new Error(needsText);
         const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}/comments/{comment}", {
-          params: { path: { workspace, issue: issue.id, comment: comment.id }, header: { "If-Match": versionTag(comment.version) } }, body: { body: trimmed(body) },
+          params: { path: { workspace, issue: issue.id, comment: comment.id }, header: { "If-Match": versionTag(version) } }, body: { body: trimmed(body) },
         });
         if (result.response.status === 412) {
           await client.invalidateQueries({ queryKey: key("issue", issue.id, "comments") });
@@ -155,13 +174,14 @@ function EditComment({ issue, comment, onClose, returnFocus }: { issue: Issue; c
           throw new Error("This comment was deleted, so your changes cannot be saved. Copy your text before you close this.");
         }
         data(result);
+        commentEdits.delete(comment.id);
         await client.invalidateQueries({ queryKey: key("issue", issue.id) });
         onClose();
       });
     }}>
       <div className="field"><span>Comment</span>
         <Suspense fallback={<Loading>Loading editor…</Loading>}>
-          <CommentEditor doc={comment.body ?? textDoc("")} label="Comment" autoFocus onChange={setBody} imageSource={imageSource(workspace, issue.id)}
+          <CommentEditor doc={kept?.doc ?? comment.body ?? textDoc("")} label="Comment" autoFocus busy={action.busy} onChange={change} imageSource={imageSource(workspace, issue.id)}
             ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey} />
         </Suspense>
       </div>
@@ -266,6 +286,8 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
   const [body, setBody] = useState<RichTextDoc | undefined>(() => commentDrafts.get(draft));
   // A new round mounts an empty editor after a post.
   const [round, setRound] = useState(0);
+  // The round whose text is on its way takes no typing; the next one does, while the list is still being read again.
+  const [sending, setSending] = useState<number>();
   const empty = !body || blank(body);
   const change = (doc: RichTextDoc) => {
     setBody(doc);
@@ -279,7 +301,9 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
     onDone();
   }} onSubmit={(event) => {
     event.preventDefault();
-    if (empty) return;
+    // A file on its way belongs in this comment: it is sent once the file is in it.
+    if (empty || files.uploading || action.busy) return;
+    setSending(round);
     void action.run(async () => {
       data(await atLatest(workspace, issue, (tag) => api.POST("/workspaces/{workspace}/issues/{issue}/comments", {
         params: { path: { workspace, issue: issue.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } },
@@ -295,14 +319,15 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
     <fieldset disabled={action.busy}>
       <div className="composer-box">
         <Suspense fallback={<Loading className="muted">Loading editor…</Loading>}>
-          <CommentEditor key={round} doc={commentDrafts.get(draft) ?? textDoc("")} label={label} placeholder="Start typing… Enter sends, Shift+Enter starts a new line" insert people={people}
+          <CommentEditor key={round} doc={commentDrafts.get(draft) ?? textDoc("")} label={label} placeholder="Start typing… Enter sends, Shift+Enter starts a new line" insert people={people} busy={action.busy && sending === round}
             autoFocus={onDone !== undefined || round > 0} onChange={change} onAttach={attach ? files.attach : undefined}
             imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
             issueRoute={(issueKey) => ({ ...route, issue: issueKey })} />
         </Suspense>
         <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} aria-keyshortcuts="Enter" {...tip("Send (Enter)")}
-          disabled={empty}><ActivityIcon name="send" /></button>
+          disabled={empty || files.uploading}><ActivityIcon name="send" /></button>
       </div>
+      {files.uploading && <p className="muted" role="status">Uploading. You can send the comment once the file is in it.</p>}
       <NotAttached files={files.failed} />
       <Alert>{action.error}</Alert>
       {onDone && <div className="actions"><button type="button" className="secondary" onClick={() => { commentDrafts.delete(draft); onDone(); }}>Cancel</button></div>}
