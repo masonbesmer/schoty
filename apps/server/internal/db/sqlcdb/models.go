@@ -917,6 +917,7 @@ type PluginDelivery struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	DropReason   *string
+	LastError    *string
 }
 
 type PluginInstall struct {
@@ -1131,16 +1132,17 @@ type UpgradeNotice struct {
 }
 
 type User struct {
-	ID              uuid.UUID
-	Email           string
-	EmailNormalized string
-	DisplayName     string
-	Status          string
-	IsInstanceAdmin bool
-	WebauthnHandle  []byte
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	Kind            string
+	ID               uuid.UUID
+	Email            string
+	EmailNormalized  string
+	DisplayName      string
+	Status           string
+	IsInstanceAdmin  bool
+	WebauthnHandle   []byte
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Kind             string
+	ImportWorkspaces []uuid.UUID
 }
 
 type UserPreference struct {

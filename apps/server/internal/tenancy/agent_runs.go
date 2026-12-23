@@ -382,12 +382,20 @@ func (s *Service) QueueAgentRun(ctx context.Context, actor, workspace, issue uui
 
 // --- reading ---
 
+// runStale is a run whose agent holds a lease but stopped sending heartbeats.
+const runStale = `(r.state IN ('leased', 'running', 'waiting_approval', 'cancel_requested') AND coalesce(r.heartbeat_at, r.claimed_at) < now() - make_interval(secs => $2))`
+
+// runGroup is the AgentRunGroup of a run: what needs a person first, then what is done. A queued run waits for its start approval.
+const runGroup = `CASE WHEN r.state IN ('queued', 'waiting_approval', 'failed', 'unknown') OR ` + runStale + ` OR r.budget_breached THEN 'attention'
+	WHEN r.state IN ('succeeded', 'canceled') THEN 'finished' ELSE 'active' END`
+
 const runSummaryColumns = `r.id, r.project_id, r.issue_id, p.key || '-' || i.number, i.title, r.profile_id, ap.display_name, ap.avatar_color,
 	r.pipeline_id, pl.name, r.pipeline_version, r.state,
-	r.state IN ('leased', 'running', 'waiting_approval', 'cancel_requested') AND coalesce(r.heartbeat_at, r.claimed_at) < now() - make_interval(secs => $2),
+	` + runStale + `,
 	r.requested_by, r.automation_run_id, r.pull_request_url, r.pull_request_number, r.budget_breached,
-	EXISTS (SELECT 1 FROM agent_run_usage u WHERE u.workspace_id = r.workspace_id AND u.run_id = r.id AND u.cost_minor IS NULL), r.error, r.created_at, r.updated_at, r.finished_at, r.version
-	FROM agent_runs r JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_id, r.issue_id) JOIN projects p ON (p.workspace_id, p.id) = (i.workspace_id, i.project_id)
+	EXISTS (SELECT 1 FROM agent_run_usage u WHERE u.workspace_id = r.workspace_id AND u.run_id = r.id AND u.cost_minor IS NULL), r.error, r.created_at, r.updated_at, r.finished_at, r.version ` + runTables
+
+const runTables = `FROM agent_runs r JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_id, r.issue_id) JOIN projects p ON (p.workspace_id, p.id) = (i.workspace_id, i.project_id)
 	JOIN agent_profiles ap ON (ap.workspace_id, ap.id) = (r.workspace_id, r.profile_id) JOIN pipelines pl ON (pl.workspace_id, pl.id) = (r.workspace_id, r.pipeline_id)`
 
 func scanRunSummary(row pgx.CollectableRow) (api.AgentRun, error) {
@@ -509,7 +517,7 @@ func (s *Service) runDetail(ctx context.Context, q *tenantTx, workspace, id uuid
 
 // AgentRunFilter narrows a run list.
 type AgentRunFilter struct {
-	State                       *string
+	State, Group                *string
 	Project, Issue, Profile     *uuid.UUID
 	Cursor                      *string
 	Limit                       int32
@@ -519,16 +527,18 @@ type AgentRunFilter struct {
 
 // ListAgentRuns lists runs in projects the actor can read, newest first, or, for an
 // agent, the runs of the profile its identity has.
-func (s *Service) ListAgentRuns(ctx context.Context, actor, workspace uuid.UUID, f AgentRunFilter) ([]api.AgentRun, *string, error) {
+func (s *Service) ListAgentRuns(ctx context.Context, actor, workspace uuid.UUID, f AgentRunFilter) (api.AgentRunList, error) {
+	out := api.AgentRunList{Items: []api.AgentRun{}}
 	after, err := pageStart(f.Cursor, f.Limit)
 	if err != nil {
-		return nil, nil, err
+		return out, err
 	}
 	if f.State != nil && !slices.Contains(agentrun.States, *f.State) {
-		return nil, nil, IssueFieldError{Field: "state", Code: "invalid"}
+		return out, IssueFieldError{Field: "state", Code: "invalid"}
 	}
-	out := []api.AgentRun{}
-	var next *string
+	if f.Group != nil && !api.AgentRunGroup(*f.Group).Valid() {
+		return out, IssueFieldError{Field: "group", Code: "invalid"}
+	}
 	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		projects, _, err := issueProjects(ctx, q, actor, workspace, current.policy(), nil, false)
 		if err != nil {
@@ -538,23 +548,44 @@ func (s *Service) ListAgentRuns(ctx context.Context, actor, workspace uuid.UUID,
 		if after != uuid.Nil {
 			cursor = &after
 		}
-		rows, err := q.tx.Query(ctx, `SELECT `+runSummaryColumns+` WHERE r.workspace_id = $1 AND r.project_id = ANY($3)
+		const matching = ` WHERE r.workspace_id = $1 AND r.project_id = ANY($3)
 			AND ($4::text IS NULL OR r.state = $4) AND ($5::uuid IS NULL OR r.project_id = $5) AND ($6::uuid IS NULL OR r.issue_id = $6)
-			AND ($7::uuid IS NULL OR r.profile_id = $7) AND (NOT $8 OR ap.service_identity_id = $9) AND ($10::uuid IS NULL OR r.id < $10)
-			ORDER BY r.id DESC LIMIT $11`, workspace, s.leaseSeconds(), projects, f.State, f.Project, f.Issue, f.Profile, f.OwnProfile, actor, cursor, f.Limit+1)
+			AND ($7::uuid IS NULL OR r.profile_id = $7) AND (NOT $8 OR ap.service_identity_id = $9)`
+		args := []any{workspace, s.leaseSeconds(), projects, f.State, f.Project, f.Issue, f.Profile, f.OwnProfile, actor}
+		rows, err := q.tx.Query(ctx, `SELECT `+runSummaryColumns+matching+` AND ($10::uuid IS NULL OR r.id < $10) AND ($11::text IS NULL OR `+runGroup+` = $11)
+			ORDER BY r.id DESC LIMIT $12`, append(slices.Clone(args), cursor, f.Group, f.Limit+1)...)
 		if err != nil {
 			return err
 		}
-		if out, err = pgx.CollectRows(rows, scanRunSummary); err != nil {
+		items, err := pgx.CollectRows(rows, scanRunSummary)
+		if err != nil {
 			return err
 		}
-		if len(out) > int(f.Limit) {
-			out = out[:f.Limit]
-			next = encodeCursor(out[len(out)-1].Id)
+		if len(items) > int(f.Limit) {
+			items = items[:f.Limit]
+			out.NextCursor = encodeCursor(items[len(items)-1].Id)
 		}
+		if len(items) > 0 {
+			out.Items = items
+		}
+		counts := map[string]int64{}
+		rows, err = q.tx.Query(ctx, `SELECT `+runGroup+`, count(*) `+runTables+matching+` GROUP BY 1`, args...)
+		if err != nil {
+			return err
+		}
+		var group string
+		var n int64
+		if _, err := pgx.ForEachRow(rows, []any{&group, &n}, func() error { counts[group] = n; return nil }); err != nil {
+			return err
+		}
+		out.GroupCounts = &struct {
+			Active    int64 `json:"active"`
+			Attention int64 `json:"attention"`
+			Finished  int64 `json:"finished"`
+		}{Active: counts["active"], Attention: counts["attention"], Finished: counts["finished"]}
 		return nil
 	})
-	return out, next, err
+	return out, err
 }
 
 // ListIssueAgentRuns lists the runs on an issue the actor can read.
@@ -866,10 +897,7 @@ func (s *Service) DecideApproval(ctx context.Context, actor, workspace, id uuid.
 			// Rejecting a permission request denies that one tool call; the stage goes on (ADR 0078).
 			err = moveRun(ctx, q, workspace, r, agentrun.Running, "")
 		case !approve && agentrun.CanTransition(r.State, agentrun.Failed):
-			reason := "The " + kind + " approval was rejected."
-			if comment != nil && *comment != "" {
-				reason += " " + *comment
-			}
+			reason := rejectedText(kind, comment)
 			err = moveRun(ctx, q, workspace, r, agentrun.Failed, reason)
 		}
 		if err != nil {
@@ -936,4 +964,16 @@ func (m issueMutation) moveAgentRuns(ctx context.Context, issue, project uuid.UU
 		}
 	}
 	return nil
+}
+
+// rejectedText says why a run failed when a person rejected what it asked for, with their comment as a quotation.
+func rejectedText(kind string, comment *string) string {
+	what := map[string]string{"start": "The start of the run", "stage": "A stage", "merge": "The merge", "plan": "The plan", "question": "The agent's question"}[kind]
+	if what == "" {
+		what = "The agent's request"
+	}
+	if comment != nil && *comment != "" {
+		return what + " was rejected: “" + *comment + "”"
+	}
+	return what + " was rejected."
 }

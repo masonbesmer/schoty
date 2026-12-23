@@ -1,18 +1,27 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-/** `keywords` are matched by the search too, unseen (a time zone's old name, A02-3). */
-export type Option = { id: string; label: string; keywords?: string };
+/** `keywords` are matched by the search too, unseen (a time zone's old name, A02-3); options with a `group` are listed under it. */
+export type Option = { id: string; label: string; keywords?: string; group?: string };
 
 /** Search text compared without case, an underscore matching a space ("New_York" finds "America/New York"). */
 const searchable = (text: string) => text.toLowerCase().replaceAll("_", " ");
+
+/** The options a search finds, those with the searched text as a whole word before the ones that only contain it ("EST" is New York before Bucharest). */
+export function searchOptions(options: Option[], query: string): Option[] {
+  const wanted = searchable(query.trim());
+  if (!wanted) return options;
+  const found = options.map((option) => ({ option, text: searchable(`${option.label} ${option.keywords ?? ""}`) })).filter((item) => item.text.includes(wanted));
+  const whole = (text: string) => ` ${text.replace(/[^\p{L}\p{N}]+/gu, " ")} `.includes(` ${wanted} `);
+  return [...found.filter((item) => whole(item.text)), ...found.filter((item) => !whole(item.text))].map((item) => item.option);
+}
 
 /**
  * Keyboard-accessible combobox (ARIA 1.2, list autocomplete) for picking people or labels.
  * Arrow keys move through the matches, Enter toggles one, Escape closes the list; chosen
  * items are listed with a remove button each. With `single`, picking replaces the choice.
  */
-export function Picker({ label, options, selected, onChange, single = false, nameOf }: {
-  label: string; options: Option[]; selected: string[]; onChange: (ids: string[]) => void; single?: boolean; nameOf?: (id: string) => string;
+export function Picker({ label, options, selected, onChange, single = false, nameOf, invalid = false }: {
+  label: string; options: Option[]; selected: string[]; onChange: (ids: string[]) => void; single?: boolean; nameOf?: (id: string) => string; invalid?: boolean;
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
@@ -21,8 +30,7 @@ export function Picker({ label, options, selected, onChange, single = false, nam
   const picked = useRef(false);
   // An opened list is scrolled into view, so one under the last control of a page is not cut off (A02-4).
   useEffect(() => { if (open) document.getElementById(`${id}-list`)?.scrollIntoView({ block: "nearest" }); }, [open, id]);
-  const wanted = searchable(query.trim());
-  const matches = options.filter((option) => searchable(`${option.label} ${option.keywords ?? ""}`).includes(wanted));
+  const matches = searchOptions(options, query);
   const current = matches[Math.min(active, matches.length - 1)];
   const name = (value: string) => options.find((option) => option.id === value)?.label ?? nameOf?.(value) ?? "Unknown";
   const toggle = (value: string) => {
@@ -51,18 +59,21 @@ export function Picker({ label, options, selected, onChange, single = false, nam
         requestAnimationFrame(() => { (next ?? document.getElementById(`${id}-input`))?.focus(); });
       }}>×</button>
     </li>)}</ul>}
-    <input id={`${id}-input`} role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-list`}
+    <input id={`${id}-input`} role="combobox" autoComplete="off" aria-invalid={invalid || undefined} aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-list`}
       aria-activedescendant={open && current ? `${id}-${current.id}` : undefined} value={query} placeholder={single ? "Choose…" : "Add…"}
       onChange={(event) => { setQuery(event.target.value); setOpen(true); setActive(0); }} onKeyDown={onKeyDown}
-      // Focus coming back after a single pick (a save re-enables the form) does not reopen the list; a click does (A02-4).
-      onFocus={() => { if (picked.current) picked.current = false; else setOpen(true); }} onClick={() => { setOpen(true); }} onBlur={() => { setOpen(false); }} />
+      // A dialog that opens on this field keeps the list closed until it is used (Dialog). Focus coming back after a single pick (a save re-enables the form) does not reopen the list; a click does (A02-4).
+      onFocus={(event) => { if (picked.current) picked.current = false; else if (!event.currentTarget.closest("[data-opening]")) setOpen(true); }} onClick={() => { setOpen(true); }} onBlur={() => { setOpen(false); }} />
     <ul id={`${id}-list`} role="listbox" aria-label={label} aria-multiselectable={!single} hidden={!open} className="picker-options"
       // A scrolling list is a tab stop in Chromium; focus stays in the input (aria-activedescendant).
       tabIndex={-1}>
-      {matches.map((option) => <li key={option.id} id={`${id}-${option.id}`} role="option" aria-selected={selected.includes(option.id)}
-        className={option === current ? "active" : undefined} onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { toggle(option.id); }}>
-        {option.label}
-      </li>)}
+      {matches.map((option, at) => <Fragment key={option.id}>
+        {option.group !== undefined && option.group !== matches[at - 1]?.group && <li role="presentation" className="picker-group">{option.group}</li>}
+        <li id={`${id}-${option.id}`} role="option" aria-selected={selected.includes(option.id)}
+          className={option === current ? "active" : undefined} onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { toggle(option.id); }}>
+          {option.label}
+        </li>
+      </Fragment>)}
       {matches.length === 0 && <li className="muted" role="presentation">No matches</li>}
     </ul>
   </div>;

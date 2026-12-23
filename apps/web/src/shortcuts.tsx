@@ -1,16 +1,17 @@
 import { useEffect, useRef } from "react";
 import { Dialog } from "./Dialog.tsx";
+import { chord, shortcutKey } from "./keyboard.ts";
 
 export type ShortcutAction = "new-issue" | "home" | "inbox" | "boards" | "settings" | "help";
 
-/** The single-key shortcuts (V12-9), as shown in the shortcut list and beside palette commands. */
-export const shortcuts: { action: ShortcutAction; keys: string[]; label: string }[] = [
-  { action: "new-issue", keys: ["C"], label: "New issue" },
+/** The single-key shortcuts (V12-9), as shown in the shortcut list and beside palette commands; `aliases` find them in the palette. */
+export const shortcuts: { action: ShortcutAction; keys: string[]; label: string; aliases?: string }[] = [
+  { action: "new-issue", keys: ["C"], label: "New issue", aliases: "create add" },
   { action: "home", keys: ["G", "M"], label: "Go to My work" },
   { action: "inbox", keys: ["G", "I"], label: "Go to Inbox" },
   { action: "boards", keys: ["G", "B"], label: "Go to Board" },
   { action: "settings", keys: ["G", "S"], label: "Go to Settings" },
-  { action: "help", keys: ["?"], label: "Show keyboard shortcuts" },
+  { action: "help", keys: ["?"], label: "Show keyboard shortcuts", aliases: "help hotkeys" },
 ];
 export const shortcutOf = (action: ShortcutAction) => shortcuts.find((item) => item.action === action)?.keys;
 /** For `aria-keyshortcuts`, which has no key sequences: single keys only. */
@@ -21,7 +22,7 @@ function busy(target: EventTarget | null) {
   const element = target instanceof Element ? target : null;
   if (element?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox']")) return true;
   // A tooltip (ADR 0092) is a manual popover too, but it never owns the keyboard.
-  return document.querySelector("dialog[open], :popover-open:not(.tooltip), [role='menu']") !== null;
+  return document.querySelector("dialog[open], :popover-open:not(.tooltip, .toast), [role='menu']") !== null;
 }
 
 /** A shortcut key within this long after a typed character is taken as more typing, not a shortcut. */
@@ -40,13 +41,15 @@ export function useShortcuts(run: (action: ShortcutAction) => void) {
     let leader = 0;
     let typed = 0;
     const listener = (event: KeyboardEvent) => {
+      // Shift on its way to a capital, or Caps Lock, is no key of its own: G keeps waiting (P03-016).
+      if (event.key === "Shift" || event.key === "CapsLock") return;
       const printable = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
       if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || busy(event.target)) { leader = 0; return; }
       if (printable && !leader && Date.now() - typed < typingPause) { typed = Date.now(); return; }
-      const key = event.key.toLowerCase();
+      const key = shortcutKey(event);
       const second = leader && Date.now() - leader < 1500 ? ({ m: "home", i: "inbox", b: "boards", s: "settings" } as const)[key as "m"] : undefined;
       leader = 0;
-      const chosen: ShortcutAction | undefined = second ?? (key === "c" ? "new-issue" : event.key === "?" ? "help" : undefined);
+      const chosen: ShortcutAction | undefined = second ?? (key === "c" ? "new-issue" : key === "?" ? "help" : undefined);
       if (key === "g" && !second) { leader = Date.now(); event.preventDefault(); return; }
       if (!chosen) { if (printable) typed = Date.now(); return; }
       event.preventDefault();
@@ -60,18 +63,35 @@ export function useShortcuts(run: (action: ShortcutAction) => void) {
 export const Keys = ({ keys }: { keys: string[] }) => <span className="keys">{keys.map((key, at) =>
   <span key={key}>{at > 0 && <span className="muted"> then </span>}<kbd>{key}</kbd></span>)}</span>;
 
+/** What the other keys do, by where they work (P03-018); single keys and `G` sequences are in `shortcuts`. */
+const elsewhere: { place: string; keys: [string, string][] }[] = [
+  { place: "On a board or list", keys: [
+    ["Move the focused card, or an issue in the backlog", chord("Alt ← ↑ ↓ →")], ["Open the actions menu of the focused issue", chord("Shift F10")]] },
+  { place: "In an issue", keys: [
+    ["Close the issue", "Esc"], ["Save the title", "Enter"], ["Send a comment", "Enter"], ["Start a new line in a comment", chord("Shift Enter")], ["Create the issue being written", chord("Ctrl Enter")]] },
+  { place: "In the text editor", keys: [
+    ["Bold, italic, underline", `${chord("Ctrl B")}, ${chord("Ctrl I")}, ${chord("Ctrl U")}`], ["Strikethrough", chord("Ctrl Shift S")], ["Inline code", chord("Ctrl E")], ["Link the selected text", chord("Ctrl K")], ["Go to the format menu of the selected text", chord("Alt F10")],
+    ["Heading 1, 2 or 3", `${chord("Ctrl Alt 1")}, 2, 3`], ["Numbered, bulleted or check list", `${chord("Ctrl Shift 7")}, 8, 9`], ["Quote", chord("Ctrl Shift B")],
+    ["Mention a person", "@"], ["Start a code block", "```"], ["Paste as plain text", chord("Ctrl Shift V")]] },
+  { place: "In a calendar", keys: [["Move by day or week", "← ↑ ↓ →"], ["Move by month", "Page Up, Page Down"]] },
+];
+
 export function ShortcutList({ onClose }: { onClose: () => void }) {
-  const mac = /Mac|iPhone|iPad/u.test(navigator.userAgent);
-  return <Dialog title="Keyboard shortcuts" onClose={onClose}>
-    <table className="shortcut-list">
-      <caption className="visually-hidden">Keyboard shortcuts</caption>
-      <thead><tr><th scope="col">Action</th><th scope="col">Keys</th></tr></thead>
-      <tbody>
-        {shortcuts.map((item) => <tr key={item.action}><td>{item.label}</td><td><Keys keys={item.keys} /></td></tr>)}
-        <tr><td>Open commands</td><td><Keys keys={[mac ? "⌘K" : "Ctrl K"]} /></td></tr>
-      </tbody>
-    </table>
-    <p className="hint">Shortcuts do nothing while you type in a field or while a dialog or menu is open.</p>
-    <div className="actions"><button type="button" data-autofocus onClick={onClose}>Close</button></div>
+  const titled = (place: string, rows: { label: string; keys: string[] }[]) => <tbody key={place}>
+    <tr><th colSpan={2} scope="rowgroup">{place}</th></tr>
+    {rows.map((row) => <tr key={row.label}><td>{row.label}</td><td><Keys keys={row.keys} /></td></tr>)}
+  </tbody>;
+  return <Dialog title="Keyboard shortcuts" className="shortcuts-dialog" onClose={onClose}>
+    {/* The list scrolls and Close stays; focus starts in the list, so the arrow keys scroll it. */}
+    <div className="shortcut-scroll" role="region" aria-label="Shortcuts" tabIndex={0} data-autofocus>
+      <table className="shortcut-list">
+        <caption className="visually-hidden">Keyboard shortcuts</caption>
+        <thead><tr><th scope="col">Action</th><th scope="col">Keys</th></tr></thead>
+        {titled("Anywhere", [...shortcuts, { label: "Open commands", keys: [chord("Ctrl K")] }])}
+        {elsewhere.map(({ place, keys }) => titled(place, keys.map(([label, key]) => ({ label, keys: [key] }))))}
+      </table>
+    </div>
+    <p className="hint">Single-key shortcuts do nothing while you type in a field or while a dialog or menu is open.</p>
+    <div className="actions"><button type="button" onClick={onClose}>Close</button></div>
   </Dialog>;
 }

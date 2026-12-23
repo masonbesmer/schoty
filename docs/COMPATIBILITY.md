@@ -2,6 +2,25 @@
 
 What Schoty keeps working across versions, and what it does not. Written for v0.8 (docs/21-v0.8.md); ADR 0062 (upgrade paths) holds the details; ADR 0063 holds client tolerance of newer server values (iOS, V8-5). The current release is **v3.1.0** (server, image and web app 3.1.0; the iOS app stays 2.0.0, build 200, under the iOS freeze). v2.0 broke compatibility on purpose ("Schoty 2.0" below, ADR 0083); v3.0 tightens some `/api/v2` behaviour without a deprecation period ("Schoty 3.0" below). Earlier releases were `0.x` and `1.x`, and the rules below applied to them too unless a release report said otherwise. Minor releases (2.x) follow the additive rules below again; a breaking API change needs a new major version or the deprecation period below.
 
+## After 3.1.0 (unreleased)
+
+Four migrations, applied in order by `migrate` as usual. Rolling back means restoring the pre-upgrade backup, as for any release with a migration.
+
+- `00142_deleted_comment_revisions` blanks the earlier versions of comments that were deleted (ADR 0173). It rewrites only those rows, and **that text is gone after the upgrade**; only an older backup still has it.
+- `00149_import_placeholders` marks the disabled accounts earlier workspace imports made under a reserved address. Purging the imported workspace removes them, unless somebody took them into use or something still refers to them (ADR 0181).
+- `00150_plugin_delivery_reasons` lets a plugin delivery say why it was dropped or got no answer (ADR 0180).
+- `00155_card_fields_milestone_children` adds the milestone and the sub-issue count to saved views that chose their own card fields, so their cards stay as they were (ADR 0176).
+
+What changes for API clients:
+
+- **API (additive).** `order=newest` on comments and activity; `unfinished=true` on attachments; `group` and `groupCounts` on agent runs; `kind` on `notifications/read-all` and `kindUnreadCount`; `null` start and due dates on issue create; a run event with `stageId` alone; `cursor`/`nextCursor` on MCP `search_issues`; `fieldErrors` on malformed requests; HEAD on every GET; `x-recent-auth` and 429 in the contract; `PUT /workspaces/{workspace}/notifications` marks up to 100 notifications; `unmetRules` on transitions and their refusals, and `to` on the transition list; deleting a workflow draft; renewing a workspace invitation; `milestone` and `children` in a view's `cardFields`; `Me.recentAuthSeconds`; `matchedAccounts` and `skippedRows` on a workspace import.
+- **New refusals.** These answer requests that were mistakes or misuse, and can still surprise a client: titles and names with line breaks, control or text-reordering characters (422 `invalid_characters`, ADR 0172); issue and milestone dates outside 1900–2200 (422 `invalid_date`); a label that repeats a name in the workspace or project (409 `label_name_taken`); releasing a milestone that is not open (409 `milestone_released`, `milestone_closed`); a JSON operation sent another media type (415); an unknown export `format` (422); a new address whose local part is over 64 bytes (422); revoking an instance invitation without a recent sign-in (403 `recent_auth_required`).
+- **Unknown input is refused.** A JSON property or query parameter the contract does not have, a property sent twice in one object, and anything after the JSON value answer 400 with `unknown_property`, `unknown_parameter` or `duplicate_property` in `fieldErrors` (ADR 0174). They were ignored before, so check scripts, plugins and other API clients for misspelled or leftover names. Property names count in their exact letter case. Objects the contract leaves open take any names as before, and incoming webhooks are not affected.
+- **Agent approvals are read exactly.** The names in a plan's payload (`summary`, `steps`, `grants`, `tool`, `pattern`, `why`) must be written as documented, letter case included, and a question's payload holds `question` and nothing else; other payloads answer 422. The reference adapter already sends them that way. An approved plan stored before the upgrade that does not pass gets no run token (409 `plan_not_approved`): ask the agent for the plan again (ADR 0178).
+- **Different answers.** A person who may not do something, or is not in the workspace, now gets 403 `forbidden` or 404 where some operations said `recent_auth_required` first. Setting a field to what it already is no longer raises the issue's version.
+- **Guests** read "Name not shown" in the API's name fields for everyone but themselves (ADR 0173).
+- **Workspace export** no longer has `comment_revisions` rows; archives that have them still import, at the same schema version as always.
+
 ## Schoty 3.0
 
 v3.0.0 is the first release after v2.0.0; v2.1.0 was prepared but never tagged, and its web changes ship in 3.0 (ADRs 0084–0131).
@@ -56,7 +75,7 @@ v2.0 renames organizations to workspaces in every layer, removes teams and moves
 ## HTTP API
 
 - The API lives under `/api/v2` (from 2.0; `/api/v1` answers 410 except the two webhook URLs above); `packages/api-contract/openapi.yaml` is the contract and generated clients follow it.
-- Within `/api/v2`, a release may add endpoints, optional request fields, response fields and **enum values**. Clients must ignore unknown fields and must not fail on an unknown enum value (show it as "unknown" or skip the item). Release notes list new enum values, because older clients that do not follow this rule may break.
+- Within `/api/v2`, a release may add endpoints, optional request fields, response fields and **enum values**. Clients must ignore unknown fields and must not fail on an unknown enum value (show it as "unknown" or skip the item). A server refuses request fields it does not have (ADR 0174), so upgrade the server before a client that sends new ones. Release notes list new enum values, because older clients that do not follow this rule may break.
 - Removing or renaming an endpoint, field or value, changing a type, or making an optional request field required happens only after a deprecation period announced in release notes at least one minor release earlier. No deprecation is pending today. Schoty 2.0 removed `/api/v1` without one, as a major release (ADR 0083), and Schoty 3.0 tightened some `/api/v2` requests without one, also as a major release ("Schoty 3.0").
 - Problem `code` values are stable once released; new codes may be added.
 - Plugins use their own manifest `apiVersion` (ADR 0053; `2` from Schoty 2.0, ADR 0083); the realtime event types follow the same additive rule.

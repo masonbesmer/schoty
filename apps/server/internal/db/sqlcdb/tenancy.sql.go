@@ -257,22 +257,26 @@ func (q *Queries) GetOpenWorkspaceInviteByHash(ctx context.Context, arg GetOpenW
 	return i, err
 }
 
-const getOpenWorkspaceInviteByID = `-- name: GetOpenWorkspaceInviteByID :one
-SELECT role FROM workspace_invites
+const getWorkspaceInviteByID = `-- name: GetWorkspaceInviteByID :one
+SELECT role, email_normalized FROM workspace_invites
 WHERE workspace_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
-  AND expires_at > statement_timestamp()
 `
 
-type GetOpenWorkspaceInviteByIDParams struct {
+type GetWorkspaceInviteByIDParams struct {
 	WorkspaceID uuid.UUID
 	ID          uuid.UUID
 }
 
-func (q *Queries) GetOpenWorkspaceInviteByID(ctx context.Context, arg GetOpenWorkspaceInviteByIDParams) (string, error) {
-	row := q.db.QueryRow(ctx, getOpenWorkspaceInviteByID, arg.WorkspaceID, arg.ID)
-	var role string
-	err := row.Scan(&role)
-	return role, err
+type GetWorkspaceInviteByIDRow struct {
+	Role            string
+	EmailNormalized string
+}
+
+func (q *Queries) GetWorkspaceInviteByID(ctx context.Context, arg GetWorkspaceInviteByIDParams) (GetWorkspaceInviteByIDRow, error) {
+	row := q.db.QueryRow(ctx, getWorkspaceInviteByID, arg.WorkspaceID, arg.ID)
+	var i GetWorkspaceInviteByIDRow
+	err := row.Scan(&i.Role, &i.EmailNormalized)
+	return i, err
 }
 
 const getWorkspaceMember = `-- name: GetWorkspaceMember :one
@@ -347,7 +351,7 @@ func (q *Queries) HasWorkspaceMembership(ctx context.Context, arg HasWorkspaceMe
 const insertWorkspaceInvite = `-- name: InsertWorkspaceInvite :one
 INSERT INTO workspace_invites (workspace_id, token_hash, email_normalized, role, created_by, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, email_normalized, role, created_at, expires_at
+RETURNING id, email_normalized, role, created_at, expires_at, created_by, (SELECT u.display_name FROM users u WHERE u.id = created_by) AS created_by_name
 `
 
 type InsertWorkspaceInviteParams struct {
@@ -365,6 +369,8 @@ type InsertWorkspaceInviteRow struct {
 	Role            string
 	CreatedAt       time.Time
 	ExpiresAt       time.Time
+	CreatedBy       uuid.UUID
+	CreatedByName   string
 }
 
 func (q *Queries) InsertWorkspaceInvite(ctx context.Context, arg InsertWorkspaceInviteParams) (InsertWorkspaceInviteRow, error) {
@@ -383,6 +389,8 @@ func (q *Queries) InsertWorkspaceInvite(ctx context.Context, arg InsertWorkspace
 		&i.Role,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.CreatedBy,
+		&i.CreatedByName,
 	)
 	return i, err
 }
@@ -516,43 +524,48 @@ func (q *Queries) ListMyWorkspaces(ctx context.Context, arg ListMyWorkspacesPara
 	return items, nil
 }
 
-const listOpenWorkspaceInvites = `-- name: ListOpenWorkspaceInvites :many
-SELECT id, email_normalized, role, created_at, expires_at
-FROM workspace_invites
-WHERE workspace_id = $1 AND id > $2
-  AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > statement_timestamp()
-ORDER BY id LIMIT $3
+const listWorkspaceInvites = `-- name: ListWorkspaceInvites :many
+SELECT i.id, i.email_normalized, i.role, i.created_at, i.expires_at, i.created_by, u.display_name AS created_by_name
+FROM workspace_invites i JOIN users u ON u.id = i.created_by
+WHERE i.workspace_id = $1 AND i.id > $2
+  AND i.redeemed_at IS NULL AND i.revoked_at IS NULL
+ORDER BY i.id LIMIT $3
 `
 
-type ListOpenWorkspaceInvitesParams struct {
+type ListWorkspaceInvitesParams struct {
 	WorkspaceID uuid.UUID
 	AfterID     uuid.UUID
 	PageSize    int32
 }
 
-type ListOpenWorkspaceInvitesRow struct {
+type ListWorkspaceInvitesRow struct {
 	ID              uuid.UUID
 	EmailNormalized string
 	Role            string
 	CreatedAt       time.Time
 	ExpiresAt       time.Time
+	CreatedBy       uuid.UUID
+	CreatedByName   string
 }
 
-func (q *Queries) ListOpenWorkspaceInvites(ctx context.Context, arg ListOpenWorkspaceInvitesParams) ([]ListOpenWorkspaceInvitesRow, error) {
-	rows, err := q.db.Query(ctx, listOpenWorkspaceInvites, arg.WorkspaceID, arg.AfterID, arg.PageSize)
+// Nobody accepted or revoked them; expired ones included, so that they can be renewed (ADR 0180).
+func (q *Queries) ListWorkspaceInvites(ctx context.Context, arg ListWorkspaceInvitesParams) ([]ListWorkspaceInvitesRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceInvites, arg.WorkspaceID, arg.AfterID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListOpenWorkspaceInvitesRow
+	var items []ListWorkspaceInvitesRow
 	for rows.Next() {
-		var i ListOpenWorkspaceInvitesRow
+		var i ListWorkspaceInvitesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.EmailNormalized,
 			&i.Role,
 			&i.CreatedAt,
 			&i.ExpiresAt,
+			&i.CreatedBy,
+			&i.CreatedByName,
 		); err != nil {
 			return nil, err
 		}
@@ -662,6 +675,18 @@ func (q *Queries) LockWorkspace(ctx context.Context, id uuid.UUID) (uuid.UUID, e
 	return id_2, err
 }
 
+const purgeImportPlaceholders = `-- name: PurgeImportPlaceholders :one
+SELECT purge_import_placeholders()
+`
+
+// Deletes the placeholder accounts of imported workspaces that are all purged, unless something still refers to them (ADR 0181).
+func (q *Queries) PurgeImportPlaceholders(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, purgeImportPlaceholders)
+	var purge_import_placeholders int32
+	err := row.Scan(&purge_import_placeholders)
+	return purge_import_placeholders, err
+}
+
 const purgeWorkspace = `-- name: PurgeWorkspace :exec
 SELECT purge_workspace($1::uuid)
 `
@@ -701,7 +726,6 @@ func (q *Queries) RetireExpiredWorkspaceInvites(ctx context.Context, arg RetireE
 const revokeWorkspaceInvite = `-- name: RevokeWorkspaceInvite :execrows
 UPDATE workspace_invites SET revoked_at = statement_timestamp()
 WHERE workspace_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
-  AND expires_at > statement_timestamp()
 `
 
 type RevokeWorkspaceInviteParams struct {
@@ -717,19 +741,41 @@ func (q *Queries) RevokeWorkspaceInvite(ctx context.Context, arg RevokeWorkspace
 	return result.RowsAffected(), nil
 }
 
-const revokeWorkspaceInvitesByIssuer = `-- name: RevokeWorkspaceInvitesByIssuer :exec
+const revokeWorkspaceInvitesByIssuer = `-- name: RevokeWorkspaceInvitesByIssuer :many
 UPDATE workspace_invites SET revoked_at = statement_timestamp()
-WHERE workspace_id = $1 AND created_by = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+WHERE workspace_id = $1 AND created_by = $2 AND role = ANY($3::text[]) AND redeemed_at IS NULL AND revoked_at IS NULL
+RETURNING id, role
 `
 
 type RevokeWorkspaceInvitesByIssuerParams struct {
 	WorkspaceID uuid.UUID
 	CreatedBy   uuid.UUID
+	Roles       []string
 }
 
-func (q *Queries) RevokeWorkspaceInvitesByIssuer(ctx context.Context, arg RevokeWorkspaceInvitesByIssuerParams) error {
-	_, err := q.db.Exec(ctx, revokeWorkspaceInvitesByIssuer, arg.WorkspaceID, arg.CreatedBy)
-	return err
+type RevokeWorkspaceInvitesByIssuerRow struct {
+	ID   uuid.UUID
+	Role string
+}
+
+func (q *Queries) RevokeWorkspaceInvitesByIssuer(ctx context.Context, arg RevokeWorkspaceInvitesByIssuerParams) ([]RevokeWorkspaceInvitesByIssuerRow, error) {
+	rows, err := q.db.Query(ctx, revokeWorkspaceInvitesByIssuer, arg.WorkspaceID, arg.CreatedBy, arg.Roles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RevokeWorkspaceInvitesByIssuerRow
+	for rows.Next() {
+		var i RevokeWorkspaceInvitesByIssuerRow
+		if err := rows.Scan(&i.ID, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const shareWorkspaceLock = `-- name: ShareWorkspaceLock :one

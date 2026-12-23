@@ -475,7 +475,7 @@ test("keyboard-only audit log: filters, details as text, load more (V6-5, E05)",
   expect(await installed.locator("pre.details").evaluate((element) => element.children.length)).toBe(0);
   // Shown in the browser's time zone and locale.
   const time = installed.locator("time");
-  await expect(time).toHaveText(await time.evaluate((element) => new Date(element.getAttribute("datetime") ?? "").toLocaleString()));
+  await expect(time).toHaveText(await time.evaluate((element) => new Date(element.getAttribute("datetime") ?? "").toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" })));
   await noViolations(page, "audit log", ".settings");
 
   // A time range in the future finds nothing.

@@ -1,6 +1,6 @@
 # ADR 0054 — Audit log viewer
 
-- Status — Accepted; actor naming amended by ADR 0098: instance administrators who are not members are named and marked on the organization route
+- Status — Accepted; actor naming amended by ADR 0098: instance administrators who are not members are named and marked on the organization route; ADR 0180 adds `targetName` and leaves refused sign-ins without an actor
 - Date — 2026-12-04
 
 ## Context

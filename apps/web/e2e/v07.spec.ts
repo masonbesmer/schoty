@@ -124,7 +124,8 @@ test("accent: the account picks a non-default accent that every page uses, in li
   const accent = owner.getByRole("group", { name: "Accent color" });
   await accent.getByLabel("Purple").check();
   await expect.poll(() => owner.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())).toBe("#6d28d9");
-  expect((await api<{ accent: string }>(owner, "GET", "/me/preferences")).accent).toBe("purple");
+  // Shown at once, saved a moment later (arrow keys pass through several).
+  await expect.poll(async () => (await api<{ accent: string }>(owner, "GET", "/me/preferences")).accent).toBe("purple");
   await noViolations(owner, "account with purple accent");
   await owner.emulateMedia({ colorScheme: "dark" });
   await expect.poll(() => owner.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())).toBe("#cdb8ff");
@@ -178,15 +179,15 @@ test("workflow editor: a transition is blocked until two others approve", async 
   await avery.goto(issueURL(issue.key));
   const detail = avery.getByRole("region", { name: new RegExp(issue.key, "u") });
   const picker = avery.getByRole("dialog", { name: "Status" });
-  const tryStart = async () => {
+  // Until enough approve, the status is listed with what it still needs and cannot be picked (ADR 0179).
+  const refused = async (given: number) => {
     if (!await picker.isVisible()) await detail.getByRole("button", { name: /^Status /u }).click();
-    await picker.getByRole("option", { name: "In progress", exact: true }).click();
+    await expect(picker.getByRole("option", { name: `In progress Not available: it needs 2 approvals from other people and has ${String(given)}` })).toHaveAttribute("aria-disabled", "true");
   };
   await expect(detail.getByRole("button", { name: /^Status /u })).toBeVisible();
   await expect(detail.getByRole("list", { name: "Approved by" })).toHaveCount(0);
   await expect(avery.getByText("Live", { exact: true })).toBeVisible();
-  await tryStart();
-  await expect(picker.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
+  await refused(0);
 
   // The owner approves from the "…" menu; Avery sees it live.
   await owner.goto(issueURL(issue.key));
@@ -202,12 +203,12 @@ test("workflow editor: a transition is blocked until two others approve", async 
   await expect(detail.getByRole("list", { name: "Approved by" })).toContainText("Workspace Owner");
 
   // One approval is not enough; Blake's makes two.
-  await tryStart();
-  await expect(picker.getByRole("alert")).toContainText("needs more approvals");
+  await refused(1);
   const current = await api<Issue>(avery, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
   await api(people.blake.page, "POST", `/workspaces/${workspace}/issues/${issue.id}/approvals`, undefined, { "If-Match": `"${String(current.version)}"` });
   await expect(detail.getByRole("list", { name: "Approved by" })).toContainText(`Blake ${run}`);
-  await tryStart();
+  if (!await picker.isVisible()) await detail.getByRole("button", { name: /^Status /u }).click();
+  await picker.getByRole("option", { name: "In progress", exact: true }).click();
   await expect(detail.getByRole("button", { name: "Status In progress" })).toBeVisible();
   // The status change cleared the approvals.
   await expect(detail.getByRole("list", { name: "Approved by" })).toHaveCount(0);
@@ -223,10 +224,10 @@ test("board: dragging a card into a column whose transition needs approvals name
   const empty = owner.locator("form", { has: owner.getByRole("heading", { name: "Add columns" }) });
   await empty.getByRole("combobox", { name: "Project" }).selectOption(project);
   await empty.getByRole("button", { name: "Add status columns" }).click();
-  const column = (name: string) => owner.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
+  const column = (name: string) => owner.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
   const card = column("To do").getByRole("link", { name: new RegExp(issue.key, "u") });
   await card.dragTo(column("In progress"));
-  await expect(owner.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
+  await expect(owner.getByRole("alert")).toHaveText(`${issue.key} can’t move to In progress: it needs 2 approvals from other people and has 0.`);
   await expect(card).toBeVisible();
   expect((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).version).toBe(issue.version);
 });
@@ -412,7 +413,7 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
   await owner.getByLabel("CSV file").setInputFiles({ name: "jira.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await owner.getByLabel("Columns from").selectOption("jira");
   await owner.getByRole("button", { name: "Preview" }).click();
-  await expect(owner.getByRole("status").filter({ hasText: "2 rows have the external key of an issue an earlier import" })).toBeVisible();
+  await expect(owner.getByRole("alert").filter({ hasText: "2 rows are already here from an earlier import" })).toBeVisible();
   await expect(preview.getByRole("row", { name: new RegExp(`Imported alpha ${run}`, "u") })).toContainText("Already imported as");
 
   // A view of the project exported as CSV holds the imported rows.
@@ -422,11 +423,13 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
   }, { "Idempotency-Key": crypto.randomUUID() }, 201);
   await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await settled(owner);
-  const [download] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("button", { name: "Export CSV" }).click()]);
+  await owner.getByRole("button", { name: "Export CSV" }).click();
+  const [download] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("button", { name: "Download CSV" }).click()]);
   // A08-8: the file is named after the view.
   expect(download.suggestedFilename()).toBe(`Export ${run}.csv`);
   const file = await readFile(await download.path(), "utf8");
-  const lines = file.split("\r\n");
+  // The web starts the file with a byte order mark for Excel (ADR 0181).
+  const lines = file.replace(/^\uFEFF/u, "").split("\r\n");
   expect(lines[0]).toBe("key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description");
   const alpha = lines.find((line) => line.includes(`Imported alpha ${run}`));
   expect(alpha).toContain(`Release ${run}`);
@@ -504,21 +507,21 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     // Another refused member leaves the workspace instead.
     await expect(leaver.page.getByRole("heading", { name: "Two-step verification required" })).toBeVisible();
     await leaver.page.getByRole("button", { name: "Leave workspace" }).click();
-    await leaver.page.getByRole("dialog").getByRole("button", { name: "Leave", exact: true }).click();
+    await leaver.page.getByRole("dialog").getByRole("button", { name: "Leave workspace" }).click();
     await reauthIfAsked(leaver.page, leaver.page.getByText("You haven’t joined a workspace."), memberPassword);
 
     // Enroll TOTP on the account page, then return.
     await page.getByRole("link", { name: "Set up two-step verification" }).click();
     await expect(page).toHaveURL(new RegExp(`/account\\?next=${encodeURIComponent(`/?workspace=${secure.id}`)}$`, "u"));
-    await page.getByLabel("Password for two-step verification").fill(memberPassword);
     await page.getByRole("button", { name: "Set up authenticator" }).click();
+    await reauthIfAsked(page, page.getByLabel("Verify authenticator code"), memberPassword);
     const secret = await page.locator("code.one-time").innerText();
     await page.getByLabel("Verify authenticator code").fill(totp(secret));
     await page.getByRole("button", { name: "Verify and enable" }).click();
     await page.getByRole("button", { name: "I’ve saved my codes" }).click();
-    await page.getByRole("link", { name: "Workspace" }).click();
+    await page.getByRole("link", { name: "← Workspace" }).click();
     await settled(page);
-    await expect(page.getByRole("heading", { name: `Secure ${run}` })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Two-step verification required" })).toHaveCount(0);
     await expect(page.getByText("Live", { exact: true })).toBeVisible();
   } finally {

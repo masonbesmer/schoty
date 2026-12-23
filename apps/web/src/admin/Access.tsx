@@ -2,12 +2,16 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
-import { Alert, CopyButton, val } from "../forms.tsx";
+import { focusAfter, focusSoon } from "../focus.ts";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
-import { Forbidden, invitedRoles, workspaceRoles, roleLabel, useAdminAction, withArticle } from "./common.tsx";
+import { Forbidden, invitedRoles, workspaceRoles, roleLabel, TokenNotice, useAdminAction, withArticle } from "./common.tsx";
 import { ask } from "../confirm.tsx";
-import { formatDate } from "../time.ts";
+import { counted } from "../naming.ts";
+import { formatDateTime } from "../time.ts";
 import { inviteLink } from "../Auth.tsx";
+import { TableScroll } from "../Table.tsx";
+import { askToLeave } from "../Workspaces.tsx";
 
 const rank: Record<string, number> = { owner: 3, admin: 2, member: 1, guest: 0 };
 
@@ -40,6 +44,10 @@ function useAdminRefresh() {
   return () => client.invalidateQueries({ queryKey: key("admin") });
 }
 
+type Invite = components["schemas"]["WorkspaceInvite"];
+/** The roles a role may send invitations for (ADR 0010); a demotion revokes the open ones beyond it (ADR 0180). */
+const mayInvite = (role: string | undefined) => role === "owner" ? ["admin", "member", "guest"] : role === "admin" ? ["member", "guest"] : [];
+
 export function Members() {
   const { workspace, role, user } = useScope();
   const workspaceQuery = useWorkspace();
@@ -61,63 +69,94 @@ export function Members() {
   const owner = role === "owner";
   const manageable = (member: Member) => owner || (member.role !== "owner" && member.role !== "admin");
   const offered = owner ? workspaceRoles : workspaceRoles.filter((item) => item === "member" || item === "guest");
+  /** What happens to the open invitations somebody sent when they become `next`, or leave (P20-008). */
+  const revoked = (member: Member, next?: string) => {
+    const count = (invites.data ?? []).filter((invite) => invite.createdBy === member.userId && !mayInvite(next).includes(invite.role)).length;
+    return count === 0 ? "" : ` ${counted(count, "open invitation")} they sent will be revoked.`;
+  };
 
   function changeRole(member: Member, next: string) {
+    const own = member.userId === user;
     const apply = () => {
       action.run(async () => {
         if (!tag) return;
-        data(await api.PATCH("/workspaces/{workspace}/members/{user}", {
+        const result = await api.PATCH("/workspaces/{workspace}/members/{user}", {
           params: { path: { workspace, user: member.userId }, header: { "If-Match": tag } }, body: { role: next as Member["role"] },
-        }));
-        await refresh();
+        });
+        if (own && result.error?.code === "last_owner") throw new Error("You are the only active owner. Make somebody else an owner first.");
+        data(result);
+        // The caller's own role decides what the whole workspace offers.
+        if (own) location.reload(); else await refresh();
       });
     };
     // A demotion takes access away, and a move to guest drops manager and contributor grants (ADR 0010): ask first (A03-10).
     if ((rank[next] ?? 0) >= (rank[member.role] ?? 0)) { apply(); return; }
+    if (own) {
+      ask({ title: `Step down to ${roleLabel[next] ?? next}?`, action: "Step down",
+        detail: `You lose what ${withArticle(member.role)} can do in this workspace, and only another owner can give it back.${revoked(member, next).replace("they sent", "you sent")}` }, apply);
+      return;
+    }
     ask({
       title: `Make ${member.displayName} ${roleLabel[next] ?? next}?`,
-      detail: next === "guest"
+      detail: (next === "guest"
         ? "Guests see only projects they are granted. Their manager and contributor project grants are removed; viewer and guest commenter grants stay."
-        : `They lose what ${withArticle(member.role)} can do in this workspace.`,
+        : `They lose what ${withArticle(member.role)} can do in this workspace.`) + revoked(member, next),
       action: `Make ${roleLabel[next] ?? next}`,
     }, apply);
   }
 
+  // As of the list just read, not of each render.
+  const isExpired = (invite: Invite) => Date.parse(invite.expiresAt) <= invites.dataUpdatedAt;
+  const renew = (invite: Invite) => {
+    const run = () => {
+      action.run(async () => {
+        const renewed = data(await api.POST("/workspaces/{workspace}/invites/{invite}/renew", { params: { path: { workspace, invite: invite.id } } }));
+        setToken({ email: renewed.invite.email, token: renewed.token });
+        await refresh();
+      });
+    };
+    if (isExpired(invite)) { run(); return; }
+    ask({ title: `Make a new token for ${invite.email}?`, detail: "The token you sent before stops working at once. The new one works for seven days.", action: "Make new token" }, run);
+  };
+
   return <>
     {action.dialog}
     <section className="panel" aria-labelledby="members-title">
-      <h2 id="members-title">Members</h2>
+      <h2 id="members-title" tabIndex={-1}>Members</h2>
       <Alert>{action.error}</Alert>
       {members.error && <Alert>{message(members.error)}</Alert>}
-      <div className="table-scroll"><table className="issues">
+      <TableScroll label="People and roles" actions cards><table className="issues members">
         <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-        <tbody>{(members.data ?? []).map((member) => <tr key={member.userId}>
-          <td>{member.displayName}{member.kind === "service" && <span className="muted"> (service identity)</span>}{!member.active && <span className="muted"> (inactive)</span>}</td>
-          <td>{member.email}</td>
-          <td><select aria-label={`Role for ${member.displayName}`} value={member.role} disabled={action.busy || member.userId === user || member.kind === "service" || !manageable(member)}
-            title={manageable(member) ? undefined : "Only owners change owners and admins."}
-            onChange={(event) => { changeRole(member, event.target.value); }}>
-            {(manageable(member) ? offered : workspaceRoles).map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
-          </select></td>
-          <td>{member.userId !== user && member.kind !== "service" && manageable(member) && <button className="quiet danger" disabled={action.busy} onClick={() => {
-            if (!tag) return;
-            ask({ title: `Remove ${member.displayName} from the workspace?`, action: "Remove" }, () => {
-              action.run(async () => {
-                check(await api.DELETE("/workspaces/{workspace}/members/{user}", { params: { path: { workspace, user: member.userId }, header: { "If-Match": tag } } }));
-                await refresh();
+        <tbody>{(members.data ?? []).map((member) => {
+          const own = member.userId === user;
+          const fixed = member.kind === "service" || !manageable(member);
+          return <tr key={member.userId}>
+            <td>{member.displayName}{own && <span className="muted"> (you)</span>}{member.kind === "service" && <span className="muted"> (service identity)</span>}{!member.active && <span className="muted"> (inactive)</span>}</td>
+            <td>{member.email}</td>
+            {/* A role that cannot be changed here is text, not a select that looks as if it could (P20-021). */}
+            <td>{fixed ? roleLabel[member.role] : <select aria-label={`Role for ${member.displayName}`} value={member.role} disabled={action.busy}
+              onChange={(event) => { changeRole(member, event.target.value); }}>
+              {offered.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
+            </select>}</td>
+            <td>{own ? <button className="quiet danger" disabled={action.busy} onClick={() => {
+              askToLeave({ id: workspace, name: workspaceQuery.data?.name ?? "this workspace" }, user, action.run, () => { location.assign("/"); });
+            }}>Leave workspace</button> : !fixed && <button className="quiet danger" disabled={action.busy} onClick={() => {
+              if (!tag) return;
+              ask({ title: `Remove ${member.displayName} from the workspace?`, detail: `They lose access at once, and their project grants are removed.${revoked(member)}`, action: "Remove" }, () => {
+                action.run(async () => {
+                  check(await api.DELETE("/workspaces/{workspace}/members/{user}", { params: { path: { workspace, user: member.userId }, header: { "If-Match": tag } } }));
+                  await refresh();
+                });
               });
-            });
-          }}>Remove</button>}</td>
-        </tr>)}</tbody>
-      </table></div>
+            }}>Remove<span className="visually-hidden"> {member.displayName}</span></button>}</td>
+          </tr>;
+        })}</tbody>
+      </table></TableScroll>
       {!owner && <p className="muted">Only owners change or remove owners and admins, and invite or appoint admins.</p>}
     </section>
     <section className="panel" aria-labelledby="invites-title">
       <h2 id="invites-title">Invitations</h2>
-      <form className="inline-form" onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
-        const form = event.currentTarget;
+      <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {
           const created = data(await api.POST("/workspaces/{workspace}/invites", {
             params: { path: { workspace } }, body: { email: val(fields, "email").trim(), role: val(fields, "role") as (typeof invitedRoles)[number] },
@@ -127,38 +166,46 @@ export function Members() {
           await refresh();
         });
       }}>
-        <label className="field"><span>Email</span><input name="email" type="email" required maxLength={320} /></label>
+        <label className="field"><span>Email</span><input id="invite-email" name="email" type="email" required maxLength={320} /></label>
         <label className="field"><span>Role</span><select name="role" defaultValue="member">
           {invitedRoles.filter((item) => owner || item !== "admin").map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
         </select></label>
+        <FormError />
         <button type="submit" disabled={action.busy}>Invite</button>
-      </form>
+      </Form>
       {/* The link names the workspace; the token goes separately, never in a URL (A03-2). */}
-      {token && <div className="notice" role="status">
-        <p>Send {token.email} this link and the one-time invitation token below, privately. The token won’t be shown again.</p>
-        <code className="command">{inviteLink(workspace)}</code>
-        <div className="actions"><CopyButton text={inviteLink(workspace)}>Copy link</CopyButton></div>
-        <code className="one-time">{token.token}</code>
-        <div className="actions">
-          <CopyButton text={token.token}>Copy token</CopyButton>
-          <CopyButton text={`Join the workspace at ${inviteLink(workspace)}\nInvitation token: ${token.token}`}>Copy link and token</CopyButton>
-          <button className="secondary" onClick={() => { setToken(undefined); }}>Done</button>
-        </div>
-      </div>}
-      <p className="muted">Workspace ID <code>{workspace}</code> <CopyButton text={workspace} quiet>Copy ID</CopyButton></p>
-      <ul className="records">{(invites.data ?? []).map((invite) => <li key={invite.id} className="trash-row">
-        <span>{invite.email} · {roleLabel[invite.role]} · expires <time dateTime={invite.expiresAt}>{formatDate(invite.expiresAt, { dateStyle: "medium" })}</time></span>
-        <button className="quiet danger" disabled={action.busy} onClick={() => {
-          // The token is shown only once, so a revoke cannot be undone; ask as instance invitations do (A03-5).
-          ask({ title: `Revoke the invitation for ${invite.email}?`, detail: "Its token stops working at once.", action: "Revoke" }, () => {
-            action.run(async () => {
-              check(await api.DELETE("/workspaces/{workspace}/invites/{invite}", { params: { path: { workspace, invite: invite.id } } }));
-              await refresh();
-            });
-          });
-        }}>Revoke<span className="visually-hidden"> the invitation for {invite.email}</span></button>
-      </li>)}</ul>
+      {token && <TokenNotice key={token.token} link={inviteLink(workspace)} token={token.token}
+        both={`Join the workspace at ${inviteLink(workspace)}\nInvitation token: ${token.token}`} onDone={() => { setToken(undefined); focusSoon("invite-email"); }}>
+        Send {token.email} this link and the one-time invitation token below, privately. The token won’t be shown again.</TokenNotice>}
+      <h3 id="open-invites-title" tabIndex={-1}>Open invitations</h3>
+      {invites.error && <Alert>{message(invites.error)}</Alert>}
       {invites.data?.length === 0 && <p className="muted">No open invitations.</p>}
+      {invites.data && invites.data.length > 0 && <TableScroll label="Invitations nobody accepted yet" actions cards><table className="issues">
+        <thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Sent</th><th scope="col">Expires</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>{invites.data.map((invite) => {
+          const expired = isExpired(invite);
+          const may = mayInvite(role).includes(invite.role);
+          return <tr key={invite.id}>
+            <td>{invite.email}</td>
+            <td>{roleLabel[invite.role]}</td>
+            <td><span><time dateTime={invite.createdAt}>{formatDateTime(invite.createdAt)}</time> by {invite.createdBy === user ? "you" : invite.createdByName}</span></td>
+            <td><span>{expired && <><span className="chip-off">Expired</span> </>}<time dateTime={invite.expiresAt}>{formatDateTime(invite.expiresAt)}</time></span></td>
+            <td>{may && <div className="row-actions">
+              <button className="secondary" disabled={action.busy} onClick={() => { renew(invite); }}>New token<span className="visually-hidden"> for {invite.email}</span></button>
+              <button className="quiet danger" disabled={action.busy} onClick={() => {
+                // The token is shown only once, so a revoke cannot be undone; ask as instance invitations do (A03-5).
+                ask({ title: `Revoke the invitation for ${invite.email}?`, detail: "Its token stops working at once.", action: "Revoke" }, () => {
+                  action.run(async () => {
+                    check(await api.DELETE("/workspaces/{workspace}/invites/{invite}", { params: { path: { workspace, invite: invite.id } } }));
+                    await refresh();
+                    focusAfter("open-invites-title");
+                  });
+                });
+              }}>Revoke<span className="visually-hidden"> the invitation for {invite.email}</span></button>
+            </div>}</td>
+          </tr>;
+        })}</tbody>
+      </table></TableScroll>}
     </section>
   </>;
 }

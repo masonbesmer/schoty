@@ -1,5 +1,5 @@
 import "katex/dist/katex.min.css";
-import { createSchotyEditor, escapeLeaves, insertCodeBlock, isSafeHref, linkHref, TEXT_COLORS, toEditorContent, type DocumentLimit, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import { HeadingOutline, caretUnderBlock, createSchotyEditor, escapeLeaves, insertCodeBlock, isSafeHref, linkHref, textColorName, TEXT_COLORS, toEditorContent, type DocumentLimit, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
 import { CodeBlockChrome } from "@schoty/editor/code-block";
 import type { RichTextDoc } from "@schoty/sdk";
 import type { JSONContent, Editor as Tiptap } from "@tiptap/core";
@@ -11,10 +11,12 @@ import "./css/code.css";
 import "./css/editor.css";
 import "./css/insert-row.css";
 import { announce } from "./announce.tsx";
-import { Dialog } from "./Dialog.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
 import { EmojiPicker } from "./EmojiPicker.tsx";
-import { AttachIcon, EmojiIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
+import { AttachIcon, EmojiIcon, FormatLinkIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
+import { shortcutKey } from "./keyboard.ts";
+import { onResize } from "./overlay.ts";
 import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
 import { href, navigate, plainClick, type Route } from "./route.ts";
@@ -41,11 +43,12 @@ const openTab = (address: string) => { window.open(address, "_blank", "noopener,
  * is given (see InsertRow). Typing "@" suggests `people` at the caret (ADR 0109); `imageSource` says where images load
  * from (ADR 0108) and `resolveIssueKey` turns typed issue keys into references (ADR 0109). `ownsAttachment` names the
  * edited issue's own images, the only attachment images pasted text keeps; without it (the New issue dialog) none is kept (A05-14).
+ * While `busy` the text cannot be typed in, as what is typed then would be lost, but the rest stays in place.
  * Each new `revision` replaces the text with `doc` in place, keeping focus and the caret where they were (A17-1).
  */
-export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur, editable = true, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
+export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy = false, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
   imageSource, ownsAttachment, resolveIssueKey, issueRoute }: {
-  doc: RichTextDoc; revision?: number; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; label?: string; autoFocus?: boolean;
+  doc: RichTextDoc; revision?: number; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; busy?: boolean; label?: string; autoFocus?: boolean;
   placeholder?: string | undefined; insert?: boolean; people?: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined;
   imageSource?: ImageSource | undefined; ownsAttachment?: OwnsAttachment | undefined; resolveIssueKey?: ResolveIssueKey | undefined;
   /** Where an issue reference in the text leads; without it a reference is not a link (the New issue dialog). */
@@ -62,6 +65,8 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
   const [formula, setFormula] = useState<Formula>();
   const [editor, setEditor] = useState<Tiptap>();
   const [, render] = useReducer((n: number) => n + 1, 0);
+  // Counts the presses of Ctrl/⌘+K over selected text: the format menu shows its link field for each (P03-023).
+  const [linking, link] = useReducer((n: number) => n + 1, 0);
   // The "@" suggestion (ADR 0109): the people known now, the open list and its active row, and its keys.
   const known = useRef(people);
   useEffect(() => { known.current = people; }, [people]);
@@ -93,6 +98,7 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
       onChange: (next) => { change.current(next as unknown as RichTextDoc); },
       extensions: [
         CodeBlockChrome,
+        HeadingOutline,
         // Escape closes the "@" list or the format menu first; with neither open it is the dialog's or the view's (A04-3, A05-2).
         escapeLeaves(() => {
           if (suggestOpen.current) return true;
@@ -110,7 +116,6 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
         ...(placeholder ? [Placeholder.configure({ placeholder })] : []),
       ],
     });
-    if (!editable) e.view.dom.setAttribute("aria-readonly", "true");
     e.view.dom.setAttribute("aria-label", label);
     e.view.dom.setAttribute("role", "textbox");
     e.view.dom.setAttribute("aria-multiline", "true");
@@ -166,13 +171,39 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
         else e.chain().focus().updateBlockMath({ latex, pos }).run();
       } });
     };
+    // Ctrl/⌘+K links the selected text, as in other editors; with nothing selected it stays the page's (Commands).
+    const linkKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || shortcutKey(event) !== "k") return;
+      if (!e.isEditable || e.state.selection.empty || e.isActive("codeBlock")) return;
+      event.preventDefault();
+      // Escape may have hidden the menu, and a selection just made shows it a moment later: it shows now.
+      e.view.dispatch(e.state.tr.setMeta("bubbleMenu", "show"));
+      link();
+    };
+    // Alt+F10 goes to the format menu, as in other editors: Tab may first stop at a checkbox or a code block's language (P13-004).
+    const menuKey = (event: KeyboardEvent) => {
+      if (event.key !== "F10" || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (!e.isEditable || e.state.selection.empty || e.isActive("codeBlock")) return;
+      event.preventDefault();
+      e.view.dispatch(e.state.tr.setMeta("bubbleMenu", "show"));
+      requestAnimationFrame(() => { menuElement.querySelector<HTMLElement>('button[tabindex="0"], input')?.focus({ preventScroll: true }); });
+    };
+    e.view.dom.addEventListener("keydown", menuKey);
+    menuElement.addEventListener("keydown", toolbarKeys);
+    e.view.dom.addEventListener("keydown", linkKey);
     e.view.dom.addEventListener("click", edit);
     e.view.dom.addEventListener("auxclick", edit);
+    // Turning or unfolding the phone moves the text: the line being typed stays in view (P15-011).
+    const resized = onResize(() => { if (e.view.hasFocus()) e.commands.scrollIntoView(); });
     setEditor(e);
     // After the effects of this commit: a Dialog around the editor opens and focuses it in its own effect, which runs
     // after this one and would put the caret back at the start.
     if (autoFocus) queueMicrotask(() => { if (!e.isDestroyed) e.commands.focus("end"); });
     return () => {
+      resized();
+      e.view.dom.removeEventListener("keydown", linkKey);
+      e.view.dom.removeEventListener("keydown", menuKey);
+      menuElement.removeEventListener("keydown", toolbarKeys);
       e.view.dom.removeEventListener("click", edit);
       e.view.dom.removeEventListener("auxclick", edit);
       e.view.dom.removeEventListener("pointerdown", press);
@@ -184,6 +215,18 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
     };
     // The editor owns its state after mount; a new document remounts it through the parent's key.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The project can be archived, or access change, while the text is open; and a busy form takes no typing. Focus and caret stay.
+  const writable = editable && !busy;
+  const held = useRef(false);
+  useEffect(() => {
+    if (!editor) return;
+    if (writable) editor.view.dom.removeAttribute("aria-readonly"); else editor.view.dom.setAttribute("aria-readonly", "true");
+    if (editor.isEditable === writable) return;
+    if (!writable) held.current = editor.view.hasFocus();
+    editor.setEditable(writable, false);
+    for (const box of editor.view.dom.querySelectorAll<HTMLInputElement>('li[data-checked] > label input[type="checkbox"]')) box.disabled = !writable;
+    if (writable && held.current && (!document.activeElement || document.activeElement === document.body)) editor.view.focus();
+  }, [editor, writable]);
   // Someone else's newer text replaces the shown one in place: the editor keeps focus and the caret, so typing goes on
   // landing in it (A17-1). Not an edit: no change event and no undo step.
   const shown = useRef(revision);
@@ -221,10 +264,10 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
   }, [editor, suggesting, current, listId]);
   return <div className="rich-editor">
     <div ref={element} className="editor" />
-    {editor && createPortal(<FormatMenu editor={editor} />, menuElement)}
+    {editor && createPortal(<FormatMenu editor={editor} menu={menuElement} linking={linking} />, menuElement)}
     {suggesting && <MentionSuggestions id={listId} suggesting={suggesting} current={current} />}
     {insert && editable && editor && <InsertRow editor={editor} people={people} onAttach={onAttach} onFormula={setFormula} />}
-    {formula && editor && <FormulaDialog formula={formula} onClose={() => { setFormula(undefined); editor.commands.focus(); }} />}
+    {formula && editor && <FormulaDialog formula={formula} returnFocus={() => editor.view.dom} onClose={() => { setFormula(undefined); }} />}
   </div>;
 }
 
@@ -256,9 +299,9 @@ function MentionSuggestions({ id, suggesting, current }: { id: string; suggestin
 }
 
 /** The formula's LaTeX in the app's own dialog (A05-6), in place of the browser's prompt. */
-function FormulaDialog({ formula, onClose }: { formula: Formula; onClose: () => void }) {
+function FormulaDialog({ formula, returnFocus, onClose }: { formula: Formula; returnFocus: () => Element; onClose: () => void }) {
   const [latex, setLatex] = useState(formula.latex);
-  return <Dialog title="Formula" onClose={onClose}>
+  return <Dialog title="Formula" returnFocus={returnFocus} onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -268,12 +311,30 @@ function FormulaDialog({ formula, onClose }: { formula: Formula; onClose: () => 
     }}>
       <label className="field"><span>LaTeX</span>
         <textarea rows={3} value={latex} data-autofocus spellCheck={false} onChange={(event) => { setLatex(event.target.value); }} /></label>
-      <div className="actions">
-        <button type="submit" disabled={!latex.trim()}>Apply</button>
-        <button type="button" className="secondary" onClick={onClose}>Cancel</button>
-      </div>
+      <DialogActions><button type="submit" disabled={!latex.trim()}>Apply</button></DialogActions>
     </form>
   </Dialog>;
+}
+
+/** The buttons of a toolbar that can be pressed now, in order. */
+const toolbarButtons = (bar: Element) => [...bar.querySelectorAll<HTMLElement>(":scope > button")].filter((item) => !item.matches(":disabled"));
+/** Makes the toolbar one Tab stop: its last used button, else the first (P16-017). Run after each render, as buttons come and go. */
+function oneStop(bar: Element | null | undefined) {
+  if (!bar) return;
+  const buttons = toolbarButtons(bar);
+  const stop = buttons.find((item) => item === document.activeElement) ?? buttons.find((item) => item.tabIndex === 0) ?? buttons[0];
+  for (const item of buttons) item.tabIndex = item === stop ? 0 : -1;
+}
+/** Left and right arrows, Home and End move through a toolbar (WAI-ARIA toolbar); keys inside its popovers are not its own. */
+function toolbarKeys(event: { key: string; target: EventTarget | null; currentTarget: EventTarget | null; preventDefault: () => void }) {
+  const bar = event.currentTarget as Element;
+  const buttons = toolbarButtons(bar);
+  const at = buttons.indexOf(event.target as HTMLElement);
+  const next = at < 0 ? undefined : { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: buttons.length - 1 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  buttons[(next + buttons.length) % buttons.length]?.focus();
+  oneStop(bar);
 }
 
 type Mode = "format" | "link" | "color";
@@ -287,20 +348,26 @@ function Button({ name, active, onPress, children }: { name: string; active?: bo
 }
 
 /** The toolbar's order (ADR 0085): headings, marks, link, lists, alignment, quote, code and math. */
-function FormatMenu({ editor }: { editor: Tiptap }) {
+function FormatMenu({ editor, menu, linking }: { editor: Tiptap; menu: HTMLElement; linking: number }) {
   const [mode, setMode] = useState<Mode>("format");
   const [href, setHref] = useState("");
   const [refused, setRefused] = useState(false);
   const errorId = useId();
+  const editLink = () => { setHref(String(editor.getAttributes("link")["href"] ?? "")); setRefused(false); setMode("link"); };
+  const [linked, setLinked] = useState(linking);
+  if (linked !== linking) { setLinked(linking); editLink(); }
+  useEffect(() => { oneStop(menu); });
   const run = (command: (c: ReturnType<Tiptap["chain"]>) => ReturnType<Tiptap["chain"]>) => { command(editor.chain().focus()).run(); };
   const math = (block: boolean) => {
     const { from, to } = editor.state.selection;
     const latex = editor.state.doc.textBetween(from, to, " ");
-    run((c) => block ? c.deleteSelection().insertBlockMath({ latex }) : c.deleteSelection().insertInlineMath({ latex }));
+    run((c) => block ? c.deleteSelection().insertBlockMath({ latex }).command(caretUnderBlock) : c.deleteSelection().insertInlineMath({ latex }));
   };
   // An address without a scheme gets https://; a scheme links may not have is refused with a reason (A05-4).
   if (mode === "link") return <form className="format-link" onSubmit={(event) => {
     event.preventDefault();
+    // The comment box and the New issue dialog are forms around this one: applying a link must not send them.
+    event.stopPropagation();
     const address = href.trim() ? linkHref(href) : "";
     if (address === undefined) { setRefused(true); return; }
     run((c) => address ? c.extendMarkRange("link").setLink({ href: address }) : c.extendMarkRange("link").unsetLink());
@@ -314,8 +381,8 @@ function FormatMenu({ editor }: { editor: Tiptap }) {
   </form>;
   if (mode === "color") return <>
     {TEXT_COLORS.map((color) => <Button key={color} name={`Text color ${color}`} active={editor.isActive("textStyle", { color })}
-      onPress={() => { run((c) => c.setColor(color)); setMode("format"); }}><span className="swatch" style={{ background: color }} /></Button>)}
-    <Button name="Default color" onPress={() => { run((c) => c.unsetColor()); setMode("format"); }}>⨯</Button>
+      onPress={() => { run((c) => c.setColor(color)); setMode("format"); }}><span className="swatch" style={{ background: `var(--text-${textColorName(color) ?? "grey"})` }} /></Button>)}
+    <Button name="Default color" onPress={() => { run((c) => c.unsetColor()); setMode("format"); }}><span className="swatch swatch-default" /></Button>
   </>;
   const sep = <span className="format-divider" aria-hidden="true" />;
   return <>
@@ -331,7 +398,7 @@ function FormatMenu({ editor }: { editor: Tiptap }) {
     <Button name="Subscript" active={editor.isActive("subscript")} onPress={() => { run((c) => c.toggleSubscript()); }}>x₂</Button>
     <Button name="Superscript" active={editor.isActive("superscript")} onPress={() => { run((c) => c.toggleSuperscript()); }}>x²</Button>
     {sep}
-    <Button name="Link" active={editor.isActive("link")} onPress={() => { setHref(String(editor.getAttributes("link")["href"] ?? "")); setMode("link"); }}>🔗</Button>
+    <Button name="Link" active={editor.isActive("link")} onPress={editLink}><FormatLinkIcon /></Button>
     {sep}
     <Button name="Numbered list" active={editor.isActive("orderedList")} onPress={() => { run((c) => c.toggleOrderedList()); }}>1.</Button>
     <Button name="Bulleted list" active={editor.isActive("bulletList")} onPress={() => { run((c) => c.toggleBulletList()); }}>•</Button>
@@ -393,7 +460,7 @@ function InsertRow({ editor, people, onAttach, onFormula }: {
       if (!links.length) return;
       editor.chain().focus().insertContent(links.flatMap((link): JSONContent[] => link.image
         ? [{ type: "image", attrs: { src: `schoty-attachment:${link.image}`, alt: link.name } }]
-        : [{ type: "text", text: link.name, marks: [{ type: "link", attrs: { href: link.href } }] }, { type: "text", text: " " }])).run();
+        : [{ type: "text", text: link.name, marks: [{ type: "link", attrs: { href: link.href } }] }, { type: "text", text: " " }])).command(caretUnderBlock).run();
     }, () => undefined).finally(() => { setUploading(false); });
   };
   const inserts: { label: string; run: () => void }[] = [
@@ -401,12 +468,14 @@ function InsertRow({ editor, people, onAttach, onFormula }: {
     { label: "Code block", run: () => { insertCodeBlock(editor); } },
     { label: "Math block", run: () => {
       const { from, to } = editor.state.selection;
-      onFormula({ latex: editor.state.doc.textBetween(from, to, " "), apply: (latex) => { editor.chain().focus().insertContentAt({ from, to }, { type: "blockMath", attrs: { latex } }).run(); } });
+      onFormula({ latex: editor.state.doc.textBetween(from, to, " "), apply: (latex) => { editor.chain().focus().insertContentAt({ from, to }, { type: "blockMath", attrs: { latex } }).command(caretUnderBlock).run(); } });
     } },
     { label: "Divider", run: () => { editor.chain().focus().setHorizontalRule().run(); } },
     { label: "Checklist", run: () => { editor.chain().focus().toggleTaskList().run(); } },
   ];
-  return <div className="insert-row" role="toolbar" aria-label="Insert">
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => { oneStop(row.current); });
+  return <div ref={row} className="insert-row" role="toolbar" aria-label="Insert" onKeyDown={toolbarKeys}>
     {onAttach && <>
       <button {...insertButton("Attach files", "Attach")} disabled={uploading} aria-busy={uploading} onClick={() => { file.current?.click(); }}><AttachIcon /></button>
       <input ref={file} type="file" multiple hidden onChange={(event) => {

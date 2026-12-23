@@ -71,6 +71,14 @@ func TestAgentPlanApproval(t *testing.T) {
 	issueRequest(t, bot, 200, "POST", runPath+"/events", l.with(fieldObject{"seq": 2, "stageId": "plan", "stageState": "succeeded"}), "", "")
 	issueRequest(t, bot, 422, "POST", asks, ask("plan", "act", fieldObject{"summary": "x", "steps": []string{}}), "", "")
 	issueRequest(t, bot, 422, "POST", asks, ask("plan", "act", fieldObject{"summary": "x", "steps": []string{"a"}, "grants": []fieldObject{{"tool": "rm -rf /", "why": "x"}}}), "", "")
+	for _, payload := range []fieldObject{
+		{"summary": "x", "steps": []string{"a"}, "Grants": []fieldObject{{"tool": "Bash", "why": "x"}}},
+		{"summary": "x", "steps": []string{"a"}, "grants": []fieldObject{{"Tool": "Bash", "why": "x"}}},
+	} {
+		if out, _ := issueRequest(t, bot, 422, "POST", asks, ask("plan", "act", payload), "", ""); !strings.Contains(fmt.Sprint(out["fieldErrors"]), "invalid_plan") {
+			t.Fatalf("plan with other names: %v", out)
+		}
+	}
 	issueRequest(t, bot, 422, "POST", asks, ask("plan", "plan", plan), "", "")
 	// A stage approval cannot stand in for the plan approval.
 	issueRequest(t, bot, 422, "POST", asks, ask("stage", "act", fieldObject{}), "", "")
@@ -120,6 +128,7 @@ func TestAgentPlanApproval(t *testing.T) {
 
 	// Out of plan: the agent asks to use a tool while its stage runs.
 	issueRequest(t, bot, 422, "POST", asks, ask("permission", "act", fieldObject{"tool": "Bash"}), "", "")
+	issueRequest(t, bot, 422, "POST", asks, ask("permission", "act", fieldObject{"Tool": "Bash", "input": fieldObject{}}), "", "")
 	perm, _ := issueRequest(t, bot, 201, "POST", asks, ask("permission", "act", fieldObject{"tool": "Bash", "input": fieldObject{"command": "rm -rf build"}}), "", "")
 	if perm["kind"] != "permission" {
 		t.Fatalf("permission: %v", perm)

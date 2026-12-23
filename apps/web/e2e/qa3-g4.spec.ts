@@ -117,7 +117,6 @@ test("A01-15, A02-12, A02-13, A02-15: Account warns before the first passkey and
     await expect(passkeyHint).toBeVisible();
     await expect(totpHint).toBeVisible();
     await person.page.getByLabel("Passkey name").fill(`Key ${run}`);
-    await person.page.getByLabel("Password to add a passkey").fill(memberPassword);
     await person.page.getByRole("button", { name: "Add passkey" }).click();
     await expect(person.page.getByRole("status").filter({ hasText: "Passkey added. Any other sessions you had are signed out." })).toBeVisible();
     expect((await older.request.get("/api/v2/me")).status()).toBe(401);
@@ -144,12 +143,12 @@ test("A15-17, A02-12: focus follows Verify and enable, I've saved my codes and D
     await signInByAPI(older, person.email, memberPassword);
     const account = person.page;
     await account.goto("/account");
-    await account.getByLabel("Password for two-step verification").fill(memberPassword);
-    await account.getByLabel("Password for two-step verification").press("Enter");
+    await account.getByRole("button", { name: "Set up authenticator" }).focus();
+    await account.keyboard.press("Enter");
     const code = account.getByLabel("Verify authenticator code");
     await expect(code).toBeFocused();
     // A wrong code keeps focus in the field.
-    await code.fill("12345");
+    await code.fill("000000");
     await code.press("Enter");
     await expect(account.getByRole("alert")).toBeVisible();
     await expect(code).toBeFocused();
@@ -166,9 +165,12 @@ test("A15-17, A02-12: focus follows Verify and enable, I've saved my codes and D
     await expect(toggle).toBeFocused();
     await expect(account.getByText("Turning it on signs you out of your other sessions.")).toHaveCount(0);
 
-    // The password confirmed for set-up still holds: no second prompt (A02-9).
-    await expect(account.getByLabel("Password for two-step verification")).toHaveCount(0);
+    // The recent sign-in still holds: nothing asks for the password (A02-9).
     await account.keyboard.press("Enter");
+    // Removing a way to sign in always asks first (P01-009), with Cancel focused.
+    const sure = account.getByRole("dialog", { name: "Disable two-step verification with your authenticator?" });
+    await expect(sure.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await sure.getByRole("button", { name: "Disable authenticator" }).click();
     await expect(account.getByRole("status").filter({ hasText: "Two-step verification disabled." })).toBeVisible();
     await expect(account.getByRole("button", { name: "Set up authenticator" })).toBeFocused();
   } finally {
@@ -209,7 +211,7 @@ test("A02-14, A15-18: the sign-out count leaves out half-finished sign-ins; the 
     await expect(fresh.getByRole("alert")).toBeVisible();
     await expect(field).toBeFocused();
     await expect(field).toHaveAttribute("aria-invalid", "true");
-    await expect(field).toHaveAttribute("aria-describedby", "login-error");
+    await expect(field).toHaveAccessibleDescription(/That code is not valid\.$/u);
     await fresh.getByRole("button", { name: "Use a recovery code" }).click();
     const recovery = fresh.getByLabel("Recovery code");
     await expect(recovery).toBeFocused();

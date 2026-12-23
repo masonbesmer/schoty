@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blank, plainText, sameDoc } from "./richtext.ts";
+import { blank, plainText, sameDoc, sameText } from "./richtext.ts";
 
 const doc = (...content: object[]) => ({ type: "doc", content });
 
@@ -22,6 +22,15 @@ describe("sameDoc", () => {
     const saved = { content: [{ content: [{ text: "v1", type: "text" }], type: "paragraph" }], schemaVersion: 1, type: "doc" };
     expect(sameDoc(typed, saved)).toBe(true);
     expect(sameDoc(typed, { ...saved, content: [{ type: "paragraph", content: [{ type: "text", text: "v2" }] }] })).toBe(false);
+  });
+});
+
+describe("sameText", () => {
+  const mention = (id: string, title: string) => doc({ type: "paragraph", content: [{ type: "text", text: "see " }, { type: "issueRef", attrs: { id, key: "A-1", title, statusName: "Todo" } }] });
+  it("takes a mentioned issue's new title for no edit, and another issue for one", () => {
+    expect(sameText(mention("1", "Old"), mention("1", "New"))).toBe(true);
+    expect(sameText(mention("1", "Old"), mention("2", "Old"))).toBe(false);
+    expect(sameDoc(mention("1", "Old"), mention("1", "New"))).toBe(false);
   });
 });
 

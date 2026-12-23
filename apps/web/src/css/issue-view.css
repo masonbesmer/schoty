@@ -5,7 +5,7 @@
    it, the 400px properties panel behind a 1px line, each scrolling on its own. */
 .workspace-main:has(> .issue-view) { padding: 0; }
 /* The panel colour (ADR 0092), so the sub-issue list's tinted rows and header read as their own surface. */
-.issue-view { --px: calc(1rem / 14); background: var(--panel); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0;
+.issue-view { --px: calc(1rem / 14); background: var(--panel); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0;
   /* dvh follows Safari's collapsing toolbar (svh where dvh is unknown), so no blank strip opens under the panel. The view
      fills the viewport less the top bar (--toolbar-size), the card's .5rem bottom margin and its 1px border above and below; any
      more and the document grows past the viewport and an over-scroll slides the top bar away (BRD-18). */
@@ -25,7 +25,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-view .issue-head .crumbs a .icon { color: var(--muted); }
 .issue-view .crumb-type { white-space: pre; color: var(--muted); }
 .issue-view .issue-tools { gap: calc(8 * var(--px)); }
-.issue-view .issue-head :is(.icon-button, .menu-button) { inline-size: calc(32 * var(--px)); min-width: calc(32 * var(--px)); min-height: calc(32 * var(--px)); }
+.issue-view .issue-head :is(.icon-button, .menu-button) { inline-size: max(calc(32 * var(--px)), var(--target)); min-width: 0; min-height: max(calc(32 * var(--px)), var(--target)); }
 
 .issue-view .issue-body { display: grid; grid-template-columns: minmax(0, 1fr) calc(400 * var(--px)); grid-template-areas: none; gap: 0; min-height: 0; align-items: stretch; }
 .issue-view[data-aside="hidden"] .issue-body { grid-template-columns: minmax(0, 1fr); }
@@ -49,11 +49,11 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* Parent card: one 35px box (1px line, 4px radius) of the parent (status icon, 8px, key, 8px, title) and the siblings,
    each 6px 12px with a 21px line; 24px under it. */
 .parent-card { display: inline-flex; justify-self: start; max-width: 100%; border: 1px solid var(--line); border-radius: calc(4 * var(--px)); font-size: calc(14 * var(--px)); line-height: calc(21 * var(--px)); }
-.parent-card-issue { display: flex; align-items: center; gap: calc(8 * var(--px)); min-width: 0; padding: calc(6 * var(--px)) calc(12 * var(--px)); color: var(--ink); text-decoration: none; }
+.parent-card-issue { display: flex; align-items: center; gap: calc(8 * var(--px)); flex: 1 1 auto; min-width: 0; min-block-size: var(--hit); padding: calc(6 * var(--px)) calc(12 * var(--px)); color: var(--ink); text-decoration: none; }
 @media (hover: hover) { .parent-card-issue:hover { background: var(--hover); text-decoration: none; } }
 .parent-card-key { flex: none; color: var(--muted); }
 .parent-card-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.parent-card .siblings { display: flex; align-items: center; gap: calc(2 * var(--px)); padding: 0 calc(6 * var(--px)); border-inline-start: 1px solid var(--line); color: var(--ink); }
+.parent-card .siblings { flex: none; display: flex; align-items: center; gap: calc(2 * var(--px)); padding: 0 calc(6 * var(--px)); border-inline-start: 1px solid var(--line); color: var(--ink); }
 .parent-card .siblings button { display: inline-grid; place-items: center; inline-size: calc(24 * var(--px)); min-width: 0; min-height: calc(24 * var(--px)); padding: 0; border-radius: calc(4 * var(--px)); }
 
 /* Title: a borderless field that reads as the page's heading, 24px/600 on a 32px line (BRD-11); a focus ring only for
@@ -99,7 +99,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* Wide (the panel beside the column): the column reads as three bands, not an even list. The header (parent card,
    title, description and its insert row) is one tight group (16px, 10px); 36px separates the parts below it; Activity
    starts a further 16px down (52px). 920px wide, 40px above and 64px below. Narrow keeps the 24px stack. */
-@container (min-width: 721px) {
+@container (min-width: 51.5rem) {
   .issue-column { width: min(calc(920 * var(--px)), 100% - calc(48 * var(--px))); gap: calc(36 * var(--px)); padding-block: calc(40 * var(--px)) calc(64 * var(--px)); }
   .issue-column > .parent-card { margin-block-end: calc(-20 * var(--px)); }
   .issue-column > .title-field + .description-field { margin-block-start: calc(-26 * var(--px)); }
@@ -147,11 +147,18 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 }
 .issue-view .issue-aside :is(.prop > .prop-static, .prop > .prop-value:disabled) { color: var(--muted); }
 
+/* A web address field: the link on one line, and Edit at the row's end (P13-007). */
+.issue-view .prop-link { display: flex; align-items: center; min-width: 0; min-height: calc(32 * var(--px)); padding-inline-start: calc(12 * var(--px)); font-size: calc(13 * var(--px)); }
+.prop-link a { position: relative; flex: 1; min-width: 0; min-height: var(--hit); align-content: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.issue-view .prop-link .icon-button { flex: none; color: var(--muted); }
+/* Drawn only while it has focus: a keyboard's way from the title to the panel beside it (P12-017). */
+.skip-to-properties:not(:focus) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip-to-properties { justify-self: start; }
+
 /* Relations as rows (Blocked by, Related…): each related issue a 32px line of icon and key, × at the row's end. */
 .relation-prop { align-items: start; }
-.relation-prop > .prop-label { line-height: calc(36 * var(--px)); }
-.relation-list { display: grid; margin: 0; padding: 0; list-style: none; }
-.relation-list li { display: flex; align-items: center; min-height: calc(32 * var(--px)); margin-block: calc(2 * var(--px)); padding-inline-start: calc(12 * var(--px));
+.relation-list { display: grid; gap: calc(4 * var(--px)); margin: 0; padding: 0; list-style: none; }
+.relation-list li { display: flex; align-items: center; min-height: calc(32 * var(--px)); padding-inline-start: calc(12 * var(--px));
   border-radius: calc(4 * var(--px)); }
 /* A relation tag: one 192px box of icon, key and × (4px radius), shaded on hover. */
 @media (hover: hover) { .relation-list li:hover { background: var(--hover); } }
@@ -164,14 +171,22 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* The panel's popups are the select list at 212px (ADR 0089); the date card keeps its size. */
 .issue-aside .select-popup:not(.wide) { width: calc(212 * var(--px)); }
 .status-popup { display: grid; }
-.status-blockers { padding: calc(12 * var(--px)) calc(16 * var(--px)) 0; font-size: calc(13 * var(--px)); }
+.status-popup, .status-popup > div { max-height: inherit; }
+.status-popup .select-popup, .issue-aside .status-popup .select-popup { width: calc(280 * var(--px)); }
+.fill-fields { width: calc(280 * var(--px)); max-width: 100%; max-height: inherit; overflow-y: auto; box-sizing: border-box; padding: calc(12 * var(--px)) calc(16 * var(--px)); }
+.dialog .fill-fields { width: auto; padding: 0; }
+.fill-fields .actions { margin-block: 0; }
+.issue-aside .status-popup:has(.status-blockers) .select-popup { width: auto; }
+.status-blockers { inline-size: calc(280 * var(--px)); max-inline-size: 100%; padding: calc(12 * var(--px)) calc(16 * var(--px)) 0; font-size: calc(13 * var(--px)); }
 .status-popup > .notice { margin: 0 calc(8 * var(--px)) calc(8 * var(--px)); }
-/* Labels with none set: a rounded "Add label" button (14px, 16px radius, sized to its text). */
-.issue-view .issue-aside .prop.pill .prop-value { justify-self: start; padding: 0 calc(10 * var(--px)) 0 calc(8 * var(--px)); font-size: calc(14 * var(--px)); border-radius: calc(16 * var(--px)); }
+/* Labels with none set: a rounded "Add label" button (13px as the other values, 16px radius, sized to its text). */
+.issue-view .issue-aside .prop.pill .prop-value { justify-self: start; padding: 0 calc(10 * var(--px)) 0 calc(8 * var(--px)); font-size: calc(13 * var(--px)); border-radius: calc(16 * var(--px)); }
 
 /* Narrow: the panel stacks under the main column and the page scrolls as one. A narrow view in a wide window (the
-   navigator open at 1024px) has one scroll area too, the body, not a strip each for the column and the panel (A17-2). */
-@container (max-width: 720px) {
+   navigator open at 1024px) has one scroll area too, the body, not a strip each for the column and the panel (A17-2). The
+   widths are 720px at the default text size, in rem here and em for the window, so larger text stacks the panel sooner
+   instead of squeezing the column (P16-002). */
+@container (max-width: 51.49rem) {
   .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
   .issue-main, .issue-view .issue-aside { overflow: visible; }
   .issue-view .issue-aside { border-inline-start: 0; border-block-start: 1px solid var(--divider); }
@@ -182,16 +197,57 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .issue-view .issue-body { row-gap: calc(24 * var(--px)); padding-block: calc(24 * var(--px)) calc(32 * var(--px)); }
   .issue-body > .issue-main, .issue-main > .issue-column { display: contents; }
   .issue-main > .issue-column > * { order: 2; margin-inline: calc(24 * var(--px)); }
+  /* The card fills the width between the column's margins; at 100% it stuck out past the phone's edge by them. */
+  .issue-main > .issue-column > .parent-card { display: flex; justify-self: stretch; max-width: none; }
   .issue-main > .issue-column > :is(.presence, .parent-card, .title-field, .description-field) { order: 0; }
   .issue-view .issue-body > .issue-aside { order: 1; padding: calc(4 * var(--px)) calc(24 * var(--px)); border-block: 1px solid var(--divider); }
   .issue-view .issue-body > .issue-aside .prop-divider { margin-inline: calc(-24 * var(--px)); }
+  /* Values take the whole width beside their labels (P12-013). */
+  .issue-view .issue-aside .prop { grid-template-columns: calc(128 * var(--px)) minmax(0, 1fr); }
 }
-@media (max-width: 720px) {
+/* A short window (a phone on its side): two columns that each scroll in 230px are hard to use, so the page scrolls as one,
+   with the panel still beside the text (P12-012). */
+@media (max-height: 40em) {
+  .issue-view { height: auto; min-height: 0; overflow: visible; }
+  .issue-view .issue-body { overflow: visible; overscroll-behavior: auto; }
+  .issue-main, .issue-view .issue-aside { overflow: visible; }
+}
+@media (max-width: 45em) {
   .issue-view { height: auto; overflow: visible; }
   /* The page scrolls here, so the body must not stay a scroll container: with `contain` it swallowed the wheel. */
   .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); overflow: visible; overscroll-behavior: auto; }
   .issue-main, .issue-view .issue-aside { overflow: visible; }
+  /* The path stays on one line, each link a full target: the project's name gives way first, then the type goes. */
+  .issue-view .issue-head .crumbs ol { flex-wrap: nowrap; min-inline-size: 0; }
+  .issue-view .issue-head .crumbs li { flex: none; }
+  .issue-view .issue-head .crumbs li:first-child { flex: 0 1 auto; min-inline-size: 1.5rem; }
+  .issue-view .issue-head .crumbs li:first-child a { min-inline-size: 0; }
+  /* A long parent key is cut before it runs under the buttons; the issue's own key never is. */
+  .issue-view .issue-head .crumbs .crumb-parent { flex: 0 1 auto; min-inline-size: 0; }
+  .issue-view .crumb-parent .parent-chip { display: block; align-content: center; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .issue-view .crumb-project { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 30rem) {
+  .issue-view .crumb-type { display: none; }
+  .issue-view .issue-tools { gap: 0; }
+  .issue-view .issue-head .crumbs { gap: calc(4 * var(--px)); }
+  .issue-view .issue-head .crumbs::before { margin-inline: 0 calc(4 * var(--px)); }
+  .issue-view .issue-head .crumbs li:nth-child(2)::before { margin-inline: calc(4 * var(--px)); }
+  /* Beside a parent there is no room for the project's name: its icon stays the link, and keeps the name for assistive tech. */
+  .issue-view .crumbs ol:has(> .crumb-parent) .crumb-project { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); }
+}
+@media (max-width: 24rem) { .issue-view .issue-head { padding-inline: calc(8 * var(--px)); } }
+/* The narrowest phones: the project is its icon in the path, and the properties' names give way to their values. There the
+   parent leaves the path too; the card under the header has it. */
+@media (max-width: 23rem) { .issue-view .issue-head .crumbs .crumb-parent { display: none; } }
+@media (max-width: 23rem) {
+  .issue-view .crumbs .crumb-project { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); }
+  .issue-view .issue-body > .issue-aside .prop { grid-template-columns: calc(88 * var(--px)) minmax(0, 1fr); column-gap: calc(4 * var(--px)); }
 }
 @media (pointer: coarse) {
   .parent-card .siblings button, .relation-remove { min-height: var(--target); inline-size: var(--target); }
+  .issue-view .title-field .title-input { min-height: var(--target); padding-block: calc((var(--target) - 32 * var(--px)) / 2); }
+  .issue-view .issue-aside :is(.prop, .relation-list li) { min-height: var(--target); }
+  .issue-view .issue-aside .prop > .prop-label { padding-block-start: calc((var(--target) - 1.4em) / 2 - 2 * var(--px)); }
+  .issue-view .issue-aside :is(.prop-value, .prop-static), .relation-list a, .add-subissue > button { min-height: calc(var(--target) - 4 * var(--px)); }
 }

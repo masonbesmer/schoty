@@ -13,9 +13,10 @@ import (
 
 var errCursor = errors.New("realtime: invalid cursor")
 
-// cursors seals staging positions with a per-process key. A cursor is bound to
-// one user, session and workspace, and stops working after a restart, which
-// makes the client resynchronize. Positions are never exposed in plaintext.
+// cursors seals staging positions, and the access fingerprint they were sent
+// under, with a per-process key. A cursor is bound to one user, session and
+// workspace, and stops working after a restart, which makes the client
+// resynchronize. Neither value is ever exposed in plaintext.
 type cursors struct{ aead cipher.AEAD }
 
 func newCursors() (*cursors, error) {
@@ -41,25 +42,27 @@ func scope(user, session, workspace uuid.UUID) []byte {
 	return append(out, workspace[:]...)
 }
 
-func (c *cursors) seal(user, session, workspace uuid.UUID, position int64) string {
+func (c *cursors) seal(user, session, workspace uuid.UUID, position int64, fingerprint string) string {
 	nonce := make([]byte, c.aead.NonceSize())
 	_, _ = rand.Read(nonce)
-	plain := binary.BigEndian.AppendUint64(nil, uint64(position))
+	plain := append(binary.BigEndian.AppendUint64(nil, uint64(position)), fingerprint...)
 	return base64.RawURLEncoding.EncodeToString(c.aead.Seal(nonce, nonce, plain, scope(user, session, workspace)))
 }
 
-func (c *cursors) open(user, session, workspace uuid.UUID, cursor string) (int64, error) {
+// open returns the position and the fingerprint. A cursor sealed without one has
+// an empty fingerprint, which matches no access.
+func (c *cursors) open(user, session, workspace uuid.UUID, cursor string) (int64, string, error) {
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(cursor)
 	if err != nil || len(raw) < c.aead.NonceSize() {
-		return 0, errCursor
+		return 0, "", errCursor
 	}
 	plain, err := c.aead.Open(nil, raw[:c.aead.NonceSize()], raw[c.aead.NonceSize():], scope(user, session, workspace))
-	if err != nil || len(plain) != 8 {
-		return 0, errCursor
+	if err != nil || len(plain) < 8 {
+		return 0, "", errCursor
 	}
 	position := int64(binary.BigEndian.Uint64(plain))
 	if position < 0 {
-		return 0, errCursor
+		return 0, "", errCursor
 	}
-	return position, nil
+	return position, string(plain[8:]), nil
 }

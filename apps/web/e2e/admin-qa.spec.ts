@@ -72,8 +72,9 @@ test("A07-3: a custom issue type can be added to a project from its settings", a
 test("A03-2: the invitation gives a link that fills in the workspace", async ({ page, browser, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const workspace = await setup(page);
-  await page.goto(`/?workspace=${workspace}&settings=members`);
+  await page.goto(`/?workspace=${workspace}&settings=workspace`);
   await expect(page.getByText(`Workspace ID ${workspace}`)).toBeVisible();
+  await page.goto(`/?workspace=${workspace}&settings=members`);
   await page.getByLabel("Email").fill(`linked-${run}@example.test`);
   await page.getByRole("button", { name: "Invite" }).click();
   const link = (await page.locator(".notice code.command").innerText()).trim();
@@ -86,8 +87,9 @@ test("A03-2: the invitation gives a link that fills in the workspace", async ({ 
   const invitee = await browser.newPage({ baseURL: base });
   try {
     await invitee.goto(link);
-    await expect(invitee.getByLabel("Workspace invitation")).toBeChecked();
-    await expect(invitee.getByLabel("Workspace ID")).toHaveValue(workspace);
+    // The link names the workspace, so only the token is asked for (P01-016).
+    await expect(invitee.getByLabel("Invitation token")).toBeFocused();
+    await expect(invitee.getByLabel(/^Workspace/u)).toHaveCount(0);
     await invitee.getByLabel("Invitation token").fill(token);
     await invitee.getByLabel("Display name").fill(`Linked ${run}`);
     await invitee.getByLabel("Password", { exact: true }).fill("linked member fixture password only");
@@ -103,7 +105,7 @@ test("A01-7, A07-4, A15-8: first-run hints, date bounds, normal radio buttons", 
   // An owner's empty workspace offers to create a project.
   const created = await call<{ id: string }>(page, "POST", "/workspaces", { slug: `empty-${run}`, name: `Empty ${run}` }, {}, 201);
   await page.goto(`/?workspace=${created.id}`);
-  await page.getByRole("link", { name: "Create a project" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Create a project" }).click(); // The empty navigator offers it too.
   await expect(page.getByRole("button", { name: "Create project" })).toBeVisible();
 
   await page.goto(`/?workspace=${created.id}&settings=fields`);

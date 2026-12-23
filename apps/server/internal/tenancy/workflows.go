@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"schoty/internal/api"
 	"schoty/internal/customfield"
@@ -132,7 +133,7 @@ func checkedWorkflow(ctx context.Context, q *tenantTx, workspace, id uuid.UUID, 
 
 func (s *Service) CreateWorkflow(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, key string, input api.WorkflowInput) (api.Workflow, error) {
 	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.created", key, input, nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
-		raw, err := encodeWorkflowDraft(ctx, q, workspace, &input)
+		raw, err := encodeWorkflowDraft(ctx, q, workspace, &input, nil)
 		if err != nil {
 			return sqlcdb.Workflow{}, err
 		}
@@ -154,7 +155,11 @@ func (s *Service) UpdateWorkflowDraft(ctx context.Context, actor, workspace, id 
 		if len(row.Draft) == 0 {
 			return row, ErrWorkflowDraft
 		}
-		raw, err := encodeWorkflowDraft(ctx, q, workspace, &input)
+		var draft api.WorkflowDefinition
+		if err := json.Unmarshal(row.Draft, &draft); err != nil {
+			return row, err
+		}
+		raw, err := encodeWorkflowDraft(ctx, q, workspace, &input, workflowNames(row.Name, draft))
 		if err != nil {
 			return row, err
 		}
@@ -188,6 +193,20 @@ func (s *Service) CloneWorkflowDraft(ctx context.Context, actor, workspace, id u
 			return row, missingIssue(err)
 		}
 		return q.SaveWorkflowDraft(ctx, sqlcdb.SaveWorkflowDraftParams{WorkspaceID: workspace, ID: id, Name: row.Name, Draft: source.Definition})
+	})
+}
+
+// DiscardWorkflowDraft drops the draft of a published workflow (ADR 0179); its versions and its name stay.
+func (s *Service) DiscardWorkflowDraft(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string) (api.Workflow, error) {
+	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.draft_discarded", "", nil, nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
+		row, err := checkedWorkflow(ctx, q, workspace, id, tag)
+		if err != nil {
+			return row, err
+		}
+		if len(row.Draft) == 0 || row.LatestVersion == 0 {
+			return row, ErrWorkflowDraft
+		}
+		return q.SaveWorkflowDraft(ctx, sqlcdb.SaveWorkflowDraftParams{WorkspaceID: workspace, ID: id, Name: row.Name})
 	})
 }
 
@@ -263,9 +282,35 @@ func eachWorkflowRule(def api.WorkflowDefinition, visit func(*api.WorkflowRule))
 	}
 }
 
-func encodeWorkflowDraft(ctx context.Context, q *tenantTx, workspace uuid.UUID, input *api.WorkflowInput) ([]byte, error) {
+// workflowNames are the names a workflow shows: its own and its statuses' and transitions'.
+func workflowNames(name string, def api.WorkflowDefinition) []string {
+	names := []string{name}
+	for _, status := range def.Statuses {
+		names = append(names, status.Name)
+	}
+	for _, edge := range def.Transitions {
+		names = append(names, edge.Name)
+	}
+	return names
+}
+
+// encodeWorkflowDraft checks a draft; stored are the names the workflow already has.
+func encodeWorkflowDraft(ctx context.Context, q *tenantTx, workspace uuid.UUID, input *api.WorkflowInput, stored []string) ([]byte, error) {
 	if err := flow.Validate(input); err != nil {
 		return nil, err
+	}
+	if err := lineTexts("name", workflowNames(input.Name, input.Definition), stored); err != nil {
+		return nil, err
+	}
+	// Pickers show a status by its name alone (P18-010).
+	statuses := map[string]bool{}
+	for _, status := range input.Definition.Statuses {
+		name := strings.ToLower(strings.TrimSpace(status.Name))
+		if statuses[name] {
+			return nil, IssueFieldError{Field: "definition.statuses", Code: "duplicate",
+				Message: "Two statuses are named “" + strings.TrimSpace(status.Name) + "”. Give each status a name of its own"}
+		}
+		statuses[name] = true
 	}
 	var ruleError error
 	defs := map[uuid.UUID]api.FieldDefinitionInput{}

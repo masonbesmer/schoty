@@ -2,12 +2,15 @@ import type { components } from "@schoty/sdk";
 import { StatusIcon } from "@schoty/design-tokens";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
-import { Dialog } from "./Dialog.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, message, problemCode } from "./api.ts";
-import { addDays, addMonths, agenda, calendarRange, dayList, daysBetween, resize, shift, span, step, timelineRange, weekStart,
+import { addDays, agenda, calendarRange, datesText, dayList, daysBetween, monthPager, resize, shift, span, step, timelineRange, weekStart,
   type AgendaMark, type CalendarMode, type Dates, type Range, type Zoom } from "./dates.ts";
-import { Alert, useAction, val } from "./forms.tsx";
+import { focusLost, trigger } from "./focus.ts";
+import { counted, issueCount } from "./naming.ts";
+import { Alert, Form, FormError, useAction, val, type Action } from "./forms.tsx";
 import { categoryLabel } from "./IssueRows.tsx";
+import { may } from "./may.ts";
 import { dateAfter, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, useRoute, follow } from "./route.ts";
@@ -15,7 +18,7 @@ import { CalendarIcon } from "./icons/issue-chrome.tsx";
 import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import { formatDay, formatDayRange } from "./time.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
-import { tip } from "./tooltip.ts";
+import { cut, tip } from "./tooltip.ts";
 import { Loading } from "./loading.tsx";
 
 export type Schedule = components["schemas"]["Schedule"];
@@ -33,11 +36,17 @@ const reasonLabel: Record<Reason, string> = {
 };
 const closed = (item: Item) => item.statusCategory === "done" || item.statusCategory === "canceled";
 const longDate = (day: string) => formatDay(day, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
-const datesText = (start?: string, due?: string) => `${start ?? "—"} → ${due ?? "—"}`;
 const milestoneDay = (m: Milestone) => m.targetDate ?? m.startDate;
 const dateLabels: Record<string, string> = { startDate: "Start date", dueDate: "Due date", body: "Dates" };
 const dateCodes: Record<string, string> = { empty_patch: "are missing: choose a start or a due date", invalid_date: "is not a valid date (years 1 to 9999)",
   before_start_date: "is before the start date" };
+
+/** Whether the reader may move an issue: only these are draggable and have a way to change their dates (P09-006). */
+function useMovable() {
+  const { projects } = useScope();
+  const open = new Set(projects.filter((project) => may(project).edit).map((project) => project.id));
+  return (item: Item) => open.has(item.projectId);
+}
 
 /** Issues drawn in one calendar day before "+n more" (A15-3). */
 const DAY_CHIPS = 4;
@@ -86,10 +95,11 @@ function useReschedule(restore: (item: Item) => void) {
   const [applied, setApplied] = useState<Item>();
   // The Dates dialog stays open until its preview is accepted, so a refused value can be corrected.
   const [editing, setEditing] = useState<Item>();
-  const [dialogTried, setDialogTried] = useState(false);
+  // What the change started from: the Dates dialog and the preview that follows it give focus back there (P09-002).
+  const origin = useRef<HTMLElement>(undefined);
   useEffect(() => {
-    // Runs after the dialog has closed and returned focus, so this placement wins.
-    if (applied) restore(applied);
+    // The dialog has returned focus to where the change started; this placement wins, unless the person has moved on since.
+    if (applied && (focusLost() || document.activeElement === origin.current)) restore(applied);
   }, [applied]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const preview = async (item: Item, dates: Dates) => {
@@ -101,13 +111,15 @@ function useReschedule(restore: (item: Item) => void) {
   };
   const apply = async (item: Item, token: string) => {
     data(await api.POST("/workspaces/{workspace}/issues/{issue}/reschedule", { params: { path: { workspace, issue: item.id } }, body: { token } }));
+    // The preview closes once the new dates have arrived, so the next change starts from them.
+    await refresh();
     setPlan(undefined);
     setNotice(`Rescheduled ${item.key}.`);
-    await refresh();
     setApplied(item);
   };
   const start = (item: Item, dates: Dates, confirmFirst = false) => {
     if (action.busy || plan) { setNotice("Wait for the current change to finish."); return; }
+    if (!editing) origin.current = trigger();
     void action.run(async () => {
       setNotice("");
       setApplied(undefined);
@@ -136,26 +148,25 @@ function useReschedule(restore: (item: Item) => void) {
     setPlan(next);
   });
 
-  const dialog = plan && <Dialog title={`Reschedule ${plan.item.key}`} onClose={() => { setPlan(undefined); }}>
+  const dialog = plan && <Dialog title={`Reschedule ${plan.item.key}`} returnFocus={() => origin.current} onClose={() => { setPlan(undefined); }}>
     <RescheduleBody preview={plan.preview} />
     {plan.refused && <div className="notice error" role="alert">
       <p>{plan.refused === "stale" ? "Some of these issues changed after the preview, so nothing was applied." : "This preview expired or was already used, so nothing was applied. Preview again."}</p>
       <button type="button" onClick={retry} disabled={action.busy}>Preview again</button>
     </div>}
     <Alert>{action.error}</Alert>
-    <div className="actions">
-      <button type="button" onClick={confirm} disabled={action.busy || Boolean(plan.refused)}>Apply {plan.preview.changes.length} {plan.preview.changes.length === 1 ? "change" : "changes"}</button>
-      <button type="button" className="secondary" onClick={() => { setPlan(undefined); }}>Cancel</button>
-    </div>
+    <DialogActions>
+      <button type="button" data-autofocus onClick={confirm} disabled={action.busy || Boolean(plan.refused)}>Apply {counted(plan.preview.changes.length, "change")}</button>
+    </DialogActions>
   </Dialog>;
   const status = <>
     <p role="status" className={notice ? "notice" : "visually-hidden"}>{notice}</p>
     {!plan && !editing && <Alert>{action.error}</Alert>}
     {dialog}
-    {editing && <DatesDialog item={editing} busy={action.busy} error={dialogTried ? action.error : ""} onClose={() => { setEditing(undefined); }}
-      onSubmit={(dates) => { setDialogTried(true); start(editing, dates, true); }} />}
+    {editing && <DatesDialog item={editing} action={action} returnFocus={() => origin.current} onClose={() => { setEditing(undefined); }}
+      onSubmit={(dates) => { start(editing, dates, true); }} />}
   </>;
-  const edit = (item: Item) => { setDialogTried(false); setEditing(item); };
+  const edit = (item: Item) => { origin.current = trigger(); action.clear(); setEditing(item); };
   return { start, edit, notify: setNotice, busy: action.busy || Boolean(plan), status };
 }
 
@@ -166,7 +177,7 @@ function RescheduleBody({ preview }: { preview: Preview }) {
       <thead><tr><th scope="col">Issue</th><th scope="col">Now</th><th scope="col">After</th></tr></thead>
       <tbody>{preview.changes.map((c) => <tr key={c.issue.id}>
         <th scope="row"><code>{c.issue.key}</code> {c.issue.title}</th>
-        <td>{datesText(c.oldStartDate, c.oldDueDate)}</td><td>{datesText(c.startDate, c.dueDate)}</td>
+        <td>{datesText({ startDate: c.oldStartDate, dueDate: c.oldDueDate })}</td><td>{datesText(c)}</td>
       </tr>)}</tbody>
     </table> : <p>No issue changes.</p>}
     {preview.conflicts.length > 0 && <table className="issues">
@@ -180,28 +191,22 @@ function RescheduleBody({ preview }: { preview: Preview }) {
 }
 
 /** Keyboard path for every date change: plain date fields, then the same preview. */
-function DatesDialog({ item, busy, error: refused, onClose, onSubmit }: {
-  item: Item; busy: boolean; error: string; onClose: () => void; onSubmit: (dates: Dates) => void;
+function DatesDialog({ item, action, returnFocus, onClose, onSubmit }: {
+  item: Item; action: Action; returnFocus: () => Element | undefined; onClose: () => void; onSubmit: (dates: Dates) => void;
 }) {
-  const [error, setError] = useState("");
-  return <Dialog title={`Dates for ${item.key}`} onClose={onClose}>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+  return <Dialog title={`Dates for ${item.key}`} returnFocus={returnFocus} onClose={onClose}>
+    <Form action={action} submit={(fields) => {
       const dates: Dates = { ...(val(fields, "startDate") && { startDate: val(fields, "startDate") }), ...(val(fields, "dueDate") && { dueDate: val(fields, "dueDate") }) };
-      if (!dates.startDate && !dates.dueDate) { setError("Choose a start or a due date."); return; }
-      setError("");
+      if (!dates.startDate && !dates.dueDate) { action.fail("Choose a start or a due date.", "startDate"); return; }
       onSubmit(dates);
     }}>
-      <fieldset disabled={busy}>
-        <p className="instruction">{item.title}</p>
-        <label className="field"><span>Start date</span><input type="date" name="startDate" max={MAX_DAY} defaultValue={item.startDate} data-autofocus /></label>
-        <label className="field"><span>Due date</span><input type="date" name="dueDate" max={MAX_DAY} defaultValue={item.dueDate} /></label>
-        <p className="instruction">Issues this one blocks may move too; you’ll see every change before it’s applied.</p>
-        <Alert>{error || refused}</Alert>
-        <button type="submit">Preview changes</button>
-      </fieldset>
-    </form>
+      <p className="instruction">{item.title}</p>
+      <label className="field"><span>Start date</span><input type="date" name="startDate" max={MAX_DAY} defaultValue={item.startDate} data-autofocus /></label>
+      <label className="field"><span>Due date</span><input type="date" name="dueDate" max={MAX_DAY} defaultValue={item.dueDate} /></label>
+      <p className="instruction">Issues this one blocks may move too; you’ll see every change before it’s applied.</p>
+      <FormError />
+      <DialogActions><button type="submit">Preview changes</button></DialogActions>
+    </Form>
   </Dialog>;
 }
 
@@ -209,14 +214,14 @@ function DatesDialog({ item, busy, error: refused, onClose, onSubmit }: {
  * The calendar's and timeline's one toolbar row: Previous · Today · Next, the period shown, then the zoom or "Show" choice.
  * Previous and Next are icon buttons with those names, so the row fits a folded phone with the period beside them.
  */
-function PeriodNav({ label, onStep, onToday, children }: { label: string; onStep: (by: number) => void; onToday: () => void; children: ReactNode }) {
+function PeriodNav({ label, short, onStep, onToday, children }: { label: string; /** The period on a phone, where the row has no room for more. */ short: string; onStep: (by: number) => void; onToday: () => void; children: ReactNode }) {
   return <div className="schedule-bar">
     <div className="schedule-step">
       <button type="button" className="secondary icon-only" aria-label="Previous" {...tip("Previous")} onClick={() => { onStep(-1); }}><ChevronLeft /></button>
       <button type="button" className="secondary" onClick={onToday}>Today</button>
       <button type="button" className="secondary icon-only" aria-label="Next" {...tip("Next")} onClick={() => { onStep(1); }}><ChevronRight /></button>
     </div>
-    <h3 aria-live="polite">{label}</h3>
+    <h3 aria-live="polite"><span className="period-long">{label}</span><span className="period-short">{short}</span></h3>
     {children}
   </div>;
 }
@@ -248,13 +253,12 @@ function useNarrow(rem: number) {
   return [narrow, ref] as const;
 }
 
-const markLabel: Record<AgendaMark, string> = { start: "Starts", due: "Due", both: "Starts and due", ongoing: "Continues" };
+export const markLabel: Record<AgendaMark, string> = { start: "Starts", due: "Due", both: "Starts and due", ongoing: "Continues" };
 
 const keySteps: Record<string, (day: string) => string> = {
   ArrowLeft: (day) => addDays(day, -1), ArrowRight: (day) => addDays(day, 1),
   ArrowUp: (day) => addDays(day, -7), ArrowDown: (day) => addDays(day, 7),
   Home: weekStart, End: (day) => addDays(weekStart(day), 6),
-  PageUp: (day) => addMonths(day, -1), PageDown: (day) => addMonths(day, 1),
 };
 
 /** Month or week calendar of a saved view's dated issues and milestones. */
@@ -262,17 +266,23 @@ export function Calendar({ view }: { view: SavedView }) {
   const [mode, setMode] = usePreference("calendar-mode", "month");
   const period: CalendarMode = mode === "week" ? "week" : "month";
   const [selected, setSelected] = useState(() => dateAfter(0));
-  const range = calendarRange(period, selected);
+  // The month or week on screen. A click on a greyed day of the next or last month shows that day below and keeps the
+  // month (P09-019); every other way to a day goes to its month.
+  const [anchor, setAnchor] = useState(selected);
+  const goTo = (day: string) => { setSelected(day); setAnchor(day); };
+  const [page] = useState(monthPager);
+  const range = calendarRange(period, anchor);
   const schedule = useSchedule(view.id, range);
   const s = schedule.data;
   const grid = useRef<HTMLTableElement>(null);
-  // Under 40rem (a folded phone, or an unfolded one in portrait with the sidebar open) the grid's seven columns are about
-  // 50px each, too narrow for an issue's key and title: the period is shown as an agenda of days instead.
-  const [narrow, measure] = useNarrow(40);
+  // Under 46rem (a phone, or an unfolded one in portrait) the grid's seven columns are at most 90px each, too narrow for an
+  // issue's key and title: the period is shown as an agenda of days instead (P09-005).
+  const [narrow, measure] = useNarrow(46);
   const list = useRef<HTMLOListElement>(null);
   // The agenda's "Change dates" button that opened the Dates dialog, so focus goes back to it after the change.
   const trigger = useRef<HTMLElement>(null);
   const toToday = useRef(false);
+  const movable = useMovable();
   const reschedule = useReschedule(() => {
     if (!narrow) grid.current?.querySelector<HTMLElement>(`[data-day="${selected}"]`)?.focus();
     else if (trigger.current?.isConnected) trigger.current.focus();
@@ -295,11 +305,14 @@ export function Calendar({ view }: { view: SavedView }) {
     }
   }
   const milestonesOn = (day: string) => (s?.milestones ?? []).filter((m) => milestoneDay(m) === day);
-  const month = selected.slice(0, 7);
+  // One-day items come before long ones, which would otherwise take a line of every day they pass (P09-020).
+  const length = (item: Item) => { const occupied = span(item); return occupied ? daysBetween(occupied.from, occupied.to) : 0; };
+  for (const [day, items] of onDay) onDay.set(day, items.toSorted((a, b) => length(a) - length(b)));
+  const month = anchor.slice(0, 7);
   const today = dateAfter(0);
   const selectedItems = onDay.get(selected) ?? [];
   // The agenda lists the month itself (or the week), not the grid's leading and trailing days of other months.
-  const shown = timelineRange(period, selected);
+  const shown = timelineRange(period, anchor);
   const milestoneDays = (s?.milestones ?? []).flatMap((m) => milestoneDay(m) ?? []);
   const agendaDays = narrow && s ? agenda(s.issues, shown, today, milestoneDays) : [];
   const agendaEmpty = agendaDays.every((d) => d.entries.length === 0 && milestonesOn(d.day).length === 0);
@@ -310,19 +323,21 @@ export function Calendar({ view }: { view: SavedView }) {
     list.current?.querySelector(`[data-agenda-day="${today}"]`)?.scrollIntoView({ block: "start" });
   });
   const keyboard = (event: KeyboardEvent, day: string) => {
-    const next = keySteps[event.key]?.(day);
+    const paged = { PageUp: -1, PageDown: 1 }[event.key];
+    const next = paged ? page(day, paged) : keySteps[event.key]?.(day);
     if (!next) return;
     event.preventDefault();
     moved.current = true;
-    setSelected(next);
+    goTo(next);
   };
 
   return <section aria-labelledby="calendar-title" className="schedule" ref={measure}>
     {/* The page header names the view and the mode; this heading stays for the outline and names the grid. */}
     <h2 id="calendar-title" className="visually-hidden">{view.name} · Calendar</h2>
-    <PeriodNav label={formatDay(selected, period === "month" ? { month: "long", year: "numeric" } : { day: "numeric", month: "long", year: "numeric" })}
-      onStep={(by) => { setSelected(step(period, selected, by)); }} onToday={() => { toToday.current = true; setSelected(today); }}>
-      <label className="switcher"><span>Show</span><select value={period} onChange={(event) => { setMode(event.target.value); }}>
+    <PeriodNav label={period === "month" ? formatDay(anchor, { month: "long", year: "numeric" }) : formatDayRange(shown.from, shown.to, rangeFormat.week)}
+      short={period === "month" ? formatDay(anchor, { month: "short", year: "numeric" }) : shortWeek(shown)}
+      onStep={(by) => { goTo(step(period, anchor, by)); }} onToday={() => { toToday.current = true; goTo(today); }}>
+      <label className="switcher"><span className="switcher-label">Show</span><select value={period} onChange={(event) => { setMode(event.target.value); }}>
         <option value="month">Month</option><option value="week">Week</option>
       </select></label>
     </PeriodNav>
@@ -350,11 +365,11 @@ export function Calendar({ view }: { view: SavedView }) {
               <a className="agenda-link" {...open(item)}>
                 <span className={`row-status status-${item.statusCategory}`}><StatusIcon category={item.statusCategory} /><span className="visually-hidden">{categoryLabel[item.statusCategory]}</span></span>
                 <code>{item.key}</code>
-                <span className="agenda-title">{item.title}</span>
+                <span className="agenda-title" {...cut(item.title)}>{item.title}</span>
                 <span className="agenda-mark">{markLabel[mark]}</span>
               </a>
-              <button type="button" className="quiet icon-only agenda-dates" aria-label={`Change dates for ${item.key}`} {...tip("Change dates")}
-                onClick={(event) => { trigger.current = event.currentTarget; reschedule.edit(item); }}><CalendarIcon /></button>
+              {movable(item) && <button type="button" className="quiet icon-only agenda-dates" aria-label={`Change dates for ${item.key}`} {...tip("Change dates")}
+                onClick={(event) => { trigger.current = event.currentTarget; reschedule.edit(item); }}><CalendarIcon /></button>}
             </li>)}
           </ul>
         </li>)}
@@ -375,13 +390,13 @@ export function Calendar({ view }: { view: SavedView }) {
           }}>
           <button type="button" className="day" data-day={day} tabIndex={day === selected ? 0 : -1} aria-pressed={day === selected}
             aria-current={day === today ? "date" : undefined} aria-describedby="calendar-help"
-            aria-label={`${longDate(day)}, ${String(items.length)} ${items.length === 1 ? "issue" : "issues"}${marks.length ? `, ${String(marks.length)} ${marks.length === 1 ? "milestone" : "milestones"}` : ""}`}
+            aria-label={`${longDate(day)}, ${issueCount(items.length)}${marks.length ? `, ${counted(marks.length, "milestone")}` : ""}`}
             onClick={() => { setSelected(day); }} onKeyDown={(event) => { keyboard(event, day); }}>{Number(day.slice(8))}</button>
           <ul className="chips-day">
             {marks.map((m) => <li key={m.id} className="milestone" title={m.name}>◆ {m.name}</li>)}
-            {items.slice(0, DAY_CHIPS).map((item) => <li key={item.id} className={closed(item) ? "day-chip closed" : "day-chip"} draggable={!closed(item)} title={`${item.key} ${item.title}`}
+            {items.slice(0, DAY_CHIPS).map((item) => <li key={item.id} className={closed(item) ? "day-chip closed" : "day-chip"} draggable={movable(item) && !closed(item)} title={`${item.key} ${item.title}`}
               onDragStart={(event) => { event.dataTransfer.setData("text/plain", `${item.id}|${day}`); event.dataTransfer.effectAllowed = "move"; }}>
-              <a tabIndex={-1} {...open(item)}>{item.key} {item.title}</a>
+              <a tabIndex={-1} draggable={false} {...open(item)}>{item.key} {item.title}</a>
             </li>)}
             {/* A busy day shows its first few issues and a count; the day's panel below lists them all (A15-3). */}
             {items.length > DAY_CHIPS && <li className="day-more"><button type="button" className="link" tabIndex={-1}
@@ -397,8 +412,8 @@ export function Calendar({ view }: { view: SavedView }) {
       {selectedItems.length === 0 ? <p className="muted">No issues on this day.</p> :
         <ul className="records">{selectedItems.map((item) => <li key={item.id} className="inline-form">
           <a className="key-title" {...open(item)}><code>{item.key}</code> {item.title}</a>
-          <span className="muted">{datesText(item.startDate, item.dueDate)}</span>
-          <button type="button" className="secondary" aria-label={`Change dates for ${item.key}`} onClick={() => { reschedule.edit(item); }}>Change dates</button>
+          <span className="muted">{datesText(item)}</span>
+          {movable(item) && <button type="button" className="secondary" aria-label={`Change dates for ${item.key}`} onClick={() => { reschedule.edit(item); }}>Change dates</button>}
         </li>)}</ul>}
     </section>
     </>}
@@ -411,6 +426,12 @@ const dayBounds: Record<Zoom, [number, number]> = { week: [24, 144], month: [6, 
 const rangeFormat: Record<Zoom, Intl.DateTimeFormatOptions> = {
   week: { day: "numeric", month: "short", year: "numeric" }, month: { month: "long", year: "numeric" }, quarter: { month: "short", year: "numeric" },
 };
+
+/** A week for a phone's toolbar: "Dec 21 – 27"; "Dec 28 – Jan 3" over a new year too, where a range alone would name both years. */
+function shortWeek({ from, to }: Range) {
+  const day = { day: "numeric", month: "short" } as const;
+  return from.slice(0, 4) === to.slice(0, 4) ? formatDayRange(from, to, day) : `${formatDay(from, day)} – ${formatDay(to, day)}`;
+}
 
 /** The width the timeline's track may take: the timeline's own width less its label column, kept up to date. */
 function useTrackRoom() {
@@ -441,6 +462,7 @@ export function Timeline({ view }: { view: SavedView }) {
   const schedule = useSchedule(view.id, range);
   const s = schedule.data;
   const rowsRef = useRef<HTMLOListElement>(null);
+  const movable = useMovable();
   const reschedule = useReschedule((item) => { rowsRef.current?.querySelector<HTMLElement>(`[data-dates="${item.id}"]`)?.focus(); });
   const open = useOpen();
   const route = useRoute();
@@ -467,6 +489,7 @@ export function Timeline({ view }: { view: SavedView }) {
     const to = Math.min(days.length, end);
     return { left: from * px, width: Math.max(0, to - from) * px, cutStart: start < 0, cutEnd: end > days.length };
   };
+  const today = dateAfter(0);
   // A milestone's diamond and line only inside the period: one outside it widened the scroll past the axis.
   const inRange = (day: string | undefined): day is string => day !== undefined && day >= range.from && day <= range.to;
   // A day's number shows when the day is wide enough for it; otherwise Mondays, or the 1st of each month in a long period.
@@ -475,7 +498,7 @@ export function Timeline({ view }: { view: SavedView }) {
   const blocks = (item: Item) => (s?.dependencies ?? []).filter((d) => d.fromIssueId === item.id).map((d) => keyOf.get(d.toIssueId)).filter(Boolean);
 
   const down = (event: PointerEvent<HTMLElement>, item: Item) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || !movable(item)) return;
     // Touch has no hover to find "Dates": tapping a bar opens it there, even for a closed issue that cannot be dragged.
     if (closed(item)) { if (event.pointerType !== "mouse") reschedule.edit(item); return; }
     if (reschedule.busy) { reschedule.notify("Wait for the current change to finish."); return; }
@@ -503,8 +526,9 @@ export function Timeline({ view }: { view: SavedView }) {
 
   return <section aria-labelledby="timeline-title" className="schedule">
     <h2 id="timeline-title" className="visually-hidden">{view.name} · Timeline</h2>
-    <PeriodNav label={zoom === "month" ? formatDay(range.from, rangeFormat.month) : formatDayRange(range.from, range.to, rangeFormat[zoom])} onStep={(by) => { setAnchor(step(zoom, anchor, by)); }} onToday={() => { setAnchor(dateAfter(0)); }}>
-      <label className="switcher"><span>Zoom</span><select value={zoom} onChange={(event) => { setZoom(event.target.value); }}>
+    <PeriodNav label={zoom === "month" ? formatDay(range.from, rangeFormat.month) : formatDayRange(range.from, range.to, rangeFormat[zoom])}
+      short={zoom === "month" ? formatDay(range.from, { month: "short", year: "numeric" }) : zoom === "week" ? shortWeek(range) : formatDayRange(range.from, range.to, { month: "short" })} onStep={(by) => { setAnchor(step(zoom, anchor, by)); }} onToday={() => { setAnchor(dateAfter(0)); }}>
+      <label className="switcher"><span className="switcher-label">Zoom</span><select value={zoom} onChange={(event) => { setZoom(event.target.value); }}>
         <option value="week">Week</option><option value="month">Month</option><option value="quarter">Quarter</option>
       </select></label>
     </PeriodNav>
@@ -519,26 +543,30 @@ export function Timeline({ view }: { view: SavedView }) {
       <div className="timeline-row timeline-head" aria-hidden="true">
         <div className="timeline-label">Issue</div>
         <div className="timeline-track">
-          {days.map((day, at) => ticked(day) && <span key={day} className="tick" style={{ left: at * px }}>{Number(day.slice(8))}</span>)}
-          {s?.milestones.map((m) => { const day = milestoneDay(m); return inRange(day) && <span key={m.id} className="milestone-mark" style={{ left: daysBetween(range.from, day) * px }} title={m.name}>◆</span>; })}
+          {days.map((day, at) => ticked(day) && <span key={day} className={day === today ? "tick today" : "tick"} style={{ left: at * px }}>{Number(day.slice(8))}</span>)}
+          {s?.milestones.map((m) => { const day = milestoneDay(m); return inRange(day) && <span key={m.id} className="milestone-mark" style={{ left: daysBetween(range.from, day) * px + px / 2 }} title={m.name}>◆</span>; })}
         </div>
       </div>
+      {/* Before the rows, so the bars and their keys are drawn over it. */}
+      {inRange(today) && <div className="today-line" style={{ insetInlineStart: `calc(var(--label) + ${String(daysBetween(range.from, today) * px + px / 2)}px)` }} />}
       <ol className="timeline-rows" ref={rowsRef}>
         {rows.map((item) => {
           const geometry = bar(item);
           const others = blocks(item);
           return <li key={item.id} className="timeline-row">
             <div className="timeline-label">
-              <a {...open(item)}><code>{item.key}</code> {item.title}</a>
-              <span className="visually-hidden">{datesText(item.startDate, item.dueDate)}{others.length > 0 && `, blocks ${others.join(", ")}`}</span>
+              <a {...open(item)} {...cut(`${item.key} ${item.title}`)}><code>{item.key}</code> {item.title}</a>
+              <span className="visually-hidden">{datesText(item)}{others.length > 0 && `, blocks ${others.join(", ")}`}</span>
               {/* Out of sight until pointed at or focused, so the bars keep the row's width; a tap on the bar is the touch path. */}
-              <button type="button" className="quiet timeline-dates" aria-label={`Dates for ${item.key}`} data-dates={item.id} {...tip("Dates")}
-                onClick={() => { reschedule.edit(item); }}><CalendarIcon /></button>
+              {movable(item) && <button type="button" className="quiet timeline-dates" aria-label={`Dates for ${item.key}`} data-dates={item.id} {...tip("Dates")}
+                onClick={() => { reschedule.edit(item); }}><CalendarIcon /></button>}
             </div>
             <div className="timeline-track">
-              <div className={`bar${closed(item) ? " closed" : ""}${geometry.cutStart ? " cut-start" : ""}${geometry.cutEnd ? " cut-end" : ""}`} data-issue={item.key}
+              <div className={`bar${closed(item) ? " closed" : ""}${movable(item) ? "" : " fixed"}${geometry.cutStart ? " cut-start" : ""}${geometry.cutEnd ? " cut-end" : ""}`} data-issue={item.key}
                 style={{ left: geometry.left, width: geometry.width }} aria-hidden="true"
-                onPointerDown={(event) => { down(event, item); }} onPointerMove={moveTo} onPointerUp={(event) => { up(event, item); }} onPointerCancel={() => { setDrag(undefined); }}>
+                onPointerDown={(event) => { down(event, item); }} onPointerMove={moveTo} onPointerUp={(event) => { up(event, item); }} onPointerCancel={() => { setDrag(undefined); }}
+                // Nothing to drag here: a press on the bar opens the issue, as its label does.
+                onClick={movable(item) ? undefined : () => { navigate({ ...route, issue: item.key }); }}>
                 <span className="handle" data-edge="start" />
                 <span className="bar-text">{"\u200B"}<span>{item.key}</span></span>
                 <span className="handle" data-edge="due" />
@@ -559,13 +587,19 @@ export function Timeline({ view }: { view: SavedView }) {
           const y1 = (row.get(from.id) ?? 0) * ROW + ROW / 2;
           const y2 = (row.get(to.id) ?? 0) * ROW + ROW / 2;
           const x1 = a.left + a.width;
-          return <path key={`${d.fromIssueId}:${d.toIssueId}`} d={`M${String(x1)} ${String(y1)} h6 V${String(y2)} H${String(b.left)}`} markerEnd="url(#arrow)" />;
+          // The arrow turns down in the gap before the blocked bar and its head stops at the bar's edge, not under it (P09-021).
+          // Where the next bar starts too soon for that, the arrow comes down onto its top or bottom edge.
+          if (b.left - x1 < 14) {
+            const x = Math.max(b.left + 6, Math.min(x1 + 6, b.left + b.width - 6));
+            return <path key={`${d.fromIssueId}:${d.toIssueId}`} d={`M${String(x1)} ${String(y1)} H${String(x)} V${String(y2 + (y2 > y1 ? -1 : 1) * (ROW / 2 - 8))}`} markerEnd="url(#arrow)" />;
+          }
+          return <path key={`${d.fromIssueId}:${d.toIssueId}`} d={`M${String(x1)} ${String(y1)} h6 V${String(y2)} H${String(b.left - 1)}`} markerEnd="url(#arrow)" />;
         })}
       </svg>
     </div>}
     {s && s.milestones.length > 0 && <section aria-labelledby="milestones-title">
       <h3 id="milestones-title">Milestones in this period</h3>
-      <ul>{s.milestones.map((m) => <li key={m.id}>{m.name}: {datesText(m.startDate, m.targetDate)}</li>)}</ul>
+      <ul>{s.milestones.map((m) => <li key={m.id}>{m.name}: {datesText({ startDate: m.startDate, dueDate: m.targetDate }, "Target")}</li>)}</ul>
     </section>}
   </section>;
 }

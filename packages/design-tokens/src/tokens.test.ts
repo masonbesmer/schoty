@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { categories, contrast, defaultStatusColor, onColor } from "./color.ts";
+import { categories, contrast, defaultStatusColor, onColor, tint } from "./color.ts";
 
 const css = readFileSync(new URL("tokens.css", import.meta.url), "utf8");
 
@@ -28,12 +28,53 @@ describe("status category tokens", () => {
   });
 });
 
-describe("input edges", () => {
-  const panel = pair("panel");
-  const edge = pair("input-line");
-  (["light", "dark"] as const).forEach((mode, at) => {
-    it(`--input-line keeps 3:1 non-text contrast on --panel in ${mode} mode`, () => {
-      expect(contrast(edge[at] ?? "", panel[at] ?? "")).toBeGreaterThanOrEqual(3);
+const modes = ["light", "dark"] as const;
+/** Every surface text and controls sit on, in tokens.css. */
+const surfaces = ["canvas", "bg", "panel", "raised-bg", "overlay-bg", "sunken", "lane", "notice"];
+/** A light-dark(rgb(r g b / a), …) wash as [colour, alpha] per mode. */
+const wash = (name: string) => {
+  const found = [...(new RegExp(`--${name}: light-dark\\((.*)\\);`).exec(css)?.[1] ?? "").matchAll(/rgb\((\d+) (\d+) (\d+) \/ (\.\d+)\)/gu)];
+  if (found.length !== 2) throw new Error(`missing token --${name}`);
+  return found.map((m) => [`#${m.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, "0")).join("")}`, Number(m[4])] as const);
+};
+
+describe("control edges", () => {
+  const edge = pair("control-line");
+  it("--input-line is --control-line", () => { expect(css).toContain("--input-line: var(--control-line);"); });
+  modes.forEach((mode, at) => {
+    it.each(surfaces)(`--control-line keeps 3:1 non-text contrast on --%s in ${mode} mode`, (surface) => {
+      expect(contrast(edge[at] ?? "", pair(surface)[at] ?? "")).toBeGreaterThanOrEqual(3);
+    });
+  });
+});
+
+describe("text on surfaces and tints", () => {
+  modes.forEach((mode, at) => {
+    const on = (surface: string, name?: "hover" | "pressed") => {
+      const base = pair(surface)[at] ?? "";
+      const [colour, alpha] = (name && wash(name)[at]) ?? ["", 0];
+      return name ? tint(colour, alpha, base) : base;
+    };
+    for (const text of ["ink", "muted", "faint", "danger", "warn", "success"]) {
+      it(`--${text} keeps AA contrast on every surface in ${mode} mode`, () => {
+        for (const surface of surfaces) expect(contrast(pair(text)[at] ?? "", on(surface)), surface).toBeGreaterThanOrEqual(4.5);
+      });
+      // Nothing lists rows on the notice tint, so it takes no hover.
+      it(`--${text} keeps AA contrast on a hovered row in ${mode} mode`, () => {
+        for (const surface of surfaces.filter((s) => s !== "notice")) expect(contrast(pair(text)[at] ?? "", on(surface, "hover")), surface).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+    // Tertiary text steps up to --muted on a pressed row (tokens.css).
+    for (const text of ["ink", "muted", "danger", "success"]) {
+      it(`--${text} keeps AA contrast on a pressed row in ${mode} mode`, () => {
+        for (const surface of surfaces.filter((s) => s !== "notice")) expect(contrast(pair(text)[at] ?? "", on(surface, "pressed")), surface).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+    it(`the editor's text colours keep AA contrast on the panel, a comment's hover and the highlight in ${mode} mode`, () => {
+      for (const colour of ["red", "orange", "yellow", "green", "blue", "purple", "grey"]) {
+        const text = pair(`text-${colour}`)[at] ?? "";
+        for (const ground of [on("panel"), on("overlay-bg"), on("panel", "hover"), pair("mark")[at] ?? ""]) expect(contrast(text, ground), `${colour} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+      }
     });
   });
 });

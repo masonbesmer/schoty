@@ -150,7 +150,7 @@ func (s *Service) changeWorkspaceMember(ctx context.Context, actor, workspace, u
 			return ErrForbidden
 		}
 		if old == access.Owner || old == access.Admin && (next == nil || *next != access.Owner) {
-			if err := q.RevokeWorkspaceInvitesByIssuer(ctx, sqlcdb.RevokeWorkspaceInvitesByIssuerParams{WorkspaceID: workspace, CreatedBy: user}); err != nil {
+			if err := revokeInvitesBeyond(ctx, q, actor, meta, workspace, user, next); err != nil {
 				return err
 			}
 		}

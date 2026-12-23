@@ -1,6 +1,6 @@
 # ADR 0010 — organization invitations and membership administration
 
-Status: accepted for P1-3B (2026-11-30).
+Status: accepted for P1-3B (2026-11-30). Amended by ADR 0180: invitations can be renewed, expired ones stay listed, and a demotion revokes only those the new role could not send.
 
 - Migration 00005 adds `org_invites` with forced RLS, an organization-scoped primary key and a SHA-256 token hash. The existing instance-only invitation table and API remain available. An organization admin can check whether a recipient already belongs to that organization. Only a holder of a valid scoped token can reach the existing-account sign-in response.
 - Organization owners can invite admins, members, and guests. Organization admins can invite and manage members and guests. Owners can appoint other owners from active members and administer owner or admin memberships. The member directory is available to owners and admins. (Amended by ADR 0103: a project manager lists the people they may grant, by name and workspace role, without email.)

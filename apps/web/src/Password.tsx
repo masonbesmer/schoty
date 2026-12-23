@@ -1,10 +1,10 @@
 import { useState } from "react";
 import type { Me } from "./Auth.tsx";
 import { api, check, problemCode } from "./api.ts";
-import { Alert, Field, Form, useAction, val } from "./forms.tsx";
+import { Field, Form, FormError, fieldError, useAction, val } from "./forms.tsx";
 
 /** Account › Password: change it with the current one, or set one after signing up with single sign-on. */
-export function Password({ user }: { user: Me }) {
+export function Password({ user, onChanged }: { user: Me; onChanged: () => Promise<void> }) {
   const action = useAction();
   const [has, setHas] = useState(user.hasPassword !== false);
   const [done, setDone] = useState("");
@@ -13,11 +13,11 @@ export function Password({ user }: { user: Me }) {
   return <section className="panel" aria-labelledby="password-title">
     <h2 id="password-title">Password</h2>
     {!has && <p>You signed in with single sign-on and have no password yet. Set one to also sign in with your email.</p>}
-    <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+    <Form action={action} submit={(fields, form) => void action.run(async () => {
       setDone("");
       setNeedSSO(false);
       const next = val(fields, "newPassword");
-      if (next !== val(fields, "confirm")) throw new Error("The new passwords don’t match.");
+      if (next !== val(fields, "confirm")) throw fieldError("The new passwords don’t match.", "confirm");
       try {
         check(await api.PUT("/me/password", { body: { newPassword: next, ...(has && { currentPassword: val(fields, "currentPassword") }) } }));
       } catch (error) {
@@ -26,14 +26,17 @@ export function Password({ user }: { user: Me }) {
       }
       setDone(has ? "Password changed. Your other sessions were signed out." : "Password set.");
       setHas(true);
-    })}>
+      // The passwords do not stay on the page, and the list of sessions shows what is left of them (P01-010).
+      form.reset();
+      await onChanged();
+    })} refuses={{ invalid_credentials: ["currentPassword"] }}>
       {has && <Field label="Current password" name="currentPassword" type="password" autoComplete="current-password" />}
-      <Field label="New password" name="newPassword" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
-      <Field label="Confirm new password" name="confirm" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
+      <Field label="New password" name="newPassword" type="password" autoComplete="new-password" />
+      <Field label="Confirm new password" name="confirm" type="password" autoComplete="new-password" hint="" />
+      <FormError />
       <button type="submit">{has ? "Change password" : "Set password"}</button>
     </Form>
     {needSSO && <p className="notice">For your security, <a href={sso}>sign in again with single sign-on</a>, then set your password.</p>}
     {done && <p role="status">{done}</p>}
-    <Alert>{action.error}</Alert>
   </section>;
 }

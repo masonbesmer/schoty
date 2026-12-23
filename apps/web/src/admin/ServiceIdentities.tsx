@@ -2,12 +2,14 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { api, check, data, message, versionTag } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { focusSoon } from "../focus.ts";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { href, navigate, useRoute } from "../route.ts";
 import { Tokens, type TokenInput } from "../Tokens.tsx";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
+import { TableScroll } from "../Table.tsx";
 
 type Identity = components["schemas"]["ServiceIdentity"];
 
@@ -41,7 +43,7 @@ export function ServiceIdentities() {
         give them project access with project grants and use them through API tokens.</p>
       <Alert>{action.error}</Alert>
       {list.error && <Alert>{message(list.error)}</Alert>}
-      <div className="table-scroll"><table className="issues">
+      <TableScroll label="Identities and their tokens" actions cards><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Description</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{(list.data ?? []).map((item) => <tr key={item.id}>
           <td>{item.name}</td>
@@ -50,7 +52,7 @@ export function ServiceIdentities() {
           {/* A plugin's identity, its state and token belong to the install (ADR 0053): managed under Settings › Plugins. */}
           {item.plugin ? <td><a href={href({ workspace, settings: "plugins" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "plugins" }); }}>Plugins<span className="visually-hidden"> ({item.name})</span></a></td> : <td className="actions">
             <button className="secondary" aria-current={item.id === route.item ? "true" : undefined}
-              onClick={() => { navigate({ workspace, settings: "service-identities", item: item.id }); }}>Tokens<span className="visually-hidden"> of {item.name}</span></button>
+              onClick={() => { navigate({ workspace, settings: "service-identities", item: item.id }); focusSoon("identity-tokens-title"); }}>Tokens<span className="visually-hidden"> of {item.name}</span></button>
             <button className={item.active ? "quiet danger" : "quiet"} disabled={action.busy} onClick={() => {
               const toggle = () => {
                 action.run(async () => {
@@ -65,12 +67,9 @@ export function ServiceIdentities() {
             }}>{item.active ? "Disable" : "Enable"}<span className="visually-hidden"> {item.name}</span></button>
           </td>}
         </tr>)}</tbody>
-      </table></div>
+      </table></TableScroll>
       {list.data?.length === 0 && <p className="muted">No service identities yet.</p>}
-      <form className="inline-form" onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
-        const form = event.currentTarget;
+      <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {
           const created = data(await api.POST("/workspaces/{workspace}/service-identities", {
             params: { path: { workspace } }, body: { name: val(fields, "name").trim(), description: val(fields, "description").trim() },
@@ -78,12 +77,14 @@ export function ServiceIdentities() {
           form.reset();
           await refresh();
           navigate({ workspace, settings: "service-identities", item: created.id });
+          focusSoon("identity-tokens-title");
         });
       }}>
         <label className="field"><span>Service identity name</span><input name="name" required maxLength={100} /></label>
         <label className="field"><span>Description</span><input name="description" maxLength={1000} /></label>
+        <FormError />
         <button type="submit" disabled={action.busy}>Create service identity</button>
-      </form>
+      </Form>
     </section>
     {selected && <IdentityTokens key={selected.id} identity={selected} />}
   </>;

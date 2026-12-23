@@ -3,6 +3,7 @@ import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/re
 import { createContext, useContext } from "react";
 import { api, data, pages } from "./api.ts";
 import { filterProjects } from "./filters.ts";
+import { today } from "./time.ts";
 
 export type Project = components["schemas"]["Project"];
 export type SavedView = components["schemas"]["SavedView"];
@@ -35,12 +36,25 @@ export function useRefresh() {
   return () => client.invalidateQueries({ queryKey: ["schoty", user, workspace] });
 }
 
+/** Status categories in the order work goes through them. */
+export const categoryRank: Record<WorkflowStatus["category"], number> = { backlog: 0, todo: 1, active: 2, done: 3, canceled: 4 };
+
+/**
+ * Statuses as every picker, popup and select lists them: by category, then in the workflow's own order, so one added later
+ * stands with its kind and not after Canceled (P18-001). The Issues page groups them the same way.
+ */
+export const byCategory = <S extends { category: WorkflowStatus["category"] }>(statuses: S[]): S[] => [...statuses].sort((a, b) => categoryRank[a.category] - categoryRank[b.category]);
+
+/** The statuses of several issue types, each once, in that order. */
+export const statusesOf = (types: ProjectIssueType[] | undefined): WorkflowStatus[] =>
+  byCategory([...new Map((types ?? []).flatMap((type) => type.statuses ?? []).map((status) => [status.id, status])).values()]);
+
 const typesQuery = (workspace: string, key: ReturnType<typeof useKey>, project: string) => ({
   queryKey: key("project-types", project),
   staleTime: 60_000,
   queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", {
     params: { path: { workspace, project } }, signal,
-  })).items,
+  })).items.map((type) => type.statuses ? { ...type, statuses: byCategory(type.statuses) } : type),
 });
 
 export function useProjectTypes(project: string | undefined) {
@@ -74,6 +88,10 @@ export function workflowStatus(types: ProjectIssueType[] | undefined, issue: Pic
   return types?.find((item) => item.type.key === issue.type)?.statuses?.find((status) => status.id === issue.status);
 }
 
+/** Whether an issue is past its due date and still open. */
+export const isLate = (issue: Pick<Issue, "dueDate">, status: WorkflowStatus | undefined) =>
+  Boolean(issue.dueDate && issue.dueDate < today()) && status !== undefined && status.category !== "done" && status.category !== "canceled";
+
 export function statusName(types: ProjectIssueType[] | undefined, issue: Pick<Issue, "type" | "status">): string {
   return workflowStatus(types, issue)?.name ?? issue.status;
 }
@@ -104,12 +122,26 @@ export function docText(doc: RichTextDoc): string {
   return (doc.content as TextNode[]).map(walk).join("\n");
 }
 
-/** The project a board or view belongs to: the project it is shared with, or the project it shows. */
 /** The one project a view belongs to: its project scope, else the only project its filter names (V21-9). */
 export function projectOfView(view: SavedView) {
   if (view.scope === "project") return view.scopeId;
   const named = filterProjects(view.query?.filter);
   return named.length === 1 ? named[0] : undefined;
+}
+
+/**
+ * A project the caller can read, archived or not: from the workspace's list of active projects, else read by id, so an
+ * archived project's pages and issues can still be opened (ADR 0011).
+ */
+export function useProject(id: string | undefined) {
+  const { workspace, projects } = useScope();
+  const key = useKey();
+  const listed = projects.find((item) => item.id === id);
+  const read = useQuery({
+    queryKey: key("project", id ?? ""), enabled: id !== undefined && isUUID(id) && !listed,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: id ?? "" } }, signal })),
+  });
+  return { project: listed ?? (id === undefined ? undefined : read.data), pending: read.isLoading, error: read.error };
 }
 
 /** Saved views the caller can read; the shell loads them beside the projects, so the navigator arrives whole. */
@@ -118,6 +150,8 @@ export const viewsQuery = (user: string, workspace: string) => queryOptions({
   queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/views", {
     params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
   }))),
+  // The navigator, the project page and the palette mount at different moments of one page load and share one read (ADR 0164 §5).
+  staleTime: 5_000,
 });
 
 /** Saved views the caller can read, shared by the sidebar and the command palette. */
@@ -243,6 +277,21 @@ export function usePeople(projects: string[]): Map<string, string> {
     ...lists.flatMap((list) => list.data ?? []).map((person): [string, string] => [person.id, person.displayName]),
     ...directory.map((person): [string, string] => [person.id, personName(person)]),
   ]);
+}
+
+/**
+ * People to offer for a mention: persons, not bots, plugins or disabled accounts, which read nothing (P13-012). The server
+ * takes only people who can read the project; those are who may be assigned in it, a list that contributors get whole. Someone
+ * who may only comment gets themselves there, so for them it is the workspace's people.
+ */
+export function useMentionable(project: string): { id: string; label: string }[] {
+  const { projects } = useScope();
+  const directory = useDirectory().data ?? [];
+  const assignable = useAssignable(project).data ?? [];
+  const whole = projects.find((item) => item.id === project)?.capabilities.mutateIssues ?? false;
+  const bots = new Set(directory.filter((person) => person.kind === "service").map((person) => person.id));
+  return (whole ? assignable.filter((person) => !bots.has(person.id)) : directory.filter((person) => person.active && !bots.has(person.id)))
+    .map((person) => ({ id: person.id, label: person.displayName }));
 }
 
 /** Said where a project viewer sees issues read-only (A17-3), in the words of the server's 403 for a viewer's change. */

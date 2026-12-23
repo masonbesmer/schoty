@@ -25,8 +25,20 @@ export const currentZone = (zone: string): string => {
   return next && isTimeZone(next) ? next : zone;
 };
 
-/** The old names a zone is also known by, for searching a list of zones. */
-export const zoneAliases = (zone: string): string[] => Object.keys(renamed).filter((old) => renamed[old] === zone);
+/** What people call a zone's time, for the zone of most who say it; IANA names have none of these (P01-022). */
+const abbreviations: Record<string, string> = {
+  "America/New_York": "EST EDT ET Eastern", "America/Chicago": "CST CDT CT Central", "America/Denver": "MST MDT MT Mountain", "America/Phoenix": "MST Arizona",
+  "America/Los_Angeles": "PST PDT PT Pacific", "America/Anchorage": "AKST AKDT", "Pacific/Honolulu": "HST Hawaii", "America/Halifax": "AST ADT Atlantic",
+  "America/St_Johns": "NST NDT Newfoundland", "America/Sao_Paulo": "BRT", "America/Argentina/Buenos_Aires": "ART", "UTC": "GMT Z Zulu", "Europe/London": "GMT BST",
+  "Europe/Dublin": "GMT IST", "Europe/Lisbon": "WET WEST", "Europe/Paris": "CET CEST", "Europe/Berlin": "CET CEST", "Europe/Madrid": "CET CEST", "Europe/Rome": "CET CEST",
+  "Europe/Warsaw": "CET CEST", "Europe/Athens": "EET EEST", "Europe/Helsinki": "EET EEST", "Europe/Kyiv": "EET EEST", "Europe/Moscow": "MSK", "Europe/Istanbul": "TRT",
+  "Africa/Johannesburg": "SAST", "Africa/Lagos": "WAT", "Africa/Nairobi": "EAT", "Asia/Jerusalem": "IST IDT", "Asia/Dubai": "GST", "Asia/Karachi": "PKT", "Asia/Kolkata": "IST India",
+  "Asia/Jakarta": "WIB", "Asia/Shanghai": "CST China", "Asia/Hong_Kong": "HKT", "Asia/Singapore": "SGT", "Asia/Manila": "PHT", "Asia/Seoul": "KST", "Asia/Tokyo": "JST",
+  "Australia/Perth": "AWST", "Australia/Adelaide": "ACST ACDT", "Australia/Sydney": "AEST AEDT", "Australia/Brisbane": "AEST", "Pacific/Auckland": "NZST NZDT",
+};
+
+/** Other names a zone is searched by: its old IANA names and the usual abbreviations. */
+export const zoneAliases = (zone: string): string[] => [...Object.keys(renamed).filter((old) => renamed[old] === zone), ...abbreviations[zone]?.split(" ") ?? []];
 
 /** The device's system time zone, e.g. Europe/Berlin (by its current name). */
 export const deviceTimeZone = (): string => currentZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -90,13 +102,13 @@ export function zoneLabel(zone: string, at = new Date()): string {
 type Instant = string | number | Date;
 const instant = (value: Instant) => value instanceof Date ? value : new Date(value);
 
-/** Date and time of an instant in the display zone, e.g. "12/14/2026, 1:55:00 AM". */
-export function formatDateTime(value: Instant, options: Intl.DateTimeFormatOptions = {}, zone = timeZone()): string {
+/** Date and time of an instant in the display zone, e.g. "Dec 14, 2026, 1:55 AM". */
+export function formatDateTime(value: Instant, options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" }, zone = timeZone()): string {
   return instant(value).toLocaleString(undefined, { ...options, timeZone: zone });
 }
 
-/** Date of an instant in the display zone, e.g. "12/14/2026". */
-export function formatDate(value: Instant, options: Intl.DateTimeFormatOptions = {}, zone = timeZone()): string {
+/** Date of an instant in the display zone, e.g. "Dec 14, 2026". */
+export function formatDate(value: Instant, options: Intl.DateTimeFormatOptions = { dateStyle: "medium" }, zone = timeZone()): string {
   return instant(value).toLocaleDateString(undefined, { ...options, timeZone: zone });
 }
 
@@ -153,16 +165,13 @@ export function toZonedInput(value: Instant, zone = timeZone()): string {
   return `${dayOf(w)}T${pad(w.hour)}:${pad(w.minute)}`;
 }
 
-/** An instant as "YYYY-MM-DD HH:mm" in the display zone: the planning screens' date style (QA A08-6). */
-export const formatStamp = (value: Instant, zone = timeZone()): string => toZonedInput(value, zone).replace("T", " ");
-
 /**
- * An instant as a stamp in a zone it belongs to (a recurring rule's), named, followed by the same instant in the display
- * zone when that reads differently (QA A08-5): "2026-12-16 08:00 Europe/Berlin (2026-12-16 01:00 America/Chicago)".
+ * An instant in a zone it belongs to (a recurring rule's), named, followed by the same instant in the display zone when
+ * that reads differently (QA A08-5): "Dec 16, 2026, 8:00 AM Europe/Berlin (Dec 16, 2026, 1:00 AM America/Chicago)".
  */
-export function formatStampIn(value: Instant, zone: string, display = timeZone()): string {
-  const own = formatStamp(value, zone);
-  const shown = formatStamp(value, display);
+export function formatDateTimeIn(value: Instant, zone: string, display = timeZone()): string {
+  const own = formatDateTime(value, undefined, zone);
+  const shown = formatDateTime(value, undefined, display);
   return own === shown ? `${own} ${zone}` : `${own} ${zone} (${shown} ${display})`;
 }
 

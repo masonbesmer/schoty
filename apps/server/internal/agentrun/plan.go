@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -41,9 +42,21 @@ var (
 
 // ParsePlan reads and checks a plan payload: a summary of 1–2,000 characters, 1–50 steps
 // of at most 1,000, and at most 50 grants with a tool, an optional pattern (at most 500,
-// none of patternForbidden) and a reason (1–500).
+// none of patternForbidden) and a reason (1–500). Every name must be written as documented:
+// Go matches names in any letter case, other readers of the stored payload do not, and all
+// must read the same plan.
 func ParsePlan(payload map[string]any) (Plan, error) {
 	var p Plan
+	if !OnlyKeys(payload, "summary", "steps", "grants") {
+		return p, ErrPlan
+	}
+	if grants, ok := payload["grants"].([]any); ok {
+		for _, g := range grants {
+			if g, ok := g.(map[string]any); !ok || !OnlyKeys(g, "tool", "pattern", "why") {
+				return p, ErrPlan
+			}
+		}
+	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return p, ErrPlan
@@ -71,6 +84,16 @@ func ParsePlan(payload map[string]any) (Plan, error) {
 		}
 	}
 	return p, nil
+}
+
+// OnlyKeys reports a payload object without any name but these, letter case included.
+func OnlyKeys(object map[string]any, names ...string) bool {
+	for name := range object {
+		if !slices.Contains(names, name) {
+			return false
+		}
+	}
+	return true
 }
 
 // ValidTool reports a tool name a grant or permission request may name.

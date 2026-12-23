@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./code-block": "./src/code-block.ts",
+    "./colors": "./src/colors.ts",
     "./highlight": "./src/highlight.ts",
     "./languages": "./src/languages.ts"
   },

@@ -1,4 +1,4 @@
-// Views (boards with column mappings, swimlanes, lists, personal, field filters, background image, another person's
+// Views (boards with column mappings, lists, personal, field filters, background image, another person's
 // view), dashboards with every widget kind, the public-boards setting and two publications (one revoked).
 import { day } from "../lib.mjs";
 import { png } from "../png.mjs";
@@ -11,7 +11,7 @@ export default async function views(ctx) {
   state.views ??= {};
   const existing = await ctx.list(o, o.w("/views"));
   const allCols = ["key", "title", "type", "status", "priority", "assignees", "labels", "start-date", "due-date", "updated-at"];
-  const cards = ["type", "status", "priority", "assignees", "labels", "dates", "blocked"];
+  const cards = ["type", "status", "priority", "assignees", "labels", "milestone", "dates", "children", "blocked"];
   const and = (...children) => ({ kind: "and", children: children.filter(Boolean) });
   const or = (...children) => ({ kind: "or", children: children.filter(Boolean) });
   const typesOf = {};
@@ -23,15 +23,16 @@ export default async function views(ctx) {
     }
     return cols.filter((c) => c.mappings.length);
   }
+  const setColumns = (v, columns, c = o) => ctx.attempt(`columns ${v.name}`, async () => {
+    const cur = await c.req("GET", c.w(`/views/${v.id}/columns`));
+    return c.put(c.w(`/views/${v.id}/columns`), { columns }, { "If-Match": cur.headers.get("etag") ?? `"${cur.json?.version ?? v.version}"` });
+  });
   async function view(slug, body, columns, c = o, list = existing) {
     let v = list.find((x) => x.name === body.name);
     if (v) ctx.exists();
     else {
       v = await ctx.attempt(`view ${body.name}`, () => c.post(c.w("/views"), body));
-      if (v && columns?.length) await ctx.attempt(`columns ${body.name}`, async () => {
-        const cur = await c.req("GET", c.w(`/views/${v.id}/columns`));
-        return c.put(c.w(`/views/${v.id}/columns`), { columns }, { "If-Match": cur.headers.get("etag") ?? `"${cur.json?.version ?? v.version}"` });
-      });
+      if (v && columns?.length) await setColumns(v, columns, c);
     }
     if (v && slug) { state.views[slug] = v.id; ctx.save(); }
     return v;
@@ -39,14 +40,17 @@ export default async function views(ctx) {
   const flow = [["Triage", ["triage"]], ["Ready", ["todo"]], ["In progress", ["active"]], ["In review", ["in-review"]], ["QA", ["qa"]], ["Done", ["done"]], ["Closed", ["canceled", "wont-fix"]]];
   const notBacklog = { kind: "not", children: [{ kind: "status-category", value: "backlog" }] };
   const open = { kind: "not", children: [or({ kind: "status-category", value: "done" }, { kind: "status-category", value: "canceled" })] };
+  // ATL's own Board was made with the project, before its types got statuses of their own: without this they show as unmapped.
+  const main = existing.find((v) => v.scopeId === ATL && v.name === "Board");
+  if (main) await setColumns(main, boardColumns([ATL], [["To do", ["todo", "triage"]], ["In progress", ["active", "in-review", "qa"]], ["Done", ["done"]], ["Canceled", ["canceled", "wont-fix"]]]));
   await view("sprint", { name: "Atlas sprint board", scope: "project", scopeId: ATL, query: { filter: and({ kind: "project", id: ATL }, notBacklog), sort: { field: "priority", direction: "desc" } },
     display: { layout: "board", grouping: "none", columns: allCols, cardFields: cards, hideClosedAfterDays: 30, background: "sky" } }, boardColumns([ATL], flow));
-  await view("swim", { name: "Atlas board by assignee", scope: "project", scopeId: ATL, query: { filter: and({ kind: "project", id: ATL }, notBacklog) },
-    display: { layout: "board", grouping: "assignee", columns: allCols, cardFields: cards, background: "lavender" } }, boardColumns([ATL], flow.slice(1, 6)));
+  await view("delivery", { name: "Atlas delivery board", scope: "project", scopeId: ATL, query: { filter: and({ kind: "project", id: ATL }, notBacklog) },
+    display: { layout: "board", grouping: "none", columns: allCols, cardFields: cards, background: "lavender" } }, boardColumns([ATL], flow.slice(1, 6)));
   await view("mktboard", { name: "Marketing kanban", scope: "project", scopeId: MKT, query: { filter: { kind: "project", id: MKT } },
-    display: { layout: "board", grouping: "priority", columns: allCols, cardFields: ["type", "priority", "assignees", "labels", "dates"], background: "sage" } }, boardColumns([MKT], [["Backlog", ["backlog"]], ...flow.slice(1)]));
+    display: { layout: "board", grouping: "none", columns: allCols, cardFields: ["type", "priority", "assignees", "labels", "milestone", "dates"], background: "sage" } }, boardColumns([MKT], [["Backlog", ["backlog"]], ...flow.slice(1)]));
   await view("cross", { name: "All projects board", scope: "workspace", query: { filter: or({ kind: "project", id: ATL }, { kind: "project", id: MKT }) },
-    display: { layout: "board", grouping: "project", columns: allCols, cardFields: cards, background: "dusk" } }, boardColumns([ATL, MKT], [["To do", ["todo", "triage"]], ["Doing", ["active", "in-review", "qa"]], ["Done", ["done"]]]));
+    display: { layout: "board", grouping: "none", columns: allCols, cardFields: cards, background: "dusk" } }, boardColumns([ATL, MKT], [["To do", ["todo", "triage"]], ["Doing", ["active", "in-review", "qa"]], ["Done", ["done"]]]));
   await view("urgent", { name: "Urgent and high bugs", scope: "workspace", query: { filter: and(or({ kind: "priority", value: "urgent" }, { kind: "priority", value: "high" }), { kind: "type", value: "bug" }), sort: { field: "due-date", direction: "asc" } },
     display: { layout: "list", grouping: "priority", columns: allCols } });
   await view("mine", { name: "My open work", scope: "personal", query: { filter: and({ kind: "assigned-to-me" }, open), sort: { field: "priority", direction: "desc" } },
@@ -94,7 +98,8 @@ export default async function views(ctx) {
     { kind: "view_list", viewId: V.urgent, x: 0, y: 3, w: 6, h: 6, limit: 10 },
     { kind: "calendar", viewId: V.schedule, x: 6, y: 3, w: 6, h: 6, days: 21 },
     { kind: "my_work", x: 0, y: 9, w: 6, h: 5 },
-    { kind: "view_count", viewId: V.s1, x: 6, y: 9, w: 6, h: 5 }) });
+    // A count cannot group by a custom field (ADR 0050): the plain total needs no more room than this (QA P05-021).
+    { kind: "view_count", viewId: V.s1, x: 6, y: 9, w: 6, h: 2 }) });
   await dash({ name: "My day", scope: "personal", widgets: w({ kind: "my_work", x: 0, y: 0, w: 6, h: 6 }, { kind: "view_list", viewId: V.mine, x: 6, y: 0, w: 6, h: 6, limit: 15 }, { kind: "calendar", viewId: V.mine, x: 0, y: 6, w: 12, h: 4, days: 14 }) });
   await dash({ name: "Atlas release health", scope: "project", scopeId: ATL, widgets: w({ kind: "view_count", viewId: V.release, x: 0, y: 0, w: 6, h: 4, groupBy: "status_category" }, { kind: "view_list", viewId: V.customer, x: 6, y: 0, w: 6, h: 4, limit: 8 }, { kind: "view_count", viewId: V.sprint, x: 0, y: 4, w: 12, h: 3, groupBy: "assignee" }) });
   await dash({ name: "Marketing pulse", scope: "project", scopeId: MKT, widgets: w({ kind: "view_list", viewId: V.mktboard, x: 0, y: 0, w: 8, h: 6, limit: 12 }, { kind: "view_count", viewId: V.mktboard, x: 8, y: 0, w: 4, h: 6, groupBy: "priority" }) });

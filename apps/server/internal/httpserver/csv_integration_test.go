@@ -530,6 +530,64 @@ func TestCSVExport(t *testing.T) {
 	}
 }
 
+// QA P08-002, ADR 0181: a label with a comma comes back as one label, and a refused row neither announces labels
+// nor hides what its custom field cell held.
+func TestCSVLabelListsRoundTrip(t *testing.T) {
+	d, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	names := []string{"a, b", "a", "b", `say "hi", you`, `"quoted"`}
+	for i, labels := range [][]string{{"a, b"}, {"a", "b"}, {`say "hi", you`, `"quoted"`, "a"}} {
+		var ids []any
+		for _, name := range labels {
+			if n := countRows(t, d, `SELECT count(*) FROM labels WHERE name = $1`, name); n == 0 {
+				issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": name}, "", "")
+			}
+			var id string
+			if err := d.Owner.QueryRow(t.Context(), `SELECT id FROM labels WHERE name = $1`, name).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, id)
+		}
+		issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": fmt.Sprint("Issue ", i), "labelIds": ids}, "", fmt.Sprint("i", i))
+	}
+	view, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "All", "scope": "workspace",
+		"query": fieldObject{"sort": fieldObject{"field": "title", "direction": "asc"}}}, "", "v")
+	path := a + "/views/" + view["id"].(string) + "/export.csv"
+	records, _ := csvExport(t, owner, 200, path)
+	if records[1][7] != `"a, b"` || records[2][7] != "a, b" {
+		t.Fatalf("exported labels %q %q", records[1][7], records[2][7])
+	}
+	var file bytes.Buffer
+	if err := csv.NewWriter(&file).WriteAll(records); err != nil {
+		t.Fatal(err)
+	}
+	copyTo := createProjectFixture(t, owner, a, "copy", "CPY", "Copy")
+	csvImport(t, owner, 200, copyTo+"/imports/csv", "labels", file.String(), map[string]string{"mapping": `{"title":"title","labels":"labels"}`})
+	again, _ := csvExport(t, owner, 200, path)
+	for i := 1; i < len(again); i += 2 {
+		if again[i][1] != again[i+1][1] || again[i][7] != again[i+1][7] {
+			t.Fatalf("labels changed: %q %q", again[i], again[i+1])
+		}
+	}
+	if n := countRows(t, d, `SELECT count(*) FROM labels WHERE name = ANY($1)`, names); n != len(names) || countRows(t, d, `SELECT count(*) FROM labels WHERE name IN ('say "hi"', 'you')`) != 0 {
+		t.Fatalf("the import made labels: %d", n)
+	}
+
+	points := createFieldFixture(t, owner, a, fieldObject{"name": "Points", "kind": "integer", "active": true, "minimum": "0", "maximum": "100"})
+	setProjectType(t, owner, project, "task", true, fieldObject{"fieldId": points, "required": false})
+	out := csvImport(t, owner, 200, project+"/imports/csv/preview", "", "Title,Labels,Points\nToo many,brand new,150\nNul,b\x00d,1\n",
+		map[string]string{"mapping": `{"Title":"title","Labels":"labels"}`, "fieldMapping": `{"Points":"` + points + `"}`})
+	rows := out["rows"].([]any)
+	first, second := rows[0].(map[string]any), rows[1].(map[string]any)
+	refused := first["errors"].([]any)[0].(map[string]any)
+	if refused["code"] != "invalid_value" || refused["value"] != "150" || first["newLabels"] != nil {
+		t.Fatalf("a value out of range: %v", first)
+	}
+	if e := second["errors"].([]any); len(e) != 1 || e[0].(map[string]any)["code"] != "invalid_label" || second["newLabels"] != nil {
+		t.Fatalf("NUL in a label: %v", second)
+	}
+}
+
 // V77-F4: a NUL in a header or an external key is a 422 or a row error, not a 500.
 func TestCSVImportNUL(t *testing.T) {
 	d, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})

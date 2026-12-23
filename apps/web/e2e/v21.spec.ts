@@ -140,7 +140,7 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   for (const [command, url, heading] of [[`Trash in ${name}`, /trash=1/u, "Trash"], [`Import CSV into ${name}`, /csv=1/u, "Import CSV"]] as const) {
     await page.keyboard.press("ControlOrMeta+K");
     await page.getByRole("combobox", { name: "Type a command or search" }).fill(command);
-    await expect(page.getByRole("option", { name: `Projects ${command}` })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("option", { name: command, exact: true })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(url);
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
@@ -279,7 +279,7 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   await page.getByRole("button", { name: "New issue in ready", exact: true }).click();
   await page.getByRole("textbox", { name: "New issue in ready" }).fill(`Unreachable ${run}`);
   await page.keyboard.press("Enter");
-  await expect(page.locator("#announcer")).toHaveText(/ in idea: ready can’t be reached from there through the workflow\./u);
+  await expect(page.locator("#announcer")).toHaveText(/ in idea; no transition of its workflow leads from there to ready\.$/u);
   await page.getByRole("button", { name: "idea 1", exact: true }).click();
   await expect(page.getByRole("region", { name: "idea", exact: true }).getByRole("listitem", { name: new RegExp(`Unreachable ${run}, idea$`, "u") })).toBeVisible();
 
@@ -517,7 +517,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(editor.locator("p[data-placeholder='Add a description…']")).toBeVisible();
   await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input, .ProseMirror)")).toHaveCount(0);
   for (const name of ["Assignees Add assignee", "Labels Add label", "Start date Add date", "Due date Add date"]) await expect(button(name)).toBeVisible();
-  for (const region of ["Child issues", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);
+  for (const region of ["Sub-issues", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);
   await expect(view.getByRole("group", { name: "Relations" })).toHaveCount(0);
   // Status is the first property (ADR 0086); Watch issue lives in the "…" menu, and Approve too where a transition from
   // the current status needs approvals, which the built-in workflow never does (ADR 0122, A07b-6).
@@ -539,9 +539,15 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
       return (element?.getAttribute("aria-label") ?? labelled ?? element?.textContent ?? "").trim();
     }));
   }
-  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Status Backlog", "Description", "Attach files", "Table", "Mention", "Emoji", "More inserts", "Add sub-issue",
+  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Status Backlog", "Description", "Attach files", "Add sub-issue",
     "Add a comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date"]) {
     expect([...reached], name).toContain(name);
+  }
+  // The insert row is one Tab stop; the arrow keys go through its buttons (P16-017).
+  await view.locator(".description-field").getByRole("button", { name: "Attach files" }).focus();
+  for (const name of ["Table", "Mention", "Emoji", "More inserts"]) {
+    await page.keyboard.press("ArrowRight");
+    await expect(view.locator(".description-field").getByRole("button", { name })).toBeFocused();
   }
 
   // Description: typing saves itself; selecting text shows the Formatting menu (ADR 0085).
@@ -635,16 +641,16 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
 
   // Add sub-issue (the row while there are no children): the New issue dialog; Escape closes it and focus returns.
   await button("Add sub-issue").press("Enter");
-  const create = page.getByRole("dialog", { name: `New child issue of ${issue.key}` });
+  const create = page.getByRole("dialog", { name: `New sub-issue of ${issue.key}` });
   await expect(create).toBeVisible();
-  await axe(page, "new child issue dialog");
+  await axe(page, "new sub-issue dialog");
   await page.keyboard.press("Escape");
   await expect(create).toHaveCount(0);
   await expect(button("Add sub-issue")).toBeFocused();
   await page.keyboard.press("Enter");
   await create.getByLabel("Title").fill(`Kid ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
-  const kids = view.getByRole("region", { name: "Child issues" });
+  const kids = view.getByRole("region", { name: "Sub-issues" });
   await expect(kids.getByRole("listitem")).toHaveCount(1);
   await expect(kids.getByRole("link", { name: `Kid ${run}` })).toBeVisible();
   // Sub-issues (ADR 0086): the header collapses the rows (remembered per device); "+" opens the same New issue dialog.
@@ -711,7 +717,7 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   const palette = async (command: string) => {
     await page.keyboard.press("ControlOrMeta+K");
     await page.getByRole("combobox", { name: "Type a command or search" }).fill(command);
-    await expect(page.getByRole("option", { name: `This board ${command}` })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("option", { name: command, exact: true })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
   };
   for (const [command, dialog] of [["Edit columns", "Board columns"], ["View settings", "View settings"]] as const) {
@@ -751,7 +757,8 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   await button(`${fieldName} Add value`).click();
   const fields = page.getByRole("dialog", { name: "Fields" });
   await fields.getByLabel(fieldName).fill(`Typed ${run}`);
-  await view.getByText("Updated", { exact: true }).click();
+  // Not a label in the side column: the popover may lie over it, and the page has nothing left to scroll it clear.
+  await view.getByText("Activity", { exact: true }).click();
   await expect(fields).toBeHidden();
   await expect(button(`${fieldName} Typed ${run} Not saved`)).toBeVisible();
   await axe(page, "issue view with an unsaved field");
@@ -778,7 +785,7 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
     await call(page, "PUT", `${flowPath}/settings`, { openTransitions: false }, { "If-Match": stored.headers().etag ?? "" }); }
   await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 }, { "If-Match": await etag(strict) });
   await page.goto(`/?workspace=${workspace}&project=${strict}&tab=issues`);
-  for (const [target, said] of [["dropped", / in idea: dropped can’t be reached from there through the workflow\./u], ["shipped", /^Created \S+ in shipped\.$/u]] as const) {
+  for (const [target, said] of [["dropped", / in idea; no transition of its workflow leads from there to dropped\.$/u], ["shipped", /^Created \S+ in shipped\.$/u]] as const) {
     await page.getByRole("button", { name: `New issue in ${target}`, exact: true }).click();
     await page.getByRole("textbox", { name: `New issue in ${target}` }).fill(`To ${target} ${run}`);
     await page.keyboard.press("Enter");
@@ -789,7 +796,8 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   const large = await created("counts", "N");
   for (let batch = 0; batch < 5; batch++) await Promise.all(Array.from({ length: 11 }, (_, at) => issue(`Count ${String(batch * 11 + at)} ${run}`, {}, large)));
   await page.goto(`/?workspace=${workspace}&project=${large}&tab=issues`);
-  await expect(page.getByText("Showing 50 of 55 issues")).toBeVisible();
+  // The page says how many there are; each status group counts and loads its own (P07-013).
+  await expect(page.getByText("55 issues", { exact: true })).toBeVisible();
   await expect(page.locator(".view-group h3")).toHaveText(["Backlog 55", "To do 0", "In progress 0", "Done 0", "Canceled 0"]);
   // Each status group pages on its own: Backlog's "Show 5 more" sits at its foot, and focus moves to the first issue it loads.
   await page.getByRole("button", { name: "Backlog 55" }).click();

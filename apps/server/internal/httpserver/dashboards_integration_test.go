@@ -407,7 +407,7 @@ func TestViewCardFields(t *testing.T) {
 	if d := create(201, "empty", []string{})["display"].(map[string]any); d["cardFields"] == nil || len(d["cardFields"].([]any)) != 0 {
 		t.Fatalf("empty card fields should be stored: %v", d)
 	}
-	if d := create(201, "some", []string{"blocked", "labels"})["display"].(map[string]any); !slices.Equal(d["cardFields"].([]any), []any{"blocked", "labels"}) {
+	if d := create(201, "some", []string{"blocked", "milestone", "children"})["display"].(map[string]any); !slices.Equal(d["cardFields"].([]any), []any{"blocked", "milestone", "children"}) {
 		t.Fatalf("card fields not stored in order: %v", d)
 	}
 	for key, fields := range map[string][]string{"unknown": {"title"}, "repeated": {"type", "type"}} {

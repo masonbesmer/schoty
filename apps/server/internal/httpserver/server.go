@@ -85,6 +85,10 @@ func New(d Deps) http.Handler {
 	if d.Hub == nil {
 		d.Hub = realtime.NewHub(60 * time.Second)
 	}
+	// A revoked session or a disabled account ends its open streams now, not at the next heartbeat.
+	if d.Identity != nil {
+		d.Identity.OnSessionsEnded(d.Hub.NotifyUser)
+	}
 	ops := opsCollector{pool: d.Pool, hub: d.Hub, log: d.Log, push: d.Push}
 	if d.Attachments != nil {
 		ops.quotaBytes = d.Attachments.QuotaBytes
@@ -92,7 +96,7 @@ func New(d Deps) http.Handler {
 	reg.MustRegister(ops)
 
 	r := chi.NewRouter()
-	r.Use(requestID, baseHeaders(d.Sec), recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Log, d.Sec, d.Identity))
+	r.Use(headAsGet, requestID, baseHeaders(d.Sec), recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Log, d.Sec, d.Identity))
 
 	service := tenancy.NewWithAttachments(d.Pool, d.Attachments)
 	if d.Mail != nil {
@@ -135,7 +139,7 @@ func New(d Deps) http.Handler {
 	h := &handlers{Deps: d, tenancy: service}
 	r.Handle("/mcp", mcpHandler(h))
 	strict := api.NewStrictHandlerWithOptions(h, nil, api.StrictHTTPServerOptions{
-		RequestErrorHandlerFunc: requestProblem,
+		RequestErrorHandlerFunc: h.requestProblem,
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			serverError(d.Log, w, r, "handler error", err)
 		},
@@ -144,11 +148,13 @@ func New(d Deps) http.Handler {
 	publicLimit := ratelimit.New(publicBoardsPerMinute, time.Minute)
 	r.Group(func(g chi.Router) {
 		g.Use(compressAPI, admitToken, h.enforceTwoFactor, h.admitCaller) // run once the route is matched, before parameters are parsed
+		// The last of these runs first, so checkInput reads a body already limited.
 		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v2",
-			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitRoutes(costlyReads, ratelimit.New(costlyReadsPerMinute, time.Minute)),
+			Middlewares: []api.MiddlewareFunc{h.checkInput, limitJSONBody, limitRoutes(costlyReads, ratelimit.New(costlyReadsPerMinute, time.Minute)),
 				limitRoutes(uploads, ratelimit.New(uploadsPerMinute, time.Minute)),
-				h.limitCSVImports(ratelimit.New(cmp.Or(d.CSVImportsPerMinute, csvImportsPerMinute), time.Minute)), publicBoardHeaders(publicLimit)}, ErrorHandlerFunc: requestProblem})
+				h.limitCSVImports(ratelimit.New(cmp.Or(d.CSVImportsPerMinute, csvImportsPerMinute), time.Minute)), publicBoardHeaders(publicLimit)}, ErrorHandlerFunc: h.requestProblem})
 	})
+	h.inputs = operationInputs(r)
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
 			problem(w, req, 404, "not_found", "Not found.")
@@ -168,7 +174,7 @@ func New(d Deps) http.Handler {
 	if d.MetricsToken != "" {
 		metrics := promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
 		r.Get("/metrics", func(w http.ResponseWriter, req *http.Request) {
-			got := strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer ")
+			got, _ := bearerToken(req)
 			if subtle.ConstantTimeCompare([]byte(got), []byte(d.MetricsToken)) != 1 {
 				w.Header().Set("WWW-Authenticate", `Bearer realm="metrics"`)
 				problem(w, req, 401, "unauthenticated", "Metrics require a bearer token.")
@@ -178,21 +184,6 @@ func New(d Deps) http.Handler {
 		})
 	}
 	return r
-}
-
-func requestProblem(w http.ResponseWriter, r *http.Request, err error) {
-	var oversized *http.MaxBytesError
-	if errors.As(err, &oversized) {
-		problem(w, r, http.StatusRequestEntityTooLarge, "body_too_large", "The request body is too large.")
-		return
-	}
-	// A required header (Idempotency-Key) is named, as the If-Match problems are.
-	var header *api.RequiredHeaderError
-	if errors.As(err, &header) {
-		problem(w, r, http.StatusBadRequest, "bad_request", "Send the "+header.ParamName+" header.")
-		return
-	}
-	problem(w, r, http.StatusBadRequest, "bad_request", "Malformed request.")
 }
 
 func limitJSONBody(next http.Handler) http.Handler {
@@ -229,7 +220,7 @@ func limitJSONBody(next http.Handler) http.Handler {
 			return
 		}
 		if r.ContentLength > maxBodyBytes {
-			requestProblem(w, r, &http.MaxBytesError{Limit: maxBodyBytes})
+			bodyTooLarge(w, r)
 			return
 		}
 		if r.Body != nil {
@@ -285,8 +276,8 @@ func limitRoutes(routes map[string]bool, limit *ratelimit.Limiter) api.Middlewar
 // (V7-8 review, V77-F5): each one holds the workspace's import lock and its rows' writes.
 const csvImportsPerMinute = 6
 
-// limitCSVImports counts CSV previews and imports per workspace, for its members only,
-// so others cannot use up its budget (they get the route's 404).
+// limitCSVImports counts CSV previews and imports per workspace, only for people who may import into
+// the project, so others cannot use up its budget (they get the route's 404 or 403).
 func (h *handlers) limitCSVImports(limit *ratelimit.Limiter) api.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -297,7 +288,8 @@ func (h *handlers) limitCSVImports(limit *ratelimit.Limiter) api.MiddlewareFunc 
 				next.ServeHTTP(w, r)
 				return
 			}
-			if _, err := h.tenancy.GetWorkspace(r.Context(), p.UserID, workspace); errors.Is(err, tenancy.ErrNotFound) {
+			project, _ := uuid.Parse(chi.URLParam(r, "project"))
+			if err := h.tenancy.CheckPermission(r.Context(), p.UserID, workspace, project, tenancy.EditIssues); errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
 				next.ServeHTTP(w, r)
 				return
 			} else if err != nil {
@@ -317,6 +309,7 @@ func (h *handlers) limitCSVImports(limit *ratelimit.Limiter) api.MiddlewareFunc 
 type handlers struct {
 	Deps
 	tenancy *tenancy.Service
+	inputs  map[string]operationInput // what each route takes (checkInput)
 }
 
 func (h *handlers) GetHealth(context.Context, api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {

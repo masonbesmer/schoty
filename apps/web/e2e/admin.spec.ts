@@ -12,7 +12,7 @@ async function starterWorkspace(page: Page) {
   throw new Error("starter workspace not found");
 }
 
-const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
+const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
 requiredEnv("SCHOTY_E2E_URL");
 
 test("admin configuration changes the board and is denied to members", async ({ page, browser }) => {
@@ -119,7 +119,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
     await expect(member.getByText("You don’t manage any projects.")).toBeVisible();
     await expect(member.getByRole("link", { name: "Workflows" })).toHaveCount(0);
     await member.goto(`/?workspace=${workspace}&settings=workflows`);
-    await expect(member.getByText("You don’t have permission to manage this.")).toBeVisible();
+    await expect(member.getByText("Only workspace owners and admins manage workflows.")).toBeVisible();
     const denied = await member.request.post(`/api/v2/workspaces/${workspace}/workflows`, {
       headers: { Origin: base, "Idempotency-Key": "member-denied" }, data: { name: "Nope", definition: { initialStatus: "a", statuses: [], transitions: [] } },
     });

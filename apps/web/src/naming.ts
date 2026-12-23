@@ -26,5 +26,8 @@ export function suggestKey(name: string) {
   return key.length >= 2 ? key.toUpperCase() : "";
 }
 
+/** A count with its noun: "1 file", "2 files", "1 person", "3 people". */
+export const counted = (count: number, one: string, many = `${one}s`) => `${String(count)} ${count === 1 ? one : many}`;
+
 /** "1 issue", "2 issues" (A01-10). */
-export const issueCount = (count: number) => count === 1 ? "1 issue" : `${String(count)} issues`;
+export const issueCount = (count: number) => counted(count, "issue");

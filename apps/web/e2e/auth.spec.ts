@@ -57,17 +57,17 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   await page.goto("/account");
   await page.getByLabel("Passkey name").fill("Test passkey");
-  await page.getByLabel("Password to add a passkey").fill(ownerPassword);
   await page.getByRole("button", { name: "Add passkey" }).click();
   await expect(page.getByRole("status")).toContainText("Passkey added");
-  await page.getByRole("link", { name: "Workspace" }).click();
+  await page.getByRole("link", { name: "← Workspace" }).click();
   await signOut(page);
   await page.getByRole("button", { name: "Use a passkey" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
   // The passkey session may remove the factor (ADR 0066); the owner is left without one, so totp.spec enrolls the first.
   await page.goto("/account");
-  await page.getByLabel("Password to remove Test passkey").fill(ownerPassword);
   await page.getByRole("button", { name: "Remove passkey" }).click();
+  // Removing a way to sign in always asks first (P01-009).
+  await page.getByRole("dialog", { name: "Remove Test passkey?" }).getByRole("button", { name: "Remove passkey" }).click();
   await expect(page.getByRole("status")).toContainText("Passkey removed");
   await expect(page.getByText("No passkeys registered.")).toBeVisible();
 });
@@ -87,7 +87,9 @@ test("redeems a workspace invitation and resets a password without URL secrets",
     await guest.getByLabel("Display name").fill("Invited Account");
     await guest.getByLabel("Password", { exact: true }).fill(secondary);
     await guest.getByRole("button", { name: "Accept invitation" }).click();
-    await expect(guest.getByRole("heading", { name: "East" })).toBeVisible();
+    // Someone without projects lands on the workspace's Projects page (its heading since ADR 0171).
+    await expect(guest.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
+    await expect(guest).toHaveURL(new RegExp(`workspace=${workspace}`, "u"));
     await expect(guest.getByText("Starter", { exact: true })).toHaveCount(0);
     const me = await (await guest.request.get("/api/v2/me")).json() as { id: string };
     const reset = await (await post(page, `/admin/users/${me.id}/password-reset`, {})).json() as { token: string };

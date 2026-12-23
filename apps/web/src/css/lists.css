@@ -17,10 +17,10 @@
 .issue-list .group-head { position: sticky; inset-block-start: 0; z-index: 1; min-block-size: 2.75rem; padding-inline: .5rem; border-radius: 0;
   background: var(--panel); border-block-end: 1px solid var(--line); }
 .issue-list .group-head h3 { margin: 0; font-size: var(--text-base); font-weight: 600; }
-.issue-list .group-toggle { gap: .5rem; min-block-size: 2rem; padding-inline: .25rem .5rem; color: var(--ink); font-weight: 600; }
+.issue-list .group-toggle { gap: .5rem; min-block-size: max(2rem, var(--target)); padding-inline: .25rem .5rem; color: var(--ink); font-weight: 600; }
 .issue-list .group-toggle > .icon:first-child { inline-size: 14px; block-size: 14px; color: var(--faint); transition: rotate var(--fast) var(--ease); }
 .issue-list .group-toggle .count { color: var(--faint); font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
-.issue-list .group-add { min-inline-size: 1.75rem; min-block-size: 1.75rem; margin-inline-start: auto; color: var(--faint); }
+.issue-list .group-add { min-inline-size: max(1.75rem, var(--target)); min-block-size: max(1.75rem, var(--target)); margin-inline-start: auto; color: var(--faint); }
 .issue-list .group-add:hover { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) {
   .issue-list .group-head:not(:hover, :focus-within) .group-add:not([aria-expanded="true"]) { opacity: 0; }
@@ -29,10 +29,8 @@
 /* A status group's own "Show n more" (Issues page), under its last row. */
 .issue-list .group-more { margin: .25rem .5rem .5rem; color: var(--accent); font-weight: 500; }
 .issue-list .group-more:not(:disabled):hover { color: var(--accent); }
-/* The bulk bar is sticky only on wide, tall screens (styles.css); there the headers stop under it. */
-@media (min-width: 651px) and (min-height: 601px) {
-  .issue-list[data-selecting] .group-head { inset-block-start: var(--bulk-bar-size, 0px); }
-}
+/* Where the bulk bar is at the top of the window, the headers stop under it. */
+.bulk-bar:not(.bulk-dock) ~ .issue-list .group-head { inset-block-start: var(--bulk-bar-size, 0px); }
 /* On a page of issues (the Issues page, a saved list) each group is its own bordered container with a lane-tinted head,
    so where one status ends and the next begins needs no reading. Lists inside other panels (My work) stay flat. */
 section:has(> .view-head ~ .issue-list) .issue-list .issue-group { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
@@ -50,21 +48,27 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
     /* Percentages resolve against this section (the containing block of the header and the list) where they are used. */
     --list-edge: max(calc(16rem / 14 - 2.5rem), calc((100% - var(--list-measure)) / 2));
   }
-  section:is(:has(> .view-head ~ .issue-list), .epics-page, .milestones-page) > :not(.view-head, dialog, [popover]) { margin-inline: var(--list-edge); }
+  section:is(:has(> .view-head ~ .issue-list), .epics-page, .milestones-page) > :not(.view-head, .bulk-dock, dialog, [popover]) { margin-inline: var(--list-edge); }
   section:is(:has(> .view-head ~ .issue-list), .epics-page, .milestones-page) > .view-head { padding-inline: calc(2.5rem + var(--list-edge)); }
 }
 
 /* Rows (ADR 0165): two lines, roomy. The priority mark, then the title over a quieter line of key, status, type, the
    title's context, labels and fields; dates and avatars sit flush right in fixed slots so they line up down the list. */
-.issue-list .issue-row { flex-wrap: nowrap; gap: .75rem; min-block-size: 3.75rem; padding: .625rem .75rem .625rem .5rem; }
+/* The title's link is the row's: it covers it, under the checkbox, the buttons and what has a tooltip of its own. */
+.issue-list .issue-row { position: relative; flex-wrap: nowrap; gap: .75rem; min-block-size: 3.75rem; padding: .625rem .75rem .625rem .5rem; }
 .issue-list .row-priority { inline-size: 1.25rem; }
 .issue-list .row-main { flex: 1 1 0; min-inline-size: 0; display: grid; gap: .1875rem; }
 .issue-list .row-title { display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; min-inline-size: 0; }
 .issue-list .row-title > a { display: block; min-inline-size: 0; min-block-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--ink); font-size: var(--text-base); font-weight: 500; line-height: 1.375rem; }
+.issue-list .row-title > a::after { content: ""; position: absolute; z-index: 1; inset: 0; }
+.issue-list .row-title > a:focus-visible { outline: none; }
+.issue-list .row-title > a:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -2px; }
+.issue-list .issue-row :is(.row-check, button) { position: relative; z-index: 2; }
+@media (hover: hover) { .issue-list .issue-row [data-tooltip]:not(a) { position: relative; z-index: 2; } }
 .issue-list .row-title > :not(a) { flex: none; }
 /* The sub line keeps to one line: items that do not fit drop whole onto a clipped second line instead of being cut. */
-.issue-list .row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .875rem; min-inline-size: 0; max-block-size: 1.25rem; overflow: hidden;
+.issue-list .row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .875rem; min-inline-size: 0; max-block-size: 1.25rem; overflow: hidden; position: relative; /* clips its hidden labels too */
   color: var(--faint); font-size: var(--text-sm); line-height: 1.25rem; white-space: nowrap; }
 .issue-list .row-sub > * { flex: none; display: inline-flex; align-items: center; }
 .issue-list .issue-row .row-key { min-inline-size: 0; color: var(--muted); font-size: var(--text-sm); }
@@ -82,29 +86,63 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .issue-list .row-priority > :is(.priority-high, .priority-medium, .priority-low) { color: var(--muted); }
 .issue-list .row-meta { flex: none; gap: 1rem; margin-inline-start: 0; font-size: var(--text-sm); color: var(--muted); }
 .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 5.5rem; text-align: end; font-variant-numeric: tabular-nums; }
+.row-meta .row-due.overdue { color: var(--danger); }
+.row-due.overdue .icon { inline-size: 14px; block-size: 14px; margin-inline-end: .25rem; vertical-align: -2px; }
 /* Wide enough for three overlapping avatars and a "+n", so a row with several assignees does not push its dates left. */
-.row-meta > :is(.avatars, .row-people) { min-inline-size: 4.25rem; justify-content: flex-end; }
+.row-meta > :is(.avatars, .row-people) { min-inline-size: 5rem; justify-content: flex-end; }
 .row-people { display: inline-block; }
 .issue-list .avatar { inline-size: 1.75rem; block-size: 1.75rem; font-size: .7rem; }
 /* A row with no value in any slot keeps the slots' space but draws (and reads) nothing. */
 .row-meta:not(:has(> :not(:empty))) { visibility: hidden; }
 .row-meta .row-start:has(+ .row-due:empty)::after, .row-meta .row-start:empty::after { content: none; }
 .issue-list { container-type: inline-size; }
-/* Narrow lists (a phone, a window with the sidebar open): the dates and avatars join the sub line's end instead of
-   taking a column, so the title keeps the width. The checkbox and "…" keep their own gutters. */
+/* Narrow lists (a phone, a window with the sidebar open): the dates and avatars take a line of their own under the sub line
+   instead of a column, so the title keeps the width. The checkbox and "…" keep their own gutters. A list that shows start or
+   updated dates as well needs three times the room for them, so it does this from 70rem down (P07-001). */
 @container (max-width: 40rem) {
   .issue-list .issue-row { flex-wrap: wrap; align-items: start; row-gap: .25rem; padding-inline-end: .25rem; }
   .issue-list .row-priority { margin-block-start: .1875rem; }
-  .issue-list .row-meta { order: 1; flex-basis: 100%; gap: .75rem; padding-inline-start: 2rem; justify-content: flex-start; }
-  .issue-list .issue-row:has(> .row-check) .row-meta { padding-inline-start: calc(2.75rem + var(--check-size)); }
+  .issue-list .row-meta { order: 1; flex-basis: 100%; min-inline-size: 0; flex-wrap: wrap; gap: .125rem .75rem; padding-inline: 2rem .625rem; justify-content: flex-start; }
+  .issue-list .issue-row:has(> .row-check) .row-meta { padding-inline-start: calc(2.75rem + var(--hit)); }
   .issue-list .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 0; text-align: start; }
+  .issue-list .row-meta > :empty { display: none; }
   .issue-list .row-meta > :is(.avatars, .row-people) { min-inline-size: 0; margin-inline-start: auto; }
   .issue-list .row-meta:not(:has(> :not(:empty))) { display: none; }
+}
+/* The backlog's Move to board needs that room sooner: under 52rem it takes the line under the title, with the dates and avatars
+   at its end. The empty item starts the line. */
+@container (max-width: 52rem) {
+  .issue-list[data-moves] .issue-row { flex-wrap: wrap; align-items: start; row-gap: .25rem; padding-inline-end: .25rem; }
+  .issue-list[data-moves] .row-priority { margin-block-start: .1875rem; }
+  .issue-list[data-moves] .issue-row::before { content: ""; order: 1; flex: 0 0 100%; margin-block-end: -.25rem; }
+  .issue-list[data-moves] .row-move { order: 1; align-self: center; margin-block: -.25rem; margin-inline-start: 1.5rem; }
+  .issue-list[data-moves] .row-check ~ .row-move { margin-inline-start: calc(2.25rem + var(--hit)); }
+  .issue-list[data-moves] .issue-row .row-meta { order: 2; align-self: center; flex: 1 1 0; min-inline-size: 0; gap: .125rem .75rem; padding-inline: 0 .625rem; justify-content: flex-end; }
+  .issue-list[data-moves] .row-meta > :is(.row-start, .row-due, .row-updated, .avatars, .row-people) { min-inline-size: 0; margin-inline-start: 0; }
+  .issue-list[data-moves] .row-meta > :empty { display: none; }
+}
+@container (max-width: 70rem) {
+  .issue-list[data-dates] .issue-row { flex-wrap: wrap; align-items: start; row-gap: .25rem; padding-inline-end: .25rem; }
+  .issue-list[data-dates] .row-priority { margin-block-start: .1875rem; }
+  .issue-list[data-dates] .row-meta { order: 1; flex-basis: 100%; min-inline-size: 0; flex-wrap: wrap; gap: .125rem .75rem; padding-inline: 2rem .625rem; justify-content: flex-start; }
+  .issue-list[data-dates] .issue-row:has(> .row-check) .row-meta { padding-inline-start: calc(2.75rem + var(--hit)); }
+  .issue-list[data-dates] .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 0; text-align: start; }
+  .issue-list[data-dates] .row-meta > :empty { display: none; }
+  .issue-list[data-dates] .row-meta > :is(.avatars, .row-people) { min-inline-size: 0; margin-inline-start: auto; }
+  .issue-list[data-dates] .row-meta:not(:has(> :not(:empty))) { display: none; }
+  /* Side by side the dates look alike, so here each says which it is. */
+  .issue-list[data-dates] .row-date-name { position: static; inline-size: auto; block-size: auto; overflow: visible; clip: auto; clip-path: none; color: var(--faint); }
+  .issue-list[data-dates] .row-start::after { content: none; }
 }
 /* On a folded phone the title may take a second line before its ellipsis. */
 @container (max-width: 30rem) {
   .issue-list .row-title > a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
     white-space: normal; overflow-wrap: anywhere; }
+}
+/* Under a phone's title, not beside it, where the badge would leave the title a word's width. */
+@container (max-width: 26rem) {
+  .issue-list .row-title:has(> .blocked) { flex-wrap: wrap; row-gap: 0; }
+  .issue-list .row-title:has(> .blocked) > a { flex: 0 0 100%; }
 }
 
 /* My work (ADR 0166): the day and its counts, then due-date buckets as bordered groups; on a wide page the issues the user
@@ -114,10 +152,10 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .home-summary > div { display: grid; gap: .375rem; }
 .home-summary p { margin: 0; }
 .home-today { color: var(--ink); font-size: var(--text-lg); font-weight: 600; letter-spacing: -.011em; }
-.home-inbox { display: inline-flex; align-items: center; gap: .5rem; min-block-size: var(--target); padding: 0 .75rem; border: 1px solid var(--line);
+.home-inbox { display: inline-flex; align-items: center; gap: .5rem; min-block-size: var(--target); padding: 0 .75rem; border: 1px solid var(--control-line);
   border-radius: var(--radius); background: var(--panel); color: var(--muted); font-size: var(--text-md); text-decoration: none; font-variant-numeric: tabular-nums; }
 .home-inbox strong { color: var(--ink); font-weight: 600; }
-.home-inbox:hover { border-color: var(--line-hover); color: var(--ink); }
+.home-inbox:hover { background: var(--hover); color: var(--ink); }
 .home-columns { display: grid; gap: 1.5rem; align-items: start; }
 @container (min-width: 64rem) { .home-columns:has(> .home-side) { grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem); } }
 .home-main, .home-side { display: grid; gap: 1rem; min-inline-size: 0; }
@@ -133,14 +171,14 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .home-side .issue-list .row-meta { display: none; }
 
 /* Planning pages (ADR 0166): Epics and Milestones open with a one-line summary, then bordered groups with a lane head. */
-.plan-page { display: grid; gap: 1rem; padding-block-start: .25rem; }
-.plan-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.5rem; margin: 0; color: var(--muted); font-size: var(--text-md); font-variant-numeric: tabular-nums; }
+.plan-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding-block-start: .25rem; }
+.plan-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.5rem; max-width: none; margin: 0; color: var(--muted); font-size: var(--text-md); font-variant-numeric: tabular-nums; }
 .plan-summary > span { display: inline-flex; align-items: center; gap: .375rem; }
 .plan-summary strong { color: var(--ink); font-weight: 600; }
 .plan-summary .late, .plan-summary .late strong { color: var(--danger); }
 .plan-summary .icon { inline-size: 14px; block-size: 14px; }
 .plan-group { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); overflow: clip; }
-.plan-group-head { display: flex; align-items: center; gap: .5rem; min-block-size: 2.75rem; padding-inline: .75rem; background: var(--lane); color: var(--ink);
+.plan-group-head { display: flex; align-items: center; gap: .5rem; min-block-size: max(2.75rem, var(--target)); padding-inline: .75rem; background: var(--lane); color: var(--ink);
   font-weight: 600; list-style: none; cursor: pointer; }
 .plan-group-head::-webkit-details-marker { display: none; }
 :is(h3, h4).plan-group-head { margin: 0; border-block-end: 1px solid var(--line); font-size: var(--text-base); cursor: auto; }
@@ -183,10 +221,24 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 @container (max-width: 40rem) { .epic-measure { grid-template-columns: 3rem 6.5rem; } .epic-progress-none { inline-size: auto; } }
 @container (max-width: 28rem) { .epic-row { gap: .75rem; } .epic-bar { display: none; } .epic-measure { grid-template-columns: auto auto; } }
 
+/* One epic's page: the way back, then its name over the same facts as its row, and its progress. */
+.epic-back { margin: 0; }
+.epic-back a { display: inline-flex; align-items: center; gap: .25rem; min-block-size: var(--hit); color: var(--muted); font-size: var(--text-md); text-decoration: none; }
+.epic-back a:hover { color: var(--ink); }
+.epic-back .icon { inline-size: 14px; block-size: 14px; rotate: 180deg; }
+.epic-head { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
+.epic-head .epic-main { flex: 1 1 20rem; }
+.epic-head h2 { margin: 0; overflow-wrap: anywhere; }
+.epic-head .epic-sub { font-size: var(--text-md); }
+.epic-links { display: inline-flex; flex-wrap: wrap; gap: 0 1rem; }
+.epic-links a { display: inline-flex; align-items: center; min-block-size: var(--hit); }
+.epic-head .epic-measure { grid-template-columns: auto 11rem; }
+.epic-head .epic-bar { display: block; }
+
 /* Milestones (ADR 0166): rows in an Open and a Released and closed group. Each row's name (a link to its issues) and dates,
    a bar of done and canceled issues with a marker at today and the days left, then quiet actions. The rows share the list's
    three columns (subgrid), so bars and actions line up down the list (A15-7, A17-14 g); below 44rem each row stacks. */
-.milestone-list { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 19rem; column-gap: 2rem; margin: 0; padding: 0;
+.milestone-list { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 21rem); column-gap: 2rem; margin: 0; padding: 0;
   list-style: none; border: 0; border-radius: 0; background: none; }
 .milestone-list > li.milestone-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: .5rem 2rem;
   min-block-size: 4.25rem; margin: 0; padding: .875rem 1rem; border: 0; border-block-end: 1px solid var(--divider); border-radius: 0; background: none; }
@@ -207,7 +259,7 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 /* Canceled work counts toward closing but is not done: the done colour, faded. */
 .milestone-canceled { background: color-mix(in srgb, var(--cat-done) 35%, var(--divider)); }
 .milestone-today { position: absolute; inset-block: -4px; inline-size: 2px; margin-inline-start: -1px; border-radius: 999px; background: var(--ink); }
-.milestone-list li.milestone-row .milestone-progress p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .125rem .75rem; color: var(--muted);
+.milestone-list li.milestone-row .milestone-progress p { display: flex; max-inline-size: none; flex-wrap: wrap; justify-content: space-between; gap: .125rem .75rem; color: var(--muted);
   font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .milestone-left { display: inline-flex; align-items: center; gap: .25rem; color: var(--ink); font-weight: 500; }
 .milestone-left.late { color: var(--danger); }
@@ -215,7 +267,8 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 /* Released and closed milestones are history: quieter names, no hover lift, a thinner bar. */
 .milestone-row.finished .milestone-name { color: var(--muted); font-weight: 500; }
 .milestone-row.finished .milestone-track { block-size: 4px; }
-.actions.milestone-actions { justify-content: flex-end; gap: .125rem; margin: 0; }
+.actions.milestone-actions { flex-wrap: nowrap; align-self: center; justify-content: flex-end; gap: .125rem; margin: 0; white-space: nowrap; }
+.milestone-actions :is(.milestone-release, .milestone-reopen) { justify-content: flex-start; min-inline-size: 5.75rem; }
 .milestone-actions :is(a, button) { display: inline-flex; align-items: center; min-block-size: 1.75rem; padding: 0 .5rem; border: 0; border-radius: var(--radius);
   background: transparent; color: var(--muted); font-size: var(--text-md); font-weight: 500; text-decoration: none; cursor: pointer; }
 .milestone-actions :is(a, button):not(:disabled):hover { background: var(--hover); color: var(--ink); filter: none; }
@@ -228,8 +281,8 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 @media (hover: hover) and (pointer: fine) {
   .milestone-row:not(:hover, :focus-within) .milestone-more { opacity: 0; }
 }
-@media (pointer: coarse) { .milestone-actions :is(a, button) { min-block-size: var(--target); } }
+@media (pointer: coarse) { .milestone-actions :is(a, button) { min-block-size: var(--target); min-inline-size: var(--target); justify-content: center; } }
 @container (max-width: 44rem) {
   .milestone-list > li.milestone-row { grid-template-columns: minmax(0, 1fr); }
-  .actions.milestone-actions { justify-content: flex-start; margin-inline-start: -.5rem; }
+  .actions.milestone-actions { flex-wrap: wrap; justify-content: flex-start; margin-inline-start: -.5rem; }
 }

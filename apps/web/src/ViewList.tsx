@@ -1,13 +1,14 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { useState } from "react";
 import { ViewSharing } from "./BoardSettings.tsx";
 import { api, check, data, message, requestKey, versionTag } from "./api.ts";
 import { ask } from "./confirm.tsx";
 import { usePageCommands } from "./CommandPalette.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { projectOfView, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
+import { fieldGone } from "./grouping.ts";
+import { projectOfView, useKey, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
+import { issueCount } from "./naming.ts";
 import { copyColumns } from "./SaveView.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { ViewHead, ViewOptions, type ViewChrome } from "./ProjectHeader.tsx";
@@ -18,6 +19,8 @@ import { cardFieldsOf, defaultColumns, rowColumns } from "./display.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter } from "./filters.ts";
 import { Loading } from "./loading.tsx";
+import { focusAfter, pageHeading } from "./focus.ts";
+import { LoadMore } from "./LoadMore.tsx";
 
 type Page = components["schemas"]["IssueQueryPage"];
 
@@ -61,10 +64,7 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
           navigate(project ? { workspace, project } : { workspace });
           await refresh();
           // The menu that asked is gone with the view: focus goes to the heading of the page shown next (A06-3).
-          if (!document.activeElement || document.activeElement === document.body) {
-            const heading = document.querySelector<HTMLElement>("#main-content h1");
-            if (heading) { heading.tabIndex = -1; heading.focus(); }
-          }
+          focusAfter(pageHeading);
         }));
     } }] : []),
   ];
@@ -84,9 +84,11 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
   const { workspace } = useScope();
   const key = useKey();
   const [editing, setEditing] = useState(false);
-  const opener = useRef<HTMLElement | null>(null);
-  const { chips, filter, setChips } = useURLFilter();
   const projects = useViewProjects(view);
+  const { chips, usable, filter, setChips } = useURLFilter(projects);
+  const groupField = view.display.grouping === "field" ? view.display.groupFieldId : undefined;
+  const groupTypes = useTypesOf(groupField ? projects : []).map((query) => query.data);
+  const groupGone = groupField && fieldGone(groupTypes, groupField);
   // With URL chips the view's own query is sent with them added, so the list equals a direct issues/query call.
   const results = useInfiniteQuery({
     queryKey: key("issues", "view", view.id, view.version, filter),
@@ -103,6 +105,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
     },
   });
   const items = results.data?.pages.flatMap((page) => page.items) ?? [];
+  const total = results.data?.pages[0]?.total ?? 0;
   const columns = view.display.columns.length > 0 ? view.display.columns : defaultColumns;
   const blocked = cardFieldsOf(view.display).includes("blocked");
   // Rows by default; `display=table` keeps the 2.0 table (ADR 0084). It is a URL choice, since the view's stored display has no such field.
@@ -117,21 +120,22 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
           </label>)}
         </fieldset>
       </ViewOptions>}
-      actions={<>{chrome?.extra}<ViewMenu view={view} onEdit={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(true); }} /></>}>
+      actions={<>{chrome?.extra}<ViewMenu view={view} onEdit={() => { setEditing(true); }} /></>}>
       <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects}
         unavailable={view.query ? undefined : "This view’s filter uses something you can’t see or a custom field that was turned off, so it can’t be filtered here."}>
-        <SaveToView view={view} chips={chips} />
+        <SaveToView view={view} chips={usable} />
       </FilterBar>
-      {results.data && <span className="muted view-count">{results.data.pages[0]?.total ?? 0} issues</span>}
+      {results.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
     </ViewHead>
+    {groupGone && <p className="muted view-note">Not grouped: this view groups by {groupGone}.</p>}
     {results.error && <Alert>{message(results.error)}</Alert>}
     {results.isPending && <Loading>Loading view…</Loading>}
     {results.data && items.length === 0 && <p>{filter ? "No issues match these filters." : "No issues match this view."}</p>}
     {items.length > 0 && (route.display === "table"
-      ? <IssueTable issues={items} columns={columns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />
+      ? <IssueTable issues={items} columns={columns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} partial={results.hasNextPage} />
       : <IssueRows issues={items} properties={view.display.columns.length > 0 ? view.display.columns : rowColumns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping}
-        groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />)}
-    {results.hasNextPage && <button className="secondary" disabled={results.isFetchingNextPage} onClick={() => void results.fetchNextPage()}>Load more</button>}
-    {editing && <ViewSharing view={view} onClose={() => { flushSync(() => { setEditing(false); }); opener.current?.focus(); }} />}
+        groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} partial={results.hasNextPage} />)}
+    <LoadMore query={results} rows=".issue-rows .row-title > a, .issues .title-cell a" />
+    {editing && <ViewSharing view={view} onClose={() => { setEditing(false); }} />}
   </section>;
 }

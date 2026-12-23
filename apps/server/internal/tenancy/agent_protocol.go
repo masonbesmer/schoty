@@ -301,8 +301,8 @@ func (s *Service) ReportAgentRunEvent(ctx context.Context, actor, workspace, id 
 		return out, IssueFieldError{Field: "artifacts", Code: "too_many"}
 	case in.PullRequest != nil && (!httpsURL(in.PullRequest.Url) || in.PullRequest.Number < 1):
 		return out, IssueFieldError{Field: "pullRequest", Code: "invalid"}
-	case (in.StageId == nil) != (in.StageState == nil):
-		return out, IssueFieldError{Field: "stageState", Code: "required"}
+	case in.StageId == nil && in.StageState != nil:
+		return out, IssueFieldError{Field: "stageId", Code: "required", Message: "Name the stage that stageState is about."}
 	}
 	artifacts := derefSlice(in.Artifacts)
 	for _, a := range artifacts {
@@ -350,7 +350,11 @@ func (s *Service) ReportAgentRunEvent(ctx context.Context, actor, workspace, id 
 			forbidden = lost
 			return err
 		}
-		if in.StageId != nil {
+		if in.StageId != nil && in.StageState == nil {
+			if _, ok := r.Def.Stage(*in.StageId); !ok {
+				return unknownStage(*in.StageId)
+			}
+		} else if in.StageId != nil {
 			if err := moveStage(ctx, q, workspace, r, *in.StageId, string(*in.StageState)); err != nil {
 				return err
 			}
@@ -391,13 +395,17 @@ func (s *Service) ReportAgentRunEvent(ctx context.Context, actor, workspace, id 
 	return out, err
 }
 
+func unknownStage(id string) error {
+	return IssueFieldError{Field: "stageId", Code: "not_found", Message: "The run's pipeline has no stage " + id + "."}
+}
+
 // moveStage validates and applies a stage transition: a stage starts only after its needs
 // succeeded and, when gated, after a stage approval requested under the current lease was
 // approved; a failed stage starts again only within its retries.
 func moveStage(ctx context.Context, q *tenantTx, workspace uuid.UUID, r *agentRun, stageID, to string) error {
 	stage, ok := r.Def.Stage(stageID)
 	if !ok {
-		return IssueFieldError{Field: "stageId", Code: "not_found", Message: "The run's pipeline has no stage " + stageID + "."}
+		return unknownStage(stageID)
 	}
 	var from string
 	var attempts int
@@ -565,7 +573,7 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, workspace, id
 		return out, IssueFieldError{Field: "kind", Code: "invalid"}
 	case needsStage != (in.StageId != nil):
 		return out, IssueFieldError{Field: "stageId", Code: "invalid"}
-	case question && !validQuestion(payload["question"]):
+	case question && !(validQuestion(payload["question"]) && agentrun.OnlyKeys(payload, "question")):
 		return out, IssueFieldError{Field: "payload.question", Code: "invalid"}
 	case permission && !validPermission(payload):
 		return out, IssueFieldError{Field: "payload", Code: "invalid"}

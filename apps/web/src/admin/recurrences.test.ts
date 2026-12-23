@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { describe, expect, it } from "vitest";
-import { describeRule } from "./Recurrences.tsx";
+import { describeRule } from "./schedule.tsx";
 
 const rule = (byDay: components["schemas"]["Weekday"][]) => ({ frequency: "weekly", interval: 1, byDay, byMonthDay: [], time: "09:00",
   timeZone: "Europe/Berlin", startDate: "2026-12-18" }) as unknown as components["schemas"]["Recurrence"];

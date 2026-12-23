@@ -234,4 +234,21 @@ func TestParsePlan(t *testing.T) {
 			t.Errorf("bad plan %d accepted", i)
 		}
 	}
+	// Names are exact at every level, so that whoever shows the stored payload reads the same plan.
+	grant := map[string]any{"tool": "Bash", "why": "read"}
+	for name, b := range map[string]map[string]any{
+		"grants":  {"summary": "x", "steps": []any{"a"}, "Grants": []any{grant}},
+		"both":    {"summary": "x", "steps": []any{"a"}, "grants": []any{}, "GRANTS": []any{grant}},
+		"summary": {"Summary": "x", "steps": []any{"a"}},
+		"tool":    {"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"Tool": "Bash", "why": "read"}}},
+		"pattern": {"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "Bash", "Pattern": "ls:*", "why": "read"}}},
+		"entry":   {"summary": "x", "steps": []any{"a"}, "grants": []any{nil}},
+	} {
+		if _, err := ParsePlan(b); err == nil {
+			t.Errorf("plan with a misspelled name accepted: %s", name)
+		}
+	}
+	if _, err := ParsePlan(map[string]any{"summary": "x", "steps": []any{"a"}, "grants": nil}); err != nil {
+		t.Errorf("plan without grants: %v", err)
+	}
 }

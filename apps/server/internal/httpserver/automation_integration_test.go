@@ -210,6 +210,12 @@ func TestAutomation(t *testing.T) {
 	if string(again) != string(original) {
 		t.Fatalf("import changed the definition:\n%s\n%s", again, original)
 	}
+	for _, want := range []string{"Copied (copy)", "Copied (copy 2)"} { // beside a rule of its name, an import is a copy (P19-009)
+		again, _ := issueRequest(t, owner, 201, "POST", ops+"/automations/import", fieldObject{"format": exported["format"], "name": "Copied", "definition": exported["definition"]}, "", "")
+		if got := again["rule"].(map[string]any)["name"]; got != want {
+			t.Fatalf("imported again as %v, want %v", got, want)
+		}
+	}
 	issueRequest(t, owner, 422, "POST", ops+"/automations/import", fieldObject{"format": "schoty-automation/1", "name": "Bad",
 		"definition": definition(map[string]any{"type": "issue.created"}, []map[string]any{{"id": "x", "type": "delay", "delaySeconds": 0}}, [3]string{"trigger", "x", ""})}, "", "")
 

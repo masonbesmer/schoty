@@ -377,7 +377,7 @@ func TestPublicBoards(t *testing.T) {
 	// not stored, no referrer, CSP.
 	page := func(path, robots string) {
 		t.Helper()
-		code, _, raw, header := publicGet(t, srv, path, "198.51.100.9", "") // own address: the page checks share the limit
+		code, _, raw, header := publicGet(t, srv, path, "198.51.100.9", "")
 		if code != 200 || !strings.Contains(raw, "<title>Schoty") || header.Get("X-Robots-Tag") != robots || header.Get("Cache-Control") != "no-store" ||
 			header.Get("Referrer-Policy") != "no-referrer" || !strings.Contains(header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 			t.Fatalf("web page %s: %d %v", path, code, header)
@@ -445,7 +445,8 @@ func TestPublicBoards(t *testing.T) {
 	expect(newBoard, "Published one")
 
 	// Instance setting off (same database): publishing 409 and public URLs 404; owners and
-	// admins still list, read, revoke and delete, others get 409.
+	// admins still list, read, revoke and delete. Someone who could never publish gets the 403
+	// their role gives, not the instance's setting (ADR 0174).
 	disabled := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Version: "t",
 		Identity: identity.New(d.App), Sec: httpserver.Security{BaseURL: mustURL(origin), TrustedProxies: loopback}}))
 	t.Cleanup(disabled.Close)
@@ -454,13 +455,15 @@ func TestPublicBoards(t *testing.T) {
 	for _, call := range []struct {
 		c            *client
 		method, path string
-	}{{off, "POST", pubs}, {off, "PUT", path}, {off, "POST", path + "/rotate-token"}, {offContributor, "GET", pubs}, {offContributor, "GET", path}} {
+	}{{off, "POST", pubs}, {off, "PUT", path}, {off, "POST", path + "/rotate-token"}} {
 		if code, body, _ := call.c.do(call.method, call.path, mustJSON(t, listInput), map[string]string{"Origin": origin, "If-Match": tagOf()}); code != 409 || body["code"] != "public_boards_disabled" {
 			t.Fatalf("%s %s with the instance setting off: %d %v", call.method, call.path, code, body)
 		}
 	}
 	issueRequest(t, off, 200, "GET", pubs, nil, "", "")
 	issueRequest(t, off, 200, "GET", path, nil, "", "")
+	issueRequest(t, offContributor, 403, "GET", pubs, nil, "", "")
+	issueRequest(t, offContributor, 403, "GET", path, nil, "", "")
 	listInput["active"] = false
 	issueRequest(t, off, 200, "PUT", path, listInput, tagOf(), "")
 	expect(newBoard)
@@ -504,18 +507,21 @@ func TestPublicBoards(t *testing.T) {
 	if code, _, _, _ := publicGet(t, srv, "/api/v2/public/boards/s/unknown-slug", "203.0.113.7", ""); code != 429 {
 		t.Fatalf("limit counts every public request: %d", code)
 	}
-	// The web pages share the limit: the shell is served with 429 so it can explain.
-	if code, _, raw, header := publicGet(t, srv, "/p/s/eng-roadmap", "203.0.113.7", ""); code != 429 || header.Get("Retry-After") != "60" ||
-		!strings.Contains(raw, "<title>Schoty") || header.Get("X-Robots-Tag") != "noindex, nofollow" || header.Get("Cache-Control") != "no-store" {
-		t.Fatalf("web page over the limit: %d %v", code, header)
-	}
-	for i := range 60 { // and count against it
-		if code, _, _, _ := publicGet(t, srv, "/p/s/eng-roadmap", "203.0.113.8", ""); code != 200 {
+	// The web pages have the same limit of their own, so that one view of a board counts once (P27-007).
+	for i := range 60 {
+		if code, _, _, _ := publicGet(t, srv, "/p/s/eng-roadmap", "203.0.113.7", ""); code != 200 {
 			t.Fatalf("web request %d: %d", i+1, code)
 		}
 	}
-	if code, _, _, _ := publicGet(t, srv, bySlug, "203.0.113.8", ""); code != 429 {
-		t.Fatalf("web pages and API share the limit: %d", code)
+	if code, _, raw, header := publicGet(t, srv, "/p/unknown-token", "203.0.113.7", ""); code != 429 || header.Get("Retry-After") != "60" ||
+		!strings.Contains(raw, "<title>Schoty") || header.Get("X-Robots-Tag") != "noindex, nofollow" || header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("web page over the limit: %d %v", code, header)
+	}
+	for i := range 60 { // the page and its call, sixty times
+		page, _, _, _ := publicGet(t, srv, "/p/s/eng-roadmap", "203.0.113.8", "")
+		if code, _, _, _ := publicGet(t, srv, bySlug, "203.0.113.8", ""); page != 200 || code != 200 {
+			t.Fatalf("view %d: %d %d", i+1, page, code)
+		}
 	}
 	expect(bySlug, "Published three") // another address is unaffected
 	// IPv6 clients share one limit per /64.

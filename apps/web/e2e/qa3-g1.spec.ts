@@ -82,16 +82,16 @@ test("A04-1, A07-3: the Move to project dialog tells versions apart and explains
 
   const backlog = await call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: one, title: `Versions ${run}` }, once(), 201);
   const versions = await openMove(page, workspace, one, backlog, `G1 vtwo ${run}`);
-  await expect(versions.getByRole("status")).toContainText(`It follows VB${upper}'s Task workflow (version 2 of the same workflow) and keeps the status Backlog if that workflow's rules let you put it there.`);
+  await expect(versions.getByRole("status")).toContainText(`It follows VB${upper}’s Task workflow (version 2 of the same workflow) and keeps the status Backlog if that workflow’s rules let you put it there.`);
   await page.keyboard.press("Escape");
 
   const done = await call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: free, title: `Finished ${run}` }, once(), 201);
   await call(page, "POST", `/workspaces/${workspace}/issues/${done.id}/transition`, { toStatus: "done" }, { "If-Match": `"${String(done.version)}"`, ...once() });
   const refused = await openMove(page, workspace, free, done, `G1 vtwo ${run}`);
-  await expect(refused.getByRole("status")).toContainText("(a different workflow) and keeps the status Done if that workflow's rules let you put it there.");
+  await expect(refused.getByRole("status")).toContainText("(a different workflow) and keeps the status Done if that workflow’s rules let you put it there.");
   await refused.getByRole("button", { name: `Move to VB${upper}` }).click();
-  await expect(refused.getByRole("alert")).toHaveText(`VB${upper}'s Task workflow doesn't let ${done.key} arrive in Done: a transition on the way there needs approvals, `
-    + `which do not move with an issue. Change its status here first, then move it and continue with VB${upper}'s transitions.`);
+  await expect(refused.getByRole("alert")).toHaveText(`VB${upper}’s Task workflow doesn’t let ${done.key} arrive in Done: a transition on the way there needs approvals, `
+    + `which do not move with an issue. Change its status here first, then move it and continue with VB${upper}’s transitions.`);
 });
 
 test("A07b-4, A07b-3: a published workflow shows its versions; the publication preview names the types and fields it lacks", async ({ page }) => {

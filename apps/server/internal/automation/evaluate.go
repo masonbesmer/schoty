@@ -121,11 +121,11 @@ func (r Recurring) Rule() (recurrence.Rule, error) {
 func ValidWebhookURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || len(raw) > 2000 || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
-		return errors.New("a webhook URL is https, without user name, password, or fragment")
+		return errors.New("the webhook URL must start with https:// and name a host, without a user name, password or fragment")
 	}
 	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
 	if addr, err := netip.ParseAddr(host); host == "localhost" || strings.HasSuffix(host, ".localhost") || err == nil && !git.PublicAddr(addr) {
-		return errors.New("a webhook cannot go to a private, loopback or reserved address")
+		return errors.New("the webhook URL cannot be a private, loopback or reserved address")
 	}
 	return nil
 }

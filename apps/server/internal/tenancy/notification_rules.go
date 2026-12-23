@@ -12,8 +12,8 @@ import (
 // NotificationRules lists the caller's levels for projects they can read now (ADR 0056).
 func (s *Service) NotificationRules(ctx context.Context, actor, workspace uuid.UUID) ([]api.NotificationRule, error) {
 	var items []api.NotificationRule
-	err := s.inInbox(ctx, actor, workspace, false, func(q *tenantTx, projects []uuid.UUID) error {
-		rows, err := q.tx.Query(ctx, `SELECT project_id, level FROM notification_rules WHERE workspace_id = $1 AND user_id = $2 AND project_id = ANY($3::uuid[])
+	err := s.inInbox(ctx, actor, workspace, false, func(m issueMutation, projects []uuid.UUID) error {
+		rows, err := m.q.tx.Query(ctx, `SELECT project_id, level FROM notification_rules WHERE workspace_id = $1 AND user_id = $2 AND project_id = ANY($3::uuid[])
 			ORDER BY project_id`, workspace, actor, projects)
 		if err != nil {
 			return err

@@ -9,7 +9,7 @@ test.describe.configure({ mode: "serial" });
 test.use({ viewport: { width: 1280, height: 900 } });
 
 const themes = ["light", "dark"] as const;
-const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
+const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
 
 test("login", async ({ page }) => {
   for (const theme of themes) {
@@ -67,7 +67,7 @@ test("board and issue panel", async ({ page }) => {
     await page.getByRole("button", { name: "Move card" }).click();
     await expect(column(page, target).getByRole("link", { name: new RegExp(`^${key} `, "u") })).toBeVisible();
   }
-  await expect(column(page, "In progress")).toHaveAccessibleName("In progress 1 cards");
+  await expect(column(page, "In progress")).toHaveAccessibleName("In progress 1 card");
   const boardUrl = page.url();
 
   for (const theme of themes) {

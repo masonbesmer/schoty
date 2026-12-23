@@ -24,6 +24,18 @@ const canonical = (value: unknown): unknown => {
  */
 export const sameDoc = (a: unknown, b: unknown) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
+/** An issue reference by its id alone: the key, title and status beside it are the server's, read anew from the issue it names. */
+const bare = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(bare);
+  if (value === null || typeof value !== "object") return value;
+  const node = value as Node;
+  if (node.type === "issueRef") return { ...node, attrs: { id: node.attrs?.id } };
+  return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, bare(item)]));
+};
+
+/** Whether the person's text is the same: a mentioned issue that was renamed or moved on since is no edit of the text. */
+export const sameText = (a: unknown, b: unknown) => sameDoc(bare(a), bare(b));
+
 const attr = (node: Node, name: string) => { const value = node.attrs?.[name]; return typeof value === "string" ? value : ""; };
 
 const blocks = new Set(["paragraph", "heading", "codeBlock", "listItem", "taskItem", "tableRow", "blockMath", "horizontalRule"]);

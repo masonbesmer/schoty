@@ -2,18 +2,22 @@ import { useInfiniteQuery, useQueries, useQueryClient } from "@tanstack/react-qu
 import { useState } from "react";
 import { api, data, message } from "./api.ts";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
-import { combine, type IssueFilter } from "./filters.ts";
-import { Alert, useAction } from "./forms.tsx";
+import { combine, paramFromChips, type IssueFilter } from "./filters.ts";
+import { fieldError, Alert, Form, FormError, useAction } from "./forms.tsx";
 import { ModeSwitch, modeFilter, type Mode } from "./IssueList.tsx";
 import { IssueRows } from "./IssueRows.tsx";
+import { may } from "./may.ts";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
 import { ViewHead, ViewOptions } from "./ProjectHeader.tsx";
-import { Dot } from "./PropertyChip.tsx";
-import { navigate, useRoute } from "./route.ts";
+import { follow, href, navigate, useRoute } from "./route.ts";
+import { tip } from "./tooltip.ts";
 import { parseSort, sortLabel, sorts } from "./display.ts";
 import "./css/board.css";
 import { issueCount } from "./naming.ts";
 import { Loading } from "./loading.tsx";
+import { announce } from "./announce.tsx";
+import { focusAfter } from "./focus.ts";
+import { LoadMore } from "./LoadMore.tsx";
 
 type IssuePage = { items: Issue[]; nextCursor?: string | undefined; total?: number | undefined };
 
@@ -26,8 +30,9 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
   const key = useKey();
   const route = useRoute();
   const mode: Mode = route.mode ?? "all";
-  const sortKey = parseSort(route.sort) ?? "created";
-  const { chips, filter, setChips } = useURLFilter();
+  // Across projects the newest issues lead (P04-011); a project's list keeps its own order.
+  const sortKey = parseSort(route.sort) ?? "newest";
+  const { chips, filter, setChips } = useURLFilter(projects.map((item) => item.id));
   const base: IssueFilter | undefined = mine ? { kind: "assigned-to-me" } : undefined;
   const query = combine(combine(base, modeFilter[mode]), filter);
   const issues = useInfiniteQuery({
@@ -46,7 +51,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
     <ViewHead top title={<h1 id="workspace-issues-title" className="view-project">{title}</h1>}
       tools={<ViewOptions>
         <label className="field"><span>Sort</span>
-          <select value={sortKey} onChange={(event) => { navigate({ ...route, sort: event.target.value === "created" ? undefined : event.target.value }, true); }}>
+          <select value={sortKey} onChange={(event) => { navigate({ ...route, sort: event.target.value === "newest" ? undefined : event.target.value }, true); }}>
             {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
@@ -58,8 +63,8 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
     {issues.error && <Alert>{message(issues.error)}</Alert>}
     {issues.isPending && <Loading>Loading issues…</Loading>}
     {issues.data && items.length === 0 && <p className="muted">{filter || mode !== "all" ? "No issues match." : mine ? "Nothing is assigned to you." : "No issues yet."}</p>}
-    {items.length > 0 && <IssueRows issues={items} grouping="status" categories label={title} />}
-    {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
+    {items.length > 0 && <IssueRows issues={items} grouping="status" categories label={title} partial={issues.hasNextPage} />}
+    <LoadMore query={issues} rows=".issue-rows .row-title > a" />
   </section>;
 }
 
@@ -73,7 +78,7 @@ export function Labels() {
   // Workspace owners and administrators add workspace labels, offered in every project, and that is their default (QA A17-3);
   // others may add labels only to projects they manage.
   const admin = isWorkspaceAdmin(role);
-  const scopes = [...(admin ? [{ id: "", name: "Workspace (every project)" }] : []), ...projects.map((item) => ({ id: item.id, name: item.name }))];
+  const scopes = [...(admin ? [{ id: "", name: "Workspace (every project)" }] : []), ...projects.filter((item) => may(item).configure).map((item) => ({ id: item.id, name: item.name }))];
   const lists = useQueries({ queries: projects.map((project) => ({
     queryKey: key("labels", project.id),
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
@@ -93,31 +98,39 @@ export function Labels() {
   const groups = [{ id: "", name: "Workspace", labels: shared },
     ...projects.map((project, at) => ({ id: project.id, name: project.name, labels: (lists[at]?.data ?? []).filter((label) => label.projectId === project.id) }))];
   const [name, setName] = useState("");
-  const [scope, setScope] = useState(admin ? "" : projects[0]?.id ?? "");
+  const [scope, setScope] = useState(scopes[0]?.id ?? "");
   const action = useAction();
   return <section aria-labelledby="labels-title">
     <ViewHead top title={<h1 id="labels-title" className="view-project">Labels</h1>} />
-    <form className="labels-new" onSubmit={(event) => {
-      event.preventDefault();
+    {scopes.length === 0 ? <p className="notice">Managers add labels to their projects, and workspace owners and admins add labels for every project. You don’t manage a project here.</p> : <>
+    <Form className="labels-new" action={action} fieldset={false} submit={() => {
       void action.run(async () => {
+        if (!name.trim()) throw fieldError("Enter a name for the label.", "name");
         data(await api.POST("/workspaces/{workspace}/labels", { params: { path: { workspace } },
           body: { name: name.trim(), ...(scope && { projectId: scope }) } }));
         setName("");
         await client.invalidateQueries({ queryKey: key("labels") });
+        announce(`Added label ${name.trim()} to ${scopes.find((item) => item.id === scope)?.name ?? "the workspace"}.`);
+        // The field takes focus, ready for the next label.
+        focusAfter("new-label");
       });
     }}>
-      <label className="field"><span>New label</span><input value={name} required maxLength={100} onChange={(event) => { setName(event.target.value); }} /></label>
+      <label className="field"><span>New label</span><input id="new-label" name="name" value={name} required maxLength={100} onChange={(event) => { setName(event.target.value); }} /></label>
       <label className="field"><span>In</span><select value={scope} onChange={(event) => { setScope(event.target.value); }}>
         {scopes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
-      <button type="submit" disabled={action.busy || !name.trim()}>Add label</button>
-    </form>
+      <FormError />
+      <button type="submit" disabled={action.busy}>Add label</button>
+    </Form>
     <p className="muted">{scope ? "A project’s label is offered only in that project." : "A workspace label is offered in every project, also to CSV imports."}</p>
-    <Alert>{action.error}</Alert>
+    </>}
     {lists.some((list) => list.isPending) && <Loading>Loading labels…</Loading>}
     {groups.filter((group) => group.labels.length > 0).map((group) => <section key={group.id || "workspace"} className="labels-group" aria-label={group.name}>
       <h2>{group.name} <span className="count">{group.labels.length}</span></h2>
-      <ul className="labels-list">{group.labels.map((label) => <li key={label.id} className="card-label"><Dot name={label.name} />{label.name}</li>)}</ul>
+      <ul className="labels-list">{group.labels.map((label) => {
+        const to = { workspace, page: "issues" as const, filter: paramFromChips([{ field: "label", values: [label.id] }]) };
+        return <li key={label.id}><a className="card-label" href={href(to)} {...tip("Show its issues")} onClick={(event) => { follow(event, to); }}>{label.name}</a></li>;
+      })}</ul>
     </section>)}
     {!lists.some((list) => list.isPending) && groups.every((group) => group.labels.length === 0) && <p className="muted">No labels yet.</p>}
   </section>;

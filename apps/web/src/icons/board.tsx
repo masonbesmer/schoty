@@ -14,6 +14,8 @@ export const BoardViewIcon = () => <Icon><rect x="2.5" y="2.5" width="4.5" heigh
 export const ViewOptionsIcon = () => <Icon><path d="M4 13V3M2 5l2-2 2 2" /><path d="M8.5 4.5h5M8.5 8h4M8.5 11.5h3" /></Icon>;
 /** Card properties: two sliders. */
 export const PropertiesIcon = () => <Icon><path d="M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6" /><circle cx="10" cy="5" r="1.5" /><circle cx="6" cy="11" r="1.5" /></Icon>;
+/** Export: an arrow down to a line. */
+export const DownloadIcon = () => <Icon><path d="M8 2.5v7.5M4.75 7 8 10.25 11.25 7" /><path d="M2.75 13.25h10.5" /></Icon>;
 /** Filter: a funnel. */
 export const FilterIcon = () => <Icon><path d="M2.5 3h11l-4.25 5v4.5l-2.5 1.25V8z" /></Icon>;
 /** No assignee: a person in outline. */

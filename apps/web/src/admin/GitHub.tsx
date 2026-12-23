@@ -1,12 +1,16 @@
 import type { components } from "@schoty/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { api, check, data, message } from "../api.ts";
-import { Alert, focusSoon, val } from "../forms.tsx";
+import { focusSoon } from "../focus.ts";
+import { Alert, Form, FormError, val, type Action } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
+import { useChanges } from "./changes.ts";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
+import { Popover } from "../Popover.tsx";
+import { TableScroll } from "../Table.tsx";
 
 type Connection = components["schemas"]["GitConnection"];
 type Repository = components["schemas"]["GitRepository"];
@@ -32,10 +36,13 @@ export function GitHub() {
   const [created, setCreated] = useState<{ path: string; secret: string; gitlab: boolean }>();
   const connections = useQuery({
     queryKey: key("admin", "git", "connections"),
+    // The server checks the hosts by itself every few minutes; "last checked" follows while the page is open (P22-016).
+    refetchInterval: 60_000,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/git/connections", { params: { path: { workspace } }, signal })).items,
   });
   const repos = useQuery({
     queryKey: key("admin", "git", "repositories"),
+    refetchInterval: 60_000,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/git/repositories", { params: { path: { workspace } }, signal })).items,
   });
   const mappings = useQueries({
@@ -63,7 +70,7 @@ export function GitHub() {
         <p>{created.gitlab ? "Secret token" : "Secret"} (shown once): <code className="one-time">{created.secret}</code></p>
         <button className="secondary" onClick={() => { setCreated(undefined); }}>Done</button>
       </div>}
-      {(connections.data?.length ?? 0) > 0 && <div className="table-scroll"><table className="issues">
+      {(connections.data?.length ?? 0) > 0 && <TableScroll label="Git connections" actions cards><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{connections.data?.map((c) => <tr key={c.id}>
           <td>{c.name}<br /><span className="muted">{c.baseUrl}</span></td>
@@ -75,10 +82,10 @@ export function GitHub() {
                 data(await api.PATCH("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } }, body: { paused: !c.paused } }));
                 await refresh();
               });
-            }}>{c.paused ? "Resume" : "Pause"}</button>
+            }}>{c.paused ? "Resume" : "Pause"}<span className="visually-hidden"> {c.name}</span></button>
             {/* An inline form instead of a browser prompt, which could not show why a template was refused (A11-5). */}
             <button id={`branches-${c.id}`} className="quiet" disabled={action.busy} aria-expanded={branching === c.id}
-              onClick={() => { setBranching(branching === c.id ? undefined : c.id); }}>{c.branchCreation ? "Branches…" : "Allow branches…"}</button>
+              onClick={() => { setBranching(branching === c.id ? undefined : c.id); }}>{c.branchCreation ? "Branches…" : "Allow branches…"}<span className="visually-hidden"> through {c.name}</span></button>
             <button className="quiet danger" disabled={action.busy} onClick={() => {
               ask({ title: `Delete ${c.name}?`, detail: "Its repositories and links are removed from Schoty. Nothing changes on the Git host.", action: "Delete" }, () => {
                 action.run(async () => {
@@ -87,42 +94,23 @@ export function GitHub() {
                   await client.invalidateQueries({ queryKey: key("project") });
                 });
               });
-            }}>Delete</button>
+            }}>Delete<span className="visually-hidden"> {c.name}</span></button>
           </td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></TableScroll>}
       {(() => {
         const c = connections.data?.find((item) => item.id === branching);
         if (!c) return null;
         const close = () => { setBranching(undefined); focusSoon(`branches-${c.id}`); };
-        return <form key={c.id} onSubmit={(event) => {
-          event.preventDefault();
-          const f = new FormData(event.currentTarget);
-          const body = f.get("branchCreation") === "on" ? { branchCreation: true, branchTemplate: val(f, "branchTemplate").trim() } : { branchCreation: false };
+        return <Branches key={c.id} connection={c} action={action} onClose={close} onSave={(body) => {
           action.run(async () => {
             data(await api.PATCH("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } }, body }));
             await refresh();
             close();
           });
-        }}>
-          <fieldset disabled={action.busy}>
-            <legend>Branches through {c.name}</legend>
-            <label className="check"><input type="checkbox" name="branchCreation" defaultChecked={c.branchCreation} autoFocus /> Contributors can create branches from an issue</label>
-            <p className="muted">This needs a credential with write access to the repositories.</p>
-            <label className="field"><span>Branch name template</span>
-              <input name="branchTemplate" defaultValue={c.branchTemplate} maxLength={200} aria-describedby={`branch-template-${c.id}`} /></label>
-            <p id={`branch-template-${c.id}`} className="muted">Use <code>{"{key}"}</code>; <code>{"{title}"}</code> and <code>{"{type}"}</code> are optional.</p>
-            <div className="actions">
-              <button type="submit">Save branch settings</button>
-              <button type="button" className="secondary" onClick={close}>Cancel</button>
-            </div>
-          </fieldset>
-        </form>;
+        }} />;
       })()}
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const f = new FormData(form);
+      <Form action={action} submit={(f, form) => {
         const baseUrl = val(f, "baseUrl").trim();
         const body = gitlab || kind === "pat"
           ? { name: val(f, "name"), provider, kind: "pat" as const, token: val(f, "token"), ...(baseUrl && { baseUrl }) }
@@ -134,52 +122,51 @@ export function GitHub() {
           await refresh();
         });
       }}>
-        <fieldset disabled={action.busy}>
-          <legend>Add a connection</legend>
-          <div className="check-row" role="radiogroup" aria-label="Provider">
-            <label className="check"><input type="radio" name="provider" checked={!gitlab} onChange={() => { setProvider("github"); }} /> GitHub</label>
-            <label className="check"><input type="radio" name="provider" checked={gitlab} onChange={() => { setProvider("gitlab"); }} /> GitLab</label>
-          </div>
-          <label className="field"><span>Name</span><input name="name" required maxLength={100} key={provider} defaultValue={gitlab ? "GitLab" : "GitHub"} /></label>
-          {!gitlab && <div className="check-row" role="radiogroup" aria-label="Connection type">
-            <label className="check"><input type="radio" name="kind" checked={kind === "pat"} onChange={() => { setKind("pat"); }} /> Fine-grained access token</label>
-            <label className="check"><input type="radio" name="kind" checked={kind === "app"} onChange={() => { setKind("app"); }} /> GitHub App installation</label>
-          </div>}
-          {gitlab || kind === "pat"
-            ? <label className="field"><span>{gitlab ? "Access token (personal, group, or project; scope read_api, or api to create branches)" : "Token (read-only Contents, Pull requests, Commit statuses)"}</span><input name="token" type="password" required autoComplete="off" /></label>
-            : <>
-              <label className="field"><span>App ID</span><input name="appId" required inputMode="numeric" pattern="[0-9]+" /></label>
-              <label className="field"><span>Installation ID</span><input name="installationId" required inputMode="numeric" pattern="[0-9]+" /></label>
-              <label className="field"><span>Private key (PEM)</span><textarea name="privateKey" required rows={4} spellCheck={false} /></label>
-            </>}
-          <label className="field"><span>{gitlab ? "API URL (self-managed GitLab only)" : "API URL (GitHub Enterprise Server only)"}</span><input name="baseUrl" type="url" placeholder={gitlab ? "https://gitlab.example.com/api/v4" : "https://api.github.com"} /></label>
-          <button type="submit">Add connection</button>
-        </fieldset>
-      </form>
+        <legend>Add a connection</legend>
+        <div className="check-row" role="radiogroup" aria-label="Provider">
+          <label className="check"><input type="radio" name="provider" checked={!gitlab} onChange={() => { setProvider("github"); }} /> GitHub</label>
+          <label className="check"><input type="radio" name="provider" checked={gitlab} onChange={() => { setProvider("gitlab"); }} /> GitLab</label>
+        </div>
+        <label className="field"><span>Name</span><input name="name" required maxLength={100} key={provider} defaultValue={gitlab ? "GitLab" : "GitHub"} /></label>
+        {!gitlab && <div className="check-row" role="radiogroup" aria-label="Connection type">
+          <label className="check"><input type="radio" name="kind" checked={kind === "pat"} onChange={() => { setKind("pat"); }} /> Fine-grained access token</label>
+          <label className="check"><input type="radio" name="kind" checked={kind === "app"} onChange={() => { setKind("app"); }} /> GitHub App installation</label>
+        </div>}
+        {gitlab || kind === "pat"
+          ? <label className="field"><span>{gitlab ? "Access token (personal, group, or project; scope read_api, or api to create branches)" : "Token (read-only Contents, Pull requests, Commit statuses)"}</span><input name="token" type="password" required autoComplete="off" /></label>
+          : <>
+            <label className="field"><span>App ID</span><input name="appId" required inputMode="numeric" pattern="[0-9]+" /></label>
+            <label className="field"><span>Installation ID</span><input name="installationId" required inputMode="numeric" pattern="[0-9]+" /></label>
+            <label className="field"><span>Private key (PEM)</span><textarea name="privateKey" required rows={4} spellCheck={false} /></label>
+          </>}
+        <label className="field"><span>{gitlab ? "API URL (self-managed GitLab only)" : "API URL (GitHub Enterprise Server only)"}</span><input name="baseUrl" type="url" aria-describedby="git-url-hint" /></label>
+        <p id="git-url-hint" className="hint">{gitlab ? <>Leave empty for gitlab.com. A self-managed server is like <code>https://gitlab.example.com/api/v4</code>.</>
+          : <>Leave empty for github.com. An Enterprise Server is like <code>https://github.example.com/api/v3</code>.</>}</p>
+        <FormError />
+        <button type="submit">Add connection</button>
+      </Form>
     </section>
 
     <section className="panel" aria-labelledby="git-repos-title">
       <h2 id="git-repos-title">Repositories</h2>
       {repos.error && <Alert>{message(repos.error)}</Alert>}
-      {(repos.data?.length ?? 0) > 0 && <div className="table-scroll"><table className="issues">
+      {(repos.data?.length ?? 0) > 0 && <TableScroll label="Mapped repositories" actions cards><table className="issues">
         <thead><tr><th scope="col">Repository</th><th scope="col">Connection</th><th scope="col">Last checked</th>
-          {projects.map((p) => <th key={p.id} scope="col">{p.key}</th>)}<th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+          <th scope="col">Projects</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{repos.data?.map((r: Repository) => <tr key={r.id}>
           <td><a href={r.htmlUrl} target="_blank" rel="noopener noreferrer">{r.fullName}</a></td>
           <td>{connectionName(r.connectionId)}</td>
           <td className={r.lastError ? "danger" : undefined}>{r.rateLimitedUntil ? `Rate limited until ${when(r.rateLimitedUntil)}` : r.lastError ?? when(r.lastPolledAt)}</td>
-          {projects.map((p, i) => {
-            const mapped = mappings[i]?.data?.includes(r.id) ?? false;
-            return <td key={p.id}><input type="checkbox" aria-label={`Link ${r.fullName} to ${p.name}`} checked={mapped} disabled={action.busy || !mappings[i]?.data}
-              onChange={() => {
-                action.run(async () => {
-                  const opts = { params: { path: { workspace, project: p.id, repository: r.id } } };
-                  check(mapped ? await api.DELETE("/workspaces/{workspace}/projects/{project}/repositories/{repository}", opts)
-                    : await api.PUT("/workspaces/{workspace}/projects/{project}/repositories/{repository}", opts));
-                  await client.invalidateQueries({ queryKey: key("project", p.id, "repositories") });
-                });
-              }} /></td>;
-          })}
+          <td><MappedProjects repository={r.fullName} busy={action.busy}
+            projects={projects.map((p, i) => ({ id: p.id, key: p.key, name: p.name, loaded: Boolean(mappings[i]?.data), mapped: mappings[i]?.data?.includes(r.id) ?? false }))}
+            onChange={(project, mapped) => {
+              action.run(async () => {
+                const opts = { params: { path: { workspace, project, repository: r.id } } };
+                check(mapped ? await api.PUT("/workspaces/{workspace}/projects/{project}/repositories/{repository}", opts)
+                  : await api.DELETE("/workspaces/{workspace}/projects/{project}/repositories/{repository}", opts));
+                await client.invalidateQueries({ queryKey: key("project", project, "repositories") });
+              });
+            }} /></td>
           <td><button className="quiet danger" disabled={action.busy} onClick={() => {
             ask({ title: `Remove ${r.fullName}?`, detail: "Its links are removed from Schoty.", action: "Remove" }, () => {
               action.run(async () => {
@@ -188,27 +175,66 @@ export function GitHub() {
                 await client.invalidateQueries({ queryKey: key("project") });
               });
             });
-          }}>Remove</button></td>
+          }}>Remove<span className="visually-hidden"> {r.fullName}</span></button></td>
         </tr>)}</tbody>
-      </table></div>}
-      {(connections.data?.length ?? 0) > 0 ? <form onSubmit={(event) => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const f = new FormData(form);
+      </table></TableScroll>}
+      {(connections.data?.length ?? 0) > 0 ? <Form action={action} submit={(f, form) => {
         action.run(async () => {
           data(await api.POST("/workspaces/{workspace}/git/repositories", { params: { path: { workspace } }, body: { connectionId: val(f, "connection"), fullName: val(f, "fullName").trim() } }));
           form.reset();
           await refresh();
         });
       }}>
-        <fieldset disabled={action.busy}>
-          <legend>Add a repository</legend>
-          <label className="field"><span>Connection</span><select name="connection">{connections.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-          <label className="field"><span>Repository (owner/name, or group/subgroup/project on GitLab)</span><input name="fullName" required pattern="[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)+" autoComplete="off" /></label>
-          <button type="submit">Add repository</button>
-        </fieldset>
-      </form> : <p className="muted">Add a connection first.</p>}
-      {(repos.data?.length ?? 0) > 0 && <p className="muted">Tick a project to link the repository's pull requests and commits to that project's issues.</p>}
+        <legend>Add a repository</legend>
+        <label className="field"><span>Connection</span><select name="connection">{connections.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label className="field"><span>Repository (owner/name, or group/subgroup/project on GitLab)</span><input name="fullName" required pattern="[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)+" autoComplete="off" /></label>
+        <FormError />
+        <button type="submit">Add repository</button>
+      </Form> : <p className="muted">Add a connection first.</p>}
+      {(repos.data?.length ?? 0) > 0 && <p className="muted">Choose a repository’s projects to link its pull requests and commits to those projects’ issues.</p>}
     </section>
+  </>;
+}
+
+/** Whether contributors make branches through a connection, and their names. It has no version to check, so only what was changed here is sent. */
+function Branches({ connection: c, action, onSave, onClose }: {
+  connection: Connection; action: Action; onSave: (changes: { branchCreation?: boolean; branchTemplate?: string }) => void; onClose: () => void;
+}) {
+  const form = useChanges({ branchCreation: c.branchCreation, branchTemplate: c.branchTemplate });
+  const [unchanged, setUnchanged] = useState(false);
+  const set = (change: Partial<typeof form.value>) => { setUnchanged(false); form.set(change); };
+  return <Form action={action} submit={() => {
+    const { branchCreation, branchTemplate } = form.changes;
+    if (branchCreation === undefined && branchTemplate === undefined) { setUnchanged(true); return; }
+    onSave({ ...(branchCreation !== undefined && { branchCreation }), ...(branchTemplate !== undefined && { branchTemplate: branchTemplate.trim() }) });
+  }}>
+    <legend>Branches through {c.name}</legend>
+    <label className="check"><input type="checkbox" name="branchCreation" checked={form.value.branchCreation} onChange={(event) => { set({ branchCreation: event.target.checked }); }} autoFocus /> Contributors can create branches from an issue</label>
+    <p className="muted">This needs a credential with write access to the repositories.</p>
+    <label className="field"><span>Branch name template</span>
+      <input name="branchTemplate" value={form.value.branchTemplate} onChange={(event) => { set({ branchTemplate: event.target.value }); }} maxLength={200} aria-describedby={`branch-template-${c.id}`} /></label>
+    <p id={`branch-template-${c.id}`} className="muted">Use <code>{"{key}"}</code>; <code>{"{title}"}</code> and <code>{"{type}"}</code> are optional.</p>
+    <FormError />
+    {unchanged && <p role="status" className="muted">Nothing to save: you have not changed anything.</p>}
+    <div className="actions">
+      <button type="submit">Save branch settings</button>
+      <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+    </div>
+  </Form>;
+}
+
+/** The projects a repository's work links to: their keys on a button that opens the list to tick, however many projects there are. */
+function MappedProjects({ repository, projects, busy, onChange }: {
+  repository: string; projects: { id: string; key: string; name: string; loaded: boolean; mapped: boolean }[]; busy: boolean; onChange: (project: string, mapped: boolean) => void;
+}) {
+  const id = useId();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const keys = projects.filter((p) => p.mapped).map((p) => p.key).join(", ");
+  return <>
+    <button ref={anchor} type="button" className="secondary" popoverTarget={id}>{keys || "Choose projects…"}<span className="visually-hidden">{keys && ", projects"} for {repository}</span></button>
+    <Popover id={id} anchor={anchor} label={`Projects linked to ${repository}`}>
+      {projects.map((p) => <label key={p.id} className="check"><input type="checkbox" aria-label={`Link ${repository} to ${p.name}`} checked={p.mapped} aria-disabled={busy || !p.loaded}
+        onChange={(event) => { if (!busy && p.loaded) onChange(p.id, event.target.checked); }} /> <code>{p.key}</code> {p.name}</label>)}
+    </Popover>
   </>;
 }

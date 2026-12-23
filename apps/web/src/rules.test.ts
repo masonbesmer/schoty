@@ -1,12 +1,24 @@
 import type { Problem } from "@schoty/sdk";
 import { describe, expect, it } from "vitest";
 import { APIError } from "./api.ts";
-import { blockedMessage, blockedText, ruleReasons, unmetNote } from "./rules.ts";
+import { blockedMessage, blockedText, fieldsToFill, needsFields, ruleReasons, unmetNote } from "./rules.ts";
 
 describe("unmetNote (A07-10)", () => {
   it("says why an unmet transition is not available", () => {
-    expect(unmetNote(["approvals"])).toBe("Not available: it needs more approvals from other people");
-    expect(unmetNote([])).toBe("Not available now");
+    expect(unmetNote({ failedRules: ["approvals"] })).toBe("Not available: it needs more approvals from other people");
+    expect(unmetNote({ failedRules: [] })).toBe("Not available now");
+  });
+  it("names the fields and counts the approvals (P18-003)", () => {
+    const points = { kind: "field-required", fieldId: "f1", fieldName: "Points" }, notes = { kind: "field-required", fieldId: "f2", fieldName: "Notes" };
+    const approvals = { kind: "approvals", needed: 2, given: 1, role: "contributor" as const };
+    expect(unmetNote({ failedRules: ["field-required"], unmetRules: [points, notes, approvals] }))
+      .toBe("Not available: Points is empty; Notes is empty; it needs 2 approvals from other people and has 1");
+    expect(unmetNote({ unmetRules: [{ kind: "approvals", needed: 1, given: 0, role: "manager" as const }] }))
+      .toBe("Not available: it needs 1 approval from other managers and has 0");
+    expect(fieldsToFill([points, notes])).toEqual(["f1", "f2"]);
+    expect(fieldsToFill([points, approvals])).toEqual([]);
+    expect(fieldsToFill(undefined)).toEqual([]);
+    expect(needsFields([points, notes])).toBe("Needs Points and Notes");
   });
 });
 

@@ -1,34 +1,43 @@
+import type { components } from "@schoty/sdk";
 import { NavIcon } from "@schoty/design-tokens";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ApprovalItem, PlanView, planOf, questionText, RunControls, RunState, ToneIcon, usePoll } from "./AgentRuns.tsx";
+import { useEffect, useRef, type ReactNode } from "react";
+import { AgentCall } from "./AgentCall.tsx";
+import { ApprovalItem, PlanView, RunControls, RunState, ToneIcon, usePoll } from "./AgentRuns.tsx";
 import { StageGraph } from "./StageGraph.tsx";
-import { approvalKindLabel, isHttps, runDuration, runOutcome, runStateLabel, runTone, stageStateLabel, stageTone, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
+import { approvalKindLabel, isHttps, planOf, questionOf, runDuration, runOutcome, runStateLabel, runTone, stageStateLabel, stageTone, unreadable, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
 import { money } from "./admin/AI.tsx";
-import { api, data, message } from "./api.ts";
+import { APIError, api, data, message } from "./api.ts";
+import { useTitle } from "./title.ts";
 import { Alert } from "./forms.tsx";
-import { useKey, usePeople, useScope } from "./issues.ts";
-import { href, type Route, follow } from "./route.ts";
+import { useKey, usePeople, useScope, useUnnamed } from "./issues.ts";
+import { href, navigate, rowClick, type Route, follow, useRoute } from "./route.ts";
 import { formatDateTime, formatWhen } from "./time.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
 import "./css/lists.css";
 import "./css/feeds.css";
 import { Loading } from "./loading.tsx";
+import { TableScroll } from "./Table.tsx";
+import { InfoTip } from "./Tip.tsx";
+import { cut, tip } from "./tooltip.ts";
+import { LoadFailed } from "./LoadFailed.tsx";
+import { LoadMore } from "./LoadMore.tsx";
 
 type State = AgentRun["state"];
 const states = Object.keys(runStateLabel) as State[];
 const when = (iso: string | undefined) => iso ? <time dateTime={iso}>{formatDateTime(iso)}</time> : "—";
 
-function Go({ to, children, className }: { to: Route; children: ReactNode; className?: string }) {
-  return <a className={className} href={href(to)} onClick={(e) => { follow(e, to); }}>{children}</a>;
+function Go({ to, children, className, hint }: { to: Route; children: ReactNode; className?: string; hint?: string }) {
+  return <a className={className} href={href(to)} {...cut(hint)} onClick={(e) => { follow(e, to); }}>{children}</a>;
 }
 
 /** Who asked for the run: "You", an automation, or a member name (members see names; ADR 0143). */
 function useRequester() {
   const { user } = useScope();
   const people = usePeople([]);
+  const unnamed = useUnnamed("");
   return (run: AgentRun) => run.automationRunId ? "Automation" : run.requestedBy === user ? "You"
-    : people.get(run.requestedBy) ?? `Person ${run.requestedBy.slice(-4)}`;
+    : people.get(run.requestedBy) ?? unnamed("Former member");
 }
 
 /** Agents dashboard (V4-6): runs across readable projects, or one run in detail. */
@@ -36,14 +45,27 @@ export function Agents({ run }: { run: string | undefined }) {
   return run ? <RunDetail key={run} id={run} /> : <RunList />;
 }
 
-type RunGroup = "attention" | "active" | "finished";
-const groupOf = (r: AgentRun): RunGroup => r.state === "waiting_approval" || r.state === "failed" || r.state === "unknown" || r.stale || r.budgetBreached ? "attention"
-  : r.state === "succeeded" || r.state === "canceled" ? "finished" : "active";
+type RunGroup = components["schemas"]["AgentRunGroup"];
 const groupHead: Record<RunGroup, { title: string; icon: ReactNode }> = {
   attention: { title: "Needs attention", icon: <WarningIcon /> },
   active: { title: "In progress", icon: <ToneIcon tone="active" /> },
   finished: { title: "Finished", icon: <ToneIcon tone="done" /> },
 };
+
+/** One group's runs, newest first: each group pages on its own, so none hides behind the newest runs of another (P23-001). */
+function useRunGroup(group: RunGroup, filters: { state?: State; projectId?: string; agentProfileId?: string }) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const query = useInfiniteQuery({
+    queryKey: key("agent-runs", "workspace", group, filters),
+    initialPageParam: "",
+    queryFn: async ({ pageParam, signal }) => data(await api.GET("/workspaces/{workspace}/agent-runs", {
+      params: { path: { workspace }, query: { ...filters, group, ...(pageParam && { cursor: pageParam }), limit: 50 } }, signal })),
+    getNextPageParam: (last) => last.nextCursor,
+    refetchInterval: usePoll(),
+  });
+  return { group, query, runs: query.data?.pages.flatMap((page) => page.items) ?? [], count: query.data?.pages[0]?.groupCounts?.[group] ?? 0 };
+}
 
 /**
  * Agent runs (ADR 0167): a count of what needs attention and what is under way, the filters beside it, then the runs in
@@ -51,87 +73,85 @@ const groupHead: Record<RunGroup, { title: string; icon: ReactNode }> = {
  * (the link to the run) over its key, agent, pipeline and requester; its state, pull request and last update line up at the right.
  */
 function RunList() {
-  const { workspace, projects } = useScope();
-  const key = useKey();
+  const { projects } = useScope();
   const profiles = useAgentProfiles().data ?? [];
   const requester = useRequester();
-  const [state, setState] = useState("");
-  const [project, setProject] = useState("");
-  const [profile, setProfile] = useState("");
-  const filters = { ...(state && { state: state as State }), ...(project && { projectId: project }), ...(profile && { agentProfileId: profile }) };
-  const runs = useInfiniteQuery({
-    queryKey: key("agent-runs", "workspace", filters),
-    initialPageParam: "",
-    queryFn: async ({ pageParam, signal }) => data(await api.GET("/workspaces/{workspace}/agent-runs", {
-      params: { path: { workspace }, query: { ...filters, ...(pageParam && { cursor: pageParam }), limit: 50 } }, signal })),
-    getNextPageParam: (last) => last.nextCursor,
-    refetchInterval: usePoll(),
-  });
-  const items = runs.data?.pages.flatMap((p) => p.items) ?? [];
-  const groups = (["attention", "active", "finished"] as const).map((g) => ({ group: g, runs: items.filter((r) => groupOf(r) === g) }))
-    .filter((g) => g.runs.length > 0);
-  const count = (g: RunGroup) => items.filter((r) => groupOf(r) === g).length;
+  // The filters live in the address (P23-018), so a reload, Back and a shared link keep them.
+  const route = useRoute();
+  const state = states.find((item) => item === route.state) ?? "";
+  const project = projects.some((item) => item.id === route.in) ? route.in ?? "" : "";
+  const profile = profiles.some((item) => item.id === route.agent) ? route.agent ?? "" : "";
+  const show = (change: Route) => { navigate({ ...route, ...change }, true); };
+  const filters = { ...(state && { state }), ...(project && { projectId: project }), ...(profile && { agentProfileId: profile }) };
+  const all = [useRunGroup("attention", filters), useRunGroup("active", filters), useRunGroup("finished", filters)] as const;
+  const [attention, active, finished] = all;
+  const groups = all.filter((g) => g.runs.length > 0);
+  const total = attention.count + active.count + finished.count;
+  const error = all.find((g) => g.query.error)?.query.error;
+  const pending = all.some((g) => g.query.isPending);
   const filtered = Boolean(state || project || profile);
   return <section aria-labelledby="runs-title" className="feed-page">
     <h2 id="runs-title" className="visually-hidden">Agent runs</h2>
     <div className="feed-head">
       <p className="plan-summary">
-        {items.length === 0 ? <span>No runs</span> : <>
-          {count("attention") > 0 && <span className="attention"><WarningIcon /><strong>{count("attention")}</strong> {count("attention") === 1 ? "needs" : "need"} attention</span>}
-          <span><strong>{count("active")}</strong> in progress</span>
-          <span><strong>{count("finished")}</strong> finished</span>
-          {runs.hasNextPage && <span>in the latest {items.length}</span>}
+        {/* Nothing here says so below; a filter leaves out the groups it empties, so "0 in progress" is never about all runs. */}
+        {pending || error || total === 0 ? null : <>
+          {attention.count > 0 && <span className="attention"><WarningIcon /><strong>{attention.count}</strong> {attention.count === 1 ? "needs" : "need"} attention</span>}
+          {(active.count > 0 || !filtered) && <span><strong>{active.count}</strong> in progress</span>}
+          {(finished.count > 0 || !filtered) && <span><strong>{finished.count}</strong> finished</span>}
         </>}
       </p>
       <form className="feed-tools" aria-label="Filter runs" onSubmit={(e) => { e.preventDefault(); }}>
-        <label><span>State</span><select value={state} onChange={(e) => { setState(e.target.value); }}>
+        <label><span>State</span><select value={state} onChange={(e) => { show({ state: e.target.value || undefined }); }}>
           <option value="">Any</option>{states.map((s) => <option key={s} value={s}>{runStateLabel[s]}</option>)}</select></label>
-        <label><span>Project</span><select value={project} onChange={(e) => { setProject(e.target.value); }}>
+        <label><span>Project</span><select value={project} onChange={(e) => { show({ in: e.target.value || undefined }); }}>
           <option value="">Any</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label><span>Agent</span><select value={profile} onChange={(e) => { setProfile(e.target.value); }}>
+        <label><span>Agent</span><select value={profile} onChange={(e) => { show({ agent: e.target.value || undefined }); }}>
           <option value="">Any</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>
       </form>
     </div>
-    {runs.error && <Alert>{message(runs.error)}</Alert>}
-    {runs.isPending && <Loading>Loading runs…</Loading>}
-    {runs.data && items.length === 0 && <div className="plan-empty">
+    {error && <LoadFailed what="Agent runs" error={error} busy={all.some((g) => g.query.isFetching)} onRetry={() => { for (const g of all) if (g.query.error) void g.query.refetch(); }} />}
+    {pending && !error && <Loading>Loading runs…</Loading>}
+    {!pending && !error && groups.length === 0 && <div className="plan-empty">
       <span className="plan-empty-icon"><NavIcon name="agents" /></span>
       {filtered ? <p><strong>No agent runs match.</strong> Choose Any in a filter to see more runs.</p>
-        : <p><strong>No agent runs yet.</strong> Runs you and others start from an issue's Agent runs section show here.</p>}
+        : <p><strong>No agent runs yet.</strong> Runs you and others start from an issue’s Agent runs section show here.</p>}
     </div>}
-    {groups.map(({ group, runs: list }) => {
+    {!pending && groups.map(({ group, runs: list, count, query }) => {
       const folded = group === "finished" && groups.length > 1;
-      const head = <>{groupHead[group].icon}<span>{groupHead[group].title}</span> <span className="count">{list.length}</span></>;
+      const head = <>{groupHead[group].icon}<span>{groupHead[group].title}</span> <span className="count">{count}</span></>;
       const rows = <ul className="feed-rows" aria-label={groupHead[group].title}>{list.map((r) => <RunRow key={r.id} run={r} requester={requester(r)} />)}</ul>;
       return <details key={group} className={`plan-group feed-group ${group}`} open={!folded}>
         <summary className="plan-group-head"><NavIcon name="expand" />{head}</summary>
         {rows}
+        <LoadMore query={query} rows={`.feed-group.${group} .run-row .feed-title`} className="secondary feed-more">Load more runs<span className="visually-hidden"> in {groupHead[group].title}</span></LoadMore>
       </details>;
     })}
-    {runs.hasNextPage && <button className="secondary" disabled={runs.isFetchingNextPage} onClick={() => void runs.fetchNextPage()}>Load more runs</button>}
   </section>;
 }
 
 function RunRow({ run: r, requester }: { run: AgentRun; requester: string }) {
   const { workspace } = useScope();
   const tone = runTone[r.state];
-  return <li className="feed-row run-row">
+  const to = { workspace, page: "agents" as const, item: r.id };
+  return <li className="feed-row run-row" onClick={rowClick(() => { navigate(to); })}>
     <div className="feed-main">
-      <Go className="feed-title" to={{ workspace, page: "agents", item: r.id }}>{r.issueTitle}
+      <Go className="feed-title" to={to} hint={r.issueTitle}>{r.issueTitle}
         <span className="visually-hidden"> — {r.agentName} · {r.pipelineName} v{r.pipelineVersion}</span></Go>
       <p className="feed-sub">
         <span className="feed-key">{r.issueKey}</span>
-        <span aria-hidden="true">{r.agentName} · {r.pipelineName} v{r.pipelineVersion}</span>
-        <span>Requested by {requester}</span>
+        {/* What is wrong comes before who ran it, so a narrow row never hides it (P23-002). */}
         {r.stale && <span className="flag warn">No heartbeat</span>}
         {r.budgetBreached && <span className="flag danger">Budget exceeded</span>}
-        {r.costUnknown && !r.budgetBreached && <span className="flag" title="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</span>}
+        {r.costUnknown && !r.budgetBreached && <InfoTip className="flag" text="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</InfoTip>}
+        <span className="feed-context" aria-hidden="true">{r.agentName} · {r.pipelineName} v{r.pipelineVersion}</span>
+        <span>Requested by {requester === "You" ? "you" : requester === "Automation" ? "an automation" : requester}</span>
       </p>
     </div>
     <div className="feed-aside">
       <span className="run-row-state"><span className={`lozenge tone-${tone}`}><ToneIcon tone={tone} /><span className={`run-state run-${r.state}`}>{runStateLabel[r.state]}</span></span></span>
       <span className="run-row-pr">{isHttps(r.pullRequestUrl) && <a href={r.pullRequestUrl} target="_blank" rel="noreferrer">PR #{r.pullRequestNumber}</a>}</span>
-      <time className="feed-time" dateTime={r.updatedAt} title={`Updated ${formatDateTime(r.updatedAt)}`}>{formatWhen(r.updatedAt)}</time>
+      <time className="feed-time" dateTime={r.updatedAt} {...tip(`Updated ${formatDateTime(r.updatedAt)}`)}>{formatWhen(r.updatedAt)}</time>
     </div>
   </li>;
 }
@@ -148,6 +168,7 @@ function RunDetail({ id }: { id: string }) {
     refetchInterval: poll,
   });
   const run = query.data;
+  useTitle(run ? `${run.pipelineName} on ${run.issueKey}` : "Agent run");
   const loaded = Boolean(run);
   useEffect(() => { if (loaded) heading.current?.focus(); }, [loaded]); // move focus to the run once it is shown
   const project = projects.find((p) => p.id === run?.projectId);
@@ -160,7 +181,9 @@ function RunDetail({ id }: { id: string }) {
       params: { path: { workspace, project: run?.projectId ?? "", pipeline: run?.pipelineId ?? "" } }, signal })).items,
   });
   const back = <p className="run-back"><Go to={{ workspace, page: "agents" }}><NavIcon name="expand" />All runs</Go></p>;
-  if (query.error) return <>{back}<Alert>{message(query.error)}</Alert></>;
+  // A failed refetch keeps what is on screen, and an answer being typed. A run that is gone, or no longer the reader's, goes.
+  const refused = query.error instanceof APIError && (query.error.status === 404 || query.error.status === 403);
+  if (query.error && (!run || refused)) return <>{back}<Alert>{query.error instanceof APIError && query.error.status === 404 ? "This agent run is not available." : message(query.error)}</Alert></>;
   if (!run) return <>{back}<Loading>Loading run…</Loading></>;
   const definition = versions.data?.find((v) => v.number === run.pipelineVersion)?.definition;
   const stages = (run.stages ?? []).map((s) => ({ ...s, needs: definition?.stages.find((d) => d.id === s.id)?.needs ?? [] }));
@@ -168,6 +191,7 @@ function RunDetail({ id }: { id: string }) {
   const decided = (run.approvals ?? []).filter((a) => a.state !== "pending");
   const stageName = (stageId: string | undefined) => stages.find((s) => s.id === stageId)?.name ?? stageId;
   const usage = run.usage;
+  const used = usage && (usage.inputTokens > 0 || usage.outputTokens > 0 || usage.costUnknown || (usage.costMinor ?? 0) > 0);
   const pullRequest = isHttps(run.pullRequestUrl) && run.pullRequestUrl;
   const stageMeta = (s: (typeof stages)[number]) => [
     s.needs.length > 0 && <>after {s.needs.map(stageName).join(", ")}</>,
@@ -178,11 +202,12 @@ function RunDetail({ id }: { id: string }) {
   ].filter(Boolean).map((part, i) => <span key={i}>{part}</span>);
   return <section aria-labelledby="run-title" className="run-detail">
     {back}
+    {query.error && <Alert>{message(query.error)}</Alert>}
     <header className="run-head">
       <div className="run-title">
         <h2 id="run-title" ref={heading} tabIndex={-1}>{run.pipelineName}<span className="visually-hidden"> on {run.issueKey}</span></h2>
         <p className="muted">{run.agentName} on <Go className="key-title" to={{ workspace, project: run.projectId, issue: run.issueId }}><code>{run.issueKey}</code> {run.issueTitle}</Go></p>
-        <p className="run-outcome"><RunState run={run} cost={false} /> <span>{runOutcome(run)}</span></p>
+        <p className="run-outcome"><RunState run={run} cost={false} /> <span>{runOutcome(run, pending.some((a) => a.kind === "question") ? "answer" : contributor ? "decide" : "wait")}</span></p>
       </div>
       {(pullRequest || contributor) && <div className="run-actions">
         {pullRequest && <a className="button" href={pullRequest} target="_blank" rel="noreferrer">Review pull request #{run.pullRequestNumber}</a>}
@@ -217,11 +242,11 @@ function RunDetail({ id }: { id: string }) {
             {approvalKindLabel[a.kind]}{a.stageId && <> for {stageName(a.stageId)}</>}: {a.state} {a.decidedAt && <>{when(a.decidedAt)}</>}
             {a.comment && <> — “{a.comment}”</>}
             {a.kind === "question" && <dl className="run-facts">
-              <dt>Question</dt><dd><pre className="release-notes" tabIndex={0}>{questionText(a)}</pre></dd>
+              <dt>Question</dt><dd><pre className="release-notes" tabIndex={0}>{questionOf(a) ?? a.summary}</pre></dd>
               {a.answer !== undefined && <><dt>Answer</dt><dd><pre className="release-notes" tabIndex={0}>{a.answer}</pre></dd></>}
             </dl>}
             {a.kind === "plan" && <PlanDetails approval={a} label={run.issueKey} />}
-            {a.kind === "permission" && <pre className="release-notes" tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre>}
+            {(a.kind === "permission" || a.kind === "stage" || a.kind === "merge" || a.kind === "custom" || unreadable(a)) && <AgentCall approval={a} label={run.issueKey} />}
           </li>)}</ul>
         </section>}
       </div>
@@ -236,15 +261,15 @@ function RunDetail({ id }: { id: string }) {
           {!run.finishedAt && run.state === "running" && <><dt>Last update</dt><dd>{when(run.updatedAt)}</dd></>}
           <dt>Agent</dt><dd>{run.agentName}</dd>
           <dt>Pipeline</dt><dd>{run.pipelineName}, version {run.pipelineVersion}</dd>
-          {run.lease && !run.finishedAt && <><dt>Connection</dt><dd>{run.stale ? <strong className="run-warn">The agent seems disconnected. </strong> : null}Last heartbeat {when(run.lease.heartbeatAt)}, lease until {when(run.lease.expiresAt)}</dd></>}
+          {run.lease?.heartbeatAt && !run.finishedAt && <><dt>Connection</dt><dd>{run.stale ? <strong className="run-warn">The agent seems disconnected. </strong> : null}Last heartbeat {when(run.lease.heartbeatAt)}, lease until {when(run.lease.expiresAt)}</dd></>}
         </dl>
         <section aria-labelledby="usage-title">
           <h3 id="usage-title">Usage and budget</h3>
-          {usage ? <dl className="run-facts">
-            <dt>Tokens</dt><dd>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</dd>
-            <dt>Cost</dt><dd>{usage.costUnknown || usage.costMinor === undefined ? "Cost unknown: the model has no price set, so only token limits apply." : money(usage.costMinor, usage.currency)}</dd>
-            <dt>Budget</dt><dd>{run.budgetBreached ? <strong className="run-warn">Exceeded; cancellation requested.</strong> : "Within budget."} Reserved {money(usage.estimateMinor, usage.currency)} and {usage.estimateTokens.toLocaleString()} tokens{usage.reservation === "settled" ? ", now settled" : usage.reservation ? ` (${usage.reservation})` : ""}.</dd>
-          </dl> : <p className="muted">No usage reported.</p>}
+          {usage ? used || usage.reservation || run.budgetBreached ? <dl className="run-facts">
+            {used ? <><dt>Tokens</dt><dd>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</dd>
+            <dt>Cost</dt><dd>{usage.costUnknown || usage.costMinor === undefined ? "Cost unknown: the model has no price set, so only token limits apply." : money(usage.costMinor, usage.currency)}</dd></> : <><dt>Usage</dt><dd>None reported yet.</dd></>}
+            <dt>Budget</dt><dd>{run.budgetBreached ? <strong className="run-warn">Exceeded; cancellation requested.</strong> : "Within budget."}{(usage.estimateMinor > 0 || usage.estimateTokens > 0) && ` ${usage.reservation === "settled" ? "It had reserved" : usage.reservation === "released" ? "It no longer reserves" : "Reserved"} ${money(usage.estimateMinor, usage.currency)} and ${usage.estimateTokens.toLocaleString()} tokens.`}</dd>
+          </dl> : <p className="muted">No usage reported.</p> : <p className="muted">No usage reported.</p>}
         </section>
       </aside>
     </div>
@@ -266,13 +291,13 @@ function EventLog({ run, poll, stageName }: { run: AgentRun; poll: number | fals
   const links = items.some((e) => e.pullRequest ?? e.artifacts.length > 0);
   // Events of a run mostly share its day: show the time alone then, with the full stamp on hover.
   const day = (iso: string) => formatDateTime(iso, { dateStyle: "short" });
-  const stamp = (iso: string) => <time dateTime={iso} title={formatDateTime(iso)}>
+  const stamp = (iso: string) => <time dateTime={iso} {...tip(formatDateTime(iso))}>
     {formatDateTime(iso, day(iso) === day(run.createdAt) ? { timeStyle: "medium" } : { dateStyle: "short", timeStyle: "short" })}</time>;
   return <section aria-labelledby="events-title">
     <h4 id="events-title">Activity</h4>
     {events.error && <Alert>{message(events.error)}</Alert>}
     {events.data && items.length === 0 && <p className="muted">The agent has not reported anything yet.</p>}
-    {items.length > 0 && <div className="table-scroll" tabIndex={0} role="region" aria-label="Activity table"><table className="events">
+    {items.length > 0 && <TableScroll label="Activity table"><table className="events">
       <thead><tr><th scope="col">Time</th><th scope="col">Stage</th><th scope="col">Update</th>{links && <th scope="col">Links</th>}</tr></thead>
       <tbody>{items.map((e) => <tr key={e.seq}>
         <td className="when">{stamp(e.createdAt)}</td>
@@ -283,8 +308,8 @@ function EventLog({ run, poll, stageName }: { run: AgentRun; poll: number | fals
           {e.artifacts.map((a, i) => isHttps(a.url) ? <a key={i} href={a.url} target="_blank" rel="noreferrer">{a.label ?? a.kind}</a> : <span key={i}>{a.label ?? a.kind}</span>)}
         </span></td>}
       </tr>)}</tbody>
-    </table></div>}
-    {events.hasNextPage && <button className="secondary" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Load more activity</button>}
+    </table></TableScroll>}
+    <LoadMore query={events} rows=".events tbody tr">Load more activity</LoadMore>
   </section>;
 }
 

@@ -106,6 +106,7 @@ func (s *state) api() http.Handler {
 			"usage": map[string]any{"prompt_tokens": 1200, "completion_tokens": 300}})
 	})
 	mux.HandleFunc("GET /rate_limit", func(w http.ResponseWriter, _ *http.Request) { write(w, map[string]any{}) })
+	mux.HandleFunc("GET /user", func(w http.ResponseWriter, _ *http.Request) { write(w, map[string]any{"id": 7, "login": "octo"}) })
 	mux.HandleFunc("GET /repos/acme/widgets", func(w http.ResponseWriter, _ *http.Request) { write(w, repo()) })
 	mux.HandleFunc("GET /repositories/42", func(w http.ResponseWriter, _ *http.Request) { write(w, repo()) })
 	mux.HandleFunc("GET /repositories/42/pulls", func(w http.ResponseWriter, _ *http.Request) { write(w, s.pulls) })

@@ -292,6 +292,27 @@ func (e AgentRunEventStageState) Valid() bool {
 	}
 }
 
+// Defines values for AgentRunGroup.
+const (
+	AgentRunGroupActive    AgentRunGroup = "active"
+	AgentRunGroupAttention AgentRunGroup = "attention"
+	AgentRunGroupFinished  AgentRunGroup = "finished"
+)
+
+// Valid indicates whether the value is a known member of the AgentRunGroup enum.
+func (e AgentRunGroup) Valid() bool {
+	switch e {
+	case AgentRunGroupActive:
+		return true
+	case AgentRunGroupAttention:
+		return true
+	case AgentRunGroupFinished:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentRunStageState.
 const (
 	AgentRunStageStateCanceled  AgentRunStageState = "canceled"
@@ -732,16 +753,16 @@ func (e AutomationRuleDisabledReason) Valid() bool {
 
 // Defines values for AutomationRuleLastSkipReason.
 const (
-	DepthLimit  AutomationRuleLastSkipReason = "depth_limit"
-	RateLimited AutomationRuleLastSkipReason = "rate_limited"
+	AutomationRuleLastSkipReasonDepthLimit  AutomationRuleLastSkipReason = "depth_limit"
+	AutomationRuleLastSkipReasonRateLimited AutomationRuleLastSkipReason = "rate_limited"
 )
 
 // Valid indicates whether the value is a known member of the AutomationRuleLastSkipReason enum.
 func (e AutomationRuleLastSkipReason) Valid() bool {
 	switch e {
-	case DepthLimit:
+	case AutomationRuleLastSkipReasonDepthLimit:
 		return true
-	case RateLimited:
+	case AutomationRuleLastSkipReasonRateLimited:
 		return true
 	default:
 		return false
@@ -1459,6 +1480,24 @@ func (e GitProvider) Valid() bool {
 	}
 }
 
+// Defines values for GrantableUserKind.
+const (
+	GrantableUserKindPerson  GrantableUserKind = "person"
+	GrantableUserKindService GrantableUserKind = "service"
+)
+
+// Valid indicates whether the value is a known member of the GrantableUserKind enum.
+func (e GrantableUserKind) Valid() bool {
+	switch e {
+	case GrantableUserKindPerson:
+		return true
+	case GrantableUserKindService:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	HealthStatusOk HealthStatus = "ok"
@@ -1932,13 +1971,43 @@ func (e PluginConfigSchemaType) Valid() bool {
 
 // Defines values for PluginDeliveryDropReason.
 const (
-	BacklogFull PluginDeliveryDropReason = "backlog_full"
+	BacklogFull        PluginDeliveryDropReason = "backlog_full"
+	EndpointNotAllowed PluginDeliveryDropReason = "endpoint_not_allowed"
+	EndpointRefused    PluginDeliveryDropReason = "endpoint_refused"
 )
 
 // Valid indicates whether the value is a known member of the PluginDeliveryDropReason enum.
 func (e PluginDeliveryDropReason) Valid() bool {
 	switch e {
 	case BacklogFull:
+		return true
+	case EndpointNotAllowed:
+		return true
+	case EndpointRefused:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PluginDeliveryLastError.
+const (
+	PluginDeliveryLastErrorHostNotFound PluginDeliveryLastError = "host_not_found"
+	PluginDeliveryLastErrorTimeout      PluginDeliveryLastError = "timeout"
+	PluginDeliveryLastErrorTls          PluginDeliveryLastError = "tls"
+	PluginDeliveryLastErrorUnreachable  PluginDeliveryLastError = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the PluginDeliveryLastError enum.
+func (e PluginDeliveryLastError) Valid() bool {
+	switch e {
+	case PluginDeliveryLastErrorHostNotFound:
+		return true
+	case PluginDeliveryLastErrorTimeout:
+		return true
+	case PluginDeliveryLastErrorTls:
+		return true
+	case PluginDeliveryLastErrorUnreachable:
 		return true
 	default:
 		return false
@@ -2017,6 +2086,24 @@ func (e PluginGrant) Valid() bool {
 	case PluginGrantContributor:
 		return true
 	case PluginGrantViewer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PluginReviewEndpointWarning.
+const (
+	PluginReviewEndpointWarningHostNotFound   PluginReviewEndpointWarning = "host_not_found"
+	PluginReviewEndpointWarningPrivateAddress PluginReviewEndpointWarning = "private_address"
+)
+
+// Valid indicates whether the value is a known member of the PluginReviewEndpointWarning enum.
+func (e PluginReviewEndpointWarning) Valid() bool {
+	switch e {
+	case PluginReviewEndpointWarningHostNotFound:
+		return true
+	case PluginReviewEndpointWarningPrivateAddress:
 		return true
 	default:
 		return false
@@ -2485,6 +2572,24 @@ func (e TokenResponseTokenType) Valid() bool {
 	}
 }
 
+// Defines values for UnmetRuleRole.
+const (
+	UnmetRuleRoleContributor UnmetRuleRole = "contributor"
+	UnmetRuleRoleManager     UnmetRuleRole = "manager"
+)
+
+// Valid indicates whether the value is a known member of the UnmetRuleRole enum.
+func (e UnmetRuleRole) Valid() bool {
+	switch e {
+	case UnmetRuleRoleContributor:
+		return true
+	case UnmetRuleRoleManager:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ViewBackground.
 const (
 	Dawn     ViewBackground = "dawn"
@@ -2531,8 +2636,10 @@ func (e ViewBackground) Valid() bool {
 const (
 	ViewDisplayCardFieldsAssignees ViewDisplayCardFields = "assignees"
 	ViewDisplayCardFieldsBlocked   ViewDisplayCardFields = "blocked"
+	ViewDisplayCardFieldsChildren  ViewDisplayCardFields = "children"
 	ViewDisplayCardFieldsDates     ViewDisplayCardFields = "dates"
 	ViewDisplayCardFieldsLabels    ViewDisplayCardFields = "labels"
+	ViewDisplayCardFieldsMilestone ViewDisplayCardFields = "milestone"
 	ViewDisplayCardFieldsPriority  ViewDisplayCardFields = "priority"
 	ViewDisplayCardFieldsStatus    ViewDisplayCardFields = "status"
 	ViewDisplayCardFieldsType      ViewDisplayCardFields = "type"
@@ -2545,9 +2652,13 @@ func (e ViewDisplayCardFields) Valid() bool {
 		return true
 	case ViewDisplayCardFieldsBlocked:
 		return true
+	case ViewDisplayCardFieldsChildren:
+		return true
 	case ViewDisplayCardFieldsDates:
 		return true
 	case ViewDisplayCardFieldsLabels:
+		return true
+	case ViewDisplayCardFieldsMilestone:
 		return true
 	case ViewDisplayCardFieldsPriority:
 		return true
@@ -2893,6 +3004,24 @@ func (e IssueFieldFilterOperator) Valid() bool {
 	}
 }
 
+// Defines values for ListOrder.
+const (
+	ListOrderNewest ListOrder = "newest"
+	ListOrderOldest ListOrder = "oldest"
+)
+
+// Valid indicates whether the value is a known member of the ListOrder enum.
+func (e ListOrder) Valid() bool {
+	switch e {
+	case ListOrderNewest:
+		return true
+	case ListOrderOldest:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuthorizeNativeParamsCodeChallengeMethod.
 const (
 	AuthorizeNativeParamsCodeChallengeMethodS256 AuthorizeNativeParamsCodeChallengeMethod = "S256"
@@ -3001,6 +3130,42 @@ func (e ListIssuesParamsFieldOperator) Valid() bool {
 	}
 }
 
+// Defines values for ListIssueActivityParamsOrder.
+const (
+	ListIssueActivityParamsOrderNewest ListIssueActivityParamsOrder = "newest"
+	ListIssueActivityParamsOrderOldest ListIssueActivityParamsOrder = "oldest"
+)
+
+// Valid indicates whether the value is a known member of the ListIssueActivityParamsOrder enum.
+func (e ListIssueActivityParamsOrder) Valid() bool {
+	switch e {
+	case ListIssueActivityParamsOrderNewest:
+		return true
+	case ListIssueActivityParamsOrderOldest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListIssueCommentsParamsOrder.
+const (
+	ListIssueCommentsParamsOrderNewest ListIssueCommentsParamsOrder = "newest"
+	ListIssueCommentsParamsOrderOldest ListIssueCommentsParamsOrder = "oldest"
+)
+
+// Valid indicates whether the value is a known member of the ListIssueCommentsParamsOrder enum.
+func (e ListIssueCommentsParamsOrder) Valid() bool {
+	switch e {
+	case ListIssueCommentsParamsOrderNewest:
+		return true
+	case ListIssueCommentsParamsOrderOldest:
+		return true
+	default:
+		return false
+	}
+}
+
 // APIToken defines model for APIToken.
 type APIToken struct {
 	CreatedAt  time.Time          `json:"createdAt"`
@@ -3044,16 +3209,19 @@ type Accent string
 
 // AdminUser defines model for AdminUser.
 type AdminUser struct {
-	CreatedAt       time.Time          `json:"createdAt"`
-	DisplayName     string             `json:"displayName"`
-	Email           string             `json:"email"`
-	HasPassword     bool               `json:"hasPassword"`
-	Id              openapi_types.UUID `json:"id"`
-	IsInstanceAdmin bool               `json:"isInstanceAdmin"`
-	Passkeys        int64              `json:"passkeys"`
-	SsoLinked       bool               `json:"ssoLinked"`
-	Status          AdminUserStatus    `json:"status"`
-	Totp            bool               `json:"totp"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	DisplayName string             `json:"displayName"`
+	Email       string             `json:"email"`
+	HasPassword bool               `json:"hasPassword"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// ImportPlaceholder True for a disabled account that an import made to keep an absent person's work attributed (ADR 0181). Activating it or changing its address makes it a person's account.
+	ImportPlaceholder *bool           `json:"importPlaceholder,omitempty"`
+	IsInstanceAdmin   bool            `json:"isInstanceAdmin"`
+	Passkeys          int64           `json:"passkeys"`
+	SsoLinked         bool            `json:"ssoLinked"`
+	Status            AdminUserStatus `json:"status"`
+	Totp              bool            `json:"totp"`
 }
 
 // AdminUserStatus defines model for AdminUser.Status.
@@ -3100,7 +3268,7 @@ type AgentApprovalRequest struct {
 	Kind        AgentApprovalRequestKind `json:"kind"`
 	LeaseSecret string                   `json:"leaseSecret"`
 
-	// Payload At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
+	// Payload At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted) and nothing else is sent. For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`), names in this letter case; anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
 	Payload *map[string]any `json:"payload,omitempty"`
 
 	// StageId Required for kinds stage, question, plan and permission. A question's or permission's stage must be running; a plan approval names the gated stage that needs the plan stage, which must have succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval.
@@ -3146,17 +3314,21 @@ type AgentCompletionOutcome string
 
 // AgentEventInput defines model for AgentEventInput.
 type AgentEventInput struct {
-	Artifacts   *[]AgentArtifact           `json:"artifacts,omitempty"`
-	Fence       int64                      `json:"fence"`
-	LeaseSecret string                     `json:"leaseSecret"`
-	Message     *string                    `json:"message,omitempty"`
-	PullRequest *AgentPullRequest          `json:"pullRequest,omitempty"`
-	Seq         int64                      `json:"seq"`
-	StageId     *string                    `json:"stageId,omitempty"`
-	StageState  *AgentEventInputStageState `json:"stageState,omitempty"`
+	Artifacts   *[]AgentArtifact  `json:"artifacts,omitempty"`
+	Fence       int64             `json:"fence"`
+	LeaseSecret string            `json:"leaseSecret"`
+	Message     *string           `json:"message,omitempty"`
+	PullRequest *AgentPullRequest `json:"pullRequest,omitempty"`
+	Seq         int64             `json:"seq"`
+
+	// StageId The stage the event is about. Alone it attributes the event to the stage; with `stageState` it also moves the stage.
+	StageId *string `json:"stageId,omitempty"`
+
+	// StageState The stage's new state. Needs `stageId`.
+	StageState *AgentEventInputStageState `json:"stageState,omitempty"`
 }
 
-// AgentEventInputStageState defines model for AgentEventInput.StageState.
+// AgentEventInputStageState The stage's new state. Needs `stageId`.
 type AgentEventInputStageState string
 
 // AgentHeartbeat defines model for AgentHeartbeat.
@@ -3370,6 +3542,9 @@ type AgentRunEventList struct {
 	Items   []AgentRunEvent `json:"items"`
 }
 
+// AgentRunGroup What a run needs. `attention`: a person (a start approval while queued, another approval, a failure, a lost agent or a passed budget). `finished`: succeeded or canceled. `active`: the rest.
+type AgentRunGroup string
+
 // AgentRunLease defines model for AgentRunLease.
 type AgentRunLease struct {
 	ClaimedAt   *time.Time `json:"claimedAt,omitempty"`
@@ -3380,6 +3555,12 @@ type AgentRunLease struct {
 
 // AgentRunList defines model for AgentRunList.
 type AgentRunList struct {
+	// GroupCounts listAgentRuns only: how many runs match the other filters in each group, on every page and whatever `group` is.
+	GroupCounts *struct {
+		Active    int64 `json:"active"`
+		Attention int64 `json:"attention"`
+		Finished  int64 `json:"finished"`
+	} `json:"groupCounts,omitempty"`
 	Items      []AgentRun `json:"items"`
 	NextCursor *string    `json:"nextCursor,omitempty"`
 }
@@ -3622,7 +3803,10 @@ type AuditEvent struct {
 	OccurredAt time.Time          `json:"occurredAt"`
 	RequestId  *string            `json:"requestId,omitempty"`
 	TargetId   *string            `json:"targetId,omitempty"`
-	TargetType *string            `json:"targetType,omitempty"`
+
+	// TargetName What the target is called now, when it still exists and the caller may see its name: a member's name under the same rule as `actorDisplayName`, a workspace, a project (key and name), an issue key, a view, an invitation's address until it is accepted. Read with the event, never stored in it.
+	TargetName *string `json:"targetName,omitempty"`
+	TargetType *string `json:"targetType,omitempty"`
 }
 
 // AuditEventPage defines model for AuditEventPage.
@@ -3948,6 +4132,9 @@ type AvailableTransition struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`
 	To   string             `json:"to"`
+
+	// UnmetRules GET transitions only: the rules checked when the transition runs that the issue does not meet now. A required field can be sent with the transition (`fields`).
+	UnmetRules *[]UnmetRule `json:"unmetRules,omitempty"`
 }
 
 // BackgroundImageForm defines model for BackgroundImageForm.
@@ -4188,7 +4375,7 @@ type CreatedInvite struct {
 // CsvImportField defines model for CsvImportField.
 type CsvImportField string
 
-// CsvImportFieldMapping Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
+// CsvImportFieldMapping Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several as a list, as for `labels`); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read, or that the field's limits refuse, fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
 type CsvImportFieldMapping map[string]openapi_types.UUID
 
 // CsvImportForm Send exactly one of `mapping` and `preset`.
@@ -4221,7 +4408,7 @@ type CsvImportFormStatusFallback string
 // CsvImportFormUnfollow The importer does not follow the created issues: as their creator they get no comment, status change or approval notifications for them (assignments, mentions and watching still notify; ADR 0105).
 type CsvImportFormUnfollow string
 
-// CsvImportMapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
+// CsvImportMapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. A `labels` or `assignees` cell is a comma-separated list; an item in double quotes may hold commas (ADR 0181). `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
 type CsvImportMapping map[string]CsvImportField
 
 // CsvImportResult defines model for CsvImportResult.
@@ -4229,21 +4416,21 @@ type CsvImportResult struct {
 	// Committed True when the issues were created; always false for a preview.
 	Committed bool `json:"committed"`
 
-	// FieldMapping Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
+	// FieldMapping Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several as a list, as for `labels`); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read, or that the field's limits refuse, fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
 	FieldMapping *CsvImportFieldMapping `json:"fieldMapping,omitempty"`
 	Headers      []string               `json:"headers"`
 
 	// ImportedAt Preview only: when the same file (by SHA-256) was last imported into this project, by anyone, so a client can warn before it is imported again (ADR 0105).
 	ImportedAt *time.Time `json:"importedAt,omitempty"`
 
-	// Mapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
+	// Mapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. A `labels` or `assignees` cell is a comma-separated list; an item in double quotes may hold commas (ADR 0181). `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
 	Mapping CsvImportMapping `json:"mapping"`
 	Rows    []CsvRowResult   `json:"rows"`
 }
 
 // CsvRowError defines model for CsvRowError.
 type CsvRowError struct {
-	// Code `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row).
+	// Code `required`, `too_long`, `invalid_title`, `invalid_label`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row).
 	Code string `json:"code"`
 
 	// Field The mapped field
@@ -4265,7 +4452,7 @@ type CsvRowResult struct {
 	// Key The created issue's key.
 	Key *string `json:"key,omitempty"`
 
-	// NewLabels Labels the import creates in the project for this row (project managers only).
+	// NewLabels Labels the import creates in the project for this row (project managers only); absent on a row with errors.
 	NewLabels *[]string           `json:"newLabels,omitempty"`
 	Outcome   CsvRowResultOutcome `json:"outcome"`
 
@@ -4692,8 +4879,14 @@ type GitRepositoryList struct {
 type GrantableUser struct {
 	DisplayName string             `json:"displayName"`
 	Id          openapi_types.UUID `json:"id"`
-	Role        WorkspaceRole      `json:"role"`
+
+	// Kind A person or a service identity.
+	Kind GrantableUserKind `json:"kind"`
+	Role WorkspaceRole     `json:"role"`
 }
+
+// GrantableUserKind A person or a service identity.
+type GrantableUserKind string
 
 // GrantableUserPage defines model for GrantableUserPage.
 type GrantableUserPage struct {
@@ -4709,6 +4902,15 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// ImportedMember defines model for ImportedMember.
+type ImportedMember struct {
+	// Active False when the account is disabled and so cannot sign in.
+	Active      bool           `json:"active"`
+	DisplayName string         `json:"displayName"`
+	Email       string         `json:"email"`
+	Role        *WorkspaceRole `json:"role,omitempty"`
+}
 
 // Instance defines model for Instance.
 type Instance struct {
@@ -4742,7 +4944,8 @@ type Invite struct {
 
 // InviteList defines model for InviteList.
 type InviteList struct {
-	Items []Invite `json:"items"`
+	Items      []Invite `json:"items"`
+	NextCursor *string  `json:"nextCursor,omitempty"`
 }
 
 // Issue defines model for Issue.
@@ -4791,7 +4994,7 @@ type Issue struct {
 type IssueActivity struct {
 	ActorId openapi_types.UUID `json:"actorId"`
 
-	// Changes On `issue.updated` entries written since ADR 0111, what the edit changed, in a fixed order. Absent on older entries and on other kinds.
+	// Changes On `issue.updated` entries written since ADR 0111, what the edit changed, in a fixed order. On `attachment.created` and `attachment.deleted` entries written since ADR 0177, one `attachment` change with the file's name. Absent on older entries and on other kinds.
 	Changes *[]IssueActivityChange `json:"changes,omitempty"`
 
 	// FromStatus When this entry changed the status, the status before it, if recorded (ADR 0093).
@@ -4807,10 +5010,10 @@ type IssueActivity struct {
 
 // IssueActivityChange One field an issue edit changed (ADR 0111).
 type IssueActivityChange struct {
-	// Field `title`, `description`, `priority`, `startDate`, `dueDate`, `assignees`, `labels`, `customFields`, `parent` or `milestone`. Clients show a field they do not know as a plain edit.
+	// Field `title`, `description`, `priority`, `startDate`, `dueDate`, `assignees`, `labels`, `customFields`, `parent`, `milestone` or `attachment`. Clients show a field they do not know as a plain edit.
 	Field string `json:"field"`
 
-	// To The new value where it is not content: the priority, the date (YYYY-MM-DD), the parent issue's id or the milestone's id. Absent when the field was cleared, and for title, description, assignees, labels and custom fields.
+	// To The new value where it is not content: the priority, the date (YYYY-MM-DD), the parent issue's id or the milestone's id; for `attachment`, the file's name. Absent when the field was cleared, and for title, description, assignees, labels and custom fields.
 	To *string `json:"to,omitempty"`
 }
 
@@ -4822,7 +5025,9 @@ type IssueActivityPage struct {
 
 // IssueApproval defines model for IssueApproval.
 type IssueApproval struct {
-	ApprovedAt  time.Time          `json:"approvedAt"`
+	ApprovedAt time.Time `json:"approvedAt"`
+
+	// DisplayName "Name not shown" for a guest, except on their own approval (ADR 0143).
 	DisplayName string             `json:"displayName"`
 	UserId      openapi_types.UUID `json:"userId"`
 }
@@ -4955,7 +5160,7 @@ type IssueChildCounts struct {
 type IssueComment struct {
 	AuthorId *openapi_types.UUID `json:"authorId,omitempty"`
 
-	// AuthorName The author's display name while they are a member of the workspace, else "Former member"; present with authorId. Never an email address.
+	// AuthorName The author's display name while they are a member of the workspace, else "Former member"; present with authorId. Never an email address. A guest reads "Name not shown" for everyone but themselves (ADR 0143).
 	AuthorName *string             `json:"authorName,omitempty"`
 	Body       *RichTextDoc        `json:"body,omitempty"`
 	CreatedAt  time.Time           `json:"createdAt"`
@@ -4966,22 +5171,26 @@ type IssueComment struct {
 	Version    int64               `json:"version"`
 }
 
-// IssueCreate Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks.
+// IssueCreate Quick create defaults to type Task, the type's initial status and no priority. A sub-issue (`parentId`) without a `type` takes its parent's type, epics included (ADR 0016); send `type` to choose another. The description accepts paragraphs, text, and hard breaks.
 type IssueCreate struct {
-	AssigneeIds  *IssueReferenceIDs  `json:"assigneeIds,omitempty"`
-	CustomFields *IssueFieldValues   `json:"customFields,omitempty"`
-	Description  *RichTextDoc        `json:"description,omitempty"`
-	DueDate      *openapi_types.Date `json:"dueDate,omitempty"`
-	LabelIds     *IssueReferenceIDs  `json:"labelIds,omitempty"`
+	AssigneeIds  *IssueReferenceIDs `json:"assigneeIds,omitempty"`
+	CustomFields *IssueFieldValues  `json:"customFields,omitempty"`
+	Description  *RichTextDoc       `json:"description,omitempty"`
+
+	// DueDate From 1900 to 2200. Left out, the template's due date applies; null means no due date whatever the template says.
+	DueDate  nullable.Nullable[openapi_types.Date] `json:"dueDate,omitempty"`
+	LabelIds *IssueReferenceIDs                    `json:"labelIds,omitempty"`
 
 	// MilestoneId An open milestone of the project.
 	MilestoneId *openapi_types.UUID `json:"milestoneId,omitempty"`
 	ParentId    *openapi_types.UUID `json:"parentId,omitempty"`
 	Priority    *Priority           `json:"priority,omitempty"`
 	ProjectId   openapi_types.UUID  `json:"projectId"`
-	StartDate   *openapi_types.Date `json:"startDate,omitempty"`
 
-	// TemplateId Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
+	// StartDate From 1900 to 2200. Left out, the template's start date applies; null means no start date whatever the template says.
+	StartDate nullable.Nullable[openapi_types.Date] `json:"startDate,omitempty"`
+
+	// TemplateId Start from this project template. Values sent in the request replace the template's values; dates sent as null and empty lists clear them. A title is required unless the template has one.
 	TemplateId *openapi_types.UUID `json:"templateId,omitempty"`
 	Title      *string             `json:"title,omitempty"`
 	Type       *IssueType          `json:"type,omitempty"`
@@ -5246,6 +5455,9 @@ type Me struct {
 	HasPassword     *bool              `json:"hasPassword,omitempty"`
 	Id              openapi_types.UUID `json:"id"`
 	IsInstanceAdmin bool               `json:"isInstanceAdmin"`
+
+	// RecentAuthSeconds How many seconds longer operations that need a recent sign-in work in this session; 0 when they answer 403 `recent_auth_required`. Lets a client confirm the password before it starts a download.
+	RecentAuthSeconds *int `json:"recentAuthSeconds,omitempty"`
 }
 
 // Milestone defines model for Milestone.
@@ -5394,7 +5606,9 @@ type NativeApprovalCodeChallengeMethod string
 
 // Notification defines model for Notification.
 type Notification struct {
-	ActorId    openapi_types.UUID  `json:"actorId"`
+	ActorId openapi_types.UUID `json:"actorId"`
+
+	// ActorName The display name of who caused it; "Name not shown" for a guest (ADR 0143).
 	ActorName  string              `json:"actorName"`
 	CommentId  *openapi_types.UUID `json:"commentId,omitempty"`
 	CreatedAt  time.Time           `json:"createdAt"`
@@ -5417,9 +5631,14 @@ type NotificationLevel string
 
 // NotificationPage defines model for NotificationPage.
 type NotificationPage struct {
-	Items       []Notification `json:"items"`
-	NextCursor  *string        `json:"nextCursor,omitempty"`
-	UnreadCount int64          `json:"unreadCount"`
+	Items []Notification `json:"items"`
+
+	// KindUnreadCount With `kind`: the unread notifications of that kind.
+	KindUnreadCount *int64  `json:"kindUnreadCount,omitempty"`
+	NextCursor      *string `json:"nextCursor,omitempty"`
+
+	// UnreadCount Unread notifications of every kind
+	UnreadCount int64 `json:"unreadCount"`
 }
 
 // NotificationPreference defines model for NotificationPreference.
@@ -5666,19 +5885,25 @@ type PluginDelivery struct {
 	Attempts  int32     `json:"attempts"`
 	CreatedAt time.Time `json:"createdAt"`
 
-	// DropReason Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries.
+	// DropReason Why a `dropped` delivery is not sent again: `backlog_full` when the install already had 1,000 pending or retrying deliveries (never sent), `endpoint_not_allowed` when the endpoint's address is private and not allowed (never sent), `endpoint_refused` when the endpoint answered with `responseCode`.
 	DropReason *PluginDeliveryDropReason `json:"dropReason,omitempty"`
 	EventType  PluginEvent               `json:"eventType"`
 
 	// Id The `Schoty-Webhook-Id`, the same on every attempt.
-	Id           openapi_types.UUID   `json:"id"`
-	ResponseCode *int32               `json:"responseCode,omitempty"`
-	Status       PluginDeliveryStatus `json:"status"`
-	UpdatedAt    time.Time            `json:"updatedAt"`
+	Id openapi_types.UUID `json:"id"`
+
+	// LastError Why the last attempt got no answer. Absent when it got one, or before the first attempt.
+	LastError    *PluginDeliveryLastError `json:"lastError,omitempty"`
+	ResponseCode *int32                   `json:"responseCode,omitempty"`
+	Status       PluginDeliveryStatus     `json:"status"`
+	UpdatedAt    time.Time                `json:"updatedAt"`
 }
 
-// PluginDeliveryDropReason Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries.
+// PluginDeliveryDropReason Why a `dropped` delivery is not sent again: `backlog_full` when the install already had 1,000 pending or retrying deliveries (never sent), `endpoint_not_allowed` when the endpoint's address is private and not allowed (never sent), `endpoint_refused` when the endpoint answered with `responseCode`.
 type PluginDeliveryDropReason string
+
+// PluginDeliveryLastError Why the last attempt got no answer. Absent when it got one, or before the first attempt.
+type PluginDeliveryLastError string
 
 // PluginDeliveryStatus defines model for PluginDelivery.Status.
 type PluginDeliveryStatus string
@@ -5815,12 +6040,18 @@ type PluginProject struct {
 type PluginReview struct {
 	EndpointHost string `json:"endpointHost"`
 
+	// EndpointWarning What would stop deliveries to the endpoint as its host resolves now: only private addresses that `SCHOTY_PLUGIN_PRIVATE_HOSTS` does not allow, or no address at all. Absent when neither is so. The address is checked again at every delivery.
+	EndpointWarning *PluginReviewEndpointWarning `json:"endpointWarning,omitempty"`
+
 	// Manifest A validated plugin manifest (`packages/api-contract/plugin-manifest.schema.json`).
 	Manifest PluginManifest `json:"manifest"`
 
 	// Projects Projects that can be granted.
 	Projects []PluginProject `json:"projects"`
 }
+
+// PluginReviewEndpointWarning What would stop deliveries to the endpoint as its host resolves now: only private addresses that `SCHOTY_PLUGIN_PRIVATE_HOSTS` does not allow, or no address at all. Absent when neither is so. The address is checked again at every delivery.
+type PluginReviewEndpointWarning string
 
 // PluginSecret defines model for PluginSecret.
 type PluginSecret struct {
@@ -5867,7 +6098,10 @@ type Problem struct {
 	Title       string                 `json:"title"`
 	Transitions *[]AvailableTransition `json:"transitions,omitempty"`
 	Type        string                 `json:"type"`
-	Warnings    *[]string              `json:"warnings,omitempty"`
+
+	// UnmetRules With transition_unavailable and transition_validation_failed, every rule the change does not meet, with the field or the approvals it asks for (ADR 0179).
+	UnmetRules *[]UnmetRule `json:"unmetRules,omitempty"`
+	Warnings   *[]string    `json:"warnings,omitempty"`
 }
 
 // Project defines model for Project.
@@ -6415,8 +6649,12 @@ type SearchResult struct {
 	Name      string              `json:"name"`
 	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
 
-	// Snippet Plain text from the readable issue body. Render as text.
-	Snippet *string `json:"snippet,omitempty"`
+	// ProjectName The project an issue or a project label belongs to.
+	ProjectName *string `json:"projectName,omitempty"`
+
+	// Snippet Plain text from the readable issue description, around the first searched word when it has one, with "…" where it is cut. Mentions and issue references read as the caller may see them. Render as text.
+	Snippet *string         `json:"snippet,omitempty"`
+	Status  *WorkflowStatus `json:"status,omitempty"`
 }
 
 // SearchResultKind defines model for SearchResultKind.
@@ -6531,6 +6769,15 @@ type TotpStatus struct {
 	Enabled bool `json:"enabled"`
 }
 
+// TransitionRoute How an issue gets from its status to the status asked for with `to` (ADR 0179).
+type TransitionRoute struct {
+	// Steps The shortest run of defined transitions there whose rules all pass for the caller now. Done and Canceled statuses are entered only by the last one. Empty when there is none.
+	Steps []AvailableTransition `json:"steps"`
+
+	// UnmetRules Without a route, the rules that stop the caller on the way; empty when no transitions lead there at all.
+	UnmetRules *[]UnmetRule `json:"unmetRules,omitempty"`
+}
+
 // UnavailableTransition defines model for UnavailableTransition.
 type UnavailableTransition struct {
 	// FailedRules The kinds of the workflow rules whose failure keeps the transition unavailable (as Problem.failedRules).
@@ -6538,7 +6785,34 @@ type UnavailableTransition struct {
 	Id          openapi_types.UUID `json:"id"`
 	Name        string             `json:"name"`
 	To          string             `json:"to"`
+
+	// UnmetRules The same rules with the field or the approvals they ask for (as Problem.unmetRules).
+	UnmetRules *[]UnmetRule `json:"unmetRules,omitempty"`
 }
+
+// UnmetRule A workflow rule an issue does not meet now, and what would meet it (ADR 0179).
+type UnmetRule struct {
+	// FieldId field-required and field-equals: the field.
+	FieldId *openapi_types.UUID `json:"fieldId,omitempty"`
+
+	// FieldName The field's name.
+	FieldName *string `json:"fieldName,omitempty"`
+
+	// Given approvals: how many count for the caller now.
+	Given *int32 `json:"given,omitempty"`
+
+	// Kind The rule's kind (WorkflowRule.kind).
+	Kind string `json:"kind"`
+
+	// Needed approvals: how many are needed.
+	Needed *int32 `json:"needed,omitempty"`
+
+	// Role approvals: whose approvals count.
+	Role *UnmetRuleRole `json:"role,omitempty"`
+}
+
+// UnmetRuleRole approvals: whose approvals count.
+type UnmetRuleRole string
 
 // UpgradeNotice defines model for UpgradeNotice.
 type UpgradeNotice struct {
@@ -6585,7 +6859,7 @@ type ViewDisplay struct {
 	// BackgroundImage Opaque id of the view's uploaded background image (ADR 0061), served by `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image endpoints: saving a view may send back the stored id or omit it (both keep it); any other id is 422. Public boards never show it.
 	BackgroundImage *openapi_types.UUID `json:"backgroundImage,omitempty"`
 
-	// CardFields What board cards show besides the key and title (ADR 0074). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none.
+	// CardFields What board cards show besides the key and title (ADR 0074, ADR 0176). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none.
 	CardFields *[]ViewDisplayCardFields `json:"cardFields,omitempty"`
 
 	// Columns List columns in order. Empty means the default set.
@@ -6768,8 +7042,11 @@ type WorkflowTransitionPage struct {
 	Items          []AvailableTransition `json:"items"`
 
 	// OpenTransitions The issue's workflow has open transitions (ADR 0093).
-	OpenTransitions *bool            `json:"openTransitions,omitempty"`
-	Statuses        []WorkflowStatus `json:"statuses"`
+	OpenTransitions *bool `json:"openTransitions,omitempty"`
+
+	// Route How an issue gets from its status to the status asked for with `to` (ADR 0179).
+	Route    *TransitionRoute `json:"route,omitempty"`
+	Statuses []WorkflowStatus `json:"statuses"`
 
 	// Unavailable Defined transitions from the issue's current status whose condition the caller does not meet now, each with the kinds of the rules that failed, so clients can show them disabled with the reason (ADR 0155). Empty for read-only callers.
 	Unavailable *[]UnavailableTransition `json:"unavailable,omitempty"`
@@ -6819,19 +7096,29 @@ type WorkspaceImport struct {
 		Email       string `json:"email"`
 	} `json:"createdAccounts"`
 
+	// MatchedAccounts The existing accounts that now have access, matched by email, with their role in the new workspace (no role when the archive lists the member without a membership).
+	MatchedAccounts *[]ImportedMember `json:"matchedAccounts,omitempty"`
+
 	// MatchedMembers Members matched to existing accounts by email.
 	MatchedMembers int            `json:"matchedMembers"`
 	Rows           map[string]int `json:"rows"`
-	Workspace      Workspace      `json:"workspace"`
+
+	// SkippedRows Rows left out by table because they belong to a service identity: `workspace_memberships`, `project_grants`, `issue_assignees` and `issue_field_user_values`. A service identity becomes a disabled placeholder without access.
+	SkippedRows *map[string]int `json:"skippedRows,omitempty"`
+	Workspace   Workspace       `json:"workspace"`
 }
 
 // WorkspaceInvite defines model for WorkspaceInvite.
 type WorkspaceInvite struct {
-	CreatedAt time.Time            `json:"createdAt"`
-	Email     string               `json:"email"`
-	ExpiresAt time.Time            `json:"expiresAt"`
-	Id        openapi_types.UUID   `json:"id"`
-	Role      WorkspaceInvitedRole `json:"role"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// CreatedBy Who sent it. Losing the authority to invite the role revokes it.
+	CreatedBy     openapi_types.UUID   `json:"createdBy"`
+	CreatedByName string               `json:"createdByName"`
+	Email         string               `json:"email"`
+	ExpiresAt     time.Time            `json:"expiresAt"`
+	Id            openapi_types.UUID   `json:"id"`
+	Role          WorkspaceInvitedRole `json:"role"`
 }
 
 // WorkspaceInviteCreate defines model for WorkspaceInviteCreate.
@@ -7043,11 +7330,17 @@ type IssueTypeID = IssueType
 // Limit defines model for Limit.
 type Limit = int32
 
+// ListOrder defines model for ListOrder.
+type ListOrder string
+
 // MilestoneID defines model for MilestoneID.
 type MilestoneID = openapi_types.UUID
 
 // ModelProviderID defines model for ModelProviderID.
 type ModelProviderID = openapi_types.UUID
+
+// OptionalSession defines model for OptionalSession.
+type OptionalSession = bool
 
 // PipelineID defines model for PipelineID.
 type PipelineID = openapi_types.UUID
@@ -7094,6 +7387,9 @@ type WorkflowID = openapi_types.UUID
 // WorkspaceID defines model for WorkspaceID.
 type WorkspaceID = openapi_types.UUID
 
+// RateLimited defines model for RateLimited.
+type RateLimited = Problem
+
 // ListInstanceAuditEventsParams defines parameters for ListInstanceAuditEvents.
 type ListInstanceAuditEventsParams struct {
 	// Actor Only events by this user.
@@ -7110,6 +7406,12 @@ type ListInstanceAuditEventsParams struct {
 	To     *AuditTo    `form:"to,omitempty" json:"to,omitempty"`
 	Cursor *Cursor     `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *AuditLimit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListInvitesParams defines parameters for ListInvites.
+type ListInvitesParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListUsersParams defines parameters for ListUsers.
@@ -7157,10 +7459,22 @@ type OidcStartParams struct {
 // OidcStartParamsMode defines parameters for OidcStart.
 type OidcStartParamsMode string
 
+// GetMeParams defines parameters for GetMe.
+type GetMeParams struct {
+	// Optional `true` answers 204 instead of 401 `unauthenticated` when the request carries no valid session, for a client that only wants to know whether somebody is signed in. A sign-in that waits for its second factor is still 401 `mfa_required`.
+	Optional *OptionalSession `form:"optional,omitempty" json:"optional,omitempty"`
+}
+
 // ChangeMyPasswordJSONBody defines body for ChangeMyPassword for application/json ContentType.
 type ChangeMyPasswordJSONBody struct {
 	CurrentPassword *string `json:"currentPassword,omitempty"`
 	NewPassword     string  `json:"newPassword"`
+}
+
+// GetMyPreferencesParams defines parameters for GetMyPreferences.
+type GetMyPreferencesParams struct {
+	// Optional `true` answers 204 instead of 401 `unauthenticated` when the request carries no valid session, for a client that only wants to know whether somebody is signed in. A sign-in that waits for its second factor is still 401 `mfa_required`.
+	Optional *OptionalSession `form:"optional,omitempty" json:"optional,omitempty"`
 }
 
 // ListWorkspacesParams defines parameters for ListWorkspaces.
@@ -7195,7 +7509,10 @@ type UpdateAgentProfileParams struct {
 
 // ListAgentRunsParams defines parameters for ListAgentRuns.
 type ListAgentRunsParams struct {
-	State          *AgentRunState      `form:"state,omitempty" json:"state,omitempty"`
+	State *AgentRunState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Group Only the runs of one group: `attention` waits for a person, failed, ended in an unknown state, lost its agent's heartbeat or breached a budget; `finished` succeeded or was canceled; `active` is everything else.
+	Group          *AgentRunGroup      `form:"group,omitempty" json:"group,omitempty"`
 	ProjectId      *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
 	IssueId        *openapi_types.UUID `form:"issueId,omitempty" json:"issueId,omitempty"`
 	AgentProfileId *openapi_types.UUID `form:"agentProfileId,omitempty" json:"agentProfileId,omitempty"`
@@ -7388,7 +7705,13 @@ type UpdateIssueParams struct {
 type ListIssueActivityParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Order `oldest` first, or `newest` first so a long list opens at its end. A cursor continues only in the order it came from.
+	Order *ListIssueActivityParamsOrder `form:"order,omitempty" json:"order,omitempty"`
 }
+
+// ListIssueActivityParamsOrder defines parameters for ListIssueActivity.
+type ListIssueActivityParamsOrder string
 
 // ApproveIssueParams defines parameters for ApproveIssue.
 type ApproveIssueParams struct {
@@ -7404,8 +7727,9 @@ type WithdrawIssueApprovalParams struct {
 
 // ListIssueAttachmentsParams defines parameters for ListIssueAttachments.
 type ListIssueAttachmentsParams struct {
-	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
-	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor     *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit      *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	Unfinished *bool   `form:"unfinished,omitempty" json:"unfinished,omitempty"`
 }
 
 // InitiateIssueAttachmentParams defines parameters for InitiateIssueAttachment.
@@ -7457,7 +7781,13 @@ type ListIssueCommentsParams struct {
 
 	// ParentId Return replies to this comment. Omit to list root comments.
 	ParentId *CommentParent `form:"parentId,omitempty" json:"parentId,omitempty"`
+
+	// Order `oldest` first, or `newest` first so a long list opens at its end. A cursor continues only in the order it came from.
+	Order *ListIssueCommentsParamsOrder `form:"order,omitempty" json:"order,omitempty"`
 }
+
+// ListIssueCommentsParamsOrder defines parameters for ListIssueComments.
+type ListIssueCommentsParamsOrder string
 
 // CreateIssueCommentParams defines parameters for CreateIssueComment.
 type CreateIssueCommentParams struct {
@@ -7542,6 +7872,11 @@ type TransitionIssueParams struct {
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListIssueTransitionsParams defines parameters for ListIssueTransitions.
+type ListIssueTransitionsParams struct {
+	To *string `form:"to,omitempty" json:"to,omitempty"`
+}
+
 // ListIssueLabelsParams defines parameters for ListIssueLabels.
 type ListIssueLabelsParams struct {
 	Cursor    *Cursor             `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -7605,6 +7940,18 @@ type ListNotificationsParams struct {
 	Limit  *Limit            `form:"limit,omitempty" json:"limit,omitempty"`
 	Unread *bool             `form:"unread,omitempty" json:"unread,omitempty"`
 	Kind   *NotificationKind `form:"kind,omitempty" json:"kind,omitempty"`
+}
+
+// MarkNotificationsJSONBody defines body for MarkNotifications for application/json ContentType.
+type MarkNotificationsJSONBody struct {
+	Ids  []openapi_types.UUID `json:"ids"`
+	Read bool                 `json:"read"`
+}
+
+// MarkAllNotificationsReadParams defines parameters for MarkAllNotificationsRead.
+type MarkAllNotificationsReadParams struct {
+	// Kind Mark only notifications of this kind. Without it every kind is marked.
+	Kind *NotificationKind `form:"kind,omitempty" json:"kind,omitempty"`
 }
 
 // MarkNotificationJSONBody defines body for MarkNotification for application/json ContentType.
@@ -7948,6 +8295,12 @@ type DeleteViewBackgroundImageParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// GetViewBackgroundImageParams defines parameters for GetViewBackgroundImage.
+type GetViewBackgroundImageParams struct {
+	// V Not read. A client puts `ViewDisplay.backgroundImage` here so that a new image has a new URL.
+	V *string `form:"v,omitempty" json:"v,omitempty"`
+}
+
 // UploadViewBackgroundImageParams defines parameters for UploadViewBackgroundImage.
 type UploadViewBackgroundImageParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -8014,6 +8367,12 @@ type ListWorkflowsParams struct {
 type CreateWorkflowParams struct {
 	// IdempotencyKey Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation.
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// DiscardWorkflowDraftParams defines parameters for DiscardWorkflowDraft.
+type DiscardWorkflowDraftParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
 // CloneWorkflowDraftParams defines parameters for CloneWorkflowDraft.
@@ -8274,6 +8633,9 @@ type UpdateModelProviderJSONRequestBody = ModelProviderUpdate
 // SetNotificationPreferencesJSONRequestBody defines body for SetNotificationPreferences for application/json ContentType.
 type SetNotificationPreferencesJSONRequestBody SetNotificationPreferencesJSONBody
 
+// MarkNotificationsJSONRequestBody defines body for MarkNotifications for application/json ContentType.
+type MarkNotificationsJSONRequestBody MarkNotificationsJSONBody
+
 // MarkNotificationJSONRequestBody defines body for MarkNotification for application/json ContentType.
 type MarkNotificationJSONRequestBody MarkNotificationJSONBody
 
@@ -8431,7 +8793,7 @@ type ServerInterface interface {
 	UpdateBackupSettings(w http.ResponseWriter, r *http.Request)
 
 	// (GET /admin/invites)
-	ListInvites(w http.ResponseWriter, r *http.Request)
+	ListInvites(w http.ResponseWriter, r *http.Request, params ListInvitesParams)
 
 	// (POST /admin/invites)
 	CreateInvite(w http.ResponseWriter, r *http.Request)
@@ -8521,7 +8883,7 @@ type ServerInterface interface {
 	RedeemInvite(w http.ResponseWriter, r *http.Request)
 
 	// (GET /me)
-	GetMe(w http.ResponseWriter, r *http.Request)
+	GetMe(w http.ResponseWriter, r *http.Request, params GetMeParams)
 
 	// (GET /me/notices)
 	ListMyNotices(w http.ResponseWriter, r *http.Request)
@@ -8548,7 +8910,7 @@ type ServerInterface interface {
 	ChangeMyPassword(w http.ResponseWriter, r *http.Request)
 
 	// (GET /me/preferences)
-	GetMyPreferences(w http.ResponseWriter, r *http.Request)
+	GetMyPreferences(w http.ResponseWriter, r *http.Request, params GetMyPreferencesParams)
 
 	// (PATCH /me/preferences)
 	UpdateMyPreferences(w http.ResponseWriter, r *http.Request)
@@ -8775,6 +9137,9 @@ type ServerInterface interface {
 	// (DELETE /workspaces/{workspace}/invites/{invite})
 	RevokeWorkspaceInvite(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, invite openapi_types.UUID)
 
+	// (POST /workspaces/{workspace}/invites/{invite}/renew)
+	RenewWorkspaceInvite(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, invite openapi_types.UUID)
+
 	// (GET /workspaces/{workspace}/issue-types)
 	ListIssueTypes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListIssueTypesParams)
 
@@ -8923,7 +9288,7 @@ type ServerInterface interface {
 	TransitionIssue(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID, params TransitionIssueParams)
 
 	// (GET /workspaces/{workspace}/issues/{issue}/transitions)
-	ListIssueTransitions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID)
+	ListIssueTransitions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID, params ListIssueTransitionsParams)
 
 	// (DELETE /workspaces/{workspace}/issues/{issue}/watch)
 	UnwatchIssue(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID)
@@ -8997,8 +9362,11 @@ type ServerInterface interface {
 	// (GET /workspaces/{workspace}/notifications)
 	ListNotifications(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListNotificationsParams)
 
+	// (PUT /workspaces/{workspace}/notifications)
+	MarkNotifications(w http.ResponseWriter, r *http.Request, workspace WorkspaceID)
+
 	// (POST /workspaces/{workspace}/notifications/read-all)
-	MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request, workspace WorkspaceID)
+	MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params MarkAllNotificationsReadParams)
 
 	// (PUT /workspaces/{workspace}/notifications/{notification})
 	MarkNotification(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, notification openapi_types.UUID)
@@ -9304,7 +9672,7 @@ type ServerInterface interface {
 	DeleteViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params DeleteViewBackgroundImageParams)
 
 	// (GET /workspaces/{workspace}/views/{view}/background-image)
-	GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID)
+	GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params GetViewBackgroundImageParams)
 
 	// (POST /workspaces/{workspace}/views/{view}/background-image)
 	UploadViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params UploadViewBackgroundImageParams)
@@ -9341,6 +9709,9 @@ type ServerInterface interface {
 
 	// (GET /workspaces/{workspace}/workflows/{workflow})
 	GetWorkflow(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID)
+
+	// (DELETE /workspaces/{workspace}/workflows/{workflow}/draft)
+	DiscardWorkflowDraft(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params DiscardWorkflowDraftParams)
 
 	// (POST /workspaces/{workspace}/workflows/{workflow}/draft)
 	CloneWorkflowDraft(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params CloneWorkflowDraftParams)
@@ -9385,7 +9756,7 @@ func (_ Unimplemented) UpdateBackupSettings(w http.ResponseWriter, r *http.Reque
 }
 
 // (GET /admin/invites)
-func (_ Unimplemented) ListInvites(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) ListInvites(w http.ResponseWriter, r *http.Request, params ListInvitesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9535,7 +9906,7 @@ func (_ Unimplemented) RedeemInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 // (GET /me)
-func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request, params GetMeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9580,7 +9951,7 @@ func (_ Unimplemented) ChangeMyPassword(w http.ResponseWriter, r *http.Request) 
 }
 
 // (GET /me/preferences)
-func (_ Unimplemented) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) GetMyPreferences(w http.ResponseWriter, r *http.Request, params GetMyPreferencesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9959,6 +10330,11 @@ func (_ Unimplemented) RevokeWorkspaceInvite(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /workspaces/{workspace}/invites/{invite}/renew)
+func (_ Unimplemented) RenewWorkspaceInvite(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, invite openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /workspaces/{workspace}/issue-types)
 func (_ Unimplemented) ListIssueTypes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListIssueTypesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -10205,7 +10581,7 @@ func (_ Unimplemented) TransitionIssue(w http.ResponseWriter, r *http.Request, w
 }
 
 // (GET /workspaces/{workspace}/issues/{issue}/transitions)
-func (_ Unimplemented) ListIssueTransitions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID) {
+func (_ Unimplemented) ListIssueTransitions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID, params ListIssueTransitionsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10329,8 +10705,13 @@ func (_ Unimplemented) ListNotifications(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (PUT /workspaces/{workspace}/notifications)
+func (_ Unimplemented) MarkNotifications(w http.ResponseWriter, r *http.Request, workspace WorkspaceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /workspaces/{workspace}/notifications/read-all)
-func (_ Unimplemented) MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request, workspace WorkspaceID) {
+func (_ Unimplemented) MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params MarkAllNotificationsReadParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10840,7 +11221,7 @@ func (_ Unimplemented) DeleteViewBackgroundImage(w http.ResponseWriter, r *http.
 }
 
 // (GET /workspaces/{workspace}/views/{view}/background-image)
-func (_ Unimplemented) GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID) {
+func (_ Unimplemented) GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params GetViewBackgroundImageParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10901,6 +11282,11 @@ func (_ Unimplemented) CreateWorkflow(w http.ResponseWriter, r *http.Request, wo
 
 // (GET /workspaces/{workspace}/workflows/{workflow})
 func (_ Unimplemented) GetWorkflow(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /workspaces/{workspace}/workflows/{workflow}/draft)
+func (_ Unimplemented) DiscardWorkflowDraft(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params DiscardWorkflowDraftParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -11099,8 +11485,40 @@ func (siw *ServerInterfaceWrapper) UpdateBackupSettings(w http.ResponseWriter, r
 // ListInvites operation middleware
 func (siw *ServerInterfaceWrapper) ListInvites(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListInvitesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListInvites(w, r)
+		siw.Handler.ListInvites(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11851,8 +12269,27 @@ func (siw *ServerInterfaceWrapper) RedeemInvite(w http.ResponseWriter, r *http.R
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMeParams
+
+	// ------------- Optional query parameter "optional" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "optional", r.URL.Query(), &params.Optional, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "optional"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "optional", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetMe(w, r)
+		siw.Handler.GetMe(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12013,8 +12450,27 @@ func (siw *ServerInterfaceWrapper) ChangeMyPassword(w http.ResponseWriter, r *ht
 // GetMyPreferences operation middleware
 func (siw *ServerInterfaceWrapper) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMyPreferencesParams
+
+	// ------------- Optional query parameter "optional" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "optional", r.URL.Query(), &params.Optional, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "optional"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "optional", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetMyPreferences(w, r)
+		siw.Handler.GetMyPreferences(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12689,6 +13145,19 @@ func (siw *ServerInterfaceWrapper) ListAgentRuns(w http.ResponseWriter, r *http.
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "group" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "group", r.URL.Query(), &params.Group, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "group"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
 		}
 		return
 	}
@@ -14722,6 +15191,41 @@ func (siw *ServerInterfaceWrapper) RevokeWorkspaceInvite(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// RenewWorkspaceInvite operation middleware
+func (siw *ServerInterfaceWrapper) RenewWorkspaceInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "invite" -------------
+	var invite openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invite", chi.URLParam(r, "invite"), &invite, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invite", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenewWorkspaceInvite(w, r, workspace, invite)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIssueTypes operation middleware
 func (siw *ServerInterfaceWrapper) ListIssueTypes(w http.ResponseWriter, r *http.Request) {
 
@@ -15461,6 +15965,19 @@ func (siw *ServerInterfaceWrapper) ListIssueActivity(w http.ResponseWriter, r *h
 		return
 	}
 
+	// ------------- Optional query parameter "order" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "order", r.URL.Query(), &params.Order, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "order"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "order", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListIssueActivity(w, r, workspace, issue, params)
 	}))
@@ -15814,6 +16331,19 @@ func (siw *ServerInterfaceWrapper) ListIssueAttachments(w http.ResponseWriter, r
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "unfinished" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "unfinished", r.URL.Query(), &params.Unfinished, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "unfinished"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "unfinished", Err: err})
 		}
 		return
 	}
@@ -16368,6 +16898,19 @@ func (siw *ServerInterfaceWrapper) ListIssueComments(w http.ResponseWriter, r *h
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "parentId"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "parentId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "order" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "order", r.URL.Query(), &params.Order, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "order"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "order", Err: err})
 		}
 		return
 	}
@@ -17582,8 +18125,24 @@ func (siw *ServerInterfaceWrapper) ListIssueTransitions(w http.ResponseWriter, r
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssueTransitionsParams
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListIssueTransitions(w, r, workspace, issue)
+		siw.Handler.ListIssueTransitions(w, r, workspace, issue, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18545,6 +19104,32 @@ func (siw *ServerInterfaceWrapper) ListNotifications(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// MarkNotifications operation middleware
+func (siw *ServerInterfaceWrapper) MarkNotifications(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MarkNotifications(w, r, workspace)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MarkAllNotificationsRead operation middleware
 func (siw *ServerInterfaceWrapper) MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request) {
 
@@ -18560,8 +19145,24 @@ func (siw *ServerInterfaceWrapper) MarkAllNotificationsRead(w http.ResponseWrite
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params MarkAllNotificationsReadParams
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.MarkAllNotificationsRead(w, r, workspace)
+		siw.Handler.MarkAllNotificationsRead(w, r, workspace, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -23851,8 +24452,24 @@ func (siw *ServerInterfaceWrapper) GetViewBackgroundImage(w http.ResponseWriter,
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetViewBackgroundImageParams
+
+	// ------------- Optional query parameter "v" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "v", r.URL.Query(), &params.V, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "v"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "v", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetViewBackgroundImage(w, r, workspace, view)
+		siw.Handler.GetViewBackgroundImage(w, r, workspace, view, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24569,6 +25186,65 @@ func (siw *ServerInterfaceWrapper) GetWorkflow(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetWorkflow(w, r, workspace, workflow)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DiscardWorkflowDraft operation middleware
+func (siw *ServerInterfaceWrapper) DiscardWorkflowDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "workflow" -------------
+	var workflow WorkflowID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workflow", chi.URLParam(r, "workflow"), &workflow, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workflow", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DiscardWorkflowDraftParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DiscardWorkflowDraft(w, r, workspace, workflow, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25545,6 +26221,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/workspaces/{workspace}/invites/{invite}", wrapper.RevokeWorkspaceInvite)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/workspaces/{workspace}/invites/{invite}/renew", wrapper.RenewWorkspaceInvite)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspace}/invites/redeem", wrapper.RedeemWorkspaceInvite)
 	})
 	r.Group(func(r chi.Router) {
@@ -25794,6 +26473,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/workspaces/{workspace}/notifications", wrapper.ListNotifications)
 	})
 	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/workspaces/{workspace}/notifications", wrapper.MarkNotifications)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspace}/notifications/read-all", wrapper.MarkAllNotificationsRead)
 	})
 	r.Group(func(r chi.Router) {
@@ -25900,6 +26582,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/workflows/{workflow}", wrapper.GetWorkflow)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/workspaces/{workspace}/workflows/{workflow}/draft", wrapper.DiscardWorkflowDraft)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspace}/workflows/{workflow}/draft", wrapper.CloneWorkflowDraft)
@@ -26045,6 +26730,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 
 type ProblemApplicationProblemPlusJSONResponse Problem
 
+type RateLimitedResponseHeaders struct {
+	RetryAfter *int
+}
+type RateLimitedApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers RateLimitedResponseHeaders
+}
+
 type ListInstanceAuditEventsRequestObject struct {
 	Params ListInstanceAuditEventsParams
 }
@@ -26063,6 +26757,31 @@ func (response ListInstanceAuditEvents200JSONResponse) VisitListInstanceAuditEve
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInstanceAuditEvents429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response ListInstanceAuditEvents429ApplicationProblemPlusJSONResponse) VisitListInstanceAuditEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -26200,6 +26919,7 @@ func (response UpdateBackupSettingsdefaultApplicationProblemPlusJSONResponse) Vi
 }
 
 type ListInvitesRequestObject struct {
+	Params ListInvitesParams
 }
 
 type ListInvitesResponseObject interface {
@@ -26816,6 +27536,31 @@ func (response Login200JSONResponse) VisitLoginResponse(w http.ResponseWriter) e
 	return err
 }
 
+type Login429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response Login429ApplicationProblemPlusJSONResponse) VisitLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type LogindefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -27035,6 +27780,31 @@ func (response PasskeyLoginOptions200JSONResponse) VisitPasskeyLoginOptionsRespo
 	return err
 }
 
+type PasskeyLoginOptions429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response PasskeyLoginOptions429ApplicationProblemPlusJSONResponse) VisitPasskeyLoginOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PasskeyLoginOptionsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -27068,6 +27838,31 @@ func (response ResetPassword204Response) VisitResetPasswordResponse(w http.Respo
 	return nil
 }
 
+type ResetPassword429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response ResetPassword429ApplicationProblemPlusJSONResponse) VisitResetPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResetPassworddefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -27099,6 +27894,31 @@ type Reauthenticate204Response struct {
 func (response Reauthenticate204Response) VisitReauthenticateResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type Reauthenticate429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response Reauthenticate429ApplicationProblemPlusJSONResponse) VisitReauthenticateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type ReauthenticatedefaultApplicationProblemPlusJSONResponse struct {
@@ -27152,6 +27972,31 @@ func (response UseRecoveryCode200JSONResponse) VisitUseRecoveryCodeResponse(w ht
 		}
 	}
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UseRecoveryCode429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response UseRecoveryCode429ApplicationProblemPlusJSONResponse) VisitUseRecoveryCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -27246,6 +28091,31 @@ func (response VerifyTotp200JSONResponse) VisitVerifyTotpResponse(w http.Respons
 		}
 	}
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyTotp429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response VerifyTotp429ApplicationProblemPlusJSONResponse) VisitVerifyTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -27347,6 +28217,31 @@ func (response RedeemInvite201JSONResponse) VisitRedeemInviteResponse(w http.Res
 	return err
 }
 
+type RedeemInvite429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response RedeemInvite429ApplicationProblemPlusJSONResponse) VisitRedeemInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RedeemInvitedefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -27365,6 +28260,7 @@ func (response RedeemInvitedefaultApplicationProblemPlusJSONResponse) VisitRedee
 }
 
 type GetMeRequestObject struct {
+	Params GetMeParams
 }
 
 type GetMeResponseObject interface {
@@ -27383,6 +28279,14 @@ func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) e
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
+}
+
+type GetMe204Response struct {
+}
+
+func (response GetMe204Response) VisitGetMeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
 }
 
 type GetMedefaultApplicationProblemPlusJSONResponse struct {
@@ -27665,6 +28569,31 @@ func (response ChangeMyPassword204Response) VisitChangeMyPasswordResponse(w http
 	return nil
 }
 
+type ChangeMyPassword429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response ChangeMyPassword429ApplicationProblemPlusJSONResponse) VisitChangeMyPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ChangeMyPassworddefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -27683,6 +28612,7 @@ func (response ChangeMyPassworddefaultApplicationProblemPlusJSONResponse) VisitC
 }
 
 type GetMyPreferencesRequestObject struct {
+	Params GetMyPreferencesParams
 }
 
 type GetMyPreferencesResponseObject interface {
@@ -27701,6 +28631,14 @@ func (response GetMyPreferences200JSONResponse) VisitGetMyPreferencesResponse(w 
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
+}
+
+type GetMyPreferences204Response struct {
+}
+
+func (response GetMyPreferences204Response) VisitGetMyPreferencesResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
 }
 
 type GetMyPreferencesdefaultApplicationProblemPlusJSONResponse struct {
@@ -28199,6 +29137,31 @@ func (response GetPublicBoardBySlug200JSONResponse) VisitGetPublicBoardBySlugRes
 	return err
 }
 
+type GetPublicBoardBySlug429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response GetPublicBoardBySlug429ApplicationProblemPlusJSONResponse) VisitGetPublicBoardBySlugResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPublicBoardBySlugdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -28250,6 +29213,31 @@ func (response GetPublicBoard200JSONResponse) VisitGetPublicBoardResponse(w http
 		}
 	}
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicBoard429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response GetPublicBoard429ApplicationProblemPlusJSONResponse) VisitGetPublicBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -28340,6 +29328,31 @@ func (response CompleteSetup201JSONResponse) VisitCompleteSetupResponse(w http.R
 		}
 	}
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteSetup429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response CompleteSetup429ApplicationProblemPlusJSONResponse) VisitCompleteSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -29648,6 +30661,31 @@ func (response ListWorkspaceAuditEvents200JSONResponse) VisitListWorkspaceAuditE
 	return err
 }
 
+type ListWorkspaceAuditEvents429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response ListWorkspaceAuditEvents429ApplicationProblemPlusJSONResponse) VisitListWorkspaceAuditEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListWorkspaceAuditEventsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -30118,6 +31156,31 @@ func (response GetDashboardData200JSONResponse) VisitGetDashboardDataResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDashboardData429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response GetDashboardData429ApplicationProblemPlusJSONResponse) VisitGetDashboardDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -30880,6 +31943,31 @@ func (response CreateWorkspaceInvite201JSONResponse) VisitCreateWorkspaceInviteR
 	return err
 }
 
+type CreateWorkspaceInvite429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWorkspaceInvite429ApplicationProblemPlusJSONResponse) VisitCreateWorkspaceInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateWorkspaceInvitedefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -30936,6 +32024,31 @@ func (response RedeemWorkspaceInvite201JSONResponse) VisitRedeemWorkspaceInviteR
 	return err
 }
 
+type RedeemWorkspaceInvite429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response RedeemWorkspaceInvite429ApplicationProblemPlusJSONResponse) VisitRedeemWorkspaceInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RedeemWorkspaceInvitedefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -30976,6 +32089,71 @@ type RevokeWorkspaceInvitedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeWorkspaceInvitedefaultApplicationProblemPlusJSONResponse) VisitRevokeWorkspaceInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenewWorkspaceInviteRequestObject struct {
+	Workspace WorkspaceID        `json:"workspace"`
+	Invite    openapi_types.UUID `json:"invite"`
+}
+
+type RenewWorkspaceInviteResponseObject interface {
+	VisitRenewWorkspaceInviteResponse(w http.ResponseWriter) error
+}
+
+type RenewWorkspaceInvite201JSONResponse WorkspaceInviteCreated
+
+func (response RenewWorkspaceInvite201JSONResponse) VisitRenewWorkspaceInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenewWorkspaceInvite429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response RenewWorkspaceInvite429ApplicationProblemPlusJSONResponse) VisitRenewWorkspaceInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenewWorkspaceInvitedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RenewWorkspaceInvitedefaultApplicationProblemPlusJSONResponse) VisitRenewWorkspaceInviteResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -31685,6 +32863,31 @@ func (response SuggestSubtasks200JSONResponse) VisitSuggestSubtasksResponse(w ht
 	return err
 }
 
+type SuggestSubtasks429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response SuggestSubtasks429ApplicationProblemPlusJSONResponse) VisitSuggestSubtasksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SuggestSubtasksdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -31722,6 +32925,31 @@ func (response SummarizeIssue200JSONResponse) VisitSummarizeIssueResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SummarizeIssue429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response SummarizeIssue429ApplicationProblemPlusJSONResponse) VisitSummarizeIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -31975,6 +33203,31 @@ func (response InitiateIssueAttachment201JSONResponse) VisitInitiateIssueAttachm
 		}
 	}
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InitiateIssueAttachment429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response InitiateIssueAttachment429ApplicationProblemPlusJSONResponse) VisitInitiateIssueAttachmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32307,6 +33560,31 @@ func (response UploadIssueAttachment200JSONResponse) VisitUploadIssueAttachmentR
 		}
 	}
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadIssueAttachment429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response UploadIssueAttachment429ApplicationProblemPlusJSONResponse) VisitUploadIssueAttachmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32759,6 +34037,31 @@ func (response RefreshIssueGitLinks200JSONResponse) VisitRefreshIssueGitLinksRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIssueGitLinks429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response RefreshIssueGitLinks429ApplicationProblemPlusJSONResponse) VisitRefreshIssueGitLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -33228,6 +34531,31 @@ func (response PreviewReschedule200JSONResponse) VisitPreviewRescheduleResponse(
 	return err
 }
 
+type PreviewReschedule429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response PreviewReschedule429ApplicationProblemPlusJSONResponse) VisitPreviewRescheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PreviewRescheduledefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -33403,6 +34731,7 @@ func (response TransitionIssuedefaultApplicationProblemPlusJSONResponse) VisitTr
 type ListIssueTransitionsRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Issue     IssueID     `json:"issue"`
+	Params    ListIssueTransitionsParams
 }
 
 type ListIssueTransitionsResponseObject interface {
@@ -34461,8 +35790,51 @@ func (response ListNotificationsdefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type MarkNotificationsRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Body      *MarkNotificationsJSONRequestBody
+}
+
+type MarkNotificationsResponseObject interface {
+	VisitMarkNotificationsResponse(w http.ResponseWriter) error
+}
+
+type MarkNotifications200JSONResponse struct {
+	Updated int64 `json:"updated"`
+}
+
+func (response MarkNotifications200JSONResponse) VisitMarkNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkNotificationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response MarkNotificationsdefaultApplicationProblemPlusJSONResponse) VisitMarkNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MarkAllNotificationsReadRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
+	Params    MarkAllNotificationsReadParams
 }
 
 type MarkAllNotificationsReadResponseObject interface {
@@ -36572,6 +37944,31 @@ func (response ImportCsv200JSONResponse) VisitImportCsvResponse(w http.ResponseW
 	return err
 }
 
+type ImportCsv429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response ImportCsv429ApplicationProblemPlusJSONResponse) VisitImportCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ImportCsvdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -36609,6 +38006,31 @@ func (response PreviewCsvImport200JSONResponse) VisitPreviewCsvImportResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCsvImport429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response PreviewCsvImport429ApplicationProblemPlusJSONResponse) VisitPreviewCsvImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -38692,6 +40114,31 @@ func (response GetSchedule200JSONResponse) VisitGetScheduleResponse(w http.Respo
 	return err
 }
 
+type GetSchedule429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response GetSchedule429ApplicationProblemPlusJSONResponse) VisitGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetScheduledefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -39377,6 +40824,7 @@ func (response DeleteViewBackgroundImagedefaultApplicationProblemPlusJSONRespons
 type GetViewBackgroundImageRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	View      ViewID      `json:"view"`
+	Params    GetViewBackgroundImageParams
 }
 
 type GetViewBackgroundImageResponseObject interface {
@@ -39531,6 +40979,31 @@ func (response UploadViewBackgroundImage200JSONResponse) VisitUploadViewBackgrou
 		}
 	}
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadViewBackgroundImage429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response UploadViewBackgroundImage429ApplicationProblemPlusJSONResponse) VisitUploadViewBackgroundImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -39815,6 +41288,31 @@ func (response ExportSavedViewCsv200TextcsvResponse) VisitExportSavedViewCsvResp
 		defer closer.Close()
 	}
 	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportSavedViewCsv429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response ExportSavedViewCsv429ApplicationProblemPlusJSONResponse) VisitExportSavedViewCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
 	return err
 }
 
@@ -40134,6 +41632,63 @@ type GetWorkflowdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetWorkflowdefaultApplicationProblemPlusJSONResponse) VisitGetWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardWorkflowDraftRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Workflow  WorkflowID  `json:"workflow"`
+	Params    DiscardWorkflowDraftParams
+}
+
+type DiscardWorkflowDraftResponseObject interface {
+	VisitDiscardWorkflowDraftResponse(w http.ResponseWriter) error
+}
+
+type DiscardWorkflowDraft200ResponseHeaders struct {
+	ETag *string
+}
+
+type DiscardWorkflowDraft200JSONResponse struct {
+	Body    Workflow
+	Headers DiscardWorkflowDraft200ResponseHeaders
+}
+
+func (response DiscardWorkflowDraft200JSONResponse) VisitDiscardWorkflowDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardWorkflowDraftdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DiscardWorkflowDraftdefaultApplicationProblemPlusJSONResponse) VisitDiscardWorkflowDraftResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -40820,6 +42375,9 @@ type StrictServerInterface interface {
 	// (DELETE /workspaces/{workspace}/invites/{invite})
 	RevokeWorkspaceInvite(ctx context.Context, request RevokeWorkspaceInviteRequestObject) (RevokeWorkspaceInviteResponseObject, error)
 
+	// (POST /workspaces/{workspace}/invites/{invite}/renew)
+	RenewWorkspaceInvite(ctx context.Context, request RenewWorkspaceInviteRequestObject) (RenewWorkspaceInviteResponseObject, error)
+
 	// (GET /workspaces/{workspace}/issue-types)
 	ListIssueTypes(ctx context.Context, request ListIssueTypesRequestObject) (ListIssueTypesResponseObject, error)
 
@@ -41041,6 +42599,9 @@ type StrictServerInterface interface {
 
 	// (GET /workspaces/{workspace}/notifications)
 	ListNotifications(ctx context.Context, request ListNotificationsRequestObject) (ListNotificationsResponseObject, error)
+
+	// (PUT /workspaces/{workspace}/notifications)
+	MarkNotifications(ctx context.Context, request MarkNotificationsRequestObject) (MarkNotificationsResponseObject, error)
 
 	// (POST /workspaces/{workspace}/notifications/read-all)
 	MarkAllNotificationsRead(ctx context.Context, request MarkAllNotificationsReadRequestObject) (MarkAllNotificationsReadResponseObject, error)
@@ -41387,6 +42948,9 @@ type StrictServerInterface interface {
 	// (GET /workspaces/{workspace}/workflows/{workflow})
 	GetWorkflow(ctx context.Context, request GetWorkflowRequestObject) (GetWorkflowResponseObject, error)
 
+	// (DELETE /workspaces/{workspace}/workflows/{workflow}/draft)
+	DiscardWorkflowDraft(ctx context.Context, request DiscardWorkflowDraftRequestObject) (DiscardWorkflowDraftResponseObject, error)
+
 	// (POST /workspaces/{workspace}/workflows/{workflow}/draft)
 	CloneWorkflowDraft(ctx context.Context, request CloneWorkflowDraftRequestObject) (CloneWorkflowDraftResponseObject, error)
 
@@ -41554,8 +43118,10 @@ func (sh *strictHandler) UpdateBackupSettings(w http.ResponseWriter, r *http.Req
 }
 
 // ListInvites operation middleware
-func (sh *strictHandler) ListInvites(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ListInvites(w http.ResponseWriter, r *http.Request, params ListInvitesParams) {
 	var request ListInvitesRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ListInvites(ctx, request.(ListInvitesRequestObject))
@@ -42388,8 +43954,10 @@ func (sh *strictHandler) RedeemInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 // GetMe operation middleware
-func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request, params GetMeParams) {
 	var request GetMeRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetMe(ctx, request.(GetMeRequestObject))
@@ -42631,8 +44199,10 @@ func (sh *strictHandler) ChangeMyPassword(w http.ResponseWriter, r *http.Request
 }
 
 // GetMyPreferences operation middleware
-func (sh *strictHandler) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) GetMyPreferences(w http.ResponseWriter, r *http.Request, params GetMyPreferencesParams) {
 	var request GetMyPreferencesRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetMyPreferences(ctx, request.(GetMyPreferencesRequestObject))
@@ -44824,6 +46394,33 @@ func (sh *strictHandler) RevokeWorkspaceInvite(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// RenewWorkspaceInvite operation middleware
+func (sh *strictHandler) RenewWorkspaceInvite(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, invite openapi_types.UUID) {
+	var request RenewWorkspaceInviteRequestObject
+
+	request.Workspace = workspace
+	request.Invite = invite
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RenewWorkspaceInvite(ctx, request.(RenewWorkspaceInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenewWorkspaceInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RenewWorkspaceInviteResponseObject); ok {
+		if err := validResponse.VisitRenewWorkspaceInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListIssueTypes operation middleware
 func (sh *strictHandler) ListIssueTypes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListIssueTypesParams) {
 	var request ListIssueTypesRequestObject
@@ -46316,11 +47913,12 @@ func (sh *strictHandler) TransitionIssue(w http.ResponseWriter, r *http.Request,
 }
 
 // ListIssueTransitions operation middleware
-func (sh *strictHandler) ListIssueTransitions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID) {
+func (sh *strictHandler) ListIssueTransitions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID, params ListIssueTransitionsParams) {
 	var request ListIssueTransitionsRequestObject
 
 	request.Workspace = workspace
 	request.Issue = issue
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ListIssueTransitions(ctx, request.(ListIssueTransitionsRequestObject))
@@ -47047,11 +48645,45 @@ func (sh *strictHandler) ListNotifications(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// MarkNotifications operation middleware
+func (sh *strictHandler) MarkNotifications(w http.ResponseWriter, r *http.Request, workspace WorkspaceID) {
+	var request MarkNotificationsRequestObject
+
+	request.Workspace = workspace
+
+	var body MarkNotificationsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MarkNotifications(ctx, request.(MarkNotificationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MarkNotifications")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MarkNotificationsResponseObject); ok {
+		if err := validResponse.VisitMarkNotificationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // MarkAllNotificationsRead operation middleware
-func (sh *strictHandler) MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request, workspace WorkspaceID) {
+func (sh *strictHandler) MarkAllNotificationsRead(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params MarkAllNotificationsReadParams) {
 	var request MarkAllNotificationsReadRequestObject
 
 	request.Workspace = workspace
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.MarkAllNotificationsRead(ctx, request.(MarkAllNotificationsReadRequestObject))
@@ -50143,11 +51775,12 @@ func (sh *strictHandler) DeleteViewBackgroundImage(w http.ResponseWriter, r *htt
 }
 
 // GetViewBackgroundImage operation middleware
-func (sh *strictHandler) GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID) {
+func (sh *strictHandler) GetViewBackgroundImage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params GetViewBackgroundImageParams) {
 	var request GetViewBackgroundImageRequestObject
 
 	request.Workspace = workspace
 	request.View = view
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetViewBackgroundImage(ctx, request.(GetViewBackgroundImageRequestObject))
@@ -50529,6 +52162,34 @@ func (sh *strictHandler) GetWorkflow(w http.ResponseWriter, r *http.Request, wor
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetWorkflowResponseObject); ok {
 		if err := validResponse.VisitGetWorkflowResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DiscardWorkflowDraft operation middleware
+func (sh *strictHandler) DiscardWorkflowDraft(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params DiscardWorkflowDraftParams) {
+	var request DiscardWorkflowDraftRequestObject
+
+	request.Workspace = workspace
+	request.Workflow = workflow
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DiscardWorkflowDraft(ctx, request.(DiscardWorkflowDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DiscardWorkflowDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DiscardWorkflowDraftResponseObject); ok {
+		if err := validResponse.VisitDiscardWorkflowDraftResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -141,9 +143,12 @@ var probeRoutes = map[string]bool{"/api/v2/health": true, "/api/v2/ready": true}
 type headerKey struct{}
 
 // retryAfterMinute marks a rate-limited answer: identity limits count per minute (A01-6).
-func retryAfterMinute(ctx context.Context) {
+func retryAfterMinute(ctx context.Context) { retryAfter(ctx, time.Minute) }
+
+// retryAfter sets Retry-After on the answer to ctx's request, rounded up to whole seconds.
+func retryAfter(ctx context.Context, wait time.Duration) {
 	if h, ok := ctx.Value(headerKey{}).(http.Header); ok {
-		h.Set("Retry-After", "60")
+		h.Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 	}
 }
 
@@ -182,13 +187,12 @@ func authenticate(log *slog.Logger, sec Security, ids *identity.Service) func(ht
 			if c, err := r.Cookie(sec.oidcCookieName()); err == nil {
 				ctx = context.WithValue(ctx, oidcBindingKey{}, c.Value)
 			}
-			bearer := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+			token, bearer := bearerToken(r)
 			unsafe := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
 			if unsafe && !bearer && !csrfExempt[r.URL.Path] && !isGitWebhook(r) && r.Header.Get("Origin") != sec.origin() {
 				problem(w, r.WithContext(ctx), http.StatusForbidden, "csrf_origin_mismatch", originRefusal(r, sec.origin()))
 				return
 			}
-			token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 			var err error
 			if bearer && ids != nil && strings.HasPrefix(token, tenancy.TokenPrefix) {
 				// API tokens are admitted per operation by admitToken (ADR 0044).
@@ -241,7 +245,7 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 	case errors.Is(err, identity.ErrWeakPassword):
 		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("password", "length", "Use 12 to 256 characters."))
 	case errors.Is(err, identity.ErrInvalidName):
-		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("displayName", "length", "Use 1 to 200 characters."))
+		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("displayName", "length", "Use 1 to 200 characters on one line, without hidden formatting characters."))
 	case errors.Is(err, identity.ErrBadSetupToken):
 		return 403, h.prob(ctx, 403, "invalid_setup_token", "The setup token is invalid or expired.")
 	case errors.Is(err, identity.ErrSetupDone):
@@ -257,6 +261,8 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 		return 403, h.prob(ctx, 403, "recent_auth_required", "Confirm your password again to continue.")
 	case errors.Is(err, identity.ErrSecondFactorRequired):
 		return 403, h.prob(ctx, 403, "second_factor_required", "Sign out and sign in again with your passkey, or with your password and authenticator code, to change your sign-in methods.")
+	case errors.Is(err, identity.ErrAccountDisabled):
+		return 403, h.prob(ctx, 403, "account_disabled", "Your account is disabled, so your password was not changed. Ask an administrator to enable it, then use this recovery token again.")
 	case errors.Is(err, identity.ErrInvalidToken):
 		return 400, h.prob(ctx, 400, "invalid_token", "This link is invalid, already used, or expired.")
 	case errors.Is(err, identity.ErrInviteExists):
@@ -361,7 +367,16 @@ func (h *handlers) Logout(ctx context.Context, _ api.LogoutRequestObject) (api.L
 	return api.Logout204Response{Headers: api.Logout204ResponseHeaders{SetCookie: &clear}}, nil
 }
 
-func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.GetMeResponseObject, error) {
+// nobodySignedIn: the request asked for 204 instead of 401 when it has no session, and has none.
+func nobodySignedIn(ctx context.Context, optional *bool) bool {
+	_, ok := principalFrom(ctx)
+	return !ok && optional != nil && *optional
+}
+
+func (h *handlers) GetMe(ctx context.Context, req api.GetMeRequestObject) (api.GetMeResponseObject, error) {
+	if nobodySignedIn(ctx, req.Params.Optional) {
+		return api.GetMe204Response{}, nil
+	}
 	p, pr, code := h.signedIn(ctx)
 	if pr != nil {
 		return api.GetMedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
@@ -376,6 +391,7 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 		return nil, err
 	}
 	out.HasPassword = &has
+	out.RecentAuthSeconds = new(h.Identity.RecentAuthSeconds(p))
 	return api.GetMe200JSONResponse(out), nil
 }
 
@@ -410,7 +426,10 @@ func (h *handlers) RevokeMySession(ctx context.Context, req api.RevokeMySessionR
 	return api.RevokeMySession204Response{}, nil
 }
 
-func (h *handlers) GetMyPreferences(ctx context.Context, _ api.GetMyPreferencesRequestObject) (api.GetMyPreferencesResponseObject, error) {
+func (h *handlers) GetMyPreferences(ctx context.Context, req api.GetMyPreferencesRequestObject) (api.GetMyPreferencesResponseObject, error) {
+	if nobodySignedIn(ctx, req.Params.Optional) {
+		return api.GetMyPreferences204Response{}, nil
+	}
 	p, pr, code := h.signedIn(ctx)
 	if pr != nil {
 		return api.GetMyPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil

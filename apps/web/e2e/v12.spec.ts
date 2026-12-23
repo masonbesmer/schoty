@@ -431,9 +431,10 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await expect(urgent.locator(".card-label")).toHaveText([`frontend-${run}`]);
   await expect(urgent.getByText("Blocked", { exact: true })).toBeVisible();
   const due = urgent.locator("time");
-  await expect(due).toHaveText(/^Due Dec 10(, 2026)?$/u);
+  // Past and still open, so it reads as overdue (P07-018).
+  await expect(due).toHaveText(/^Overdue, Dec 10(, 2026)?$/u);
   await expect(due).toHaveAttribute("dateTime", "2026-12-10");
-  await expect(due).toHaveAttribute("data-tooltip", "Thursday, December 10, 2026");
+  await expect(due).toHaveAttribute("data-tooltip", "Overdue, due Thursday, December 10, 2026");
   await expect(card(issues.highLabelled).getByText("Blocked", { exact: true })).toHaveCount(0);
   await expect(card(longTitle)).toBeVisible();
   expect(await movesOverTitles(owner)).toEqual([]);
@@ -460,7 +461,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await viewAction(owner, "View settings");
   const settings = owner.getByRole("dialog", { name: "View settings" });
   const fields = settings.getByRole("group", { name: "Card fields" });
-  for (const field of ["Type", "Status", "Priority", "Assignees", "Labels", "Dates", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).uncheck();
+  for (const field of ["Type", "Status", "Priority", "Assignees", "Labels", "Dates", "Milestone", "Sub-issues", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).uncheck();
   await noViolations(owner, "view settings card fields");
   await settings.getByRole("button", { name: "Save view" }).click();
   await expect(settings).toBeHidden();
@@ -484,7 +485,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   const row = owner.locator(".issue-row").filter({ hasText: `Urgent mine ${run}` });
   await expect(row.locator(".avatars")).toContainText("You");
   await expect(row.locator(".label-chip")).toHaveText([`frontend-${run}`]);
-  await expect(row.locator(".row-meta time")).toHaveAttribute("data-tooltip", "Thursday, December 10, 2026");
+  await expect(row.locator(".row-meta time")).toHaveAttribute("data-tooltip", "Overdue, due Thursday, December 10, 2026");
   await expect(row.locator(".blocked")).toBeVisible();
   expect(await wrapped(owner)).toEqual([]);
   await noViolations(owner, "project list rows");
@@ -533,7 +534,8 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await expect(menu).toBeHidden();
   await expect(title).toBeFocused();
 
-  // Change status offers exactly the transitions the server allows: from Backlog only "Plan", never "Start" or "Complete".
+  // Change status offers what the server allows, as the Status popup does (P12-002): the transition from Backlog ("Plan"), and
+  // direct moves to the other statuses, as this workflow has open transitions.
   const allowed = (await api<{ items: { name: string }[] }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}/transitions`)).items.map((t) => t.name);
   await owner.keyboard.press("Shift+F10");
   await toItem(owner, "Change status…");
@@ -542,7 +544,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   expect(allowed).toEqual(["Plan"]);
   // Each button names the status it leads to (A17-2); the transition's own name is its tooltip.
   await expect(status.getByRole("button", { name: "Move to To do" })).toBeVisible();
-  expect(await status.locator(".transitions button").allTextContents()).toEqual(["Move to To do"]);
+  expect(await status.locator(".transitions button").allTextContents()).toEqual(["Move to To do", "Move to In progress", "Move to Done", "Move to Canceled"]);
   await noViolations(owner, "status dialog");
   for (let tabs = 0; tabs < 10 && await focused(owner) !== "Move to To do"; tabs++) await owner.keyboard.press("Tab");
   expect(await focused(owner)).toBe("Move to To do");
@@ -638,7 +640,7 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   const move = owner.getByRole("dialog", { name: `Move to project: ${issue.key}` });
   await move.getByRole("combobox", { name: "Project" }).selectOption({ label: `Filter ops ${run}` });
   await expect(move.getByRole("status")).toContainText(`${issue.key} gets a new key in Filter ops ${run}: ${opsKey}-`);
-  await expect(move.getByRole("status")).toContainText(`It follows ${opsKey}'s Task workflow (the same workflow as now) and keeps the status Backlog.`);
+  await expect(move.getByRole("status")).toContainText(`It follows ${opsKey}’s Task workflow (the same workflow as now) and keeps the status Backlog.`);
   await expect(move.getByRole("status")).toContainText("Its labels belong to this project and are removed.");
   await noViolations(owner, "move confirmation");
   await move.getByRole("button", { name: `Move to ${opsKey}` }).click();
@@ -851,12 +853,17 @@ test("issue view: properties save on change with app popovers, and a stale versi
   await owner.keyboard.press("Enter");
   await expect.poll(async () => (await saved()).dueDate).toBe(localDay(1));
 
-  // The server holds a newer version than the one sent: the priority keeps the pick and offers the choice.
+  // Someone else changes the priority just before: the pick stays and the choice is offered. (A change of another field is
+  // no conflict, ADR 0177.)
   let once = true;
   await owner.route("**/api/v2/workspaces/*/issues/*", async (route) => {
     if (once && route.request().method() === "PATCH") {
       once = false;
-      await route.continue({ headers: { ...route.request().headers(), "if-match": "\"1\"" } });
+      const { version } = await api<{ version: number }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
+      expect((await owner.request.patch(`/api/v2/workspaces/${workspace}/issues/${issue.id}`, {
+        headers: { Origin: base, "If-Match": `"${String(version)}"` }, data: { priority: "high" },
+      })).ok()).toBe(true);
+      await route.continue();
     } else await route.continue();
   });
   await view.getByRole("button", { name: "Priority Urgent" }).click();
@@ -864,7 +871,7 @@ test("issue view: properties save on change with app popovers, and a stale versi
   const conflict = view.getByRole("alert").filter({ hasText: "Your priority edit is still here" });
   await expect(conflict).toContainText("This issue changed since you started editing");
   await expect(view.getByRole("button", { name: "Priority Low" })).toBeVisible();
-  expect((await saved()).priority).toBe("urgent");
+  expect((await saved()).priority).toBe("high");
   await noViolations(owner, "property conflict");
   await conflict.getByRole("button", { name: "Save my edits over the newer version" }).click();
   await expect(conflict).toHaveCount(0);
@@ -1096,10 +1103,10 @@ test("attachments, relations and children: each works for permitted users only, 
   await expect(relations.getByRole("listitem")).toHaveCount(2);
 
   // Children: a new child from the view, then the menu's parent action sets and clears another parent.
-  const children = view(owner, issue).getByRole("region", { name: "Child issues" });
+  const children = view(owner, issue).getByRole("region", { name: "Sub-issues" });
   await expect(children).toHaveCount(0);
   await view(owner, issue).getByRole("button", { name: "Add sub-issue" }).click();
-  const create = owner.getByRole("dialog", { name: `New child issue of ${issue.key}` });
+  const create = owner.getByRole("dialog", { name: `New sub-issue of ${issue.key}` });
   await create.getByLabel("Title").fill(`Child ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
   await expect(children.getByRole("listitem")).toHaveCount(1);
@@ -1209,7 +1216,7 @@ test("attachments, relations and children: each works for permitted users only, 
   const read = view(viewer, issue);
   await expect(read.getByRole("link", { name: "owner.txt" })).toBeVisible();
   await expect(read.getByRole("group", { name: "Relations" }).getByRole("listitem")).toHaveCount(2);
-  await expect(read.getByRole("region", { name: "Child issues" }).getByRole("listitem")).toHaveCount(1);
+  await expect(read.getByRole("region", { name: "Sub-issues" }).getByRole("listitem")).toHaveCount(1);
   await expect(read.getByRole("button", { name: /^(Delete|Remove|Add sub-issue|Set parent|Edit description|Add a description)/u })).toHaveCount(0);
 
   // Dana cannot relate an issue she cannot read; the owner, as manager, may delete Dana's file.
@@ -1482,7 +1489,7 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await close(owner, "My work", { page: "home" });
   await search.fill(`Low ${run}`);
   await search.press("Enter");
-  await owner.getByRole("button", { name: new RegExp(`Low ${run}`, "u") }).click();
+  await owner.getByRole("region", { name: "Issues" }).getByRole("link", { name: new RegExp(`Low ${run}`, "u") }).click();
   await expect(owner.getByRole("region", { name: new RegExp(`Low ${run}$`, "u") })).toBeVisible();
   await close(owner, `Results for “Low ${run}”`, { q: `Low ${run}` });
 

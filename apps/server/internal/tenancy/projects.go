@@ -101,7 +101,7 @@ func (s *Service) CreateProject(ctx context.Context, actor, workspace uuid.UUID,
 		if !projectKeyPattern.MatchString(input.Key) {
 			return ErrInvalidProjectKey
 		}
-		name, err := normalizeName(input.Name)
+		name, err := normalizeName(input.Name, "")
 		if err != nil {
 			return err
 		}
@@ -147,7 +147,7 @@ func (s *Service) UpdateProject(ctx context.Context, actor, workspace, project u
 		name, visibility := current.Name, current.Visibility
 		if input.Name != nil {
 			var err error
-			name, err = normalizeName(*input.Name)
+			name, err = normalizeName(*input.Name, current.Name)
 			if err != nil {
 				return err
 			}

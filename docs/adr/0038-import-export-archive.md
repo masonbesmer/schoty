@@ -1,6 +1,6 @@
 # ADR 0038 — Organization archive export and import
 
-- Status — Accepted; Markdown metadata amended by ADR 0099: milestone, parent and relations; row order amended by ADR 0116: parents first on export, any order on import; import amended by ADR 0123: new ids keep the archive's id order and a service identity's disabled placeholder is reused
+- Status — Accepted; Markdown metadata amended by ADR 0099: milestone, parent and relations; row order amended by ADR 0116: parents first on export, any order on import; import amended by ADR 0123: new ids keep the archive's id order and a service identity's disabled placeholder is reused; ADR 0181 adds file names, the import result and worded refusals
 - Date — 2026-12-03
 
 ## Context

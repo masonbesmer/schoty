@@ -2,6 +2,7 @@ package tenancy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -102,6 +103,19 @@ func (s *Service) PurgeWorkspace(ctx context.Context, admin, workspace uuid.UUID
 		} else if err != nil {
 			return err
 		}
+		// Read before the row is gone: the purge record is all that is left to say which workspace it was (ADR 0180).
+		var name, slug string
+		if err := db.ScopeAnyWorkspace(ctx, tx, workspace); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT name, slug FROM workspaces WHERE id = $1`, workspace).Scan(&name, &slug); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `SELECT set_config('schoty.workspace_id', '', true)`); err != nil {
+			return err
+		}
 		if err := q.PurgeWorkspace(ctx, workspace); isNoData(err) {
 			return ErrNotFound
 		} else if err != nil {
@@ -112,8 +126,17 @@ func (s *Service) PurgeWorkspace(ctx context.Context, admin, workspace uuid.UUID
 				return err
 			}
 		}
+		// The disabled accounts an import made for this workspace go with it, unless something else needs them (ADR 0181).
+		placeholders, err := q.PurgeImportPlaceholders(ctx)
+		if err != nil {
+			return err
+		}
 		target, kind := workspace.String(), "workspace"
-		row := sqlcdb.InsertAuditParams{ActorUserID: &admin, Action: "workspace.purged", TargetType: &kind, TargetID: &target, Details: []byte("{}")}
+		details, err := json.Marshal(map[string]any{"name": name, "slug": slug, "placeholderAccounts": placeholders})
+		if err != nil {
+			return err
+		}
+		row := sqlcdb.InsertAuditParams{ActorUserID: &admin, Action: "workspace.purged", TargetType: &kind, TargetID: &target, Details: details}
 		meta.apply(&row)
 		return q.InsertAudit(ctx, row)
 	})

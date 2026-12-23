@@ -1,6 +1,6 @@
 # ADR 0143 — Workspace members read each other's names; disabled people stay on their issues
 
-- Status — Accepted
+- Status — Accepted; carried through to every place the server sends a name by ADR 0173
 - Date — 2026-12-18
 - Amends — ADR 0010 (member directory), ADR 0059 (assignable people and names)
 - QA — 419a3f8a findings A17-6, A08-2, A12-2

@@ -66,8 +66,8 @@ async function invitedAccount(browser: Browser, owner: Page, name: string) {
 test("A15-14: keyboard focus follows Set up authenticator and Cancel enrollment", async ({ page }) => {
   await signInOwner(page);
   await page.goto("/account");
-  await page.getByLabel("Password for two-step verification").fill(ownerPassword);
-  await page.getByLabel("Password for two-step verification").press("Enter");
+  await page.getByRole("button", { name: "Set up authenticator" }).focus();
+  await page.keyboard.press("Enter");
   await expect(page.getByLabel("Verify authenticator code")).toBeFocused();
   await page.getByRole("button", { name: "Cancel enrollment" }).focus();
   await page.keyboard.press("Enter");

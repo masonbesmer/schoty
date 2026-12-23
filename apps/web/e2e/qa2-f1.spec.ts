@@ -67,8 +67,8 @@ test("A07-1: moving a Done issue into a closed workflow whose rules it does not 
   const gateKey = `GM${run.toUpperCase()}`;
   await expect(move.getByRole("status")).toContainText("keeps the status Done");
   await move.getByRole("button", { name: `Move to ${gateKey}` }).click();
-  await expect(move.getByRole("alert")).toHaveText(`${gateKey}'s Task workflow doesn't let ${issue.key} arrive in Done: a required field is empty. `
-    + `Change its status here first, then move it and continue with ${gateKey}'s transitions.`);
+  await expect(move.getByRole("alert")).toHaveText(`${gateKey}’s Task workflow doesn’t let ${issue.key} arrive in Done: a required field is empty. `
+    + `Change its status here first, then move it and continue with ${gateKey}’s transitions.`);
   const stored = await call<{ projectId: string; status: string }>(page, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
   expect(stored).toMatchObject({ projectId: ops, status: "done" });
   expect(gate).toBeTruthy();

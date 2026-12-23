@@ -2,12 +2,14 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { APIError, api, check, data, message, pages, versionTag } from "../api.ts";
-import { Alert, focusSoon, val } from "../forms.tsx";
+import { focusNext, focusSoon } from "../focus.ts";
+import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
-import { Forbidden, useAdminAction } from "./common.tsx";
+import { Forbidden, StoredSelect, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
+import { TableScroll } from "../Table.tsx";
 
 type Install = components["schemas"]["PluginInstall"];
 type Review = components["schemas"]["PluginReview"];
@@ -26,10 +28,39 @@ const eventLabel: Record<string, string> = {
 };
 // Refusal codes in words (A10-8); the server's own message wins when it sends one.
 const fieldErrorText: Record<string, string> = { required: "Required.", invalid: "Not a valid value for this field.", unknown: "Not a field of this plugin.",
-  https_url_required: "Must be an https:// address.", not_allowed: "Is a private or loopback address, which Schoty does not send webhooks to.",
-  unsupported: "Is not a plugin API version this Schoty supports.", unknown_or_duplicate: "Lists a scope or event this Schoty does not know, or one twice." };
-const manifestFieldLabel: Record<string, string> = { endpoint: "Endpoint", apiVersion: "API version", scopes: "Scopes", events: "Events", manifest: "Manifest",
-  name: "Name", publisher: "Publisher", version: "Version", configSchema: "Settings schema" };
+  https_url_required: "Must be an https:// address, without a user name, a password or a “#” part.", not_allowed: "Is a private or loopback address, which Schoty does not send webhooks to.",
+  unsupported: "Is not a value this Schoty supports.", unknown_or_duplicate: "Lists something this Schoty does not know, or one thing twice.",
+  unknown_field: "Is not something a manifest can have. Remove it, or check its spelling and letter case.", wrong_type: "Has the wrong type, such as text where a number belongs.",
+  too_large: "Is too large.", too_long: "Is too long.", too_many: "Has too many entries.", reverse_dns_required: "Must be a reverse domain name in lower case, like com.example.my-plugin.",
+  other_origin: "Must be on the same host as the endpoint.", object_required: "Must be “object”.", invalid_name: "Has a name that is not a letter followed by letters, digits or underscores.",
+  keyword_not_allowed: "Has a limit that does not go with its type: lengths and choices are for text, minimum and maximum for numbers.",
+  invalid_length: "Has lengths outside 0 to 10,000, or a minimum above the maximum.", invalid_range: "Has a minimum above its maximum." };
+/** What a refusal means for one field, where the general words would not help. */
+const manifestErrorText: Record<string, string> = {
+  "apiVersion unsupported": "Is not a plugin API version this Schoty supports. It must be 2.", "manifestVersion unsupported": "Must be 1.",
+  "version invalid": "Must be three numbers, like 1.4.0.", "description too_long": "Is longer than 1,000 characters.", "manifest too_large": "Is larger than 64 KiB.",
+  "links too_many": "Has more than 5 entries.", "configSchema.properties too_many": "Has more than 50 settings.",
+  "scopes unknown_or_duplicate": "Must list one or more of issues:read, issues:write, agent and mcp, each once.",
+  "events unknown_or_duplicate": "Lists an event this Schoty does not know, or one twice.",
+  "configSchema.required unknown_or_duplicate": "Lists a setting that is not in properties, or one twice." };
+const manifestFieldLabel: Record<string, string> = { endpoint: "Endpoint", apiVersion: "API version", manifestVersion: "Manifest version", id: "Plugin id", scopes: "Scopes", events: "Events",
+  manifest: "Manifest", name: "Name", publisher: "Publisher", version: "Version", description: "Description", links: "Issue links", configSchema: "Settings" };
+
+/** A refused place of the manifest in words, with its path when it is inside something: "Issue link 1, url (links[0].url)". */
+export function manifestPlace(path: string): string {
+  if (manifestFieldLabel[path]) return manifestFieldLabel[path];
+  const link = /^links\[(\d+)\](?:\.(.+))?$/u.exec(path);
+  if (link) return `Issue link ${String(Number(link[1]) + 1)}${link[2] ? `, ${link[2]}` : ""} (${path})`;
+  const setting = /^configSchema\.properties\.([^.]+)(?:\.(.+))?$/u.exec(path);
+  if (setting) return `Setting “${setting[1] ?? ""}”${setting[2] ? `, ${setting[2]}` : ""} (${path})`;
+  return path.startsWith("configSchema.") ? `Settings, ${path.slice("configSchema.".length)} (${path})` : `“${path}”`;
+}
+
+/** Everything a review refused, one sentence each. */
+export const manifestProblems = (errors: { field: string; code: string; message?: string | undefined }[]) => errors.map((item) => {
+  const text = manifestErrorText[`${item.field} ${item.code}`] ?? fieldErrorText[item.code] ?? item.message ?? `Is not valid (${item.code}).`;
+  return `${manifestPlace(item.field)}: ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+});
 /** A refusal of a whole project list empty or not: installing with no project means the plugin reads and receives nothing (A10-7). */
 const noProjectQuestion = (name: string, action: string) => ({ title: `${action} with no project?`,
   detail: `${name} will not be able to read any project, and no events will be sent to it, until you give it a project.`, action });
@@ -39,6 +70,11 @@ function fieldErrors(error: unknown): FieldErrors {
   if (!(error instanceof APIError)) return {};
   return Object.fromEntries((error.problem?.fieldErrors ?? []).map((item) => [item.field, fieldErrorText[item.code] ?? item.message ?? item.code]));
 }
+
+/** Whether the forms show all of these at their own fields, so no message of the whole form repeats them (P22-007). */
+const shownAtFields = (errors: FieldErrors) => Object.keys(errors).length > 0
+  && Object.keys(errors).every((field) => field.startsWith("config.") || field === "projects" || field === "grant");
+const firstInvalid = () => document.querySelector("form [aria-invalid=true], form fieldset[aria-describedby] input");
 
 /** Moves focus to a region that replaces the control the user just used. */
 function useFocusOnMount<T extends HTMLElement>() {
@@ -80,11 +116,11 @@ function ConfigFields({ schema, values, errors }: { schema: ConfigSchema; values
         input = <label className="check"><input type="checkbox" {...common} defaultChecked={current === true} /> {property.title}</label>;
       } else {
         const control = property.enum
-          ? <select {...common} required={required} defaultValue={typeof current === "string" ? current : ""}>
+          ? <StoredSelect {...common} required={required} defaultValue={typeof current === "string" ? current : ""}>
             {!required && <option value="">Not set</option>}
             {required && current === undefined && <option value="" disabled>Choose…</option>}
             {property.enum.map((option) => <option key={option} value={option}>{option}</option>)}
-          </select>
+          </StoredSelect>
           : property.type === "number"
             ? <input {...common} type="number" step="any" required={required} min={property.minimum} max={property.maximum}
               defaultValue={typeof current === "number" ? current : ""} />
@@ -134,7 +170,7 @@ function Secret({ label, value }: { label: string; value: string }) {
     <code className="one-time">{value}</code>
     <button type="button" className="secondary" onClick={() => {
       void navigator.clipboard.writeText(value).then(() => { setCopied("Copied"); }, () => { setCopied("Could not copy. Select the text and copy it."); });
-    }}>Copy {label.toLowerCase()}</button> {copied && <span>{copied}</span>}
+    }}>Copy {label.replace("Webhook", "webhook")}</button> {copied && <span>{copied}</span>}
   </div>;
 }
 
@@ -171,7 +207,7 @@ export function Plugins() {
   const action = useAdminAction();
   const installing = useAdminAction();
   const [pasted, setPasted] = useState<{ manifest: Record<string, unknown>; review: Review }>();
-  const [pasteError, setPasteError] = useState<{ text: string; fields: FieldErrors }>({ text: "", fields: {} });
+  const [pasteError, setPasteError] = useState<{ text: string; problems: string[] }>({ text: "", problems: [] });
   const [installed, setInstalled] = useState<components["schemas"]["PluginInstallCreated"]>();
   const [errors, setErrors] = useState<FieldErrors>({});
   const list = useQuery({
@@ -195,7 +231,7 @@ export function Plugins() {
         focusSoon("plugin-detail-title");
       }} />}
       {list.data?.length === 0 && <p className="muted">No plugins installed.</p>}
-      {list.data && list.data.length > 0 && <div className="table-scroll"><table className="issues">
+      {list.data && list.data.length > 0 && <TableScroll label="Installed" actions cards><table className="issues">
         <caption className="visually-hidden">Installed plugins</caption>
         <thead><tr><th scope="col">Plugin</th><th scope="col">Publisher</th><th scope="col">Sends data to</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{list.data.map((item) => <tr key={item.id}>
@@ -204,52 +240,51 @@ export function Plugins() {
           <td><code>{host(item.manifest)}</code></td>
           <td>{item.enabled ? "Enabled" : "Disabled"}</td>
           <td><button className="secondary" aria-current={item.id === route.item ? "true" : undefined}
-            onClick={() => { navigate({ workspace, settings: "plugins", item: item.id }); }}>Manage<span className="visually-hidden"> {item.manifest.name}</span></button></td>
+            onClick={() => { navigate({ workspace, settings: "plugins", item: item.id }); focusSoon("plugin-detail-title"); }}>Manage<span className="visually-hidden"> {item.manifest.name}</span></button></td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></TableScroll>}
     </section>
     {!pasted && !installed && <section className="panel" aria-labelledby="plugin-install-title">
       <h3 id="plugin-install-title">Install a plugin</h3>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        const text = val(new FormData(event.currentTarget), "manifest");
+      <Form action={action} submit={(fields) => {
+        const text = val(fields, "manifest");
         let manifest: unknown;
-        try { manifest = JSON.parse(text); } catch { setPasteError({ text: "The manifest is not valid JSON.", fields: {} }); return; }
-        if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) { setPasteError({ text: "The manifest must be a JSON object.", fields: {} }); return; }
+        try { manifest = JSON.parse(text); } catch { setPasteError({ text: "The manifest is not valid JSON.", problems: [] }); return; }
+        if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) { setPasteError({ text: "The manifest must be a JSON object.", problems: [] }); return; }
         const object = manifest as Record<string, unknown>;
-        setPasteError({ text: "", fields: {} });
+        setPasteError({ text: "", problems: [] });
         action.run(async () => {
           try {
             const review = data(await api.POST("/workspaces/{workspace}/plugins/review", { params: { path: { workspace } }, body: { manifest: object } }));
             setErrors({});
             setPasted({ manifest: object, review });
           } catch (error) {
-            const fields = fieldErrors(error);
-            if (Object.keys(fields).length === 0) throw error;
-            setPasteError({ text: "Schoty can’t install this manifest:", fields });
+            const problems = error instanceof APIError ? manifestProblems(error.problem?.fieldErrors ?? []) : [];
+            if (problems.length === 0) throw error;
+            setPasteError({ text: "Schoty can’t install this manifest:", problems });
           }
         });
       }}>
-        <fieldset disabled={action.busy}>
-          <label className="field"><span>Plugin manifest (JSON)</span>
-            <textarea id="plugin-manifest" name="manifest" rows={10} required spellCheck={false} aria-describedby="plugin-manifest-help"
-              aria-invalid={pasteError.text ? true : undefined} /></label>
-          <p id="plugin-manifest-help" className="muted">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
-          {pasteError.text && <div className="notice error" role="alert"><p>{pasteError.text}</p>
-            {Object.keys(pasteError.fields).length > 0 && <ul>{Object.entries(pasteError.fields).map(([field, text]) =>
-              <li key={field}>{manifestFieldLabel[field] ?? field}: {text.charAt(0).toLowerCase() + text.slice(1)}</li>)}</ul>}</div>}
-          <Alert>{action.error}</Alert>
-          <button type="submit">Review plugin</button>
-        </fieldset>
-      </form>
+        <label className="field"><span>Plugin manifest (JSON)</span>
+          <textarea id="plugin-manifest" name="manifest" rows={10} required spellCheck={false} aria-describedby="plugin-manifest-help"
+            aria-invalid={pasteError.text ? true : undefined} /></label>
+        <p id="plugin-manifest-help" className="muted">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
+        {pasteError.text && <div className="notice error" role="alert"><p>{pasteError.text}</p>
+          {pasteError.problems.length > 0 && <ul>{pasteError.problems.map((text) => <li key={text}>{text}</li>)}</ul>}</div>}
+        <FormError />
+        <button type="submit">Review plugin</button>
+      </Form>
     </section>}
     {pasted && <section className="panel" aria-labelledby="plugin-review-title">
       <ReviewHeading name={pasted.review.manifest.name} />
       <p>Check what this plugin asks for. Installing gives it an API token with these scopes in the projects you choose, and sends the chosen events to its endpoint.</p>
       <ManifestFacts manifest={pasted.review.manifest} endpointHost={pasted.review.endpointHost} />
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
+      {pasted.review.endpointWarning && <p className="notice warning"><strong>Deliveries would fail.</strong> {pasted.review.endpointWarning === "private_address"
+        ? <><code>{pasted.review.endpointHost}</code> leads to a private address, which Schoty does not send webhooks to unless the server operator lists the host in <code>SCHOTY_PLUGIN_PRIVATE_HOSTS</code>.</>
+        : <>Schoty finds no address for <code>{pasted.review.endpointHost}</code>. Check it with the plugin’s publisher.</>} You can still install the plugin.</p>}
+      {/* Its own action: Cancel drops the review and its error with it (A10-9). */}
+      {installing.dialog}
+      <Form action={installing} onChange={() => { setErrors({}); }} submit={(fields) => {
         const { manifest, review } = pasted;
         const install = () => { installing.run(async () => {
           try {
@@ -263,28 +298,40 @@ export function Plugins() {
             setInstalled(created);
             await refresh();
           } catch (error) {
-            setErrors(fieldErrors(error));
-            throw error;
+            const refused = fieldErrors(error);
+            setErrors(refused);
+            if (!shownAtFields(refused)) throw error;
+            focusNext(firstInvalid)();
           }
         }); };
         if (chosenProjects(fields).length === 0) ask(noProjectQuestion(review.manifest.name, "Install"), install); else install();
       }}>
-        {/* Its own action: Cancel drops the review and its error with it (A10-9). */}
-        {installing.dialog}
-        <fieldset disabled={installing.busy}>
-          <ProjectPicker projects={pasted.review.projects} chosen={[]} grant="viewer" errors={errors} />
-          <ConfigFields schema={pasted.review.manifest.configSchema} values={{}} errors={errors} />
-          <Alert>{installing.error}</Alert>
-          <div className="actions">
-            <button type="submit">Install {pasted.review.manifest.name}</button>
-            <button type="button" className="secondary" onClick={() => { setPasted(undefined); setErrors({}); focusSoon("plugin-manifest"); }}>Cancel</button>
-          </div>
-        </fieldset>
-      </form>
+        <ProjectPicker projects={pasted.review.projects} chosen={[]} grant="viewer" errors={errors} />
+        <ConfigFields schema={pasted.review.manifest.configSchema} values={{}} errors={errors} />
+        <FormError />
+        <div className="actions">
+          <button type="submit">Install {pasted.review.manifest.name}</button>
+          <button type="button" className="secondary" onClick={() => { setPasted(undefined); setErrors({}); focusSoon("plugin-manifest"); }}>Cancel</button>
+        </div>
+      </Form>
     </section>}
     {selected && <PluginDetail key={selected.id} install={selected} onChanged={refresh} />}
   </>;
 }
+
+type Delivery = components["schemas"]["PluginDelivery"];
+const deliveryStatus: Record<Delivery["status"], string> = { pending: "Waiting", retrying: "Trying again", delivered: "Delivered", failed: "Failed", dropped: "Dropped", skipped: "Skipped" };
+const dropped: Record<NonNullable<Delivery["dropReason"]>, string> = {
+  backlog_full: "1,000 deliveries were already waiting.", endpoint_not_allowed: "The endpoint has a private address that this server does not allow.",
+  endpoint_refused: "The endpoint refused it.",
+};
+const noAnswer: Record<NonNullable<Delivery["lastError"]>, string> = {
+  host_not_found: "The endpoint’s host has no address.", tls: "The endpoint’s certificate is not trusted.", timeout: "The endpoint did not answer in time.", unreachable: "The endpoint could not be reached.",
+};
+/** Why a delivery is where it is, in words; empty when its status says it all (P22-005). */
+export const deliveryReason = (item: Pick<Delivery, "status" | "dropReason" | "lastError">) =>
+  item.dropReason ? dropped[item.dropReason] : item.lastError ? noAnswer[item.lastError]
+    : item.status === "skipped" ? "The plugin was disabled or may no longer read this." : "";
 
 function ReviewHeading({ name }: { name: string }) {
   const ref = useFocusOnMount<HTMLHeadingElement>();
@@ -312,17 +359,34 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/plugins/{install}/deliveries", { params: { path: { workspace, install: install.id } }, signal })).items,
   });
   // Projects granted earlier stay listed even if the caller cannot see them in the project list.
-  const grantable = [...install.projects, ...(projects.data ?? []).filter((p) => !p.archivedAt && !install.projects.some((g) => g.id === p.id))];
+  // In the review's order, by key (P22-016).
+  const grantable = [...install.projects, ...(projects.data ?? []).filter((p) => !p.archivedAt && !install.projects.some((g) => g.id === p.id))]
+    .sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+  // A refused save fetches what the plugin has now (P22-010). The forms keep what was typed until the user loads that.
+  const [stale, setStale] = useState(false);
+  const [round, setRound] = useState(0);
+  const refused = async (result: { response: Response }) => {
+    if (result.response.status !== 412) return;
+    await onChanged();
+    setStale(true);
+    throw new Error(`${name} was changed in another tab or by someone else, so nothing was done. Check it and try again.`);
+  };
   const patch = (body: components["schemas"]["PluginInstallPatch"], done: string) => {
     setNotice("");
     action.run(async () => {
       try {
-        data(await api.PATCH("/workspaces/{workspace}/plugins/{install}", { params, body }));
+        const result = await api.PATCH("/workspaces/{workspace}/plugins/{install}", { params, body });
+        await refused(result);
+        data(result);
       } catch (error) {
-        setErrors(fieldErrors(error));
-        throw error;
+        const fields = fieldErrors(error);
+        setErrors(fields);
+        if (!shownAtFields(fields)) throw error;
+        focusNext(firstInvalid)();
+        return;
       }
       setErrors({});
+      setStale(false);
       setNotice(done);
       await onChanged();
     });
@@ -331,8 +395,10 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
   return <section className="panel" aria-labelledby="plugin-detail-title">
     <h3 id="plugin-detail-title" tabIndex={-1}>{name}</h3>
     <ManifestFacts manifest={install.manifest} endpointHost={host(install.manifest)} />
-    <p>{install.enabled ? "Enabled" : "Disabled: no webhooks are sent and its token is suspended."} Token <code>{install.tokenPrefix}…</code></p>
+    <p>{install.enabled ? "Enabled" : "Disabled: no webhooks are sent and its token is suspended."}</p>
+    <p className="muted">API token <code>{install.tokenPrefix}…</code></p>
     <Alert>{action.error}</Alert>
+    {stale && <p className="notice">The settings and projects below are as you had them. <button type="button" className="secondary" onClick={() => { setRound(round + 1); setStale(false); action.clear(); }}>Show what {name} has now</button></p>}
     {notice && <p role="status">{notice}</p>}
     {secret && <Secrets secret={secret} onDone={() => { setSecret(undefined); focusSoon("plugin-rotate"); }} />}
     <div className="actions">
@@ -343,13 +409,15 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
         ask({ title: `Rotate the webhook secret of ${name}?`, detail: "Webhooks are signed with the new secret from now on.", action: "Rotate secret" }, () => {
           setNotice("");
           action.run(async () => {
-            const rotated = data(await api.POST("/workspaces/{workspace}/plugins/{install}/rotate-secret", { params }));
+            const result = await api.POST("/workspaces/{workspace}/plugins/{install}/rotate-secret", { params });
+            await refused(result);
+            const rotated = data(result);
             setSecret(rotated.webhookSecret);
             await onChanged();
           });
         });
       }}>Rotate webhook secret</button>
-      <button className="secondary" disabled={action.busy || !install.enabled} onClick={() => {
+      <button className="secondary" disabled={action.busy || !install.enabled} aria-describedby={install.enabled ? undefined : "plugin-ping-hint"} onClick={() => {
         setNotice("");
         action.run(async () => {
           check(await api.POST("/workspaces/{workspace}/plugins/{install}/ping", { params: { path: { workspace, install: install.id } } }));
@@ -358,56 +426,52 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
         });
       }}>Send ping</button>
     </div>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      patch({ config: readConfig(install.manifest.configSchema, new FormData(event.currentTarget)) }, "Settings saved.");
+    {!install.enabled && <p id="plugin-ping-hint" className="hint">Enable {name} to send a ping.</p>}
+    <Form key={`settings-${String(round)}`} action={action} onChange={() => { setErrors({}); }} submit={(fields) => {
+      patch({ config: readConfig(install.manifest.configSchema, fields) }, "Settings saved.");
     }}>
-      <fieldset disabled={action.busy}>
-        <ConfigFields schema={install.manifest.configSchema} values={install.config} errors={errors} />
-        {Object.keys(install.manifest.configSchema.properties).length > 0 && <button type="submit">Save settings</button>}
-      </fieldset>
-    </form>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+      <ConfigFields schema={install.manifest.configSchema} values={install.config} errors={errors} />
+      <FormError />
+      {Object.keys(install.manifest.configSchema.properties).length > 0 && <button type="submit">Save settings</button>}
+    </Form>
+    <Form key={`projects-${String(round)}`} action={action} submit={(fields) => {
       const save = () => { patch({ projects: chosenProjects(fields), grant: chosenGrant(fields) }, "Project access saved."); };
       if (chosenProjects(fields).length === 0) ask(noProjectQuestion(name, "Save project access"), save); else save();
     }}>
-      <fieldset disabled={action.busy}>
-        {projects.error && <Alert>{message(projects.error)}</Alert>}
-        <ProjectPicker projects={grantable} chosen={install.projects.map((p) => p.id)} grant={install.grant} errors={errors} />
-        <button type="submit">Save project access</button>
-      </fieldset>
-    </form>
+      {projects.error && <Alert>{message(projects.error)}</Alert>}
+      <ProjectPicker projects={grantable} chosen={install.projects.map((p) => p.id)} grant={install.grant} errors={errors} />
+      <FormError />
+      <button type="submit">Save project access</button>
+    </Form>
     <h4>Recent deliveries</h4>
     {deliveries.error && <Alert>{message(deliveries.error)}</Alert>}
     {deliveries.data?.length === 0 && <p className="muted">No deliveries yet.</p>}
-    {deliveries.data && deliveries.data.length > 0 && <div className="table-scroll"><table className="issues">
+    {deliveries.data && deliveries.data.length > 0 && <TableScroll label="Deliveries" cards><table className="issues">
       <caption className="visually-hidden">Recent deliveries of {name}</caption>
       <thead><tr><th scope="col">Event</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Response</th><th scope="col">Updated</th></tr></thead>
       <tbody>{deliveries.data.map((item) => <tr key={item.id}>
-        <td>{eventLabel[item.eventType] ?? item.eventType}</td><td>{item.status}{item.dropReason === "backlog_full" && " (backlog full)"}</td><td>{item.attempts}</td>
-        <td>{item.responseCode ?? "—"}</td><td><time dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time></td>
+        <td>{eventLabel[item.eventType] ?? item.eventType}</td><td><span>{deliveryStatus[item.status]}{deliveryReason(item) && <><br /><span className="muted">{deliveryReason(item)}</span></>}</span></td><td>{item.attempts}</td>
+        <td>{item.responseCode}</td><td><time dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time></td>
       </tr>)}</tbody>
-    </table></div>}
+    </table></TableScroll>}
     <button className="secondary" disabled={deliveries.isFetching} onClick={() => void deliveries.refetch()}>Refresh deliveries</button>
-    <form className="danger-zone" onSubmit={(event) => {
-      event.preventDefault();
+    <Form className="danger-zone" action={action} submit={() => {
       if (confirmName !== name) return;
       action.run(async () => {
-        check(await api.DELETE("/workspaces/{workspace}/plugins/{install}", { params }));
+        const result = await api.DELETE("/workspaces/{workspace}/plugins/{install}", { params });
+        await refused(result);
+        check(result);
         navigate({ workspace, settings: "plugins" });
         await onChanged();
         focusSoon("plugins-title");
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <legend>Uninstall</legend>
-        <p>Uninstalling revokes the plugin’s token, removes its project access, settings and webhook secret, and deletes its delivery log.</p>
-        <label className="field"><span>Type {name} to confirm</span>
-          <input value={confirmName} autoComplete="off" onChange={(event) => { setConfirmName(event.target.value); }} /></label>
-        <button type="submit" className="secondary danger" disabled={confirmName !== name}>Uninstall {name}</button>
-      </fieldset>
-    </form>
+      <legend>Uninstall</legend>
+      <p>Uninstalling revokes the plugin’s token, removes its project access, settings and webhook secret, and deletes its delivery log.</p>
+      <label className="field"><span>Type <code>{name}</code> to confirm</span>
+        <input value={confirmName} autoComplete="off" onChange={(event) => { setConfirmName(event.target.value); }} /></label>
+      <FormError />
+      <button type="submit" className="secondary danger" disabled={confirmName !== name}>Uninstall {name}</button>
+    </Form>
   </section>;
 }

@@ -56,7 +56,6 @@ var exportTables = []struct{ name, where string }{
 	{"issue_field_user_values", "workspace_id = $1"},
 	{"issue_relations", "workspace_id = $1"},
 	{"issue_comments", "workspace_id = $1"},
-	{"comment_revisions", "workspace_id = $1"},
 	{"issue_activity", "workspace_id = $1"},
 	{"issue_status_changes", "workspace_id = $1"},
 	{"issue_templates", "workspace_id = $1"},
@@ -101,29 +100,35 @@ var ExportExcluded = []struct {
 	{"audit_events", "The security audit log is instance data, not workspace content."},
 	{"outbox_events, outbox_dispatches", "Event delivery state."},
 	{"document_mentions", "Derived from descriptions and comments."},
+	{"comment_revisions", "Earlier versions of comments: text their authors changed or removed (ADR 0173)."},
 	{"issue_references", "Derived from descriptions and comments; rebuilt on import (ADR 0060)."},
 	{"issue_mutation_receipts, workflow_mutation_receipts, collaboration_receipts, view_creation_receipts", "Request idempotency records."},
 	{"csv_imports", "CSV import idempotency records: file SHA-256 and created issue keys, no file contents (ADR 0058)."},
 }
 
 // BeginExport authorizes a workspace owner or admin and records the export in the
-// audit log. The returned function streams NDJSON from one repeatable-read snapshot and
-// re-checks access inside that snapshot.
-func (s *Service) BeginExport(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, appVersion string) (func(context.Context, io.Writer) error, error) {
-	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
-		target, details := workspace.String(), []byte(`{"format":"`+ExportFormat+`","version":1}`)
+// audit log. It returns the workspace's slug, for the file name, and a function that streams
+// NDJSON from one repeatable-read snapshot and re-checks access inside that snapshot.
+func (s *Service) BeginExport(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, appVersion string) (string, func(context.Context, io.Writer) error, error) {
+	slug, err := s.auditExport(ctx, actor, workspace, meta, false)
+	return slug, func(ctx context.Context, out io.Writer) error {
+		return s.writeExport(ctx, actor, workspace, appVersion, out, nil)
+	}, err
+}
+
+// auditExport authorizes and records an export before it starts: the entry says who asked for the data, also when
+// the download then breaks off. It returns the workspace's slug.
+func (s *Service) auditExport(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, archive bool) (slug string, err error) {
+	err = s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, current Workspace) error {
+		slug = current.Slug
+		target, details := workspace.String(), fmt.Appendf(nil, `{"format":%q,"version":%d,"archive":%t}`, ExportFormat, ExportVersion, archive)
 		row := sqlcdb.InsertAuditParams{ActorUserID: &actor, WorkspaceID: &workspace, Action: "workspace.exported",
 			TargetType: new(string), TargetID: &target, Details: details}
 		*row.TargetType = "workspace"
 		meta.apply(&row)
 		return q.InsertAudit(ctx, row)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return func(ctx context.Context, out io.Writer) error {
-		return s.writeExport(ctx, actor, workspace, appVersion, out, nil)
-	}, nil
+	return slug, err
 }
 
 // exportFile is an attachment the archive must carry.
@@ -134,14 +139,12 @@ type exportFile struct {
 }
 
 // BeginArchiveExport is BeginExport as a ZIP with the attachment files (ADR 0038).
-func (s *Service) BeginArchiveExport(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, appVersion string) (func(context.Context, io.Writer) error, error) {
+func (s *Service) BeginArchiveExport(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, appVersion string) (string, func(context.Context, io.Writer) error, error) {
 	if s.attachments == nil {
-		return nil, ErrStorageUnavailable
+		return "", nil, ErrStorageUnavailable
 	}
-	if _, err := s.BeginExport(ctx, actor, workspace, meta, appVersion); err != nil {
-		return nil, err
-	}
-	return func(ctx context.Context, out io.Writer) error {
+	slug, err := s.auditExport(ctx, actor, workspace, meta, true)
+	return slug, func(ctx context.Context, out io.Writer) error {
 		z := zip.NewWriter(out)
 		entry, err := z.CreateHeader(&zip.FileHeader{Name: "export.ndjson", Method: zip.Deflate, Modified: time.Now().UTC()})
 		if err != nil {
@@ -170,7 +173,7 @@ func (s *Service) BeginArchiveExport(ctx context.Context, actor, workspace uuid.
 			}
 		}
 		return z.Close()
-	}, nil
+	}, err
 }
 
 // writeExport streams NDJSON from one repeatable-read snapshot after re-checking access.

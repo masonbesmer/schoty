@@ -1,14 +1,15 @@
 import { NavIcon } from "@schoty/design-tokens";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { api, data, message } from "./api.ts";
+import { api, data, pages } from "./api.ts";
 import { DateText } from "./Badges.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
 import { follow, href, type Route } from "./route.ts";
 import { useTimeZone } from "./time.ts";
-import { tip } from "./tooltip.ts";
+import { cut, tip } from "./tooltip.ts";
 import "./css/projects-home.css";
 import { Loading } from "./loading.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
 
 type Project = ReturnType<typeof useScope>["projects"][number];
 type Work = { issues: Issue[]; overdue: number };
@@ -28,9 +29,10 @@ const Tile = ({ project, large }: { project: Project; large?: boolean }) =>
   <span className={large ? "projects-tile large" : "projects-tile"} aria-hidden="true">{project.key.slice(0, 1)}</span>;
 
 function Access({ project }: { project: Project }) {
-  const text = project.visibility === "private" ? "Private: only people given access" : "Open to everyone in the workspace";
-  return <span className="projects-access" {...tip(text)}>{project.visibility === "private" ? <LockIcon /> : <PeopleIcon />}
-    <span className="visually-hidden">{text}</span></span>;
+  // A word beside the icon: a padlock alone reads as "no access" to someone who has it.
+  const [word, rest] = project.visibility === "private" ? ["Private", ": only people given access"] : ["Open", " to everyone in the workspace"];
+  return <span className="projects-access" {...tip(word + rest)}>{project.visibility === "private" ? <LockIcon /> : <PeopleIcon />}
+    {word}<span className="visually-hidden">{rest}</span></span>;
 }
 
 function Link({ to, className, label, children }: { to: Route; className?: string; label?: string; children: ReactNode }) {
@@ -74,7 +76,7 @@ export function ProjectsHome() {
       <div className="projects-title"><h1>Projects</h1><span className="projects-count">{projects.length}</span></div>
       {isWorkspaceAdmin(role) && <Link to={create} className="button"><NavIcon name="plus" />New project</Link>}
     </header>
-    {dashboard.error && <p className="notice error" role="alert">Your assigned issues could not be loaded: {message(dashboard.error)}</p>}
+    {dashboard.error && <LoadFailed what="Your assigned issues" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />}
     {!d && !dashboard.error ? <Loading className="muted">Loading your work…</Loading> : <>
       {busy.length > 0 && <section aria-labelledby="projects-busy">
         <h2 id="projects-busy" className="projects-group">Where your work is</h2>
@@ -94,7 +96,7 @@ export function ProjectsHome() {
             <ul className="projects-issues" aria-label={`Your issues in ${project.name}`}>{issues.slice(0, SHOWN).map((issue) => {
               const late = overdueIds.has(issue.id);
               return <li key={issue.id}><Link to={{ workspace, issue: issue.key }}>
-                <span className="projects-issue-key">{issue.key}</span>{" "}<span className="projects-issue-title">{issue.title}</span>{" "}
+                <span className="projects-issue-key">{issue.key}</span>{" "}<span className="projects-issue-title" {...cut(issue.title)}>{issue.title}</span>{" "}
                 {issue.dueDate && <span className={late ? "projects-due late" : "projects-due"}>{late && <ClockIcon />}
                   <span className="visually-hidden">{late ? "Overdue, due " : "Due "}</span><DateText value={issue.dueDate} /></span>}
               </Link></li>;
@@ -104,7 +106,7 @@ export function ProjectsHome() {
         })}</ul>
       </section>}
       {rest.length > 0 && <section aria-labelledby="projects-rest">
-        <h2 id="projects-rest" className="projects-group">{busy.length > 0 ? "Other projects" : "All projects"}</h2>
+        <h2 id="projects-rest" className="projects-group">{busy.length > 0 ? "Other projects" : dashboard.error ? "Projects" : "All projects"}</h2>
         <ul className="projects-rest">{rest.map((project) => <li key={project.id}>
           <Link to={{ workspace, project: project.id }}>
             <Tile project={project} /><span className="projects-key">{project.key}</span>{" "}<span className="projects-rest-name">{project.name}</span>
@@ -112,6 +114,28 @@ export function ProjectsHome() {
           <Access project={project} />
         </li>)}</ul>
       </section>}
+      <ArchivedProjects />
     </>}
   </div>;
+}
+
+/** Archived projects the reader can still open, read-only (ADR 0011): folded, last, and only where there are any (P19-002). */
+function ArchivedProjects() {
+  const { workspace } = useScope();
+  const archived = useQuery({
+    queryKey: useKey()("projects", "archived"),
+    queryFn: async ({ signal }) => (await pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects", {
+      params: { path: { workspace }, query: { includeArchived: true, ...(cursor && { cursor }) } }, signal,
+    })))).filter((project) => project.archivedAt),
+  }).data ?? [];
+  if (archived.length === 0) return null;
+  return <details className="projects-archived">
+    <summary>Archived projects <span className="projects-count">{archived.length}</span></summary>
+    <ul className="projects-rest">{archived.map((project) => <li key={project.id}>
+      <Link to={{ workspace, project: project.id }}>
+        <Tile project={project} /><span className="projects-key">{project.key}</span>{" "}<span className="projects-rest-name">{project.name}</span>
+      </Link>
+      <Access project={project} />
+    </li>)}</ul>
+  </details>;
 }

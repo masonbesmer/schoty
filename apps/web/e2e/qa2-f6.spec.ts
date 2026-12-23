@@ -105,10 +105,13 @@ test("A06-4, A15-12: staged bulk changes ask before leaving; the bar docks to th
   await expect(bar.getByText("Not applied yet: Priority: High.")).toBeVisible();
   // Wide and tall: the bar stays at the top and the page keeps focus clear of it.
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).not.toBe("auto");
-  // Changing the mode keeps the page: no question.
+  // Another mode can take the selected issues off the page: it asks too, and Cancel stays with the changes (ADR 0176).
   await page.getByText("Active", { exact: true }).click();
-  await expect(page).toHaveURL(/mode=active/u);
-  await expect(page.getByRole("dialog", { name: "Leave without applying?" })).toHaveCount(0);
+  const change = page.getByRole("dialog", { name: "Change the list without applying?" });
+  await expect(change).toContainText("Not applied yet: Priority: High.");
+  await change.getByRole("button", { name: "Cancel" }).click();
+  await expect(page).not.toHaveURL(/mode=active/u);
+  await expect(bar.getByText("Not applied yet: Priority: High.")).toBeVisible();
   // Another page asks; Cancel stays with the changes.
   await pages.getByRole("link", { name: "Board" }).click();
   const leave = page.getByRole("dialog", { name: "Leave without applying?" });
@@ -129,10 +132,7 @@ test("A06-4, A15-12: staged bulk changes ask before leaving; the bar docks to th
   await expect(sheet).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "More…" })).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 800 });
-  // Back to the All mode stays on the page; Back again to the board asks, and agreeing leaves.
-  await page.goBack();
-  await expect(page).not.toHaveURL(/mode=active/u);
-  await expect(leave).toHaveCount(0);
+  // Back to the board asks, and agreeing leaves.
   await page.goBack();
   await expect(leave).toBeVisible();
   await expect(page).toHaveURL(/tab=issues/u);
@@ -146,7 +146,7 @@ test("A14-1, A08-2: a quick-added issue shows in a long list; an import burst co
   // More than one page of 50 issues, created oldest first, so a new one sorts past the loaded page.
   for (let at = 0; at < 55; at++) await issue(page, `Filler ${String(at)} ${run}`);
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
-  await expect(page.getByText(/^Showing \d+ of \d+ issues$/u)).toBeVisible();
+  await expect(page.getByText(/^\d+ issues$/u)).toBeVisible();
   await quickAdd(page, `Quick ${run}`);
   await expect(page.locator(".issue-row").filter({ hasText: `Quick ${run}` })).toBeVisible();
 

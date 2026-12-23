@@ -44,7 +44,11 @@ func (m issueMutation) documentReference(ctx context.Context, issue sqlcdb.Issue
 		if errors.Is(err, ErrNotFound) {
 			return documentReference{}, nil
 		}
-		return documentReference{map[string]any{"label": member.DisplayName}, err == nil}, err
+		name := member.DisplayName
+		if !write {
+			name = m.personName(ref.ID, name)
+		}
+		return documentReference{map[string]any{"label": name}, err == nil}, err
 	case "issueRef":
 		row, project, err := getReadableIssue(ctx, m.q, m.actor, m.workspace, ref.ID, m.policy)
 		if errors.Is(err, ErrNotFound) {

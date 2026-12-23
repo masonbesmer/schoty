@@ -302,6 +302,10 @@ func (s *Service) ReplaceBoardColumns(ctx context.Context, actor, workspace, vie
 		if len(input.Columns) > boardColumnLimit {
 			return ErrInvalidBoard
 		}
+		names := make([]string, len(existing))
+		for i, column := range existing {
+			names[i] = column.Name
+		}
 		keep := make([]uuid.UUID, 0, len(input.Columns))
 		seen := map[boardMappingKey]bool{}
 		defaults := map[boardMappingKey]bool{}
@@ -312,6 +316,9 @@ func (s *Service) ReplaceBoardColumns(ctx context.Context, actor, workspace, vie
 			column.Name = strings.TrimSpace(column.Name)
 			if column.Name == "" || strings.ContainsRune(column.Name, 0) || utf8.RuneCountInString(column.Name) > 100 {
 				return ErrInvalidBoard
+			}
+			if err := lineTexts("columns", []string{column.Name}, names); err != nil {
+				return err
 			}
 			if column.Id == nil {
 				id, err := uuid.NewV7()
@@ -507,8 +514,8 @@ func (m issueMutation) boardTransition(ctx context.Context, view uuid.UUID, row 
 	// Transitions into the column whose conditions fail are not candidates, but the refusal
 	// names their rules (Problem.failedRules) so the board can say why.
 	var candidates []api.WorkflowTransition
-	blocked := map[uuid.UUID][]api.WorkflowRuleKind{}
-	var failed []api.WorkflowRuleKind
+	blocked := map[uuid.UUID]TransitionRuleError{}
+	failed := TransitionRuleError{err: ErrTransitionUnavailable}
 	for _, edge := range def.Transitions {
 		if edge.From != row.Status || !slices.ContainsFunc(targets, func(t sqlcdb.ListColumnStatusesRow) bool { return t.Status == edge.To }) {
 			continue
@@ -518,18 +525,20 @@ func (m issueMutation) boardTransition(ctx context.Context, view uuid.UUID, row 
 			candidates = append(candidates, edge)
 			continue
 		}
-		blocked[edge.Id] = kinds
+		unmet := state.unmet(edge.Condition)
+		blocked[edge.Id] = TransitionRuleError{err: ErrTransitionUnavailable, Rules: kinds, Unmet: unmet}
 		for _, kind := range kinds {
-			if !slices.Contains(failed, kind) {
-				failed = append(failed, kind)
+			if !slices.Contains(failed.Rules, kind) {
+				failed.Rules = append(failed.Rules, kind)
 			}
 		}
+		failed.Unmet = append(failed.Unmet, unmet...)
 	}
-	unavailable := func(kinds []api.WorkflowRuleKind) error {
-		if len(kinds) == 0 {
+	unavailable := func(rules TransitionRuleError) error {
+		if len(rules.Rules) == 0 {
 			return ErrTransitionUnavailable
 		}
-		return TransitionRuleError{ErrTransitionUnavailable, kinds}
+		return rules
 	}
 	chosen := -1
 	switch {

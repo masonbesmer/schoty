@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -220,6 +221,50 @@ func (g *gitState) client(c gitConnection) (git.Provider, error) {
 	return gc, nil
 }
 
+// GitFieldError is ErrGitInvalid about one field, with what is wrong with it.
+type GitFieldError struct{ Field, Code, Message string }
+
+func (e GitFieldError) Error() string        { return "tenancy: git connection " + e.Field + ": " + e.Code }
+func (e GitFieldError) Is(target error) bool { return target == ErrGitInvalid }
+
+// gitSecret is the token or App key as it is stored. One without a value is refused here: the host would answer public
+// requests without it (QA P22-001).
+func gitSecret(kind string, token, key *string) ([]byte, error) {
+	if kind == "pat" {
+		secret := strings.TrimSpace(*token)
+		if secret == "" {
+			return nil, GitFieldError{"token", "required", "Enter the access token."}
+		}
+		return []byte(secret), nil
+	}
+	if strings.TrimSpace(*key) == "" {
+		return nil, GitFieldError{"privateKey", "required", "Enter the App's private key."}
+	}
+	if _, err := github.ParseAppKey([]byte(*key)); err != nil {
+		return nil, GitFieldError{"privateKey", "invalid", "Paste the App's RSA private key as GitHub gives it, from “-----BEGIN” to “-----END”."}
+	}
+	return []byte(*key), nil
+}
+
+// GitHostUnreachable: the Git host's name has no address, or nothing answered there.
+type GitHostUnreachable struct{ Host string }
+
+func (e GitHostUnreachable) Error() string { return "tenancy: git host unreachable: " + e.Host }
+
+// unreachable names the host of a request that got no answer because its name did not resolve or the connection failed.
+func unreachable(err error) (GitHostUnreachable, bool) {
+	var request *url.Error
+	var network net.Error // *net.DNSError and *net.OpError included
+	if !errors.As(err, &request) || !errors.As(request.Err, &network) {
+		return GitHostUnreachable{}, false
+	}
+	u, parseErr := url.Parse(request.URL)
+	if parseErr != nil {
+		return GitHostUnreachable{}, false
+	}
+	return GitHostUnreachable{Host: u.Hostname()}, true
+}
+
 func gitRemoteError(err error) error {
 	var rl *git.RateLimitError
 	switch {
@@ -237,6 +282,9 @@ func gitRemoteError(err error) error {
 	var host x509.HostnameError
 	if errors.As(err, &unknown) || errors.As(err, &invalid) || errors.As(err, &host) {
 		return ErrGitTLS
+	}
+	if none, ok := unreachable(err); ok && !errors.Is(err, context.Canceled) {
+		return none
 	}
 	return err
 }
@@ -267,23 +315,27 @@ func (s *Service) CreateGitConnection(ctx context.Context, actor, workspace uuid
 		c.PollInterval = *in.PollIntervalSeconds
 	}
 	var secret []byte
+	var err error
 	switch {
 	case c.Name == "" || len(c.Name) > 100 || c.PollInterval < 60 || c.PollInterval > 86400:
 		return api.GitConnection{}, "", ErrGitInvalid
 	case c.Kind == "pat" && in.Token != nil && in.AppId == nil && in.PrivateKey == nil:
-		secret = []byte(strings.TrimSpace(*in.Token))
+		secret, err = gitSecret(c.Kind, in.Token, nil)
 	case c.Kind == "app" && c.Provider == "github" && in.Token == nil && in.AppId != nil && in.InstallationId != nil && in.PrivateKey != nil && *in.AppId > 0 && *in.InstallationId > 0:
-		if _, err := github.ParseAppKey([]byte(*in.PrivateKey)); err != nil {
-			return api.GitConnection{}, "", ErrGitInvalid
-		}
-		secret, c.AppID, c.InstallationID = []byte(*in.PrivateKey), in.AppId, in.InstallationId
+		secret, err = gitSecret(c.Kind, nil, in.PrivateKey)
+		c.AppID, c.InstallationID = in.AppId, in.InstallationId
 	default:
 		return api.GitConnection{}, "", ErrGitInvalid
+	}
+	if err != nil {
+		return api.GitConnection{}, "", err
 	}
 	if _, err := git.ParseBaseURL(c.BaseURL); err != nil {
 		return api.GitConnection{}, "", ErrGitInvalid
 	}
-	var err error
+	if err = lineText("name", c.Name, ""); err != nil {
+		return api.GitConnection{}, "", err
+	}
 	if c.Credential, err = s.git.seal(secret, credentialAAD(workspace, c.ID)); err != nil {
 		return api.GitConnection{}, "", err
 	}
@@ -366,17 +418,12 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, workspace, id 
 	}
 	var sealed []byte
 	if in.Token != nil || in.PrivateKey != nil {
-		var secret []byte
-		switch {
-		case current.Kind == "pat" && in.Token != nil && in.PrivateKey == nil:
-			secret = []byte(strings.TrimSpace(*in.Token))
-		case current.Kind == "app" && in.PrivateKey != nil && in.Token == nil:
-			if _, err := github.ParseAppKey([]byte(*in.PrivateKey)); err != nil {
-				return api.GitConnection{}, ErrGitInvalid
-			}
-			secret = []byte(*in.PrivateKey)
-		default:
+		if (current.Kind == "pat") != (in.Token != nil) || (current.Kind == "app") != (in.PrivateKey != nil) {
 			return api.GitConnection{}, ErrGitInvalid
+		}
+		secret, err := gitSecret(current.Kind, in.Token, in.PrivateKey)
+		if err != nil {
+			return api.GitConnection{}, err
 		}
 		if sealed, err = s.git.seal(secret, credentialAAD(workspace, id)); err != nil {
 			return api.GitConnection{}, err
@@ -405,6 +452,15 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, workspace, id 
 		if in.Name != nil {
 			n := strings.TrimSpace(*in.Name)
 			name = &n
+			var current string
+			if err := q.tx.QueryRow(ctx, `SELECT name FROM git_connections WHERE workspace_id = $1 AND id = $2`, workspace, id).Scan(&current); errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			} else if err != nil {
+				return err
+			}
+			if err := lineText("name", n, current); err != nil {
+				return err
+			}
 			if err := checkNameFree(ctx, q, "Git connection", `SELECT FROM git_connections WHERE workspace_id = $1 AND lower(name) = lower($2) AND id <> $3`, workspace, n, id); err != nil {
 				return err
 			}

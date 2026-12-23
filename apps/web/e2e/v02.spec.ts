@@ -31,7 +31,7 @@ test("create an issue from a template (A01)", async ({ page }) => {
   await dialog.getByLabel("Due date (days after creation)").fill("2");
   await dialog.getByLabel("Description").fill("Steps to reproduce");
   await dialog.getByRole("button", { name: "Create template" }).click();
-  await expect(panel.getByText("Bug report")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Edit Bug report" })).toBeVisible();
 
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await page.locator(".view-head").getByRole("button", { name: "New issue", exact: true }).click();
@@ -165,13 +165,13 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/display=table/u);
   await expect(page.getByRole("region", { name: "Urgent", exact: true })).toContainText("Bulk one");
-  await expect(page.getByRole("region", { name: "Urgent", exact: true }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority"]);
+  await expect(page.getByRole("region", { name: "Urgent", exact: true }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Actions"]);
   await viewAction(page, "View settings");
   const dialog = page.getByRole("dialog", { name: "View settings" });
   await dialog.getByLabel("Group by").selectOption("status");
   await dialog.getByRole("checkbox", { name: "Due" }).check();
   await dialog.getByRole("button", { name: "Save view" }).click();
-  await expect(page.getByRole("region", { name: "Backlog" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Due"]);
+  await expect(page.getByRole("region", { name: "Backlog" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Due", "Actions"]);
   await viewAction(page, "Duplicate");
   await expect(page.getByRole("heading", { name: "Triage list (copy)" })).toBeVisible();
 });

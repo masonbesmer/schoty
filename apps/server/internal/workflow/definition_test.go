@@ -95,6 +95,32 @@ func TestWorkflowIntegrationAndApprovalRules(t *testing.T) {
 	}
 }
 
+func TestWorkflowUnmet(t *testing.T) {
+	one := int32(1)
+	field := uuid.New()
+	rule := &api.WorkflowRule{Kind: "and", Rules: &[]api.WorkflowRule{
+		{Kind: "field-required", FieldId: &field},
+		{Kind: "or", Rules: &[]api.WorkflowRule{{Kind: "approvals", Count: &one}, {Kind: "children-complete"}}},
+		{Kind: "not", Rules: &[]api.WorkflowRule{{Kind: "field-equals", FieldId: &field}}},
+	}}
+	kinds := func(rules []api.WorkflowRule) (out []string) {
+		for _, r := range rules {
+			out = append(out, string(r.Kind))
+		}
+		return out
+	}
+	all := Unmet(rule, func(r *api.WorkflowRule) bool { return r.Kind == "field-equals" })
+	if got := kinds(all); !slices.Equal(got, []string{"field-required", "approvals", "children-complete", "field-equals"}) {
+		t.Fatalf("every unmet rule: %v", got)
+	}
+	if all[0].FieldId == nil || *all[0].FieldId != field || *all[1].Count != 1 || all[3].FieldId != nil {
+		t.Fatalf("details: %+v", all)
+	}
+	if got := Unmet(rule, func(r *api.WorkflowRule) bool { return r.Kind != "field-equals" }); len(got) != 0 {
+		t.Fatalf("met: %v", got)
+	}
+}
+
 func TestWorkflowExplain(t *testing.T) {
 	one := int32(1)
 	rule := &api.WorkflowRule{Kind: "and", Rules: &[]api.WorkflowRule{

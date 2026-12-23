@@ -1,18 +1,19 @@
 import { NavIcon, PriorityIcon, TypeIcon } from "@schoty/design-tokens";
+import { labelOptions } from "./labels.tsx";
 import type { RichTextDoc } from "@schoty/sdk";
-import { Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
-import { api, data, message, requestKey } from "./api.ts";
+import { api, APIError, data, message, requestKey } from "./api.ts";
 import { LazyEditor as DescriptionEditor } from "./chunk.tsx";
-import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
+import { FieldInputs, fieldChanges, namedFields, refusedValues, type FieldValues } from "./CustomFields.tsx";
 import { missingRequired } from "./fieldErrors.ts";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { CalendarIcon, CloseIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
 import { ChevronIcon, FieldsIcon, PaperclipIcon, ParentIcon, TemplateIcon } from "./icons/new-issue.tsx";
 import { useIssueKeys, useUpload } from "./IssueLinks.tsx";
-import { dateAfter, priorityLabel, textDoc, useAssignable, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
+import { dateAfter, priorityLabel, textDoc, useAssignable, useMentionable, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { DuePopup, ParentPopup } from "./NewIssuePopups.tsx";
 import { readPreference, writePreference } from "./prefs.ts";
@@ -22,9 +23,11 @@ import { SelectPopup } from "./SelectPopup.tsx";
 import "./css/new-issue.css";
 import { formatDay } from "./time.ts";
 import { Loading } from "./loading.tsx";
+import { cut } from "./tooltip.ts";
 
 
-type Draft = { project?: string; title?: string; description?: RichTextDoc };
+type Values = { priority: Issue["priority"]; assigneeIds: string[]; labelIds: string[]; startDate: string; dueDate: string };
+type Draft = { project?: string; title?: string | undefined; description?: RichTextDoc };
 type Ref = { id: string; key: string };
 type ProjectTypes = NonNullable<ReturnType<typeof useProjectTypes>["data"]>;
 
@@ -40,7 +43,7 @@ const isEmpty = (doc: RichTextDoc | undefined) => !doc || doc.content.every((nod
 
 /**
  * The unsent title and description of a New issue dialog (V12-9). It is kept on this device only, per user and
- * workspace (and per parent for a child issue), survives closing the dialog, and is cleared once the issue exists.
+ * workspace (and per parent for a sub-issue), survives closing the dialog, and is cleared once the issue exists.
  */
 function useDraft(parent: Issue | undefined) {
   const { user, workspace } = useScope();
@@ -65,26 +68,33 @@ function useDraft(parent: Issue | undefined) {
  * larger popups over the dialog. Without `project` the project chip lists only projects where the user may create issues
  * (the navigator's button and the `C` shortcut, V12-9). With `parent` it creates a child and stays on the parent (V12-8).
  */
-export function CreateIssue({ project: fixed, parent, type, onClose }: { project?: Project; parent?: Issue; type?: string; onClose: () => void }) {
+export function CreateIssue({ project: fixed, parent, type, returnFocus, onClose }: { project?: Project; parent?: Issue; type?: string; returnFocus?: () => Element | null; onClose: () => void }) {
   const { workspace, projects } = useScope();
   const route = useRoute();
   const writable = projects.filter((item) => item.capabilities.mutateIssues);
   const { draft, update, clear } = useDraft(parent);
   const chipBox = useRef<HTMLSpanElement>(null);
   const [chosen, setChosen] = useState(() => fixed?.id ?? [draft.project, route.project].find((id) => writable.some((item) => item.id === id)) ?? writable[0]?.id);
-  const project = fixed ?? writable.find((item) => item.id === chosen);
-  const name = parent ? `New child issue of ${parent.key}` : fixed ? `New issue in ${fixed.name}` : "New issue";
+  // A project the person lost while the dialog was open gives way to another they may create issues in; the text is kept.
+  const project = fixed ?? writable.find((item) => item.id === chosen) ?? writable[0];
+  const name = parent ? `New sub-issue of ${parent.key}` : fixed ? `New issue in ${fixed.name}` : "New issue";
   const choices = (fixed ? [fixed] : writable).map((item) => ({ id: item.id, label: `${item.key} ${item.name}`, icon: <NavIcon name="boards" /> }));
+  // What another project can take too outlives the change of project: the priority, the due date and the files.
+  const [own, setOwn] = useState<Partial<Values>>({});
+  const [staged, setStaged] = useState<File[]>([]);
   // Another project remounts the form and with it this chip; focus goes to the new chip, not the page (A04-6).
   const projectChip = <span className="new-issue-project" ref={chipBox}><Chip label="Project" small text={choices.find((item) => item.id === project?.id)?.label ?? ""} placeholder="Project" icon={<NavIcon name="boards" />}
-    disabled={Boolean(fixed)} popup={(close) => <SelectPopup label="Project" search="Search…" items={choices} selected={project ? [project.id] : []}
+    fixed={fixed && "The project of the page you opened this from"} popup={(close) => <SelectPopup label="Project" search="Search…" items={choices} selected={project ? [project.id] : []}
       onPick={(value) => {
         close();
-        flushSync(() => { setChosen(value); update({ project: value }); });
+        flushSync(() => {
+          setChosen(value); update({ project: value });
+          setOwn(({ priority, dueDate }) => ({ ...(priority !== undefined && { priority }), ...(dueDate !== undefined && { dueDate }) }));
+        });
         chipBox.current?.querySelector<HTMLElement>(".prop-value")?.focus();
       }} />} /></span>;
-  return <Dialog title={name} onClose={onClose} className="new-issue" bare>
-    {project ? <IssueForm key={project.id} project={project} parent={parent} type={type} draft={draft} update={update} projectChip={projectChip} onClose={onClose} done={(issue) => {
+  return <Dialog title={name} returnFocus={returnFocus} onClose={onClose} className="new-issue" bare>
+    {project ? <IssueForm key={project.id} project={project} parent={parent} type={type} draft={draft} update={update} own={own} setOwn={setOwn} staged={staged} setStaged={setStaged} projectChip={projectChip} onClose={onClose} done={(issue) => {
       clear();
       onClose();
       // From the project's Board page, which leaves the backlog out, the page then says where the issue went.
@@ -110,15 +120,18 @@ function Head({ children, onClose }: { children: ReactNode; onClose: () => void 
 /** The create shortcut as this platform writes it (ADR 0133). */
 const shortcut = /Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘ Enter" : "Ctrl Enter";
 
-function IssueForm({ project, parent, type, draft, update, projectChip, onClose, done }: {
-  project: Project; parent: Issue | undefined; type: string | undefined; draft: Draft; update: (next: Partial<Draft>) => void; projectChip: ReactNode; onClose: () => void; done: (issue: Issue) => void;
+function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, setStaged, projectChip, onClose, done }: {
+  project: Project; parent: Issue | undefined; type: string | undefined; draft: Draft; update: (next: Partial<Draft>) => void;
+  /** What the user picked. A chip nobody touched shows the chosen template's value, so changing the template keeps the picks (P11-011). */
+  own: Partial<Values>; setOwn: Dispatch<SetStateAction<Partial<Values>>>; staged: File[]; setStaged: Dispatch<SetStateAction<File[]>>; projectChip: ReactNode; onClose: () => void; done: (issue: Issue) => void;
 }) {
   const { workspace, user } = useScope();
   const refresh = useRefresh();
   const types = useProjectTypes(project.id).data?.filter((item) => item.active);
   const templates = useTemplates(project.id).data;
   const people = (useAssignable(project.id).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
-  const labels = (useProjectLabels(project.id).data ?? []).map((item) => ({ id: item.id, label: item.name }));
+  const mentionable = useMentionable(project.id);
+  const labels = labelOptions(useProjectLabels(project.id).data);
   const milestones = useMilestones(project.id).data?.filter((item) => item.state === "open") ?? [];
   const { upload } = useUpload();
   const resolveIssueKey = useIssueKeys();
@@ -126,53 +139,62 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
   const files = useRef<HTMLInputElement>(null);
   const [typeKey, setTypeKey] = useState(type ?? "");
   const [templateId, setTemplateId] = useState("");
-  const [fields, setFields] = useState<FieldValues>({});
-  const [priority, setPriority] = useState<Issue["priority"]>("none");
-  const [assignees, setAssignees] = useState<string[]>([]);
-  const [labelIds, setLabelIds] = useState<string[]>([]);
+  const choose = (next: Partial<Values>) => { setOwn((now) => ({ ...now, ...next })); };
   // A sub-issue starts in its parent's milestone while that milestone is open (QA A17-7); a pick, "No milestone" included, replaces it.
   const [picked, setMilestone] = useState<string>();
   const inherited = parent?.milestoneId && milestones.some((item) => item.id === parent.milestoneId) ? parent.milestoneId : "";
   const milestone = picked ?? inherited;
-  const [due, setDue] = useState("");
+  const [ownFields, setFields] = useState<FieldValues>({});
   const [parentRef, setParentRef] = useState<Ref>();
-  const [staged, setStaged] = useState<File[]>([]);
   // A required field left empty, said before anything is sent (A07-2).
-  const [missing, setMissing] = useState("");
+  const [missing, setMissing] = useState<{ text: string; ids: string[] }>();
   const fieldsChip = useRef<HTMLDivElement>(null);
   const template = templates?.find((item) => item.id === templateId);
-  const config = types?.find((item) => item.type.key === typeKey) ?? types?.find((item) => item.type.key === "task") ?? types?.[0];
+  const day = (offset: number | undefined) => offset === undefined ? "" : dateAfter(offset);
+  const { priority, assigneeIds: assignees, labelIds, startDate, dueDate } = { priority: template?.priority ?? "none", assigneeIds: template?.assigneeIds ?? [], labelIds: template?.labelIds ?? [],
+    startDate: day(template?.startOffsetDays), dueDate: day(template?.dueOffsetDays), ...own };
+  const config = types?.find((item) => item.type.key === (template?.type ?? typeKey)) ?? types?.find((item) => item.type.key === "task") ?? types?.[0];
+  // The template's field values show in the Fields chip with the user's own over them (P11-003); only fields of the type count.
+  const takes = new Set(config?.fields.map((item) => item.fieldId).filter((field) => config.definitions.some((item) => item.id === field && item.definition.active)));
+  const fields: FieldValues = Object.fromEntries([...(template?.customFields ?? []).map((item) => [item.fieldId, item.value ?? null] as const), ...Object.entries(ownFields)].filter(([field]) => takes.has(field)));
   // Until the user types, the title shows the template's title; only typed text is a draft or sent.
   const title = draft.title ?? template?.title ?? "";
-  // An emptied title still creates the issue when the template has one, as before.
+  // An emptied title still creates the issue when the template has one, which the placeholder then shows (P11-010).
   const ready = Boolean(title.trim() || template?.title.trim());
   const names = (ids: string[], options: { id: string; label: string }[]) => ids.map((id) => options.find((option) => option.id === id)?.label ?? "Unknown").join(", ");
   const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
   const submit = () => {
     // The Fields popover holds the required inputs, so the browser's own check could not show them (A07-2): name each
     // empty one here and open the popover on it.
-    const empty = missingRequired(config, fields, template?.customFields.map((item) => item.fieldId));
-    if (empty.length > 0) {
-      setMissing(`${empty.join(", ")} ${empty.length > 1 ? "are" : "is"} required for this type. Fill ${empty.length > 1 ? "them" : "it"} in under Fields.`);
+    const empty = missingRequired(config, fields);
+    // A value the field does not take is named here with its limits, before the server refuses it (P11-009).
+    const wrong = refusedValues(config, fields);
+    if (empty.length > 0 || wrong.length > 0) {
+      setMissing(empty.length > 0 ? { ids: empty.map((field) => field.id),
+        text: `${empty.map((field) => field.name).join(", ")} ${empty.length > 1 ? "are" : "is"} required for this type. Fill ${empty.length > 1 ? "them" : "it"} in under Fields.` }
+        : { ids: wrong.map((field) => field.id), text: wrong.map((field) => field.text).join(" ") });
       const chip = fieldsChip.current?.querySelector<HTMLButtonElement>(".prop-value");
       if (chip && !fieldsChip.current?.querySelector(":popover-open")) chip.click();
       return;
     }
-    setMissing("");
+    setMissing(undefined);
     void action.run(async () => {
       const name = (draft.title ?? "").trim();
       const parentId = parent?.id ?? parentRef?.id;
-      const issue = data(await api.POST("/workspaces/{workspace}/issues", {
+      const result = await api.POST("/workspaces/{workspace}/issues", {
         params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
         body: {
           projectId: project.id, ...(parentId && { parentId }), ...(name && { title: name }), ...(template ? { templateId: template.id } : config && { type: config.type.key }),
           ...(Object.keys(fields).length > 0 && { customFields: fieldChanges(fields) }),
-          priority, ...(due && { dueDate: due }), ...(milestone && { milestoneId: milestone }),
+          // Null keeps a template's date off the issue: its chip was cleared (ADR 0034, P11-002).
+          priority, ...((template || startDate) && { startDate: startDate || null }), ...((template || dueDate) && { dueDate: dueDate || null }), ...(milestone && { milestoneId: milestone }),
           ...(!isEmpty(draft.description) && { description: draft.description }),
           // With a template the lists are always sent: the chips show its values, and an emptied chip wins (ADR 0034, A04-5).
           ...((template || assignees.length > 0) && { assigneeIds: assignees }), ...((template || labelIds.length > 0) && { labelIds }),
         },
-      }));
+      });
+      if (!result.response.ok) throw namedFields(new APIError(result.response, result.error), config?.definitions);
+      const issue = data(result);
       // Files chosen before the issue existed go up now, each against the issue's latest version.
       const failed: string[] = [];
       for (const file of staged) {
@@ -192,7 +214,7 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
   // People in groups: the current user first, then the others.
   const personItems = [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
     .map((person) => ({ ...person, icon: <Avatar name={person.label} />, group: person.id === user ? "Current user" : "Members" }));
-  const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.label} /> }));
+  const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.name} /> }));
   const milestoneItems = [{ id: "", label: "No milestone", icon: <NavIcon name="milestones" /> }, ...milestones.map((item) => ({ id: item.id, label: item.name, icon: <NavIcon name="milestones" /> }))];
   const typeName = typeItems.find((item) => item.id === config?.type.key)?.label ?? "";
   // Ctrl+Enter (⌘+Enter on a Mac) creates the issue from anywhere in the dialog, the title or the description (INT-05).
@@ -201,6 +223,8 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
       if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return;
       // A chip's open popup (a portal that bubbles through the form) keeps its own keys.
       if (event.target instanceof Element && event.target.closest("[popover], [role=listbox]")) return;
+      // So does a link's address or a formula: a form of its own inside this one.
+      if (event.target instanceof Element && event.target.closest("form") !== event.currentTarget) return;
       event.preventDefault();
       event.stopPropagation();
       if (ready && !action.busy) submit();
@@ -210,27 +234,24 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
       {templates && templates.length > 0 && <Chip label="Template" small text={template?.name ?? ""} placeholder="No template" icon={<TemplateIcon />}
         popup={(close) => <SelectPopup label="Template" search="Search…" items={templateItems} selected={[templateId]} onPick={(value) => {
           const next = templates.find((item) => item.id === value);
-          setTemplateId(value); setFields({});
-          setPriority(next?.priority ?? "none");
-          // The template's people and labels show as chips and can be changed before creating (A04-5).
-          setAssignees(next?.assigneeIds ?? []);
-          setLabelIds(next?.labelIds ?? []);
-          setDue(next?.dueOffsetDays === undefined ? "" : dateAfter(next.dueOffsetDays));
-          if (next) setTypeKey(next.type);
+          // Its people, labels, dates and fields show as chips and can be changed before creating (A04-5).
+          setTemplateId(value);
+          // A title typed and deleted again does not hide the template's (P11-010).
+          if (next?.title && !draft.title?.trim()) update({ title: undefined });
+          setMissing(undefined);
           close();
         }} />} />}
-      <span className="new-issue-chevron"><ChevronIcon /></span>
-      <h2>{parent ? "New sub-issue" : "New issue"}</h2>
-      <Chip label="Type" small caret text={typeName} placeholder="Type" icon={<TypeIcon type={config?.type.key ?? ""} />} disabled={Boolean(template)}
+      <span className="new-issue-name"><span className="new-issue-chevron"><ChevronIcon /></span><h2>{parent ? "New sub-issue" : "New issue"}</h2></span>
+      <Chip label="Type" small caret text={typeName} placeholder="Type" icon={<TypeIcon type={config?.type.key ?? ""} />} fixed={template && "Set by the template"}
         popup={(close) => <SelectPopup label="Type" items={typeItems} selected={config ? [config.type.key] : []}
-          onPick={(value) => { setTypeKey(value); setFields({}); close(); }} />} />
+          onPick={(value) => { setTypeKey(value); setMissing(undefined); close(); }} />} />
     </Head>
     {/* The fields scroll in a div: a fieldset does not shrink to the dialog, so a long description covered the chips and
         Create issue (A05-20). */}
     <div className="new-issue-body"><fieldset className="new-issue-fields" disabled={action.busy}>
       {/* A text area so a long title wraps instead of scrolling out of sight (A17-14 c); it stays one line of text: line
           breaks become spaces and Enter submits, as the field it replaces did. */}
-      <textarea className="new-issue-title" aria-label="Title" placeholder="Issue title" maxLength={500} value={title} data-autofocus rows={1}
+      <textarea className="new-issue-title" aria-label="Title" placeholder={template?.title || "Issue title"} maxLength={500} value={title} data-autofocus rows={1}
         onChange={(event) => { update({ title: event.target.value.replace(/[\r\n]+/gu, " ") }); }}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
@@ -239,8 +260,8 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
       <div className="new-issue-description">
         <Suspense fallback={<Loading>Loading editor…</Loading>}>
           {/* The editor reads its placeholder once, so a template change remounts it (the text is the draft's). */}
-          <DescriptionEditor key={templateId} doc={draft.description ?? textDoc("")} people={people} onChange={(doc) => { update({ description: doc }); }}
-            resolveIssueKey={resolveIssueKey} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add description…"} />
+          <DescriptionEditor key={templateId} busy={action.busy} doc={draft.description ?? textDoc("")} people={mentionable} onChange={(doc) => { update({ description: doc }); }}
+            resolveIssueKey={resolveIssueKey} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add a description…"} />
         </Suspense>
       </div>
     </fieldset></div>
@@ -248,25 +269,33 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
       {/* "none" is the empty value (X03), shown as "No priority" on the chip. */}
       <Chip label="Priority" text={priority === "none" ? "" : priorityLabel[priority] ?? ""} placeholder="No priority" icon={priority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={priority} />}
         popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems} selected={[priority]}
-          onPick={(value) => { setPriority(value as Issue["priority"]); close(); }} />} />
+          onPick={(value) => { choose({ priority: value as Issue["priority"] }); close(); }} />} />
       <Chip label="Assignees" text={names(assignees, people)} placeholder="Assignee" icon={<PersonIcon />}
         popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={assignees} empty="No people"
-          onPick={(value) => { setAssignees(toggle(assignees, value)); }} />} />
+          onPick={(value) => { choose({ assigneeIds: toggle(assignees, value) }); }} />} />
       <Chip label="Labels" text={names(labelIds, labels)} placeholder="Labels" icon={<TagIcon />}
         popup={() => <SelectPopup label="Labels" search="Search…" multi items={labelItems} selected={labelIds} empty="No labels"
-          onPick={(value) => { setLabelIds(toggle(labelIds, value)); }} />} />
+          onPick={(value) => { choose({ labelIds: toggle(labelIds, value) }); }} />} />
       {milestones.length > 0 && <Chip label="Milestone" text={milestones.find((item) => item.id === milestone)?.name ?? ""} placeholder="Milestone" icon={<NavIcon name="milestones" />}
         popup={(close) => <SelectPopup label="Milestone" search="Search…" items={milestoneItems} selected={[milestone]} onPick={(value) => { setMilestone(value); close(); }} />} />}
+      {/* Only a template sets a start date here, so it is shown, and can be taken off, where one does (P11-002). */}
+      {template?.startOffsetDays !== undefined && <Chip label="Start date" over placeholder="Start date" icon={<CalendarIcon />}
+        text={startDate ? `Starts ${formatDay(startDate)}` : ""}
+        popup={(close) => <DuePopup key={startDate} title="Start date" caption="Work starts on this date" value={startDate} onPick={(value) => { choose({ startDate: value }); }} close={close} />} />}
       <Chip label="Due date" over placeholder="Due date" icon={<CalendarIcon />}
-        text={due ? formatDay(due) : ""}
-        popup={(close) => <DuePopup key={due} value={due} onPick={setDue} close={close} />} />
-      {parent ? <Chip label="Parent" text={parent.key} placeholder="" icon={<ParentIcon />} disabled popup={() => null} />
+        text={dueDate ? template?.startOffsetDays === undefined ? formatDay(dueDate) : `Due ${formatDay(dueDate)}` : ""}
+        popup={(close) => <DuePopup key={dueDate} value={dueDate} onPick={(value) => { choose({ dueDate: value }); }} close={close} />} />
+      {parent ? <Chip label="Parent" text={parent.key} placeholder="" icon={<ParentIcon />} fixed="The issue you opened this from" popup={() => null} />
         : <Chip label="Parent" over text={parentRef?.key ?? ""} placeholder="Set parent issue…" icon={<ParentIcon />}
           popup={(close) => <ParentPopup project={project.id} value={parentRef} onPick={setParentRef} close={close} />} />}
       <div ref={fieldsChip} className="new-issue-fields-chip"><FieldsChip project={project.id} config={config} fields={fields}
-        provided={template?.customFields.map((item) => item.fieldId)} onChange={(next) => { setFields(next); setMissing(""); }} /></div>
+        onChange={(next) => {
+          // Only what changed is the user's own; the rest is the template's.
+          setFields((now) => ({ ...now, ...Object.fromEntries(Object.entries(next).filter(([field, value]) => value !== fields[field])) }));
+          setMissing(undefined);
+        }} missing={missing} /></div>
     </fieldset>
-    <Alert>{missing || action.error}</Alert>
+    <Alert>{missing?.text ?? action.error}</Alert>
     <footer className="new-issue-foot">
       <div className="new-issue-files">
         <button type="button" className="new-issue-attach" aria-label="Attach files" title="Attach files" disabled={action.busy} onClick={() => { files.current?.click(); }}><PaperclipIcon /></button>
@@ -276,7 +305,7 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
           setStaged((current) => [...current, ...chosen]);
         }} />
         {staged.length > 0 && <ul aria-label="Files to attach">{staged.map((file, at) => <li key={`${file.name}-${String(at)}`}>
-          <span>{file.name}</span>
+          <span {...cut(file.name)}>{file.name}</span>
           <button type="button" aria-label={`Remove ${file.name}`} title="Remove" onClick={() => { setStaged(staged.filter((_, index) => index !== at)); }}><CloseIcon /></button>
         </li>)}</ul>}
       </div>
@@ -289,14 +318,19 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
 }
 
 /** Custom fields of the chosen type: one chip whose popover holds every field; values are sent with the issue. */
-function FieldsChip({ project, config, fields, provided, onChange }: {
-  project: string; config: ProjectTypes[number] | undefined; fields: FieldValues; provided: string[] | undefined; onChange: (fields: FieldValues) => void;
+function FieldsChip({ project, config, fields, onChange, missing }: {
+  project: string; config: ProjectTypes[number] | undefined; fields: FieldValues; onChange: (fields: FieldValues) => void;
+  /** Required fields that Create found empty: the popover opens on the first of them and says so, as it covers the form's message (P11-005). */
+  missing: { text: string; ids: string[] } | undefined;
 }) {
   if (!config || config.fields.length === 0) return null;
   const count = Object.values(fields).filter((value) => value !== null).length;
   // The chip says when something in it must be filled (A07-2).
-  const required = missingRequired(config, fields, provided).length;
+  const required = missingRequired(config, fields).length;
   return <Chip label="Fields" text={count > 0 ? `${String(count)} set${required > 0 ? `, ${String(required)} required` : ""}` : ""}
     placeholder={required > 0 ? `Fields (${String(required)} required)` : "Fields"} icon={<FieldsIcon />}
-    popup={() => <div className="select-fields"><FieldInputs project={project} config={config} current={{}} edits={fields} onChange={onChange} /></div>} />;
+    popup={() => <div className="select-fields">
+      {missing && <p className="notice error fields-missing">{missing.text.replace(/ Fill .*$/u, "")}</p>}
+      <FieldInputs project={project} config={config} current={{}} edits={fields} onChange={onChange} start={missing?.ids[0]} invalid={missing?.ids} />
+    </div>} />;
 }

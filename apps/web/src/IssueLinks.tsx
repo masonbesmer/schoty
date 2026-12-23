@@ -1,14 +1,14 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import type { AttachedLink } from "./Editor.tsx";
 import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
 import { announce } from "./announce.tsx";
-import { api, data, message, requestKey, versionTag } from "./api.ts";
-import { Dialog } from "./Dialog.tsx";
-import { Alert, useAction } from "./forms.tsx";
+import { api, data, message, pages, requestKey, versionTag } from "./api.ts";
+import { Dialog, DialogActions } from "./Dialog.tsx";
+import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
+import { counted } from "./naming.ts";
 import { href, useRoute, follow } from "./route.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { IssueIcon } from "./icons/issue-view.tsx";
@@ -41,6 +41,17 @@ export function tooLarge(name: string, size: number, limit: number) {
  */
 export const fileName = (name: string) => name.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, "");
 
+/** A long file name in a message keeps its start and its end, with the extension (P13-009). */
+export const shortName = (name: string) => { const shown = Array.from(fileName(name)); return shown.length > 60 ? `${shown.slice(0, 40).join("")}…${shown.slice(-16).join("")}` : shown.join(""); };
+
+/** Files that were not attached, one to a line with its reason. */
+export function NotAttached({ files }: { files: string[] }) {
+  if (files.length === 0) return null;
+  return <div className="notice error" role="alert">
+    {files.length === 1 ? <p>{files[0]}</p> : <><p>{files.length} files were not attached:</p><ul>{files.map((item, at) => <li key={at}>{item}</li>)}</ul></>}
+  </div>;
+}
+
 /** An attachment's content, on this origin: the session's cookie authenticates it (ADR 0108). */
 export const attachmentPath = (workspace: string, issue: string, attachment: string) => `/api/v2/workspaces/${workspace}/issues/${issue}/attachments/${attachment}/content`;
 /** The types the server serves inline once it has verified them, so they may be shown as images. */
@@ -56,13 +67,14 @@ export const imageSource = (workspace: string, issue: string) => (src: string) =
   return id ? `${attachmentPath(workspace, issue, id)}?inline=true` : undefined;
 };
 
-/** The issue's attachments (first 100), shared by the Attachments list and the editors' paste check. */
+/** The issue's attachments, shared by the Attachments list and the editors' paste check. */
 function useAttachmentList(issue: string) {
   const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("issue", issue, "attachments"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/attachments", { params: { path: { workspace, issue }, query: { limit: 100 } }, signal })).items,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/attachments", {
+      params: { path: { workspace, issue }, query: { limit: 100, ...(cursor && { cursor }) } }, signal }))),
   });
 }
 
@@ -101,11 +113,19 @@ export function useIssueKeys() {
 
 const hex = (buffer: ArrayBuffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
-/** A 412 on the issue: reload it, so the next try sends the current version. */
-async function stale(result: { response: Response }, refresh: () => Promise<void>) {
-  if (result.response.status !== 412) return;
-  await refresh();
-  throw new Error("This issue changed since it was loaded. It has been reloaded; try again.");
+/**
+ * Sends something that joins the issue without replacing anything on it (a comment, a file, a relation) with the issue's
+ * current version: one made meanwhile by someone else is no reason to refuse it, so it is read and the request sent again.
+ */
+export async function atLatest<R extends { response: Response }>(workspace: string, issue: Pick<Issue, "id" | "version">, send: (tag: string) => Promise<R>): Promise<R> {
+  let version = await settledVersion(issue);
+  for (let round = 0; ; round += 1) {
+    const result = await send(versionTag(version));
+    if (result.response.status !== 412 || round === 2) return result;
+    const latest = (await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: issue.id } } })).data;
+    if (!latest) return result;
+    version = latest.version;
+  }
 }
 
 /** The button of the issue view's action row that opens a form (ADR 0084), where focus goes when its list empties. */
@@ -122,26 +142,21 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
   const id = useId();
   const [removing, setRemoving] = useState<Attachment>();
   const files = useAttachmentList(issue.id);
-  const close = (deleted: boolean) => {
-    const trigger = removing && document.querySelector<HTMLElement>(`[data-attachment="${removing.id}"] button`);
-    flushSync(() => { setRemoving(undefined); });
-    (deleted || !trigger?.isConnected ? opener("files") : trigger)?.focus();
-  };
   const items = files.data ?? [];
   if (items.length === 0) return files.error ? <Alert>{message(files.error)}</Alert> : null;
   return <section aria-labelledby={`${id}-title`} className="attachments">
-    <h3 id={`${id}-title`}>Attachments</h3>
+    <h3 aria-level={2} id={`${id}-title`}>Attachments</h3>
     {files.error && <Alert>{message(files.error)}</Alert>}
     <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
-      {/* A verified PNG, JPEG or GIF shows a thumbnail (A17-20); the name beside it is the link. */}
-      {item.state === "ready" && inlineImage(item.mediaType) && <img className="attachment-thumb" alt="" loading="lazy"
-        src={`${attachmentPath(workspace, issue.id, item.id)}?inline=true`} />}
+      {/* A verified PNG, JPEG or GIF shows a thumbnail (A17-20) that opens it whole in a new tab; the name beside it downloads. */}
+      {item.state === "ready" && inlineImage(item.mediaType) && <a className="attachment-open" href={`${attachmentPath(workspace, issue.id, item.id)}?inline=true`} target="_blank" rel="noopener"
+        aria-label={`Open ${fileName(item.name)} (new tab)`}><img className="attachment-thumb" alt="" loading="lazy" src={`${attachmentPath(workspace, issue.id, item.id)}?inline=true`} /></a>}
       <a href={attachmentPath(workspace, issue.id, item.id)} download={fileName(item.name)}>{fileName(item.name)}</a>
       <span className="muted"> · {fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time></span>
-      {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="quiet" onClick={() => { setRemoving(item); }}>
+      {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="secondary attachment-delete" onClick={() => { setRemoving(item); }}>
         Delete<span className="visually-hidden"> {fileName(item.name)}</span></button>}
     </li>)}</ul>
-    {removing && <DeleteAttachment issue={issue} attachment={removing} onClose={close} />}
+    {removing && <DeleteAttachment issue={issue} attachment={removing} onClose={() => { setRemoving(undefined); }} />}
   </section>;
 }
 
@@ -153,21 +168,19 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
 export function useUpload(issue?: Pick<Issue, "id" | "version">) {
   const { workspace } = useScope();
   const key = useKey();
-  const refresh = useRefresh();
   const limit = useQuery({ queryKey: key("instance"), staleTime: Infinity, queryFn: async ({ signal }) => data(await api.GET("/instance", { signal })).attachmentMaxBytes });
   // An issue created just now (the New issue dialog's staged files) is passed per call.
   const upload = async (file: File, target: Pick<Issue, "id" | "version"> | undefined = issue) => {
     if (!target) throw new Error("There is no issue to attach the file to.");
     const path = (attachment: string) => ({ workspace, issue: target.id, attachment });
-    const name = fileName(file.name);
+    const name = shortName(file.name);
     if (limit.data !== undefined && file.size > limit.data) throw new Error(tooLarge(name, file.size, limit.data));
     if (file.size === 0) throw new Error(`${name} is empty.`);
     const sha256 = hex(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
-    const initiated = await api.POST("/workspaces/{workspace}/issues/{issue}/attachments/initiate", {
-      params: { path: { workspace, issue: target.id }, header: { "If-Match": versionTag(await settledVersion(target)), "Idempotency-Key": requestKey() } },
+    const initiated = await atLatest(workspace, target, (tag) => api.POST("/workspaces/{workspace}/issues/{issue}/attachments/initiate", {
+      params: { path: { workspace, issue: target.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } },
       body: { name: file.name, byteSize: file.size, sha256 },
-    });
-    await stale(initiated, refresh);
+    }));
     // The server's name rule (A05-9), said like the size messages above instead of "Check the issue fields."
     if (initiated.error?.fieldErrors?.some((item) => item.field === "name")) {
       throw new Error(`${name} cannot be attached under this name: a file name may not contain / or \\, control or text-direction characters, or more than 255 characters.`);
@@ -196,16 +209,21 @@ export function useUpload(issue?: Pick<Issue, "id" | "version">) {
 /**
  * The insert row's Attach (ADR 0086, ADR 0108), for the description and the comment box: the files join the issue's
  * attachments, and each that uploaded is inserted at the cursor, a verified image as an image and anything else as a
- * link. Failures are reported in `error`.
+ * link. `uploading` while any is on its way; `failed` says which files did not, and why.
  */
 export function useAttach(issue: Pick<Issue, "id" | "version">) {
   const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const { upload } = useUpload(issue);
-  const [error, setError] = useState("");
+  const [failures, setFailures] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(0);
   const attach = async (files: File[]) => {
-    setError("");
+    setFailures([]);
+    setUploading((count) => count + 1);
+    try { return await send(files); } finally { setUploading((count) => count - 1); }
+  };
+  const send = async (files: File[]) => {
     const links: AttachedLink[] = [];
     const failed: string[] = [];
     for (const file of files) {
@@ -216,11 +234,11 @@ export function useAttach(issue: Pick<Issue, "id" | "version">) {
       } catch (problem) { failed.push(message(problem)); }
     }
     await client.invalidateQueries({ queryKey: key("issue", issue.id) });
-    if (links.length) announce(links.length === 1 ? "Attached 1 file." : `Attached ${String(links.length)} files.`);
-    setError(failed.join(" "));
+    if (links.length) announce(`Attached ${counted(links.length, "file")}.`);
+    setFailures(failed);
     return links;
   };
-  return { attach, error };
+  return { attach, uploading: uploading > 0, failed: failures };
 }
 
 /** The action row's "Attach files" form; closes once every chosen file is attached. */
@@ -230,6 +248,7 @@ export function AttachForm({ issue, onDone }: { issue: Issue; onDone: () => void
   const id = useId();
   const action = useAction();
   const [progress, setProgress] = useState("");
+  const [failures, setFailures] = useState<string[]>([]);
   const { upload: send, limit } = useUpload(issue);
   const upload = (file: File) => { setProgress(`Uploading ${fileName(file.name)}…`); return send(file); };
   return <div className="attach-form">
@@ -239,33 +258,37 @@ export function AttachForm({ issue, onDone }: { issue: Issue; onDone: () => void
         event.currentTarget.value = "";
         void action.run(async () => {
           const failed: string[] = [];
+          setFailures([]);
           let done = 0;
           for (const file of chosen) {
             try { await upload(file); done++; } catch (error) { failed.push(message(error)); }
           }
           setProgress("");
           await client.invalidateQueries({ queryKey: key("issue", issue.id) });
-          if (done) announce(done === 1 ? "Attached 1 file." : `Attached ${String(done)} files.`);
-          if (failed.length) throw new Error(failed.join(" "));
-          onDone();
+          if (done) announce(`Attached ${counted(done, "file")}.`);
+          setFailures(failed);
+          if (!failed.length) onDone();
         });
       }} /></label>
     <span id={`${id}-limit`} className="hint">{limit.data === undefined ? "The server checks the file size." : `Up to ${fileSize(limit.data)} per file.`}</span>
     {progress && <p role="status" className="muted">{progress}</p>}
+    <NotAttached files={failures} />
     <Alert>{action.error}</Alert>
-    <div className="actions"><button type="button" className="secondary" onClick={onDone}>Cancel</button></div>
+    <DialogActions />
   </div>;
 }
 
-function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attachment: Attachment; onClose: (deleted: boolean) => void }) {
+function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attachment: Attachment; onClose: () => void }) {
   const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
-  return <Dialog title="Delete attachment" onClose={() => { onClose(false); }}>
+  return <Dialog title="Delete attachment" onClose={onClose}
+    returnFocus={() => document.querySelector(`[data-attachment="${attachment.id}"] button`) ?? opener("files")}>
     <p>Delete <strong>{fileName(attachment.name)}</strong> ({fileSize(attachment.byteSize)})? It is removed for everyone and cannot be restored.</p>
     <Alert>{action.error}</Alert>
-    <div className="actions">
+    {/* Deleting cannot be undone, so the safe action has focus (A15-10, docs/06). */}
+    <DialogActions safe>
       <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void action.run(async () => {
         const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}", {
           params: { path: { workspace, issue: issue.id, attachment: attachment.id }, header: { "If-Match": versionTag(attachment.version) } },
@@ -276,11 +299,9 @@ function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attach
         }
         await client.invalidateQueries({ queryKey: key("issue", issue.id) });
         announce(`Deleted ${fileName(attachment.name)}.`);
-        onClose(true);
+        onClose();
       })}>Delete attachment</button>
-      {/* Deleting cannot be undone, so the safe action has focus (A15-10, docs/06). */}
-      <button type="button" className="secondary" data-autofocus onClick={() => { onClose(false); }}>Cancel</button>
-    </div>
+    </DialogActions>
   </Dialog>;
 }
 
@@ -310,7 +331,8 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
   const action = useAction();
   const relations = useQuery({
     queryKey: key("issue", issue.id, "relations"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/relations", { params: { path: { workspace, issue: issue.id }, query: { limit: 100 } }, signal })).items,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/relations", {
+      params: { path: { workspace, issue: issue.id }, query: { limit: 100, ...(cursor && { cursor }) } }, signal }))),
   });
   const items = relations.data ?? [];
   const remove = (relation: Relation) => void action.run(async () => {
@@ -319,10 +341,9 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
     // busy, so it can take that focus; `run` ignores clicks meanwhile.
     const at = items.indexOf(relation);
     const neighbour = (items[at + 1] ?? items[at - 1])?.id;
-    const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}/relations/{relation}", {
-      params: { path: { workspace, issue: issue.id, relation: relation.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
-    });
-    await stale(result, refresh);
+    const result = await atLatest(workspace, issue, (tag) => api.DELETE("/workspaces/{workspace}/issues/{issue}/relations/{relation}", {
+      params: { path: { workspace, issue: issue.id, relation: relation.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } },
+    }));
     if (!result.response.ok) data(result);
     await refresh();
     announce(`Removed “${kindLabel(relation.kind)} ${relation.issue.key}”.`);
@@ -353,15 +374,12 @@ export function RelationForm({ issue, onDone }: { issue: Issue; onDone: () => vo
   const [kind, setKind] = useState<RelationKind>("relates");
   // The New issue dialog's issue search (A17-6): any readable issue, by title, key or number.
   const [target, setTarget] = useState<IssueRef>();
-  return <form className="relation-form" onSubmit={(event) => {
-    event.preventDefault();
+  return <Form className="relation-form" action={action} fieldset={false} submit={() => {
     if (!target) return;
     void action.run(async () => {
-      const created = await api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
-        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } }, body: { kind, issueId: target.id },
-      });
-      await stale(created, refresh);
-      data(created);
+      data(await atLatest(workspace, issue, (tag) => api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
+        params: { path: { workspace, issue: issue.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } }, body: { kind, issueId: target.id },
+      })));
       await refresh();
       announce(`Added “${kindLabel(kind)} ${target.key}”.`);
       onDone();
@@ -372,10 +390,7 @@ export function RelationForm({ issue, onDone }: { issue: Issue; onDone: () => vo
     </select></label>
     <p role="status">{target ? <>Issue: <strong>{target.key}</strong></> : "Choose the issue."}</p>
     <IssueSearch project={issue.projectId} exclude={[issue.id]} label="Issue" search="Search issues by title, key or number…" value={target} onPick={setTarget} />
-    <div className="row">
-      <button type="submit" disabled={action.busy || !target}>Add relation</button>
-      <button type="button" className="secondary" onClick={onDone}>Cancel</button>
-    </div>
-    <Alert>{action.error}</Alert>
-  </form>;
+    <FormError />
+    <DialogActions><button type="submit" disabled={action.busy || !target}>Add relation</button></DialogActions>
+  </Form>;
 }
