@@ -3247,3 +3247,7 @@ Evidence, on this tree, on claudebox (as above: Go and `rsync` through shims):
 Not verified: `swift test` and the Swift client (freeze; `packages/sdk-swift` still names `/api/v2`); the upgrade matrix from releases before 3.1.0; visual baselines; real phones, Safari, Firefox, screen readers.
 
 Next: the release itself is the operator's to authorize (`release/4.0.0` into `main`, the tag, the GitHub release with the agent archives, the production upgrade in the order of docs/30-v4.0.md).
+
+## Release v4.0.0 (2026-12-23, Claude Code)
+
+The operator asked in chat on 2026-12-23: "merge it and run the release". #80 was squash-merged into `develop` (5c9c6fb). The release report is docs/evidence/v4.0/release-report.md. Next: `release/4.0.0` into `main` with a merge commit, the signed `v4.0.0` tag, the GitHub release, and the production upgrade in the order of docs/30-v4.0.md.
