@@ -308,6 +308,9 @@ func (s *Service) CreateAutomation(ctx context.Context, actor, workspace, projec
 	if err != nil {
 		return AutomationRule{}, err
 	}
+	if err := lineText("name", name, ""); err != nil {
+		return AutomationRule{}, err
+	}
 	var out AutomationRule
 	err = s.inAutomations(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		if err := m.checkRunAs(ctx, project, runAs); err != nil {
@@ -345,6 +348,9 @@ func (s *Service) UpdateAutomation(ctx context.Context, actor, workspace, projec
 			return err
 		}
 		if err := checkVersion(tag, current.Version); err != nil {
+			return err
+		}
+		if err := lineText("name", name, current.Name); err != nil {
 			return err
 		}
 		if (runAs == nil) != (current.RunAs == nil) || runAs != nil && *runAs != *current.RunAs {
@@ -591,6 +597,22 @@ func (s *Service) ImportAutomation(ctx context.Context, actor, workspace, projec
 		}
 		return AutomationRule{}, nil, IssueFieldError{Field: "definition", Code: "unsupported_schema"}
 	}
+	name, err := validRuleName(name)
+	if err != nil {
+		return AutomationRule{}, nil, err
+	}
+	// Imported beside a rule of the same name, it is the copy (P19-009).
+	if err := s.inAutomations(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
+		rows, err := m.q.tx.Query(ctx, `SELECT lower(name) FROM automation_rules WHERE workspace_id = $1 AND project_id = $2`, workspace, project)
+		if err != nil {
+			return err
+		}
+		taken, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		name = copyName(name, taken)
+		return err
+	}); err != nil {
+		return AutomationRule{}, nil, err
+	}
 	rule, err := s.CreateAutomation(ctx, actor, workspace, project, meta, name, d, nil)
 	if err != nil {
 		return rule, nil, err
@@ -604,6 +626,19 @@ func (s *Service) ImportAutomation(ctx context.Context, actor, workspace, projec
 		missing = []string{}
 	}
 	return rule, missing, err
+}
+
+// copyName is name, or "name (copy)", "name (copy 2)" and so on while a lower-case name in taken has it; at most 100 characters.
+func copyName(name string, taken []string) string {
+	free := name
+	for n := 1; slices.Contains(taken, strings.ToLower(free)); n++ {
+		suffix := " (copy)"
+		if n > 1 {
+			suffix = fmt.Sprintf(" (copy %d)", n)
+		}
+		free = strings.TrimSpace(truncate(name, 100-len(suffix))) + suffix
+	}
+	return free
 }
 
 // DryRunStep is what one step would do.
@@ -668,7 +703,7 @@ func (s *Service) DryRunAutomation(ctx context.Context, actor, workspace, projec
 					step.Description = "The condition is " + step.Outcome + " for " + snap.Key + "."
 					finished[nodeID] = step.Outcome
 				case "delay":
-					step.Outcome, step.Description = "would_wait", "Would wait "+(time.Duration(node.DelaySeconds)*time.Second).String()+"."
+					step.Outcome, step.Description = "would_wait", "Would wait "+delayText(node.DelaySeconds)+"."
 					finished[nodeID] = "done"
 				default:
 					desc, err := m.describeAction(ctx, project, *node.Action, snap)
@@ -685,6 +720,23 @@ func (s *Service) DryRunAutomation(ctx context.Context, actor, workspace, projec
 		return nil
 	})
 	return problems, steps, err
+}
+
+// delayText is a delay as the rule's form shows it: "2 hours", "90 minutes", "1 day".
+func delayText(seconds int) string {
+	count, unit := seconds, "second"
+	switch {
+	case seconds%86400 == 0:
+		count, unit = seconds/86400, "day"
+	case seconds%3600 == 0:
+		count, unit = seconds/3600, "hour"
+	case seconds%60 == 0:
+		count, unit = seconds/60, "minute"
+	}
+	if count != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s", count, unit)
 }
 
 // unexpectedFailure is describeFailure's text for an error it does not know; the caller logs the error.

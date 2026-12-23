@@ -5,7 +5,13 @@ import { api, data, message, pages } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { useMembers } from "./Access.tsx";
+import { detailLines, unnamedActor } from "./auditText.ts";
 import { formatDateTime, fromZonedInput, useTimeZone } from "../time.ts";
+import { Loading } from "../loading.tsx";
+import { TableScroll } from "../Table.tsx";
+import { LoadMore } from "../LoadMore.tsx";
+import { announce } from "../announce.tsx";
+import { focusAfter } from "../focus.ts";
 
 type Page = components["schemas"]["AuditEventPage"];
 type Filters = { actor?: string; action?: string; targetType?: string; from?: string; to?: string };
@@ -38,6 +44,18 @@ export function AuditLog() {
     ? (users.data ?? []).map((person) => ({ id: person.id, name: `${person.displayName} (${person.email})` }))
     : (members.data ?? []).map((member) => ({ id: member.userId, name: member.displayName }));
   const [actor, setActor] = useState("");
+  const names = new Map(people.map((person) => [person.id, person.name]));
+  // Collapsed on a phone, where five fields fill the first screen (P20-018).
+  const [showFilters, setShowFilters] = useState(false);
+  const applied = Object.keys(filters).length;
+  const clear = () => {
+    form.current?.reset();
+    setActor("");
+    setFilterError("");
+    setFilters({});
+    announce("Filters cleared.");
+    focusAfter(() => { const toggle = document.getElementById("audit-filter-toggle"); return toggle?.offsetParent ? toggle : form.current?.querySelector("select"); });
+  };
   const listed = (id: string) => people.some((person) => person.id === id);
   const zone = useTimeZone();
   const events = useInfiniteQuery({
@@ -53,13 +71,23 @@ export function AuditLog() {
     },
   });
   const items = events.data?.pages.flatMap((page) => page.items) ?? [];
+  // People who are not in the list to choose from (they left) can be picked from the first event that shows them.
+  const firstOf = new Map<string, string>();
+  for (const item of items) if (item.actorId && !listed(item.actorId) && !firstOf.has(item.actorId)) firstOf.set(item.actorId, item.id);
+  const formerName = (id: string) => items.find((item) => item.actorId === id)?.actorDisplayName ?? `${scope === "instance" ? "Deleted account" : "Former member"} ${id.slice(-8)}`;
   // Target types seen so far, plus the common ones, offered as suggestions (A03-7).
   const targetTypes = [...new Set([...commonTargetTypes, ...items.map((item) => item.targetType).filter((type): type is string => Boolean(type))])].sort();
   if (!workspaceAdmin && !instanceAdmin) return <p className="notice">Only workspace owners and admins and instance administrators can read the audit log.</p>;
 
   return <section className="panel" aria-labelledby="audit-title">
     <h2 id="audit-title">Audit log</h2>
-    <form ref={form} className="inline-form audit-filters" onSubmit={(event) => {
+    {workspaceAdmin && instanceAdmin && <label className="field audit-scope"><span>Events of</span>
+      <select value={scope} onChange={(event) => { setScope(event.target.value === "instance" ? "instance" : "workspace"); setFilters({}); setActor(""); form.current?.reset(); }}>
+        <option value="workspace">This workspace</option><option value="instance">The instance</option>
+      </select></label>}
+    <button type="button" id="audit-filter-toggle" className="secondary audit-filter-toggle" aria-expanded={showFilters} aria-controls="audit-filters"
+      onClick={() => { setShowFilters(!showFilters); }}>Filters{applied > 0 && ` (${String(applied)})`}</button>
+    <form ref={form} id="audit-filters" className="inline-form audit-filters" data-open={showFilters || undefined} onSubmit={(event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const pick = (name: string) => val(fields, name).trim() || undefined;
@@ -72,49 +100,48 @@ export function AuditLog() {
         actor: pick("actor"), action: pick("action")?.toLowerCase(), targetType: pick("targetType"), from, to,
       }).filter(([, value]) => value !== undefined)));
     }}>
-      {workspaceAdmin && instanceAdmin && <label className="field"><span>Events of</span>
-        <select value={scope} onChange={(event) => { setScope(event.target.value === "instance" ? "instance" : "workspace"); setFilters({}); setActor(""); form.current?.reset(); }}>
-          <option value="workspace">This workspace</option><option value="instance">The instance</option>
-        </select></label>}
       <label className="field"><span>Actor</span><select name="actor" value={actor} onChange={(event) => { setActor(event.target.value); }}>
         <option value="">Anyone</option>
         {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
-        {/* Someone no longer listed (a removed member), chosen from an event below. */}
-        {actor && !listed(actor) && <option value={actor}>{items.find((item) => item.actorId === actor)?.actorDisplayName ?? `Former member ${actor.slice(0, 8)}…`}</option>}
+        {/* Someone no longer listed (a removed member), as the events below show them. */}
+        {[...new Set([...firstOf.keys(), ...actor && !listed(actor) ? [actor] : []])].map((id) => <option key={id} value={id}>{formerName(id)}</option>)}
       </select></label>
       <label className="field"><span>Action starts with</span><input name="action" maxLength={100} placeholder="plugin." /></label>
       <label className="field"><span>Target type (exact)</span><input name="targetType" maxLength={100} list="audit-target-types" placeholder="project" /></label>
       <datalist id="audit-target-types">{targetTypes.map((type) => <option key={type} value={type} />)}</datalist>
       <label className="field"><span>From</span><input name="from" type="datetime-local" /></label>
       <label className="field"><span>Before</span><input name="to" type="datetime-local" /></label>
-      <button type="submit">Apply filters</button>
+      <div className="actions">
+        <button type="submit">Apply filters</button>
+        {applied > 0 && <button type="button" className="secondary" onClick={clear}>Clear filters</button>}
+      </div>
     </form>
     <p className="muted">Times are in your time zone ({zone}). The action matches its start (<code>project.</code> finds every project event);
       the target type matches exactly, as listed.</p>
     <Alert>{filterError}</Alert>
     {events.error && <Alert>{message(events.error)}</Alert>}
-    {events.isPending && <p role="status">Loading events…</p>}
+    {events.isPending && <Loading>Loading events…</Loading>}
     {events.data && items.length === 0 && <p className="muted">{Object.keys(filters).length > 0 ? "No events match these filters. A target type must match exactly." : "No events yet."}</p>}
-    {items.length > 0 && <div className="table-scroll" tabIndex={0} role="region" aria-label="Audit events"><table className="issues audit">
+    {items.length > 0 && <TableScroll label="Audit events" cards><table className="issues audit">
       <caption className="visually-hidden">Audit events, newest first</caption>
       <thead><tr><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Details</th></tr></thead>
       <tbody>{items.map((item) => <tr key={item.id}>
-        <td><time dateTime={item.occurredAt}>{formatDateTime(item.occurredAt)}</time></td>
-        <td>{item.actorDisplayName ?? (item.actorId ? <code>{item.actorId}</code> : "System")}
+        <td><time dateTime={item.occurredAt}>{formatDateTime(item.occurredAt, { dateStyle: "medium", timeStyle: "medium" })}</time></td>
+        <td><div>{item.actorDisplayName ?? (item.actorId ? <>{unnamedActor(item, scope)} <code>{item.actorId.slice(-8)}</code></> : unnamedActor(item, scope))}
           {item.actorInstanceAdmin && <><br /><span className="muted">Instance administrator</span></>}
-          {item.actorId && !listed(item.actorId) && filters.actor !== item.actorId && <><br /><button type="button" className="quiet" onClick={() => {
+          {item.actorId && firstOf.get(item.actorId) === item.id && filters.actor !== item.actorId && <><br /><button type="button" className="quiet" onClick={() => {
             const id = item.actorId ?? "";
             setActor(id);
             setFilters({ ...filters, actor: id });
           }}>Only this actor<span className="visually-hidden">: {item.actorDisplayName ?? item.actorId}</span></button></>}
-          {item.clientIp && <><br /><span className="muted">{item.clientIp}</span></>}</td>
+          {item.clientIp && <><br /><span className="muted">{item.clientIp}</span></>}</div></td>
         <td><code>{item.action}</code></td>
-        <td>{item.targetType}{item.targetId && <><br /><code>{item.targetId}</code></>}</td>
-        <td>{Object.keys(item.details).length > 0 && <pre className="details">{JSON.stringify(item.details, null, 1)}</pre>}</td>
+        <td><div>{item.targetName ?? (item.targetId && (item.targetType === "workspace_membership" || item.targetType === "user"
+          ? <>{unnamedActor({ actorId: item.targetId }, scope)} <code>{item.targetId.slice(-8)}</code></> : <code>{item.targetId}</code>))}{item.targetType && <>{(item.targetName ?? item.targetId) && <br />}<span className="muted">{item.targetType}</span></>}</div></td>
+        <td>{Object.keys(item.details).length > 0 && <pre className="details">{detailLines(item.details, names)}</pre>}</td>
       </tr>)}</tbody>
-    </table></div>}
-    {events.hasNextPage && <button className="secondary" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>
-      {events.isFetchingNextPage ? "Loading…" : "Load more"}</button>}
-    {events.isFetchingNextPage && <p role="status" className="visually-hidden">Loading more events…</p>}
+    </table></TableScroll>}
+    <LoadMore query={events} rows=".audit tbody tr">{events.isFetchingNextPage ? "Loading…" : "Load more"}</LoadMore>
+    {events.isFetchingNextPage && <Loading className="visually-hidden">Loading more events…</Loading>}
   </section>;
 }

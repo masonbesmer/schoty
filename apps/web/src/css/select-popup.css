@@ -3,7 +3,7 @@
 
 /* Chip popovers, laid out as a select popup: 236px (or 640px wide), 8px radius, a faint border and shadow. The
    popover sits in the top layer, outside .new-issue, so it carries its own --px. */
-.popover.select-pop { --px: calc(1rem / 14); width: auto; max-width: calc(100vw - 16px); max-height: min(70vh, calc(480 * var(--px))); padding: 0; overflow: hidden;
+.popover.select-pop { --px: calc(1rem / 14); width: auto; max-width: calc(100vw - 16px); max-height: min(70svh, calc(480 * var(--px))); padding: 0; overflow: hidden;
   border-radius: var(--radius-md); background: var(--overlay-bg); box-shadow: var(--shadow-2); }
 .select-popup { display: flex; flex-direction: column; width: calc(234 * var(--px)); max-width: 100%; max-height: inherit; }
 .select-popup.wide { width: calc(638 * var(--px)); }
@@ -23,13 +23,16 @@
 .select-list [role="option"].active { background: var(--hover); }
 .select-list:focus-visible [role="option"].active, .select-search:focus-within ~ * [role="option"].active { outline: 0; }
 .select-icon { display: inline-grid; place-items: center; flex: none; color: var(--muted); }
-.select-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The name, then quieter what leads there; a note takes a line of its own under them (P18-002). */
+.select-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(8 * var(--px)); }
+.select-label { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-via { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--text-sm); }
 .select-detail { flex: none; margin-inline-end: calc(4 * var(--px)); color: var(--ink); }
-.select-detail + .select-label { color: var(--muted); }
+.select-detail + .select-text .select-label { color: var(--muted); }
 /* A row that cannot be picked now (an unmet transition, A07-10): muted, with its reason after the name. */
 .select-list [role="option"][aria-disabled="true"] { cursor: default; }
-.select-list [role="option"][aria-disabled="true"] .select-label { color: var(--muted); }
-.select-note { flex: 1 1 auto; min-width: 0; margin-inline-start: calc(8 * var(--px)); color: var(--muted); font-size: var(--text-sm); text-align: end; }
+.select-list [role="option"][aria-disabled="true"] :is(.select-label, .select-icon, .select-icon *) { color: var(--muted); }
+.select-note { flex: 1 0 100%; min-width: 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.35; }
 .select-check { flex: none; color: var(--muted); }
 /* People: 38px rows with a 28px initials tile; groups under 10px uppercase headings, split by a line. */
 .select-list [role="option"]:has(.select-avatar) { min-height: calc(38 * var(--px)); }
@@ -40,7 +43,7 @@
 .select-dot { display: block; width: calc(8 * var(--px)); height: calc(8 * var(--px)); border-radius: 50%; background: var(--status-backlog-fg); }
 :is(.select-avatar, .select-dot)[data-tone="1"] { background: var(--status-done-bg); color: var(--status-done-fg); }
 :is(.select-avatar, .select-dot)[data-tone="2"] { background: var(--status-active-bg); color: var(--status-active-fg); }
-:is(.select-avatar, .select-dot)[data-tone="3"] { background: var(--notice); color: var(--accent); }
+:is(.select-avatar, .select-dot)[data-tone="3"] { background: var(--accent-subtle); color: var(--accent-text); }
 /* Label dots draw from their own categorical hues, not the status colours (ADR 0133, VIS-07); the tone is still derived
    from the label's name, so nothing is stored. */
 .select-dot { background: light-dark(#6f5bd6, #a594f5); }
@@ -48,11 +51,13 @@
 .select-dot[data-tone="2"] { background: light-dark(#c2410c, #fb923c); }
 .select-dot[data-tone="3"] { background: light-dark(#be3b77, #f472b6); }
 .select-empty { margin: 0; padding: 0 calc(16 * var(--px)) calc(12 * var(--px)); color: var(--muted); }
-.select-fields { display: grid; gap: calc(8 * var(--px)); width: calc(320 * var(--px)); max-width: 100%; padding: calc(16 * var(--px)); overflow-y: auto; }
+.select-fields { display: grid; gap: calc(8 * var(--px)); width: calc(320 * var(--px)); max-width: 100%; max-height: inherit; padding: calc(16 * var(--px)); overflow-y: auto; }
+/* What Create found missing stays in sight while the popover is scrolled to the field. */
+.select-fields .fields-missing { position: sticky; inset-block-start: calc(-16 * var(--px)); z-index: 1; margin: 0; }
 
 /* Due date: a 584px card over the dialog; 24px padding, a 16px/500 title and a 16px close; a 20px typed date; two
    252px months 32px apart (16px/500 names, 16px muted weekday heads, 32px days with a 4px radius, today outlined). */
-.popover.select-pop:has(.due-popup) { max-height: calc(100svh - 16px); overflow-y: auto; }
+.popover.select-pop:has(.due-popup) { max-height: calc(100svh - 16px); overflow-y: auto; scroll-padding-block-end: calc(72 * var(--px)); }
 .due-popup { width: calc(582 * var(--px)); max-width: 100%; color: var(--ink); }
 .due-head { display: flex; align-items: center; justify-content: space-between; padding: calc(24 * var(--px)); }
 .due-head strong { font-size: calc(16 * var(--px)); font-weight: 500; }
@@ -75,10 +80,24 @@
   background: transparent; border: 1px solid transparent; border-radius: calc(4 * var(--px)); }
 /* Other months in muted ink, not faded below contrast, so they keep AA. */
 .due-popup .due-grid button.other-month { color: var(--muted); }
-.due-popup .due-grid button[aria-current="date"] { border-color: var(--line); background: var(--hover); font-weight: 600; }
+.due-popup .due-grid button[aria-current="date"] { border-color: var(--control-line); background: var(--hover); font-weight: 600; }
 .due-popup .due-grid button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
-.due-foot { display: flex; justify-content: flex-end; gap: calc(8 * var(--px)); padding: calc(16 * var(--px)) calc(24 * var(--px)); border-block-start: 1px solid var(--line); }
+/* Save stays in sight while the card scrolls. */
+.due-foot { position: sticky; inset-block-end: 0; z-index: 1; background: var(--overlay-bg); display: flex; justify-content: flex-end; gap: calc(8 * var(--px)); padding: calc(16 * var(--px)) calc(24 * var(--px)); border-block-start: 1px solid var(--line); }
 .due-foot button { min-height: calc(36 * var(--px)); padding: 0 calc(16 * var(--px)); font-size: calc(13 * var(--px)); border-radius: calc(6 * var(--px)); }
+/* A phone or a short window shows one month (NewIssuePopups.tsx), in a card of its size; short, the typed date stands beside it (P11-007). */
+.due-popup[data-single] { width: calc(334 * var(--px)); }
+.due-popup[data-single] .due-head { padding-block: calc(12 * var(--px)); }
+.due-popup[data-single] .due-body { padding-block-end: calc(12 * var(--px)); }
+.due-popup[data-single] .due-months { justify-content: center; margin-block-start: calc(8 * var(--px)); }
+.due-popup[data-single] .due-month { width: 100%; }
+.due-popup[data-single] .due-foot { padding-block: calc(8 * var(--px)); }
+@media (max-height: 34rem) and (min-width: 36rem) {
+  .due-popup[data-single] { width: calc(540 * var(--px)); }
+  .due-popup[data-single] .due-body { display: grid; grid-template-columns: minmax(0, 1fr) calc(290 * var(--px)); gap: calc(16 * var(--px)); }
+  .due-popup[data-single] .due-label { align-content: start; }
+  .due-popup[data-single] .due-months { margin-block-start: 0; }
+}
 @media (hover: hover) {
   .due-popup :is(.due-close, .due-arrows button, .due-grid button):not([aria-pressed="true"]):hover { background: var(--hover); filter: none; }
 }
@@ -88,5 +107,5 @@
 }
 
 /* The same issue search inside a dialog (Set parent…, Add relation…; A17-6): a bordered list of bounded height. */
-.dialog .select-popup { --px: calc(1rem / 14); max-height: min(50svh, calc(360 * var(--px))); margin-block: calc(8 * var(--px)); border: 1px solid var(--line);
+.dialog .select-popup:not(.popover *) { --px: calc(1rem / 14); max-height: min(50svh, calc(360 * var(--px))); margin-block: calc(8 * var(--px)); border: 1px solid var(--line);
   border-radius: calc(8 * var(--px)); }

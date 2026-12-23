@@ -57,7 +57,13 @@ type TokenSource interface {
 // StaticToken is a fine-grained personal access token.
 type StaticToken string
 
-func (t StaticToken) Token(context.Context) (string, error) { return string(t), nil }
+// Token refuses an empty token: without one GitHub answers public requests anonymously, and the connection would look healthy.
+func (t StaticToken) Token(context.Context) (string, error) {
+	if t == "" {
+		return "", ErrUnauthorized
+	}
+	return string(t), nil
+}
 
 // AppInstallation mints and caches GitHub App installation tokens.
 type AppInstallation struct {
@@ -416,9 +422,17 @@ func deref(p *string) string {
 	return *p
 }
 
-// CheckCredential proves the credential works: an installation token can be minted,
-// or a token can read its own rate limit.
+// CheckCredential proves the credential works: an installation token can be minted (GitHub refuses that without the
+// App's key), or a personal token can read its own user, which needs a valid token unlike the rate limit. An
+// installation token has no user, so it is not asked for one.
 func (c *Client) CheckCredential(ctx context.Context) error {
+	if _, ok := c.Tokens.(StaticToken); ok {
+		_, err := c.get(ctx, "/user", "", nil)
+		if errors.Is(err, ErrNotFound) {
+			return ErrUnauthorized
+		}
+		return err
+	}
 	if _, err := c.RepoByName(ctx, "-/-"); err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}

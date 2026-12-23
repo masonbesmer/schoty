@@ -8,7 +8,7 @@ test.describe.configure({ mode: "serial", timeout: 120_000 });
 const run = Date.now().toString(36).slice(-6);
 
 async function call<T>(page: Page, method: "GET" | "POST", path: string, body?: object, status = 200, headers: Record<string, string> = {}): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }), ...headers }, ...(body && { data: body }),
   });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
@@ -101,5 +101,5 @@ test("A10-7: a webhook to a host that cannot be reached shows the failed attempt
     await panel.getByRole("listitem", { name }).getByRole("button", { name: "Open" }).click();
     await expect(runs).toContainText(/Step out, attempt \d of 5: webhook failed: the destination could not be reached; retrying\./u, { timeout: 3_000 });
   }).toPass({ timeout: 60_000 });
-  await expect(runs).toContainText("out: waiting");
+  await expect(runs).toContainText("Send webhook (out): waiting");
 });

@@ -246,7 +246,7 @@ func TestViewBackgroundImages(t *testing.T) {
 	issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(project), "title": "Public"}, "", "public")
 	workspaceRequest(t, owner, 200, "PATCH", workspace, map[string]string{"name": "Primary", "publicBoards": "admins"}, workspacePrecondition(workspaceVersion(t, owner, workspace)))
 	pub, _ := issueRequest(t, owner, 201, "POST", project+"/publications", fieldObject{"name": "Public", "layout": "board", "fields": []string{"status"}, "issueIds": []any{issue["id"]}}, "", "")
-	if code, _, raw, _ := publicGet(t, owner.srv, "/api/v2/public/boards/"+strings.TrimPrefix(pub["url"].(string), origin+"/p/"), "198.51.100.1", ""); code != 200 ||
+	if code, _, raw, _ := publicGet(t, owner.srv, "/api/v4/public/boards/"+strings.TrimPrefix(pub["url"].(string), origin+"/p/"), "198.51.100.1", ""); code != 200 ||
 		strings.Contains(raw, third) || strings.Contains(raw, "background") {
 		t.Fatalf("public board: %d %s", code, raw)
 	}
@@ -290,7 +290,7 @@ func TestViewBackgroundImages(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("archive export: %d", code)
 	}
-	code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=imported&name=Imported", "application/zip", archive)
+	code, body := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=imported&name=Imported", "application/zip", archive)
 	if code != 201 {
 		t.Fatalf("import: %d %s", code, body)
 	}
@@ -329,11 +329,11 @@ func TestViewBackgroundImages(t *testing.T) {
 			return regexp.MustCompile(`"sha256": ?"[0-9a-f]{64}"`).ReplaceAllString(l, `"sha256":"`+hex.EncodeToString(htmlSum[:])+`"`)
 		}, html),
 	} {
-		if code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=bad-"+strings.ReplaceAll(name, " ", "-")+"&name=Bad", "application/zip", bad); code != 422 {
+		if code, body := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=bad-"+strings.ReplaceAll(name, " ", "-")+"&name=Bad", "application/zip", bad); code != 422 {
 			t.Errorf("%s: %d %s", name, code, body)
 		}
 	}
-	imported := "/api/v2/workspaces/" + result.Workspace.ID
+	imported := "/api/v4/workspaces/" + result.Workspace.ID
 	views, _ := issueRequest(t, owner, 200, "GET", imported+"/views", nil, "", "")
 	var copyPath, copyImage string
 	for _, v := range views["items"].([]any) {

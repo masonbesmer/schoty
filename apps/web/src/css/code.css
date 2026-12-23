@@ -38,7 +38,9 @@
 .code-block-bar { position: absolute; inset-block-start: .3rem; inset-inline-end: .35rem; display: flex; z-index: 1; user-select: none; }
 /* The comment token colour, not --muted: 4.5:1 on the block's background in both themes (A15-5). */
 .code-block-language { font: 500 .75rem/1.25rem var(--body); color: var(--code-comment); padding-inline: .35rem; border-radius: var(--radius); background: var(--code-block-bg); }
-select.code-block-language { width: auto; min-height: 1.5rem; padding: 0 .25rem; border: 1px solid transparent; cursor: pointer; }
+select.code-block-language { width: auto; min-height: var(--hit); padding: 0 .25rem; border: 1px solid transparent; cursor: pointer; }
+/* Touch: the picker is a full target, so its row above the code is taller. */
+@media (pointer: coarse) { .code-block-bar:has(select) { inset-block-start: 1px; inset-inline-end: 1px; } .code-block.code-block:has(> .code-block-bar select) > pre { padding-block-start: calc(var(--target) + .25rem); } }
 /* The language sits above the first line, not over it (A15-5). */
 .code-block:has(> .code-block-bar) > pre { padding-block-start: 2rem; }
 /* On a phone code wraps instead of scrolling sideways: nothing to scroll, so no scroll area needs keyboard focus (A15-5). */

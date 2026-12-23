@@ -44,6 +44,8 @@ type AdminUser struct {
 	TOTP            bool
 	Passkeys        int64
 	CreatedAt       time.Time
+	// ImportPlaceholder: a disabled account an import made for somebody absent (ADR 0181).
+	ImportPlaceholder bool
 }
 
 func (s *Service) adminCheck(ctx context.Context, p Principal) error {
@@ -68,7 +70,8 @@ func (s *Service) AdminUsers(ctx context.Context, p Principal, after uuid.UUID, 
 	out := make([]AdminUser, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, AdminUser{ID: r.ID, Email: r.Email, Name: r.DisplayName, Status: r.Status, IsInstanceAdmin: r.IsInstanceAdmin,
-			HasPassword: r.HasPassword, SSOLinked: r.SsoLinked, TOTP: r.Totp, Passkeys: r.Passkeys, CreatedAt: r.CreatedAt})
+			HasPassword: r.HasPassword, SSOLinked: r.SsoLinked, TOTP: r.Totp, Passkeys: r.Passkeys, CreatedAt: r.CreatedAt,
+			ImportPlaceholder: r.ImportPlaceholder})
 	}
 	return out, nil
 }
@@ -88,7 +91,7 @@ func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, targ
 	if err := s.RequireRecentAuth(p); err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	return s.sessionsEnded(target, pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		u, err := q.GetUser(ctx, target)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && u.Kind != "person") {
@@ -98,13 +101,12 @@ func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, targ
 		}
 		name, email, normalized, status, admin := u.DisplayName, u.Email, u.EmailNormalized, u.Status, u.IsInstanceAdmin
 		if in.DisplayName != nil {
-			name = strings.TrimSpace(*in.DisplayName)
-			if name == "" || len([]rune(name)) > 200 {
-				return ErrInvalidName
+			if name, err = personName(*in.DisplayName, u.DisplayName); err != nil {
+				return err
 			}
 		}
-		if in.Email != nil {
-			if email, normalized, err = NormalizeEmail(*in.Email); err != nil {
+		if in.Email != nil && *in.Email != u.Email {
+			if email, normalized, err = newEmail(*in.Email); err != nil {
 				return err
 			}
 		}
@@ -115,6 +117,24 @@ func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, targ
 		}
 		if in.IsInstanceAdmin != nil {
 			admin = *in.IsInstanceAdmin
+		}
+		// What changed, each with its old and new value (QA P21-012): a rename must not read like a demotion. Names and
+		// addresses are only said to have changed.
+		changes := map[string]any{}
+		if name != u.DisplayName {
+			changes["name"] = true
+		}
+		if email != u.Email {
+			changes["email"] = true
+		}
+		if status != u.Status {
+			changes["status"] = map[string]any{"from": u.Status, "to": status}
+		}
+		if admin != u.IsInstanceAdmin {
+			changes["instance_admin"] = map[string]any{"from": u.IsInstanceAdmin, "to": admin}
+		}
+		if len(changes) == 0 {
+			return nil // an update that changes nothing does nothing (ADR 0174)
 		}
 		losesAdmin := u.IsInstanceAdmin && u.Status == "active" && (!admin || status != "active")
 		if losesAdmin && target == p.UserID {
@@ -147,9 +167,8 @@ func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, targ
 				return err
 			}
 		}
-		return s.audit(ctx, q, m, &p.UserID, "admin.user_updated", "user", target.String(), map[string]any{
-			"name": name != u.DisplayName, "email": normalized != u.EmailNormalized, "status": status, "instance_admin": admin})
-	})
+		return s.audit(ctx, q, m, &p.UserID, "admin.user_updated", "user", target.String(), changes)
+	}))
 }
 
 // AdminSetPassword sets a person's password without email and signs them out everywhere.
@@ -166,7 +185,7 @@ func (s *Service) AdminSetPassword(ctx context.Context, m Meta, p Principal, tar
 	if err != nil {
 		return err
 	}
-	return s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
+	return s.sessionsEnded(target, s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
 		if err := selfFactorChange(ctx, q, p, target); err != nil {
 			return err
 		}
@@ -182,7 +201,7 @@ func (s *Service) AdminSetPassword(ctx context.Context, m Meta, p Principal, tar
 			}
 		}
 		return s.audit(ctx, q, m, &p.UserID, "admin.user_password_set", "user", target.String(), nil)
-	})
+	}))
 }
 
 // selfFactorChange guards an administrator setting their own password or resetting their
@@ -198,7 +217,7 @@ func selfFactorChange(ctx context.Context, q *sqlcdb.Queries, p Principal, targe
 
 // AdminResetTwoFactor removes a person's authenticator, recovery codes and passkeys.
 func (s *Service) AdminResetTwoFactor(ctx context.Context, m Meta, p Principal, target uuid.UUID) error {
-	return s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
+	return s.sessionsEnded(target, s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
 		if err := selfFactorChange(ctx, q, p, target); err != nil {
 			return err
 		}
@@ -216,14 +235,14 @@ func (s *Service) AdminResetTwoFactor(ctx context.Context, m Meta, p Principal, 
 			return err
 		}
 		return s.audit(ctx, q, m, &p.UserID, "admin.user_two_factor_reset", "user", target.String(), nil)
-	})
+	}))
 }
 
 // AdminSignOut ends all of a person's sessions and API tokens.
 func (s *Service) AdminSignOut(ctx context.Context, m Meta, p Principal, target uuid.UUID) error {
-	return s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
+	return s.sessionsEnded(target, s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
 		return s.signOutEverywhere(ctx, q, m, p, target, "admin")
-	})
+	}))
 }
 
 // AdminUnlinkSSO removes a person's single sign-on link.
@@ -294,6 +313,11 @@ func soleOwnerships(ctx context.Context, tx pgx.Tx, user uuid.UUID) ([]string, e
 	var sole []string
 	for _, ws := range owned {
 		if _, err := tx.Exec(ctx, `SELECT set_config('schoty.workspace_id', $1, true)`, ws.String()); err != nil {
+			return nil, err
+		}
+		// The workspace row serializes changes of its owners (ADR 0010): an owner leaving at this moment is seen here, and
+		// one who leaves later sees this account disabled.
+		if _, err := tx.Exec(ctx, `SELECT FROM workspaces WHERE id = $1 FOR UPDATE`, ws); err != nil {
 			return nil, err
 		}
 		var name string

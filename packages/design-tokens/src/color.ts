@@ -24,3 +24,9 @@ export function contrast(a: string, b: string): number {
 
 /** Black or white, whichever reads better on a #rrggbb fill; either way at least 4.58:1. */
 export const onColor = (fill: string) => contrast(fill, "#ffffff") >= contrast(fill, "#000000") ? "#ffffff" : "#000000";
+
+/** `top` at `alpha` (0–1) over `base`, as #rrggbb: what a tint such as --hover or --accent-subtle looks like on a surface. */
+export function tint(top: string, alpha: number, base: string): string {
+  const part = (at: number) => Math.round(parseInt(top.slice(at, at + 2), 16) * alpha + parseInt(base.slice(at, at + 2), 16) * (1 - alpha));
+  return `#${[1, 3, 5].map((at) => part(at).toString(16).padStart(2, "0")).join("")}`;
+}

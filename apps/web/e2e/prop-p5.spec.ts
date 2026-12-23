@@ -9,7 +9,7 @@ test.describe.configure({ mode: "serial", timeout: 120_000 });
 const run = Date.now().toString(36).slice(-6);
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PATCH", path: string, body?: object, status = 200, headers: Record<string, string> = {}): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }), ...headers }, ...(body && { data: body }),
   });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
@@ -84,6 +84,6 @@ test("A07-7: the Approvals page lists issues waiting for the person's workflow a
   await page.goto(`/?workspace=${workspace}&page=approvals`);
   await expect(page.getByRole("heading", { name: "Issues waiting for your approval" })).toBeVisible();
   const response = await call<{ items: unknown[] }>(page, "GET", `/workspaces/${workspace}/approvals/issues`);
-  if (response.items.length === 0) await expect(page.getByText("No issue waits for your approval.")).toBeVisible();
+  if (response.items.length === 0) await expect(page.getByText(/^(?:No issue|Nothing) waits for your approval\.$/u)).toBeVisible();
   else await expect(page.getByRole("list", { name: "Issues waiting for your approval" }).getByRole("listitem")).toHaveCount(Math.min(response.items.length, 50));
 });

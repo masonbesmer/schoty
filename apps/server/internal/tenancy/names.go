@@ -3,11 +3,54 @@ package tenancy
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 
+	"schoty/internal/access"
 	"schoty/internal/db/sqlcdb"
+	"schoty/internal/plaintext"
 )
+
+// HiddenName stands for a person a guest may not see the name of (ADR 0143): guests read only
+// their own. It is the web's placeholder, so fields that must hold a name still do.
+const HiddenName = "Name not shown"
+
+// seesNames reports whether the caller reads other people's names: everyone but guests.
+func seesNames(policy access.Workspace) bool { return policy.Role != access.Guest }
+
+// personName is name as the caller may read it.
+func (m issueMutation) personName(user uuid.UUID, name string) string {
+	if user != m.actor && !seesNames(m.policy) {
+		return HiddenName
+	}
+	return name
+}
+
+// lineText checks a new title or name against the one rule for them (ADR 0172). current is the
+// text it replaces, empty for a new record: text stored before the rule may stay as it is, so
+// everything else about its record can still be edited.
+func lineText(field, next, current string) error {
+	if next == current {
+		return nil
+	}
+	if reason := plaintext.Problem(next); reason != "" {
+		return IssueFieldError{Field: field, Code: "invalid_characters", Message: reason}
+	}
+	return nil
+}
+
+// lineTexts is lineText for a list of names saved together, such as a workflow's statuses.
+func lineTexts(field string, next, stored []string) error {
+	for _, name := range next {
+		if !slices.Contains(stored, name) {
+			if err := lineText(field, name, ""); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
 
 // NameTakenError: another record of the same kind already uses this name in any letter case. Pickers show only names, so
 // issue types, workflows, Git connections, service identities and pipelines refuse a name in use (ADR 0160, A07-7, A11-8).

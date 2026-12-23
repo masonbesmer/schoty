@@ -33,8 +33,16 @@ func appendIssueActivity(ctx context.Context, q *tenantTx, actor, workspace, iss
 	return q.InsertIssueActivity(ctx, sqlcdb.InsertIssueActivityParams{WorkspaceID: workspace, IssueID: issue, ActorID: actor, Kind: kind, Version: version, Changes: raw})
 }
 
-func (m issueMutation) recordCollaboration(ctx context.Context, meta AuditMeta, issue uuid.UUID, kind, resource string, id uuid.UUID, version int64) error {
-	if err := appendIssueActivity(ctx, m.q, m.actor, m.workspace, issue, kind, version, nil); err != nil {
+// beforeCursor is where a newest-first list goes on: before the cursor's row, or from the end.
+func beforeCursor(cursor *string, id uuid.UUID) *uuid.UUID {
+	if cursor == nil {
+		return nil
+	}
+	return &id
+}
+
+func (m issueMutation) recordCollaboration(ctx context.Context, meta AuditMeta, issue uuid.UUID, kind, resource string, id uuid.UUID, version int64, changes ...api.IssueActivityChange) error {
+	if err := appendIssueActivity(ctx, m.q, m.actor, m.workspace, issue, kind, version, changes); err != nil {
 		return err
 	}
 	return record(ctx, m.q, m.actor, meta, m.workspace, kind, resource, id, version)
@@ -82,24 +90,47 @@ func (m issueMutation) commentValue(ctx context.Context, issue sqlcdb.Issue, row
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return value, err
 		}
+		name = m.personName(row.AuthorID, name)
 		value.AuthorName = &name
 	}
 	return value, nil
 }
 
-func (s *Service) ListIssueComments(ctx context.Context, actor, workspace, id uuid.UUID, parent *uuid.UUID, cursor *string, limit int32) (api.CommentPage, error) {
+// newestFirst reads a list's order: oldest (the default) or newest.
+func newestFirst(order *string) (bool, error) {
+	if order == nil || *order == "oldest" {
+		return false, nil
+	}
+	if *order != "newest" {
+		return false, IssueFieldError{Field: "order", Code: "invalid"}
+	}
+	return true, nil
+}
+
+// ListIssueComments pages an issue's root comments, or the replies to parent, oldest first or
+// newest first.
+func (s *Service) ListIssueComments(ctx context.Context, actor, workspace, id uuid.UUID, parent *uuid.UUID, order *string, cursor *string, limit int32) (api.CommentPage, error) {
 	page := api.CommentPage{Items: []api.IssueComment{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
 	err = s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, issue sqlcdb.Issue, _ Project) error {
+		newest, err := newestFirst(order)
+		if err != nil {
+			return err
+		}
 		if parent != nil {
 			if _, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{WorkspaceID: workspace, IssueID: id, ID: *parent}); err != nil {
 				return missingIssue(err)
 			}
 		}
-		rows, err := m.q.ListIssueComments(ctx, sqlcdb.ListIssueCommentsParams{WorkspaceID: workspace, IssueID: id, ParentID: parent, AfterID: after, PageSize: limit + 1})
+		var rows []sqlcdb.IssueComment
+		if newest {
+			rows, err = m.q.ListNewestIssueComments(ctx, sqlcdb.ListNewestIssueCommentsParams{WorkspaceID: workspace, IssueID: id, ParentID: parent, BeforeID: beforeCursor(cursor, after), PageSize: limit + 1})
+		} else {
+			rows, err = m.q.ListIssueComments(ctx, sqlcdb.ListIssueCommentsParams{WorkspaceID: workspace, IssueID: id, ParentID: parent, AfterID: after, PageSize: limit + 1})
+		}
 		if err != nil {
 			return err
 		}
@@ -211,6 +242,10 @@ func (s *Service) ChangeIssueComment(ctx context.Context, actor, workspace, id, 
 		operation := "comment.deleted"
 		var links documentLinks
 		if body == nil {
+			// What a deleted comment said goes with it, its earlier versions too (ADR 0173).
+			if err := m.q.BlankCommentRevisions(ctx, sqlcdb.BlankCommentRevisionsParams{WorkspaceID: workspace, IssueID: id, CommentID: comment}); err != nil {
+				return err
+			}
 			row, err = m.q.DeleteIssueComment(ctx, sqlcdb.DeleteIssueCommentParams{WorkspaceID: workspace, IssueID: id, ID: comment})
 		} else {
 			operation = "comment.updated"
@@ -243,14 +278,28 @@ func (s *Service) ChangeIssueComment(ctx context.Context, actor, workspace, id, 
 	return value, err
 }
 
-func (s *Service) ListIssueActivity(ctx context.Context, actor, workspace, id uuid.UUID, cursor *string, limit int32) (api.IssueActivityPage, error) {
+// ListIssueActivity pages what happened to an issue, oldest first or newest first.
+func (s *Service) ListIssueActivity(ctx context.Context, actor, workspace, id uuid.UUID, order *string, cursor *string, limit int32) (api.IssueActivityPage, error) {
 	page := api.IssueActivityPage{Items: []api.IssueActivity{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
 	err = s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
-		rows, err := m.q.ListIssueActivity(ctx, sqlcdb.ListIssueActivityParams{WorkspaceID: workspace, IssueID: id, AfterID: after, PageSize: limit + 1})
+		newest, err := newestFirst(order)
+		if err != nil {
+			return err
+		}
+		var rows []sqlcdb.ListIssueActivityRow
+		if newest {
+			var older []sqlcdb.ListNewestIssueActivityRow
+			older, err = m.q.ListNewestIssueActivity(ctx, sqlcdb.ListNewestIssueActivityParams{WorkspaceID: workspace, IssueID: id, BeforeID: beforeCursor(cursor, after), PageSize: limit + 1})
+			for _, row := range older {
+				rows = append(rows, sqlcdb.ListIssueActivityRow(row))
+			}
+		} else {
+			rows, err = m.q.ListIssueActivity(ctx, sqlcdb.ListIssueActivityParams{WorkspaceID: workspace, IssueID: id, AfterID: after, PageSize: limit + 1})
+		}
 		if err != nil {
 			return err
 		}

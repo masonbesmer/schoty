@@ -8,7 +8,7 @@ test.describe.configure({ mode: "serial", timeout: 120_000 });
 const run = Date.now().toString(36).slice(-6);
 
 async function call<T>(page: Page, method: "GET" | "POST", path: string, body?: object, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }) }, ...(body && { data: body }),
   });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
@@ -55,7 +55,7 @@ test("A15-19, A08-3: focus stays on the file field and Preview; the same file pr
   await preview.click();
   await expect(region.getByText(/This file was already imported into/u)).toBeVisible();
   await expect(done).toHaveCount(0);
-  await expect(importButton).toBeEnabled();
+  await expect(region.getByRole("button", { name: "Import 1 issue again", exact: true })).toBeEnabled();
 });
 
 test("A08-4: one open issue reads singular in the Release dialog", async ({ page }) => {

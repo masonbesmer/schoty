@@ -1,10 +1,11 @@
 import type { components } from "@schoty/sdk";
 import { useEffect, useId, useState } from "react";
 import { message } from "./api.ts";
-import { Alert, val } from "./forms.tsx";
+import { Alert, Form, FormError, val } from "./forms.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { ask } from "./confirm.tsx";
 import { formatDate, formatDateTime } from "./time.ts";
+import { Loading } from "./loading.tsx";
 
 type Token = components["schemas"]["APIToken"];
 type Scope = components["schemas"]["APITokenScope"];
@@ -66,7 +67,7 @@ export function Tokens({ owner, load, create, revoke }: {
         <button type="button" className="secondary" onClick={() => { setSecret(undefined); setCopied(false); }}>Done</button>
       </div>
     </div>}
-    {tokens === undefined && !loadError && <p role="status">Loading tokens…</p>}
+    {tokens === undefined && !loadError && <Loading>Loading tokens…</Loading>}
     {tokens?.length === 0 && <p className="muted">No tokens yet.</p>}
     {tokens && tokens.length > 0 && <ul className="records" aria-label={`Tokens of ${owner}`}>{tokens.map((token) => <li key={token.id} className="trash-row">
       <span><strong>{token.name}</strong> <code>{token.prefix}…</code> · {token.scopes.join(", ")} · {state(token)}
@@ -77,10 +78,7 @@ export function Tokens({ owner, load, create, revoke }: {
         });
       }}>Revoke<span className="visually-hidden"> {token.name}</span></button>}
     </li>)}</ul>}
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      const form = event.currentTarget;
+    <Form action={action} submit={(fields, form) => {
       const chosen = fields.getAll("scope").filter((s): s is Scope => scopes.some((x) => x.id === s));
       if (chosen.length === 0) { setFormError("Choose at least one scope."); return; }
       setFormError("");
@@ -94,24 +92,23 @@ export function Tokens({ owner, load, create, revoke }: {
         await refresh();
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <legend>New token</legend>
-        <label className="field"><span>Token name</span><input name="name" required maxLength={100} /></label>
-        <fieldset aria-describedby={`${id}-scopes`}>
-          <legend>Scopes</legend>
-          <p id={`${id}-scopes`} className="muted">A token can only use the operations its scopes allow.</p>
-          <div className="check-row">{scopes.map((scope) => <label key={scope.id} className="check">
-            <input type="checkbox" name="scope" value={scope.id} defaultChecked={scope.id === "issues:read"} /> <span>{scope.label} (<code>{scope.id}</code>)</span>
-          </label>)}</div>
-          <p className="muted">MCP clients connect to <code>{mcpURL}</code> with a token that has <code>mcp</code> plus the scopes its tools need. The token is a secret wherever it is stored; for Claude Code, keep it in the <code>SCHOTY_MCP_TOKEN</code> environment variable and add this to the project's <code>.mcp.json</code>:</p>
-          <code className="command">{mcpConfig(mcpURL)}</code>
-        </fieldset>
-        <label className="field"><span>Expires</span><select name="expires" defaultValue="90">
-          {lifetimes.map((d) => <option key={d} value={d}>In {d} days</option>)}
-          <option value="0">Never</option>
-        </select></label>
-        <button type="submit">Create token</button>
+      <legend>New token</legend>
+      <label className="field"><span>Token name</span><input name="name" required maxLength={100} /></label>
+      <fieldset aria-describedby={`${id}-scopes`}>
+        <legend>Scopes</legend>
+        <p id={`${id}-scopes`} className="muted">A token can only use the operations its scopes allow.</p>
+        <div className="check-row">{scopes.map((scope) => <label key={scope.id} className="check">
+          <input type="checkbox" name="scope" value={scope.id} defaultChecked={scope.id === "issues:read"} /> <span>{scope.label} (<code>{scope.id}</code>)</span>
+        </label>)}</div>
+        <p className="muted">MCP clients connect to <code>{mcpURL}</code> with a token that has <code>mcp</code> plus the scopes its tools need. The token is a secret wherever it is stored; for Claude Code, keep it in the <code>SCHOTY_MCP_TOKEN</code> environment variable and add this to the project’s <code>.mcp.json</code>:</p>
+        <code className="command">{mcpConfig(mcpURL)}</code>
       </fieldset>
-    </form>
+      <label className="field"><span>Expires</span><select name="expires" defaultValue="90">
+        {lifetimes.map((d) => <option key={d} value={d}>In {d} days</option>)}
+        <option value="0">Never</option>
+      </select></label>
+      <FormError />
+      <button type="submit">Create token</button>
+    </Form>
   </div>;
 }

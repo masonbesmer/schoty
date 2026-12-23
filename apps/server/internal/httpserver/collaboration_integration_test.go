@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -219,7 +220,7 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 	}
 	asset := path + "/attachments/" + row["id"].(string)
 	// The uploader is named, so clients offer Delete only to the uploader or a manager (ADR 0075).
-	if me, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/me", nil, nil); row["uploaderId"] == nil || row["uploaderId"] != me["id"] {
+	if me, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/me", nil, nil); row["uploaderId"] == nil || row["uploaderId"] != me["id"] {
 		t.Fatalf("uploader: %v", row["uploaderId"])
 	}
 	issueRequest(t, viewer, 404, "GET", asset, nil, "", "")
@@ -306,6 +307,20 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 	projectedRaw, _ := json.Marshal(projected)
 	if strings.Contains(string(projectedRaw), imageRow["id"].(string)) {
 		t.Fatal("deleted image still projected its attachment ID")
+	}
+	// Activity says which file was added or deleted (ADR 0177).
+	feed, _ := issueRequest(t, owner, 200, "GET", path+"/activity", nil, "", "")
+	var files []string
+	for _, item := range feed["items"].([]any) {
+		entry := item.(map[string]any)
+		if kind := entry["kind"].(string); strings.HasPrefix(kind, "attachment.") {
+			change := entry["changes"].([]any)[0].(map[string]any)
+			files = append(files, fmt.Sprint(kind, " ", change["field"], " ", change["to"]))
+		}
+	}
+	if want := []string{"attachment.created attachment active.html", "attachment.deleted attachment active.html",
+		"attachment.created attachment preview.png", "attachment.deleted attachment preview.png"}; !slices.Equal(files, want) {
+		t.Fatalf("attachment activity:\n got %v\nwant %v", files, want)
 	}
 	// An API client's non-canonical attributes are stored canonical (A05-19, ADR 0005).
 	sent := document(fieldObject{"type": "paragraph", "attrs": fieldObject{"textAlign": "left"}, "content": []fieldObject{{"type": "text", "text": "left", "marks": []fieldObject{}}}},

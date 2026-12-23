@@ -21,11 +21,11 @@ async function noViolations(page: Page, name: string) {
 }
 
 async function api<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
 }
-const etag = async (page: Page, path: string) => (await page.request.get(`/api/v2${path}`)).headers().etag ?? "";
+const etag = async (page: Page, path: string) => (await page.request.get(`/api/v4${path}`)).headers().etag ?? "";
 const paragraph = (...content: object[]) => ({ type: "paragraph", content });
 const text = (value: string) => ({ type: "text", text: value });
 const task = (label: string, checked: boolean) => ({ type: "taskItem", attrs: { checked }, content: [paragraph(text(label))] });
@@ -48,7 +48,7 @@ const createIssue = (projectId: string, title: string, content: object[] = []) =
 async function invite(browser: Browser) {
   const { token } = await api<{ token: string }>(owner, "POST", `/workspaces/${workspace}/invites`, { email: `dana-${run}@example.test`, role: "member" }, {}, 201);
   const page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
-  expect((await page.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
+  expect((await page.request.post(`/api/v4/workspaces/${workspace}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: `Dana ${run}`, password: "v08 member fixture password only" },
   })).status()).toBe(201);
   const me = await api<{ id: string }>(page, "GET", "/me");
@@ -148,11 +148,11 @@ test("board background: upload an image, see it behind a scrim, refuse an SVG, r
   await viewAction(owner, "View settings");
 
   // An SVG named .png is refused by content; the server's message is shown.
-  await settings.getByLabel(/Upload image/u).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
+  await settings.getByLabel(/background image \(/iu).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
   await expect(settings.getByRole("alert")).toHaveText("Use a PNG, JPEG or WebP image of at most 4096×4096 pixels.");
   await expect(settings.getByRole("img", { name: "Current background image" })).toHaveCount(0);
 
-  await settings.getByLabel(/Upload image/u).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: png });
+  await settings.getByLabel(/background image \(/iu).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: png });
   const preview = settings.getByRole("img", { name: "Current background image" });
   await expect(preview).toBeVisible();
   await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2);
@@ -180,7 +180,7 @@ test("board background: upload an image, see it behind a scrim, refuse an SVG, r
 
   // Choosing a preset while an image is stored removes the image, then saves the preset.
   await viewAction(owner, "View settings");
-  await settings.getByLabel(/Upload image/u).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: png });
+  await settings.getByLabel(/background image \(/iu).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: png });
   await expect(settings.getByRole("img", { name: "Current background image" })).toBeVisible();
   await settings.getByLabel("Board background").selectOption("slate");
   await settings.getByRole("button", { name: "Save view" }).click();

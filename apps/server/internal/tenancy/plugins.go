@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -49,6 +51,8 @@ type PluginConfig struct {
 	HTTP         *http.Client
 	PrivateHosts []string
 	RetryBase    time.Duration
+	// Lookup resolves an endpoint's host for the reviewer's warning; nil means the system resolver.
+	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
 }
 
 func (s *Service) EnablePlugins(c PluginConfig) { s.plugins = &c }
@@ -102,7 +106,26 @@ func (s *Service) ReviewPlugin(ctx context.Context, actor, workspace uuid.UUID, 
 		review.Projects, err = grantableProjects(ctx, q, workspace)
 		return err
 	})
-	return review, err
+	if err != nil {
+		return review, err
+	}
+	if warning := s.endpointWarning(ctx, review.Manifest.Endpoint); warning != "" {
+		review.EndpointWarning = new(api.PluginReviewEndpointWarning(warning))
+	}
+	return review, nil
+}
+
+// endpointWarning is plugin.EndpointWarning with the server's own resolver, outside any transaction and for at most 3 s.
+func (s *Service) endpointWarning(ctx context.Context, endpoint string) string {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	lookup := s.plugins.Lookup
+	if lookup == nil {
+		lookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		}
+	}
+	return plugin.EndpointWarning(ctx, lookup, endpoint, s.plugins.PrivateHosts)
 }
 
 const pluginColumns = `p.id, p.plugin_id, p.manifest, p.scopes, p.events, p.grant_role, p.config, p.enabled, p.user_id, p.token_id, t.prefix,
@@ -379,7 +402,7 @@ func (s *Service) UpdatePlugin(ctx context.Context, actor, workspace, id uuid.UU
 		}
 		action := "plugin.updated"
 		if in.Enabled != nil && *in.Enabled != enabled {
-			if *in.Enabled && current.manifest.APIVersion != 2 {
+			if *in.Enabled && current.manifest.APIVersion != 4 {
 				return ErrPluginOutdated
 			}
 			enabled = *in.Enabled
@@ -472,12 +495,12 @@ func (s *Service) RotatePluginSecret(ctx context.Context, actor, workspace, id u
 	return out.PluginInstall, secret, err
 }
 
-const deliveryColumns = `id, event_type, status, drop_reason, attempts, response_code, created_at, updated_at`
+const deliveryColumns = `id, event_type, status, drop_reason, attempts, response_code, last_error, created_at, updated_at`
 
 func scanDelivery(row pgx.CollectableRow) (api.PluginDelivery, error) {
 	var d api.PluginDelivery
 	var kind, status string
-	err := row.Scan(&d.Id, &kind, &status, &d.DropReason, &d.Attempts, &d.ResponseCode, &d.CreatedAt, &d.UpdatedAt)
+	err := row.Scan(&d.Id, &kind, &status, &d.DropReason, &d.Attempts, &d.ResponseCode, &d.LastError, &d.CreatedAt, &d.UpdatedAt)
 	d.EventType, d.Status = api.PluginEvent(kind), api.PluginDeliveryStatus(status)
 	return d, err
 }
@@ -726,13 +749,14 @@ func (s *Service) deliverWebhook(ctx context.Context, log *slog.Logger, job *riv
 	req.Header.Set("Schoty-Webhook-Timestamp", ts)
 	req.Header.Set("Schoty-Webhook-Signature", plugin.Signature(send.secret, send.id.String(), ts, send.body))
 	status, code, retry := "delivered", (*int32)(nil), false
+	var dropReason, lastError *string
 	res, err := s.plugins.HTTP.Do(req)
 	switch {
 	case err != nil && plugin.Refused(err):
-		status = "dropped"
+		status, dropReason = "dropped", new("endpoint_not_allowed")
 		log.Warn("plugin webhook endpoint refused by the address policy", "workspace", a.Workspace, "delivery", a.Delivery)
 	case err != nil:
-		status, retry = "retrying", true
+		status, retry, lastError = "retrying", true, new(plugin.NoAnswer(err))
 	default:
 		_ = res.Body.Close()
 		c := int32(res.StatusCode)
@@ -742,7 +766,7 @@ func (s *Service) deliverWebhook(ctx context.Context, log *slog.Logger, job *riv
 		case res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500:
 			status, retry = "retrying", true
 		default:
-			status = "dropped"
+			status, dropReason = "dropped", new("endpoint_refused")
 		}
 	}
 	if retry && job.Attempt >= job.MaxAttempts {
@@ -750,8 +774,8 @@ func (s *Service) deliverWebhook(ctx context.Context, log *slog.Logger, job *riv
 	}
 	err = db.InWorkspaceTx(ctx, conn, a.Workspace, func(tx pgx.Tx) error {
 		var install uuid.UUID
-		err := tx.QueryRow(ctx, `UPDATE plugin_deliveries SET status = $3, attempts = attempts + 1, response_code = $4, updated_at = now()
-			WHERE workspace_id = $1 AND id = $2 RETURNING install_id`, a.Workspace, a.Delivery, status, code).Scan(&install)
+		err := tx.QueryRow(ctx, `UPDATE plugin_deliveries SET status = $3, attempts = attempts + 1, response_code = $4, drop_reason = $5, last_error = $6, updated_at = now()
+			WHERE workspace_id = $1 AND id = $2 RETURNING install_id`, a.Workspace, a.Delivery, status, code, dropReason, lastError).Scan(&install)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		} else if err != nil {

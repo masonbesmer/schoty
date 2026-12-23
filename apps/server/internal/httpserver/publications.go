@@ -21,7 +21,7 @@ const publicBoardsPerMinute = 60
 
 // isPublicBoard matches the anonymous public board routes, which never read credentials.
 func isPublicBoard(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, "/api/v2/public/")
+	return strings.HasPrefix(r.URL.Path, "/api/v4/public/")
 }
 
 // publicBoardHeaders sets the public response headers (the handler replaces X-Robots-Tag
@@ -31,7 +31,7 @@ func isPublicBoard(r *http.Request) bool {
 func publicBoardHeaders(limit *ratelimit.Limiter) api.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !strings.HasPrefix(chi.RouteContext(r.Context()).RoutePattern(), "/api/v2/public/") {
+			if !strings.HasPrefix(chi.RouteContext(r.Context()).RoutePattern(), "/api/v4/public/") {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -77,7 +77,7 @@ func (h *handlers) publicationProblem(ctx context.Context, err error) (int, api.
 	case errors.Is(err, tenancy.ErrSlugTaken):
 		return 409, h.prob(ctx, 409, "slug_taken", "That slug is already in use.")
 	case errors.Is(err, tenancy.ErrVersionStale):
-		return 412, h.prob(ctx, 412, "stale_version", "The publication changed. Fetch it again before editing.")
+		return 412, h.prob(ctx, 412, "stale_version", "The publication changed since it was loaded. Load it again, then repeat the change.")
 	case errors.Is(err, tenancy.ErrVersionMissing):
 		return 428, h.prob(ctx, 428, "version_required", "Send the publication's current ETag in If-Match.")
 	}
@@ -203,7 +203,7 @@ func publicPagePath(p string) (token, slug string, ok bool) {
 }
 
 // servePublicPage serves the app shell for /p/… pages (ADR 0052): not stored, no
-// referrer, the public rate limit, and noindex unless the path names a live indexable
+// referrer, a rate limit of publicBoardsPerMinute, and noindex unless the path names a live indexable
 // publication (the same lookup and rechecks as the public API).
 func (h *handlers) servePublicPage(w http.ResponseWriter, r *http.Request, limit *ratelimit.Limiter) {
 	header := w.Header()
@@ -213,9 +213,10 @@ func (h *handlers) servePublicPage(w http.ResponseWriter, r *http.Request, limit
 		serveWeb(h.Web, w, r)
 		return
 	}
-	if !limit.Allow("public " + clientKey(metaFrom(r.Context()).IP)) {
+	// Its own budget (ADR 0181): with the API's, one view of a board counted twice.
+	if !limit.Allow("public page " + clientKey(metaFrom(r.Context()).IP)) {
 		header.Set("Retry-After", "60")
-		// The shell still loads, so the page can say why; its API call is refused too.
+		// The shell still loads, so a person who gets here can go on to the board.
 		serveWeb(h.Web, &fixedStatus{ResponseWriter: w, status: http.StatusTooManyRequests}, r)
 		return
 	}

@@ -25,16 +25,16 @@ test("guarded setup, workspace switch, and password sign-in", async ({ page }) =
   await page.getByLabel("Email").fill(ownerEmail);
   await page.getByLabel("Password", { exact: true }).fill(ownerPassword);
   await page.getByRole("button", { name: "Create administrator" }).click();
-  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "START Starter" }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
   const secondWorkspace = await (await post(page, "/workspaces", { slug: "east", name: "East" })).json() as { id: string };
   workspace = secondWorkspace.id;
   await post(page, `/workspaces/${workspace}/projects`, { slug: "east-project", key: "EAST", name: "East project" });
   await page.reload();
   await page.getByRole("button", { name: /^Workspace: /u }).click();
   await page.getByRole("menu", { name: "Workspaces" }).getByRole("menuitemradio", { name: "East", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "East", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "EAST East project" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Workspace: East", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "EAST East project" })).toBeVisible();
   await expect(page.getByText("Starter", { exact: true })).toHaveCount(0);
   await signOut(page);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -57,17 +57,17 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   await page.goto("/account");
   await page.getByLabel("Passkey name").fill("Test passkey");
-  await page.getByLabel("Password to add a passkey").fill(ownerPassword);
   await page.getByRole("button", { name: "Add passkey" }).click();
   await expect(page.getByRole("status")).toContainText("Passkey added");
-  await page.getByRole("link", { name: "Workspace" }).click();
+  await page.getByRole("link", { name: "← Workspace" }).click();
   await signOut(page);
   await page.getByRole("button", { name: "Use a passkey" }).click();
-  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
   // The passkey session may remove the factor (ADR 0066); the owner is left without one, so totp.spec enrolls the first.
   await page.goto("/account");
-  await page.getByLabel("Password to remove Test passkey").fill(ownerPassword);
   await page.getByRole("button", { name: "Remove passkey" }).click();
+  // Removing a way to sign in always asks first (P01-009).
+  await page.getByRole("dialog", { name: "Remove Test passkey?" }).getByRole("button", { name: "Remove passkey" }).click();
   await expect(page.getByRole("status")).toContainText("Passkey removed");
   await expect(page.getByText("No passkeys registered.")).toBeVisible();
 });
@@ -75,7 +75,7 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
 test("redeems a workspace invitation and resets a password without URL secrets", async ({ page, browser }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
   const email = "invited@example.test";
   const invite = await (await post(page, `/workspaces/${workspace}/invites`, { email, role: "member" })).json() as { token: string };
   const guest = await browser.newPage({ baseURL: base, viewport: { width: 390, height: 844 }, colorScheme: "dark" });
@@ -87,9 +87,11 @@ test("redeems a workspace invitation and resets a password without URL secrets",
     await guest.getByLabel("Display name").fill("Invited Account");
     await guest.getByLabel("Password", { exact: true }).fill(secondary);
     await guest.getByRole("button", { name: "Accept invitation" }).click();
-    await expect(guest.getByRole("heading", { name: "East" })).toBeVisible();
+    // Someone without projects lands on the workspace's Projects page (its heading since ADR 0171).
+    await expect(guest.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
+    await expect(guest).toHaveURL(new RegExp(`workspace=${workspace}`, "u"));
     await expect(guest.getByText("Starter", { exact: true })).toHaveCount(0);
-    const me = await (await guest.request.get("/api/v2/me")).json() as { id: string };
+    const me = await (await guest.request.get("/api/v4/me")).json() as { id: string };
     const reset = await (await post(page, `/admin/users/${me.id}/password-reset`, {})).json() as { token: string };
     await guest.goto("/reset");
     await guest.getByLabel("Recovery token").fill(reset.token);
@@ -109,12 +111,12 @@ test("native consent issues a product PKCE grant only after approval", async ({ 
     client_id: "schoty-ios", redirect_uri: "schoty://auth/callback", code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256", state,
   });
-  await page.goto("/api/v2/auth/authorize?" + params.toString());
+  await page.goto("/api/v4/auth/authorize?" + params.toString());
   await login(page);
   await expect(page.getByRole("heading", { name: "Connect Schoty for iOS" })).toBeVisible();
   await expect(page.getByText(ownerEmail, { exact: false })).toBeVisible();
   await noViolations(page);
-  const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/v2/auth/authorize"));
+  const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/v4/auth/authorize"));
   await page.getByRole("button", { name: "Allow sign-in" }).click();
   const { redirectTo } = await (await response).json() as { redirectTo: string };
   const callback = new URL(redirectTo);
@@ -123,7 +125,7 @@ test("native consent issues a product PKCE grant only after approval", async ({ 
     grantType: "authorization_code", code: callback.searchParams.get("code"), codeVerifier: verifier,
     clientId: "schoty-ios", redirectUri: "schoty://auth/callback",
   }, 200)).json() as { accessToken: string };
-  const me = await page.request.get("/api/v2/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
+  const me = await page.request.get("/api/v4/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
   expect(me.status()).toBe(200);
   await post(page, "/auth/token", {
     grantType: "authorization_code", code: callback.searchParams.get("code"), codeVerifier: verifier,
@@ -134,20 +136,20 @@ test("native consent issues a product PKCE grant only after approval", async ({ 
   const native = page.getByRole("listitem").filter({ hasText: "Schoty for iOS" });
   await native.getByRole("button", { name: "Revoke session" }).click();
   await expect(page.getByRole("status")).toContainText("Session revoked");
-  const revoked = await page.request.get("/api/v2/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
+  const revoked = await page.request.get("/api/v4/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
   expect(revoked.status()).toBe(401);
 });
 
 test("offers configured SSO and explains an unavailable provider", async ({ page }) => {
   // Exercise the advertised capability and the real server's failure redirect.
   // IdP exchanges are covered by the server's separate OIDC integration tests.
-  await page.route("**/api/v2/instance", async (route) => {
+  await page.route("**/api/v4/instance", async (route) => {
     const response = await route.fetch();
     const caps = await response.json() as Record<string, unknown>;
     await route.fulfill({ response, json: { ...caps, oidcProvider: "Fixture SSO" } });
   });
   await page.goto("/login?next=%2Faccount");
-  const start = page.waitForRequest((request) => request.url().includes("/api/v2/auth/oidc/start"));
+  const start = page.waitForRequest((request) => request.url().includes("/api/v4/auth/oidc/start"));
   await page.getByRole("button", { name: "Continue with Fixture SSO" }).click();
   const params = new URL((await start).url()).searchParams;
   expect(params.get("mode")).toBe("login");

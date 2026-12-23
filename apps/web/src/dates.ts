@@ -11,13 +11,14 @@ export function dateAfter(days: number): string {
 }
 
 /**
- * True for a calendar date the app can show and send: YYYY-MM-DD with a four-digit year that exists. A date field
- * hands over whatever is typed, e.g. "20270-02-03" for a five-digit year (A04-1); such a value is never parsed further.
+ * True for a calendar date the app can show and send: YYYY-MM-DD that exists, in a year from 1900 to 2200 as the server
+ * takes them. A date field hands over whatever is typed, e.g. "20270-02-03" for a five-digit year (A04-1), or, from
+ * Chrome, "0271-12-25" for a slip like 12/25/20271 (P11-016); such a value is never parsed further.
  */
-export const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/u.test(value) && !Number.isNaN(toDate(value).getTime()) && iso(toDate(value)) === value;
+export const isDay = (value: string) => /^(?:19|20|21)\d{2}-\d{2}-\d{2}$|^2200-\d{2}-\d{2}$/u.test(value) && !Number.isNaN(toDate(value).getTime()) && iso(toDate(value)) === value;
 
 /** What to say when a typed date is not one. */
-export const notADay = "Type a date with a four-digit year, or pick one.";
+export const notADay = "Type a date with a year from 1900 to 2200, or pick one.";
 
 export const addDays = (day: string, days: number) => iso(new Date(toDate(day).getTime() + days * DAY));
 export const daysBetween = (from: string, to: string) => Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY);
@@ -29,6 +30,22 @@ export function addMonths(day: string, months: number): string {
   const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
   target.setUTCDate(Math.min(date.getUTCDate(), last));
   return iso(target);
+}
+
+/**
+ * Page Up and Page Down through a date grid. A shorter month clamps the day only while passing it: January 30, February 28,
+ * March 30 (P03-022). The day meant is kept until the grid is left on another day.
+ */
+export function monthPager(): (day: string, months: number) => string {
+  let at = "";
+  let meant = 0;
+  return (day, months) => {
+    if (day !== at) meant = Number(day.slice(8));
+    const month = addMonths(monthStart(day), months);
+    const last = Number(monthEnd(month).slice(8));
+    at = addDays(month, Math.min(meant, last) - 1);
+    return at;
+  };
 }
 
 /** Weeks start on Monday. */
@@ -74,6 +91,13 @@ export function span(item: Dated): Range | undefined {
   return from && to ? { from, to } : undefined;
 }
 
+/** The dates of an issue or milestone as text: "Dec 7 → Dec 10", "Dec 7" for one day, or the one date set, named (`due`: what the end is called). */
+export function datesText({ startDate, dueDate }: Dated, due = "Due"): string {
+  const day = (value: string) => shortDate(value).short;
+  if (startDate && dueDate) return startDate === dueDate ? day(dueDate) : `${day(startDate)} → ${day(dueDate)}`;
+  return startDate ? `Starts ${day(startDate)}` : dueDate ? `${due} ${day(dueDate)}` : "No dates";
+}
+
 /** Moves every date the issue has by `days`, keeping its length. */
 export function shift(item: Dated, days: number): Dates {
   return { ...(item.startDate && { startDate: addDays(item.startDate, days) }), ...(item.dueDate && { dueDate: addDays(item.dueDate, days) }) };
@@ -102,13 +126,6 @@ export function shortDate(value: string, now = new Date(), zone = timeZone()): {
   return day
     ? { short: formatDay(value, short), full: formatDay(value, { dateStyle: "full" }) }
     : { short: formatDate(value, short, zone), full: formatDate(value, { dateStyle: "full" }, zone) };
-}
-
-/** "start → due", or the one date set: the Upcoming dates widget lists issues in start-date order, so it shows that date (A08-3). */
-export function dateRange({ startDate, dueDate }: { startDate?: string | null | undefined; dueDate?: string | null | undefined }) {
-  if (startDate && dueDate) return startDate === dueDate ? startDate : `${startDate} → ${dueDate}`;
-  if (startDate) return `starts ${startDate}`;
-  return dueDate ? `due ${dueDate}` : undefined;
 }
 
 /** Why an issue is listed on an agenda day: it starts, is due, both, or is under way (carried in from earlier, or today). */

@@ -1,12 +1,17 @@
 import type { IssuePatch } from "@schoty/sdk";
+import { labelOptions } from "./labels.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { createPortal } from "react-dom";
 import { announce } from "./announce.tsx";
+import { focusAfter, focusOn, pageHeading } from "./focus.ts";
+import { fit, isShown, onResize, visibleArea } from "./overlay.ts";
 import { isDay, notADay } from "./dates.ts";
-import { Dialog } from "./Dialog.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
-import { Alert, useAction } from "./forms.tsx";
+import { untouched } from "./conflict.ts";
+import { formatDay } from "./time.ts";
+import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
@@ -24,17 +29,29 @@ type Opened = { x: number; y: number; origin: HTMLElement | null };
 type Open = { kind: Kind; origin: HTMLElement | null; issue: Issue };
 
 /**
- * Gives focus back: to what had it when the menu opened, else this issue's "…" button (a card or row may have
+ * Where focus goes back to: what had it when the menu opened, else this issue's "…" button (a card or row may have
  * been re-rendered or moved), else the main heading.
  */
-function restore(origin: HTMLElement | null, id: string) {
-  const target = origin?.isConnected && origin !== document.body ? origin
-    : document.querySelector<HTMLElement>(`[data-issue-menu="${id}"]`) ?? document.querySelector<HTMLElement>("#main-content h1");
-  if (target?.tagName === "H1") target.tabIndex = -1;
-  target?.focus();
-}
+const back = (origin: HTMLElement | null, id: string) => origin?.isConnected && origin !== document.body ? origin
+  : document.querySelector(`[data-issue-menu="${id}"]`) ?? pageHeading();
 
-const stale = (key: string) => new Error(`${key} changed since you opened this. It has been refreshed; close this and try again.`);
+/**
+ * The issue a dialog acts on. It is the one shown when the dialog opened until an action meets a newer version (412): `renew`
+ * loads that one, so pressing the button again acts on it instead of failing for ever (P12-006).
+ */
+function useCurrent(opened: Issue) {
+  const { workspace } = useScope();
+  const refresh = useRefresh();
+  const [issue, setIssue] = useState(opened);
+  const renew = async () => {
+    const latest = data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: opened.id } } }));
+    setIssue(latest);
+    void refresh();
+    return latest;
+  };
+  return { issue, renew };
+}
+const changed = (key: string) => new Error(`${key} changed since you opened this. The latest version is loaded: check it, then press the button again.`);
 
 /**
  * The actions menu of an issue (docs/26, V12-5; ADR 0073): the "…" button, plus `contextProps` that open the
@@ -50,7 +67,7 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
     setOpened({ x, y, origin: origin instanceof HTMLElement ? origin : null });
   };
   const close = (focus: boolean) => {
-    if (focus && issue) restore(opened?.origin ?? null, issue.id);
+    if (focus && issue) focusOn(back(opened?.origin ?? null, issue.id));
     setOpened(undefined);
   };
   const choose = (kind: Kind, origin: HTMLElement | null) => {
@@ -81,11 +98,8 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
     }}>…</button>;
   const element = issue && <>
     {opened && <IssueActions issue={issue} extra={extra} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }} />}
-    {dialog && createPortal(<ActionDialog issue={dialog.issue} kind={dialog.kind} onClose={() => {
-      // Outside an open modal dialog everything is inert, so the dialog must be gone before focus goes back.
-      flushSync(() => { setDialog(undefined); });
-      restore(dialog.origin, dialog.issue.id);
-    }} />, document.body)}
+    {dialog && createPortal(<ActionDialog issue={dialog.issue} kind={dialog.kind} returnFocus={() => back(dialog.origin, dialog.issue.id)}
+      onClose={() => { setDialog(undefined); }} />, document.body)}
   </>;
   return { trigger, element, contextProps, choose };
 }
@@ -185,7 +199,8 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
   const editable = project?.capabilities.mutateIssues ?? false;
   const link = new URL(href({ workspace, issue: issue.key }), location.origin).href;
   const items: Item[] = [
-    { label: "Open", run: () => { navigate({ ...route, issue: issue.key }); } },
+    // Not from the issue's own view: it would only add a step to go Back over (P12-019).
+    ...(route.issue === issue.key || route.issue === issue.id ? [] : [{ label: "Open", run: () => { navigate({ ...route, issue: issue.key }); } }]),
     { label: "Open in new tab", href: link },
     ...(editable ? ([
       { label: "Change status…", kind: "status" }, { label: "Priority…", kind: "priority" }, { label: "Assignees…", kind: "assignees" },
@@ -219,7 +234,7 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
 /**
  * A menu at a point (V12-5): kept on screen with its first item focused. Arrow keys, Home and End move through its
  * menuitem, menuitemradio and menuitemcheckbox children, Space picks one; Escape and Tab close it with `onClose(true)`
- * (the caller gives focus back) and a press outside it or a resize with `onClose(false)`. A press on `trigger` is left to the trigger.
+ * (the caller gives focus back) and a press outside it with `onClose(false)`. A press on `trigger` is left to the trigger.
  */
 export function Menu({ label, at, trigger, onClose, children }: {
   label: string; at: { x: number; y: number }; trigger: RefObject<HTMLElement | null>; onClose: (focus: boolean) => void; children: ReactNode;
@@ -230,21 +245,33 @@ export function Menu({ label, at, trigger, onClose, children }: {
   useLayoutEffect(() => {
     const menu = ref.current;
     if (!menu) return;
-    // Keep the menu on screen (it scrolls when taller than the window), then focus its first item.
-    const rect = menu.getBoundingClientRect();
-    setPlace({ left: Math.max(4, Math.min(at.x, innerWidth - rect.width - 4)), top: Math.max(4, Math.min(at.y, innerHeight - rect.height - 4)) });
+    // Keep the menu on screen (it scrolls when taller than the window), then focus its first item. When the window changes
+    // size (a rotated or folded phone) it moves with its button, by the distance it opened at.
+    const button = trigger.current;
+    const from = button?.getBoundingClientRect();
+    const keep = () => {
+      const now = button?.getBoundingClientRect();
+      const area = visibleArea();
+      setPlace({
+        left: fit(at.x + (now && from ? now.left - from.left : 0), menu.offsetWidth, area.left + 4, area.right - 4),
+        top: fit(at.y + (now && from ? now.top - from.top : 0), menu.offsetHeight, area.top + 4, area.bottom - 4),
+      });
+    };
+    keep();
     menu.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
     // A press on the "…" button is left to its own toggle.
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!menu.contains(target) && !trigger.current?.contains(target)) onClose(false);
     };
-    const away = () => { onClose(false); };
     document.addEventListener("pointerdown", outside, true);
-    addEventListener("resize", away);
+    const resized = onResize(() => {
+      // The layout for the new size may not draw the button at all (the phone's top bar): then there is nothing to belong to.
+      if (button?.isConnected && !isShown(button)) { onClose(true); focusAfter(); } else keep();
+    });
     return () => {
       document.removeEventListener("pointerdown", outside, true);
-      removeEventListener("resize", away);
+      resized();
     };
     // Placed once when it opens; onClose changes every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -281,15 +308,15 @@ const titles: Record<Kind, string> = {
 type Done = (text: string) => Promise<void>;
 
 /** One action's dialog. Saving sends only that change, with If-Match on the version shown when it opened. */
-function ActionDialog({ issue, kind, onClose }: { issue: Issue; kind: Kind; onClose: () => void }) {
+function ActionDialog({ issue, kind, returnFocus, onClose }: { issue: Issue; kind: Kind; returnFocus: () => Element | null; onClose: () => void }) {
   const refresh = useRefresh();
   const done: Done = async (text) => {
     await refresh();
     if (text) announce(text);
     onClose();
   };
-  return <Dialog title={`${titles[kind]}: ${issue.key}`} onClose={onClose}>
-    {kind === "status" && <Transitions issue={issue} onChanged={() => done(`Changed the status of ${issue.key}.`)} onDismiss={onClose} />}
+  return <Dialog title={`${titles[kind]}: ${issue.key}`} returnFocus={returnFocus} onClose={onClose}>
+    {kind === "status" && <Transitions issue={issue} onChanged={() => done(`Changed the status of ${issue.key}.`)} />}
     {kind === "trash" && <Trash issue={issue} onDone={done} />}
     {kind === "move" && <Move issue={issue} onDone={done} />}
     {kind === "priority" && <PriorityForm issue={issue} onDone={done} />}
@@ -305,39 +332,46 @@ function ActionDialog({ issue, kind, onClose }: { issue: Issue; kind: Kind; onCl
 }
 
 /**
- * A one-field form. `change` returns the patch and what to announce, or nothing when nothing changed; it may
- * look things up first. A stale version refreshes the views and says so rather than overwriting.
+ * A one-field form. `change` returns the patch and what to announce, or nothing when nothing differs from the issue it is
+ * given; it may look things up first. When someone changed another field meanwhile the edit is saved over that version; when
+ * they changed this one, the form says what it is now and a second Save replaces it.
  */
-function FieldForm({ issue, onDone, change, children, submit = "Save" }: {
-  issue: Issue; onDone: Done; change: () => Promise<[IssuePatch, string] | undefined>; children: ReactNode; submit?: string;
+function FieldForm({ issue: opened, onDone, change, now, children, submit = "Save" }: {
+  issue: Issue; onDone: Done; change: (issue: Issue) => Promise<[IssuePatch, string] | undefined>;
+  /** The field's value on an issue, for the message about someone else's change. */
+  now: (issue: Issue) => string; children: ReactNode; submit?: string;
 }) {
   const { workspace } = useScope();
-  const refresh = useRefresh();
   const action = useAction();
-  return <form onSubmit={(event) => {
-    event.preventDefault();
+  const { issue, renew } = useCurrent(opened);
+  return <Form action={action} submit={() => {
     void action.run(async () => {
-      const next = await change();
+      const next = await change(issue);
       if (!next) { await onDone(""); return; }
-      const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } }, body: next[0] });
-      if (result.response.status === 412) { await refresh(); throw stale(issue.key); }
+      const [patch, done] = next;
+      const send = (version: number) => api.PATCH("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(version) } }, body: patch });
+      let result = await send(issue.version);
+      if (result.response.status === 412) {
+        const latest = await renew();
+        if (untouched(patch, issue, latest)) result = await send(latest.version);
+        if (result.response.status === 412) throw new Error(`Someone changed this while you had it open. It is now: ${now(latest)}. Your choice is still here; press ${submit} again to replace theirs.`);
+      }
       data(result);
-      await onDone(next[1]);
+      await onDone(done);
     });
   }}>
-    <fieldset disabled={action.busy}>
-      {children}
-      <Alert>{action.error}</Alert>
-      <button type="submit">{submit}</button>
-    </fieldset>
-  </form>;
+    {children}
+    <FormError />
+    <DialogActions><button type="submit">{submit}</button></DialogActions>
+  </Form>;
 }
 
+const listed = (ids: string[], options: { id: string; label: string }[], unknown: string) => ids.map((id) => options.find((item) => item.id === id)?.label ?? unknown).join(", ") || "none";
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
 
 function PriorityForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const [priority, setPriority] = useState(issue.priority);
-  return <FieldForm issue={issue} onDone={onDone} change={() => Promise.resolve(priority === issue.priority ? undefined
+  return <FieldForm issue={issue} onDone={onDone} now={(on) => priorityLabel[on.priority] ?? on.priority} change={(on) => Promise.resolve(priority === on.priority ? undefined
     : [{ priority }, `Set the priority of ${issue.key} to ${priorityLabel[priority] ?? priority}.`])}>
     <label className="field"><span>Priority</span><select value={priority} data-autofocus onChange={(event) => { setPriority(event.target.value as Issue["priority"]); }}>
       {priorities.map((item) => <option key={item} value={item}>{priorityLabel[item]}</option>)}
@@ -348,7 +382,7 @@ function PriorityForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
 function AssigneesForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const [assignees, setAssignees] = useState(issue.assigneeIds);
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
-  return <FieldForm issue={issue} onDone={onDone} change={() => Promise.resolve(same(assignees, issue.assigneeIds) ? undefined
+  return <FieldForm issue={issue} onDone={onDone} now={(on) => listed(on.assigneeIds, people, "someone without access")} change={(on) => Promise.resolve(same(assignees, on.assigneeIds) ? undefined
     : [{ assigneeIds: assignees }, `Updated the assignees of ${issue.key}.`])}>
     <Picker label="Assignees" options={people} selected={assignees} nameOf={() => "Person without access"} onChange={setAssignees} />
   </FieldForm>;
@@ -356,8 +390,8 @@ function AssigneesForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
 
 function LabelsForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const [labels, setLabels] = useState(issue.labelIds);
-  const options = (useProjectLabels(issue.projectId).data ?? []).map((item) => ({ id: item.id, label: item.name }));
-  return <FieldForm issue={issue} onDone={onDone} change={() => Promise.resolve(same(labels, issue.labelIds) ? undefined
+  const options = labelOptions(useProjectLabels(issue.projectId).data);
+  return <FieldForm issue={issue} onDone={onDone} now={(on) => listed(on.labelIds, options, "another label")} change={(on) => Promise.resolve(same(labels, on.labelIds) ? undefined
     : [{ labelIds: labels }, `Updated the labels of ${issue.key}.`])}>
     <Picker label="Labels" options={options} selected={labels} onChange={setLabels} />
   </FieldForm>;
@@ -366,10 +400,11 @@ function LabelsForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
 function MilestoneForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const [milestone, setMilestone] = useState(issue.milestoneId ?? "");
   const milestones = useMilestones(issue.projectId).data?.filter((m) => m.state === "open" || m.id === issue.milestoneId) ?? [];
-  return <FieldForm issue={issue} onDone={onDone} change={() => Promise.resolve(milestone === (issue.milestoneId ?? "") ? undefined
+  return <FieldForm issue={issue} onDone={onDone} now={(on) => on.milestoneId ? milestones.find((m) => m.id === on.milestoneId)?.name ?? "another milestone" : "no milestone"}
+    change={(on) => Promise.resolve(milestone === (on.milestoneId ?? "") ? undefined
     : [{ milestoneId: { value: milestone || null } }, `Updated the milestone of ${issue.key}.`])}>
     <label className="field"><span>Milestone</span><select value={milestone} data-autofocus onChange={(event) => { setMilestone(event.target.value); }}>
-      <option value="">None</option>
+      <option value="">No milestone</option>
       {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}{m.state === "closed" ? " (closed)" : ""}</option>)}
     </select></label>
   </FieldForm>;
@@ -379,7 +414,8 @@ function MilestoneForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
 function DateForm({ issue, field, onDone }: { issue: Issue; field: "startDate" | "dueDate"; onDone: Done }) {
   const [day, setDay] = useState(issue[field] ?? "");
   const name = field === "startDate" ? "start date" : "due date";
-  return <FieldForm issue={issue} onDone={onDone} change={() => day && !isDay(day) ? Promise.reject(new Error(notADay)) : Promise.resolve(day === (issue[field] ?? "") ? undefined
+  return <FieldForm issue={issue} onDone={onDone} now={(on) => { const value = on[field]; return value ? formatDay(value) : "no date"; }}
+    change={(on) => day && !isDay(day) ? Promise.reject(new Error(notADay)) : Promise.resolve(day === (on[field] ?? "") ? undefined
     : [{ [field]: { value: day || null } }, day ? `Set the ${name} of ${issue.key}.` : `Cleared the ${name} of ${issue.key}.`])}>
     <label className="field"><span>{field === "startDate" ? "Start date" : "Due date"}</span><input type="date" value={day} max="9999-12-31" data-autofocus onChange={(event) => { setDay(event.target.value); }} /></label>
   </FieldForm>;
@@ -399,13 +435,13 @@ function ParentForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   // undefined: unchanged; null: no parent.
   const [picked, setPicked] = useState<IssueRef | null>();
   const shown = picked === undefined ? issue.parentId && current.data ? { id: issue.parentId, key: current.data } : undefined : picked ?? undefined;
-  return <FieldForm issue={issue} onDone={onDone} submit={picked === null ? "Clear parent" : "Save"} change={() => {
-    if (picked === undefined || (picked?.id ?? null) === (issue.parentId ?? null)) return Promise.resolve(undefined);
+  return <FieldForm issue={issue} onDone={onDone} submit={picked === null ? "Clear parent" : "Save"} now={(on) => on.parentId ? "another parent" : "no parent"} change={(on) => {
+    if (picked === undefined || (picked?.id ?? null) === (on.parentId ?? null)) return Promise.resolve(undefined);
     return Promise.resolve(picked === null ? [{ parentId: { value: null } }, `Cleared the parent of ${issue.key}.`]
       : [{ parentId: { value: picked.id } }, `Set the parent of ${issue.key} to ${picked.key}.`]);
   }}>
     <p role="status">{shown ? <>Parent: <strong>{shown.key}</strong></> : picked === null || !issue.parentId ? `${issue.key} is a top-level issue.` : "Loading the parent…"}</p>
-    <IssueSearch project={issue.projectId} sameProject exclude={[issue.id]} label="Parent issue" search="Search this project's issues…" value={shown}
+    <IssueSearch project={issue.projectId} sameProject exclude={[issue.id]} label="Parent issue" search="Search this project’s issues…" value={shown}
       clear={issue.parentId || picked ? "No parent" : undefined} onPick={(value) => { setPicked(value ?? null); }} />
   </FieldForm>;
 }
@@ -418,9 +454,9 @@ function useLeave(issue: Issue) {
   };
 }
 
-function Trash({ issue, onDone }: { issue: Issue; onDone: Done }) {
+function Trash({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
   const { workspace } = useScope();
-  const refresh = useRefresh();
+  const { issue, renew } = useCurrent(opened);
   const leave = useLeave(issue);
   const action = useAction();
   const [children, setChildren] = useState(false);
@@ -429,21 +465,20 @@ function Trash({ issue, onDone }: { issue: Issue; onDone: Done }) {
       params: { path: { workspace, issue: issue.id }, query: { detachChildren }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
     });
     if (result.error?.code === "issue_hierarchy_conflict" && !detachChildren) { setChildren(true); return; }
-    if (result.response.status === 412) { await refresh(); throw stale(issue.key); }
+    if (result.response.status === 412) { await renew(); throw changed(issue.key); }
     if (!result.response.ok) data(result);
     leave();
     await onDone(`Moved ${issue.key} to the trash.`);
   });
   return <>
-    <p>{children ? `${issue.key} has child issues. Move them to the top level and trash ${issue.key}?`
-      : `Move ${issue.key} “${issue.title}” to the trash? You can restore it from the project's trash.`}</p>
+    <p>{children ? `${issue.key} has sub-issues. Move them to the top level and trash ${issue.key}?`
+      : `Move ${issue.key} “${issue.title}” to the trash? You can restore it from the project’s trash.`}</p>
     <Alert>{action.error}</Alert>
     {/* The shared destructive look (white on the danger fill) and a Cancel, as every other confirmation (A15-1). */}
-    <div className="actions">
+    <DialogActions safe>
       <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void run(children)}>
         {children ? "Detach children and trash" : "Move to trash"}</button>
-      <button type="button" className="secondary" data-autofocus onClick={() => void onDone("")}>Cancel</button>
-    </div>
+    </DialogActions>
   </>;
 }
 
@@ -451,30 +486,36 @@ function Trash({ issue, onDone }: { issue: Issue; onDone: Done }) {
  * Moves the issue to another project after a confirmation that names its new key prefix (the number is allocated
  * by the move), the workflow it will follow, the status it keeps and what it loses (labels, milestone).
  */
-function Move({ issue, onDone }: { issue: Issue; onDone: Done }) {
+function Move({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
   const { workspace, projects } = useScope();
-  const refresh = useRefresh();
+  const key = useKey();
+  const { issue, renew } = useCurrent(opened);
   const leave = useLeave(issue);
   const action = useAction();
   const targets = projects.filter((item) => item.id !== issue.projectId && item.capabilities.mutateIssues && !item.archivedAt);
   const [target, setTarget] = useState(targets[0]?.id ?? "");
-  const [detach, setDetach] = useState(false);
+  // A parent or children cannot come along: said before the move is confirmed, not after a refusal (P12-005).
+  const children = useQuery({
+    queryKey: key("issue", issue.id, "children"),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: issue.id } }, signal })).items,
+  });
+  const [refused, setRefused] = useState(false);
+  const detach = refused || Boolean(issue.parentId) || (children.data?.length ?? 0) > 0;
   const project = projects.find((item) => item.id === target);
   const sourceType = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
   const targetTypes = useProjectTypes(target || undefined);
   const targetType = targetTypes.data?.find((item) => item.type.key === issue.type && item.active);
   const status = sourceType?.statuses?.find((item) => item.id === issue.status);
   // The server keeps the status only if the target workflow has it in the same category.
-  const keepsStatus = targetType?.statuses?.some((item) => item.id === issue.status && item.category === status?.category) ?? false;
+  const kept = targetType?.statuses?.find((item) => item.id === issue.status && item.category === status?.category);
   // The same workflow and version, another version of it, or another workflow (A04-1); no binding is the built-in one.
   const sameWorkflow = targetType?.workflow?.workflowId === sourceType?.workflow?.workflowId
     ? targetType?.workflow?.version === sourceType?.workflow?.version ? "the same workflow as now" : `version ${String(targetType?.workflow?.version)} of the same workflow`
     : "a different workflow";
   const typeName = sourceType?.type.settings.name ?? issue.type;
   const statusName = status?.name ?? issue.status;
-  if (targets.length === 0) return <p>There is no other project you can move issues into.</p>;
-  return <form onSubmit={(event) => {
-    event.preventDefault();
+  if (targets.length === 0) return <><p>There is no other project you can move issues into.</p><DialogActions cancel="Close" /></>;
+  return <Form action={action} submit={() => {
     if (!project) return;
     void action.run(async () => {
       const result = await api.POST("/workspaces/{workspace}/issues/{issue}/move", {
@@ -483,41 +524,39 @@ function Move({ issue, onDone }: { issue: Issue; onDone: Done }) {
         body: { projectId: project.id, ...(issue.labelIds.length > 0 && { labelIds: [] }), ...(detach && { detachHierarchy: true }) },
       });
       if (result.error?.code === "issue_hierarchy_conflict" && !detach) {
-        setDetach(true);
-        throw new Error(`${issue.key} has a parent or child issues. Confirm again to detach them and move it.`);
+        setRefused(true);
+        throw new Error(`${issue.key} has a parent or sub-issues. Confirm again to detach them and move it.`);
       }
-      if (result.response.status === 412) { await refresh(); throw stale(issue.key); }
+      if (result.response.status === 412) { await renew(); throw changed(issue.key); }
       // A closed destination workflow takes the issue only in a status its rules would let the mover reach (ADR 0114).
       if (result.error?.code === "move_status_unreachable") {
         // A move brings no approvals into another workflow version (ADR 0114 §1, ADR 0121).
         const reasons = ruleReasons(result.error, { approvals: "a transition on the way there needs approvals, which do not move with an issue" });
-        throw new Error(`${project.key}'s ${typeName} workflow doesn't let ${issue.key} arrive in ${statusName}${reasons ? `: ${reasons}` : ""}. `
-          + `Change its status here first, then move it and continue with ${project.key}'s transitions.`);
+        throw new Error(`${project.key}’s ${typeName} workflow doesn’t let ${issue.key} arrive in ${statusName}${reasons ? `: ${reasons}` : ""}. `
+          + `Change its status here first, then move it and continue with ${project.key}’s transitions.`);
       }
       const moved = data(result);
       leave(moved.key);
       await onDone(`Moved ${issue.key} to ${project.name} as ${moved.key}.`);
     });
   }}>
-    <fieldset disabled={action.busy}>
-      <label className="field"><span>Project</span><select value={target} data-autofocus onChange={(event) => { setTarget(event.target.value); setDetach(false); }}>
-        {targets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>
-      {project && targetTypes.data && <div className="notice" role="status">
-        {!targetType ? <p>{project.name} has no active {typeName} type, so {issue.key} can't move there.</p> : <>
-          <p>{issue.key} gets a new key in {project.name}: <strong>{project.key}-</strong> and the project's next number. Links to {issue.key} keep working.</p>
-          <p>{keepsStatus
-            ? `It follows ${project.key}'s ${typeName} workflow (${sameWorkflow}) and keeps the status ${statusName}`
-              // A bound workflow may be closed: then its rules decide whether the mover could put the issue there (ADR 0121).
-              + (targetType.workflow ? ` if that workflow's rules let you put it there.` : ".")
-            : `${project.key}'s ${typeName} workflow has no ${statusName} status of the same kind, so ${issue.key} can't move there. Change its status first.`}</p>
-          {issue.labelIds.length > 0 && <p>Its labels belong to this project and are removed.</p>}
-          {issue.milestoneId && <p>Its milestone belongs to this project and is removed.</p>}
-          {detach && <p>Its parent and children links are removed.</p>}
-        </>}
-      </div>}
-      <Alert>{action.error}</Alert>
-      <button type="submit" disabled={!project || !targetType || !keepsStatus}>{detach ? `Detach and move to ${project?.key ?? ""}` : `Move to ${project?.key ?? "project"}`}</button>
-    </fieldset>
-  </form>;
+    <label className="field"><span>Project</span><select value={target} data-autofocus onChange={(event) => { setTarget(event.target.value); }}>
+      {targets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+    </select></label>
+    {project && targetTypes.data && <div className="notice" role="status">
+      {!targetType ? <p>{project.name} has no active {typeName} type, so {issue.key} can’t move there.</p> : <>
+        <p>{issue.key} gets a new key in {project.name}: <strong>{project.key}-</strong> and the project’s next number. Links to {issue.key} keep working.</p>
+        <p>{kept
+          ? `It follows ${project.key}’s ${typeName} workflow (${sameWorkflow}) and keeps the status ${statusName}${kept.name === statusName ? "" : `, called ${kept.name} there`}`
+            // A bound workflow may be closed: then its rules decide whether the mover could put the issue there (ADR 0121).
+            + (targetType.workflow ? ` if that workflow’s rules let you put it there.` : ".")
+          : `${project.key}’s ${typeName} workflow has no ${statusName} status of the same kind, so ${issue.key} can’t move there. Change its status first.`}</p>
+        {issue.labelIds.length > 0 && <p>Its labels belong to this project and are removed.</p>}
+        {issue.milestoneId && <p>Its milestone belongs to this project and is removed.</p>}
+        {detach && <p>{issue.parentId && (refused || children.data?.length) ? "Its links to its parent and to its sub-issues are" : issue.parentId ? "Its link to its parent is" : "Its links to its sub-issues are"} removed: an issue and its parent are always in the same project.</p>}
+      </>}
+    </div>}
+    <FormError />
+    <DialogActions><button type="submit" disabled={!project || !targetType || !kept || children.isPending}>{detach ? `Detach and move to ${project?.key ?? ""}` : `Move to ${project?.key ?? "project"}`}</button></DialogActions>
+  </Form>;
 }

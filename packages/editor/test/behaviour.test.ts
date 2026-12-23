@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Editor } from "@tiptap/core";
-import { createSchotyEditor, fromEditorContent, markdownToContent, type RichTextDoc, type SchotyEditorOptions } from "../src/index.ts";
+import { caretUnderBlock, createSchotyEditor, fromEditorContent, markdownToContent, type RichTextDoc, type SchotyEditorOptions } from "../src/index.ts";
 
 let editor: Editor | undefined;
 afterEach(() => { editor?.destroy(); editor = undefined; document.body.replaceChildren(); });
@@ -170,5 +170,29 @@ describe("typing @ (ADR 0109, A09-4)", () => {
     expect(fromEditorContent(e.getJSON()).content[0]?.content).toEqual([
       { type: "text", text: "Ping " }, { type: "mention", attrs: { id: ID, label: "Mike Member" } }, { type: "text", text: " " },
     ]);
+  });
+});
+
+describe("inserting a block (P13-002)", () => {
+  const image = { type: "image", attrs: { src: "schoty-attachment:0193f0a0-0000-7000-8000-000000000001", alt: "a.png" } };
+  const words = (value: string) => ({ schemaVersion: 1, type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: value }] }] }) as RichTextDoc;
+  const types = (e: ReturnType<typeof createSchotyEditor>) => (e.getJSON().content ?? []).map((node) => node.type);
+
+  it("leaves the caret under an inserted image, so typing goes on instead of replacing it", () => {
+    const e = createSchotyEditor({ doc: words("Look") });
+    e.chain().setTextSelection(5).insertContent([image]).command(caretUnderBlock).run();
+    e.view.dispatch(e.state.tr.insertText("!"));
+    expect(types(e)).toEqual(["paragraph", "image", "paragraph"]);
+    expect(e.getText()).toContain("!");
+    e.destroy();
+  });
+
+  it("uses the line that is already under it", () => {
+    const e = createSchotyEditor({ doc: words("OneTwo") });
+    e.chain().setTextSelection(4).insertContent([image]).command(caretUnderBlock).run();
+    e.view.dispatch(e.state.tr.insertText("and "));
+    expect(types(e)).toEqual(["paragraph", "image", "paragraph"]);
+    expect(e.state.doc.lastChild?.textContent).toBe("and Two");
+    e.destroy();
   });
 });

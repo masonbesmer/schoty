@@ -7,7 +7,7 @@ export type CardField = NonNullable<components["schemas"]["ViewDisplay"]["cardFi
 
 /** What a board card can show besides its key and title (ADR 0074); `blocked` also marks list rows. */
 export const cardFieldLabel: Record<CardField, string> = {
-  type: "Type", status: "Status", priority: "Priority", assignees: "Assignees", labels: "Labels", dates: "Dates", blocked: "Blocked",
+  type: "Type", status: "Status", priority: "Priority", assignees: "Assignees", labels: "Labels", milestone: "Milestone", dates: "Dates", children: "Sub-issues", blocked: "Blocked",
 };
 const allCardFields = Object.keys(cardFieldLabel) as CardField[];
 
@@ -25,6 +25,7 @@ export const columnLabel: Record<Column, string> = {
 const allColumns = Object.keys(columnLabel) as Column[];
 
 export const sorts = {
+  newest: { field: "created-at", direction: "desc" },
   created: { field: "created-at", direction: "asc" },
   updated: { field: "updated-at", direction: "desc" },
   priority: { field: "priority", direction: "desc" },
@@ -32,7 +33,7 @@ export const sorts = {
   title: { field: "title", direction: "asc" },
 } satisfies Record<string, IssueSort>;
 export type SortKey = keyof typeof sorts;
-export const sortLabel: Record<SortKey, string> = { created: "Created", updated: "Recently updated", priority: "Priority", due: "Due date", title: "Title" };
+export const sortLabel: Record<SortKey, string> = { newest: "Newest first", created: "Oldest first", updated: "Recently updated", priority: "Priority", due: "Due date", title: "Title" };
 
 /** Custom field kinds the server sorts by (QA A17-4). */
 export const sortableKinds = new Set(["short-text", "integer", "decimal", "date", "datetime", "boolean", "single-select"]);

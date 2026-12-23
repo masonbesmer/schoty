@@ -62,7 +62,22 @@ export default defineConfig({
     { name: "qa3-g6", testMatch: "qa3-g6.spec.ts", dependencies: ["qa3-g5"] },
     // Journeys for the 419a3f8a QA run's fixes (2026-12-17), fix agent W1.
     { name: "qa4-w1", testMatch: "qa4-w1.spec.ts", dependencies: ["qa3-g6"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa4-w1"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa4-w1"] },
+    // Journeys for the f275947 QA run's fixes (2026-12-22), one spec per fix agent.
+    { name: "qa5-shell", testMatch: "qa5-shell.spec.ts", dependencies: ["qa4-w1"] },
+    { name: "qa5-search", testMatch: "qa5-search.spec.ts", dependencies: ["qa5-shell"] },
+    { name: "qa5-server", testMatch: "qa5-server.spec.ts", dependencies: ["qa5-search"] },
+    { name: "qa5-dialogs", testMatch: "qa5-dialogs.spec.ts", dependencies: ["qa5-server"] },
+    // QA f275947, agent data: CSV, workspace archives, public boards and demo data (ADR 0181).
+    { name: "qa5-data", testMatch: "qa5-data.spec.ts", dependencies: ["qa5-dialogs"] },
+    { name: "qa5-css", testMatch: "qa5-css.spec.ts", dependencies: ["qa5-data"] },
+    { name: "qa5-issue", testMatch: "qa5-issue.spec.ts", dependencies: ["qa5-css"] },
+    { name: "qa5-board", testMatch: "qa5-board.spec.ts", dependencies: ["qa5-issue"] },
+    { name: "qa5-settings", testMatch: "qa5-settings.spec.ts", dependencies: ["qa5-board"] },
+    { name: "qa5-agents", testMatch: "qa5-agents.spec.ts", dependencies: ["qa5-settings"] },
+    { name: "qa5-admin", testMatch: "qa5-admin.spec.ts", dependencies: ["qa5-agents"] },
+    { name: "qa5-copy", testMatch: "qa5-copy.spec.ts", dependencies: ["qa5-admin"] },
+    { name: "qa5-visual", testMatch: "qa5-visual.spec.ts", dependencies: ["qa5-copy"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa5-visual"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa5-visual"] },
   ],
 });

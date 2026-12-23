@@ -39,7 +39,7 @@ func dialStream(t *testing.T, c *client, from string) (*websocket.Conn, *http.Re
 	if c.cookie != "" {
 		header.Set("Cookie", c.cookie)
 	}
-	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(c.srv.URL, "http")+"/api/v2/events", &websocket.DialOptions{HTTPHeader: header})
+	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(c.srv.URL, "http")+"/api/v4/events", &websocket.DialOptions{HTTPHeader: header})
 }
 
 func openStream(t *testing.T, c *client, workspace string) *stream {
@@ -198,13 +198,13 @@ func TestEventStreamDeliveryReplayAndRevocation(t *testing.T) {
 func TestEventStreamSessionRevocationAndForeignWorkspace(t *testing.T) {
 	owner, workspace := bootRealtimeServer(t, time.Minute)
 	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
-	other, _ := workspaceRequest(t, owner, 201, "POST", "/api/v2/workspaces", map[string]string{"slug": "third-workspace", "name": "Third"}, sameOrigin)
+	other, _ := workspaceRequest(t, owner, 201, "POST", "/api/v4/workspaces", map[string]string{"slug": "third-workspace", "name": "Third"}, sameOrigin)
 
 	s := openStream(t, member, "")
 	s.send(map[string]any{"type": "subscribe", "workspace": other["id"]})
 	s.next("permission_revoked")
 	s.subscribe(workspace, nil)
-	if code, _, _ := member.do("POST", "/api/v2/auth/logout", "", sameOrigin); code != 204 {
+	if code, _, _ := member.do("POST", "/api/v4/auth/logout", "", sameOrigin); code != 204 {
 		t.Fatal("logout failed")
 	}
 	// The next heartbeat re-verifies the session.
@@ -242,7 +242,7 @@ func TestEventStreamPresence(t *testing.T) {
 
 	// An inaccessible issue is refused without revealing its viewers.
 	b.send(map[string]any{"type": "presence", "issueId": hidden["id"]})
-	if denied := b.next("error"); denied["code"] != "presence_denied" {
+	if denied := b.next("error"); denied["code"] != "presence_denied" || denied["issueId"] != hidden["id"] {
 		t.Fatalf("presence on hidden issue: %v", denied)
 	}
 	if got := viewers(a.next("presence")); !slices.Equal(got, []string{"Owner"}) {
@@ -324,5 +324,96 @@ func TestEventStreamSignalsRoleOnlyGrantChange(t *testing.T) {
 	revokeGrantFixture(t, owner, open, grant)
 	if resync := live.next("resync_required"); resync["reason"] != "access_changed" {
 		t.Fatalf("role-only revoke not signaled: %v", resync)
+	}
+}
+
+// ADR 0023: access changed while the client was disconnected is reported when it resumes; an unchanged one is not.
+func TestEventStreamReportsAccessChangedWhileAway(t *testing.T) {
+	owner, workspace := bootRealtimeServer(t, time.Minute)
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "away@example.com", "member")
+	kept := createProjectFixture(t, owner, workspace, "kept", "KEPT", "Kept")
+	lost := createProjectFixture(t, owner, workspace, "lost", "LOST", "Lost")
+	grantFixture(t, owner, kept, memberID, "viewer")
+	grant := grantFixture(t, owner, lost, memberID, "viewer")
+	first := openStream(t, member, "")
+	ack := first.subscribe(workspace, nil)
+	_ = first.conn.Close(websocket.StatusNormalClosure, "")
+
+	same := openStream(t, member, "")
+	if ack = same.subscribe(workspace, ack["cursor"]); ack["reason"] != "resumed" {
+		t.Fatalf("cursor not accepted: %v", ack)
+	}
+	issue, _ := createGraphIssue(t, owner, workspace, kept, "Marker", nil)
+	marker := same.event(issue["id"].(string))
+	if same.leaked("resync_required") {
+		t.Fatalf("a resume without a change resynchronized: %v", same.log)
+	}
+	_ = same.conn.Close(websocket.StatusNormalClosure, "")
+
+	revokeGrantFixture(t, owner, lost, grant)
+	back := openStream(t, member, "")
+	// Not told yet when the connection drops again: the cursor of the acknowledgement still says so.
+	if ack = back.subscribe(workspace, marker["cursor"]); ack["reason"] != "resumed" {
+		t.Fatalf("cursor not accepted: %v", ack)
+	}
+	_ = back.conn.Close(websocket.StatusNormalClosure, "")
+	again := openStream(t, member, "")
+	again.subscribe(workspace, ack["cursor"])
+	resync := again.next("resync_required")
+	if resync["reason"] != "access_changed" {
+		t.Fatalf("access changed while away not reported: %v", resync)
+	}
+	_ = again.conn.Close(websocket.StatusNormalClosure, "")
+	told := openStream(t, member, "")
+	told.subscribe(workspace, resync["cursor"])
+	issue, _ = createGraphIssue(t, owner, workspace, kept, "Marker-2", nil)
+	told.event(issue["id"].(string))
+	if told.leaked("resync_required") {
+		t.Fatalf("the change was reported twice: %v", told.log)
+	}
+}
+
+// P01-019, P21-018: revoking a session, signing out everywhere and an administrator disabling the account end the person's
+// open streams at once, not at the next heartbeat; another person's stream goes on.
+func TestEventStreamEndsWithItsSession(t *testing.T) {
+	hub := realtime.NewHub(time.Minute)
+	go hub.Run(t.Context())
+	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 30 * time.Second})
+	signIn := func(email string) *client {
+		c := &client{t: t, srv: owner.srv}
+		_, res := workspaceRequest(t, c, 200, "POST", "/api/v4/auth/login", map[string]string{"email": email, "password": workspaceFixturePassword}, sameOrigin)
+		c.cookie = strings.SplitN(res.Header.Get("Set-Cookie"), ";", 2)[0]
+		return c
+	}
+	for _, end := range []struct {
+		name string
+		by   func(t *testing.T, member *client, id string)
+	}{
+		{"other sessions revoked", func(t *testing.T, member *client, _ string) {
+			workspaceRequest(t, member, 200, "POST", "/api/v4/me/sessions/revoke-others", nil, sameOrigin)
+		}},
+		{"signed out by an administrator", func(t *testing.T, _ *client, id string) {
+			workspaceRequest(t, owner, 204, "POST", "/api/v4/admin/users/"+id+"/sign-out", nil, sameOrigin)
+		}},
+		{"account disabled", func(t *testing.T, _ *client, id string) {
+			workspaceRequest(t, owner, 204, "PATCH", "/api/v4/admin/users/"+id, map[string]string{"status": "disabled"}, sameOrigin)
+		}},
+	} {
+		t.Run(end.name, func(t *testing.T) {
+			email := strings.ReplaceAll(end.name, " ", "-") + "@example.test"
+			first, id := registerWorkspaceMember(t, owner, workspace, email, "member")
+			live, other := openStream(t, signIn(email), workspace), openStream(t, owner, workspace)
+			time.Sleep(time.Second) // earlier events have been dispatched, so only the session's end can wake the stream
+			start := time.Now()
+			end.by(t, first, id)
+			if m := live.next("permission_revoked"); m["workspace"] != leafID(workspace) || time.Since(start) > 2*time.Second {
+				t.Fatalf("stream after %v: %v", time.Since(start), m)
+			}
+			if _, _, err := live.conn.Read(t.Context()); websocket.CloseStatus(err) != 4403 {
+				t.Fatalf("stream of an ended session stayed open: %v", err)
+			}
+			other.send(map[string]any{"type": "presence", "issueId": nil})
+			other.subscribe(workspace, nil)
+		})
 	}
 }

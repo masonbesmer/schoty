@@ -1,14 +1,19 @@
-import { useEffect, useState } from "react";
-import { Account } from "./Account.tsx";
-import { InstanceAdmin } from "./InstanceAdmin.tsx";
+import { Suspense, useEffect, useState } from "react";
 import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me } from "./Auth.tsx";
-import { Seed } from "./Seed.tsx";
-import { Shell } from "./Shell.tsx";
+import { SessionEnded, Shell, ShellOutline } from "./Shell.tsx";
+import { useSessionEnded } from "./session.ts";
 import { Confirmer } from "./confirm.tsx";
-import { api, data, message, safeNext } from "./api.ts";
+import { api, check, data, message, safeNext } from "./api.ts";
 import { Alert } from "./forms.tsx";
-import { showAccent } from "./accent.ts";
+import { applyAccent, cachedAccent, showAccent } from "./accent.ts";
 import { setTimeZonePreference, useTimeZone } from "./time.ts";
+import { Loading } from "./loading.tsx";
+import { lazyComponent } from "./chunk.tsx";
+
+// Signed-in pages other than the workspace load when opened (ADR 0164).
+const Account = lazyComponent(() => import("./Account.tsx").then((m) => m.Account));
+const InstanceAdmin = lazyComponent(() => import("./InstanceAdmin.tsx").then((m) => m.InstanceAdmin));
+const Seed = lazyComponent(() => import("./Seed.tsx").then((m) => m.Seed));
 
 type Context = { instance: Instance; user?: Me | undefined; mfaPending: boolean };
 
@@ -16,32 +21,29 @@ export function App() {
   const [context, setContext] = useState<Context>();
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const path = location.pathname;
+  // "/account/" is "/account": a trailing slash names the same page (P02-017).
+  const path = location.pathname.replace(/(?<=.)\/+$/u, "");
+  const ended = useSessionEnded();
   // Every date-time is formatted in this zone (ADR 0095); a change re-renders the whole tree.
   useTimeZone();
   useEffect(() => {
     const request = new AbortController();
-    void Promise.all([api.GET("/instance", { signal: request.signal }), api.GET("/me", { signal: request.signal })])
-      .then(([instance, current]) => {
+    // The accent and time zone come with them, so the first page is drawn in them. They are cosmetic: without them it keeps
+    // the ones this device last used.
+    // `optional`: being signed out is no error here, so it is not one in the browser's console either (P01-023).
+    const maybe = { signal: request.signal, params: { query: { optional: true } } };
+    void Promise.all([api.GET("/instance", { signal: request.signal }), api.GET("/me", maybe), api.GET("/me/preferences", maybe).catch(() => undefined)])
+      .then(([instance, current, prefs]) => {
         if (request.signal.aborted) return;
-        if (current.response.status !== 401) data(current);
+        if (current.response.status !== 401) check(current);
+        if (prefs?.data) {
+          showAccent(prefs.data.accent);
+          setTimeZonePreference(prefs.data.timeZone);
+        } else applyAccent(cachedAccent() ?? "blue");
         setContext({ instance: data(instance), user: current.data, mfaPending: current.error?.code === "mfa_required" });
       }).catch((reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
     return () => { request.abort(); };
   }, [retry]);
-
-  const signedIn = Boolean(context?.user);
-  useEffect(() => {
-    if (!signedIn) return;
-    const request = new AbortController();
-    // Accent and time zone are cosmetic: without them the page keeps the cached or default ones.
-    void api.GET("/me/preferences", { signal: request.signal }).then(({ data: prefs }) => {
-      if (!prefs) return;
-      showAccent(prefs.accent);
-      setTimeZonePreference(prefs.timeZone);
-    }, () => undefined);
-    return () => { request.abort(); };
-  }, [signedIn]);
 
   const redirect = context ? routeRedirect(context, path) : undefined;
   useEffect(() => { if (redirect) location.replace(redirect); }, [redirect]);
@@ -53,7 +55,12 @@ export function App() {
   let view;
   if (error) view = <AuthFrame title="Schoty unavailable"><Alert>{error}</Alert>
     <button onClick={() => { setError(""); setRetry(retry + 1); }}>Retry</button></AuthFrame>;
-  else if (!context || redirect) view = <AuthFrame title="Schoty"><p role="status">Connecting…</p></AuthFrame>;
+  // The workspace page (the usual first page) keeps its shape from the first paint (ADR 0164); other pages are cards.
+  // A data request answered "sign in required": the whole tab says so, whatever page it shows (P01-004), with its data and event
+  // stream gone, instead of an alert on every panel under a "Live" badge (A01-1, A09-3).
+  else if (ended && context?.user && signedInPaths.has(path)) view = <SessionEnded />;
+  else if (!context && path === "/") view = <ShellOutline label="Connecting…" />;
+  else if (!context || redirect) view = <AuthFrame title="Schoty"><Loading>Connecting…</Loading></AuthFrame>;
   else {
     const { instance, user, mfaPending } = context;
     switch (path) {
@@ -66,16 +73,22 @@ export function App() {
       case "/admin": view = user && <InstanceAdmin user={user} />; break;
       // Demo data (ADR 0090): only while the instance serves it (the server answers 404 for /seed otherwise).
       case "/seed": view = instance.seedUiEnabled ? user && <Seed /> : <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>; break;
-      case "/": view = user && <Shell user={user} />; break;
+      case "/": view = user && <Shell user={user} version={instance.version} />; break;
       default: view = <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>;
     }
   }
-  return <><a className="skip" href="#main-content">Skip to content</a>{view}<Confirmer /></>;
+  return <><a className="skip" href="#main-content">Skip to content</a>
+    <Suspense fallback={<AuthFrame title="Schoty"><Loading>Loading…</Loading></AuthFrame>}>{view}</Suspense><Confirmer /></>;
 }
+
+const signedInPaths = new Set(["/", "/account", "/admin", "/authorize", "/seed"]);
+const paths = new Set([...signedInPaths, "/setup", "/login", "/invite", "/reset"]);
 
 function routeRedirect({ instance, user, mfaPending }: Context, path: string) {
   if (instance.setupRequired) return path === "/setup" ? undefined : "/setup";
-  if (path === "/setup") return "/";
+  // An address that is no page says so, signed in or not (P02-017).
+  if (!paths.has(path)) return undefined;
+  if (path === "/setup") return user ? "/" : "/login?notice=set-up";
   if (path === "/login") {
     const params = new URLSearchParams(location.search);
     return user && !params.has("error") ? safeNext(params.get("next")) : undefined;

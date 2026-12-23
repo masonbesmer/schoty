@@ -15,18 +15,18 @@ test("V20-2: the upgrade notice shows, passes axe in both themes, and stays dism
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
-  const workspaces = (await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] }).items;
+  const workspaces = (await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] }).items;
   const workspace = workspaces[0]?.id ?? "";
-  const invite = await page.request.post(`/api/v2/workspaces/${workspace}/invites`, { headers: { Origin: base }, data: { email: `nora-${run}@example.test`, role: "admin" } });
+  const invite = await page.request.post(`/api/v4/workspaces/${workspace}/invites`, { headers: { Origin: base }, data: { email: `nora-${run}@example.test`, role: "admin" } });
   expect(invite.status()).toBe(201);
   const { token } = await invite.json() as { token: string };
 
   const admin = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
-  const redeemed = await admin.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
+  const redeemed = await admin.request.post(`/api/v4/workspaces/${workspace}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: `Nora ${run}`, password: "v20 admin fixture password only" },
   });
   expect(redeemed.status()).toBe(201);
-  const { id } = await (await admin.request.get("/api/v2/me")).json() as { id: string };
+  const { id } = await (await admin.request.get("/api/v4/me")).json() as { id: string };
   execFileSync("docker", ["exec", "-i", `${requiredEnv("COMPOSE_PROJECT_NAME")}-db-1`, "psql", "-U", "schoty_owner", "-d", "schoty", "-v", "ON_ERROR_STOP=1",
     "-c", `INSERT INTO upgrade_notices (user_id, key) VALUES ('${id}', 'workspaces-2.0')`]);
 
@@ -47,7 +47,7 @@ test("V20-2: the upgrade notice shows, passes axe in both themes, and stays dism
   await admin.reload();
   await expect(admin.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(admin.getByRole("region", { name: "Schoty 2.0" })).toHaveCount(0);
-  expect((await (await admin.request.get("/api/v2/me/notices")).json() as { items: unknown[] }).items).toEqual([]);
+  expect((await (await admin.request.get("/api/v4/me/notices")).json() as { items: unknown[] }).items).toEqual([]);
   // Other people never had the notice.
   await expect(page.getByRole("region", { name: "Schoty 2.0" })).toHaveCount(0);
 });
@@ -56,17 +56,17 @@ test("V20-3: a new workspace creates a project with no other setup, and its crea
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
-  const workspaces = (await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] }).items;
-  const invite = await page.request.post(`/api/v2/workspaces/${workspaces[0]?.id ?? ""}/invites`, { headers: { Origin: base }, data: { email: `wren-${run}@example.test`, role: "member" } });
+  const workspaces = (await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] }).items;
+  const invite = await page.request.post(`/api/v4/workspaces/${workspaces[0]?.id ?? ""}/invites`, { headers: { Origin: base }, data: { email: `wren-${run}@example.test`, role: "member" } });
   expect(invite.status()).toBe(201);
   const { token } = await invite.json() as { token: string };
   const person = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
-  expect((await person.request.post(`/api/v2/workspaces/${workspaces[0]?.id ?? ""}/invites/redeem`, {
+  expect((await person.request.post(`/api/v4/workspaces/${workspaces[0]?.id ?? ""}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: `Wren ${run}`, password: "v20 member fixture password only" },
   })).status()).toBe(201);
 
   // A workspace of their own, then straight to Settings → Projects: no team to make first.
-  const created = await person.request.post("/api/v2/workspaces", { headers: { Origin: base }, data: { slug: `wren-${run}`, name: `Wren ${run}` } });
+  const created = await person.request.post("/api/v4/workspaces", { headers: { Origin: base }, data: { slug: `wren-${run}`, name: `Wren ${run}` } });
   expect(created.status()).toBe(201);
   const { id: workspace } = await created.json() as { id: string };
   await person.goto(`/?workspace=${workspace}&settings=projects`);
@@ -89,23 +89,23 @@ test("V20-3: a new workspace creates a project with no other setup, and its crea
   const settings = person.locator("section[aria-labelledby=project-settings]");
   await expect(settings.getByLabel("Visibility")).toHaveValue("workspace");
 
-  const projects = (await (await person.request.get(`/api/v2/workspaces/${workspace}/projects`)).json() as
+  const projects = (await (await person.request.get(`/api/v4/workspaces/${workspace}/projects`)).json() as
     { items: { id: string; key: string; visibility: string; capabilities: { administer: boolean } }[] }).items;
   const garden = projects.find((project) => project.key === "GDN");
   expect(garden).toMatchObject({ visibility: "workspace", capabilities: { administer: true } });
-  const grants = (await (await person.request.get(`/api/v2/workspaces/${workspace}/projects/${garden?.id ?? ""}/grants`)).json() as
+  const grants = (await (await person.request.get(`/api/v4/workspaces/${workspace}/projects/${garden?.id ?? ""}/grants`)).json() as
     { items: { userId: string; role: string }[] }).items;
-  const { id: me } = await (await person.request.get("/api/v2/me")).json() as { id: string };
+  const { id: me } = await (await person.request.get("/api/v4/me")).json() as { id: string };
   expect(grants).toEqual([expect.objectContaining({ userId: me, role: "manager" })]);
 });
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
 }
 const once = () => ({ "Idempotency-Key": crypto.randomUUID() });
-const tagOf = async (page: Page, path: string) => (await page.request.get(`/api/v2${path}`)).headers().etag ?? "";
+const tagOf = async (page: Page, path: string) => (await page.request.get(`/api/v4${path}`)).headers().etag ?? "";
 async function axe(page: Page, what: string) {
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
@@ -194,7 +194,7 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   await axe(page, "epics");
   await entry.getByRole("link").click();
   const page2 = page.getByRole("region", { name: new RegExp(epic.key, "u") });
-  await expect(page2).toContainText("1 of 2 done");
+  await expect(page2.locator(".epic-head .epic-progress")).toHaveText("1/2");
   await page2.getByRole("button", { name: "Done 1" }).click();
   await expect(page2.getByRole("region", { name: /^Done/u })).toContainText(done.key);
   await expect(page2.getByRole("region", { name: /^Backlog/u })).toContainText(open.key);

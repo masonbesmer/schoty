@@ -87,6 +87,8 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		write(map[string]any{"ref": in.Ref, "object": map[string]any{"sha": in.SHA}})
 	case p == "/rate_limit":
 		write(map[string]any{})
+	case p == "/user":
+		write(map[string]any{"id": 7, "login": "octo"})
 	case p == "/repos/acme/widgets":
 		write(map[string]any{"id": 42, "full_name": "acme/widgets", "html_url": f.web + "/acme/widgets"})
 	case p == "/repositories/42/pulls":
@@ -182,6 +184,31 @@ func TestGitHubIntegration(t *testing.T) {
 		t.Fatalf("bad token: %v", out)
 	}
 	issueRequest(t, owner, 422, "POST", conns, fieldObject{"name": "GitHub", "kind": "pat", "token": fakeToken, "baseUrl": strings.Replace(gh.URL, "https", "http", 1)}, "", "")
+	// Without a value the host would answer public requests anonymously, so nothing is sent; a refusal names the field.
+	calls := len(fake.calls)
+	for _, c := range []struct {
+		body  fieldObject
+		field string
+	}{
+		{fieldObject{"kind": "pat", "token": "  \t "}, "token"},
+		{fieldObject{"kind": "app", "appId": 1, "installationId": 2, "privateKey": " \n"}, "privateKey"},
+		{fieldObject{"kind": "app", "appId": 1, "installationId": 2, "privateKey": "not a key"}, "privateKey"},
+	} {
+		c.body["name"], c.body["baseUrl"] = "GitHub", gh.URL
+		if out, _ := issueRequest(t, owner, 422, "POST", conns, c.body, "", ""); out["fieldErrors"].([]any)[0].(map[string]any)["field"] != c.field {
+			t.Fatalf("%v: %v", c.body, out)
+		}
+	}
+	if len(fake.calls) != calls {
+		t.Fatal("a credential without a value reached the host")
+	}
+	// A host that cannot be found, or does not answer, is about the address and not about Schoty.
+	for _, host := range []string{"https://git.invalid/api", "https://127.0.0.1:1"} {
+		out, _ := issueRequest(t, owner, 422, "POST", conns, fieldObject{"name": "GitHub", "kind": "pat", "token": fakeToken, "baseUrl": host}, "", "")
+		if out["code"] != "git_host_unreachable" || out["fieldErrors"].([]any)[0].(map[string]any)["field"] != "baseUrl" || strings.Contains(fmt.Sprint(out), "lookup") {
+			t.Fatalf("%s: %v", host, out)
+		}
+	}
 	created, _ := issueRequest(t, owner, 201, "POST", conns, fieldObject{"name": "GitHub", "kind": "pat", "token": fakeToken, "baseUrl": gh.URL}, "", "")
 	secret := created["webhookSecret"].(string)
 	conn := created["connection"].(map[string]any)
@@ -219,10 +246,12 @@ func TestGitHubIntegration(t *testing.T) {
 	if code := signedDelivery(t, owner, hook, "wrong-secret", "pull_request", "aaaaaaaa-0001", pr); code != 401 {
 		t.Fatalf("bad signature: %d", code)
 	}
-	// The Schoty 1 webhook URL that providers already store still reaches the same handler (ADR 0083).
-	legacy := strings.Replace(hook, "/api/v2/workspaces/", "/api/v1/orgs/", 1)
-	if code := signedDelivery(t, owner, legacy, "wrong-secret", "pull_request", "aaaaaaaa-0001", pr); legacy == hook || code != 401 {
-		t.Fatalf("legacy webhook URL %s: %d", legacy, code)
+	// The webhook URLs of Schoty 1 and of Schoty 2 and 3, which providers already store, still reach the same
+	// handler (ADR 0083, ADR 0182).
+	for _, legacy := range []string{strings.Replace(hook, "/api/v4/workspaces/", "/api/v1/orgs/", 1), strings.Replace(hook, "/api/v4/", "/api/v2/", 1)} {
+		if code := signedDelivery(t, owner, legacy, "wrong-secret", "pull_request", "aaaaaaaa-0001", pr); legacy == hook || code != 401 {
+			t.Fatalf("legacy webhook URL %s: %d", legacy, code)
+		}
 	}
 	if code := signedDelivery(t, owner, strings.Replace(hook, conn["id"].(string), "01a20000-0000-7000-8000-000000000000", 1), secret, "pull_request", "aaaaaaaa-0002", pr); code != 401 {
 		t.Fatalf("unknown connection: %d", code)

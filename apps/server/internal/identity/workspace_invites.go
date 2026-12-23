@@ -3,8 +3,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"strings"
-	"unicode/utf8"
 
 	"schoty/internal/db/sqlcdb"
 	"schoty/internal/tenancy"
@@ -26,7 +24,7 @@ func (s *Service) CreateWorkspaceInvite(ctx context.Context, m Meta, p Principal
 	if !s.inviteLimiter.Allow("issue:" + p.UserID.String()) {
 		return tenancy.Invite{}, "", ErrRateLimited
 	}
-	_, normalized, err := NormalizeEmail(email)
+	_, normalized, err := newEmail(email)
 	if err != nil {
 		return tenancy.Invite{}, "", err
 	}
@@ -38,6 +36,25 @@ func (s *Service) CreateWorkspaceInvite(ctx context.Context, m Meta, p Principal
 		return tenancy.Invite{}, "", err
 	}
 	return invite, token, nil
+}
+
+// RenewWorkspaceInvite issues a new token for an invitation nobody accepted yet; the old one stops working. It has the
+// checks and the limit of issuing one.
+func (s *Service) RenewWorkspaceInvite(ctx context.Context, m Meta, p Principal, workspace, invite uuid.UUID) (tenancy.Invite, string, error) {
+	if err := s.RequireRecentAuth(p); err != nil {
+		return tenancy.Invite{}, "", err
+	}
+	if !s.inviteLimiter.Allow("issue:" + p.UserID.String()) {
+		return tenancy.Invite{}, "", ErrRateLimited
+	}
+	token, hash := NewSecret()
+	renewed, err := s.tenant.RenewWorkspaceInvite(ctx, invite, sqlcdb.InsertWorkspaceInviteParams{
+		WorkspaceID: workspace, TokenHash: hash, CreatedBy: p.UserID, ExpiresAt: s.now().Add(InviteTTL),
+	}, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID})
+	if err != nil {
+		return tenancy.Invite{}, "", err
+	}
+	return renewed, token, nil
 }
 
 func (s *Service) RedeemWorkspaceInvite(ctx context.Context, m Meta, p *Principal, workspace uuid.UUID, token string, name, password *string) (SessionResult, string, error) {
@@ -75,7 +92,7 @@ func (s *Service) RedeemWorkspaceInvite(ctx context.Context, m Meta, p *Principa
 			if p != nil {
 				id, err := q.LockInvitedAccount(ctx, sqlcdb.LockInvitedAccountParams{ID: p.UserID, EmailNormalized: email})
 				if errors.Is(err, pgx.ErrNoRows) {
-					return uuid.Nil, tenancy.ErrInvalidInvite
+					return uuid.Nil, tenancy.ErrInviteWrongAccount
 				}
 				return id, err
 			}
@@ -104,9 +121,9 @@ func (s *Service) registerWorkspaceInvitee(ctx context.Context, q *sqlcdb.Querie
 	if name == nil || password == nil {
 		return sqlcdb.User{}, ErrInviteCredentials
 	}
-	display := strings.TrimSpace(*name)
-	if display == "" || strings.ContainsRune(display, 0) || utf8.RuneCountInString(display) > 200 {
-		return sqlcdb.User{}, ErrInvalidName
+	display, err := personName(*name, "")
+	if err != nil {
+		return sqlcdb.User{}, err
 	}
 	if err := ValidatePassword(*password); err != nil {
 		return sqlcdb.User{}, err

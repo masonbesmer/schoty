@@ -317,6 +317,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
+        /** @description Needs a recent sign-in (else 403 `recent_auth_required`). */
         delete: operations["revokeInvite"];
         options?: never;
         head?: never;
@@ -608,6 +609,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Sets a new password with a one-time token from an administrator. Only a valid token says anything about its account: 403 `account_disabled` when that account is disabled, which changes nothing and leaves the token usable once an administrator enables the account. */
         post: operations["resetPassword"];
         delete?: never;
         options?: never;
@@ -974,7 +976,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Streams the workspace dataset as newline-delimited JSON for a workspace owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-workspace-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038). */
+        /** @description Streams the workspace dataset as newline-delimited JSON for a workspace owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-workspace-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038). Any other `format` is 422. Earlier versions of comments, and the text of deleted ones, are not included (ADR 0173). */
         get: operations["exportWorkspace"];
         put?: never;
         post?: never;
@@ -1015,7 +1017,7 @@ export interface paths {
         /** @description GitHub connections of the workspace. Workspace owners and admins only. Credentials are never returned. */
         get: operations["listGitConnections"];
         put?: never;
-        /** @description Adds a GitHub App installation or fine-grained personal access token connection after checking the credential with GitHub. Requires a workspace owner or admin with recent authentication. The webhook secret is returned only in this response. */
+        /** @description Adds a GitHub App installation or fine-grained personal access token connection after checking the credential with the Git host. Requires a workspace owner or admin with recent authentication. The webhook secret is returned only in this response. A token or key without a value is 422 `validation_failed`, one the host refuses 422 `git_credential_rejected`, a host that cannot be found or reached 422 `git_host_unreachable`. */
         post: operations["createGitConnection"];
         delete?: never;
         options?: never;
@@ -1358,11 +1360,11 @@ export interface paths {
         get: operations["getPlugin"];
         put?: never;
         post?: never;
-        /** @description Revokes the token, deactivates the service identity and removes its grants, deletes the webhook secret, configuration and delivery log, and drops pending deliveries. */
+        /** @description Revokes the token, deactivates the service identity and removes its grants, deletes the webhook secret, configuration and delivery log, and drops pending deliveries. Needs a recent sign-in (else 403 `recent_auth_required`). */
         delete: operations["uninstallPlugin"];
         options?: never;
         head?: never;
-        /** @description Enables or disables the install, replaces its configuration (validated against the manifest's `configSchema`), or replaces its granted projects and grant level. Disabling stops webhooks and suspends the token at once; enabling resumes both. Absent members keep their values. */
+        /** @description Enables or disables the install, replaces its configuration (validated against the manifest's `configSchema`), or replaces its granted projects and grant level. Disabling stops webhooks and suspends the token at once; enabling resumes both. Absent members keep their values. Needs a recent sign-in (else 403 `recent_auth_required`). */
         patch: operations["updatePlugin"];
         trace?: never;
     };
@@ -1378,7 +1380,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Replaces the webhook secret; deliveries sent from now on use the new one, returned only in this response. */
+        /** @description Replaces the webhook secret; deliveries sent from now on use the new one, returned only in this response. Needs a recent sign-in (else 403 `recent_auth_required`). */
         post: operations["rotatePluginSecret"];
         delete?: never;
         options?: never;
@@ -2025,7 +2027,7 @@ export interface paths {
         /** @description AI budgets with current spend. Workspace owners and admins only. */
         get: operations["listBudgets"];
         put?: never;
-        /** @description Adds a budget for the workspace, a project, a member (user) or an agent (service identity). Every model call and agent run reserves an estimate against all applicable budgets first and is refused (402 budget_exceeded) if any would be exceeded. One budget per scope and period. */
+        /** @description Adds a budget for the workspace, a project, a member (user) or an agent (service identity). Every model call and agent run reserves an estimate against all applicable budgets first and is refused (402 budget_exceeded) if any would be exceeded. One budget per scope and period. Needs a recent sign-in (else 403 `recent_auth_required`). */
         post: operations["createBudget"];
         delete?: never;
         options?: never;
@@ -2044,9 +2046,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Replaces the budget's limits and currency; scope and period are fixed. */
+        /** @description Replaces the budget's limits and currency; scope and period are fixed. Needs a recent sign-in (else 403 `recent_auth_required`). */
         put: operations["updateBudget"];
         post?: never;
+        /** @description Needs a recent sign-in (else 403 `recent_auth_required`). */
         delete: operations["deleteBudget"];
         options?: never;
         head?: never;
@@ -2102,7 +2105,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Active invitations visible to the workspace owner or admin. */
+        /** @description Invitations nobody has accepted or revoked, visible to the workspace owner or admin. An expired one stays listed, with `expiresAt` in the past, until it is renewed, revoked or replaced by a new invitation for the same address. */
         get: operations["listWorkspaceInvites"];
         put?: never;
         /** @description Requires recent authentication. Owners can invite an admin, member, or guest. Admins can invite a member or guest. */
@@ -2126,8 +2129,28 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Revokes an open invitation. Requires recent authentication and authority over the invited role. */
+        /** @description Revokes an open or expired invitation. Requires recent authentication and authority over the invited role. */
         delete: operations["revokeWorkspaceInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/invites/{invite}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                invite: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Replaces an open or expired invitation with a new one for the same address and role, issued by the caller: the old token stops working and a new one-time token works for seven days. Requires recent authentication and authority over the invited role. 409 `already_member` when the address joined in the meantime. */
+        post: operations["renewWorkspaceInvite"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2144,7 +2167,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description An invitee without an account supplies a display name and password. An existing invitee sends the token using a recently authenticated session for the invited email. */
+        /** @description An invitee without an account supplies a display name and password. An existing invitee sends the token using a recently authenticated session for the invited email; with a session of another account a valid token answers 403 `invite_wrong_account`, which does not name the invited address, and stays usable. */
         post: operations["redeemWorkspaceInvite"];
         delete?: never;
         options?: never;
@@ -2164,7 +2187,7 @@ export interface paths {
         /** @description Lists only accessible projects. Archived projects are included when requested. */
         get: operations["listProjects"];
         put?: never;
-        /** @description Creates a project as a workspace owner or admin. The creator gets a manager grant on it. Default visibility is private. */
+        /** @description Creates a project as a workspace owner or admin. The creator gets a manager grant on it. Default visibility is private. Needs a recent sign-in (else 403 `recent_auth_required`). */
         post: operations["createProject"];
         delete?: never;
         options?: never;
@@ -2190,7 +2213,7 @@ export interface paths {
         delete: operations["deleteProject"];
         options?: never;
         head?: never;
-        /** @description Updates project settings using the project ETag. */
+        /** @description Updates project settings using the project ETag. Needs a recent sign-in (else 403 `recent_auth_required`). */
         patch: operations["updateProject"];
         trace?: never;
     };
@@ -2206,7 +2229,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Changes the archive state as a project manager using the project ETag. */
+        /** @description Changes the archive state as a project manager using the project ETag. Needs a recent sign-in (else 403 `recent_auth_required`). */
         post: operations["archiveProject"];
         delete?: never;
         options?: never;
@@ -2226,7 +2249,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Changes the archive state as a project manager using the project ETag. */
+        /** @description Changes the archive state as a project manager using the project ETag. Needs a recent sign-in (else 403 `recent_auth_required`). */
         post: operations["restoreProject"];
         delete?: never;
         options?: never;
@@ -2645,7 +2668,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Public board publications of the project, ordered by id. Workspace owners and admins may always list, read, revoke (`active: false`) and delete publications. Everyone else needs the right to publish in the project (workspace setting `publicBoards`: `admins` for workspace owners and admins, `managers` also for project managers) and gets 409 `public_boards_disabled` when the instance does not allow public boards. Creating, updating to active and rotating always need the publish right, the instance setting (else 409) and an unarchived project. */
+        /** @description Public board publications of the project, ordered by id. Workspace owners and admins may always list, read, revoke (`active: false`) and delete publications. Everyone else needs the right to publish in the project (workspace setting `publicBoards`: `admins` for workspace owners and admins, `managers` also for project managers), and with a role that could publish gets 409 `public_boards_disabled` when the instance does not allow public boards. Creating, updating to active and rotating always need the publish right, the instance setting (else 409) and an unarchived project. */
         get: operations["listPublications"];
         put?: never;
         /** @description Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication` with one `issueIds` field error per offending issue, its id in `message`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored. Requires recent authentication (403 `recent_auth_required`). */
@@ -2834,7 +2857,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Closes the milestone and records when it was released, with an optional release name (for example a version) and, when given, a new release-notes introduction. */
+        /** @description Closes an open milestone and records when it was released, with an optional release name (for example a version) and, when given, a new release-notes introduction. A milestone that is already released is 409 `milestone_released` and keeps its release date and name; one that was closed without a release is 409 `milestone_closed`. Reopen it first to release it (again): reopening clears a recorded release (ADR 0042). */
         post: operations["releaseMilestone"];
         delete?: never;
         options?: never;
@@ -3275,7 +3298,8 @@ export interface paths {
         };
         /** @description The caller's in-app notifications, newest first. Notifications about issues the caller can no longer read are left out of the list and the unread count. */
         get: operations["listNotifications"];
-        put?: never;
+        /** @description Marks several of the caller's notifications read or unread at once. Ids that are not in the caller's inbox are left out; `updated` counts what changed. */
+        put: operations["markNotifications"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3294,6 +3318,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Marks the caller's unread in-app notifications read: all of them, or only those of one `kind`, as listNotifications filters them. `updated` counts what changed. */
         post: operations["markAllNotificationsRead"];
         delete?: never;
         options?: never;
@@ -3570,6 +3595,7 @@ export interface paths {
         /** @description Lists workspace labels and, when a readable project is specified, its project labels. */
         get: operations["listIssueLabels"];
         put?: never;
+        /** @description Creates a label of the project in the body's `projectId`, as a project manager, or without one a label of the whole workspace, as an owner or admin. A name the workspace or the project already uses, in any letter case, is 409 `label_name_taken`: a project label cannot repeat a workspace label's name, nor a workspace label the name of a label in any project. Labels that shared a name before this rule stay. */
         post: operations["createIssueLabel"];
         delete?: never;
         options?: never;
@@ -3588,7 +3614,7 @@ export interface paths {
         };
         get: operations["listFieldDefinitions"];
         put?: never;
-        /** @description Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122). */
+        /** @description Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122). Needs a recent sign-in (else 403 `recent_auth_required`). */
         post: operations["createFieldDefinition"];
         delete?: never;
         options?: never;
@@ -3607,7 +3633,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getFieldDefinition"];
-        /** @description Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122). */
+        /** @description Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122). Needs a recent sign-in (else 403 `recent_auth_required`). */
         put: operations["updateFieldDefinition"];
         post?: never;
         delete?: never;
@@ -3646,6 +3672,7 @@ export interface paths {
         };
         get: operations["listIssueTypes"];
         put?: never;
+        /** @description Needs a recent sign-in (else 403 `recent_auth_required`). */
         post: operations["createIssueType"];
         delete?: never;
         options?: never;
@@ -3664,6 +3691,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Needs a recent sign-in (else 403 `recent_auth_required`). */
         put: operations["updateIssueType"];
         post?: never;
         delete?: never;
@@ -3703,6 +3731,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Needs a recent sign-in (else 403 `recent_auth_required`). */
         put: operations["setProjectIssueType"];
         post?: never;
         delete?: never;
@@ -3722,6 +3751,7 @@ export interface paths {
         };
         get: operations["listWorkflows"];
         put?: never;
+        /** @description Needs a recent sign-in (else 403 `recent_auth_required`). */
         post: operations["createWorkflow"];
         delete?: never;
         options?: never;
@@ -3759,9 +3789,12 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Needs a recent sign-in (else 403 `recent_auth_required`). */
         put: operations["updateWorkflowDraft"];
+        /** @description Needs a recent sign-in (else 403 `recent_auth_required`). */
         post: operations["cloneWorkflowDraft"];
-        delete?: never;
+        /** @description Discards the draft; the published version and the workflow's name stay (ADR 0179). A workflow that was never published, or has no draft, answers 409 `workflow_draft_conflict`. Workspace owners and admins. Needs a recent sign-in (else 403 `recent_auth_required`). */
+        delete: operations["discardWorkflowDraft"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3778,7 +3811,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Changes the workflow's settings, which apply at once to every project and type bound to any of its versions (ADR 0093). Workspace owners and admins; If-Match takes the workflow revision. */
+        /** @description Changes the workflow's settings, which apply at once to every project and type bound to any of its versions (ADR 0093). Workspace owners and admins; If-Match takes the workflow revision. Needs a recent sign-in (else 403 `recent_auth_required`). */
         put: operations["updateWorkflowSettings"];
         post?: never;
         delete?: never;
@@ -3818,6 +3851,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Needs a recent sign-in (else 403 `recent_auth_required`). */
         post: operations["publishWorkflow"];
         delete?: never;
         options?: never;
@@ -3856,7 +3890,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Binds the project's issue type to a published workflow version. Every issue of the type keeps its status, which the version must have in the same category (409 `incompatible_workflow_binding`). When the workflow has open transitions off and the caller is not a workspace owner or admin, each issue's status must also be one the caller could put it in there: the initial status, or one reached from it through defined transitions whose rules pass (the caller's role in the project, the issue's fields and links, no approvals); otherwise 409 `binding_status_unreachable` naming the issues in `detail`, with `failedRules` (ADR 0121). Rebinding the same version is not checked. */
+        /** @description Binds the project's issue type to a published workflow version. Every issue of the type keeps its status, which the version must have in the same category (409 `incompatible_workflow_binding`). When the workflow has open transitions off and the caller is not a workspace owner or admin, each issue's status must also be one the caller could put it in there: the initial status, or one reached from it through defined transitions whose rules pass (the caller's role in the project, the issue's fields and links, no approvals); otherwise 409 `binding_status_unreachable` naming the issues in `detail`, with `failedRules` (ADR 0121). Rebinding the same version is not checked. Needs a recent sign-in (else 403 `recent_auth_required`). */
         put: operations["bindProjectWorkflow"];
         post?: never;
         delete?: never;
@@ -3875,6 +3909,7 @@ export interface paths {
             };
             cookie?: never;
         };
+        /** @description The status changes the caller can make now. With `to`, `route` says how to get to that status of the workflow step by step; left out for read-only callers. */
         get: operations["listIssueTransitions"];
         put?: never;
         post?: never;
@@ -4052,6 +4087,7 @@ export interface paths {
             };
             cookie?: never;
         };
+        /** @description The issue's finished attachments. With `unfinished=true`, instead the caller's own uploads to this issue that were reserved and not completed, so they can be finished or deleted before they expire. */
         get: operations["listIssueAttachments"];
         put?: never;
         post?: never;
@@ -4073,7 +4109,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations per uploader in a workspace (then 429 `too_many_pending_uploads`), and 60 requests a minute per caller (then 429 `rate_limited` with `Retry-After`). */
+        /** @description Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations per uploader in a workspace (then 429 `too_many_pending_uploads`, whose `Retry-After` is when the first of them expires), and 60 requests a minute per caller (then 429 `rate_limited` with `Retry-After`). */
         post: operations["initiateIssueAttachment"];
         delete?: never;
         options?: never;
@@ -4266,7 +4302,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names, or emails with `emails=true` (workspace owners and administrators only, others 403; ADR 0105); lists are comma-separated. The description is Markdown. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`. */
+        /** @description The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names, or emails with `emails=true` (workspace owners and administrators only, others 403; ADR 0105). Lists are comma-separated; an item with a comma, or that starts with a double quote, is in double quotes with the quotes inside it doubled (ADR 0181). The description is Markdown. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`. */
         get: operations["exportSavedViewCsv"];
         put?: never;
         post?: never;
@@ -4444,6 +4480,8 @@ export interface components {
             action: string;
             targetType?: string;
             targetId?: string;
+            /** @description What the target is called now, when it still exists and the caller may see its name: a member's name under the same rule as `actorDisplayName`, a workspace, a project (key and name), an issue key, a view, an invitation's address until it is accepted. Read with the event, never stored in it. */
+            targetName?: string;
             /** @description Instance route only; the workspace route omits client addresses. */
             clientIp?: string;
             requestId?: string;
@@ -4486,6 +4524,12 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * Format: uuid
+             * @description Who sent it. Losing the authority to invite the role revokes it.
+             */
+            createdBy: string;
+            createdByName: string;
         };
         WorkspaceInvitePage: {
             items: components["schemas"]["WorkspaceInvite"][];
@@ -4651,6 +4695,8 @@ export interface components {
             passkeys: number;
             /** Format: date-time */
             createdAt: string;
+            /** @description True for a disabled account that an import made to keep an absent person's work attributed (ADR 0181). Activating it or changing its address makes it a person's account. */
+            importPlaceholder?: boolean;
         };
         AdminUserUpdate: {
             displayName?: string;
@@ -4730,6 +4776,11 @@ export interface components {
             id: string;
             displayName: string;
             role: components["schemas"]["WorkspaceRole"];
+            /**
+             * @description A person or a service identity.
+             * @enum {string}
+             */
+            kind: "person" | "service";
         };
         GrantableUserPage: {
             items: components["schemas"]["GrantableUser"][];
@@ -4873,6 +4924,11 @@ export interface components {
             endpointHost: string;
             /** @description Projects that can be granted. */
             projects: components["schemas"]["PluginProject"][];
+            /**
+             * @description What would stop deliveries to the endpoint as its host resolves now: only private addresses that `SCHOTY_PLUGIN_PRIVATE_HOSTS` does not allow, or no address at all. Absent when neither is so. The address is checked again at every delivery.
+             * @enum {string}
+             */
+            endpointWarning?: "private_address" | "host_not_found";
         };
         PluginInstallInput: {
             manifest: {
@@ -4945,14 +5001,19 @@ export interface components {
             /** @enum {string} */
             status: "pending" | "retrying" | "delivered" | "failed" | "dropped" | "skipped";
             /**
-             * @description Why a `dropped` delivery was never sent: `backlog_full` when the install already had 1,000 pending or retrying deliveries.
+             * @description Why a `dropped` delivery is not sent again: `backlog_full` when the install already had 1,000 pending or retrying deliveries (never sent), `endpoint_not_allowed` when the endpoint's address is private and not allowed (never sent), `endpoint_refused` when the endpoint answered with `responseCode`.
              * @enum {string}
              */
-            dropReason?: "backlog_full";
+            dropReason?: "backlog_full" | "endpoint_not_allowed" | "endpoint_refused";
             /** Format: int32 */
             attempts: number;
             /** Format: int32 */
             responseCode?: number;
+            /**
+             * @description Why the last attempt got no answer. Absent when it got one, or before the first attempt.
+             * @enum {string}
+             */
+            lastError?: "host_not_found" | "tls" | "timeout" | "unreachable";
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -5211,6 +5272,8 @@ export interface components {
             isInstanceAdmin: boolean;
             /** @description The account can sign in with a password (false for one made through single sign-on until a password is set). */
             hasPassword?: boolean;
+            /** @description How many seconds longer operations that need a recent sign-in work in this session; 0 when they answer 403 `recent_auth_required`. Lets a client confirm the password before it starts a download. */
+            recentAuthSeconds?: number;
         };
         /**
          * @description Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
@@ -5528,6 +5591,7 @@ export interface components {
         };
         InviteList: {
             items: components["schemas"]["Invite"][];
+            nextCursor?: string;
         };
         OneTimeToken: {
             token: string;
@@ -5671,6 +5735,8 @@ export interface components {
             transitions?: components["schemas"]["AvailableTransition"][];
             /** @description With transition_unavailable, transition_validation_failed, move_status_unreachable and binding_status_unreachable, the kinds of the workflow rules that decided the failure. */
             failedRules?: string[];
+            /** @description With transition_unavailable and transition_validation_failed, every rule the change does not meet, with the field or the approvals it asks for (ADR 0179). */
+            unmetRules?: components["schemas"]["UnmetRule"][];
         };
         FieldError: {
             field: string;
@@ -5811,11 +5877,40 @@ export interface components {
             fields?: components["schemas"]["IssueFieldValues"];
             acknowledgedWarnings?: string[];
         };
+        /** @description A workflow rule an issue does not meet now, and what would meet it (ADR 0179). */
+        UnmetRule: {
+            /** @description The rule's kind (WorkflowRule.kind). */
+            kind: string;
+            /**
+             * Format: uuid
+             * @description field-required and field-equals: the field.
+             */
+            fieldId?: string;
+            /** @description The field's name. */
+            fieldName?: string;
+            /**
+             * Format: int32
+             * @description approvals: how many are needed.
+             */
+            needed?: number;
+            /**
+             * Format: int32
+             * @description approvals: how many count for the caller now.
+             */
+            given?: number;
+            /**
+             * @description approvals: whose approvals count.
+             * @enum {string}
+             */
+            role?: "contributor" | "manager";
+        };
         AvailableTransition: {
             /** Format: uuid */
             id: string;
             name: string;
             to: string;
+            /** @description GET transitions only: the rules checked when the transition runs that the issue does not meet now. A required field can be sent with the transition (`fields`). */
+            unmetRules?: components["schemas"]["UnmetRule"][];
         };
         UnavailableTransition: {
             /** Format: uuid */
@@ -5824,6 +5919,15 @@ export interface components {
             to: string;
             /** @description The kinds of the workflow rules whose failure keeps the transition unavailable (as Problem.failedRules). */
             failedRules: string[];
+            /** @description The same rules with the field or the approvals they ask for (as Problem.unmetRules). */
+            unmetRules?: components["schemas"]["UnmetRule"][];
+        };
+        /** @description How an issue gets from its status to the status asked for with `to` (ADR 0179). */
+        TransitionRoute: {
+            /** @description The shortest run of defined transitions there whose rules all pass for the caller now. Done and Canceled statuses are entered only by the last one. Empty when there is none. */
+            steps: components["schemas"]["AvailableTransition"][];
+            /** @description Without a route, the rules that stop the caller on the way; empty when no transitions lead there at all. */
+            unmetRules?: components["schemas"]["UnmetRule"][];
         };
         WorkflowTransitionPage: {
             items: components["schemas"]["AvailableTransition"][];
@@ -5837,6 +5941,7 @@ export interface components {
             approvalsNeeded?: boolean;
             /** @description Defined transitions from the issue's current status whose condition the caller does not meet now, each with the kinds of the rules that failed, so clients can show them disabled with the reason (ADR 0155). Empty for read-only callers. */
             unavailable?: components["schemas"]["UnavailableTransition"][];
+            route?: components["schemas"]["TransitionRoute"];
         };
         /** @enum {string} */
         SearchResultKind: "issue" | "project" | "label" | "user";
@@ -5847,8 +5952,11 @@ export interface components {
             name: string;
             /** Format: uuid */
             projectId?: string;
+            /** @description The project an issue or a project label belongs to. */
+            projectName?: string;
             key?: string;
-            /** @description Plain text from the readable issue body. Render as text. */
+            status?: components["schemas"]["WorkflowStatus"];
+            /** @description Plain text from the readable issue description, around the first searched word when it has one, with "…" where it is cut. Mentions and issue references read as the caller may see them. Render as text. */
             snippet?: string;
         };
         SearchPage: {
@@ -5914,8 +6022,8 @@ export interface components {
             columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
             /** @description Custom fields shown as list columns after `columns`, in order (QA A17-4). Each is active and applicable in at least one project the view's author can read when saved; a field deactivated or unbound later stays stored and clients leave its column out. */
             fieldColumns?: string[];
-            /** @description What board cards show besides the key and title (ADR 0074). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none. */
-            cardFields?: ("type" | "status" | "priority" | "assignees" | "labels" | "dates" | "blocked")[];
+            /** @description What board cards show besides the key and title (ADR 0074, ADR 0176). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none. */
+            cardFields?: ("type" | "status" | "priority" | "assignees" | "labels" | "milestone" | "dates" | "children" | "blocked")[];
             /**
              * Format: int32
              * @description Boards only (ADR 0112): the board's cards and column counts leave out issues whose status is in the done or canceled category and that entered it more than this many days ago (the latest status change, or creation). Absent shows them all. Lists and public boards ignore it.
@@ -6045,7 +6153,7 @@ export interface components {
             parentId?: string;
             /** Format: uuid */
             authorId?: string;
-            /** @description The author's display name while they are a member of the workspace, else "Former member"; present with authorId. Never an email address. */
+            /** @description The author's display name while they are a member of the workspace, else "Former member"; present with authorId. Never an email address. A guest reads "Name not shown" for everyone but themselves (ADR 0143). */
             authorName?: string;
             body?: components["schemas"]["RichTextDoc"];
             /** Format: int64 */
@@ -6075,14 +6183,14 @@ export interface components {
             fromStatus?: string;
             /** @description When this entry changed the status, the status after it (ADR 0093). */
             toStatus?: string;
-            /** @description On `issue.updated` entries written since ADR 0111, what the edit changed, in a fixed order. Absent on older entries and on other kinds. */
+            /** @description On `issue.updated` entries written since ADR 0111, what the edit changed, in a fixed order. On `attachment.created` and `attachment.deleted` entries written since ADR 0177, one `attachment` change with the file's name. Absent on older entries and on other kinds. */
             changes?: components["schemas"]["IssueActivityChange"][];
         };
         /** @description One field an issue edit changed (ADR 0111). */
         IssueActivityChange: {
-            /** @description `title`, `description`, `priority`, `startDate`, `dueDate`, `assignees`, `labels`, `customFields`, `parent` or `milestone`. Clients show a field they do not know as a plain edit. */
+            /** @description `title`, `description`, `priority`, `startDate`, `dueDate`, `assignees`, `labels`, `customFields`, `parent`, `milestone` or `attachment`. Clients show a field they do not know as a plain edit. */
             field: string;
-            /** @description The new value where it is not content: the priority, the date (YYYY-MM-DD), the parent issue's id or the milestone's id. Absent when the field was cleared, and for title, description, assignees, labels and custom fields. */
+            /** @description The new value where it is not content: the priority, the date (YYYY-MM-DD), the parent issue's id or the milestone's id; for `attachment`, the file's name. Absent when the field was cleared, and for title, description, assignees, labels and custom fields. */
             to?: string;
         };
         IssueStatusPeriod: {
@@ -6342,7 +6450,7 @@ export interface components {
             nextCursor?: string;
         };
         IssueReferenceIDs: string[];
-        /** @description Quick create defaults to Task, Backlog, and no priority. The description accepts paragraphs, text, and hard breaks. */
+        /** @description Quick create defaults to type Task, the type's initial status and no priority. A sub-issue (`parentId`) without a `type` takes its parent's type, epics included (ADR 0016); send `type` to choose another. The description accepts paragraphs, text, and hard breaks. */
         IssueCreate: {
             /**
              * Format: uuid
@@ -6353,7 +6461,7 @@ export interface components {
             parentId?: string;
             /**
              * Format: uuid
-             * @description Start from this project template. Values sent in the request replace the template's values. A title is required unless the template has one.
+             * @description Start from this project template. Values sent in the request replace the template's values; dates sent as null and empty lists clear them. A title is required unless the template has one.
              */
             templateId?: string;
             customFields?: components["schemas"]["IssueFieldValues"];
@@ -6362,10 +6470,16 @@ export interface components {
             title?: string;
             type?: components["schemas"]["IssueType"];
             priority?: components["schemas"]["Priority"];
-            /** Format: date */
-            startDate?: string;
-            /** Format: date */
-            dueDate?: string;
+            /**
+             * Format: date
+             * @description From 1900 to 2200. Left out, the template's start date applies; null means no start date whatever the template says.
+             */
+            startDate?: string | null;
+            /**
+             * Format: date
+             * @description From 1900 to 2200. Left out, the template's due date applies; null means no due date whatever the template says.
+             */
+            dueDate?: string | null;
             description?: components["schemas"]["RichTextDoc"];
             assigneeIds?: components["schemas"]["IssueReferenceIDs"];
             labelIds?: components["schemas"]["IssueReferenceIDs"];
@@ -6884,11 +6998,11 @@ export interface components {
         };
         /** @enum {string} */
         CsvImportField: "title" | "description" | "type" | "status" | "priority" | "labels" | "assignees" | "startDate" | "dueDate" | "externalKey" | "parent" | "milestone";
-        /** @description Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105). */
+        /** @description Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. A `labels` or `assignees` cell is a comma-separated list; an item in double quotes may hold commas (ADR 0181). `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105). */
         CsvImportMapping: {
             [key: string]: components["schemas"]["CsvImportField"];
         };
-        /** @description Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`. */
+        /** @description Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several as a list, as for `labels`); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read, or that the field's limits refuse, fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`. */
         CsvImportFieldMapping: {
             [key: string]: string;
         };
@@ -6929,7 +7043,7 @@ export interface components {
         CsvRowError: {
             /** @description The mapped field */
             field: string;
-            /** @description `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row). */
+            /** @description `required`, `too_long`, `invalid_title`, `invalid_label`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row). */
             code: string;
             /** @description The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone`, `milestone_closed` and `invalid_value`, so a client can name it. */
             value?: string;
@@ -6949,7 +7063,7 @@ export interface components {
             status?: string;
             /** @description The row's status was unreachable and the initial status is used. */
             statusFallback?: boolean;
-            /** @description Labels the import creates in the project for this row (project managers only). */
+            /** @description Labels the import creates in the project for this row (project managers only); absent on a row with errors. */
             newLabels?: string[];
             /** Format: uuid */
             issueId?: string;
@@ -6985,6 +7099,7 @@ export interface components {
             commentId?: string;
             /** Format: uuid */
             actorId: string;
+            /** @description The display name of who caused it; "Name not shown" for a guest (ADR 0143). */
             actorName: string;
             /** @description Text from an automation rule (kind automation), or the name of the status the issue moved to (kind status_changed, ADR 0155). */
             message?: string;
@@ -6996,8 +7111,16 @@ export interface components {
         NotificationPage: {
             items: components["schemas"]["Notification"][];
             nextCursor?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Unread notifications of every kind
+             */
             unreadCount: number;
+            /**
+             * Format: int64
+             * @description With `kind`: the unread notifications of that kind.
+             */
+            kindUnreadCount?: number;
         };
         NotificationPreference: {
             kind: components["schemas"]["NotificationKind"];
@@ -7065,6 +7188,19 @@ export interface components {
                 email: string;
                 displayName: string;
             }[];
+            /** @description The existing accounts that now have access, matched by email, with their role in the new workspace (no role when the archive lists the member without a membership). */
+            matchedAccounts?: components["schemas"]["ImportedMember"][];
+            /** @description Rows left out by table because they belong to a service identity: `workspace_memberships`, `project_grants`, `issue_assignees` and `issue_field_user_values`. A service identity becomes a disabled placeholder without access. */
+            skippedRows?: {
+                [key: string]: number;
+            };
+        };
+        ImportedMember: {
+            email: string;
+            displayName: string;
+            /** @description False when the account is disabled and so cannot sign in. */
+            active: boolean;
+            role?: components["schemas"]["WorkspaceRole"];
         };
         IssueLabelCreate: {
             /** Format: uuid */
@@ -7087,6 +7223,7 @@ export interface components {
         IssueApproval: {
             /** Format: uuid */
             userId: string;
+            /** @description "Name not shown" for a guest, except on their own approval (ADR 0143). */
             displayName: string;
             /** Format: date-time */
             approvedAt: string;
@@ -7636,9 +7773,23 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * @description What a run needs. `attention`: a person (a start approval while queued, another approval, a failure, a lost agent or a passed budget). `finished`: succeeded or canceled. `active`: the rest.
+         * @enum {string}
+         */
+        AgentRunGroup: "attention" | "active" | "finished";
         AgentRunList: {
             items: components["schemas"]["AgentRun"][];
             nextCursor?: string;
+            /** @description listAgentRuns only: how many runs match the other filters in each group, on every page and whatever `group` is. */
+            groupCounts?: {
+                /** Format: int64 */
+                attention: number;
+                /** Format: int64 */
+                active: number;
+                /** Format: int64 */
+                finished: number;
+            };
         };
         AgentArtifact: {
             kind: string;
@@ -7759,8 +7910,12 @@ export interface components {
             leaseSecret: string;
             /** Format: int64 */
             seq: number;
+            /** @description The stage the event is about. Alone it attributes the event to the stage; with `stageState` it also moves the stage. */
             stageId?: string;
-            /** @enum {string} */
+            /**
+             * @description The stage's new state. Needs `stageId`.
+             * @enum {string}
+             */
             stageState?: "running" | "succeeded" | "failed" | "canceled";
             message?: string;
             artifacts?: components["schemas"]["AgentArtifact"][];
@@ -7799,7 +7954,7 @@ export interface components {
             /** @description Required for kinds stage, question, plan and permission. A question's or permission's stage must be running; a plan approval names the gated stage that needs the plan stage, which must have succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval. */
             stageId?: string;
             summary: string;
-            /** @description At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan. */
+            /** @description At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted) and nothing else is sent. For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`), names in this letter case; anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan. */
             payload?: {
                 [key: string]: unknown;
             };
@@ -7863,6 +8018,16 @@ export interface components {
         };
     };
     responses: {
+        /** @description Over a limit (`rate_limited`, or `too_many_pending_uploads` for unfinished uploads). Retry-After says when to try again. */
+        RateLimited: {
+            headers: {
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description RFC 9457 problem details. */
         Problem: {
             headers: {
@@ -7911,6 +8076,8 @@ export interface components {
         WorkflowID: string;
         WorkflowAfterVersion: number;
         CommentID: string;
+        /** @description `oldest` first, or `newest` first so a long list opens at its end. A cursor continues only in the order it came from. */
+        ListOrder: "oldest" | "newest";
         /** @description Return replies to this comment. Omit to list root comments. */
         CommentParent: string;
         AttachmentID: string;
@@ -7931,6 +8098,8 @@ export interface components {
         /** @description Only events before this time. */
         AuditTo: string;
         AuditLimit: number;
+        /** @description `true` answers 204 instead of 401 `unauthenticated` when the request carries no valid session, for a client that only wants to know whether somebody is signed in. A sign-in that waits for its second factor is still 401 `mfa_required`. */
+        OptionalSession: boolean;
         Cursor: string;
         Limit: number;
         GitConnectionID: string;
@@ -7949,6 +8118,8 @@ export interface components {
         ETag: string;
         /** @description `noindex, nofollow` unless the publication is indexable, then `all`. */
         XRobotsTag: string;
+        /** @description Seconds to wait before trying again. Also sent with 503 `service_unavailable`. */
+        RetryAfter: number;
     };
     pathItems: never;
 }
@@ -8044,6 +8215,7 @@ export interface operations {
                     "application/json": components["schemas"]["PublicBoard"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -8068,6 +8240,7 @@ export interface operations {
                     "application/json": components["schemas"]["PublicBoard"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -8094,6 +8267,7 @@ export interface operations {
                     "application/json": components["schemas"]["Me"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -8120,6 +8294,7 @@ export interface operations {
                     "application/json": components["schemas"]["LoginResult"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -8145,7 +8320,10 @@ export interface operations {
     };
     getMe: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` answers 204 instead of 401 `unauthenticated` when the request carries no valid session, for a client that only wants to know whether somebody is signed in. A sign-in that waits for its second factor is still 401 `mfa_required`. */
+                optional?: components["parameters"]["OptionalSession"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8161,12 +8339,22 @@ export interface operations {
                     "application/json": components["schemas"]["Me"];
                 };
             };
+            /** @description Nobody is signed in (only with `optional`). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             default: components["responses"]["Problem"];
         };
     };
     getMyPreferences: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` answers 204 instead of 401 `unauthenticated` when the request carries no valid session, for a client that only wants to know whether somebody is signed in. A sign-in that waits for its second factor is still 401 `mfa_required`. */
+                optional?: components["parameters"]["OptionalSession"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8181,6 +8369,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UserPreferences"];
                 };
+            };
+            /** @description Nobody is signed in (only with `optional`). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };
@@ -8275,6 +8470,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -8383,14 +8579,17 @@ export interface operations {
     };
     listInvites: {
         parameters: {
-            query?: never;
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Open invitations (tokens are never returned again). */
+            /** @description Open invitations, newest first (tokens are never returned again). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8749,6 +8948,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuditEventPage"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -8820,6 +9020,7 @@ export interface operations {
                     "application/json": components["schemas"]["Me"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -8843,6 +9044,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -8866,6 +9068,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -8892,6 +9095,7 @@ export interface operations {
                     "application/json": components["schemas"]["Me"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -8918,6 +9122,7 @@ export interface operations {
                     "application/json": components["schemas"]["Me"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -9180,6 +9385,7 @@ export interface operations {
                     "application/json": components["schemas"]["PasskeyCeremony"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -9899,6 +10105,7 @@ export interface operations {
                     "application/json": components["schemas"]["GitLinkList"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -10011,6 +10218,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuditEventPage"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -10876,6 +11084,8 @@ export interface operations {
         parameters: {
             query?: {
                 state?: components["schemas"]["AgentRunState"];
+                /** @description Only the runs of one group: `attention` waits for a person, failed, ended in an unknown state, lost its agent's heartbeat or breached a budget; `finished` succeeded or was canceled; `active` is everything else. */
+                group?: components["schemas"]["AgentRunGroup"];
                 projectId?: string;
                 issueId?: string;
                 agentProfileId?: string;
@@ -11563,6 +11773,7 @@ export interface operations {
                     "application/json": components["schemas"]["AssistSummary"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -11591,6 +11802,7 @@ export interface operations {
                     "application/json": components["schemas"]["AssistSubtasks"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -11608,7 +11820,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Active invitations without credentials. */
+            /** @description Invitations without credentials. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11644,6 +11856,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkspaceInviteCreated"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -11666,6 +11879,31 @@ export interface operations {
                 };
                 content?: never;
             };
+            default: components["responses"]["Problem"];
+        };
+    };
+    renewWorkspaceInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                invite: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new invitation and its one-time token. Share the token out of band. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInviteCreated"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -11694,6 +11932,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkspaceInviteRedeemed"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -12154,6 +12393,7 @@ export interface operations {
                     "application/json": components["schemas"]["Schedule"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -12316,6 +12556,7 @@ export interface operations {
                     "application/json": components["schemas"]["DashboardData"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -12344,6 +12585,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReschedulePreview"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -14035,9 +14277,45 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    markAllNotificationsRead: {
+    markNotifications: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                    read: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        updated: number;
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    markAllNotificationsRead: {
+        parameters: {
+            query?: {
+                /** @description Mark only notifications of this kind. Without it every kind is marked. */
+                kind?: components["schemas"]["NotificationKind"];
+            };
             header?: never;
             path: {
                 workspace: components["parameters"]["WorkspaceID"];
@@ -15056,6 +15334,34 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    discardWorkflowDraft: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     updateWorkflowSettings: {
         parameters: {
             query?: never;
@@ -15215,7 +15521,9 @@ export interface operations {
     };
     listIssueTransitions: {
         parameters: {
-            query?: never;
+            query?: {
+                to?: string;
+            };
             header?: never;
             path: {
                 workspace: components["parameters"]["WorkspaceID"];
@@ -15359,6 +15667,8 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 /** @description Return replies to this comment. Omit to list root comments. */
                 parentId?: components["parameters"]["CommentParent"];
+                /** @description `oldest` first, or `newest` first so a long list opens at its end. A cursor continues only in the order it came from. */
+                order?: components["parameters"]["ListOrder"];
             };
             header?: never;
             path: {
@@ -15504,6 +15814,8 @@ export interface operations {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                /** @description `oldest` first, or `newest` first so a long list opens at its end. A cursor continues only in the order it came from. */
+                order?: components["parameters"]["ListOrder"];
             };
             header?: never;
             path: {
@@ -15555,6 +15867,7 @@ export interface operations {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                unfinished?: boolean;
             };
             header?: never;
             path: {
@@ -15608,6 +15921,7 @@ export interface operations {
                     "application/json": components["schemas"]["IssueAttachment"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -15725,6 +16039,7 @@ export interface operations {
                     "application/json": components["schemas"]["IssueAttachment"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -15965,7 +16280,10 @@ export interface operations {
     };
     getViewBackgroundImage: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Not read. A client puts `ViewDisplay.backgroundImage` here so that a new image has a new URL. */
+                v?: string;
+            };
             header?: never;
             path: {
                 workspace: components["parameters"]["WorkspaceID"];
@@ -16019,6 +16337,7 @@ export interface operations {
                     "application/json": components["schemas"]["SavedView"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -16104,6 +16423,7 @@ export interface operations {
                     "text/csv": string;
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -16132,6 +16452,7 @@ export interface operations {
                     "application/json": components["schemas"]["CsvImportResult"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };
@@ -16163,6 +16484,7 @@ export interface operations {
                     "application/json": components["schemas"]["CsvImportResult"];
                 };
             };
+            429: components["responses"]["RateLimited"];
             default: components["responses"]["Problem"];
         };
     };

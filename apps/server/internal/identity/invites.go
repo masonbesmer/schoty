@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"schoty/internal/db/sqlcdb"
@@ -16,6 +15,8 @@ import (
 var (
 	ErrForbidden    = errors.New("identity: not allowed")
 	ErrInvalidToken = errors.New("identity: invalid, used or expired link")
+	// ErrAccountDisabled is only answered to the holder of a valid password reset token.
+	ErrAccountDisabled = errors.New("identity: the account is disabled")
 )
 
 const (
@@ -54,7 +55,7 @@ func (s *Service) CreateInvite(ctx context.Context, m Meta, p Principal, email s
 	if err := s.RequireRecentAuth(p); err != nil {
 		return InviteResult{}, err
 	}
-	_, normalized, err := NormalizeEmail(email)
+	_, normalized, err := newEmail(email)
 	if err != nil {
 		return InviteResult{}, err
 	}
@@ -84,15 +85,19 @@ func (s *Service) CreateInvite(ctx context.Context, m Meta, p Principal, email s
 	return InviteResult{Invite: inv, Token: token}, err
 }
 
-func (s *Service) Invites(ctx context.Context, p Principal) ([]sqlcdb.Invite, error) {
+// Invites lists the open instance invitations, newest first, from the one after before.
+func (s *Service) Invites(ctx context.Context, p Principal, before *uuid.UUID, limit int32) ([]sqlcdb.Invite, error) {
 	if err := s.requireAdmin(ctx, p); err != nil {
 		return nil, err
 	}
-	return s.q.ListOpenInvites(ctx)
+	return s.q.ListOpenInvites(ctx, sqlcdb.ListOpenInvitesParams{BeforeID: before, PageSize: limit})
 }
 
 func (s *Service) RevokeInvite(ctx context.Context, m Meta, p Principal, id uuid.UUID) error {
 	if err := s.requireAdmin(ctx, p); err != nil {
+		return err
+	}
+	if err := s.RequireRecentAuth(p); err != nil {
 		return err
 	}
 	return s.tx(ctx, func(q *sqlcdb.Queries) error {
@@ -112,9 +117,9 @@ func (s *Service) RedeemInvite(ctx context.Context, m Meta, token, name, passwor
 	if !s.credentialIP.Allow("ip:" + m.IP.String()) {
 		return SessionResult{}, ErrRateLimited
 	}
-	name = strings.TrimSpace(name)
-	if name == "" || len([]rune(name)) > 200 {
-		return SessionResult{}, ErrInvalidName
+	name, err := personName(name, "")
+	if err != nil {
+		return SessionResult{}, err
 	}
 	if err := ValidatePassword(password); err != nil {
 		return SessionResult{}, err
@@ -249,8 +254,10 @@ func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password str
 	if err != nil {
 		return err
 	}
-	return s.tx(ctx, func(q *sqlcdb.Queries) error {
-		user, err := q.ClaimPasswordReset(ctx, HashSecret(token))
+	var user uuid.UUID
+	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
+		var err error
+		user, err = q.ClaimPasswordReset(ctx, HashSecret(token))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrInvalidToken
 		} else if err != nil {
@@ -258,6 +265,10 @@ func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password str
 		}
 		if u, err := q.GetUser(ctx, user); err != nil || u.Kind != "person" {
 			return ErrInvalidToken
+		} else if u.Status != "active" {
+			// A new password would not sign in either, and that answer cannot say why (QA P21-006). Nothing changes, the
+			// claim included, so the token works once an administrator has enabled the account.
+			return ErrAccountDisabled
 		}
 		if err := q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: user, Hash: hash}); err != nil {
 			return err
@@ -289,4 +300,5 @@ func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password str
 		}
 		return s.audit(ctx, q, m, &user, "password.reset", "user", user.String(), nil)
 	})
+	return s.sessionsEnded(user, err)
 }

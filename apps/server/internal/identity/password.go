@@ -9,8 +9,9 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
-	"unicode"
 	"unicode/utf8"
+
+	"schoty/internal/plaintext"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -60,12 +61,7 @@ func passwordLength(pw string) bool {
 // another default-ignorable one (Hangul fillers U+115F, U+1160, U+3164, U+FFA0, variation
 // selectors) or the blank Braille pattern U+2800 (ADR 0127). The empty string is blank.
 func Blank(s string) bool {
-	for _, r := range s {
-		if !unicode.IsSpace(r) && !unicode.In(r, unicode.Cc, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) && r != '\u2800' {
-			return false
-		}
-	}
-	return true
+	return !plaintext.Visible(s)
 }
 
 func HashPassword(pw string) (string, error) {

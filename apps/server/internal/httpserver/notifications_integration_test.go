@@ -9,6 +9,8 @@ import (
 
 	"schoty/internal/httpserver"
 	"schoty/internal/realtime"
+
+	"github.com/google/uuid"
 )
 
 func inbox(t *testing.T, c *client, workspace, query string) ([]map[string]any, float64) {
@@ -124,6 +126,28 @@ func TestNotifications(t *testing.T) {
 	if _, unread = inbox(t, member, a, ""); unread != 2 {
 		t.Fatalf("unread after mark: %v", unread)
 	}
+	// Several at once (P04-018): what is not in the caller's inbox is left out, whoever's it is.
+	items, _ = inbox(t, member, a, "?unread=true")
+	ids := []any{items[0]["id"], items[1]["id"]}
+	for _, c := range []struct {
+		who  *client
+		ids  []any
+		read bool
+		want float64
+	}{{second, ids, true, 0}, {member, ids, true, 2}, {member, ids, true, 0}, {member, append(ids, uuid.NewString()), false, 2}} {
+		out, _ := issueRequest(t, c.who, 200, "PUT", a+"/notifications", map[string]any{"ids": c.ids, "read": c.read}, "", "")
+		if out["updated"] != c.want {
+			t.Fatalf("mark several %+v: %v", c.ids, out)
+		}
+	}
+	for range 2 {
+		if ev := memberStream.event(memberID); ev["eventType"] != "notification.all_read" {
+			t.Fatalf("mark several event: %v", ev)
+		}
+	}
+	issueRequest(t, member, 422, "PUT", a+"/notifications", map[string]any{"ids": []any{}, "read": true}, "", "")
+	issueRequest(t, outsider, 404, "PUT", a+"/notifications", map[string]any{"ids": ids, "read": true}, "", "")
+
 	all, _ := issueRequest(t, member, 200, "POST", a+"/notifications/read-all", nil, "", "")
 	if all["updated"] != float64(2) {
 		t.Fatalf("read-all: %v", all)

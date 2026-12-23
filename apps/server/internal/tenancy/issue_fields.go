@@ -2,6 +2,7 @@ package tenancy
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -15,12 +16,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// maxTitle is the longest issue title, in characters.
+const maxTitle = 500
+
 func applyIssueChanges(row *sqlcdb.Issue, changes IssueChanges) error {
 	if changes.Title != nil {
-		row.Title = strings.TrimSpace(*changes.Title)
+		title := strings.TrimSpace(*changes.Title)
+		if title != "" {
+			if err := lineText("title", title, row.Title); err != nil {
+				return err
+			}
+		}
+		row.Title = title
 	}
-	if row.Title == "" || strings.ContainsRune(row.Title, 0) || utf8.RuneCountInString(row.Title) > 500 {
-		return IssueFieldError{Field: "title", Code: "invalid_title"}
+	if row.Title == "" || utf8.RuneCountInString(row.Title) > maxTitle {
+		return IssueFieldError{Field: "title", Code: "invalid_title", Message: "Enter a title of 1 to 500 characters."}
 	}
 	if changes.Priority != nil {
 		switch *changes.Priority {
@@ -31,14 +41,14 @@ func applyIssueChanges(row *sqlcdb.Issue, changes IssueChanges) error {
 		}
 	}
 	if changes.StartDate != nil {
-		if !validIssueDate(*changes.StartDate) {
-			return IssueFieldError{Field: "startDate", Code: "invalid_date"}
+		if err := plausibleDate("startDate", *changes.StartDate, row.StartDate); err != nil {
+			return err
 		}
 		row.StartDate = *changes.StartDate
 	}
 	if changes.DueDate != nil {
-		if !validIssueDate(*changes.DueDate) {
-			return IssueFieldError{Field: "dueDate", Code: "invalid_date"}
+		if err := plausibleDate("dueDate", *changes.DueDate, row.DueDate); err != nil {
+			return err
 		}
 		row.DueDate = *changes.DueDate
 	}
@@ -48,9 +58,22 @@ func applyIssueChanges(row *sqlcdb.Issue, changes IssueChanges) error {
 	return nil
 }
 
-func validIssueDate(date pgtype.Date) bool {
-	return !date.Valid || (date.InfinityModifier == pgtype.Finite && date.Time.Year() >= 1 && date.Time.Year() <= 9999)
+// Issue and milestone dates lie in these years. A year outside them is a slip of the keyboard
+// (0271 for 2027) that would stretch the schedule and timeline over centuries (P25-005).
+const minDateYear, maxDateYear = 1900, 2200
+
+// plausibleDate refuses a new date outside those years; current, the date it replaces, may stay.
+func plausibleDate(field string, date, current pgtype.Date) error {
+	if !date.Valid || current.Valid && date.Time.Equal(current.Time) {
+		return nil
+	}
+	if y := date.Time.Year(); date.InfinityModifier != pgtype.Finite || y < minDateYear || y > maxDateYear {
+		return IssueFieldError{Field: field, Code: "invalid_date", Message: fmt.Sprintf("Choose a date from %d to %d.", minDateYear, maxDateYear)}
+	}
+	return nil
 }
+
+const invalidAssignees = "Give at most 50 people who can work in this project, each once."
 
 func validReferenceIDs(ids []uuid.UUID) bool {
 	if len(ids) > 50 {
@@ -67,7 +90,7 @@ func validReferenceIDs(ids []uuid.UUID) bool {
 }
 
 func (m issueMutation) validateAssignees(ctx context.Context, project uuid.UUID, ids []uuid.UUID) error {
-	invalid := IssueFieldError{Field: "assigneeIds", Code: "invalid_assignees"}
+	invalid := IssueFieldError{Field: "assigneeIds", Code: "invalid_assignees", Message: invalidAssignees}
 	if !validReferenceIDs(ids) {
 		return invalid
 	}
@@ -112,7 +135,7 @@ func (m issueMutation) assignees(ctx context.Context, project, after uuid.UUID, 
 }
 
 func (m issueMutation) validateLabels(ctx context.Context, project uuid.UUID, ids []uuid.UUID) error {
-	invalid := IssueFieldError{Field: "labelIds", Code: "invalid_labels"}
+	invalid := IssueFieldError{Field: "labelIds", Code: "invalid_labels", Message: "Give at most 50 labels of the workspace or this project, each once."}
 	if !validReferenceIDs(ids) {
 		return invalid
 	}
@@ -135,7 +158,7 @@ func (m issueMutation) replaceReferences(ctx context.Context, issue, project uui
 		// Assignees already on the issue may stay though they could not be added now, such as a
 		// disabled account (A12-2); only the added ones must be assignable.
 		if !validReferenceIDs(*refs.AssigneeIDs) {
-			return IssueFieldError{Field: "assigneeIds", Code: "invalid_assignees"}
+			return IssueFieldError{Field: "assigneeIds", Code: "invalid_assignees", Message: invalidAssignees}
 		}
 		if err := m.validateAssignees(ctx, project, slices.DeleteFunc(slices.Clone(*refs.AssigneeIDs), func(id uuid.UUID) bool { return slices.Contains(before, id) })); err != nil {
 			return err

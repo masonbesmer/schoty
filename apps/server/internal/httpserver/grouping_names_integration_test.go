@@ -113,7 +113,7 @@ func TestViewGroupingByField(t *testing.T) {
 func TestAccentPreference(t *testing.T) {
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
-	prefs := "/api/v2/me/preferences"
+	prefs := "/api/v4/me/preferences"
 	accent := func(c *client) any {
 		t.Helper()
 		row, _ := issueRequest(t, c, 200, "GET", prefs, nil, "", "")
@@ -153,7 +153,7 @@ func TestAccentPreference(t *testing.T) {
 func TestTimeZonePreference(t *testing.T) {
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
-	prefs := "/api/v2/me/preferences"
+	prefs := "/api/v4/me/preferences"
 	get := func(c *client) map[string]any {
 		t.Helper()
 		row, _ := issueRequest(t, c, 200, "GET", prefs, nil, "", "")

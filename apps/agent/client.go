@@ -120,7 +120,7 @@ func (c *client) do(ctx context.Context, method, path string, in, out any) error
 		}
 		body = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+"/api/v2/workspaces/"+url.PathEscape(c.workspace)+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, c.base+"/api/v4/workspaces/"+url.PathEscape(c.workspace)+path, body)
 	if err != nil {
 		return err
 	}

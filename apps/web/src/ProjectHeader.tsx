@@ -3,25 +3,31 @@ import { api, data, message, versionTag } from "./api.ts";
 import { cardFieldLabel, cardFieldsOf, type CardField } from "./display.ts";
 import { BoardViewIcon, ListViewIcon, PropertiesIcon, ViewOptionsIcon } from "./icons/board.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
-import { useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
+import { useRefresh, useScope, viewOnly, type Project, type SavedView } from "./issues.ts";
+import { counted } from "./naming.ts";
+import { may } from "./may.ts";
 import { Popover } from "./Popover.tsx";
+import { useMedia } from "./swipe.ts";
+import { useScrollEdges } from "./Table.tsx";
 import { href, navigate, type ProjectTab, type Route, follow } from "./route.ts";
 import "./css/board.css";
 
 /**
- * A project's "…" menu (ADR 0084), beside its name in the header and on its navigator row: Trash, Import CSV for those
- * who may create issues, and Project settings for those who administer the project (ADR 0133).
+ * A project's "…" menu (ADR 0084), beside its name in the header and on its navigator row: Trash and Import CSV for those
+ * who may change issues, and Project settings for those who administer the project (ADR 0133).
  */
 export function ProjectMenu({ project }: { project: Project }) {
   const { workspace } = useScope();
   const menu = useMenuButton();
   const base = { workspace, project: project.id };
   const name = `Actions for project ${project.name}`;
+  const { edit, manage } = may(project);
   const items: { label: string; to: Route }[] = [
-    { label: "Trash", to: { ...base, trash: true } },
-    ...(project.capabilities.mutateIssues ? [{ label: "Import CSV", to: { ...base, csv: true } }] : []),
-    ...(project.capabilities.administer ? [{ label: "Project settings", to: { workspace, settings: "projects", item: project.id } }] : []),
+    // The trash is for those who can restore from it; to others, and for an archived project, the server answers 404 (P07-007).
+    ...(edit ? [{ label: "Trash", to: { ...base, trash: true } }, { label: "Import CSV", to: { ...base, csv: true } }] : []),
+    ...(manage ? [{ label: "Project settings", to: { workspace, settings: "projects", item: project.id } }] : []),
   ];
+  if (items.length === 0) return null;
   return <>
     <button {...menu.props} className="quiet menu-button project-menu" aria-label={name}>…</button>
     {menu.at && <Menu label={name} at={menu.at} trigger={menu.button} onClose={menu.close}>
@@ -32,21 +38,40 @@ export function ProjectMenu({ project }: { project: Project }) {
 }
 
 /**
+ * Why the reader cannot change a project's issues: the project is archived (ADR 0011), with the way to restore it, or
+ * they only have view access (A17-3). Nothing for those who can.
+ */
+export function ReadOnlyNote({ project }: { project: Project }) {
+  const { workspace } = useScope();
+  if (!project.archivedAt) return project.capabilities.mutateIssues ? null : <p className="muted view-note">{viewOnly}</p>;
+  const to = { workspace, settings: "projects", item: project.id };
+  return <p className="notice archived-note">{project.name} is archived: its issues can be read but not changed or commented on. A project manager can restore it in{" "}
+    {project.capabilities.administer ? <a href={href(to)} onClick={(event) => { follow(event, to); }}>Settings › Projects</a> : "Settings › Projects"}.</p>;
+}
+
+/**
  * The two-row project header (ADR 0091): the first row holds `nav` (the view switcher), the page's icon `tools`, the `title`
- * and, on the right, `actions`; the second row, when given, holds `children` (the filter bar and the page's switches).
+ * and, on the right, `actions`; the second row, when given, holds `children` (the filter bar and the page's switches). On a
+ * phone, or a small one on its side, the first row is the title and the actions, and the switcher and tools lead the second,
+ * which scrolls sideways (P15-002).
  */
 export function ViewHead({ nav, tools, title, actions, children, top = false }: {
   nav?: ReactNode; tools?: ReactNode; title: ReactNode; actions?: ReactNode; children?: ReactNode;
   /** The header opens the page (a project page), so it spans the content card's top edge too. */
   top?: boolean;
 }) {
-  return <header className={`view-head${children ? " two-rows" : ""}${top ? " top" : ""}`}>
+  const phone = useMedia("(max-width: 650px), (max-width: 750px) and (max-height: 600px)");
+  const second = useRef<HTMLDivElement>(null);
+  useScrollEdges(second);
+  const switches = (nav ?? tools) && <div className="view-head-tools">{nav}{tools}</div>;
+  const below = phone && Boolean(children);
+  return <header className={`view-head${children ? " two-rows" : ""}${below ? " stacked" : ""}${top ? " top" : ""}`}>
     <div className="view-head-row">
-      {(nav ?? tools) && <div className="view-head-tools">{nav}{tools}</div>}
+      {!below && switches}
       <div className="view-head-title">{title}</div>
       {actions && <div className="view-head-actions">{actions}</div>}
     </div>
-    {children && <div className="view-head-row second">{children}</div>}
+    {children && <div ref={second} className="view-head-row second">{below && switches}{children}</div>}
   </header>;
 }
 
@@ -96,19 +121,49 @@ export function HeadButton({ label, icon, children, wide = false }: { label: str
 export const ViewOptions = ({ children }: { children: ReactNode }) =>
   <HeadButton label="View options" icon={<ViewOptionsIcon />} wide><div className="view-options">{children}</div></HeadButton>;
 
-/** Saves a view's display with If-Match, then refreshes; the caller shows the error. */
-async function saveDisplay(workspace: string, view: SavedView, display: SavedView["display"]) {
-  if (!view.query) return;
-  data(await api.PUT("/workspaces/{workspace}/views/{view}", {
-    params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } },
-    body: { name: view.name, scope: view.scope, ...(view.scopeId && { scopeId: view.scopeId }), query: view.query, display },
-  }));
+/**
+ * A view's display and a way to save a change to it with If-Match. A change shows at once and goes back if the server
+ * refuses it (P06-011); one made while another is being saved is sent after it, so no click is lost.
+ */
+function useDisplay(view: SavedView) {
+  const { workspace } = useScope();
+  const refresh = useRefresh();
+  const [draft, setDraft] = useState<SavedView["display"]>();
+  const [error, setError] = useState<string>();
+  const next = useRef<SavedView["display"]>(undefined);
+  const saving = useRef(false);
+  const send = async () => {
+    let { version } = view;
+    while (next.current && view.query) {
+      const display = next.current;
+      next.current = undefined;
+      try {
+        version = data(await api.PUT("/workspaces/{workspace}/views/{view}", {
+          params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(version) } },
+          body: { name: view.name, scope: view.scope, ...(view.scopeId && { scopeId: view.scopeId }), query: view.query, display },
+        })).version;
+      } catch (failure) {
+        next.current = undefined;
+        setError(message(failure));
+      }
+      await refresh();
+    }
+  };
+  const save = (display: SavedView["display"]) => {
+    setDraft(display);
+    setError(undefined);
+    next.current = display;
+    if (saving.current) return;
+    saving.current = true;
+    void send().finally(() => { saving.current = false; setDraft(undefined); });
+  };
+  return { display: draft ?? view.display, save, error };
 }
 
 export const hideClosedChoices = [1, 7, 14, 30, 90] as const;
 
 /** "1 day", "7 days". */
-const daysText = (n: number) => n === 1 ? "1 day" : `${String(n)} days`;
+const daysText = (n: number) => counted(n, "day");
 
 /** What a board's hiding options leave out, said under its header (ADR 0112, ADR 0119); undefined when nothing is hidden. */
 export function hiddenNote(display: SavedView["display"]): string | undefined {
@@ -124,35 +179,25 @@ export function hiddenNote(display: SavedView["display"]): string | undefined {
  * board for everyone who sees it. In View options, for those who may edit a view whose query they can read.
  */
 export function HideClosed({ view }: { view: SavedView }) {
-  const { workspace } = useScope();
-  const refresh = useRefresh();
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const days = view.display.hideClosedAfterDays;
+  const { display, save, error } = useDisplay(view);
+  const days = display.hideClosedAfterDays;
   const choices = days && !(hideClosedChoices as readonly number[]).includes(days) ? [...hideClosedChoices, days] : hideClosedChoices;
-  // The controls are only aria-disabled while a change saves, so the one just changed keeps focus (A15-16); a change
-  // meanwhile is ignored and the controlled value springs back.
-  const save = (display: SavedView["display"]) => {
-    if (busy) return;
-    setBusy(true); setError(undefined);
-    void saveDisplay(workspace, view, display).catch((failure: unknown) => { setError(message(failure)); }).finally(() => { void refresh().then(() => { setBusy(false); }); });
-  };
   return <>
     <label className="field"><span>Hide Done and Canceled</span>
-      <select aria-label="Hide Done and Canceled" value={days ?? ""} aria-disabled={busy} onChange={(event) => {
-        const display = { ...view.display };
-        if (event.target.value) display.hideClosedAfterDays = Number(event.target.value); else delete display.hideClosedAfterDays;
-        save(display);
+      <select aria-label="Hide Done and Canceled" value={days ?? ""} onChange={(event) => {
+        const next = { ...display };
+        if (event.target.value) next.hideClosedAfterDays = Number(event.target.value); else delete next.hideClosedAfterDays;
+        save(next);
       }}>
         <option value="">Never</option>
         {choices.map((n) => <option key={n} value={n}>Closed more than {daysText(n)} ago</option>)}
       </select>
     </label>
     {/* A release empties the Done column at once, whatever the age (ADR 0119, A17-7). */}
-    <label className="check"><input type="checkbox" checked={view.display.hideReleased === true} aria-disabled={busy} onChange={(event) => {
-      const display = { ...view.display };
-      if (event.target.checked) display.hideReleased = true; else delete display.hideReleased;
-      save(display);
+    <label className="check"><input type="checkbox" checked={display.hideReleased === true} onChange={(event) => {
+      const next = { ...display };
+      if (event.target.checked) next.hideReleased = true; else delete next.hideReleased;
+      save(next);
     }} /> Also hide those of released milestones</label>
     {error && <p className="notice error" role="alert">{error}</p>}
   </>;
@@ -163,29 +208,21 @@ export function HideClosed({ view }: { view: SavedView }) {
  * those who may edit a view whose query they can read.
  */
 export function CardProperties({ view }: { view: SavedView }) {
-  const { workspace } = useScope();
-  const refresh = useRefresh();
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const fields = cardFieldsOf(view.display);
-  // As in HideClosed, the controls are only aria-disabled while saving, so focus stays on the one changed (A15-16).
-  const set = async (next: CardField[] | undefined) => {
-    if (!view.query || busy) return;
-    setBusy(true); setError(undefined);
-    try {
-      const display = { ...view.display };
-      if (next) display.cardFields = next; else delete display.cardFields;
-      await saveDisplay(workspace, view, display);
-    } catch (failure) { setError(message(failure)); } finally { await refresh(); setBusy(false); }
+  const { display, save, error } = useDisplay(view);
+  const fields = cardFieldsOf(display);
+  const set = (cardFields: CardField[] | undefined) => {
+    const next = { ...display };
+    if (cardFields) next.cardFields = cardFields; else delete next.cardFields;
+    save(next);
   };
   return <HeadButton label="Card properties" icon={<PropertiesIcon />}>
     <div className="card-props">
-      <button type="button" className="restore" aria-disabled={busy || !view.display.cardFields}
-        onClick={() => { if (view.display.cardFields) void set(undefined); }}>Restore defaults</button>
+      <button type="button" className="restore" aria-disabled={!display.cardFields}
+        onClick={() => { if (display.cardFields) set(undefined); }}>Restore defaults</button>
       {(Object.keys(cardFieldLabel) as CardField[]).map((field) => <label key={field} className="switch-row">
         <span>{cardFieldLabel[field]}</span>
-        <input type="checkbox" role="switch" aria-disabled={busy} checked={fields.includes(field)}
-          onChange={(event) => void set(event.target.checked ? [...fields, field] : fields.filter((item) => item !== field))} />
+        <input type="checkbox" role="switch" checked={fields.includes(field)}
+          onChange={(event) => { set(event.target.checked ? [...fields, field] : fields.filter((item) => item !== field)); }} />
       </label>)}
       {error && <p className="notice error" role="alert">{error}</p>}
     </div>

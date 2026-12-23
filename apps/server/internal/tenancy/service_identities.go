@@ -78,10 +78,13 @@ func getServiceIdentity(ctx context.Context, q *tenantTx, workspace, id uuid.UUI
 	return scanServiceIdentity(q.tx.QueryRow(ctx, query, workspace, id))
 }
 
-func serviceText(name, description string) (string, string, error) {
+func serviceText(name, description, current string) (string, string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > 100 || strings.ContainsRune(name, 0) {
 		return "", "", IssueFieldError{Field: "name", Code: "invalid_name"}
+	}
+	if err := lineText("name", name, current); err != nil {
+		return "", "", err
 	}
 	if utf8.RuneCountInString(description) > 1000 || strings.ContainsRune(description, 0) {
 		return "", "", IssueFieldError{Field: "description", Code: "too_long"}
@@ -107,7 +110,7 @@ func (s *Service) ListServiceIdentities(ctx context.Context, actor, workspace uu
 
 // CreateServiceIdentity adds a service user with a member role in the workspace.
 func (s *Service) CreateServiceIdentity(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, name, description string) (ServiceIdentity, error) {
-	name, description, err := serviceText(name, description)
+	name, description, err := serviceText(name, description, "")
 	if err != nil {
 		return ServiceIdentity{}, err
 	}
@@ -187,7 +190,7 @@ func (s *Service) UpdateServiceIdentity(ctx context.Context, actor, workspace, i
 		if description != nil {
 			nextDescription = *description
 		}
-		if nextName, nextDescription, err = serviceText(nextName, nextDescription); err != nil {
+		if nextName, nextDescription, err = serviceText(nextName, nextDescription, current.Name); err != nil {
 			return err
 		}
 		if err := serviceNameFree(ctx, q, workspace, nextName, id); err != nil {
@@ -286,6 +289,9 @@ func (s *Service) CreateAPIToken(ctx context.Context, actor, workspace, owner uu
 	if name == "" || utf8.RuneCountInString(name) > 100 || strings.ContainsRune(name, 0) {
 		return APIToken{}, "", IssueFieldError{Field: "name", Code: "invalid_name"}
 	}
+	if err := lineText("name", name, ""); err != nil {
+		return APIToken{}, "", err
+	}
 	scopes = slices.Compact(slices.Sorted(slices.Values(scopes)))
 	if len(scopes) == 0 || slices.ContainsFunc(scopes, func(sc string) bool {
 		return sc != ScopeIssuesRead && sc != ScopeIssuesWrite && sc != ScopeAgent && sc != ScopeMCP
@@ -293,7 +299,7 @@ func (s *Service) CreateAPIToken(ctx context.Context, actor, workspace, owner uu
 		return APIToken{}, "", IssueFieldError{Field: "scopes", Code: "invalid", Message: "Choose at least one scope: issues:read, issues:write, agent or mcp."}
 	}
 	if expiresAt != nil && (!expiresAt.After(time.Now()) || expiresAt.After(time.Now().Add(MaxTokenLifetime))) {
-		return APIToken{}, "", IssueFieldError{Field: "expiresAt", Code: "out_of_range", Message: "Choose an expiry date after today and at most a year away."}
+		return APIToken{}, "", IssueFieldError{Field: "expiresAt", Code: "out_of_range", Message: "Choose an expiry in the future, at most a year away."}
 	}
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)

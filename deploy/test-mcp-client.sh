@@ -28,14 +28,14 @@ api() { curl -fsS -b "$jar" -c "$jar" -H "Origin: $base" -H 'Content-Type: appli
 setup="$(dc exec -T app /usr/local/bin/schoty admin setup-token | sed -n '2p')"
 password="$(openssl rand -hex 24)"
 printf '{"setupToken":"%s","email":"mcp@example.test","displayName":"MCP Operator","password":"%s"}' "$setup" "$password" |
-    api -o /dev/null --data-binary @- "$base/api/v2/setup"
+    api -o /dev/null --data-binary @- "$base/api/v4/setup"
 unset setup password
-workspace="$(api "$base/api/v2/workspaces" | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])')"
-project="$(api "$base/api/v2/workspaces/$workspace/projects" | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])')"
+workspace="$(api "$base/api/v4/workspaces" | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])')"
+project="$(api "$base/api/v4/workspaces/$workspace/projects" | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])')"
 title="MCP client check $(openssl rand -hex 4)"
 key="$(printf '{"projectId":"%s","title":"%s"}' "$project" "$title" |
-    api -H 'Idempotency-Key: mcp-client-1' --data-binary @- "$base/api/v2/workspaces/$workspace/issues" | python3 -c 'import json,sys; print(json.load(sys.stdin)["key"])')"
-api --data-binary '{"name":"claude-code","scopes":["mcp","issues:read"]}' "$base/api/v2/workspaces/$workspace/me/api-tokens" |
+    api -H 'Idempotency-Key: mcp-client-1' --data-binary @- "$base/api/v4/workspaces/$workspace/issues" | python3 -c 'import json,sys; print(json.load(sys.stdin)["key"])')"
+api --data-binary '{"name":"claude-code","scopes":["mcp","issues:read"]}' "$base/api/v4/workspaces/$workspace/me/api-tokens" |
     python3 -c 'import json,sys; open(sys.argv[1], "w").write(json.load(sys.stdin)["secret"])' "$work/token"
 python3 - "$work/token" "$base/mcp" > "$work/mcp.json" <<'EOF'
 import json, sys

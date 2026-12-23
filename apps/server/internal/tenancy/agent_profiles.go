@@ -51,10 +51,22 @@ func getAgentProfile(ctx context.Context, q *tenantTx, workspace, id uuid.UUID, 
 	return scanAgentProfile(q.tx.QueryRow(ctx, query, workspace, id))
 }
 
-// agentProfileFields validates the editable fields of a profile.
-func (q *tenantTx) agentProfileFields(ctx context.Context, workspace uuid.UUID, p api.AgentProfile) error {
+// HasAgentProfile reports whether an agent profile belongs to user in the workspace.
+func (s *Service) HasAgentProfile(ctx context.Context, user, workspace uuid.UUID) (bool, error) {
+	var ok bool
+	err := s.inWorkspace(ctx, user, workspace, false, getWorkspace, func(q *tenantTx, _ Workspace) error {
+		return q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM agent_profiles WHERE workspace_id = $1 AND service_identity_id = $2)`, workspace, user).Scan(&ok)
+	})
+	return ok, err
+}
+
+// agentProfileFields validates the editable fields of a profile; current is its stored name.
+func (q *tenantTx) agentProfileFields(ctx context.Context, workspace uuid.UUID, p api.AgentProfile, current string) error {
 	if n := utf8.RuneCountInString(strings.TrimSpace(p.DisplayName)); n < 1 || n > 100 || strings.ContainsRune(p.DisplayName, 0) {
 		return IssueFieldError{Field: "displayName", Code: "invalid_name"}
+	}
+	if err := lineText("displayName", p.DisplayName, current); err != nil {
+		return err
 	}
 	if !avatarColor.MatchString(p.AvatarColor) {
 		return IssueFieldError{Field: "avatarColor", Code: "invalid"}
@@ -128,7 +140,7 @@ func (s *Service) CreateAgentProfile(ctx context.Context, actor, workspace uuid.
 	}
 	var out api.AgentProfile
 	err := s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
-		if err := q.agentProfileFields(ctx, workspace, p); err != nil {
+		if err := q.agentProfileFields(ctx, workspace, p, ""); err != nil {
 			return err
 		}
 		if _, err := getServiceIdentity(ctx, q, workspace, in.ServiceIdentityId, false); errors.Is(err, ErrNotFound) {
@@ -172,6 +184,7 @@ func (s *Service) UpdateAgentProfile(ctx context.Context, actor, workspace, id u
 		if err := checkVersion(tag, p.Version); err != nil {
 			return err
 		}
+		current := p.DisplayName
 		if in.DisplayName != nil {
 			p.DisplayName = strings.TrimSpace(*in.DisplayName)
 		}
@@ -200,7 +213,7 @@ func (s *Service) UpdateAgentProfile(ctx context.Context, actor, workspace, id u
 		if in.MergePolicy != nil {
 			p.MergePolicy = *in.MergePolicy
 		}
-		if err := q.agentProfileFields(ctx, workspace, p); err != nil {
+		if err := q.agentProfileFields(ctx, workspace, p, current); err != nil {
 			return err
 		}
 		if _, err := q.tx.Exec(ctx, `UPDATE agent_profiles SET display_name = $3, avatar_color = $4, capabilities = $5, harness = $6, repository_ids = $7,

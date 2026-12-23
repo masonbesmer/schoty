@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -72,14 +73,14 @@ func bootServer(t *testing.T, deps httpserver.Deps) (*dbtest.DB, *client, string
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin, res := workspaceRequest(t, owner, 201, "POST", "/api/v2/setup", map[string]string{
+	admin, res := workspaceRequest(t, owner, 201, "POST", "/api/v4/setup", map[string]string{
 		"setupToken": setup, "email": "owner@example.com", "displayName": "Owner", "password": workspaceFixturePassword,
 	}, sameOrigin)
 	owner.cookie = strings.SplitN(res.Header.Get("Set-Cookie"), ";", 2)[0]
-	first, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
-	second, _ := workspaceRequest(t, owner, 201, "POST", "/api/v2/workspaces", map[string]string{"slug": "second-workspace", "name": "Second Workspace"}, sameOrigin)
-	a := "/api/v2/workspaces/" + first["items"].([]any)[0].(map[string]any)["id"].(string)
-	b := "/api/v2/workspaces/" + second["id"].(string)
+	first, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/workspaces", nil, nil)
+	second, _ := workspaceRequest(t, owner, 201, "POST", "/api/v4/workspaces", map[string]string{"slug": "second-workspace", "name": "Second Workspace"}, sameOrigin)
+	a := "/api/v4/workspaces/" + first["items"].([]any)[0].(map[string]any)["id"].(string)
+	b := "/api/v4/workspaces/" + second["id"].(string)
 	return db, owner, a, b, admin["id"].(string)
 }
 
@@ -112,7 +113,7 @@ func registerWorkspaceMember(t *testing.T, issuer *client, workspace, email, rol
 	member := &client{t: t, srv: issuer.srv}
 	_, res := workspaceRequest(t, member, 201, "POST", workspace+"/invites/redeem", signupInvite(token), sameOrigin)
 	member.cookie = strings.SplitN(res.Header.Get("Set-Cookie"), ";", 2)[0]
-	user, _ := workspaceRequest(t, member, 200, "GET", "/api/v2/me", nil, nil)
+	user, _ := workspaceRequest(t, member, 200, "GET", "/api/v4/me", nil, nil)
 	return member, user["id"].(string)
 }
 
@@ -151,7 +152,7 @@ func TestWorkspaceInvitationLifecycle(t *testing.T) {
 	}
 	cookie := strings.SplitN(res.Header.Get("Set-Cookie"), ";", 2)[0]
 	member := &client{t: t, srv: owner.srv, cookie: cookie}
-	me, _ := workspaceRequest(t, member, 200, "GET", "/api/v2/me", nil, nil)
+	me, _ := workspaceRequest(t, member, 200, "GET", "/api/v4/me", nil, nil)
 	workspaceRequest(t, member, 200, "GET", a, nil, nil)
 	workspaceRequest(t, member, 404, "GET", b, nil, nil)
 	workspaceRequest(t, member, 403, "GET", a+"/members", nil, nil)
@@ -170,7 +171,10 @@ func TestWorkspaceInvitationLifecycle(t *testing.T) {
 	if prompt["code"] != "invite_sign_in_required" {
 		t.Fatal("existing recipient must sign in")
 	}
-	workspaceRequest(t, owner, 400, "POST", b+"/invites/redeem", map[string]string{"token": otherToken}, sameOrigin)
+	wrong, _ := workspaceRequest(t, owner, 403, "POST", b+"/invites/redeem", map[string]string{"token": otherToken}, sameOrigin)
+	if wrong["code"] != "invite_wrong_account" || strings.Contains(fmt.Sprint(wrong), "new@example.com") {
+		t.Fatalf("someone else's invitation: %v", wrong)
+	}
 	if _, err := db.Owner.Exec(ctx, "UPDATE sessions SET recent_auth_at = now() - interval '1 hour' WHERE user_id = $1", me["id"]); err != nil {
 		t.Fatal(err)
 	}
@@ -178,18 +182,18 @@ func TestWorkspaceInvitationLifecycle(t *testing.T) {
 	if stale["code"] != "recent_auth_required" {
 		t.Fatal("existing recipient must have recent authentication")
 	}
-	workspaceRequest(t, member, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	workspaceRequest(t, member, 204, "POST", "/api/v4/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
 	joined, res = workspaceRequest(t, member, 201, "POST", b+"/invites/redeem", map[string]string{"token": otherToken}, sameOrigin)
 	if joined["role"] != "guest" || res.Header.Get("Set-Cookie") != "" {
 		t.Fatal("second workspace should keep the original account and session")
 	}
 	workspaceRequest(t, member, 200, "GET", b, nil, nil)
 	workspaceRequest(t, member, 403, "GET", b+"/members", nil, nil)
-	list, _ = workspaceRequest(t, member, 200, "GET", "/api/v2/workspaces", nil, nil)
+	list, _ = workspaceRequest(t, member, 200, "GET", "/api/v4/workspaces", nil, nil)
 	if len(list["items"].([]any)) != 2 {
 		t.Fatal("existing account must see both memberships")
 	}
-	global, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/admin/invites", nil, nil)
+	global, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/admin/invites", nil, nil)
 	if len(global["items"].([]any)) != 0 {
 		t.Fatal("tenant invitations leaked into instance administration")
 	}
@@ -258,7 +262,7 @@ func TestWorkspaceMemberAdministrationAndLastOwner(t *testing.T) {
 	workspaceRequest(t, anon, 400, "POST", a+"/invites/redeem", signupInvite(adminToken), sameOrigin)
 	workspaceRequest(t, owner, 204, "DELETE", memberPath, nil, workspacePrecondition(res.Header.Get("ETag")))
 	workspaceRequest(t, member, 404, "GET", a, nil, nil)
-	workspaceRequest(t, member, 200, "GET", "/api/v2/me", nil, nil)
+	workspaceRequest(t, member, 200, "GET", "/api/v4/me", nil, nil)
 	_, res = workspaceRequest(t, owner, 200, "PATCH", adminPath, map[string]string{"role": "owner"}, workspacePrecondition(workspaceVersion(t, owner, a)))
 
 	tag = workspacePrecondition(res.Header.Get("ETag"))

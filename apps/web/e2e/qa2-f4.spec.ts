@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, login, toDocumentEnd } from "./helpers.ts";
 
 // QA fix run 2, batch F4 (2026-12-15): the editor, comments and attachments. A05-14 (another issue's image pasted),
 // A05-15 (Attach after a description edit), A05-16 (a rule in a comment), A05-17 (Enter in a reply), A17-4 (Enter in
@@ -15,7 +15,7 @@ type Doc = { type: "doc"; schemaVersion: number; content: Node[] };
 type Issue = { id: string; key: string; version: number; description: Doc };
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PATCH", path: string, body?: object, status = 200, ifMatch?: string): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method,
+  const response = await page.request.fetch(`/api/v4${path}`, { method,
     headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }), ...(ifMatch && { "If-Match": ifMatch }) }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
@@ -132,21 +132,21 @@ test("A05-14: an image copied from another issue pastes as its name; the descrip
   // If the server still refuses the description, the alert gives the server's reason, never a guessed https one.
   view = await open(page, target);
   await view.getByRole("textbox", { name: "Description" }).click();
-  await page.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH"
+  await page.route("**/api/v4/workspaces/*/issues/*", (route) => route.request().method() === "PATCH"
     ? route.fulfill({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ title: "Check the issue fields.", status: 422, code: "validation_failed",
       fieldErrors: [{ field: "description", code: "invalid_document", message: "It mentions someone who cannot be mentioned in this project. Remove the mention." }] }) })
     : route.continue());
-  await page.keyboard.press("ControlOrMeta+End");
+  await toDocumentEnd(page);
   await page.keyboard.type(" refused");
   const alert = view.getByRole("alert").filter({ hasText: "could not be saved" });
   await expect(alert).toContainText("It mentions someone who cannot be mentioned in this project.");
   await expect(alert).not.toContainText("https");
-  await page.unroute("**/api/v2/workspaces/*/issues/*");
+  await page.unroute("**/api/v4/workspaces/*/issues/*");
 });
 
 test("A05-14: the server says why it refuses a document", async ({ page }) => {
   const issue = await create(page, `Refused ${run}`);
-  const response = await page.request.fetch(`/api/v2/workspaces/${workspace}/issues/${issue.id}`, {
+  const response = await page.request.fetch(`/api/v4/workspaces/${workspace}/issues/${issue.id}`, {
     method: "PATCH", headers: { Origin: base, "If-Match": `"${String(issue.version)}"` },
     data: { description: doc({ type: "image", attrs: { src: "schoty-attachment:0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11" } }) },
   });
@@ -164,7 +164,7 @@ test("A05-15: Attach in the comment box works right after a description edit", a
   await expect(view.getByRole("status").filter({ hasText: /^Saved$/u })).toBeVisible();
   await page.keyboard.type(" and once more");
   // The save that leaving the description starts is slow, so the upload starts while it runs.
-  await page.route("**/api/v2/workspaces/*/issues/*", async (route) => {
+  await page.route("**/api/v4/workspaces/*/issues/*", async (route) => {
     if (route.request().method() === "PATCH") await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.continue();
   });
@@ -173,7 +173,7 @@ test("A05-15: Attach in the comment box works right after a description edit", a
   await view.locator('form.composer input[type="file"]').setInputFiles({ name: `after-edit-${run}.png`, mimeType: "image/png", buffer: PNG });
   await expect(box.locator("img.schoty-image")).toBeVisible();
   await expect(view.getByRole("alert").filter({ hasText: "changed since it was loaded" })).toHaveCount(0);
-  await page.unroute("**/api/v2/workspaces/*/issues/*");
+  await page.unroute("**/api/v4/workspaces/*/issues/*");
   await view.getByRole("button", { name: "Send comment" }).click();
   await expect.poll(async () => JSON.stringify(await comments(page, issue))).toContain("schoty-attachment:");
   expect(JSON.stringify((await read(page, issue)).description)).toContain("and once more");
@@ -206,8 +206,8 @@ test("A05-16, A05-17, A17-4: a rule shows in the feed, Enter sends a reply and s
   await entry.locator(":scope > .comment-actions").getByRole("button", { name: /^More actions/u }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
   const editing = page.getByRole("dialog", { name: "Edit comment" });
+  // The caret starts after the text, so no key moves it there first.
   await expect(editing.getByRole("textbox", { name: "Comment" })).toBeFocused();
-  await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type(`second line ${run}`);
   await page.keyboard.press("Enter");

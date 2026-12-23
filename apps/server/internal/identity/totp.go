@@ -129,6 +129,14 @@ func (s *Service) RequireRecentAuth(p Principal) error {
 	return nil
 }
 
+// RecentAuthSeconds is for how many more seconds RequireRecentAuth accepts the session; 0 when it refuses it.
+func (s *Service) RecentAuthSeconds(p Principal) int {
+	if s.RequireRecentAuth(p) != nil {
+		return 0
+	}
+	return int((RecentAuthWindow - s.now().Sub(p.RecentAuth)) / time.Second)
+}
+
 // Reauthenticate refreshes recent-auth with the account password. Attempts are limited to 5
 // a minute; failures also to 30 an hour and count toward the account's sign-in cap (ID-5),
 // reserved before the hash and given back on success, like Login.
@@ -255,7 +263,7 @@ func (s *Service) ConfirmTOTP(ctx context.Context, m Meta, p Principal, code str
 		}
 		return s.audit(ctx, q, m, &p.UserID, "mfa.totp_enabled", "user", p.UserID.String(), nil)
 	})
-	return codes, err
+	return codes, s.sessionsEnded(p.UserID, err)
 }
 
 func (s *Service) replaceRecoveryCodes(ctx context.Context, q *sqlcdb.Queries, p Principal) ([]string, error) {

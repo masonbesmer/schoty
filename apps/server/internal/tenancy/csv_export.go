@@ -58,14 +58,15 @@ func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.U
 			return err
 		}
 		limit := b.arg(csvExportMaxRows+1, "int")
-		person := `CASE WHEN ` + b.arg(emails, "boolean") + ` THEN u.email ELSE u.display_name END`
+		person := `CASE WHEN ` + b.arg(emails, "boolean") + ` THEN u.email WHEN ` + b.arg(seesNames(m.policy), "boolean") + ` OR u.id = ` + b.arg(actor, "uuid") +
+			` THEN u.display_name ELSE ` + b.arg(HiddenName, "text") + ` END`
 		// The parent key is shown only when the parent's project is readable too.
 		rows, err := q.tx.Query(ctx, `WITH matched AS (SELECT i.id, row_number() OVER (ORDER BY `+order.expression+` `+order.direction+` NULLS LAST, i.id) AS n
 			FROM issues i WHERE i.workspace_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND (`+filter+`) ORDER BY n LIMIT `+limit+`)
 			SELECT p.key || '-' || i.number, i.title, p.name, i.project_id, i.type_key, t.name, i.status, i.priority,
-			  COALESCE((SELECT string_agg(`+person+`, ', ' ORDER BY `+person+`) FROM issue_assignees a JOIN users u ON u.id = a.user_id
-			    WHERE (a.workspace_id, a.issue_id) = (i.workspace_id, i.id)), ''),
-			  COALESCE((SELECT string_agg(l.name, ', ' ORDER BY l.name) FROM issue_labels il JOIN labels l ON (l.workspace_id, l.id) = (il.workspace_id, il.label_id)
+			  COALESCE((SELECT string_agg(`+csvListItem("who.name")+`, ', ' ORDER BY who.name) FROM (SELECT `+person+` AS name FROM issue_assignees a JOIN users u ON u.id = a.user_id
+			    WHERE (a.workspace_id, a.issue_id) = (i.workspace_id, i.id)) who), ''),
+			  COALESCE((SELECT string_agg(`+csvListItem("l.name")+`, ', ' ORDER BY l.name) FROM issue_labels il JOIN labels l ON (l.workspace_id, l.id) = (il.workspace_id, il.label_id)
 			    WHERE (il.workspace_id, il.issue_id) = (i.workspace_id, i.id)), ''),
 			  COALESCE(ms.name, ''),
 			  COALESCE((SELECT pp.key || '-' || pi.number FROM issues pi JOIN projects pp ON (pp.workspace_id, pp.id) = (pi.workspace_id, pi.project_id)

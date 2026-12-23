@@ -11,7 +11,7 @@ const run = Date.now().toString(36).slice(-6);
 const upper = run.toUpperCase();
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
 }
@@ -32,7 +32,7 @@ async function project(page: Page, workspace: string, slug: string, key: string,
   return (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`, { slug: `${slug}-${run}`, key, name, visibility: "private" }, {}, 201)).id;
 }
 
-const etag = async (page: Page, workspace: string, id: string) => (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${id}`)).headers().etag ?? "";
+const etag = async (page: Page, workspace: string, id: string) => (await page.request.get(`/api/v4/workspaces/${workspace}/projects/${id}`)).headers().etag ?? "";
 
 async function bind(page: Page, workspace: string, id: string, flow: string, version: number) {
   await call(page, "PUT", `/workspaces/${workspace}/projects/${id}/issue-types/task/workflow`, { workflowId: flow, version }, { "If-Match": await etag(page, workspace, id) });
@@ -82,16 +82,16 @@ test("A04-1, A07-3: the Move to project dialog tells versions apart and explains
 
   const backlog = await call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: one, title: `Versions ${run}` }, once(), 201);
   const versions = await openMove(page, workspace, one, backlog, `G1 vtwo ${run}`);
-  await expect(versions.getByRole("status")).toContainText(`It follows VB${upper}'s Task workflow (version 2 of the same workflow) and keeps the status Backlog if that workflow's rules let you put it there.`);
+  await expect(versions.getByRole("status")).toContainText(`It follows VB${upper}’s Task workflow (version 2 of the same workflow) and keeps the status Backlog if that workflow’s rules let you put it there.`);
   await page.keyboard.press("Escape");
 
   const done = await call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: free, title: `Finished ${run}` }, once(), 201);
   await call(page, "POST", `/workspaces/${workspace}/issues/${done.id}/transition`, { toStatus: "done" }, { "If-Match": `"${String(done.version)}"`, ...once() });
   const refused = await openMove(page, workspace, free, done, `G1 vtwo ${run}`);
-  await expect(refused.getByRole("status")).toContainText("(a different workflow) and keeps the status Done if that workflow's rules let you put it there.");
+  await expect(refused.getByRole("status")).toContainText("(a different workflow) and keeps the status Done if that workflow’s rules let you put it there.");
   await refused.getByRole("button", { name: `Move to VB${upper}` }).click();
-  await expect(refused.getByRole("alert")).toHaveText(`VB${upper}'s Task workflow doesn't let ${done.key} arrive in Done: a transition on the way there needs approvals, `
-    + `which do not move with an issue. Change its status here first, then move it and continue with VB${upper}'s transitions.`);
+  await expect(refused.getByRole("alert")).toHaveText(`VB${upper}’s Task workflow doesn’t let ${done.key} arrive in Done: a transition on the way there needs approvals, `
+    + `which do not move with an issue. Change its status here first, then move it and continue with VB${upper}’s transitions.`);
 });
 
 test("A07b-4, A07b-3: a published workflow shows its versions; the publication preview names the types and fields it lacks", async ({ page }) => {

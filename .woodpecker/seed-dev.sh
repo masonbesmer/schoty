@@ -17,7 +17,7 @@ url="${url%/}"
 want=$(cat .deployed-version 2>/dev/null || true)
 i=0
 while :; do
-  have=$(wget -qO- "$url/api/v2/health" 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p' || true)
+  have=$(wget -qO- "$url/api/v4/health" 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p' || true)
   if [ -n "$have" ] && { [ -z "$want" ] || [ "$have" = "$want" ]; }; then break; fi
   i=$((i + 1))
   [ "$i" -lt 60 ] || { echo "Dev did not report ${want:-a version} within 5 minutes (last: '${have:-no answer}')." >&2; exit 1; }

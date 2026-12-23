@@ -52,7 +52,7 @@ func TestCallerCheckedBeforeInput(t *testing.T) {
 		{"POST", "/projects/" + id() + "/imports/csv"},
 		{"POST", "/projects/" + id() + "/imports/csv/preview"},
 	}
-	made := "/api/v2/workspaces/" + uuid.NewString()
+	made := "/api/v4/workspaces/" + uuid.NewString()
 	for _, op := range operations {
 		for _, c := range []struct {
 			who    *client
@@ -65,7 +65,7 @@ func TestCallerCheckedBeforeInput(t *testing.T) {
 			}
 		}
 	}
-	if code, body, _ := anon.do("POST", "/api/v2/workspaces/import", "{}", sameOrigin); code != 401 {
+	if code, body, _ := anon.do("POST", "/api/v4/workspaces/import", "{}", sameOrigin); code != 401 {
 		t.Errorf("POST /workspaces/import signed out: %d %v", code, body["code"])
 	}
 
@@ -75,7 +75,7 @@ func TestCallerCheckedBeforeInput(t *testing.T) {
 		t.Errorf("member, invalid body: %d %v", code, body["code"])
 	}
 	// A person who is not an instance administrator is refused before the password is checked.
-	if code, body, _ := member.do("PUT", "/api/v2/admin/users/"+memberID+"/password", `{"password":"short"}`, sameOrigin); code != 403 {
+	if code, body, _ := member.do("PUT", "/api/v4/admin/users/"+memberID+"/password", `{"password":"short"}`, sameOrigin); code != 403 {
 		t.Errorf("non-administrator, short password: %d %v", code, body["code"])
 	}
 }

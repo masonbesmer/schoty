@@ -10,7 +10,7 @@ const run = Date.now().toString(36).slice(-6);
 const memberPassword = "prop p2 member fixture password only";
 
 async function call<T>(page: Page, method: "GET" | "POST" | "DELETE", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return (status === 204 ? undefined : await response.json()) as T;
 }
@@ -76,7 +76,6 @@ test("A02-4, A01-8: the authenticator setup shows a QR code; one request signs o
     }
 
     await person.page.goto("/account");
-    await person.page.getByLabel("Password for two-step verification").fill(memberPassword);
     await person.page.getByRole("button", { name: "Set up authenticator" }).click();
     const qr = person.page.getByRole("img", { name: "QR code for your authenticator app" });
     await expect(qr).toBeVisible();
@@ -85,9 +84,9 @@ test("A02-4, A01-8: the authenticator setup shows a QR code; one request signs o
 
     await person.page.getByRole("button", { name: "Sign out all other sessions" }).click();
     await expect(person.page.getByRole("status").filter({ hasText: /Signed out of \d+ other sessions?\./u })).toBeVisible();
-    expect((await other.request.get("/api/v2/me")).status()).toBe(401);
-    expect((await third.request.get("/api/v2/me")).status()).toBe(401);
-    expect((await person.page.request.get("/api/v2/me")).status()).toBe(200);
+    expect((await other.request.get("/api/v4/me")).status()).toBe(401);
+    expect((await third.request.get("/api/v4/me")).status()).toBe(401);
+    expect((await person.page.request.get("/api/v4/me")).status()).toBe(200);
   } finally {
     // A failed close must not hide the error of the journey itself.
     await other.close().catch(() => undefined);
@@ -125,7 +124,8 @@ test("A03-13: /admin says who deleted a workspace and asks for its name before p
   const created = await call<{ id: string }>(page, "POST", "/workspaces", { slug: `purge-${run}`, name }, {}, 201);
   await call(page, "DELETE", `/workspaces/${created.id}`, undefined, {}, 204);
   await page.goto("/admin");
-  const row = page.getByRole("listitem").filter({ hasText: `(purge-${run}, deleted` });
+  const row = page.getByRole("row").filter({ hasText: `purge-${run}` });
+  await expect(row).toContainText("Deleted");
   await expect(row).toContainText("by Workspace Owner");
   await row.getByRole("button", { name: "Delete permanently" }).click();
   const dialog = page.getByRole("dialog", { name: `Permanently delete ${name}?` });

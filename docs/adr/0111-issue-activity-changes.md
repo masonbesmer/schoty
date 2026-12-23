@@ -1,6 +1,6 @@
 # ADR 0111 — Issue activity names the fields an edit changed
 
-- Status — Accepted 2026-12-18 (operator review)
+- Status — Accepted 2026-12-18 (operator review); amended by ADR 0177: attachment entries carry the file's name
 - Date — 2026-12-14
 - Amends — ADR 0093 (activity values), ADR 0086 (Activity)
 

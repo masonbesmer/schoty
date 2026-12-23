@@ -23,7 +23,7 @@ func TestPurgeDeletedProjectAndWorkspace(t *testing.T) {
 	f := seedBackupFixture(t)
 	d, owner, ctx := f.d, f.owner, t.Context()
 	workspace := f.issuePath[:strings.Index(f.issuePath, "/issues/")]
-	workspaceID := strings.TrimPrefix(workspace, "/api/v2/workspaces/")
+	workspaceID := strings.TrimPrefix(workspace, "/api/v4/workspaces/")
 	var projectID string
 	if err := d.Owner.QueryRow(ctx, `SELECT project_id FROM issues WHERE id = $1`, leafID(f.issuePath)).Scan(&projectID); err != nil {
 		t.Fatal(err)
@@ -117,11 +117,11 @@ func TestPurgeDeletedProjectAndWorkspace(t *testing.T) {
 	})
 
 	// Workspaces: only an instance administrator purges, and only a deleted one.
-	request(owner, 404, "POST", "/api/v2/admin/workspaces/"+workspaceID+"/purge")
+	request(owner, 404, "POST", "/api/v4/admin/workspaces/"+workspaceID+"/purge")
 	request(owner, 204, "DELETE", workspace)
-	request(admin, 403, "POST", "/api/v2/admin/workspaces/"+workspaceID+"/purge")
-	request(owner, 204, "POST", "/api/v2/admin/workspaces/"+workspaceID+"/purge")
-	request(owner, 404, "POST", "/api/v2/admin/workspaces/"+workspaceID+"/restore")
+	request(admin, 403, "POST", "/api/v4/admin/workspaces/"+workspaceID+"/purge")
+	request(owner, 204, "POST", "/api/v4/admin/workspaces/"+workspaceID+"/purge")
+	request(owner, 404, "POST", "/api/v4/admin/workspaces/"+workspaceID+"/restore")
 	rows, err := d.Owner.Query(ctx, `SELECT table_name FROM information_schema.columns c JOIN information_schema.tables USING (table_schema, table_name)
 		WHERE table_schema = 'public' AND column_name = 'workspace_id' AND table_type = 'BASE TABLE'`)
 	if err != nil {

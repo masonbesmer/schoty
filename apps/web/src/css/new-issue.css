@@ -14,19 +14,27 @@
 .new-issue .prop { display: block; min-height: 0; }
 .new-issue .prop-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .new-issue .prop-value { gap: calc(6 * var(--px)); min-height: calc(30 * var(--px)); max-width: calc(240 * var(--px)); padding: 0 calc(10 * var(--px));
-  font-size: var(--text-md); font-weight: 400; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 999px; }
+  font-size: var(--text-md); font-weight: 400; color: var(--muted); background: transparent; border: 1px solid var(--control-line); border-radius: 999px; }
 .new-issue .prop-value .icon { color: var(--faint); }
 .new-issue .prop-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.new-issue .prop-value:disabled { cursor: default; }
+/* A chip that is fixed (the project the dialog was opened from, a template's type) is a plain filled tag, not a faded button:
+   no edge and no caret, and its reason shows on hover (PropertyChip's `fixed`). */
+.new-issue .prop.fixed .prop-value { color: var(--muted); border-color: transparent; background: var(--hover); opacity: 1; pointer-events: none; }
 @media (hover: hover) { .new-issue .prop-value:not(:disabled):hover { background: var(--hover); } }
 
 /* Header: 76px, 0 24px; 28px chips 8px apart, then "›" and "New issue" (14px) and the type chip; a 28px close button. */
-.new-issue-head { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--px)); min-height: calc(60 * var(--px)); padding: calc(12 * var(--px)) calc(16 * var(--px)) calc(4 * var(--px)) calc(24 * var(--px)); }
+/* The header, chips and footer keep their height: only the text between them scrolls (P11-001, P16-009). A header of several
+   rows keeps the close button in its first. */
+.new-issue-form > :is(.new-issue-head, .new-issue-foot, .notice), .new-issue-form > .new-issue-pool { flex: none; }
+.new-issue-head { display: flex; align-items: flex-start; justify-content: space-between; gap: calc(16 * var(--px)); min-height: calc(60 * var(--px)); padding: calc(12 * var(--px)) calc(16 * var(--px)) calc(4 * var(--px)) calc(24 * var(--px)); }
 .new-issue-head .prop-value { color: var(--ink); border-radius: var(--radius); }
 .new-issue-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-width: 0; }
 .new-issue-project { display: contents; }
-.new-issue-head .prop-value { min-height: calc(28 * var(--px)); }
+.new-issue-head .prop-value, .new-issue .prop.small .prop-value { min-height: calc(28 * var(--px)); }
+.new-issue .prop.caret .prop-value .icon:last-child { color: var(--muted); }
 .new-issue-head h2 { margin: 0; font-size: calc(14 * var(--px)); font-weight: 400; line-height: 1.5; color: var(--ink); white-space: nowrap; }
+/* "› New issue" stays together when the header wraps (P11-014). */
+.new-issue-name { display: inline-flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(28 * var(--px)); }
 .new-issue-chevron { display: inline-grid; color: var(--muted); }
 .new-issue-type { position: relative; }
 .new-issue-type .prop-value { padding-inline-end: calc(32 * var(--px)); }
@@ -43,8 +51,9 @@
 .new-issue .new-issue-body { padding: calc(8 * var(--px)) calc(24 * var(--px)) calc(12 * var(--px)); overflow-y: auto; overscroll-behavior: contain; min-height: 0; flex: 1 1 auto; }
 .new-issue .new-issue-fields { display: grid; gap: calc(24 * var(--px)); padding: 0; }
 .new-issue .new-issue-title { display: block; width: 100%; height: auto; min-height: 0; padding: 0; resize: none; overflow: hidden; field-sizing: content; overflow-wrap: anywhere; font: 600 var(--text-xl) / 1.35 var(--display); letter-spacing: -.01em; color: var(--ink); background: transparent; border: 0; border-radius: 2px; }
-/* The caret is the focus indicator of the borderless title; the dialog opens with focus there. */
+/* A quiet ring around the borderless title while it has focus (P16-015): softer than a button's, as the dialog opens there. */
 .new-issue .new-issue-title:focus { border: 0; outline: 0; box-shadow: none; }
+.new-issue .new-issue-title:focus-visible { outline: 1px solid color-mix(in srgb, var(--focus) 75%, transparent); outline-offset: calc(6 * var(--px)); }
 .new-issue .new-issue-title::placeholder { color: var(--faint); opacity: 1; }
 .new-issue-description .editor .ProseMirror { min-height: calc(37 * var(--px)); margin: 0; padding: 0; border: 0; background: none; }
 .new-issue-description .editor .ProseMirror:focus-visible { outline: 0; }
@@ -71,7 +80,7 @@
 .new-issue-files { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-width: 0; }
 .new-issue-files ul { display: flex; flex-wrap: wrap; gap: calc(4 * var(--px)) calc(8 * var(--px)); margin: 0; padding: 0; list-style: none; }
 .new-issue-files li { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); max-width: calc(200 * var(--px)); padding-inline-start: calc(8 * var(--px));
-  font-size: calc(13 * var(--px)); border: 1px solid var(--line); border-radius: calc(6 * var(--px)); }
+  font-size: calc(13 * var(--px)); border: 1px solid var(--control-line); border-radius: calc(6 * var(--px)); }
 .new-issue-files li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .new-issue-files li button { display: inline-grid; place-items: center; min-height: calc(24 * var(--px)); inline-size: calc(24 * var(--px)); padding: 0; color: var(--muted); background: transparent; }
 .new-issue-form > .notice { margin: 0 calc(24 * var(--px)) calc(16 * var(--px)); }
@@ -79,20 +88,29 @@
 
 /* Touch: every control keeps the 44px target. */
 @media (pointer: coarse) {
-  .new-issue :is(.prop-value, .new-issue-close, .new-issue-attach, .new-issue-create, .new-issue-files li button) { min-height: var(--target); }
-  .new-issue :is(.new-issue-close, .new-issue-files li button) { inline-size: var(--target); }
+  .new-issue :is(.prop-value, .prop.small .prop-value, .new-issue-close, .new-issue-attach, .new-issue-create, .new-issue-files li button) { min-height: var(--target); }
+  .new-issue :is(.new-issue-close, .new-issue-attach, .new-issue-files li button) { inline-size: var(--target); }
 }
 
-/* Header chips (28px) and the type chip's caret. */
-.new-issue .prop.small .prop-value { min-height: calc(28 * var(--px)); }
-.new-issue .prop.caret .prop-value .icon:last-child { color: var(--muted); }
-
-/* A short window (phone landscape, 200% zoom): the body would leave the text too little room, so the whole form scrolls
-   as one instead and nothing lies over the chips (A15-6). */
-@media (max-height: 34rem) {
+/* A phone: less empty room above the card, more for the text. */
+@media (max-width: 40rem) {
+  .dialog.new-issue { max-height: 90svh; margin-block-start: 5svh; }
+  .new-issue-form { max-height: 90svh; }
+}
+/* A short window (phone landscape, 200% zoom) or a small phone: the body would leave the text too little room, so the whole
+   form scrolls as one and nothing lies over the chips (A15-6). Create issue stays at the bottom edge and × in its corner (P11-006). */
+@media (max-height: 34rem), (max-width: 40rem) and (max-height: 42rem) {
   .dialog.new-issue { max-height: calc(100svh - 16px); margin-block-start: 8px; }
-  .new-issue-form { max-height: calc(100svh - 16px); overflow-y: auto; }
+  .new-issue-form { max-height: calc(100svh - 16px); overflow-y: auto; border-radius: inherit; }
   .new-issue .new-issue-body { flex: none; overflow: visible; }
+  .new-issue-head { display: contents; }
+  .new-issue-crumbs { flex: none; padding: calc(12 * var(--px)) calc(56 * var(--px)) calc(4 * var(--px)) calc(24 * var(--px)); }
+  .new-issue .new-issue-close { position: sticky; inset-block-start: calc(8 * var(--px)); z-index: 2; order: -1; align-self: flex-end;
+    margin: calc(8 * var(--px)) calc(12 * var(--px)) calc(-36 * var(--px)) 0; background: var(--panel); }
+  .new-issue-foot { position: sticky; inset-block-end: 0; z-index: 2; padding-block: calc(8 * var(--px)); }
+}
+@media (pointer: coarse) and (max-height: 34rem), (pointer: coarse) and (max-width: 40rem) and (max-height: 42rem) {
+  .new-issue .new-issue-close { margin-block-end: calc(-8 * var(--px) - var(--target)); }
 }
 /* The Fields chip's box only lets the dialog open it on a missing required field (A07-2); it adds no layout. */
 .new-issue-fields-chip { display: contents; }

@@ -590,7 +590,7 @@ Next, in order of what unblocks most: (1) operator checks why Actions does not r
 - Evidence: baselines written, then `make test-e2e` twice without updating: 16 passed, 0 failed both times (0 pixels different).
 - First check run caught the time mask changing width with the timestamp text (54 px); the mask now covers the fixed-width container.
 - Seen once while iterating, not reproduced in the next four runs: `admin.spec.ts` "Move START-2" matched two buttons (strict-mode violation). Not changed here.
-- Note: the workspace content uses `<article id="main-content">`, not a `main` landmark (login and account pages do use `main`). axe does not flag it; left as is.
+- Note: the workspace content uses `<article id="main-content">`, not a `main` landmark (login and account pages do use `main`). axe does not flag it; left as is. (Since QA f275947 the workspace uses `main` too.)
 
 ### Real GitHub webhook — M13 (2026-12-02, Claude Code)
 
@@ -2668,3 +2668,586 @@ QA run 419a3f8a (2026-12-17), fix agent W1: board, issue lists, saved views and 
 - `.woodpecker/deploy-dev.yaml` gains a `seed` step (`.woodpecker/seed-dev.sh`, `node:22-alpine` pinned by digest): after the deploy it waits for dev to report the deployed version (`.deployed-version`, written by `deploy-dev.sh`), then runs `qa/seed/seed.mjs` as the dev administrator and prints the kit's summary and failures (never `accounts.txt`). `SEED=false` skips it. ADR 0087 amended.
 - New Woodpecker secrets (manual event only): `dev_url`, `dev_admin_email`, `dev_admin_password`; set on the operator's Woodpecker on 2026-12-20.
 - Checks: `sh -n` on both scripts: 0. The first pipelined run is the next dev deploy after this merges.
+
+## Projects landing page, your work first (ADR 0163, 2026-12-20, Claude Code)
+
+- The workspace root (`apps/web/src/ProjectsHome.tsx`, `css/projects-home.css`) replaces the key-and-name card grid: a Projects header with New project for admins, projects holding the user's open issues as panels with counts and their three nearest-due issues, the rest as compact links. Data from `GET …/me/dashboard` (My work's query); no API change. Old `.project-grid`/`.project-card` CSS removed.
+- E2E updated: `auth.spec.ts`, `totp.spec.ts` and `ux.spec.ts` confirm landing by the "Projects" heading and workspace switches by the rail badge; project entries are links.
+- Checks (apps/web): `tsc --noEmit` 0; `eslint .` 0; `pnpm test` 36 files, 190 tests passed; `vite build` 0. axe (WCAG rules via @axe-core/playwright) on the page against the dev fixture: 0 violations; keyboard focus rings and returning focus after closing an issue opened from the page checked by hand. E2E not run locally (no Go/PostgreSQL here); CI runs it.
+
+## Page-load performance and loading states (ADR 0164, 2026-12-21, Claude Code)
+
+- Server: issue queries test status categories as two hashed (project, type, status) sets instead of calling `schoty_status_category` per row (`tenancy/issue_query.go` `statusCategoryIn`, `categorizedStatuses`; board columns, backlog, hide-closed, hide-released, the status-category filter); My work's open-issue filter uses the same set (`tenancy/dashboard.go`); `issueProjects` answers once per shared-lock transaction (`tenancy/issues.go`); API reads (GET and `POST …/issues/query`) are gzipped at 1 KiB and above, writes never (`httpserver/apigzip.go`). No API, schema or migration change.
+- Web: Settings, Agents, Calendar, Timeline, Dashboards, Account, Instance admin and Seed load on first open (`lazyComponent`, `chunk.tsx`); `index.html` shows a spinner until the app renders; `Loading`, `SkeletonBoard`, `SkeletonCards` and `SkeletonRows` (`loading.tsx`, styles at the end of `styles.css`) replace the plain loading text in 32 files; the event stream holds a workspace's first reads until it subscribes (at most 400 ms) so a page's queries run once (`realtime.tsx`, `docs/04-api-events.md`).
+- Tooling: `apps/server/cmd/pagebench` and `task bench-pages` (read-only page-load API benchmark against any instance).
+- Evidence: `docs/evidence/perf-0164/README.md`. Board API time 23.2 s → 0.29 s, Issues 1.1 s → 0.20 s, My work 74 → 43 ms; cold-cache browser Board 12.7 s → 1.4 s; first script 1,234 → 714 KB (358 → 208 KB gzip).
+- Checks: `go test -tags integration ./...` on PostgreSQL 18, every package ok (new `TestStatusCategoryFilterMatchesFunction`); gzip unit tests; web `tsc`, `eslint` 0, `vitest` 36 files 192 tests. E2E (Playwright) not run locally; CI runs it. Status text is unchanged, so E2E selectors that filter `status` by text still match.
+- Follow-up, not done: search (about 250 ms for a word in every title of 3,000 issues) cannot use its GIN indexes under row-level security because `@@` and `%` are not leakproof; a stored search vector or a leakproof decision would fix it.
+
+## Issues list redesign (ADR 0165, 2026-12-21, Claude Code)
+
+- Operator: the Issues tab "feels too cluttered", then asked for a full redesign with taller rows; approved the rendered result.
+- Web (`apps/web/src/IssueRows.tsx`, `css/lists.css`): rows are two lines (min 3.75rem): the title over a faint line of key, status (ungrouped), type, parent, child count, checklist, up to three dot-and-name labels and custom fields; dates and avatars in fixed right-hand slots, moving under the sub line at 40rem or narrower. Only Urgent priority keeps the danger colour. On the Issues page and saved list views each status group is a bordered container with a `--lane` header and a faint count. The old one-line container-query layout is removed. No API change.
+- Checks (apps/web): `tsc --noEmit` 0; `eslint .` 0; `pnpm test` 36 files, 192 tests passed. E2E `visual`, `issue-ui`, `v21`, `v12` (with their dependencies): 65 passed, 1 failed; `list-fields-*` baselines refreshed. Checked by hand at 1280×800 and 551px, light and dark.
+- Existing failures, not from this change: `v12.spec.ts:753` (issue view: Properties aside at 800px, assertion at line 800) fails on `develop` without this change too. `--update-snapshots=changed` also rewrites the login, board, issue-view, nav, project-tabs and shell baselines on `develop`, so those baselines differ from this machine's rendering; only the `list-fields-*` baselines are committed here.
+
+## My work, Epics and Milestones redesign (ADR 0166, 2026-12-21, Claude Code)
+
+- Operator: My work, Epics and Milestones "feel barren, flat, dont know where my eyes should go"; asked for a redesign worked with local Vite against the kanban-dev API.
+- Web: all three open with a summary line of counts and draw bordered groups with a lane-tinted head. My work (`Personal.tsx`): the date, counts per due bucket (Overdue in danger colour with a clock) and an inbox link; buckets as groups; "Recently created by you" in its own column from 64rem. Epics (`ProjectViews.tsx`): grouped by status category (Done and Canceled folded), two-line rows with percentage, bar and "done/total"; New epic ends the header (`CreateIssue` takes a preset `type`). Milestones (`Milestones.tsx`): Open and Released and closed groups, the name links to its issues, a bar of done and canceled issues with a today marker and days left or overdue, Release… accented only when ready, Edit and Delete on hover under a fine pointer; New milestone ends the project page's header. Shared `clock` and `today` icons in `@schoty/design-tokens`. No API change; iOS untouched (change freeze) and needs nothing from this.
+- Dev tooling: `vite.config.ts` sends a remote https `SCHOTY_DEV_API` target its own Host and Origin; `.claude/launch.json` gains `web-kanban-dev` (port 5174).
+- Checks: `pnpm typecheck` 0; web `eslint .` 0; web `pnpm test` 36 files, 192 tests; design-tokens `vitest` 14 tests. E2E (`--no-deps`, auth + v02, v03, v06, v12, v20, prop-p3, qa2-f5, qa3-g5): 42 passed, 2 failed; the serial-skipped `v12:1388` (Milestones page, My work) and `qa3-g5:61` (Release dialog) then passed on their own. Failures not from this change: `v12.spec.ts:753` (known on `develop`, above) and `qa3-g5.spec.ts:32` (CSV import), which passes alone and fails only after the other specs in one run. Checked by hand on kanban-dev data at 1440×900 light and dark and 390×844, and in Settings › Projects. No visual baseline covers these pages.
+
+## Agents, Approvals and Inbox redesign (ADR 0167, 2026-12-21, Claude Code)
+
+- Operator: Agents, Approvals and Inbox "need a redesign. dont know where my eyes should go"; asked for the work against local Vite with the kanban-dev API, on a branch off `develop`.
+- Web (`css/feeds.css`): all three open with a summary line of counts and their tools, then bordered groups (ADR 0166) of two-line rows: title in ink over a faint line of key and context, state, time and the row's action at the right; below 40rem the right-hand slots move under the sub line. Agents (`AgentDashboard.tsx`): runs in Needs attention (waiting for approval, failed, agent lost, no heartbeat, budget exceeded), In progress and Finished (folded while others have runs); compact State/Project/Agent selects; Cost unknown is muted text, not an accent pill. Approvals (`AgentRuns.tsx`): Agent requests, then Issues waiting for your approval; a request's comment or answer and its buttons share one line (also on the run page). Inbox (`Personal.tsx`): Unread / All switch, For you (mentions, assignments, approval requests) and Updates; unread rows carry an accent dot (the side bar is gone); Mark read shows on hover or focus under a fine pointer. `time.ts` gains `formatWhen`.
+- Tests: `v04.spec.ts` finds agent runs as list items and their links by issue title (the runs table is gone). Other names the suite uses are kept.
+- Checks (apps/web): `tsc --noEmit` 0; `eslint` on changed files 0; `pnpm test` 36 files, 193 tests (new `formatWhen` test). E2E (`--no-deps`): auth, v02, v07, prop-p5 passed; v04 (agents dashboard) and v06 (axe on every page) passed after two fixes from the first run (the run link's name, and the issue-key link in a run row dropped for target size): 18 passed. Impeccable `detect` clean on the changed files. Checked by hand on kanban-dev data at 1440×900 light and 375×812 dark, and on a run's page.
+
+## One-column navigator (ADR 0168, 2026-12-21, Claude Code)
+
+- Operator: "get rid of the double sidebar layout. combine".
+- Web (`Shell.tsx`, `css/navigator.css`, `styles.css`): the 68px rail is gone; one resizable column holds the workspace switcher (initials and name, still "Workspace: <name>"), New issue, the areas as rows in a `nav` "Areas" (Inbox and Approvals show a count pill, the count also in the link's name), My issues · All issues, All projects · Labels, projects and views, and a footer with Settings, the account button (initials and name) and the version. The "Sidebar" toggle is the first button in the top bar; hidden, the navigator takes no space and the account button moves to the top bar. 651–1100px: the navigator is a drawer opened by that toggle (a tap on the toggle no longer counts as outside). The content card keeps an 8px left gutter when nothing sits beside it. `--rail-width` removed.
+- Issue view (`css/issue-view.css`): a hovered property row darkens its faint placeholder ("Set priority", "Add date") to muted; on the hover fill it was 4.19:1. Pre-existing, found by ux.spec once the content moved under the test's resting pointer.
+- Tests: `ux.spec.ts` uses the workspace menu without collapsing; `v12.spec.ts` expects the navigator hidden and the account button in the top bar when collapsed; `v02.spec.ts` reads the Inbox count from the link's name; `visual.spec.ts` drops the collapsed-rail baselines; navigator, shell, board, list and issue-view darwin baselines regenerated (the content is 68px wider).
+- Checks (apps/web): `tsc` 0; `eslint .` 0; `pnpm test` 36 files, 193 tests. E2E (`--no-deps`): auth, v02, v06, v12 passed except `v12.spec.ts:753` (known on `develop`); auth, issues, ux: ux:33, ux:85, ux:217 passed; `ux.spec.ts:172` fails the same on HEAD without this change (its Journey board has no Backlog cards unless specs outside this subset run first); `visual.spec.ts:23` passed with updated baselines; `visual.spec.ts:14` (login, untouched) differs from its Dec 5 baseline before and after. Checked by hand at 1440×900, 1280×720, 900×800 (drawer) and 375×812.
+
+## Stable first load (ADR 0164 §7, 2026-12-21, Claude Code)
+
+- Operator: "Lots of pages load partially then load data, Some elements dont load at all until the data is available and that causes blinking or shifting in some elements. Only on first pages load after refreshing."
+- Found (local stack behind a 300 ms latency proxy, frames recorded per animation frame): after a refresh `/` went through four layouts — a centred "Connecting…" card; a top bar with only the logo and account over a full-width "Loading workspaces…"; the full top bar (logo pushed right) without a navigator over "Loading projects…"; then the navigator pushing the content 280px right and gaining 7 rows when saved views arrived. A saved view's page had no header until the view loaded, and an issue's description grew from "Loading editor…" (48px) into the editor (86px).
+- Web: `ShellOutline` / `NavigatorOutline` (`Shell.tsx`) draw the top bar, the navigator's fixed rows with placeholder project rows, and the content card from the first render of `/`, sized from the stored navigator preferences; `Shell` keeps it until the workspaces and `/me/notices` (the upgrade notice above the content) are known; `ShellContents` keeps the navigator outline until projects, saved views (`viewsQuery`, `issues.ts`) and a saved view opened by address have loaded, in parallel. `lazyChunk` (`chunk.tsx`) gains `preload()` and draws an already-loaded chunk at once; the four editor call sites share `LazyEditor`, preloaded once the workspace shows. No API change; iOS untouched (change freeze) and needs nothing.
+- Result (same proxy): toolbar controls and every navigator row keep their position from first paint to loaded; the content card's left edge moves 1px (outline gutter vs resizer); at 390px the search moves 1px when the account button arrives. A saved view draws its header with the board's placeholder columns; an issue's description draws at full height on a deep link and on opening.
+- Issue view (ADR 0164 §8, `settled.ts`): sections and properties now appear together once their first reads are in (at most 1.5 s), so none pushes another down; measured with reads delayed 200–500 ms, on click and on a deep link.
+- Failures left on `develop`, fixed here: a hovered row's faint text (`--faint` on the hover shade, under 4.5:1 in light mode; `v21.spec.ts:297`) steps up to `--muted` on issue, sub-issue, epic, milestone and feed rows; the Inbox and Approvals links carry their count as hidden text instead of an `aria-label` that did not match the visible text (axe label-content-name-mismatch, `v12.spec.ts` "activity", which had not run since an earlier test in its chain failed); `v12.spec.ts` expects the properties beside the description at 800px (the navigator is a drawer there, ADR 0162); `ux.spec.ts` "keyboard-only" adds a Backlog card when none is left by earlier specs; `issues.spec.ts` reads the Status button instead of any "Done"; login baselines refreshed. The v12 check and the login baselines come from `backup/e2e-develop-fixes`.
+- CI: `task test-integration` runs with `-timeout 20m`. `internal/httpserver` took 281–586 s on recent green runs and hit go test's 10-minute limit on this pull request's first run.
+- Checks (apps/web): `tsc` 0; `eslint .` 0; `pnpm test` 36 files, 193 tests. E2E (`--no-deps`): auth, issues, admin, realtime, ux, v02, v12, v21, issue-ui and visual, all passed.
+
+## Full e2e chain green: edit-comment caret, milestone link name, macOS keys (2026-12-21, Claude Code)
+
+- Edit comment put the caret before the text: since the editor chunk is preloaded (ADR 0164 §7, #77) it mounts with its dialog, and the dialog's own focus, which runs after, reset the caret. `Editor.tsx` now moves the caret to the end after that commit's effects. `qa2-f4.spec.ts` types without moving the caret first, so it covers this.
+- Milestones: the link to a released milestone's issues was named "Issues in <milestone>" while showing the release name (axe label-content-name-mismatch, `v04.spec.ts:150`, #74). Its name is now "Issues in " plus the text shown.
+- Tests: `toDocumentEnd` (`helpers.ts`) replaces Cmd+End, which does nothing on macOS (`qa3-g3`, `qa2-f4`, `v21`); `qa3-g6` waits for a card property to finish saving before Restore defaults.
+- Checks: full `SCHOTY_FAKEGIT_PORT=18095 task test-e2e` on macOS, no snapshot updates: 164 passed. apps/web `tsc` 0, `eslint .` 0, `pnpm test` 36 files, 193 tests.
+
+## Dialogs, popovers, form errors and focus (QA f275947, ADR 0169, 2026-12-22, Claude Code)
+
+What changed:
+- Dialogs give focus back to what opened them by Escape, × and Cancel alike, never open on ×, and all form dialogs have Cancel. × is a full-size target.
+- Popovers close when Tab leaves them. Popovers and menus stay in the window when it changes size, clear of a notch. The due card opens on its day; a custom field opens on itself.
+- A form's error is at the field it is about, or beside the submit button, takes focus and goes on the next edit. Text fields with only spaces are refused before sending. Each form on a page with several shows its own error.
+- Restore, Release, Reopen, Delete, Approve, Reject, Load more, Save to view, Clear filters and similar leave focus on the next item or the heading, and say what they did. Panels opened below the fold come into view.
+- /seed uses the shared Confirm password dialog. The Agents filters are in the address (`state`, `in`, `agent`).
+- No API, schema or migration change.
+
+Evidence: (this branch, with shell, search and server merged unless said otherwise)
+- `apps/web/e2e/qa5-dialogs.spec.ts`: 5 passed on a fresh instance (production build). qa5-shell 6, qa5-search 5, qa5-server 3 passed there too.
+- Older journeys on the same fresh instance: auth, issues, admin, v03, v04, v05 and qa3-g4 passed.
+- On fresh instances before the server branch was merged: realtime, ux, backups, v02, v06, v07, v08, v12 and v20 passed (ux and v07 after a test update). v21: 7 of 8 parts passed; V21-8 clicked a label under a popover (the server branch fixed that test) and V21-10 passed on a seeded instance but missed a 5 s limit in a later run on the busy machine. On a seeded instance: prop-p1 to p5, issue-ui, qa2-f1, f2, f4 to f7, qa3-g1, g3 to g5 and qa4-w1 passed; qa2-f3 and qa3-g2 (archive imports over 5 s with the seed data) and one qa3-g6 step (a page 16px too wide at 375px) failed.
+- Scripts on a seeded instance: 28 dialogs closed by Escape, × and Cancel, and each action listed in the findings, at 1440px; several again at 390px and iPhone Duo sizes, light and dark, with screenshots.
+- `task lint` reported one unused import after the last merge; it was removed and ESLint on the files changed since, and the type check, pass. Unit tests: web 213, editor 130 (3 skipped), SDK 20, plugin SDK 81, tokens 14.
+
+Tests changed because the behaviour did: `qa3-g4` checks the refused code's description instead of an id. Needed after other branches' changes: `v07` expects the heading "Projects" where a workspace has none; `issues`, `admin`, `v07` and `visual` allow "1 card"; `ux` names the palette's Sign out exactly.
+
+Not verified:
+- Real phones, Safari and Firefox, screen readers, real safe-area insets (simulated) and the on-screen keyboard.
+- Visual baselines. Expect changes where a dialog is in the picture (title row, Cancel).
+- Mocked, not run for real: the branch-template refusal, plugin settings refusal, required-field prompt, MFA refusal, budget marker, AI provider fields, /seed password prompt and the public board's Try again.
+- Load more in the Inbox (the seed data has one page), and Load more runs since it moved into each group.
+- The scripted checks were not repeated after the server branch was merged.
+
+## Control edges, hit areas, tables and cut text (QA f275947, ADR 0170, 2026-12-22, Claude Code)
+
+What changed:
+- `--control-line` (3:1 on every surface) is the edge of buttons, chips, filters, pickers and fields; `--line` only frames. `--accent-text` is the text of current items on accent tints. `--faint` and light `--success` are slightly darker. The token tests cover every surface, hover, press and tint, for the eight accents in both themes.
+- Every control has at least a 24px hit area, 44px for touch (`--hit`), except the board card's small property buttons (board workstream). Issue rows open from anywhere on them.
+- Settings, admin, approval and public tables use one component: the edge fades while columns are out of view, row buttons stay in view, and on phones each row stacks as labelled values. Repository mapping is one Projects cell with a list to tick.
+- Cut titles show whole on hover and focus, or take a second line on touch. "Reconnecting…" and "Cost unknown" explain themselves on tap and to assistive tech.
+- The editor's seven text colours keep their stored hex and draw a readable shade per theme. Read-only checklist boxes are disabled.
+- Image boards have readable lanes; `prefers-contrast: more` and forced colours are handled; icons follow the text size.
+- No API, schema or migration change.
+
+Evidence:
+- Final sweep of a production build with seed data, 103 routes: axe color-contrast, link-in-text-block and target-size gave 0 violations at 390px touch and 1280px, light and dark. Page width was within the device at 320, 390, 466 and 626px, light and dark. The sweep ran before the server, dialogs and data merges. /seed is not served by the seed stack, so it was checked with a mocked flag.
+- The same three axe rules and page width on nine opened states (New issue, View options, Card properties, image board, plan approval, repository list, instance audit, /seed, a 7-field public list) at 390px light and 1280px dark: 0 violations. Four of them use mocked responses (approval, repositories, /seed flag, public list) and one an injected image.
+- `apps/web/e2e/qa5-css.spec.ts`: 7 passed after the server merge, with qa5-search and qa5-server. On earlier builds of this branch qa5-shell, issue-ui, qa2-f6, qa3-g3, qa3-g6, qa4-w1, v05, v07 and v12 passed (owner renamed to the name those specs expect). v21: see "Not verified".
+- `task lint`, unit tests: both pass on the final merge (web 259, editor 132 with 3 skipped, plugin SDK 81, tokens 63, TypeScript SDK 20). One earlier run under heavy load hit a 5 s limit in the editor's 400 x 8 table paste test.
+
+Tests changed because the behaviour did:
+- `v03` opens the repository's project list before ticking (not run here: it needs the fake Git host).
+- `v07` polls for the saved accent, which now saves 400 ms after the last change.
+- For behaviour the shell agent changed: `admin`, `issues`, `v07` and `visual` accept "1 card". `v07`'s two-factor journey uses the dialogs agent's version of the changed heading check.
+
+Not verified:
+- Nothing was run in a browser after the merges with `dialogs` and `data`: only lint, typecheck and unit tests. Look first at the 17 files that conflicted, among them BoardSettings, admin/Users, admin/GitHub, admin/Audit, AgentDashboard, Dashboards, Labels, CsvImport, Backups and Seed. qa5-data's "Public board" test was read against Public.tsx, not run.
+- The "Grant access to" select was measured at 375px in a small page with the app's stylesheets (354px, 520px without the rule), not in the app.
+- The full e2e and integration suites and the visual baselines. Expect new board, issue view and login baselines (edges, faint text, touch sizes).
+- `v21`: V21-7 needs about 2 minutes on this loaded machine with 40 projects in the navigator, and hit its 2 minute limit in four of six runs. With a temporary 400 s limit (not committed) V21-7, V21-8 and V21-10 passed; no step waits on anything. V21-9 fails on a seeded instance because it expects no workspace-wide views. Watch V21-7 in the full suite.
+- Safari, Firefox, real phones, screen readers. The generated card labels use CSS alternative text; a browser without it reads the column name twice.
+- axe does not judge text over images or hidden states, and 200% text was not re-measured.
+
+Known limits:
+- Text pasted in an arbitrary colour is drawn as stored and can still miss contrast.
+- On a 390px inbox "who did what" is often cut before the key; the row's link says it in full to assistive tech.
+- The New issue header takes three rows on phones now that its chips are 44px (P11-001 owns that header).
+
+## Shell, routing, sessions and names (QA f275947, ADR 0171, 2026-12-22, Claude Code)
+
+What changed:
+- Archived projects open read-only on Board, Issues, Epics and Milestones, with a note and the way to restore them; the Projects page lists them in a folded group. Links to a deleted view, an unknown project or one in another workspace say so (and link there) instead of looping or showing another page. 4xx answers are not retried.
+- Short pages no longer scroll by the length of the navigator. Create workspace… shows its form. The drawer's closing click does nothing else, the phone menu closes on the current page's link, and the phone top bar returns on scrolling up.
+- "Your session ended" shows on every signed-in page. Ending a session (sign-out, revoke, password change or reset, 2FA reset, disable, admin sign-out) wakes that person's event streams at once. Signing out with unsaved text asks first. The client notices a silent stream after 2.5 heartbeats and refetches only what an event can change.
+- The loading outline matches the loaded shell; /views and /instance are read once. Tabs are named after their page. One main landmark; row and card buttons name their item; section headings are level 2.
+- No API contract, schema or migration change. `presence_denied` on the event stream (ADR 0023) now always carries the issue id.
+
+Evidence:
+- `apps/web/e2e/qa5-shell.spec.ts`: 6 passed, on a seeded local instance (production build).
+- Existing specs on the same instance: qa4-w1, qa2-f2, qa2-f5, qa2-f6, qa3-g3, prop-p3 passed. prop-p2 cannot run there (it needs the fresh instance's owner name).
+- Integration tests on PostgreSQL 18: TestEventStream*, TestTwoFactor*, *Session* in internal/httpserver, and internal/identity passed (new: TestEventStreamEndsWithItsSession).
+- Web unit tests 197 passed, editor tests, Go short tests for identity, realtime and httpserver, `task lint`.
+- axe (WCAG A/AA and best-practice) on 9 pages: only the navigator splitter outside a landmark.
+- First load, production build: no duplicate request; layout shift 0.001 from label chips in My work rows, 0 elsewhere.
+
+Tests changed because the behaviour did: `ux.spec.ts` board column names allow "1 card"; `helpers.ts` unfolds Your projects in the phone menu; `auth`, `totp` and `v07` use "← Workspace" (workspace links now name their workspace); `qa2-f5` finds a milestone's buttons by the start of their name.
+
+Not verified:
+- The full e2e and integration suites and the visual baselines. Expect new navigator baselines (project order, top-bar account in the drawer range) and issue-view ones for read-only values.
+- A real half-open socket (fake timers only), Safari and Firefox, real phones and screen readers.
+- Git table button names on screen (no connection in the seed data).
+
+## Server rules, names, API answers and counts (QA f275947, ADR 0172 to 0174, 2026-12-22, Claude Code)
+
+What changed:
+- **Text (ADR 0172).** Titles and names are one line without control characters, text-reordering characters or invisible-only text, through REST and MCP (422 `invalid_characters` with a message). CSV import cleans them instead. Emoji joiners, right-to-left text and combining marks pass; stored text that is sent back unchanged is accepted, so nothing becomes uneditable. Workspace archives import as they are.
+- **Privacy (ADR 0173, migration `00142_deleted_comment_revisions`).** Deleting a comment blanks its earlier versions; the migration does it for comments deleted before. Exports no longer carry `comment_revisions`; imports ignore it in older archives. A guest reads "Name not shown" for everyone else on every path that sends a name, search snippets and presence included, and finds nobody by name.
+- **Requests (ADR 0174).** Caller, workspace, readable request, role, then recent sign-in. Unreadable requests name the field, and requests with properties or query parameters the contract does not have are refused (see `strict.md`). 415 for another media type, HEAD as GET, bearer in any case. An update that changes nothing does nothing. Release only an open milestone. Dates from 1900 to 2200. New label names may not repeat between a workspace and its projects. Refused CSV imports no longer use the budget. The event stream reads 5 client messages a second after a burst of 20. Revoking an instance invitation needs a recent sign-in.
+- **MCP.** `search_issues` pages; errors name the argument; status ids in any case; agent tools only for tokens with an agent profile; HTTP errors are problem+json.
+- **Web.** Comments and activity load newest first with "Show older activity". Agent runs load and count per group. The Approvals entry counts requests and issues. Inbox counts follow the chosen kind and count issues once. Issues grouped by status say the total; retired statuses are marked and page on their own. Removing a passkey or the authenticator always asks.
+
+Evidence (this branch, integration branch with shell and search merged):
+- `task lint` and `task test-unit`: pass (web 209, editor 130 with 3 skipped, SDK 20, plugin SDK 81, tokens 14; all Go packages of the server and the agent).
+- Integration tests on PostgreSQL 18. New ones, all pass: TestOneLineTextRule, TestGuestsReadNoNames (with search snippets, suggestions and searching for a hidden name), TestDeletedCommentTextIsGone, TestDeletedCommentRevisionsMigration, TestImportIgnoresCommentRevisions, TestRoleBeforeRecentSignIn, TestPublishingRoleBeforeFeature, TestRequestInputProblems, TestIssueDatesOnCreate, TestLabelNamesAcrossScopes, TestReleaseOnlyAnOpenMilestone, TestNewestFirstAndKinds, TestUnchangedUpdateIsANoOp, TestRefusedImportsKeepTheBudget, TestUnfinishedUploadsCanBeFound, TestEventStreamInboundPace, TestMCPSearchPagesAndErrors, TestAgentRunGroups.
+- Existing integration tests: all of `internal/identity` (33), `internal/outbox` (11) and `internal/db` (43), and 174 of the 186 (new ones included) in `internal/httpserver`. Three failed because they asserted the old answer, were updated and pass. These runs were spread over the work; after the last merge only the search, view, name, event stream and MCP tests were rerun.
+- `apps/web/e2e/qa5-server.spec.ts`: 3 passed on the production build.
+- Existing specs on local instances: auth, v02, v21, qa2-f5, qa2-f6, qa3-g2, qa3-g4, qa3-g5, prop-p5, qa5-shell, qa5-search passed. v21 was run in parts; V21-7 needed more than its 120 s on the busy machine (it passed in 84 s with a longer limit). v04: 2 passed, then its AI test needs the fake provider that `task test-e2e` starts.
+- Looked at in light and dark, desktop, phone and iPhone Duo sizes: Agents, Inbox, Issues with a retired status, All issues, an issue as a guest, Approvals, activity.
+
+Tests changed because the behaviour did:
+- Go: TestOpenTransitionsOffWhereRules (MCP lists statuses as "id (Name)"), TestPublicBoards (a contributor gets 403 instead of 409 with the instance setting off), TestServiceIdentitiesAndTokens (wording of the expiry message).
+- Unit: `seed.test.ts` (the seeder now lists labels first).
+- e2e: auth, qa3-g4 (removal asks), v21, qa2-f6 (the header says the total).
+- e2e, broken by the shell branch and fixed here: auth (an invited person lands on "Projects", not a heading with the workspace's name), v21 V21-8 (clicked a label under a popover), v02 (template buttons now carry the template's name).
+
+Not verified:
+- The full e2e and integration suites, the visual baselines (the Agents, Inbox, Issues and Activity pages changed), and the iOS app against the changed answers.
+- The migration on a large `comment_revisions` table.
+- The Account removal dialog was tested by the specs but not looked at in a screenshot.
+- A guest's issue page still asks for agent profiles and gets a 403 it ignores; that was so before.
+
+Open for the owner:
+- P25-010: the Referrer-Policy the instance answers with comes from its reverse proxy. The app now also states `no-referrer` in a meta tag and INSTALL says not to override the header; the proxy itself must be changed by its operator.
+
+## Unknown request input is refused (QA f275947 P25-002, P17-006; ADR 0174 amended, 2026-12-22, Claude Code)
+
+This replaces what `server.md` said about unknown properties being left to the owner.
+
+What changed:
+- A JSON property or query parameter that the contract does not list for the operation is 400 `bad_request`. `fieldErrors` names each one by its path (`milestoneId.milestone`, code `unknown_property` or `unknown_parameter`, at most 20), never with its value. The same goes for a property sent twice in one object (`duplicate_property`). Anything after the JSON value makes the body invalid JSON (400).
+- Names count in their exact letter case; Go used to read `Title` as `title`.
+- The caller is answered first (401, 404), then this, then the project, the role and the values.
+- Stays open: objects with `additionalProperties` in the contract (rich text `attrs`, passkey credentials, plugin manifest and configuration, agent payloads and outputs). A name sent twice is refused there too.
+- Not checked: query parameters on `authorizeNative` and `oidcCallback` (RFC 6749 has unknown ones ignored), incoming webhooks and WebSocket messages, which are not operations of the contract. MCP already refused unknown arguments.
+- What an operation takes is read from the generated code, so a contract change needs nothing else. One addition to the contract: `v` on `getViewBackgroundImage`, which the web app sends to get a new URL for a new image.
+- **Fixed on the way:** the body reader merged with `qa-fix/server` ran before the 1 MB limit, also on sign-in, so a chunked body of any size was read into memory. It now runs after the limits.
+
+Callers: none had to change. The web app, the seed kit, the agent adapter and the example plugin sent nothing unknown.
+
+Evidence:
+- Unit: TestRefusedProperties, TestQueryNamesCoverContract, TestJSONBodiesCoverContract. Integration: TestUnknownInputIsRefused (properties, wrappers, letter case, duplicates, trailing data, query parameters on GET, POST and DELETE; signed out 401, outsider 404; nothing changes; open objects and OAuth redirects; a chunked body over 1 MB is 413 on sign-in).
+- All of `internal/httpserver` on PostgreSQL 18: 204 passed, 4 failed because they asserted the old answer; updated, and they pass. That run was before the last merges; nine of the most affected tests were rerun after the first of them.
+- `task test-agent` (the real adapter against the real server): passed. `deploy/test-plugin.sh` (install, comment, webhooks, uninstall): passed.
+- `qa/seed` on this build: every section 0 failed, and no 400 in about 1,900 requests. The app's own demo data page (`seed.ts`): done, no error.
+- The types of all 141 request bodies and 74 queries the web app and the example plugin send were compared with the contract by script. Two could carry an extra property by type (AI provider kind, agent profile identity) but only do when creating; editing both was tried in the browser and is 200. Bodies spelled out in the e2e specs and the seed kit were compared the same way.
+- e2e on fresh instances with the fake Git and AI service: auth, issues, admin, realtime, v02 to v08, v12, v20, qa2-f7, qa3-g2, qa5-server, qa5-dialogs passed. The only 400 in the server logs is one the native sign-in journey asks for. admin needs more than its 30 s on this machine when busy. ux failed in its first test, looking for a project in the navigator; there was no 400, and it was not looked into further.
+
+Tests changed because the behaviour did: TestRequestInputProblems (no longer expects unknown properties to be ignored), TestIssueLifecycleMoveAliasAndTrash and TestWorkflowTransitionRulesAndWarnings (`status` in an issue PATCH is 400; it still never moves the issue), TestPluginsNeedMasterKey (sent the install body to the review operation).
+
+Not verified:
+- The full e2e suite, and the deploy drill scripts (read only: nothing unknown found).
+- Third-party plugins and scripts. COMPATIBILITY tells operators to check theirs, and to upgrade the server before a client that sends newer fields.
+
+## Search, command palette and shortcuts (QA f275947, ADR 0175, 2026-12-22, Claude Code)
+
+What changed:
+- Suggestions come back after a pick, are driven by the keyboard, and say when they load or fail. Labels name their project; labels and people open their issues.
+- The results page is titled Search and shows the count, each issue's status and project, marked words, and Load more after 50. Results are links. Snippets start near the first searched word, end at a word, and show mentions and references as the reader may see them.
+- API, additive: `SearchResult.status` and `SearchResult.projectName`. No migration.
+- The palette ranks and groups commands, keeps the active one in view, ignores input-method keys, and does nothing while a dialog is open. With text selected in an editor Ctrl/Cmd+K edits its link.
+- Capitals after G and non-Latin layouts work; "?" lists the board, issue, editor and calendar keys. Page Up and Page Down in date grids keep the day through short months. Emoji are found by other words.
+
+Evidence:
+- `apps/web/e2e/qa5-search.spec.ts`: 5 passed on a seeded local instance (production build), with axe on the open suggestions and the results page.
+- v12 "shortcuts and New issue" and "shell: sidebar" passed (dev build). In a mixed run of older specs on the seeded instance 5 passed.
+- Go integration on PostgreSQL 18: `-run 'Search|MCP'` in internal/httpserver passed (new: TestSearchResultDetails, also checks that a reference the reader cannot see is not named). Unit: TestSnippet.
+- Web unit tests 207 passed, editor 130, design tokens 14, SDK 20, plugin SDK 81; `task lint`.
+
+Tests changed because the behaviour did: palette options no longer start with their group's name (`ux`, `v21`), and results are links, not buttons (`issues`, `v12`).
+
+Not verified:
+- `issues` "create, move, edit, search…", `ux` "screens meet WCAG AA…" and `v21` V21-8 failed on the seeded instance, at steps before or after the changed ones, apparently because they expect a fresh instance (an empty Starter board; few custom fields). Not confirmed on a fresh one: check them in the full run.
+- Load more with over 50 results, Safari, Firefox, screen readers, real input methods and keyboards.
+- Visual baselines: not run and not checked against these changes.
+
+## Edits kept over changes, the issue view and New issue (QA f275947, ADR 0177, 2026-12-22, Claude Code)
+
+What changed:
+- **Nothing typed is dropped, nobody is overwritten unasked.** A save names the version its edit began with. A change of another field is no conflict: the web saves over the newer version. A change of the same thing keeps the edits and asks: save over it, or load theirs. This covers issue fields, card popups, field dialogs, View settings, Edit columns, dashboards, milestones, project settings, issue types, rules, pipelines and plugin settings. Comments, files and relations go out again with the newer version.
+- Project settings stay as they are while the project changes under them. Rule, pipeline, dashboard, issue type and workflow edits ask before they are left. An issue trashed while open shows its unsaved text and Restore.
+- **Issue view.** The caret goes under an attached image, so the next key no longer deletes it. Change status offers what the Status popup does. Activity names attached and deleted files. Web address fields are links. Mentions offer people only. Alt+F10 goes to the format menu; toolbars are one Tab stop with arrow keys; a skip link goes to the properties. Short windows scroll as one page.
+- **New issue.** It shows and sends everything a template sets, the start date and field values included; chips the user set survive a template change; a cleared date stays cleared. A refused field value is named with its limits. Header, chips and footer stay in place at every size.
+- API: additive. `IssueActivityChange` with field `attachment` and the file's name on attachment entries. No migration.
+
+Evidence:
+- `apps/web/e2e/qa5-issue.spec.ts`: 9 passed in one run on the final production build of a seeded instance, with a second real account making the other person's changes.
+- Integration tests on PostgreSQL 18 in `internal/httpserver`: `-run 'TestAttachment|TestIssueActivity|TestComment|TestCollaboration|Import|Export|Template'` passed.
+- `task lint` and unit tests: pass (web 269, editor 134 with 3 skipped, SDK 20, plugin SDK 81, tokens 63); `go test -short` for tenancy and httpserver passed.
+- Looked at: New issue and its date card at 1440px, iPhone portrait and landscape, iPhone Duo inner portrait and 320px; the issue view at 1440px, 720px, iPhone portrait and landscape. Each size in light or dark, not both.
+
+Tests changed because the behaviour did, updated by reading and not run here:
+- `v05`: new wording of the dashboard conflict. `v12`: Change status lists the direct moves too, and the priority conflict now needs a change of the priority itself. `v21`: the insert row's buttons are reached with arrow keys. `prop-p4`: the file link's exact name, as the thumbnail is a link too.
+
+Not verified:
+- The full e2e and integration suites and the visual baselines (New issue, the issue view and the date card change).
+- Real phones, on-screen keyboards, Safari, Firefox and screen readers.
+- Conflicts in pipelines and Edit columns' "save over", and template and recurrence dialogs during a project change, by hand or test; they use the same code as the tested ones.
+- The iOS app's editor bundle was not rebuilt; `insertImage` in the shared editor now moves the caret under the image.
+
+## Board, issue lists, bulk edit, schedule and planning pages (QA f275947, ADR 0176, 2026-12-22, Claude Code)
+
+What changed:
+- **Board.** Dragging a card inside its own column of a sorted or filtered board does nothing; it used to change the shared order. A card moved by keyboard keeps focus there too. A drag dims the card, tints the lane and shows the gap it will land in. Move… opens on the card's place. Open blockers are named. Display switches change at once. The milestone and child count can be hidden. Personal and workspace boards have New issue. Overdue cards say so.
+- **Issue lists.** Titles keep at least 300px from 1101px down to 626px with every date column shown. Overdue rows are marked. The table's "…" has its own column. The trash links to its issues, shows the day and loads 50 at a time.
+- **Bulk edit.** A result shows as a toast, or stays in the bar when something failed, with focus on it or on a changed row. Selected issues that leave the list are no longer selected. Select all leaves collapsed groups out. The bar docks at the bottom at 900px or narrower, or 700px or shorter.
+- **Small screens.** Header in two rows on phones, one on a phone on its side. Card buttons have a 44px touch area.
+- **Schedule and planning.** One toolbar row on phones, the agenda on an unfolded phone in portrait, today and milestones on the timeline's axis, saved rules in words, the epic page in the Epics page's design, milestone actions in line.
+- **Docs.** Board swimlanes are out of this release. docs/05, docs/06 and ADRs 0074, 0106, 0162 and 0165 updated.
+- Contract: `milestone` and `children` added to `ViewDisplay.cardFields`. No migration.
+
+Evidence (final branch, with `issue` and `strict` merged, unless said otherwise):
+- `apps/web/e2e/qa5-board.spec.ts`: 15 passed on a production build with fresh seed data. It drags with a real pointer and uses touch emulation. Its first run there failed because the test picked up a card that was still moving; the test now waits.
+- `task lint`: pass. Unit tests: web 271, editor 134 (3 skipped), plugin SDK 81, tokens 63, TypeScript SDK 20.
+- Integration tests on PostgreSQL 18: `TestViewCardFields|TestSavedView|TestBoard` in `internal/httpserver` passed before the merges with `issue` and `strict`; not repeated since.
+- The seed kit ran without failures; its boards store no grouping.
+- Screenshots of the board, issue lists, bulk bar and sheet, schedule, epic, milestones, trash and table pages at desktop, phone and iPhone Duo sizes, before the merges. Each page was seen in light or dark; board, issue rows, epic and bulk bar in both, not at every size.
+
+Tests changed because the behaviour did: `v12` (an open issue past its due date reads "Overdue"), `v20` (the epic page shows "1/2", not "1 of 2 done").
+
+Not verified:
+- The full e2e and integration suites, and the visual baselines. Expect new ones for the board, issue rows and phone headers.
+- Safari, Firefox, real phones and screen readers. Touch was emulated.
+- The bulk progress text on screen: local edits finish too fast to see it. "Load more" in the trash.
+- The bulk failure notice was seen with a mocked answer only.
+
+Known limits:
+- Migration 00155 adds milestone and child count to saved views that stored their own card field list, so their cards stay as they were.
+- Where a card's buttons wrap to two rows on touch, their touch areas meet between the rows, so they are shorter than 44px there.
+- Who moved an issue to the trash is not shown: the issue does not carry it.
+- A long issue on the calendar is still one chip a day, not a continuous bar.
+- The API still accepts a reorder without neighbours and puts the card last. The web no longer sends one.
+
+## Workflows, project settings and controls by role (QA f275947, ADR 0179, 2026-12-22, Claude Code)
+
+What changed:
+- **What a status change needs is said before it is tried.** The API names the unmet rules of every transition and refusal: the field, or how many approvals are needed and given. The Status popup and Change status ask for missing fields and send them along; transitions that would be refused are off, with the reason. Board and bulk messages name the issue and the reason, and a refused board move no longer pushes the board down.
+- Quick add follows the server's route to a status (`transitions?to=`), or says what stops it. Statuses are listed by category in every picker, popup and select.
+- **Workflows.** Open transitions stands apart from the draft and names the projects it affects before it changes. A published workflow's draft can be discarded (new `DELETE …/draft`) and compared with the live version. A transition's rules are summed up in one line. After a workflow is chosen, new statuses can get board columns in one click, and cards in shared columns name their status.
+- **Fields.** Back from the preview keeps the form; turning a field off names the views that filter, group or show it; a turned-off field in an address no longer empties the list. Choices can be moved, and new ones removed.
+- **Project settings.** Links to its parts, a clear New project form, focus on the project after it is made. An archived project's settings are read-only. Rules: the page scrolls over the graph, weekday and month-day schedules, checked time zones, clearer problems, a question before a new webhook secret, and Copy. Pipelines publish only a changed draft. Templates use the pickers and ask before changes are dropped. Purging a project asks for its name.
+- **A page offers only what its reader may do** (`may.ts`): trash, import, bulk edit, dates, labels, view sharing, subtask suggestions. The server's checks are unchanged.
+- A refused sign-in counts down before it can be tried again.
+- API: additive (`unmetRules`, `route`, `to`, `GrantableUser.kind`, the draft's DELETE). No migration.
+
+Evidence:
+- `apps/web/e2e/qa5-settings.spec.ts`: 11 passed on the production build, seeded instance. Rerun after merging the integration branch with issue, strict and board: 11 passed, and `qa5-board` 15 passed on the same build.
+- New integration tests: TestUnmetRulesAndTransitionRoute, TestDiscardWorkflowDraft. On PostgreSQL 18, `internal/httpserver`: `-run 'TestUnmetRules|TestDiscardWorkflow|TestRecentAuth|Transitions|Workflow|TestGrantable|Automation|Pipeline|Unknown|Request'` passed after the merge of issue and strict; not rerun after the merge of board.
+- `task lint` passed; unit tests: web 277, editor 134 (3 skipped), plugin SDK 81, tokens 63, SDK 20; `go test -short ./...` of the server passed. All after the last merge.
+- Looked at: project settings, workflow editor, status popup, board, rule editor, field and template dialogs at 1440px, and most of them on a phone or an iPhone Duo; light or dark, not always both.
+
+Tests changed because the behaviour did, updated by reading and not run here: `v07` (a transition short of approvals is off with the reason instead of failing; the board's message) and `v21` (quick add's wording).
+
+Not verified:
+- The full e2e and integration suites, and the visual baselines (project settings, cards in shared columns, the status popup and dialogs with a sticky foot change).
+- Swiping over the rule graph on a real touch screen; Safari, Firefox, screen readers.
+- The 429 countdown against the real limiter (the test mocks the answer).
+
+Left out on purpose: pipelines cannot be deleted (the database role lacks the right, so it needs a migration), default field values have no control in the web client, and statuses cannot be reordered or coloured. ADR 0179 and docs/05 say so.
+
+## Approvals, agents, inbox, dashboards and names (QA f275947, ADR 0178, 2026-12-22, Claude Code)
+
+What changed:
+- **Approvals.** A request shows the tool and its whole input (or every field the agent sent) on the card, never cut or scrolled, with invisible and text-reordering characters spelled out. The app words the headline; the agent's summary is labelled as its own words. Redacted parts stay redacted, with a note. Expired requests are counted apart and offer no decision. Approve and Reject share the width of a narrow card.
+- **Agents.** Runs waiting for a start approval need attention. Cancel run asks. Nothing in a row is hidden on narrow screens. The stage graph shows every stage, with arrows. A budget refusal names the budget and the way out; creating a budget in a clashing currency asks first.
+- **Inbox and home.** Mark all read follows the Kind filter; a run of notifications is marked in one request. Pages that failed to load say so with Try again. Issue keys stay on phones.
+- **Dashboards.** Views in the editor are named by who shares them, a new widget asks for one, and a view fewer people can see is flagged. Widgets are read in layout order, link to their views and show formatted dates with overdue ones marked.
+- **Names.** Label pickers show each label's scope and filters merge labels of one name. Status names in a workflow draft and template names in a project are unique; imported rules become "(copy)". My issues and All issues start with the newest.
+- API: `PUT /workspaces/{workspace}/notifications` (new), `AgentRunGroup` counts queued runs under attention, new problem texts. No migration.
+
+Evidence:
+- `apps/web/e2e/qa5-agents.spec.ts`: 6 passed in one run, through the Vite preview on a seeded instance, after the merge with `board` and before the merge with `settings`.
+- Integration tests on PostgreSQL 18, before those merges: TestNotifications, TestAgentRunGroups, TestAgentRunMoneyBudgetsCannotBeBypassed, TestNamesInOneListAreUnique, and all matching `Automation|Workflow|Template|Recurr|TestAgentRuns|TestAI|Budget` in `internal/httpserver` passed (TestNamesInOneListAreUnique after a fix).
+- After the last merge: `task lint` passed; unit tests web 286, editor 134 (3 skipped), plugin SDK 81, SDK 20, tokens 63. The editor's 400 x 8 table test missed its 5 s limit once on the loaded machine and passed alone. `go test -short ./...` in the server passed. The integration tests were not repeated after the merges.
+- Looked at: approvals (mocked requests), a run, a dashboard and its editor, Projects, My work, Labels, Inbox, Agents, Agent profiles, at 1440px, iPhone portrait or iPhone Duo inner portrait, each in light or dark, not every page in both.
+
+Tests changed because the behaviour did, updated by reading and not run here:
+- `v04`: "Needs start approval", the start headline, payload on the card, Cancel asks. `prop-p5`: one empty sentence on Approvals. TestAgentRunGroups, agents.test.ts (expired is not "soon").
+- Removed: the unit test of `dateRange`, which nothing uses any more.
+
+Not verified:
+- The full e2e and integration suites and the visual baselines (Agents, Approvals, Inbox, Dashboards, Labels and Projects changed).
+- Nothing was looked at in a browser after the merge with `settings` except a short script (failed loads, empty Approvals, provider form, run panel, My work). It overlapped here in AgentRuns, FilterBar, StageGraph, WorkspaceIssues, admin/Templates and api.ts. The Template form's label picker (their Picker with these scopes) was not opened.
+- Opening a real tool-call request from the reference adapter; the specs play the agent through the API.
+- Safari, Firefox, real phones, screen readers.
+
+Behaviour to know:
+- A workflow draft that already has two statuses of one name must be renamed before it can be saved.
+- Uniqueness of template names is a check, not a database constraint: two people creating the same name in the same instant could both succeed.
+
+## Members, audit, instance administration, Git, plugins, notifications and the account page (QA f275947, ADR 0180, 2026-12-22, Claude Code)
+
+What changed:
+- **Audit.** Targets are named when the page is read (`targetName`), under the rules for actors; nothing new is stored but roles and old and new values. Refused sign-ins have no actor and name the account they were for as the target. The purge record keeps the workspace's name and address. A policy change is one row, an update that changes nothing none.
+- **Members.** Invitations can be renewed in one step, expired ones stay listed, and the list says who sent each. A demotion revokes only what the new role could not send, audits each, and the dialog counts them. Everybody can leave a workspace; owners can step down. The last-owner guard now also holds when one owner leaves while an administrator disables the other. Somebody else's invitation says so without naming the address. The workspace can be renamed.
+- **/admin.** Workspaces are a table; People has search, filter and sort, with Manage under the row; import placeholders are marked. Disabling, promoting, setting a password and joining ask first. A reset link for a disabled account enables it first, and its token is refused with `account_disabled` as long as the account is disabled. Instance invitations page.
+- **Git and plugins.** Empty credentials are refused before any request, GitHub personal tokens are checked with a call that needs one, unreachable hosts are 422. Manifest refusals are sentences with the place, unknown members named. The review warns about an endpoint that resolves privately or not at all; deliveries say why they were dropped or got no answer (migration `00150_plugin_delivery_reasons`). The address policy is unchanged.
+- **Account and sign-in pages.** New passwords are counted in characters and never cut, can be shown, and leave the page once changed. One password dialog serves the whole page. The invitation link asks for the token only. `optional=true` on `GET /me` and `/me/preferences` keeps the signed-out pages free of console errors.
+- Notification settings change at once and say "Saved.".
+- docs/03, 04 and 06 no longer promise health, metrics and configuration views in `/admin`.
+
+Evidence:
+- `apps/web/e2e/qa5-admin.spec.ts` on a seeded production build of this branch (with board merged, before settings was): 10 tests. 9 passed in one run; the tenth (axe WCAG A/AA in light and dark at 390px on the sign-in pages, /admin, Account and five settings pages, with page width) failed there on how the test opened its page and passed alone after that was fixed. Two small style changes to the audit page came after it and were checked with the hot-reload server only.
+- Integration tests on PostgreSQL 18: `internal/httpserver` `-run 'Audit|Invite|Workspace|Member|Plugin|Git|Purge|Placeholder|TwoFactor|Reset|Refused|Optional|Leaving|Demotion|Admin|RoleBefore|Unknown|Contract|Security|Session'`, and all of `internal/identity` and `internal/outbox`: passed, before settings and agents were merged. All of `internal/db` passed with migration 00150, before the invitation paging change. New: `admin_accounts_integration_test.go` (renewing, demotion, leaving with two owners at once and against an account being disabled, target names, workspace updates, refused sign-ins, reset of a disabled account, account updates, invitation paging, optional session, plugin review warning), all with refusals for people without the right.
+- After the last merge (board, settings and agents in): `task lint`, passed; unit tests, passed (web 293, editor 134 with 3 skipped, plugin SDK 81, tokens 63, TypeScript SDK 20); `go test -short ./...` for the server passed. A first `-short` run found six shared manifest fixtures that expected the field `manifest`; they and the plugin SDK now name the unknown member as the server does.
+- Looked at in light or dark, on a desktop, an iPhone and iPhone Duo sizes: Members, Audit log (both scopes), Workspace, Git, Plugins, Notifications, /admin with an account open and an import placeholder (mocked), Account with an authenticator being set up and a passkey, the sign-in pages, the invitation token.
+
+Tests changed because the behaviour did:
+- Go: `TestWorkspaceInvitationLifecycle` (somebody else's token is 403 `invite_wrong_account`, was 400), `TestRoleBeforeRecentSignIn` (covers renew), the fake GitHub servers answer `/user`.
+- e2e, by reading only, not run: `auth`, `totp`, `v07`, `qa2-f7`, `qa3-g4`, `prop-p2` (no password fields on Account; the dialog of Leave workspace; workspace rows are table rows; a five-digit code no longer reaches the server), `admin-qa` (Workspace ID is in Settings › Workspace; the link asks for the token only), `qa5-dialogs` (disabling asks first).
+- Shared fixtures `plugin-manifests.json`: unknown members are named by path.
+- Unit: `time.test` (zones have more search names).
+
+Not verified:
+- The older e2e specs listed above, the full suites and the visual baselines. Expect new sign-in, account, members, audit, /admin and settings baselines.
+- Real GitHub and GitLab: `GET /user` with a real fine-grained token was not tried (`task test-github-live`, `task test-github-app-live`).
+- Single sign-on: linking asks for the password in the app before leaving the page; read only, no provider was configured.
+- A real Caps Lock key (a scripted key event was used), real phones, Safari, Firefox and screen readers.
+- The authenticator prompt was looked at with mocked answers.
+
+Risky or worth a look:
+- A filter by actor no longer finds a person's failed sign-ins; the target names them.
+- `listWorkspaceInvites` now includes expired invitations.
+- The Picker lists whole-word matches first in every search, not only for time zones.
+- The rule that an administrator steps down only through an owner stays: ADR 0010, and no finding asked to change it. They can leave.
+
+## CSV, workspace archives, public boards and demo data (QA f275947, ADR 0181, 2026-12-22, Claude Code)
+
+What changed:
+- CSV: labels and assignees with a comma are quoted in list cells and read back whole. One-column files with semicolons or tabs, empty, binary and non-UTF-8 files and repeated headers are refused before the preview. Parser errors and custom field refusals say what is wrong and what fits. Export CSV is a popover with its option, the download and what came of it; the web's file starts with a byte order mark for Excel, the API's does not.
+- Workspace archives: named `schoty-<slug>-<time>`, streamed by the browser instead of held in memory, with the password asked first when needed. Import refusals are sentences; the form asks for an address, so any name works; the result lists who got access with which role and counts what was left out for service identities.
+- Migration 00149 marks the disabled accounts an import makes. Purging the imported workspace removes them, unless somebody took them into use or anything still refers to them.
+- Backups: saving the schedule says so, and the form is off while no backups run. Storage shows adaptive units, a percentage and a full-width bar.
+- Public boards: dates are named and formatted, unset priority draws nothing, columns are statuses rather than names, and the page and its API call have a limit of 60 a minute each.
+- /seed: every title once, children under every epic, dates around today, a third of the issues for the person seeding, a dashboard; refused steps are skipped, a lost connection ends the run, the project is always linked.
+- INSTALL: archives are not signed (import only trusted ones), and the temporary space an import needs.
+- API, additive: `Me.recentAuthSeconds`, `WorkspaceImport.matchedAccounts` and `skippedRows`, row error code `invalid_label`.
+
+Evidence: 
+- `apps/web/e2e/qa5-data.spec.ts` on a seeded local instance (server with the server branch merged, web from this branch): 8 of 9 passed. The ninth, "Public board", needs the css and dialogs branches: with server and css merged on trial everything in it passed except the last check, focus after Try again (P27-005, dialogs).
+- `qa2-f3` and `qa3-g2` archive journeys passed there, with a longer wait for the import.
+- Go integration on PostgreSQL 18, with the server branch merged: httpserver `-run 'Import|Export|Purge|CSV|Archive|CustomFieldColumns|PublicBoards|AccountSecurity|Token|Migrat|Upgrade'`, tenancy and db passed (new: TestPurgeImportPlaceholders, TestCSVLabelListsRoundTrip).
+- `task lint`, web unit tests (227, after merging dialogs), Go short tests. In packages/editor one unchanged paste test ran into its 5 s limit on the loaded machine and passed with a longer one.
+- /seed run at Large (96 issues) and looked at on the board, timeline and dashboard; screens looked at in light and dark, on a desktop and a phone.
+
+Tests changed because the behaviour did: `backups.spec` ("2 GiB (…%)" instead of "2048.0 MiB"), `v07.spec` (Export CSV opens a popover, the repeat warning's words, the byte order mark), `api.test` (/seed is a page to come back to), `csv.test` (a custom field error names what the field takes), and in Go the export file name, the wording of refused archives and the separate public limits.
+
+Not verified:
+- An export or import near 2 GiB, a download that breaks off half way, and exports behind a reverse proxy.
+- Excel itself (the byte order mark is checked, not how Excel reads it), Safari, Firefox, real phones and screen readers.
+- Public columns with two workflows that name different statuses alike (code only).
+- `v07` and `backups` specs were edited but not run (they need a fresh instance), `v02` was not run either; nor were visual baselines.
+- Everything after merging the dialogs branch in a browser: qa5-data.spec.ts has not run on that merge (its forms moved to the shared `Form`). Its "Public board" journey also needs the css branch.
+- The last two commits (a failing database is no refusal; the label list step in /seed) have unit tests and the archive integration tests, but were not run in a browser.
+
+## Wording, dates and counts across the web app; docs that contradicted the code (QA f275947, 2026-12-22, Claude Code)
+
+What changed:
+- **Counts.** `counted(count, one, many?)` in `naming.ts` replaces the one-off plurals; `issueCount` uses it.
+- **Dates.** One format each: "Dec 7", "Dec 14, 2026, 1:55 AM", and "Dec 7 → Dec 10" (`datesText` in `dates.ts`). No seconds except in the audit log and an agent run's timeline, no YYYY-MM-DD, no dash for a date that is not set. Recurring rules follow (ADR 0129 amended). The calendar's Week mode names its week.
+- **One word for one thing.** "Sub-issue" everywhere (was also child issue and subtask, in Assist too). The API keeps `/ai/subtasks`. Managers, not project administrators.
+- **Names instead of ids.** Rule runs, next steps and dry runs, the workflow publication preview, person fields, board cards and list tables ("Person 0841" is gone; a guest reads "Name not shown").
+- **Settings.** A section opened by its address by someone who may not use it says who may, from one place (`Settings.tsx`). The security text says that owners need a second factor too.
+- **Server texts.** Stale versions, a rejected approval ("The agent's request was rejected: “comment”"), a refused instance invitation token.
+- Found while looking, and fixed: on a board column of several statuses the status name ran under the type icon; on phones a plugin delivery's reason fell into the label column; the period label pushed the Week select past the edge at 375px.
+- **Docs.** docs/06 has the date and wording rules. docs/03 has approvals in the role table. The v3.1 release report says what its layout gate covered. The other rows of the report's section 8 were already right after the feature branches, except those under "For the coordinator".
+- **Seed kit.** ATL's own Board maps all its statuses (no Unmapped column), template titles have no dangling "Bug:", README no longer promises recurrence history.
+
+Evidence (the final code, except where said):
+- `apps/web/e2e/qa5-copy.spec.ts`: 5 passed on a fresh seeded build with every branch merged. After it came only style and markup changes: the width of Publish, the plugin delivery cell, one spec's text.
+- That instance was seeded by the changed kit with 0 failed.
+- `task lint` in two parts: gofmt, vet and typecheck passed; ESLint over every package found two errors, which were fixed; it was then rerun on those two files only, clean.
+- Integration tests on PostgreSQL 18: `internal/httpserver -run 'AgentRun|Approval|Invit|Publication|Dashboard|SavedView|Board|Refused'` passed.
+- Looked at: board, View settings, calendar week, milestones, dashboards, agents (filtered), backups, workflow preview, plugins, service identities, at 1440px, iPhone Duo outer or 375px, each in light or dark, not every page in both.
+- Unit tests: web 294, editor 134 (3 skipped), plugin SDK 81, tokens 63, SDK 20 passed; `go test -short ./...` for the server passed. The last fix after them touched one expression and one test, and the web typecheck and that test were rerun.
+
+Tests changed because the text did, by reading and not run: `admin`, `v03`, `v04`, `v05`, `v06`, `v08`, `v12`, `v21`, `prop-p3`, `qa2-f1`, `qa3-g1`, `qa5-agents`, `qa5-board`.
+
+Not verified:
+- The older specs above, the full suites and the visual baselines. Dates and "sub-issue" change many of them.
+- The backups notice with its link (the test instance has backups configured), and custom person fields as a guest: by reading only.
+- Safari, Firefox, real phones, screen readers.
+
+## Layout pass on the combined build (QA f275947, ADR 0170, 2026-12-22, Claude Code)
+
+Both release gates checked on every route of a seeded instance: no page wider than the device, no WCAG A/AA axe violation, in both themes.
+
+What changed:
+- Issue rows: dates and avatars under the title wrap instead of leaving the card (saved lists with Start, Due and Updated at 390px were 27px too wide). In the backlog, Move to board shares that line from 52rem down, so titles keep their width; Blocked sits under the title on a phone.
+- The issues toolbar opens scrolled to where the current mode (Backlog) shows.
+- Board cards name their status only when a column holds several statuses and the status is not the one the column is named after; the parent then takes the line below. The icon and its accessible name are always there.
+- Issue breadcrumb: beside a parent the project is its icon alone on a phone (the name stays for assistive tech); a long parent key is cut before it runs under the buttons; at 368px or narrower the path is the project icon and the issue's own key.
+- Tables: `TableScroll cards` stacks rows in 48rem or less, `cards="wide"` (AI providers, agent profiles) in 58rem, measured in Table.tsx (`data-cards`) instead of a container query. Assignees, labels, dates and targets have sensible minimum widths. AI providers shows the kind under the name and the base URL under the model.
+- Audit log filters are a grid of equal columns, with the buttons beside the last field. The Visibility select takes its own line before it is cut.
+- A plan's granted tools have fixed column widths: a long command under Only squeezed Why to 79px on a desktop.
+- Milestones at 320px fit their group; the public board no longer widens the page at 678 and 820px, and its first lane starts under the title; the calendar bar wraps at 320px; counts in the My work widget sit beside their names.
+- Pickers inside a dialog (New issue) lost a second frame. A popover that leaves less than 24px of a control to aim at turns that control off until it closes (`holdSlivers`, overlay.ts), so a near miss does not press it.
+- New spec `qa5-visual`.
+
+Not changed, by design: `/seed` with SCHOTY_SEED_UI=false. Opened as an address, the server answers a bare 404 problem document (ADR 0090 §2: "before the web app is served"), so a person sees raw JSON; reached inside the app it is "Page not found". Showing the app's page there with a 404 status would be a small server change and an ADR amendment.
+Labels page (P05-022): each chip is a link to All issues filtered by that label, so it keeps the control edge.
+
+## The whole browser suite on the QA fix branch (QA f275947, 2026-12-22, Claude Code)
+
+What was run: a fresh instance set up as `task test-e2e` does (fake Git, 1 MiB attachments, starter project, public boards), every
+project in the chain's order against that one instance. The build was the integration branch at 5b0d19f plus this branch's two app fixes.
+Every project except `github` (needs a real token) has a passing result, but not in one uninterrupted run: 11 of the 51 failed in the
+chain and passed after a spec fix or alone. Test limits were tripled in the chain (an uncommitted copy of the specs), because the
+machine had a load of 4 to 18 on 4 cores. No limit was changed in the repository, and no test was skipped or removed.
+
+App fixes:
+- **Description autosave lost an edit** (`IssueProperties.tsx`). An edit made between the answer to an earlier save and the next render
+  counted as saved and was dropped, while the page said "Saved". Found by a V21-7 failure: the stored text lacked the link just inserted. The same
+  code is in f275947, where the new test fails too. New test in `qa5-issue`: fails before the fix, passes after.
+- **Trash: Restore put focus on the next row's title link** instead of the next Restore button (`IssueList.tsx`). Caused by this run:
+  the board branch made the title a link, and the dialogs branch focuses the row's first control. `qa5-dialogs` covers it.
+
+Specs changed because the behaviour or wording changed on purpose: visual ("1 card"), v02 (Actions column), v03 (release notes title),
+v12 (card fields Milestone and Sub-issues), admin-qa (the empty navigator links to Create a project too), prop-p3 and qa3-g5 (repeated
+import is an alert, "Import 1 issue again"), qa2-f1, qa3-g1 (apostrophe), qa2-f2, qa3-g6 (webhook step's words), qa3-g4 (the code field has a hint).
+
+Specs changed because they did not hold in the full suite:
+- qa5-shell measured the Labels page, which earlier journeys make long: it uses an empty Milestones page now.
+- qa5-issue, qa5-board and qa5-data read one page of views or projects: `allPages` in helpers.ts reads all.
+- qa5-data looked for a region that exists only when the table scrolls, and chose a file while the form was still disabled.
+- qa5-settings pressed Alt+arrow while the last move was being saved.
+- v03 clicked a link's one-pixel hidden words: it clicks the visible text.
+
+V21-7 is not slower than f275947. Alternating on this machine at a load of 14 to 17: f275947 138 s and 141 s, this branch 141 s (its
+second run is the one that found the lost edit). It is over its 120 s limit there with both. `admin` 43 s and 39 s, `ux` 115 s and 118 s, `v06` 182 s and
+168 s (f275947 first; loads differed somewhat). So the limits were left as they are.
+
+Not verified:
+- One uninterrupted `task test-e2e` with the committed limits. On this machine, under load, `ux` "screens meet WCAG AA" (49 s, limit 30 s) and V21-7
+  exceed theirs.
+- 76f8961 (review fixes, merged here afterwards) in a browser: type check only.
+- Screenshots: `visual` ran with `--ignore-snapshots`.
+
+## Final check of the combined QA fix branch (QA f275947, 2026-12-23, Claude Code)
+
+All 541 findings of the run have a result: 528 fixed, 6 already right, 7 answered in the docs.
+
+- **Browser suite** at 5c937be, on a fresh instance set up as `task test-e2e` does, project by project in the chain's order, with the committed limits: every project except `github` (needs a real token) passed without a rerun. `visual` ran with `--ignore-snapshots`: the baselines are `-darwin.png` files and have to be refreshed on a Mac (`PLAYWRIGHT_ARGS=--update-snapshots task test-e2e`).
+- **Release gates** on a seeded instance, 86 screens at 390px and 84 at 626 and 1440px, light and dark: no WCAG A/AA axe violation, no page wider than the device. Two small CSS changes came after that sweep (5c937be). `/seed` was off there.
+- An independent review of the server changes found an unauthenticated way to spend a minute of CPU with one request (the new request reader), and four smaller problems; all fixed in 76f8961, with `TestRefusalsAreBounded`.
+
+Found by the two full runs and fixed:
+- `ModeSwitch` scrolled the whole page back to the toolbar on every redraw of an issue list.
+- The formatting bar sat in the page flow until Tiptap placed it and moved what follows the text by 32px, so a click there missed (also in f275947).
+- Text typed into an issue's title while an earlier title was being saved was overwritten (also in f275947). New test in `qa5-issue`.
+- `focusAfter` left focus on a button that a fast action had already enabled again.
+
+Known at that point, also in f275947: when what a person may read changes, the whole workspace is redrawn and unsaved text is lost. Fixed in the review round below.
+Not verified: real phones, Safari, Firefox, screen readers.
+
+## Independent review of the pull request (2026-12-23, Claude Code)
+
+Five reviewers who had written none of the code read it by area (shared web code, issue view and editor, boards and lists, settings and agents, server) and tried their findings on a seeded instance. 39 findings, most of them also in f275947; all fixed, each fix read again before it was merged.
+
+The ones that lost work, hid something or let something through:
+- **Live updates (ADR 0023).** A change of access, or a project one creates oneself in another tab, remounted the workspace and dropped every unsaved form. What is on screen is now read again in place; only what the server then refuses goes. A client that was away hears of a change when it resumes.
+- **Approvals (ADR 0178).** The server read a plan's names in any letter case, the approval card only as documented, so the card could leave out a grant. Names are now exact on the server, and the card shows a payload it cannot read as it was sent.
+- **Administration.** Saving a person, branch settings or the backup schedule sends only what was changed, so it cannot undo what another administrator did meanwhile. A workflow is published only from a saved draft.
+- **Issue view (ADR 0177).** Applying a link in a comment or in New issue sent the form. Undoing an edit while it was being saved, typing while a comment was sent, unsaved titles and field values, and an edited comment were lost in some orders of events. A retry could overwrite someone else's change.
+- **Lists (ADR 0176).** An issue could fall between two pages of a status group; staged bulk changes went without a question; saving a list view's settings changed its columns.
+- **Server.** Leftover import accounts are removed by a job (at most 100 a purge before), an unknown `order` is refused, and inbox operations check the workspace first.
+
+Evidence, all on 29f3128 (only docs after it):
+- **Browser suite** as in the final check above, with the committed limits: 293 tests, every project except `github` passed without a rerun; screenshots not compared.
+- **Release gates** on a freshly seeded instance, 86 screens at 390px and 84 at 626 and 1440px, light and dark: no WCAG A/AA axe violation, no page wider than the device.
+- CI (lint, unit, Go integration, image) passed. 315 web unit tests.
+
+Left as is: "Show more" in a status group reads the loaded pages again; a description closed while a file uploads gets the file in Attachments, not in the text; there is no error boundary around the page content.
+
+## Release gates for the next release, and the agent test in CI (2026-12-23, Claude Code)
+
+The operator asked for work in preparation for the production release. Run on `develop` at bd36fbb, on claudebox (Docker 29.10.2, 4 CPU, 7.8 GB); Go 1.27.5 and `rsync` ran through local shims (the `golang:1.27.5` image; a `tar` copy), as the host has neither. Production runs 3.1.0.
+
+| Gate | Command | Result |
+|---|---|---|
+| Upgrade from the running production version | `SCHOTY_UPGRADE_FROM=v3.1.0 deploy/upgrade-test.sh` | PASS: schema 141 → 155; 3 not-ready readiness samples (0.5 s apart) during the in-place upgrade; the 3.1.0 image refuses the upgraded schema; a 3.1.0 backup restores into a clean new install |
+| Rollback | `SCHOTY_ROLLBACK_FROM=v3.1.0 deploy/rollback-test.sh` | PASS: both images refuse the half-upgraded database; the pre-upgrade backup restores with 3.1.0 |
+| Restore | `deploy/restore-drill.sh` | PASS |
+| Agent adapter | `task test-agent`, its commands run by hand (no `task` on the host) | FAIL at bd36fbb, PASS (51 tests) after the fix below |
+
+**Found: `task test-agent` failed on `develop`.** Setup stopped with 422 `git_credential_rejected`. Since #79 the server checks a personal token by reading `/user` (not the rate limit, which GitHub answers without a token). `cmd/fakegit` got `/user` then; the fake GitHub API inside `apps/agent/integration_test.go` did not, and CI does not run `test-agent`, so nothing showed it. The entry of 2026-12-22 that says `test-agent` passed was written before that change to the credential check.
+- Fix: the test's fake serves `GET /user` in place of `/rate_limit`. Only the test changed. The adapter's code is the same as in v3.1.0, so the passing run also shows that the installed 3.1.0 adapter works against a server that refuses unknown input (ADR 0174): plan, approval, question, usage, pull request and cancel paths.
+- CI: `backend-web` now runs `task test-agent` after `test-integration` (about 3 minutes).
+- In a container without an init process, `TestHarnessTimeoutKillsProcessGroup` fails ("background child survived": the killed child stays a zombie). That is the shim, not the adapter: with `docker run --init` it passes.
+
+Open at that point: the version number (decided the same day, next section), the release itself, and what was not verified before: visual baselines (they need a Mac), the release QA plan on the candidate, real phones, Safari, Firefox, screen readers.
+
+Before the production upgrade: `00142` erases the earlier versions of deleted comments for good, so the pre-upgrade backup is the only copy; an agent plan approved before the upgrade may need to be asked for again (409 `plan_not_approved`); upgrade the server first, then the agent adapter.
+
+## 4.0.0 and API version 4 (ADR 0182, 2026-12-23, Claude Code)
+
+The operator decided in chat on 2026-12-23: "4.0.0, open the PR. Jump to api version 4 to match the major version." Pull request #80 into `develop` holds the section above and this one. docs/30-v4.0.md is the release's scope and the order of the production upgrade.
+
+- **Path.** The contract, the event stream and the OIDC callback moved from `/api/v2` to `/api/v4` in the server, web app, agent adapter, plugin SDK, TypeScript SDK, QA seed kit, drills and dev pipeline scripts. Names inside the contract are unchanged, and the generated Go and TypeScript code came out the same.
+- **Removed path.** `/api/v2/*` answers 410 `api_version_removed` like `/api/v1/*`, with one title for both. The Git and automation webhook URLs under `/api/v2` keep working, as the `/api/v1/orgs` ones do (senders store them).
+- **Plugins.** Manifest `apiVersion` 4. Migration `00182_plugins_api_v4` disables enabled version 2 plugins and their service identities; enabling one again is 409 `plugin_outdated`.
+- **Versions.** 4.0.0 in `Taskfile.yml`, `compose.yaml`, `deploy/compose-smoke.sh` and `apps/web`.
+- **Drills.** `api_of` in `deploy/drill-lib.sh` finds the API of the version it talks to (`/api/v4`, `/api/v2`, `/api/v1`); the upgrade drill's readiness sampler does the same.
+- **Docs.** ADR 0182, docs/30-v4.0.md, COMPATIBILITY ("Schoty 4.0"), INSTALL ("From 3.x to 4.0"), SUPPORT, 01, 04, 12, README, the QA plan and seed README. docs/IOS-DEBT.md has the iOS entry: iOS 2.0.0 does not work against 4.0. `apps/ios/` and `packages/sdk-swift` are untouched (freeze).
+
+Evidence, on this tree, on claudebox (as above: Go and `rsync` through shims):
+
+| Check | Result |
+|---|---|
+| `gofmt`, `go vet` (with and without `-tags integration`, server and agent), Go short tests | PASS |
+| TypeScript typecheck, lint, unit tests | PASS: web 315, editor 134, plugin SDK 81, design tokens 63, SDK 20 |
+| Go integration suite (`task test-integration`, by hand) | PASS: 489 top-level tests, with `TestPluginsAPIv4Migration`, the 410 for `/api/v2` and the `/api/v2` webhook URL |
+| Agent adapter (`task test-agent`, by hand) | PASS: 51 tests on `/api/v4` |
+| `SCHOTY_UPGRADE_FROM=v3.1.0 deploy/upgrade-test.sh` | PASS: schema 141 → 182; 4 not-ready samples (0.5 s apart); the 3.1.0 image refuses the upgraded schema; a 3.1.0 backup restores into a clean 4.0.0 install |
+| `SCHOTY_ROLLBACK_FROM=v3.1.0 deploy/rollback-test.sh` | PASS |
+| `deploy/restore-drill.sh` | PASS |
+| `deploy/compose-smoke.sh` | PASS: reports 4.0.0 |
+| Browser suite (`task test-e2e` with `PLAYWRIGHT_ARGS="--ignore-snapshots --retries 1"`) | PASS: 293 tests, 292 at the first try; `prop-p4` A09-4 passed at the second (its `beforeAll` took over 30 s; it does that on `develop` on this host too) |
+
+**Found by the browser suite: the workspace switcher test raced the loading navigator.** `ux` "account menu and workspace switcher" (V21-2) failed here 5 times in 6, and once in 4 on `develop` (3612251): after switching workspace by mouse it focused the switcher and pressed Enter while the new workspace's outline was still drawn. The outline shows the switcher but keeps it from opening, on purpose (P02-013), so the key press did nothing. The test now waits for the loaded navigator (its Areas navigation) first; 3 runs of the file and the full suite pass. The app is unchanged.
+
+Not verified: `swift test` and the Swift client (freeze; `packages/sdk-swift` still names `/api/v2`); the upgrade matrix from releases before 3.1.0; visual baselines; real phones, Safari, Firefox, screen readers.
+
+Next: the release itself is the operator's to authorize (`release/4.0.0` into `main`, the tag, the GitHub release with the agent archives, the production upgrade in the order of docs/30-v4.0.md).
+
+## Release v4.0.0 (2026-12-23, Claude Code)
+
+The operator asked in chat on 2026-12-23: "merge it and run the release". #80 was squash-merged into `develop` (5c9c6fb). The release report is docs/evidence/v4.0/release-report.md. Next: `release/4.0.0` into `main` with a merge commit, the signed `v4.0.0` tag, the GitHub release, and the production upgrade in the order of docs/30-v4.0.md.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agenda, isDay, shortDate, dateRange } from "./dates.ts";
+import { agenda, datesText, isDay, shortDate } from "./dates.ts";
 import { formatDay } from "./time.ts";
 
 describe("shortDate", () => {
@@ -37,18 +37,23 @@ describe("typed dates (A04-1)", () => {
     expect(isDay("2027-02-30")).toBe(false);
     expect(isDay("")).toBe(false);
   });
+  it("accepts only years the server takes, so a slip such as 0271 for 2027 is caught (P11-016)", () => {
+    for (const day of ["1900-01-01", "1999-12-31", "2000-02-29", "2199-12-31", "2200-12-31"]) expect(isDay(day)).toBe(true);
+    for (const day of ["0271-12-25", "0001-01-01", "1899-12-31", "2201-01-01", "9999-12-31"]) expect(isDay(day)).toBe(false);
+  });
   it("formats a value that is not a date without throwing", () => {
     expect(formatDay("20270-0-01", { month: "long", year: "numeric" })).toBe("20270-0-01");
   });
 });
 
-describe("date ranges (A08-3)", () => {
-  it("shows the start date the widget sorts by", () => {
-    expect(dateRange({ startDate: "2026-11-27", dueDate: "2027-01-11" })).toBe("2026-11-27 → 2027-01-11");
-    expect(dateRange({ startDate: "2026-12-17", dueDate: "2026-12-17" })).toBe("2026-12-17");
-    expect(dateRange({ startDate: "2026-12-17", dueDate: null })).toBe("starts 2026-12-17");
-    expect(dateRange({ dueDate: "2026-12-23" })).toBe("due 2026-12-23");
-    expect(dateRange({})).toBeUndefined();
+describe("datesText", () => {
+  it("reads as the rows do, and names the only date there is (P09-013)", () => {
+    const year = String(new Date().getFullYear());
+    expect(datesText({ startDate: `${year}-12-07`, dueDate: `${year}-12-10` })).toBe("Dec 7 → Dec 10");
+    expect(datesText({ startDate: `${year}-12-07`, dueDate: `${year}-12-07` })).toBe("Dec 7");
+    expect(datesText({ startDate: "2019-12-07" })).toBe("Starts Dec 7, 2019");
+    expect(datesText({ dueDate: `${year}-12-29` }, "Target")).toBe("Target Dec 29");
+    expect(datesText({})).toBe("No dates");
   });
 });
 

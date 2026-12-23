@@ -1,10 +1,14 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, data, message } from "../api.ts";
-import { Alert, Form, val } from "../forms.tsx";
+import { Alert, Form, FormError } from "../forms.tsx";
 import { useKey } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
+import { useChanges } from "./changes.ts";
 import { formatDateTime } from "../time.ts";
+import { Loading } from "../loading.tsx";
+import { announce } from "../announce.tsx";
+import { TableScroll } from "../Table.tsx";
 
 type Run = components["schemas"]["BackupRun"];
 
@@ -13,6 +17,7 @@ const stateLabel: Record<Run["state"], string> = {
 };
 
 const when = (value: string | undefined) => value ? formatDateTime(value) : "—";
+const guide = "https://github.com/masonbesmer/schoty/blob/main/docs/INSTALL.md#backups";
 
 function size(bytes: number | undefined) {
   if (bytes === undefined) return "—";
@@ -33,18 +38,20 @@ export function Backups() {
     // Poll while a run is active so the result appears without a reload.
     refetchInterval: (query) => query.state.data?.runs.some((r) => r.state === "queued" || r.state === "running") ? 5000 : false,
   });
-  if (status.error) return <Alert>{message(status.error)}</Alert>;
   const st = status.data;
-  if (!st) return <p role="status">Loading backups…</p>;
+  if (!st) return status.error ? <Alert>{message(status.error)}</Alert> : <Loading>Loading backups…</Loading>;
   const active = st.runs.some((r) => r.state === "queued" || r.state === "running");
+  // With nothing to run it, a schedule could be saved but not turned on (P24-009); one that is on can still be turned off.
+  const locked = !st.available && !st.settings.enabled;
   const lastFinished = st.runs.find((r) => r.finishedAt !== undefined);
 
   return <>
     {action.dialog}
+    {status.error && <Alert>{message(status.error)}</Alert>}
     <section className="panel" aria-labelledby="backup-status-title">
       <h2 id="backup-status-title">Backups</h2>
       <Alert>{action.error}</Alert>
-      {!st.available && <p className="notice">{st.unavailableReason ?? "Backups are not configured on this server."} See the installation guide.</p>}
+      {!st.available && <p className="notice">{st.unavailableReason ?? "Backups are not configured on this server."} See <a href={guide} target="_blank" rel="noreferrer">Backups in the installation guide</a>.</p>}
       {lastFinished && lastFinished.state !== "succeeded" && <p className="notice error" role="alert">The last backup {lastFinished.state === "failed" ? "failed" : "was interrupted"}: {lastFinished.error}</p>}
       <dl className="facts">
         <dt>Last successful backup</dt><dd>{st.lastSuccess ? `${when(st.lastSuccess.finishedAt)} (${size(st.lastSuccess.bytes)})` : "None yet"}</dd>
@@ -62,24 +69,13 @@ export function Backups() {
     </section>
     <section className="panel" aria-labelledby="backup-schedule-title">
       <h2 id="backup-schedule-title">Schedule and retention</h2>
-      <p className="muted">{st.settingsSource === "configuration" ? "Using the server configuration defaults." : "Set by an administrator."}</p>
-      <Form key={JSON.stringify(st.settings)} busy={action.busy} submit={(fields) => {
-        action.run(async () => {
-          const body = { enabled: fields.get("enabled") === "on", time: val(fields, "time"),
-            keepDaily: Number(val(fields, "keepDaily")), keepWeekly: Number(val(fields, "keepWeekly")) };
-          client.setQueryData(key, data(await api.PUT("/admin/backups/settings", { body })));
-        });
-      }}>
-        <label className="check"><input type="checkbox" name="enabled" defaultChecked={st.settings.enabled} disabled={!st.available && !st.settings.enabled} /> Back up daily</label>
-        <label className="field"><span>Time (UTC)</span><input type="time" name="time" required defaultValue={st.settings.time} /></label>
-        <label className="field"><span>Daily backups to keep</span><input type="number" name="keepDaily" min={1} max={1000} required defaultValue={st.settings.keepDaily} /></label>
-        <label className="field"><span>Weekly backups to keep</span><input type="number" name="keepWeekly" min={1} max={1000} required defaultValue={st.settings.keepWeekly} /></label>
-        <button>Save schedule</button>
-      </Form>
+      <p className="muted">{st.settingsSource === "configuration" ? "Using the server configuration defaults." : "Set by an administrator."}
+        {locked && " Backups do not run on this server yet (see above), so there is no schedule to change."}</p>
+      <Schedule stored={st.settings} locked={locked} action={action} />
     </section>
     <section className="panel" aria-labelledby="backup-runs-title">
       <h2 id="backup-runs-title">Recent runs</h2>
-      {st.runs.length === 0 ? <p className="muted">No backups have run yet.</p> : <div className="table-scroll" tabIndex={0} role="region" aria-label="Recent runs"><table className="issues">
+      {st.runs.length === 0 ? <p className="muted">No backups have run yet.</p> : <TableScroll label="Recent runs" cards><table className="issues">
         <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Result</th><th scope="col">Size</th><th scope="col">Archive</th></tr></thead>
         <tbody>{st.runs.map((run) => <tr key={run.id}>
           <td>{when(run.startedAt ?? run.createdAt)}</td>
@@ -88,7 +84,38 @@ export function Backups() {
           <td>{size(run.bytes)}</td>
           <td>{run.archive ? <code>{run.archive}</code> : "—"}</td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></TableScroll>}
     </section>
   </>;
+}
+
+type Stored = components["schemas"]["BackupSettings"];
+
+/**
+ * The schedule and how many archives stay. It has no version to check, so what was changed here is laid over what is stored
+ * when it is saved. Saving without a change is allowed: it takes over the server configuration's defaults as set.
+ */
+function Schedule({ stored, locked, action }: { stored: Stored; locked: boolean; action: ReturnType<typeof useAdminAction> }) {
+  const key = useKey()("admin", "backups");
+  const client = useQueryClient();
+  const form = useChanges({ enabled: stored.enabled, time: stored.time, keepDaily: String(stored.keepDaily), keepWeekly: String(stored.keepWeekly) });
+  return <Form action={action} submit={() => {
+    const { keepDaily, keepWeekly, ...rest } = form.changes;
+    const changes = { ...rest, ...(keepDaily !== undefined && { keepDaily: Number(keepDaily) }), ...(keepWeekly !== undefined && { keepWeekly: Number(keepWeekly) }) };
+    action.run(async () => {
+      const body = { ...data(await api.GET("/admin/backups")).settings, ...changes };
+      client.setQueryData(key, data(await api.PUT("/admin/backups/settings", { body })));
+      form.saved(form.changes);
+      announce(body.enabled ? `Schedule saved. Backups run daily at ${body.time} UTC.` : "Schedule saved. Daily backups are off.");
+    });
+  }}>
+    <fieldset disabled={locked} className="schedule-fields">
+      <label className="check"><input type="checkbox" name="enabled" checked={form.value.enabled} onChange={(event) => { form.set({ enabled: event.target.checked }); }} /> Back up daily</label>
+      <label className="field"><span>Time (UTC)</span><input type="time" name="time" required value={form.value.time} onChange={(event) => { form.set({ time: event.target.value }); }} /></label>
+      <label className="field"><span>Daily backups to keep</span><input type="number" name="keepDaily" min={1} max={1000} required value={form.value.keepDaily} onChange={(event) => { form.set({ keepDaily: event.target.value }); }} /></label>
+      <label className="field"><span>Weekly backups to keep</span><input type="number" name="keepWeekly" min={1} max={1000} required value={form.value.keepWeekly} onChange={(event) => { form.set({ keepWeekly: event.target.value }); }} /></label>
+      <FormError />
+      <button>Save schedule</button>
+    </fieldset>
+  </Form>;
 }

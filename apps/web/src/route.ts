@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 
 /** Workspace location lives in the query string of "/" so sign-in redirects keep it. */
 export type Route = {
@@ -20,6 +20,8 @@ export type Route = {
   mode?: "active" | "backlog" | undefined;
   /** `table` shows a saved list view as the table instead of rows (ADR 0084). */
   display?: "table" | undefined;
+  /** The Agents page's filters: a run state, a project's id and an agent profile's id. */
+  state?: string | undefined; in?: string | undefined; agent?: string | undefined;
 };
 
 export const projectTabs = ["board", "issues", "epics", "milestones"] as const;
@@ -40,7 +42,7 @@ function read(search = location.search): Route {
     // Schoty 1 links say tab=boards for the page that is now the Board; 2.0 links say tab=backlog for Issues in Backlog mode.
     tab: tab === "boards" ? "board" : tab === "backlog" ? "issues" : projectTabs.find((item) => item === tab), epic: value("epic"),
     mode: tab === "backlog" ? "backlog" : (["active", "backlog"] as const).find((mode) => mode === value("mode")),
-    display: value("display") === "table" ? "table" : undefined };
+    display: value("display") === "table" ? "table" : undefined, state: value("state"), in: value("in"), agent: value("agent") };
 }
 
 export function href(route: Route): string {
@@ -123,11 +125,25 @@ export function follow(event: { button: number; ctrlKey: boolean; metaKey: boole
 export const plainClick = (event: { button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean }) =>
   !event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
 
+/**
+ * A click on a list row outside its link and controls (a date or an avatar with a tooltip sits above the row's stretched
+ * link) opens the row as the link does. A click that ends a text selection does not.
+ */
+export const rowClick = (open: () => void) => (event: MouseEvent<HTMLElement>) => {
+  const target = event.target as Element;
+  if (!plainClick(event) || !event.currentTarget.contains(target) || target.closest("a, button, input, select, textarea, label, summary, [popover], dialog")
+    || getSelection()?.isCollapsed === false) return;
+  open();
+};
+
 /** Whether two workspace addresses name the same place, whatever the order of their parameters. */
 export function samePlace(a: string, b: string): boolean {
   const params = (url: string) => { const value = new URLSearchParams(url.split("?")[1] ?? ""); value.sort(); return value.toString(); };
   return params(a) === params(b);
 }
+
+/** The route of the address now, for work that ends after the page it began on may have gone. */
+export const currentRoute = (): Route => read();
 
 export function useRoute(): Route {
   const [route, setRoute] = useState(read);

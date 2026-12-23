@@ -173,7 +173,8 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 		"limitTokens": 1000, "currency": "USD"}, "", "")
 	over := runBody(codePipeline, coderProfile)
 	over["budgetEstimate"] = fieldObject{"tokens": 5000}
-	if out, _ := issueRequest(t, dev, 402, "POST", queue, over, "", ""); out["code"] != "budget_exceeded" || out["budgetId"] != budget["id"] {
+	if out, _ := issueRequest(t, dev, 402, "POST", queue, over, "", ""); out["code"] != "budget_exceeded" || out["budgetId"] != budget["id"] ||
+		out["title"] != "This project's total token budget has no room for this run. A workspace admin can raise it in Settings › Budgets." {
 		t.Fatalf("budget: %v", out)
 	}
 	body := runBody(codePipeline, coderProfile)
@@ -342,6 +343,7 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 	}
 	issueRequest(t, coder, 422, "POST", asks, l.with(fieldObject{"kind": "question", "summary": "Which?", "payload": fieldObject{"question": "Which?"}}), "", "")
 	issueRequest(t, coder, 422, "POST", asks, l.with(fieldObject{"kind": "question", "stageId": "code", "summary": "Which?", "payload": fieldObject{}}), "", "")
+	issueRequest(t, coder, 422, "POST", asks, l.with(fieldObject{"kind": "question", "stageId": "code", "summary": "Which?", "payload": fieldObject{"question": "Which?", "Question": "What?"}}), "", "")
 	issueRequest(t, coder, 422, "POST", asks, question("code", "  "), "", "")
 	if out, _ := issueRequest(t, coder, 409, "POST", asks, question("plan", "Which database?"), "", ""); out["code"] != "stage_not_running" {
 		t.Fatalf("question on a finished stage: %v", out)

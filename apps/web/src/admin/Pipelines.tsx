@@ -1,12 +1,20 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePipelines, type Pipeline } from "../agents.ts";
 import { api, data, message, versionTag } from "../api.ts";
-import { Alert } from "../forms.tsx";
+import { Alert, Form, FormError } from "../forms.tsx";
 import { StageGraph } from "../StageGraph.tsx";
 import { useKey, useRefresh, useScope, type Project } from "../issues.ts";
+import { ask } from "../confirm.tsx";
+import { announce } from "../announce.tsx";
+import { may } from "../may.ts";
+import { Conflict } from "../Conflict.tsx";
+import { changedMeanwhile, useEdits } from "../edits.ts";
+import { useLeaveGuard } from "../leave.ts";
+import { useRoute } from "../route.ts";
 import { useAdminAction } from "./common.tsx";
+import { changeStage, removeStage } from "./stages.ts";
 import { formatDateTime } from "../time.ts";
 
 type Definition = components["schemas"]["PipelineDefinition"];
@@ -22,16 +30,25 @@ const newStage = (stages: Stage[]): Stage => {
   return { id: `stage${String(n)}`, name: `Stage ${String(n)}`, capability: "coding", needs: [], timeoutSeconds: 3600, approval: false, retries: 0, inputs: [], outputs: [] };
 };
 
-/** Project settings › Pipelines (ADR 0046): managers edit drafts and publish immutable versions; contributors read them. */
+/**
+ * Project settings › Pipelines (ADR 0046): managers edit drafts and publish immutable versions. Contributors only pick a
+ * published pipeline when they run an agent, so they get no page for them (P19-008). An archived project's are read-only.
+ */
 export function Pipelines({ project }: { project: Project }) {
   const { workspace } = useScope();
-  const readable = project.capabilities.mutateIssues || project.capabilities.administer;
-  const pipelines = usePipelines(project.id, readable);
+  const { manage, configure } = may(project);
+  const pipelines = usePipelines(project.id, manage);
   const refresh = useRefresh();
   const action = useAdminAction();
   const [selected, setSelected] = useState<string>();
-  if (!readable) return null;
-  const manage = project.capabilities.administer;
+  // Whether the open pipeline has edits: opening another one would drop them.
+  const unsaved = useRef(false);
+  const onDirty = useCallback((dirty: boolean) => { unsaved.current = dirty; }, []);
+  const show = (id: string) => {
+    if (id === selected) return;
+    if (unsaved.current) ask({ ...leaving, action: "Discard" }, () => { unsaved.current = false; setSelected(id); }); else setSelected(id);
+  };
+  if (!manage) return null;
   const current = pipelines.data?.find((p) => p.id === selected);
   return <section className="panel" aria-labelledby="pipelines-title">
     {action.dialog}
@@ -39,16 +56,14 @@ export function Pipelines({ project }: { project: Project }) {
     <p className="muted">A pipeline is a graph of stages an agent works through on an issue. Runs use a published version; editing the draft never changes it.</p>
     <Alert>{action.error}</Alert>
     {pipelines.error && <Alert>{message(pipelines.error)}</Alert>}
-    <ul className="plain">{(pipelines.data ?? []).map((p) => <li key={p.id} className="row">
+    <ul className="plain">{(pipelines.data ?? []).map((p) => <li key={p.id} className="trash-row">
       <span>{p.name} <span className="muted">{p.publishedVersion ? `version ${String(p.publishedVersion)}` : "not published"}</span></span>
-      <button className="secondary" aria-current={p.id === selected ? "true" : undefined} onClick={() => { setSelected(p.id); }}>
-        {manage ? "Edit" : "View"}<span className="visually-hidden"> {p.name}</span></button>
+      <button className="secondary" aria-current={p.id === selected ? "true" : undefined} onClick={() => { show(p.id); }}>
+        {configure ? "Edit" : "View"}<span className="visually-hidden"> {p.name}</span></button>
     </li>)}</ul>
     {pipelines.data?.length === 0 && <p className="muted">No pipelines yet.</p>}
-    {manage && <form className="inline-form" onSubmit={(event) => {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const name = new FormData(form).get("name");
+    {configure && <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
+      const name = fields.get("name");
       action.run(async () => {
         const created = data(await api.POST("/workspaces/{workspace}/projects/{project}/pipelines", {
           params: { path: { workspace, project: project.id } },
@@ -56,55 +71,76 @@ export function Pipelines({ project }: { project: Project }) {
         }));
         form.reset();
         await refresh();
-        setSelected(created.id);
+        show(created.id);
       });
     }}>
       <label className="field"><span>New pipeline name</span><input name="name" required maxLength={100} /></label>
-      <button type="submit" disabled={action.busy}>Create pipeline</button>
-    </form>}
-    {current && <PipelineEditor key={`${current.id}:${String(current.version)}`} project={project} pipeline={current} manage={manage} />}
+      <FormError />
+      <button type="submit" className="secondary" disabled={action.busy}>Create pipeline</button>
+    </Form>}
+    {current && <PipelineEditor key={current.id} project={project} pipeline={current} editable={configure} onDirty={onDirty} />}
   </section>;
 }
 
-function PipelineEditor({ project, pipeline, manage }: { project: Project; pipeline: Pipeline; manage: boolean }) {
+const leaving = { title: "Discard the changes to this pipeline?", detail: "The pipeline has changes that are not saved in its draft." };
+
+function PipelineEditor({ project, pipeline, editable, onDirty }: { project: Project; pipeline: Pipeline; editable: boolean; onDirty: (dirty: boolean) => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
-  const [name, setName] = useState(pipeline.name);
-  const [def, setDef] = useState<Definition>(pipeline.draft);
+  // The edits stay over refetches of the pipeline and the project (P19-001).
+  const edits = useEdits(pipeline.version, { name: pipeline.name, def: pipeline.draft });
+  const { name, def } = edits.value;
+  const setName = (value: string) => { edits.set((now) => ({ ...now, name: value })); };
+  const setDef = (value: Definition) => { edits.set((now) => ({ ...now, def: value })); };
   const path = { workspace, project: project.id, pipeline: pipeline.id };
   const versions = useQuery({
     queryKey: useKey()("pipeline-versions", pipeline.id, pipeline.publishedVersion),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/versions", { params: { path }, signal })).items,
   });
-  const dirty = name !== pipeline.name || JSON.stringify(def) !== JSON.stringify(pipeline.draft);
-  const setStage = (i: number, stage: Stage) => { setDef({ ...def, stages: def.stages.map((s, j) => j === i ? stage : s) }); };
-  const save = async () => data(await api.PUT("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}", {
-    params: { path, header: { "If-Match": versionTag(pipeline.version) } }, body: { name: name.trim(), draft: def },
-  }));
+  const { dirty } = edits;
+  // Publishing a draft that is already live would only make the same version again (P19-007).
+  const unchanged = !dirty && pipeline.published !== undefined && JSON.stringify(pipeline.draft) === JSON.stringify(pipeline.published);
+  useEffect(() => { onDirty(dirty); return () => { onDirty(false); }; }, [dirty, onDirty]);
+  const route = useRoute();
+  useLeaveGuard(dirty, leaving, (to) => to.workspace === route.workspace && to.settings === route.settings && to.item === route.item);
+  const setStage = (i: number, stage: Stage) => { setDef({ ...def, stages: changeStage(def.stages, i, stage) }); };
+  const save = async (version = edits.version) => {
+    const result = await api.PUT("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}", {
+      params: { path, header: { "If-Match": versionTag(version) } }, body: { name: name.trim(), draft: def },
+    });
+    if (result.response.status === 412) { await refresh(); throw changedMeanwhile("This pipeline"); }
+    const saved = data(result);
+    edits.saved(saved.version, { name: saved.name, def: saved.draft });
+    return saved;
+  };
 
   return <section className="panel" aria-labelledby="pipeline-editor-title">
     {action.dialog}
-    <h4 id="pipeline-editor-title">{manage ? "Edit" : "View"} {pipeline.name}</h4>
+    <h4 id="pipeline-editor-title">{editable ? "Edit" : "View"} {pipeline.name}</h4>
     <Alert>{action.error}</Alert>
-    {pipeline.draftProblems.length > 0 && <div role="status"><p>The saved draft has problems:</p>
-      <ul>{pipeline.draftProblems.map((p, i) => <li key={i}>{p.stageId && <code>{p.stageId}</code>} {p.message}</li>)}</ul></div>}
-    <fieldset disabled={!manage || action.busy}>
+    {pipeline.draftProblems.length > 0 && <div role="status"><p>Fix these before publishing:</p>
+      <ul>{pipeline.draftProblems.map((p, i) => <li key={i}>{p.message}</li>)}</ul></div>}
+    <fieldset disabled={!editable || action.busy}>
       <legend className="visually-hidden">Pipeline</legend>
       <label className="field"><span>Pipeline name</span><input value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} /></label>
       {def.stages.length > 0 && <StageGraph stages={def.stages} caption="Preview of the stages and their needs (read-only); the forms below have the same content." />}
       <ol className="stages">{def.stages.map((stage, i) => <li key={i}>
         <StageForm stage={stage} index={i} stages={def.stages} onChange={(s) => { setStage(i, s); }}
-          onRemove={() => { setDef({ ...def, stages: def.stages.filter((_, j) => j !== i) }); }} />
+          onRemove={() => { setDef({ ...def, stages: removeStage(def.stages, i) }); }} />
       </li>)}</ol>
-      {manage && <div className="actions">
+      {edits.behind && <Conflict what="This pipeline" onOverwrite={() => { action.run(async () => { await save(pipeline.version); await refresh(); }); }} onLoad={edits.load} />}
+      {editable && pipeline.published !== undefined && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(pipeline.publishedVersion)}, which runs use now.`
+        : `This draft has changes that are not in version ${String(pipeline.publishedVersion)}, which runs use until you publish.`}</p>}
+      {editable && <div className="actions">
         <button type="button" className="secondary" onClick={() => { setDef({ ...def, stages: [...def.stages, newStage(def.stages)] }); }}>Add stage</button>
-        <button type="button" disabled={!dirty} onClick={() => { action.run(async () => { await save(); await refresh(); }); }}>Save draft</button>
-        <button type="button" onClick={() => {
+        <button type="button" disabled={!dirty || edits.behind} onClick={() => { action.run(async () => { await save(); await refresh(); announce(`Draft of ${name.trim()} saved.`); }); }}>Save draft</button>
+        <button type="button" className="secondary" disabled={edits.behind || unchanged} onClick={() => {
           action.run(async () => {
             const saved = dirty ? await save() : pipeline;
-            data(await api.POST("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/publish", { params: { path, header: { "If-Match": versionTag(saved.version) } } }));
+            const live = data(await api.POST("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/publish", { params: { path, header: { "If-Match": versionTag(saved.version) } } }));
             await refresh();
+            announce(`Version ${String(live.publishedVersion ?? "")} of ${live.name} published.`);
           });
         }}>Publish</button>
       </div>}
@@ -122,6 +158,8 @@ function StageForm({ stage, index, stages, onChange, onRemove }: {
 }) {
   const others = stages.filter((_, i) => i !== index);
   const sources = [...issueInputs, ...others.flatMap((s) => s.outputs.map((o) => `${s.id}.${o.name}`))];
+  // A stage that is gone stays listed, so that it can be unticked.
+  const gone = stage.needs.filter((id) => !others.some((o) => o.id === id));
   const label = `stage ${String(index + 1)}`;
   return <fieldset className="stage">
     <legend>Stage {index + 1}: {stage.name || stage.id}</legend>
@@ -143,11 +181,12 @@ function StageForm({ stage, index, stages, onChange, onRemove }: {
     </div>
     <label className="check"><input type="checkbox" checked={stage.approval} onChange={(e) => { onChange({ ...stage, approval: e.target.checked }); }} /> Needs approval before it starts</label>
     <label className="check"><input type="checkbox" checked={stage.plan ?? false} onChange={(e) => { onChange({ ...stage, plan: e.target.checked }); }} /> Plan stage: writes a plan that a person approves before the stages that need it act</label>
-    {others.length > 0 && <fieldset>
+    {others.length + gone.length > 0 && <fieldset>
       <legend>Needs</legend>
       <div className="check-row">{others.map((o) => <label key={o.id} className="check"><input type="checkbox" checked={stage.needs.includes(o.id)} onChange={() => {
         onChange({ ...stage, needs: stage.needs.includes(o.id) ? stage.needs.filter((n) => n !== o.id) : [...stage.needs, o.id] });
-      }} /> {o.name || o.id}</label>)}</div>
+      }} /> {o.name || o.id}</label>)}
+      {gone.map((id) => <label key={`gone:${id}`} className="check"><input type="checkbox" checked onChange={() => { onChange({ ...stage, needs: stage.needs.filter((n) => n !== id) }); }} /> <code>{id}</code> (no such stage)</label>)}</div>
     </fieldset>}
     <fieldset>
       <legend>Inputs</legend>

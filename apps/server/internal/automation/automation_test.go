@@ -66,7 +66,7 @@ func TestValidate(t *testing.T) {
 		`{"type":"action","action":{"type":"webhook","url":"https://user:pw@example.com/"}}`,
 		`{"type":"action","action":{"type":"webhook","url":"https://192.168.1.1/hook"}}`,
 		`{"type":"action","action":{"type":"webhook","url":"https://[::1]:8443/hook"}}`,
-		`{"type":"action","action":{"type":"webhook","url":"https://localhost:18210/api/v2/x"}}`,
+		`{"type":"action","action":{"type":"webhook","url":"https://localhost:18210/api/v4/x"}}`,
 		`{"type":"action","action":{"type":"webhook","url":"https://app.localhost./x"}}`,
 		`{"type":"action","action":{"type":"notify","text":"x"}}`,
 		`{"type":"action","action":{"type":"issue.comment","text":""}}`,

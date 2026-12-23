@@ -2,7 +2,6 @@ import { NavIcon, PriorityIcon, StatusIcon } from "@schoty/design-tokens";
 import { formatDateTime } from "./time.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
 import { api, data, message } from "./api.ts";
 import { Avatars, DateText, TypeLabel } from "./Badges.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
@@ -65,7 +64,7 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
     {props.has("updated") && <>
       <span className="subissue-divider" aria-hidden="true" />
       <span className="subissue-date"><span className="visually-hidden">Updated: </span>
-        <time dateTime={child.updatedAt} {...tip(`Updated ${formatDateTime(child.updatedAt, { dateStyle: "medium", timeStyle: "short" })}`)}>
+        <time dateTime={child.updatedAt} {...tip(`Updated ${formatDateTime(child.updatedAt)}`)}>
           {shortDate(child.updatedAt).short}</time></span>
     </>}
     {props.has("assignee") && <>
@@ -121,11 +120,8 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   const milestones = useMilestones(issue.projectId).data ?? [];
   const own = workflowStatus(useProjectTypes(issue.projectId).data, issue);
   const refresh = useRefresh();
-  const dialog = creating && project && <CreateIssue project={project} parent={issue} onClose={() => {
-    flushSync(() => { setCreating(false); });
-    add.current?.focus();
-  }} />;
-  if (children.error) return <Alert>{message(children.error)}</Alert>;
+  const dialog = creating && project && <CreateIssue project={project} parent={issue} returnFocus={() => add.current} onClose={() => { setCreating(false); }} />;
+  if (children.error && !children.data) return <Alert>{message(children.error)}</Alert>;
   // With no children, one "+ Add sub-issue" row for editors (ADR 0089); nothing for readers.
   if (items.length === 0) return children.isPending || !project ? null : <div className="add-subissue">
     <button ref={add} type="button" className="quiet" onClick={() => { setCreating(true); }}><NavIcon name="plus" />Add sub-issue</button>
@@ -138,18 +134,19 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
     typeName: (child) => typeName(names.typesOf(child.projectId), child.type),
   };
   const groups = groupChildren(sortChildren(items, order, info), grouping, info);
-  // Every sub-issue is done while the issue itself is still open (QA A17-7): editors can finish it in one click.
+  // Every sub-issue is closed, done or canceled, while the issue itself is still open (QA A17-7, P12-010): editors can finish it in one click.
   const finished = own !== undefined && own.category !== "done" && own.category !== "canceled"
-    && items.every((child) => info.status(child)?.category === "done");
+    && items.every((child) => { const category = info.status(child)?.category; return category === "done" || category === "canceled"; });
+  const canceled = finished && items.some((child) => info.status(child)?.category === "canceled");
   const shown = new Set(props);
   // Schoty's Issues page filters to an epic's issues (ADR 0084), not to any parent's.
   const list: Route | undefined = issue.type === "epic" ? { workspace, project: issue.projectId, tab: "issues", epic: issue.id } : undefined;
   const toggleProp = (prop: SubProp, on: boolean) => {
     setProps(propsParam(on ? allProps.filter((item) => item === prop || props.includes(item)) : props.filter((item) => item !== prop)));
   };
-  return <section className="subissues" aria-label="Child issues">
+  return <section className="subissues" aria-label="Sub-issues">
     <div className="subissues-head">
-      <h3><button type="button" className="quiet subissues-toggle" aria-expanded={open} aria-controls={id}
+      <h3 aria-level={2}><button type="button" className="quiet subissues-toggle" aria-expanded={open} aria-controls={id}
         onClick={() => { setCollapsed(open ? "true" : "false"); }}><NavIcon name="expand" />Sub-issues ({items.length})</button></h3>
       <div className="subissues-tools">
         <ToolPopover label="View options" tooltip="Customize view" icon={<ViewOptionsIcon />} wide>
@@ -171,7 +168,11 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
         </ToolPopover>
         <ToolPopover label="Display properties" tooltip="Display properties" icon={<PropertiesIcon />}>
           <div className="card-props">
-            <button type="button" className="restore" disabled={props.length === allProps.length} onClick={() => { setProps(""); }}>Restore defaults</button>
+            <button type="button" className="restore" disabled={props.length === allProps.length} onClick={(event) => {
+              setProps("");
+              // The button turns off: the first switch takes its place (P12-007).
+              event.currentTarget.parentElement?.querySelector("input")?.focus();
+            }}>Restore defaults</button>
             {allProps.map((prop) => <label key={prop} className="switch-row">
               <span>{propLabel[prop]}</span>
               <input type="checkbox" role="switch" checked={shown.has(prop)} onChange={(event) => { toggleProp(prop, event.target.checked); }} />
@@ -185,8 +186,8 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
       </div>
     </div>
     {finished && project && <div className="notice subissues-done" role="status">
-      <p>All sub-issues are done; {issue.key} is still {own.name}.</p>
-      <MarkDone issue={issue} onChanged={refresh} />
+      <p>All sub-issues are {canceled ? "done or canceled" : "done"}; {issue.key} is still {own.name}.</p>
+      <MarkDone issue={issue} onChanged={refresh} after={() => document.querySelector('.issue-view [data-prop="Status"]')} />
     </div>}
     {open && <div id={id} className="subissue-list">
       {groups.map((group) => {

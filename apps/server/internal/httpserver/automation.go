@@ -67,7 +67,7 @@ func ruleValue(workspace uuid.UUID, r tenancy.AutomationRule) api.AutomationRule
 		p := apiDefinition(*r.Published)
 		v.Published = &p
 		if r.Published.Trigger.Type == automation.Webhook {
-			path := "/api/v2/workspaces/" + workspace.String() + "/automations/" + r.ID.String() + "/webhook"
+			path := "/api/v4/workspaces/" + workspace.String() + "/automations/" + r.ID.String() + "/webhook"
 			v.WebhookPath = &path
 		}
 	}

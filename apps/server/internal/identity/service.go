@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
-	"strings"
 	"time"
 
 	"schoty/internal/db/sqlcdb"
@@ -27,7 +26,7 @@ var (
 	ErrUnauthenticated = errors.New("identity: not signed in")
 	ErrEmailTaken      = errors.New("identity: email already registered")
 	ErrInviteExists    = errors.New("identity: an open invitation already exists for this email")
-	ErrInvalidName     = errors.New("identity: display name must be 1–200 characters")
+	ErrInvalidName     = errors.New("identity: display name must be 1–200 characters on one line")
 	ErrNotFound        = errors.New("identity: not found")
 )
 
@@ -64,6 +63,7 @@ type Service struct {
 	inviteLimiter *Limiter
 	credentialIP  *Limiter // setup, invitation and password-reset attempts per client IP (ID-2)
 	reauthHourly  *Limiter // failed re-authentications per user over an hour (ID-5)
+	ended         func(user uuid.UUID)
 }
 
 type Option func(*Service)
@@ -188,13 +188,12 @@ func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, passwor
 	if !s.credentialIP.Allow("ip:" + m.IP.String()) {
 		return SessionResult{}, ErrRateLimited
 	}
-	display, normalized, err := NormalizeEmail(email)
+	display, normalized, err := newEmail(email)
 	if err != nil {
 		return SessionResult{}, err
 	}
-	name = strings.TrimSpace(name)
-	if name == "" || len([]rune(name)) > 200 {
-		return SessionResult{}, ErrInvalidName
+	if name, err = personName(name, ""); err != nil {
+		return SessionResult{}, err
 	}
 	if err := ValidatePassword(password); err != nil {
 		return SessionResult{}, err
@@ -325,7 +324,7 @@ func (s *Service) Login(ctx context.Context, m Meta, email, password string) (Se
 		}
 	}
 	if limited {
-		_ = s.audit(ctx, s.q, m, nil, "auth.login_rate_limited", "", "", nil)
+		s.auditRefusedLogin(ctx, m, "auth.login_rate_limited", normalized, err)
 		return SessionResult{}, ErrRateLimited
 	}
 	if err != nil {
@@ -348,11 +347,7 @@ func (s *Service) Login(ctx context.Context, m Meta, email, password string) (Se
 		return SessionResult{}, err
 	}
 	if uerr != nil || !ok || hash == dummyHash || u.Status != "active" || u.Kind != "person" {
-		var actor *uuid.UUID
-		if uerr == nil {
-			actor = &u.ID
-		}
-		_ = s.audit(ctx, s.q, m, actor, "auth.login_failed", "", "", nil)
+		s.auditRefusedLogin(ctx, m, "auth.login_failed", normalized, nil)
 		return SessionResult{}, ErrInvalidLogin
 	}
 	giveBack()
@@ -377,6 +372,19 @@ func (s *Service) Login(ctx context.Context, m Meta, email, password string) (Se
 		return s.audit(ctx, q, m, &u.ID, "auth.login", "user", u.ID.String(), map[string]any{"mfa_pending": mfa})
 	})
 	return res, err
+}
+
+// auditRefusedLogin records a sign-in nobody proved to be theirs: it has no actor, and the account it was for is the
+// target when there is one (QA P21-011). The address itself is not recorded: people type passwords into that field. The
+// lookup runs whether or not the account exists, so the time an answer takes says nothing about it.
+func (s *Service) auditRefusedLogin(ctx context.Context, m Meta, action, normalized string, invalid error) {
+	kind, target, details := "", "", map[string]any{"account": "unknown"}
+	if invalid == nil {
+		if u, err := s.q.GetUserByEmail(ctx, normalized); err == nil {
+			kind, target, details = "user", u.ID.String(), nil
+		}
+	}
+	_ = s.audit(ctx, s.q, m, nil, action, kind, target, details)
 }
 
 func (s *Service) hasConfirmedTOTP(ctx context.Context, user uuid.UUID) (bool, error) {
@@ -407,13 +415,25 @@ func (s *Service) Authenticate(ctx context.Context, secret string) (Principal, e
 		SecondFactor: row.SecondFactor}, nil
 }
 
+// OnSessionsEnded sets what runs after a committed change that may have ended a person's sessions, so
+// their open event streams are checked at once instead of at the next heartbeat. Call it before serving.
+func (s *Service) OnSessionsEnded(fn func(user uuid.UUID)) { s.ended = fn }
+
+// sessionsEnded reports a change that committed (err is nil) and passes err on.
+func (s *Service) sessionsEnded(user uuid.UUID, err error) error {
+	if err == nil && s.ended != nil {
+		s.ended(user)
+	}
+	return err
+}
+
 func (s *Service) Logout(ctx context.Context, m Meta, p Principal) error {
-	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+	return s.sessionsEnded(p.UserID, s.tx(ctx, func(q *sqlcdb.Queries) error {
 		if _, err := q.RevokeSession(ctx, sqlcdb.RevokeSessionParams{ID: p.SessionID, UserID: p.UserID}); err != nil {
 			return err
 		}
 		return s.audit(ctx, q, m, &p.UserID, "auth.logout", "session", p.SessionID.String(), nil)
-	})
+	}))
 }
 
 func (s *Service) User(ctx context.Context, id uuid.UUID) (sqlcdb.User, error) {
@@ -426,7 +446,7 @@ func (s *Service) Sessions(ctx context.Context, user uuid.UUID) ([]sqlcdb.ListUs
 
 // RevokeSession ends one of the caller's own sessions (404 for anyone else's).
 func (s *Service) RevokeSession(ctx context.Context, m Meta, p Principal, id uuid.UUID) error {
-	return s.tx(ctx, func(q *sqlcdb.Queries) error {
+	return s.sessionsEnded(p.UserID, s.tx(ctx, func(q *sqlcdb.Queries) error {
 		n, err := q.RevokeSession(ctx, sqlcdb.RevokeSessionParams{ID: id, UserID: p.UserID})
 		if err != nil {
 			return err
@@ -435,5 +455,5 @@ func (s *Service) RevokeSession(ctx context.Context, m Meta, p Principal, id uui
 			return ErrNotFound
 		}
 		return s.audit(ctx, q, m, &p.UserID, "auth.session_revoked", "session", id.String(), nil)
-	})
+	}))
 }

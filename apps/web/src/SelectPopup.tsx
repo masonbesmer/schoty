@@ -3,7 +3,9 @@ import "./css/select-popup.css";
 
 /** One row of a select popup; rows with the same `group` are listed under that heading, groups split by a line. */
 export type SelectItem = { id: string; label: string; icon?: ReactNode; detail?: string; group?: string;
-  /** A row listed but not pickable, with `note` saying why (A07-10). */
+  /** Quieter text after the label (the transition that leads to a status). */
+  via?: string;
+  /** A row listed but not pickable (A07-10). `note` stands on a line of its own: why not, or what picking it asks for. */
   disabled?: boolean; note?: string };
 
 const SearchIcon = () => <svg className="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
@@ -27,7 +29,7 @@ export function SelectPopup({ label, items, selected, onPick, search, multi = fa
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(() => Math.max(0, items.findIndex((item) => selected.includes(item.id))));
   const wanted = query.trim().toLowerCase();
-  const shown = onQuery || !wanted ? items : items.filter((item) => `${item.label} ${item.detail ?? ""}`.toLowerCase().includes(wanted));
+  const shown = onQuery || !wanted ? items : items.filter((item) => `${item.label} ${item.detail ?? ""} ${item.via ?? ""}`.toLowerCase().includes(wanted));
   const at = Math.min(active, shown.length - 1);
   const current = shown[at];
   const keys = (event: KeyboardEvent) => {
@@ -66,8 +68,9 @@ export function SelectPopup({ label, items, selected, onPick, search, multi = fa
             onMouseDown={(event) => { event.preventDefault(); }} onMouseMove={() => { if (index !== at) setActive(index); }} onClick={() => { if (!disabled && !item.disabled) onPick(item.id); }}>
             {item.icon && <span className="select-icon">{item.icon}</span>}
             {item.detail !== undefined && <span className="select-detail">{item.detail}</span>}
-            <span className="select-label">{item.label}</span>
-            {item.note !== undefined && <span className="select-note">{item.note}</span>}
+            <span className="select-text"><span className="select-label">{item.label}</span>
+              {item.via !== undefined && <span className="select-via">{item.via}</span>}
+              {item.note !== undefined && <span className="select-note">{item.note}</span>}</span>
             {selected.includes(item.id) && <CheckIcon />}
           </li>,
         ];

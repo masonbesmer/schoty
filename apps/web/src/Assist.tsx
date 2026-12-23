@@ -1,21 +1,26 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Dialog } from "./Dialog.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, requestKey } from "./api.ts";
 import { assistFields, money } from "./admin/AI.tsx";
-import { Alert, useAction } from "./forms.tsx";
+import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
+import { useMay } from "./may.ts";
 
 type Field = components["schemas"]["AssistField"];
 type Usage = components["schemas"]["AssistUsage"];
 type Mode = "summary" | "subtasks";
 
-/** Issue AI assist: summary and subtask suggestions from the fields the user chooses (ADR 0045). */
+/**
+ * Issue AI assist: summary and subtask suggestions from the fields the user chooses (ADR 0045). Suggesting subtasks spends the
+ * workspace's budget on something only people who can create issues there can use, so only they are offered it (P17-003, P23-025).
+ */
 export function Assist({ issue }: { issue: Issue }) {
   const { workspace } = useScope();
   const key = useKey();
   const [mode, setMode] = useState<Mode>();
+  const { edit } = useMay(issue.projectId);
   const providers = useQuery({
     queryKey: key("assist-providers"),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/assist-providers", { params: { path: { workspace } }, signal })).items,
@@ -23,14 +28,18 @@ export function Assist({ issue }: { issue: Issue }) {
   const usable = (providers.data ?? []).filter((p) => p.allowedFields.length > 0);
   if (usable.length === 0) return null;
   return <section aria-labelledby="assist-title">
-    <h3 id="assist-title">AI assist</h3>
+    <h3 aria-level={2} id="assist-title">AI assist</h3>
     <div className="actions">
       <button type="button" className="secondary" onClick={() => { setMode("summary"); }}>Summarize</button>
-      <button type="button" className="secondary" onClick={() => { setMode("subtasks"); }}>Suggest subtasks</button>
+      {edit && <button type="button" className="secondary" onClick={() => { setMode("subtasks"); }}>Suggest sub-issues</button>}
     </div>
     {mode && <AssistDialog issue={issue} mode={mode} providers={usable} onClose={() => { setMode(undefined); }} />}
   </section>;
 }
+
+/** The fields ticked at first: the title, else all that the provider may receive. */
+const startWith = (provider: components["schemas"]["AssistProvider"] | undefined): Field[] =>
+  !provider || provider.allowedFields.includes("title") ? ["title"] : provider.allowedFields;
 
 function AssistDialog({ issue, mode, providers, onClose }: {
   issue: Issue; mode: Mode; providers: components["schemas"]["AssistProvider"][]; onClose: () => void;
@@ -40,7 +49,7 @@ function AssistDialog({ issue, mode, providers, onClose }: {
   const action = useAction();
   const create = useAction();
   const [providerId, setProviderId] = useState(providers[0]?.id ?? "");
-  const [fields, setFields] = useState<Field[]>(["title"]);
+  const [fields, setFields] = useState<Field[]>(() => startWith(providers[0]));
   const [result, setResult] = useState<{ summary?: string; subtasks?: string[]; usage: Usage }>();
   const [created, setCreated] = useState<Record<string, string>>({});
   const provider = providers.find((p) => p.id === providerId);
@@ -48,9 +57,8 @@ function AssistDialog({ issue, mode, providers, onClose }: {
   const chosen = fields.filter((f) => provider?.allowedFields.includes(f));
   const path = { workspace, issue: issue.id };
 
-  return <Dialog title={mode === "summary" ? "Summarize issue" : "Suggest subtasks"} onClose={onClose}>
-    <form onSubmit={(event) => {
-      event.preventDefault();
+  return <Dialog title={mode === "summary" ? "Summarize issue" : "Suggest sub-issues"} onClose={onClose}>
+    <Form action={action} submit={() => {
       setResult(undefined);
       void action.run(async () => {
         const body = { providerId, fields: chosen };
@@ -59,27 +67,32 @@ function AssistDialog({ issue, mode, providers, onClose }: {
           : data(await api.POST("/workspaces/{workspace}/issues/{issue}/ai/subtasks", { params: { path }, body })));
       });
     }}>
-      <fieldset disabled={action.busy}>
-        <label className="field"><span>Provider</span>
-          <select value={providerId} onChange={(event) => { setProviderId(event.target.value); }} data-autofocus>
-            {providers.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.model})</option>)}
-          </select>
-        </label>
-        <fieldset className="checks" aria-describedby="assist-fields-note">
-          <legend>Fields to send</legend>
-          <p id="assist-fields-note" className="muted">Only the fields you check leave this server, and only to the chosen provider.</p>
-          <div className="check-row">{allowed.map((f) => <label key={f.id} className="check">
-            <input type="checkbox" checked={fields.includes(f.id)}
-              onChange={(event) => { setFields(event.target.checked ? [...fields, f.id] : fields.filter((x) => x !== f.id)); }} /> {f.label}
-          </label>)}</div>
-        </fieldset>
-        <Alert>{action.error}</Alert>
-        <button type="submit" disabled={chosen.length === 0}>{action.busy ? "Asking…" : mode === "summary" ? "Summarize" : "Suggest subtasks"}</button>
+      <label className="field"><span>Provider</span>
+        <select value={providerId} data-autofocus onChange={(event) => {
+          const next = providers.find((p) => p.id === event.target.value);
+          setProviderId(event.target.value);
+          // What was ticked stays, unless this provider may receive none of it (P23-012).
+          if (!fields.some((field) => next?.allowedFields.includes(field))) setFields(startWith(next));
+        }}>
+          {providers.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.model})</option>)}
+        </select>
+      </label>
+      <fieldset className="checks" aria-describedby="assist-fields-note">
+        <legend>Fields to send</legend>
+        <p id="assist-fields-note" className="muted">Only the fields you check leave this server, and only to the chosen provider.</p>
+        <div className="check-row">{allowed.map((f) => <label key={f.id} className="check">
+          <input type="checkbox" checked={fields.includes(f.id)}
+            onChange={(event) => { setFields(event.target.checked ? [...fields, f.id] : fields.filter((x) => x !== f.id)); }} /> {f.label}
+        </label>)}</div>
       </fieldset>
-    </form>
+      <FormError />
+      {chosen.length === 0 && <p id="assist-none" className="hint">Tick at least one field to send.</p>}
+      <DialogActions cancel={result ? "Done" : "Cancel"}><button type="submit" disabled={chosen.length === 0} aria-describedby={chosen.length === 0 ? "assist-none" : undefined}>
+        {action.busy ? "Asking…" : mode === "summary" ? "Summarize" : "Suggest sub-issues"}</button></DialogActions>
+    </Form>
     {result && <div role="status" aria-label="Result">
       {result.summary !== undefined && <p className="assist-summary">{result.summary}</p>}
-      {result.subtasks && <ul className="records" aria-label="Suggested subtasks">{result.subtasks.map((title) => <li key={title} className="trash-row">
+      {result.subtasks && <ul className="records" aria-label="Suggested sub-issues">{result.subtasks.map((title) => <li key={title} className="trash-row">
         <span>{title}</span>
         {created[title]
           ? <span className="muted">Created {created[title]}</span>
@@ -89,7 +102,7 @@ function AssistDialog({ issue, mode, providers, onClose }: {
             }));
             setCreated((c) => ({ ...c, [title]: child.key }));
             await refresh();
-          })}>Create<span className="visually-hidden"> subtask {title}</span></button>}
+          })}>Create<span className="visually-hidden"> sub-issue {title}</span></button>}
       </li>)}</ul>}
       <Alert>{create.error}</Alert>
       <p className="muted">Generated by a model; check it before relying on it. {usageText(result.usage)}</p>

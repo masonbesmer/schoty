@@ -10,6 +10,7 @@ import { Members } from "./Access.tsx";
 import { Backups } from "./Backups.tsx";
 import { DeleteWorkspace } from "../Workspaces.tsx";
 import { useWorkspace } from "./Publications.tsx";
+import { Forbidden } from "./common.tsx";
 import { Export, Import, Storage } from "./Export.tsx";
 import { GitHub } from "./GitHub.tsx";
 import { TypesAndFields } from "./Config.tsx";
@@ -23,17 +24,17 @@ import "../css/settings.css";
 // Grouped by scope (ADR 0133, IA-03); route ids and labels are unchanged.
 const sections = [
   { id: "projects", label: "Projects", admin: false, group: "Workspace" },
-  { id: "workspace", label: "Workspace", admin: true, group: "Workspace" },
+  { id: "workspace", label: "Workspace", admin: true, group: "Workspace", what: "workspace settings" },
   { id: "members", label: "Members", admin: true, group: "Workspace" },
   { id: "audit", label: "Audit log", admin: true, instance: true, group: "Workspace" },
   { id: "fields", label: "Types and fields", admin: true, group: "Issues" },
   { id: "workflows", label: "Workflows", admin: true, group: "Issues" },
-  { id: "github", label: "Git", admin: true, group: "Integrations" },
+  { id: "github", label: "Git", admin: true, group: "Integrations", what: "Git connections" },
   { id: "plugins", label: "Plugins", admin: true, group: "Integrations" },
-  { id: "service-identities", label: "Service identities", admin: true, group: "Agents & AI" },
-  { id: "ai-providers", label: "AI providers", admin: true, group: "Agents & AI" },
-  { id: "budgets", label: "Budgets", admin: true, group: "Agents & AI" },
-  { id: "agent-profiles", label: "Agent profiles", admin: true, group: "Agents & AI" },
+  { id: "service-identities", label: "Service identities", admin: true, group: "Agents and AI" },
+  { id: "ai-providers", label: "AI providers", admin: true, group: "Agents and AI", what: "AI providers" },
+  { id: "budgets", label: "Budgets", admin: true, group: "Agents and AI" },
+  { id: "agent-profiles", label: "Agent profiles", admin: true, group: "Agents and AI" },
   { id: "data", label: "Data", admin: true, group: "Data and backups" },
   { id: "backups", label: "Backups and import", admin: false, instance: true, group: "Data and backups" },
   { id: "notifications", label: "Notifications", admin: false, group: "Personal" },
@@ -45,8 +46,12 @@ export function Settings({ section }: { section: string }) {
   const route = useRoute();
   const nav = useRef<HTMLElement>(null);
   const visible = sections.filter((item) => !item.admin && !("instance" in item) || item.admin && isWorkspaceAdmin(role) || "instance" in item && instanceAdmin);
+  // The audit log has a notice of its own: instance administrators may read it too.
+  const refused = section === "audit" ? undefined : sections.find((item) => item.id === section && !visible.includes(item));
   let content;
-  switch (section) {
+  // One notice for every section someone opens by its address but may not use (P22-013).
+  if (refused) content = <Forbidden what={"what" in refused ? refused.what : refused.label.toLowerCase()} {...(!refused.admin && { who: "instance administrators" })} />;
+  else switch (section) {
     case "workspace": content = <><WorkspaceSettings /><TwoFactorPolicy />{role === "owner" && <WorkspaceDeletion />}</>; break;
     case "plugins": content = <Plugins />; break;
     case "audit": content = <AuditLog />; break;
@@ -55,12 +60,12 @@ export function Settings({ section }: { section: string }) {
     case "ai-providers": content = <AIProviders />; break;
     case "budgets": content = <Budgets />; break;
     case "agent-profiles": content = <AgentProfiles />; break;
-    case "notifications": content = <><ProjectLevels /><Preferences open /></>; break;
+    case "notifications": content = <><ProjectLevels /><Preferences page /></>; break;
     case "fields": content = <TypesAndFields />; break;
     case "workflows": content = <Workflows />; break;
-    case "github": content = isWorkspaceAdmin(role) ? <GitHub /> : <p className="notice">Only workspace owners and admins manage GitHub.</p>; break;
-    case "data": content = isWorkspaceAdmin(role) ? <><Storage /><Export /></> : <p className="notice">Only workspace owners and admins manage data.</p>; break;
-    case "backups": content = instanceAdmin ? <><Backups /><Import /></> : <p className="notice">Only instance administrators manage backups.</p>; break;
+    case "github": content = <GitHub />; break;
+    case "data": content = <><Storage /><Export /></>; break;
+    case "backups": content = <><Backups /><Import /></>; break;
     default: content = <Projects />;
   }
   const current = sections.some((item) => item.id === route.settings) ? route.settings : "projects";
@@ -70,8 +75,7 @@ export function Settings({ section }: { section: string }) {
     if (!strip || getComputedStyle(strip).flexDirection !== "row") return;
     strip.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [current]);
-  return <section aria-labelledby="settings-title" className="settings">
-    <h2 id="settings-title" className="visually-hidden">Settings</h2>
+  return <section aria-label="Settings" className="settings">
     <div className="settings-layout">
       <nav ref={nav} className="settings-nav" aria-label="Settings sections">{groups.map((group) => {
         const items = visible.filter((item) => item.group === group);

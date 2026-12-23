@@ -35,10 +35,12 @@ type transitionState struct {
 type pullLink struct{ state, ci *string }
 
 // TransitionRuleError is a failed condition or validator with the kinds of the rules
-// that decided it; it never carries the facts those rules read.
+// that decided it; it never carries the facts those rules read. Unmet says what every
+// unmet rule asks for (ADR 0179), where the caller may be told.
 type TransitionRuleError struct {
 	err   error
 	Rules []api.WorkflowRuleKind
+	Unmet []api.UnmetRule
 }
 
 func (e TransitionRuleError) Error() string { return e.err.Error() }
@@ -145,6 +147,48 @@ func (s transitionState) hasIncomplete(relation string) bool {
 	return false
 }
 
+// refused is the error of a transition whose rule fails, or nil when it passes.
+func (s transitionState) refused(reason error, rule *api.WorkflowRule) error {
+	ok, kinds := flow.Explain(rule, s.leaf)
+	if ok {
+		return nil
+	}
+	return TransitionRuleError{err: reason, Rules: kinds, Unmet: s.unmet(rule)}
+}
+
+// unmet describes the parts of rule the issue does not meet, for its editors: the fields and the approvals they ask for.
+func (s transitionState) unmet(rule *api.WorkflowRule) []api.UnmetRule {
+	out := []api.UnmetRule{}
+	for _, leaf := range flow.Unmet(rule, s.leaf) {
+		value := api.UnmetRule{Kind: string(leaf.Kind), FieldId: leaf.FieldId, Needed: leaf.Count}
+		if leaf.FieldId != nil {
+			if field, ok := s.rules[*leaf.FieldId]; ok {
+				value.FieldName = &field.definition.Name
+			}
+		}
+		if leaf.Kind == "approvals" {
+			given, role := int32(s.approved(leaf.Role)), api.UnmetRuleRole("contributor")
+			if leaf.Role != nil {
+				role = api.UnmetRuleRole(*leaf.Role)
+			}
+			value.Given, value.Role = &given, &role
+		}
+		out = append(out, value)
+	}
+	return out
+}
+
+// approved counts the approvals that an approvals rule for role takes.
+func (s transitionState) approved(role *api.WorkflowRuleRole) int {
+	count := 0
+	for _, approver := range s.approvers {
+		if approver == access.Manager || approver == access.Contributor && (role == nil || *role == "contributor") {
+			count++
+		}
+	}
+	return count
+}
+
 func (s transitionState) leaf(rule *api.WorkflowRule) bool {
 	switch rule.Kind {
 	case "role":
@@ -194,19 +238,14 @@ func (s transitionState) leaf(rule *api.WorkflowRule) bool {
 		}
 		return counted > 0
 	case "approvals":
-		approved := 0
-		for _, role := range s.approvers {
-			if role == access.Manager || role == access.Contributor && (rule.Role == nil || *rule.Role == "contributor") {
-				approved++
-			}
-		}
-		return approved >= int(*rule.Count)
+		return s.approved(rule.Role) >= int(*rule.Count)
 	default:
 		return false
 	}
 }
 
-func (s *Service) ListIssueTransitions(ctx context.Context, actor, workspace, id uuid.UUID) (api.WorkflowTransitionPage, int64, error) {
+// ListIssueTransitions lists the status changes the actor can make now; with to, also the route to that status.
+func (s *Service) ListIssueTransitions(ctx context.Context, actor, workspace, id uuid.UUID, to *string) (api.WorkflowTransitionPage, int64, error) {
 	page := api.WorkflowTransitionPage{Items: []api.AvailableTransition{}, Warnings: []string{}}
 	var version int64
 	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
@@ -250,22 +289,91 @@ func (s *Service) ListIssueTransitions(ctx context.Context, actor, workspace, id
 			// A transition whose condition fails is listed with the kinds of the failed rules, so clients can show it
 			// disabled with the reason instead of leaving it out (ADR 0155).
 			if ok, kinds := flow.Explain(edge.Condition, state.leaf); ok {
-				page.Items = append(page.Items, api.AvailableTransition{Id: edge.Id, Name: edge.Name, To: edge.To})
+				unmet := state.unmet(edge.Validator)
+				page.Items = append(page.Items, api.AvailableTransition{Id: edge.Id, Name: edge.Name, To: edge.To, UnmetRules: &unmet})
 			} else {
 				failed := make([]string, 0, len(kinds))
 				for _, kind := range kinds {
 					failed = append(failed, string(kind))
 				}
-				unavailable = append(unavailable, api.UnavailableTransition{Id: edge.Id, Name: edge.Name, To: edge.To, FailedRules: failed})
+				unmet := state.unmet(edge.Condition)
+				unavailable = append(unavailable, api.UnavailableTransition{Id: edge.Id, Name: edge.Name, To: edge.To, FailedRules: failed, UnmetRules: &unmet})
 			}
 		}
 		page.Unavailable = &unavailable
+		if to != nil {
+			route := transitionRoute(def, state, row.Status, *to)
+			page.Route = &route
+		}
 		if len(page.Items) > 0 && state.hasIncomplete("blocked-by") {
 			page.Warnings = append(page.Warnings, blockedWarning)
 		}
 		return nil
 	})
 	return page, version, err
+}
+
+// transitionRoute is the shortest run of defined transitions from status from to status to whose rules all pass for the
+// actor now. As in reaches, no rule reads what changes on the way, except approvals, which count for the current
+// status only: after the first step there are none. Done and Canceled statuses only end a route. Without a route it
+// names the rules on the transitions out of the statuses that were reached.
+func transitionRoute(def api.WorkflowDefinition, state transitionState, from, to string) api.TransitionRoute {
+	route := api.TransitionRoute{Steps: []api.AvailableTransition{}}
+	if from == to {
+		return route
+	}
+	later := state
+	later.approvers = nil
+	came := map[string]api.WorkflowTransition{}
+	reached := map[string]bool{from: true}
+	closed := func(status string) bool {
+		st, ok := flow.Status(def, status)
+		return ok && (st.Category == "done" || st.Category == "canceled")
+	}
+	unmet := map[uuid.UUID][]api.UnmetRule{}
+	for queue := []string{from}; len(queue) > 0 && !reached[to]; queue = queue[1:] {
+		at := later
+		if queue[0] == from {
+			at = state
+		}
+		for _, edge := range def.Transitions {
+			if edge.From != queue[0] || reached[edge.To] || edge.To != to && closed(edge.To) {
+				continue
+			}
+			if missing := append(at.unmet(edge.Condition), at.unmet(edge.Validator)...); len(missing) > 0 {
+				unmet[edge.Id] = missing
+				continue
+			}
+			reached[edge.To], came[edge.To] = true, edge
+			queue = append(queue, edge.To)
+		}
+	}
+	if reached[to] {
+		for status := to; status != from; status = came[status].From {
+			edge := came[status]
+			route.Steps = append(route.Steps, api.AvailableTransition{Id: edge.Id, Name: edge.Name, To: edge.To})
+		}
+		slices.Reverse(route.Steps)
+		return route
+	}
+	// Only the stops on a way there: the refused transitions into statuses from which defined ones lead to the target.
+	leads := map[string]bool{to: true}
+	for grew := true; grew; {
+		grew = false
+		for _, edge := range def.Transitions {
+			if leads[edge.To] && !leads[edge.From] && !closed(edge.From) {
+				leads[edge.From], grew = true, true
+			}
+		}
+	}
+	missing := []api.UnmetRule{}
+	for _, edge := range def.Transitions {
+		if leads[edge.To] && !reached[edge.To] {
+			missing = append(missing, unmet[edge.Id]...)
+		}
+	}
+	route.UnmetRules = &missing
+	return route
 }
 
 func (s *Service) TransitionIssue(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.IssueTransition) (Issue, error) {
@@ -386,7 +494,7 @@ func (m issueMutation) checkArrival(ctx context.Context, row sqlcdb.Issue, sourc
 	if err != nil || reached {
 		return err
 	}
-	return TransitionRuleError{ErrMoveStatusUnreachable, failed}
+	return TransitionRuleError{err: ErrMoveStatusUnreachable, Rules: failed}
 }
 
 // reaches reports whether the actor could put the issue, as it is now, into its status in project p under def: it is
@@ -493,8 +601,8 @@ func (m issueMutation) statusChanged(ctx context.Context, row sqlcdb.Issue, p Pr
 func (m issueMutation) applyTransition(ctx context.Context, row sqlcdb.Issue, p Project, edge api.WorkflowTransition,
 	state transitionState, fields *api.IssueFieldValues, warnings *[]string,
 ) (sqlcdb.Issue, error) {
-	if ok, kinds := flow.Explain(edge.Condition, state.leaf); !ok {
-		return row, TransitionRuleError{ErrTransitionUnavailable, kinds}
+	if err := state.refused(ErrTransitionUnavailable, edge.Condition); err != nil {
+		return row, err
 	}
 	if err := m.applyCustomFields(ctx, row, p.ID, fields, false); err != nil {
 		return row, err
@@ -504,8 +612,8 @@ func (m issueMutation) applyTransition(ctx context.Context, row sqlcdb.Issue, p 
 			return row, err
 		}
 	}
-	if ok, kinds := flow.Explain(edge.Validator, state.leaf); !ok {
-		return row, TransitionRuleError{ErrTransitionValidator, kinds}
+	if err := state.refused(ErrTransitionValidator, edge.Validator); err != nil {
+		return row, err
 	}
 	acknowledged := false
 	if warnings != nil {

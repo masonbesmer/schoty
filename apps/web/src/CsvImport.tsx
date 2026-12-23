@@ -1,13 +1,17 @@
 import type { components } from "@schoty/sdk";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api, data, requestKey } from "./api.ts";
-import { assign, csvRecords, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, nameColumns, rowError, separatorHint, type CsvField, type CsvMapping } from "./csv.ts";
+import { assign, csvRecords, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, nameColumns, repeatedColumn, rowError, separatorHint, unreadable, type CsvField, type CsvMapping } from "./csv.ts";
 import { assignField, guessFieldMapping, type CsvFieldMapping } from "./csv.ts";
 import { projectFields } from "./grouping.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { isWorkspaceAdmin, useProjectTypes, useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
 import { href, follow } from "./route.ts";
-import { formatStamp } from "./time.ts";
+import { formatDateTime } from "./time.ts";
+import { DownloadIcon } from "./icons/board.tsx";
+import { issueCount } from "./naming.ts";
+import { Popover } from "./Popover.tsx";
+import { TableScroll } from "./Table.tsx";
 
 type Result = components["schemas"]["CsvImportResult"];
 type Preset = "jira" | "linear";
@@ -29,7 +33,7 @@ export function CsvImport({ project }: { project: Project }) {
   const [mapping, setMapping] = useState<CsvMapping>({});
   // Columns read as custom field values (QA A17-4), offered for the project's active fields.
   const customFields = projectFields([useProjectTypes(project.id).data]);
-  const fieldNames = new Map(customFields.map((field) => [field.id, field.definition.name]));
+  const definitions = new Map(customFields.map((field) => [field.id, field.definition]));
   const [fieldMapping, setFieldMapping] = useState<CsvFieldMapping>({});
   const [fallback, setFallback] = useState(false);
   const [unfollow, setUnfollow] = useState(false);
@@ -42,6 +46,9 @@ export function CsvImport({ project }: { project: Project }) {
   useEffect(() => { if (result?.committed) imported.current?.focus({ preventScroll: true }); }, [result]);
   const changed = () => { setPreview(undefined); setResult(undefined); setImportKey(undefined); };
   const problem = preset ? undefined : mappingProblem(mapping);
+  // What only another file, or leaving a column out, can solve: said before the preview, which stays off (QA P08-005, P08-006).
+  const separator = source && separatorHint(source.headers);
+  const refused = separator ?? (source && !preset ? repeatedColumn(source.headers, mapping, fieldMapping) : undefined);
 
   const form = (file: File) => {
     const body = new FormData();
@@ -79,6 +86,7 @@ export function CsvImport({ project }: { project: Project }) {
   const shown = result ?? preview;
   const ready = preview !== undefined && preview.rows.every((row) => row.outcome === "valid");
   const repeated = preview?.rows.filter((row) => row.importedAs).length ?? 0;
+  const again = Boolean(preview?.importedAt) || repeated > 0;
   return <div>
     <h2 id="import-title">Import CSV</h2>
     <p className="instruction">Each row becomes an issue in {project.name}. Up to 1,000 rows and 5 MiB per file; split larger exports into several files.
@@ -93,7 +101,10 @@ export function CsvImport({ project }: { project: Project }) {
         if (!file) return;
         void action.run(async () => {
           // The first 64 KiB hold the header row of any file the server accepts; the next rows show whether assignees are emails.
-          const records = csvRecords(await file.slice(0, 65_536).text(), 51);
+          const first = await file.slice(0, 65_536).arrayBuffer();
+          const unusable = unreadable(new Uint8Array(first));
+          if (unusable) throw new Error(unusable);
+          const records = csvRecords(new TextDecoder().decode(first), 51);
           // The server trims headers, so the mapping names them trimmed (QA A08-1).
           const headers = (records[0] ?? [""]).map((header) => header.trim());
           records[0] = headers;
@@ -111,7 +122,7 @@ export function CsvImport({ project }: { project: Project }) {
         <option value="">My mapping below</option><option value="jira">Jira export (preset)</option><option value="linear">Linear export (preset)</option>
       </select></label>
       {preset && <p className="muted">The preset maps the export’s columns when you preview; you can change the mapping afterwards. Assignee columns hold names, so they are not imported.</p>}
-      {source && !preset && <div className="table-scroll" tabIndex={0} role="region" aria-label="Column mapping"><table className="issues import-table">
+      {source && !preset && !separator && <TableScroll label="Column mapping"><table className="issues import-table">
         <caption>Column mapping</caption>
         <thead><tr><th scope="col">Column</th><th scope="col">Imported as</th></tr></thead>
         <tbody>{distinctHeaders(source.headers).map((header) => <tr key={header}>
@@ -132,35 +143,35 @@ export function CsvImport({ project }: { project: Project }) {
           {source.names.includes(header) && <p className="hint">This column lists names, not emails, so it is not imported: assignees are matched by email only.
             A Schoty export lists assignees by name; assign them after importing.</p>}</td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></TableScroll>}
       <label className="check"><input type="checkbox" checked={fallback} onChange={(event) => { setFallback(event.target.checked); changed(); }} />
         Import rows whose status is not in the workflow at the workflow’s first status</label>
       <label className="check"><input type="checkbox" checked={unfollow} onChange={(event) => { setUnfollow(event.target.checked); }} />
         Don’t follow imported issues (no notifications of their comments and status changes as their creator)</label>
-      {source && separatorHint(source.headers) && <p className="notice error" role="alert">{separatorHint(source.headers)}</p>}
-      {problem && source && <p className="muted">{problem}</p>}
+      {refused && <p className="notice error" role="alert">{refused}</p>}
+      {problem && source && !separator && <p className="muted">{problem}</p>}
       <div className="actions">
-        <button type="button" className="secondary" disabled={!source || Boolean(problem)} onClick={() => { if (source) runPreview(source.file); }}>Preview</button>
+        <button type="button" className="secondary" disabled={!source || Boolean(problem ?? refused)} onClick={() => { if (source) runPreview(source.file); }}>Preview</button>
         <button type="button" disabled={!source || !ready || result?.committed === true} onClick={() => { if (source) runImport(source.file); }}>
-          Import {preview ? `${String(preview.rows.length)} ${preview.rows.length === 1 ? "issue" : "issues"}` : ""}</button>
+          Import {preview ? `${issueCount(preview.rows.length)}${again ? " again" : ""}` : ""}</button>
       </div>
     </fieldset>
     <Alert>{action.error}</Alert>
     {preview && !ready && !result && <p className="notice error" role="alert">Fix the rows with errors in the file or the mapping, then preview again.</p>}
     {preview && !result && <p className="notice" role="status">
       Importing runs {project.name}’s automations on each new issue, as for issues created by hand: they may change the assignees, labels, dates or status the file gives.</p>}
-    {preview?.importedAt && !result && <p className="notice" role="status">
-      This file was already imported into {project.name} on {formatStamp(preview.importedAt)}. Importing it again creates its issues again.</p>}
-    {repeated > 0 && !result && <p className="notice" role="status">
-      {repeated === 1 ? "1 row has" : `${String(repeated)} rows have`} the external key of an issue an earlier import into {project.name} created. Importing creates {repeated === 1 ? "it" : "them"} again; remove {repeated === 1 ? "that row" : "those rows"} from the file to avoid duplicates.</p>}
+    {again && !result && <div className="notice warning" role="alert">
+      <strong>Importing creates duplicates.</strong>{" "}
+      {preview?.importedAt && `This file was already imported into ${project.name} on ${formatDateTime(preview.importedAt)}. `}
+      {repeated > 0 && `${repeated === 1 ? "1 row is" : `${String(repeated)} rows are`} already here from an earlier import (see Notes below); remove ${repeated === 1 ? "it" : "them"} from the file to avoid a second copy.`}</div>}
     {result?.committed === false && <p className="notice error" role="alert">Nothing was imported: some rows have errors.</p>}
     {result?.committed && <div className="notice" role="status" tabIndex={-1} ref={imported}>
-      <p>Imported {result.rows.length} {result.rows.length === 1 ? "issue" : "issues"}.</p>
+      <p>Imported {issueCount(result.rows.length)}.</p>
       <ul className="records" aria-label="Imported issues">{result.rows.map((row) => row.key && <li key={row.row}>
         <a href={href({ workspace, project: project.id, issue: row.key })} onClick={(event) => { follow(event, { workspace, project: project.id, issue: row.key }); }}><code>{row.key}</code></a>{row.externalKey && <span className="muted"> from {row.externalKey}</span>}
       </li>)}</ul>
     </div>}
-    {shown && !result?.committed && <div className="table-scroll" tabIndex={0} role="region" aria-label={result ? "Import result" : "Preview"}><table className="issues import-table">
+    {shown && !result?.committed && <TableScroll label={result ? "Import result" : "Preview"}><table className="issues import-table">
       <caption>{result ? "Import result" : "Preview"}</caption>
       <thead><tr><th scope="col">Row</th><th scope="col">Title</th><th scope="col">Outcome</th><th scope="col">Status</th><th scope="col">Notes</th></tr></thead>
       <tbody>{shown.rows.map((row) => <tr key={row.row}>
@@ -169,42 +180,56 @@ export function CsvImport({ project }: { project: Project }) {
         <td>{outcomeLabel[row.outcome]}</td>
         <td>{row.status ? statuses.get(row.status) ?? row.status : "—"}</td>
         <td className="text"><ul className="notes">
-          {row.errors.map((error, at) => <li key={`${String(at)}:${error.field}:${error.code}`} className="danger">{rowError(error, fieldNames)}</li>)}
+          {row.errors.map((error, at) => <li key={`${String(at)}:${error.field}:${error.code}`} className="danger">{rowError(error, definitions)}</li>)}
           {row.statusFallback && <li>Status is not in the workflow; imported at the first status</li>}
           {row.newLabels && row.newLabels.length > 0 && <li>Creates labels {row.newLabels.join(", ")}</li>}
           {row.externalKey && <li>External key {row.externalKey}</li>}
-          {row.importedAs && <li>Already imported as {row.importedAs}; importing again creates a second issue</li>}
+          {row.importedAs && <li>Already imported as {row.importedAs}</li>}
         </ul></td>
       </tr>)}</tbody>
-    </table></div>}
+    </table></TableScroll>}
   </div>;
 }
 
-/** Downloads a saved view as CSV (up to 10,000 issues; X-Truncated says when more match). */
+/**
+ * A saved view's "Export CSV" (ADR 0058): a button that opens the choices and the download, so that the option and what
+ * comes of it do not crowd the view's header (P08-004, P06-015, P08-011). Up to 10,000 issues; X-Truncated says when more match.
+ */
 export function ExportCsv({ view }: { view: SavedView }) {
   const { workspace, role } = useScope();
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
   const action = useAction();
-  const [truncated, setTruncated] = useState(false);
+  const [saved, setSaved] = useState("");
   // Owners and administrators see members' emails, so they may export assignees by email and import the file back (ADR 0105).
   const [emails, setEmails] = useState(false);
   return <>
-    {isWorkspaceAdmin(role) && <label className="check"><input type="checkbox" checked={emails} onChange={(event) => { setEmails(event.target.checked); }} />
-      Assignees as emails</label>}
-    <button type="button" className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-      const result = await api.GET("/workspaces/{workspace}/views/{view}/export.csv", {
-        params: { path: { workspace, view: view.id }, query: emails ? { emails: true } : {} }, parseAs: "blob" });
-      const blob = data(result);
-      setTruncated(result.response.headers.get("X-Truncated") === "true");
-      const name = downloadName(result.response.headers.get("Content-Disposition"), "view.csv");
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = name;
-      link.click();
-      // Revoked later: the download may start after click() returns.
-      setTimeout(() => { URL.revokeObjectURL(url); }, 60_000);
-    })}>Export CSV</button>
-    {truncated && <p className="notice" role="status">The file holds the first 10,000 issues of this view.</p>}
-    <Alert>{action.error}</Alert>
+    <button ref={button} type="button" className="secondary export-csv" popoverTarget={`${id}-pop`}><DownloadIcon /><span>Export CSV</span></button>
+    <Popover id={`${id}-pop`} anchor={button} label="Export CSV" className="head-pop export-pop" onClosed={() => { setSaved(""); }}>
+      <p>Saves this view’s issues as a CSV file for a spreadsheet, up to 10,000.</p>
+      {isWorkspaceAdmin(role) && <label className="check"><input type="checkbox" checked={emails} aria-describedby={`${id}-emails`} onChange={(event) => { setEmails(event.target.checked); }} />
+        Assignees as emails</label>}
+      {isWorkspaceAdmin(role) && <p id={`${id}-emails`} className="hint">Instead of names, so that the file can be imported again with its assignees.</p>}
+      <button type="button" data-autofocus disabled={action.busy} onClick={() => void action.run(async () => {
+        setSaved("");
+        const result = await api.GET("/workspaces/{workspace}/views/{view}/export.csv", {
+          params: { path: { workspace, view: view.id }, query: emails ? { emails: true } : {} }, parseAs: "blob" });
+        const blob = data(result);
+        const name = downloadName(result.response.headers.get("Content-Disposition"), "view.csv");
+        // Excel reads a file without a byte order mark in the computer's own encoding and garbles names and titles (P08-014).
+        const url = URL.createObjectURL(new Blob(["\uFEFF", blob], { type: "text/csv;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = name;
+        link.click();
+        // Revoked later: the download may start after click() returns.
+        setTimeout(() => { URL.revokeObjectURL(url); }, 60_000);
+        const count = csvRecords(await blob.text(), Infinity).length - 1;
+        setSaved(result.response.headers.get("X-Truncated") === "true"
+          ? `Downloaded the first ${count.toLocaleString("en-US")} issues. This view has more: filter it to export the rest.` : `Downloaded ${issueCount(count)}.`);
+      })}>{action.busy ? "Preparing…" : "Download CSV"}</button>
+      <p role="status" className="export-done">{saved}</p>
+      <Alert>{action.error}</Alert>
+    </Popover>
   </>;
 }

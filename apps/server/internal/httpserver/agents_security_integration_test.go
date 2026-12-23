@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"schoty/internal/httpserver"
@@ -22,7 +23,8 @@ func TestAgentRunMoneyBudgetsCannotBeBypassed(t *testing.T) {
 	issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Spend"}, "", "m1")
 	runs := workspace + "/issues/" + issue["id"].(string) + "/agent-runs"
 	body := fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"], "budgetEstimate": fieldObject{"currency": "USD"}}
-	if out, _ := issueRequest(t, owner, 409, "POST", runs, body, "", ""); out["code"] != "budget_currency_mismatch" {
+	if out, _ := issueRequest(t, owner, 409, "POST", runs, body, "", ""); out["code"] != "budget_currency_mismatch" ||
+		!strings.Contains(out["title"].(string), "counted in USD, but the workspace's budget is in EUR") {
 		t.Fatalf("a zero estimate in another currency: %v", out)
 	}
 	delete(body, "budgetEstimate")

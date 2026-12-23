@@ -4,6 +4,18 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-23 — API version 4 (ADR 0182, Schoty 4.0.0)
+
+- **Server/contract now:** the API is served under `/api/v4`; every request under `/api/v2` answers 410 `api_version_removed`. Names inside the contract did not change. The server also refuses request properties and parameters the contract does not have (ADR 0174).
+- **iOS today:** iOS 2.0.0 (200) calls `/api/v2`, so it does not work against a 4.0 server: every request, sign-in included, gets the 410 title. `packages/sdk-swift` still holds the `/api/v2` client.
+- **iOS needs:** regenerate the Swift SDK from the contract (the server URL becomes `/api/v4`); move saved accounts from `/api/v2` addresses to `/api/v4` as 2.0 did for `/api/v1`; use `/api/v4/events` for the stream and the `/api/v4` paths in the native sign-in; check every request against ADR 0174, since unknown properties are refused; a new build and version. The iOS helper scripts `deploy/app-store-seed.py` and `deploy/posture-tour-prep.sh` still call `/api/v2` and move with the app.
+
+## 2026-12-20 — Projects landing page (ADR 0163)
+
+- **Web now:** the workspace root leads with the projects holding the user's open issues (counts, overdue, three nearest-due issues) and lists the rest compactly. Web only; no contract change.
+- **iOS today:** its project list shows projects only.
+- **iOS needs:** optionally, the same "where your work is" grouping on its project list, from `GET …/me/dashboard`.
+
 ## 2026-12-18 — QA fixes W3 (ADR 0160): optional project type bindings
 
 - **Server/contract now:** `ProjectIssueTypeInput.fields` is optional; left out, `PUT …/projects/{project}/issue-types/{typeId}` changes only `active` and keeps the field bindings. `ServiceIdentity.plugin` (optional) marks an identity an installed plugin manages, `ProjectGrant.pluginName` (optional) names the plugin holding a grant, and `GET …/service-identities` no longer lists identities of uninstalled plugins. New refusals: 409 `name_taken` for duplicate issue type, workflow, Git connection, service identity and pipeline names; select field choices with the same name are 422 `invalid_definition`; field-definition refusals now have specific titles. The Go server and TypeScript SDK were regenerated; the Swift SDK in `packages/sdk-swift` was not (freeze), so `check-generated` on a Mac shows that diff until it is.
@@ -218,3 +230,65 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now:** `POST /views/{view}/move-card` answers 422 `transition_unavailable` with `failedRules` when a defined transition into the column exists but its condition is not met (before, a failed condition dropped the transition and the refusal named no rule). With no transition into the column at all, `failedRules` is still absent; the web board then says the workflow has no transition from the card's column to the target and points to the Status menu. No schema changed.
 - **iOS today:** nothing breaks; `failedRules` was already read for this code.
 - **iOS needs:** optionally phrase the board refusal without `failedRules` as the web does.
+
+## 2026-12-22 — QA f275947, css
+
+- Text colours in descriptions and comments: draw the seven stored hex values with the shades in `tokens.css` (`--text-*`, ADR 0170); the stored values are unchanged.
+- Optional, to match the web: darker tertiary text (#626978 light, #939aa7 dark), light success green (#1b6e44), 3:1 control edges.
+
+## 2026-12-22 — QA f275947, shell
+
+- Nothing is required: the API is unchanged. Optional later: open archived projects read-only (ADR 0171), drop an issue's viewers on `presence_denied`, and treat 2.5 missed heartbeats as a lost stream.
+
+## 2026-12-22 — Server rules and additive API after QA f275947 (ADR 0172 to 0174)
+
+- **Server/web now:** new refusals (422 `invalid_characters`, 422 `invalid_date` outside 1900–2200, 409 `label_name_taken` across scopes, 409 `milestone_released` and `milestone_closed`, 415), 403 or 404 before `recent_auth_required`, no new version for an update that changes nothing, "Name not shown" in name fields for guests, and additive parameters: `order=newest`, `group`/`groupCounts`, `kind` on read-all, `kindUnreadCount`, `unfinished=true`, null dates on issue create.
+- **iOS today:** nothing was regenerated or built. The new codes arrive as problem details with a title and messages. Comments and activity keep their old order without `order`.
+- **iOS needs:** see `strict.md` for unknown properties; regenerate the Swift SDK; read comments and activity newest first so a long discussion opens at its end; use `kindUnreadCount` and `kind` for the inbox filter; load agent runs per group; show a label's scope.
+
+## 2026-12-22 — The server refuses unknown request input (ADR 0174)
+
+- **Server/web now:** unknown or repeated JSON properties and unknown query parameters are 400 with `unknown_property`, `duplicate_property` or `unknown_parameter` in `fieldErrors`.
+- **iOS today:** not checked against this.
+- **iOS needs:** when the freeze lifts, run `task test-ios` against a current server and drop whatever it is told to.
+
+## 2026-12-22 — QA f275947, search
+
+- Optional (ADR 0175): search results can show `status` and `projectName`, and a label or person result could open the issues that have it. Nothing breaks without it.
+
+## 2026-12-22 — QA f275947, issue
+
+- Optional (ADR 0177): show the file's name on `attachment.created` and `attachment.deleted` activity entries (`changes[0].to`, field `attachment`).
+- Optional: treat a 412 as a conflict only when the same field changed; send null dates when a template's date was cleared; rebuild the editor bundle for the caret after an inserted image.
+
+## 2026-12-22 — QA f275947, board
+
+- `ViewDisplay.cardFields` has two more values, `milestone` and `children`: regenerate the Swift SDK, keep unknown values when saving a view, and hide those parts of a card when a list leaves them out.
+- Optional, to match the web: name the open blockers before a move, open Move on the card's present place, mark overdue issues in lists.
+
+## 2026-12-22 — QA f275947, settings
+
+- Optional (ADR 0179): show `unmetRules` (field names, approval counts) in the status picker and send missing fields with the transition; list statuses by category; use `transitions?to=` for a target status; hide controls by the same rules as `may.ts`; Discard draft.
+
+## 2026-12-22 — QA f275947, agents
+
+- Optional: show an approval's `payload` (for `permission` the tool and every input field) on the card and label `summary` as the agent's words (ADR 0178); put `queued` runs under attention; mark several notifications with `PUT /workspaces/{workspace}/notifications`; pass `kind` to read-all; show label scopes.
+
+## 2026-12-22 — Invitations, audit names, reset of disabled accounts, plugin delivery reasons (ADR 0180)
+
+- **Server/web now:** `WorkspaceInvite.createdBy`, `createdByName`; `POST …/invites/{invite}/renew`; expired invitations in the list; 403 `invite_wrong_account` and `account_disabled`; `AuditEvent.targetName`; `AdminUser.importPlaceholder`; `InviteList.nextCursor`; `PluginReview.endpointWarning`; `PluginDelivery.dropReason` has two more values and `lastError`; `optional` on `GET /me` and `/me/preferences`; 422 `git_host_unreachable`.
+- **iOS today:** nothing was regenerated.
+- **iOS needs:** regenerate the Swift SDK; show the two new refusals; mark expired invitations if it lists them.
+
+## 2026-12-22 — QA f275947, data
+
+- Nothing is required (ADR 0181 is additive). Optional later: `WorkspaceImport` and `Me.recentAuthSeconds` are not used on iOS, and if the app ever saves a CSV export for Excel it should put the byte order mark in front, as the web does.
+
+## 2026-12-22 — QA f275947, copy
+
+- Optional, wording only: "sub-issue" for child issue and subtask; the date formats and wording rules in docs/06.
+
+## 2026-12-23 — Review of the QA fixes
+
+- **Server/web now:** a resumed event stream is told `access_changed` when access changed while it was away; an unknown `order` answers 422; approval payloads are checked for exact names (ADR 0178).
+- **iOS needs:** show a plan or question payload with names it does not know as it was sent, never as a plan without tools; on `access_changed`, keep unsaved text while reading again (ADR 0023).

@@ -34,12 +34,12 @@ import (
 // returns its secret.
 func enrollTOTP(t *testing.T, c *client) []byte {
 	t.Helper()
-	out, _ := workspaceRequest(t, c, 201, "POST", "/api/v2/me/totp", nil, sameOrigin)
+	out, _ := workspaceRequest(t, c, 201, "POST", "/api/v4/me/totp", nil, sameOrigin)
 	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(out["secret"].(string))
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspaceRequest(t, c, 200, "POST", "/api/v2/me/totp/confirm", map[string]string{"code": totpNow(secret)}, sameOrigin)
+	workspaceRequest(t, c, 200, "POST", "/api/v4/me/totp/confirm", map[string]string{"code": totpNow(secret)}, sameOrigin)
 	return secret
 }
 
@@ -56,7 +56,7 @@ func totpNow(secret []byte) string {
 // registerPasskey registers a virtual authenticator's passkey for c through the API.
 func registerPasskey(t *testing.T, c *client) {
 	t.Helper()
-	out, _ := workspaceRequest(t, c, 200, "POST", "/api/v2/me/passkeys/options", nil, sameOrigin)
+	out, _ := workspaceRequest(t, c, 200, "POST", "/api/v4/me/passkeys/options", nil, sameOrigin)
 	opts, _ := json.Marshal(out["options"])
 	att, err := virtualwebauthn.ParseAttestationOptions(string(opts))
 	if err != nil {
@@ -66,7 +66,7 @@ func registerPasskey(t *testing.T, c *client) {
 	dev := virtualwebauthn.NewAuthenticatorWithOptions(virtualwebauthn.AuthenticatorOptions{})
 	cred := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
 	reg := `{"ceremony":"` + out["ceremony"].(string) + `","name":"Key","credential":` + virtualwebauthn.CreateAttestationResponse(rp, dev, cred, *att) + `}`
-	if code, body, _ := c.do("POST", "/api/v2/me/passkeys", reg, sameOrigin); code != 201 {
+	if code, body, _ := c.do("POST", "/api/v4/me/passkeys", reg, sameOrigin); code != 201 {
 		t.Fatalf("register passkey: %d %v", code, body)
 	}
 }
@@ -78,9 +78,9 @@ func nativeAccessToken(t *testing.T, c *client) *client {
 	sum := sha256.Sum256([]byte(verifier))
 	approval := fieldObject{"clientId": "schoty-ios", "redirectUri": "schoty://auth/callback", "codeChallenge": base64.RawURLEncoding.EncodeToString(sum[:]),
 		"codeChallengeMethod": "S256", "state": "state-0123456789abcdef"}
-	out, _ := issueRequest(t, c, 200, "POST", "/api/v2/auth/authorize", approval, "", "")
+	out, _ := issueRequest(t, c, 200, "POST", "/api/v4/auth/authorize", approval, "", "")
 	loc, _ := url.Parse(fmt.Sprint(out["redirectTo"]))
-	tokens, _ := issueRequest(t, &client{t: t, srv: c.srv}, 200, "POST", "/api/v2/auth/token", fieldObject{"grantType": "authorization_code", "code": loc.Query().Get("code"),
+	tokens, _ := issueRequest(t, &client{t: t, srv: c.srv}, 200, "POST", "/api/v4/auth/token", fieldObject{"grantType": "authorization_code", "code": loc.Query().Get("code"),
 		"codeVerifier": verifier, "clientId": "schoty-ios", "redirectUri": "schoty://auth/callback", "deviceName": "iPhone"}, "", "")
 	return &client{t: t, srv: c.srv, bearer: tokens["accessToken"].(string)}
 }
@@ -133,7 +133,7 @@ func TestWorkspaceTwoFactorPolicy(t *testing.T) {
 	if out := setTwoFactor(t, owner, a, true, 422); out["code"] != "two_factor_not_enrolled" {
 		t.Fatalf("owner without factors: %v", out)
 	}
-	workspaceRequest(t, owner, 201, "POST", "/api/v2/me/totp", nil, sameOrigin)
+	workspaceRequest(t, owner, 201, "POST", "/api/v4/me/totp", nil, sameOrigin)
 	if out := setTwoFactor(t, owner, a, true, 422); out["code"] != "two_factor_not_enrolled" {
 		t.Fatalf("owner with an unconfirmed authenticator: %v", out)
 	}
@@ -151,7 +151,7 @@ func TestWorkspaceTwoFactorPolicy(t *testing.T) {
 	if out := setTwoFactor(t, owner, a, true, 403); out["code"] != "recent_auth_required" {
 		t.Fatalf("stale session: %v", out)
 	}
-	workspaceRequest(t, owner, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	workspaceRequest(t, owner, 204, "POST", "/api/v4/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
 	if count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'workspace.two_factor_policy_changed'`) != 0 {
 		t.Fatal("refused changes were audited")
 	}
@@ -187,8 +187,8 @@ func TestWorkspaceTwoFactorPolicy(t *testing.T) {
 		wantTwoFactorRequired(t, c, "GET", a+"/views")
 		wantTwoFactorRequired(t, c, "GET", issuePath+"/attachments")
 		wantTwoFactorRequired(t, c, "GET", a+"/export")
-		workspaceRequest(t, c, 200, "GET", "/api/v2/me/totp", nil, nil)
-		workspaceRequest(t, c, 200, "GET", "/api/v2/me/passkeys", nil, nil)
+		workspaceRequest(t, c, 200, "GET", "/api/v4/me/totp", nil, nil)
+		workspaceRequest(t, c, 200, "GET", "/api/v4/me/passkeys", nil, nil)
 	}
 	wantTwoFactorRequired(t, member, "POST", issuePath+"/comments")
 	wantTwoFactorRequired(t, memberToken, "GET", issuePath)
@@ -200,7 +200,7 @@ func TestWorkspaceTwoFactorPolicy(t *testing.T) {
 		t.Fatal("mcp session opened before the policy still answers")
 	}
 	// Starting TOTP enrollment without confirming it does not count.
-	workspaceRequest(t, member, 201, "POST", "/api/v2/me/totp", nil, sameOrigin)
+	workspaceRequest(t, member, 201, "POST", "/api/v4/me/totp", nil, sameOrigin)
 	wantTwoFactorRequired(t, member, "GET", issuePath)
 	// Turning it off also needs an owner with recent authentication.
 	if out := setTwoFactor(t, admin, a, false, 403); out["code"] != "forbidden" {
@@ -212,7 +212,7 @@ func TestWorkspaceTwoFactorPolicy(t *testing.T) {
 	if out := setTwoFactor(t, owner, a, false, 403); out["code"] != "recent_auth_required" {
 		t.Fatalf("stale session turning off: %v", out)
 	}
-	workspaceRequest(t, owner, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	workspaceRequest(t, owner, 204, "POST", "/api/v4/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
 	// Compliant people, service identities, plugins and other workspaces are unaffected.
 	issueRequest(t, owner, 200, "GET", issuePath, nil, "", "")
 	issueRequest(t, admin, 200, "GET", issuePath, nil, "", "")
@@ -242,12 +242,12 @@ func TestWorkspaceTwoFactorPolicy(t *testing.T) {
 		t.Fatalf("guest with passkey: %v", workspace)
 	}
 	issueRequest(t, guest, 200, "GET", issuePath, nil, "", "")
-	keys, _ := workspaceRequest(t, guest, 200, "GET", "/api/v2/me/passkeys", nil, nil)
-	workspaceRequest(t, guest, 204, "DELETE", "/api/v2/me/passkeys/"+keys["items"].([]any)[0].(map[string]any)["id"].(string), nil, sameOrigin)
+	keys, _ := workspaceRequest(t, guest, 200, "GET", "/api/v4/me/passkeys", nil, nil)
+	workspaceRequest(t, guest, 204, "DELETE", "/api/v4/me/passkeys/"+keys["items"].([]any)[0].(map[string]any)["id"].(string), nil, sameOrigin)
 	wantTwoFactorRequired(t, guest, "GET", issuePath)
 
 	// Removing the last factor is allowed and refuses access again, the stream included.
-	workspaceRequest(t, member, 204, "DELETE", "/api/v2/me/totp", nil, sameOrigin)
+	workspaceRequest(t, member, 204, "DELETE", "/api/v4/me/totp", nil, sameOrigin)
 	wantTwoFactorRequired(t, member, "GET", issuePath)
 	if m := again.next("permission_revoked"); m["code"] != "two_factor_required" {
 		t.Fatalf("stream after removing the factor: %v", m)
@@ -276,18 +276,18 @@ func TestTwoFactorPolicyCoversEveryWorkspaceRoute(t *testing.T) {
 	base, _ := url.Parse(origin)
 	routes := httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Identity: identity.New(d.App), Sec: httpserver.Security{BaseURL: base}}).(chi.Routes)
 	open := map[string]bool{
-		"GET /api/v2/workspaces/{workspace}":                                        true,
-		"GET /api/v2/workspaces/{workspace}/me/api-tokens":                          true,
-		"DELETE /api/v2/workspaces/{workspace}/me/api-tokens/{token}":               true,
-		"DELETE /api/v2/workspaces/{workspace}/me/push-devices":                     true,
-		"DELETE /api/v2/workspaces/{workspace}/agent-runs/{agentRun}/live-activity": true,
-		"POST /api/v2/workspaces/{workspace}/git/connections/{connection}/webhook":  true,
-		"POST /api/v2/workspaces/{workspace}/automations/{rule}/webhook":            true,
+		"GET /api/v4/workspaces/{workspace}":                                        true,
+		"GET /api/v4/workspaces/{workspace}/me/api-tokens":                          true,
+		"DELETE /api/v4/workspaces/{workspace}/me/api-tokens/{token}":               true,
+		"DELETE /api/v4/workspaces/{workspace}/me/push-devices":                     true,
+		"DELETE /api/v4/workspaces/{workspace}/agent-runs/{agentRun}/live-activity": true,
+		"POST /api/v4/workspaces/{workspace}/git/connections/{connection}/webhook":  true,
+		"POST /api/v4/workspaces/{workspace}/automations/{rule}/webhook":            true,
 	}
 	param := strings.NewReplacer("{workspace}", leafID(a))
 	checked := 0
 	err := chi.Walk(routes, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
-		if !strings.HasPrefix(route, "/api/v2/workspaces/{workspace}") || open[method+" "+route] {
+		if !strings.HasPrefix(route, "/api/v4/workspaces/{workspace}") || open[method+" "+route] {
 			return nil
 		}
 		path := param.Replace(route)

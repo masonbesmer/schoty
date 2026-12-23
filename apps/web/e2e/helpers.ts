@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export function requiredEnv(name: string) {
   const value = process.env[name];
@@ -29,10 +29,21 @@ export async function login(page: Page, email = ownerEmail, password = ownerPass
   }
 }
 
-/** Opens the account menu on the person's initials, at the bottom of the rail or in the top bar on narrow screens (ADR 0086). */
+/** Opens the account menu on the person's initials, at the bottom of the navigator or in the top bar on narrow screens (ADR 0168). */
 export async function accountMenu(page: Page) {
   await page.getByRole("button", { name: /^Account: /u }).click();
   return page.getByRole("menu", { name: /^Account: /u });
+}
+
+/** Confirms the password in the app's dialog when the change just asked for needs a recent sign-in, then waits for `done`. */
+export async function confirmIfAsked(page: Page, done: Locator, password = ownerPassword) {
+  const dialog = page.getByRole("dialog", { name: "Confirm your password" });
+  await expect(dialog.or(done).first()).toBeVisible();
+  if (await dialog.isVisible()) {
+    await dialog.getByLabel("Password", { exact: true }).fill(password);
+    await dialog.getByRole("button", { name: "Confirm and continue" }).click();
+  }
+  await expect(done).toBeVisible();
 }
 
 export async function signOut(page: Page) {
@@ -89,7 +100,7 @@ export async function openBacklogGroups(page: Page, projects: string[]) {
 }
 
 export async function post(page: Page, path: string, body: object, status = 201) {
-  const response = await page.request.post("/api/v2" + path, { headers: { Origin: base }, data: body });
+  const response = await page.request.post("/api/v4" + path, { headers: { Origin: base }, data: body });
   expect(response.status(), path).toBe(status);
   return response;
 }
@@ -99,7 +110,7 @@ export async function post(page: Page, path: string, body: object, status = 201)
  * journeys that add status columns themselves. The web client makes views with View options → Save as view (V21-9).
  */
 export async function emptyBoard(page: Page, workspace: string, project: string, name: string, shared = false) {
-  const response = await page.request.post(`/api/v2/workspaces/${workspace}/views`, {
+  const response = await page.request.post(`/api/v4/workspaces/${workspace}/views`, {
     headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
     data: { name, scope: shared ? "project" : "personal", ...(shared && { scopeId: project }), query: { filter: { kind: "project", id: project } } },
   });
@@ -110,8 +121,16 @@ export async function emptyBoard(page: Page, workspace: string, project: string,
   return view.id;
 }
 
+/** Unfolds the navigator's "Your projects" group, which starts folded in the phone menu (P02-022). */
+async function showProjects(page: Page) {
+  const group = page.getByRole("button", { name: "Your projects", exact: true });
+  await group.waitFor();
+  if (await group.getAttribute("aria-expanded") === "false") await group.click();
+}
+
 /** Opens a project's saved view from the sidebar, where it is listed under the project's pages (V21-9). */
 export async function sidebarView(page: Page, project: string, name: string) {
+  await showProjects(page);
   const pages = page.getByRole("button", { name: `Pages of ${project}`, exact: true });
   if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
   await page.getByRole("link", { name: `${name} in ${project}`, exact: true }).click();
@@ -119,6 +138,7 @@ export async function sidebarView(page: Page, project: string, name: string) {
 
 /** Opens a project page from the navigator (ADR 0086: the project row expands its pages, it is not a link). */
 export async function openProject(page: Page, project: string, tab: "Board" | "Issues" | "Epics" | "Milestones" = "Board") {
+  await showProjects(page);
   const pages = page.getByRole("button", { name: `Pages of ${project}`, exact: true });
   if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
   await page.getByRole("link", { name: `${tab} of ${project}`, exact: true }).click();
@@ -131,4 +151,21 @@ export async function expectSwitcher(page: Page, current: "Issues" | "Board") {
   await expect(links.nth(0)).toHaveAccessibleName("Issues");
   await expect(links.nth(1)).toHaveAccessibleName("Board");
   await expect(links.nth(current === "Issues" ? 0 : 1)).toHaveAttribute("aria-current", "page");
+}
+
+/** Moves the caret to the end of the focused editor. Cmd+End does nothing on macOS; Cmd+Down is its key. */
+export const toDocumentEnd = (page: Page) => page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
+
+/** Every item of the list at `path` ("/workspaces/…/views"), over all pages: the suite's journeys leave more than one page of views and projects. */
+export async function allPages<T>(page: Page, path: string): Promise<T[]> {
+  const items: T[] = [];
+  let cursor: string | undefined;
+  do {
+    const response = await page.request.get(`/api/v4${path}?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    expect(response.status(), path).toBe(200);
+    const found = await response.json() as { items: T[]; nextCursor?: string };
+    items.push(...found.items);
+    cursor = found.nextCursor;
+  } while (cursor);
+  return items;
 }

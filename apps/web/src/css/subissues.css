@@ -4,7 +4,7 @@
 /* Header: the 32px toggle on the left, the 32px tertiary icon buttons (8px apart) on the right, 8px over the list. */
 .subissues-head { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-height: calc(32 * var(--px)); margin-block-end: calc(8 * var(--px)); }
 .subissues-head h3 { display: flex; align-items: center; margin: 0; margin-inline-end: auto; font-size: inherit; white-space: nowrap; }
-.subissues .subissues-toggle { display: inline-flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(32 * var(--px)); padding-inline: calc(6 * var(--px)) calc(10 * var(--px));
+.subissues .subissues-toggle { display: inline-flex; align-items: center; gap: calc(8 * var(--px)); min-height: max(calc(32 * var(--px)), var(--target)); padding-inline: calc(6 * var(--px)) calc(10 * var(--px));
   margin-inline-start: calc(-6 * var(--px)); border-radius: var(--radius); font-size: var(--text-base); font-weight: 600; color: var(--ink); }
 .subissues .subissues-toggle > .icon { color: var(--muted); transition: rotate var(--fast) var(--ease); }
 .subissues-toggle[aria-expanded="true"] > .icon { rotate: 90deg; }
@@ -13,6 +13,9 @@
   padding: 0; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--muted); }
 .subissues-tool:is(:hover, :popover-open, [aria-expanded="true"]) { background: var(--hover); color: var(--ink); text-decoration: none; filter: none; }
 .subissues-tool:active { background: var(--pressed); }
+
+/* On a phone the header stays one line: the tools keep their height and give up some width (P12-020). */
+@media (max-width: 30em) { .subissues-head { flex-wrap: nowrap; gap: calc(4 * var(--px)); } .subissues-tools { gap: 0; } .subissues-tool { inline-size: calc(36 * var(--px)); } }
 
 /* The list: one container per group (a 1px hairline, 8px radius), 8px apart. One column no wider than the panel: a row's
    nowrap title must not size the column (470px at 375px, A15-4). */
@@ -30,7 +33,7 @@
 .subissue-group-head[data-category="active"] { --cat: var(--cat-active); }
 .subissue-group-head[data-category="done"] { --cat: var(--cat-done); }
 .subissue-group-head[data-category="canceled"] { --cat: var(--cat-canceled); }
-.subissue-group-toggle { display: flex; flex: 1; align-items: center; min-width: 0; min-height: calc(36 * var(--px)); padding: 0; border: 0; border-radius: 0; background: none;
+.subissue-group-toggle { display: flex; flex: 1; align-items: center; min-width: 0; min-height: max(calc(36 * var(--px)), var(--target)); padding: 0; border: 0; border-radius: 0; background: none;
   font-size: var(--text-md); font-weight: 400; color: var(--ink); text-align: start; }
 .subissue-group-toggle:hover { background: none; filter: none; }
 .subissue-group-toggle > .icon { flex: none; margin-inline-end: calc(8 * var(--px)); color: var(--muted); transition: rotate var(--fast) var(--ease); }
@@ -48,14 +51,14 @@
 .subissue-group > .subissue-rows:first-child > .subissue-row:first-child { border-radius: var(--radius-md) var(--radius-md) 0 0; }
 .subissue-row:last-child { border-block-end-color: transparent; border-radius: 0 0 var(--radius-md) var(--radius-md); }
 .subissue-group > .subissue-rows:first-child > .subissue-row:only-child { border-radius: var(--radius-md); }
-@media (hover: hover) { .subissue-row:hover { background: var(--hover); } }
+@media (hover: hover) { .subissue-row:hover { background: var(--hover); --faint: var(--muted); } }
 .subissue-priority { flex: none; display: inline-grid; place-items: center; inline-size: calc(16 * var(--px)); color: var(--muted); }
 /* The key is never cut (A17-6): it takes at least 63px and grows for a longer key; the chips give way first, then the title. */
 .subissue-key { flex: none; min-inline-size: calc(63 * var(--px)); font: var(--text-md) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .subissue-row > .row-status { inline-size: calc(16 * var(--px)); }
 /* The title wins over the chips (BRD-10): it takes the width its text needs and gives way only down to 8rem; the chips
    get what is left. */
-.subissue-title { display: block; flex: 0 1 auto; min-width: min(8rem, 100%); line-height: calc(24 * var(--px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.subissue-title { display: block; align-content: center; flex: 0 1 auto; min-width: min(8rem, 100%); line-height: calc(24 * var(--px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--text-base); font-weight: 500; color: var(--ink); text-decoration: none; }
 .subissue-title:hover { text-decoration: underline; }
 /* The chips share one 24px line and drop whole, never cut mid-word: a chip that does not fit wraps onto a second line,
@@ -91,3 +94,5 @@
 
 /* As the row narrows further the modified date and its divider go too, leaving key, status, title and assignee. */
 @container subissue-rows (max-width: 500px) { .subissue-date, .subissue-divider { display: none; } }
+/* On the narrowest phones the title gives up its least width too, so the assignee stays inside the list. */
+@container subissue-rows (max-width: 340px) { .subissue-title { flex: 1 1 0; min-width: 0; } .subissue-props { display: none; } }

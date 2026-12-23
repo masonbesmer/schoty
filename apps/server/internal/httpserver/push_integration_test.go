@@ -167,7 +167,7 @@ func loginAs(t *testing.T, srv *client, email string) *client {
 	t.Helper()
 	c := &client{t: t, srv: srv.srv}
 	body, _ := json.Marshal(map[string]string{"email": email, "password": workspaceFixturePassword})
-	code, _, res := c.do("POST", "/api/v2/auth/login", string(body), sameOrigin)
+	code, _, res := c.do("POST", "/api/v4/auth/login", string(body), sameOrigin)
 	if code != 200 {
 		t.Fatalf("login %s: %d", email, code)
 	}
@@ -183,7 +183,7 @@ func tokenCount(t *testing.T, d *dbtest.DB, where string, args ...any) int {
 func TestPushDevices(t *testing.T) {
 	sandbox, production := startFakeAPNs(t), startFakeAPNs(t)
 	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{Push: testSender(t, sandbox, production)})
-	if inst, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/instance", nil, nil); inst["pushEnabled"] != true {
+	if inst, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/instance", nil, nil); inst["pushEnabled"] != true {
 		t.Fatalf("instance: %v", inst)
 	}
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
@@ -239,7 +239,7 @@ func TestPushDevices(t *testing.T) {
 		t.Fatal("re-registration did not move owner and session")
 	}
 	issueRequest(t, other, 404, "DELETE", devices, fieldObject{"token": tokB}, "", "")
-	workspaceRequest(t, otherSecond, 204, "POST", "/api/v2/auth/logout", nil, sameOrigin)
+	workspaceRequest(t, otherSecond, 204, "POST", "/api/v4/auth/logout", nil, sameOrigin)
 	if tokenCount(t, d, `token = $1`, tokB) != 1 {
 		t.Fatal("old owner's logout removed the moved token")
 	}
@@ -247,7 +247,7 @@ func TestPushDevices(t *testing.T) {
 	// Logout of one session deletes only that session's tokens.
 	memberSecond := loginAs(t, owner, "member@example.com")
 	issueRequest(t, memberSecond, 204, "POST", devices, pushBody(tokC, "sandbox"), "", "")
-	workspaceRequest(t, memberSecond, 204, "POST", "/api/v2/auth/logout", nil, sameOrigin)
+	workspaceRequest(t, memberSecond, 204, "POST", "/api/v4/auth/logout", nil, sameOrigin)
 	if tokenCount(t, d, `token = $1`, tokC) != 0 || tokenCount(t, d, `token = $1`, tokA) != 1 {
 		t.Fatal("logout must delete only its own session's token")
 	}
@@ -258,7 +258,7 @@ func TestPushDevices(t *testing.T) {
 	if err := d.Owner.QueryRow(t.Context(), `SELECT session_id::text FROM push_devices WHERE token = $1`, tokC).Scan(&session); err != nil {
 		t.Fatal(err)
 	}
-	workspaceRequest(t, member, 204, "DELETE", "/api/v2/me/sessions/"+session, nil, sameOrigin)
+	workspaceRequest(t, member, 204, "DELETE", "/api/v4/me/sessions/"+session, nil, sameOrigin)
 	if tokenCount(t, d, `token = $1`, tokC) != 0 || tokenCount(t, d, `token = $1`, tokA) != 1 {
 		t.Fatal("session revoke must delete only that session's token")
 	}
@@ -290,7 +290,7 @@ func TestPushDevices(t *testing.T) {
 	if n := tokenCount(t, d, `user_id = $1`, otherID); n != 0 {
 		t.Fatalf("tokens after disable: %d", n)
 	}
-	workspaceRequest(t, member, 204, "POST", "/api/v2/auth/logout", nil, sameOrigin)
+	workspaceRequest(t, member, 204, "POST", "/api/v4/auth/logout", nil, sameOrigin)
 	if n := tokenCount(t, d, `user_id = $1`, memberID); n != 0 {
 		t.Fatalf("tokens after logout: %d", n)
 	}
@@ -627,7 +627,7 @@ func TestLiveActivityPush(t *testing.T) {
 	issueRequest(t, memberSecond, 204, "POST", path3+"/live-activity", pushBody(tokM, "sandbox"), "", "")
 	issueRequest(t, quitter, 204, "POST", path3+"/live-activity", pushBody(tokQ, "sandbox"), "", "")
 	issueRequest(t, member, 204, "POST", path3+"/live-activity", pushBody(hexToken(5), "sandbox"), "", "")
-	workspaceRequest(t, memberSecond, 204, "POST", "/api/v2/auth/logout", nil, sameOrigin)
+	workspaceRequest(t, memberSecond, 204, "POST", "/api/v4/auth/logout", nil, sameOrigin)
 	if activities(`token = $1`, tokM) != 0 || activities(`token = $1`, hexToken(5)) != 1 {
 		t.Fatal("logout must delete only that session's live activity tokens")
 	}
@@ -651,7 +651,7 @@ func TestLiveActivityPush(t *testing.T) {
 // says push is off, and leftover push jobs are cancelled.
 func TestPushDisabled(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
-	if inst, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/instance", nil, nil); inst["pushEnabled"] != false {
+	if inst, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/instance", nil, nil); inst["pushEnabled"] != false {
 		t.Fatalf("instance: %v", inst)
 	}
 	if out, _ := issueRequest(t, owner, 409, "POST", workspace+"/me/push-devices", pushBody(hexToken(1), "sandbox"), "", ""); out["code"] != "push_not_configured" {

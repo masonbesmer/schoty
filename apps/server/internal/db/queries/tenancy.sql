@@ -76,19 +76,19 @@ DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND role IN 
 -- name: InsertWorkspaceInvite :one
 INSERT INTO workspace_invites (workspace_id, token_hash, email_normalized, role, created_by, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, email_normalized, role, created_at, expires_at;
+RETURNING id, email_normalized, role, created_at, expires_at, created_by, (SELECT u.display_name FROM users u WHERE u.id = created_by) AS created_by_name;
 
--- name: ListOpenWorkspaceInvites :many
-SELECT id, email_normalized, role, created_at, expires_at
-FROM workspace_invites
-WHERE workspace_id = sqlc.arg(workspace_id) AND id > sqlc.arg(after_id)
-  AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > statement_timestamp()
-ORDER BY id LIMIT sqlc.arg(page_size);
+-- name: ListWorkspaceInvites :many
+-- Nobody accepted or revoked them; expired ones included, so that they can be renewed (ADR 0180).
+SELECT i.id, i.email_normalized, i.role, i.created_at, i.expires_at, i.created_by, u.display_name AS created_by_name
+FROM workspace_invites i JOIN users u ON u.id = i.created_by
+WHERE i.workspace_id = sqlc.arg(workspace_id) AND i.id > sqlc.arg(after_id)
+  AND i.redeemed_at IS NULL AND i.revoked_at IS NULL
+ORDER BY i.id LIMIT sqlc.arg(page_size);
 
--- name: GetOpenWorkspaceInviteByID :one
-SELECT role FROM workspace_invites
-WHERE workspace_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
-  AND expires_at > statement_timestamp();
+-- name: GetWorkspaceInviteByID :one
+SELECT role, email_normalized FROM workspace_invites
+WHERE workspace_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL;
 
 -- name: GetOpenWorkspaceInviteByHash :one
 SELECT id, email_normalized, role, created_by
@@ -103,12 +103,12 @@ WHERE workspace_id = $1 AND email_normalized = $2 AND redeemed_at IS NULL AND re
 
 -- name: RevokeWorkspaceInvite :execrows
 UPDATE workspace_invites SET revoked_at = statement_timestamp()
-WHERE workspace_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
-  AND expires_at > statement_timestamp();
+WHERE workspace_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL;
 
--- name: RevokeWorkspaceInvitesByIssuer :exec
+-- name: RevokeWorkspaceInvitesByIssuer :many
 UPDATE workspace_invites SET revoked_at = statement_timestamp()
-WHERE workspace_id = $1 AND created_by = $2 AND redeemed_at IS NULL AND revoked_at IS NULL;
+WHERE workspace_id = $1 AND created_by = $2 AND role = ANY(sqlc.arg(roles)::text[]) AND redeemed_at IS NULL AND revoked_at IS NULL
+RETURNING id, role;
 
 -- name: CompleteWorkspaceInvite :execrows
 UPDATE workspace_invites SET redeemed_at = statement_timestamp(), redeemed_user_id = $3
@@ -144,3 +144,7 @@ UPDATE workspaces SET deleted_at = NULL, deleted_by = NULL, version = version + 
 
 -- name: PurgeWorkspace :exec
 SELECT purge_workspace(sqlc.arg(id)::uuid);
+
+-- name: PurgeImportPlaceholders :one
+-- Deletes the placeholder accounts of imported workspaces that are all purged, unless something still refers to them (ADR 0181).
+SELECT purge_import_placeholders();

@@ -11,7 +11,7 @@ import (
 
 func workspaceInviteValue(invite tenancy.Invite) api.WorkspaceInvite {
 	return api.WorkspaceInvite{Id: invite.ID, Email: invite.EmailNormalized, Role: api.WorkspaceInvitedRole(invite.Role),
-		CreatedAt: invite.CreatedAt, ExpiresAt: invite.ExpiresAt}
+		CreatedAt: invite.CreatedAt, ExpiresAt: invite.ExpiresAt, CreatedBy: invite.CreatedBy, CreatedByName: invite.CreatedByName}
 }
 
 func (h *handlers) ListWorkspaceInvites(ctx context.Context, req api.ListWorkspaceInvitesRequestObject) (api.ListWorkspaceInvitesResponseObject, error) {
@@ -33,7 +33,7 @@ func (h *handlers) ListWorkspaceInvites(ctx context.Context, req api.ListWorkspa
 }
 
 func (h *handlers) CreateWorkspaceInvite(ctx context.Context, req api.CreateWorkspaceInviteRequestObject) (api.CreateWorkspaceInviteResponseObject, error) {
-	p, problem, status := h.signedIn(ctx)
+	p, problem, status := h.recentlySignedIn(ctx)
 	if problem != nil {
 		return api.CreateWorkspaceInvitedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
@@ -44,6 +44,20 @@ func (h *handlers) CreateWorkspaceInvite(ctx context.Context, req api.CreateWork
 		return nil, err
 	}
 	return api.CreateWorkspaceInvite201JSONResponse{Invite: workspaceInviteValue(invite), Token: token}, nil
+}
+
+func (h *handlers) RenewWorkspaceInvite(ctx context.Context, req api.RenewWorkspaceInviteRequestObject) (api.RenewWorkspaceInviteResponseObject, error) {
+	p, problem, status := h.recentlySignedIn(ctx)
+	if problem != nil {
+		return api.RenewWorkspaceInvitedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	invite, token, err := h.Identity.RenewWorkspaceInvite(ctx, metaFrom(ctx), p, req.Workspace, req.Invite)
+	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
+		return api.RenewWorkspaceInvitedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.RenewWorkspaceInvite201JSONResponse{Invite: workspaceInviteValue(invite), Token: token}, nil
 }
 
 func (h *handlers) RevokeWorkspaceInvite(ctx context.Context, req api.RevokeWorkspaceInviteRequestObject) (api.RevokeWorkspaceInviteResponseObject, error) {

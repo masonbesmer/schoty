@@ -10,7 +10,7 @@ const run = Date.now().toString(36).slice(-6);
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg==", "base64");
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PATCH", path: string, body?: object, status = 200, ifMatch?: string): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method,
+  const response = await page.request.fetch(`/api/v4${path}`, { method,
     headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }), ...(ifMatch && { "If-Match": ifMatch }) }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
@@ -104,7 +104,7 @@ test("A05-12, A17-20: Attach in the comment box inserts the image; it shows in t
   await expect(page.locator(".activity-list .comment img.schoty-image")).toBeVisible();
   const attachments = page.getByRole("region", { name: "Attachments" });
   await expect(attachments.locator("img.attachment-thumb")).toBeVisible();
-  await expect(attachments.getByRole("link", { name: `shot-${run}.png` })).toBeVisible();
+  await expect(attachments.getByRole("link", { name: `shot-${run}.png`, exact: true })).toBeVisible();
 });
 
 test("A05-11: an https image is stored but shown as a link that is not loaded", async ({ page }) => {

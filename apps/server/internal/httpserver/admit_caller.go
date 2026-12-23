@@ -1,13 +1,9 @@
 package httpserver
 
 import (
-	"errors"
 	"net/http"
 
-	"schoty/internal/tenancy"
-
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 )
 
 // admitBeforeInput lists the operations whose request body or query would otherwise be checked
@@ -48,7 +44,7 @@ var admitBeforeInput = map[string]bool{
 	"POST " + workspaceRoutePrefix + "/views/{view}/background-image":                        true,
 	"POST " + workspaceRoutePrefix + "/projects/{project}/imports/csv":                       true,
 	"POST " + workspaceRoutePrefix + "/projects/{project}/imports/csv/preview":               true,
-	"POST /api/v2/workspaces/import":                                                         true,
+	"POST /api/v4/workspaces/import":                                                         true,
 }
 
 // admitCaller answers for the caller before the operations of admitBeforeInput read their
@@ -60,27 +56,8 @@ func (h *handlers) admitCaller(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		p, pr, status := h.signedIn(r.Context())
-		if pr != nil {
-			problem(w, r, status, pr.Code, pr.Title)
-			return
-		}
-		if chi.URLParam(r, "workspace") == "" {
+		if !h.refuseCaller(w, r) {
 			next.ServeHTTP(w, r)
-			return
 		}
-		workspace, err := uuid.Parse(chi.URLParam(r, "workspace"))
-		if err != nil {
-			problem(w, r, http.StatusNotFound, "not_found", "Not found.")
-			return
-		}
-		if _, err := h.tenancy.GetWorkspace(r.Context(), p.UserID, workspace); errors.Is(err, tenancy.ErrNotFound) {
-			problem(w, r, http.StatusNotFound, "not_found", "Not found.")
-			return
-		} else if err != nil {
-			serverError(h.Log, w, r, "caller check", err)
-			return
-		}
-		next.ServeHTTP(w, r)
 	})
 }

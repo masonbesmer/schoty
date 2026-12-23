@@ -9,7 +9,7 @@ test.describe.configure({ mode: "serial" });
 test.use({ viewport: { width: 1280, height: 900 } });
 
 const themes = ["light", "dark"] as const;
-const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
+const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
 
 test("login", async ({ page }) => {
   for (const theme of themes) {
@@ -25,15 +25,15 @@ test("board and issue panel", async ({ page }) => {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
-  const workspace = (await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string; slug: string }[] })
+  const workspace = (await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string; slug: string }[] })
     .items.find((o) => o.slug === "workspace")?.id ?? "";
-  const created = await page.request.post(`/api/v2/workspaces/${workspace}/projects`, {
+  const created = await page.request.post(`/api/v4/workspaces/${workspace}/projects`, {
     headers: { Origin: base }, data: { slug: "visual", key: "VIS", name: "Visual fixtures" },
   });
   expect(created.status()).toBe(201);
   const project = (await created.json() as { id: string }).id;
-  const me = (await (await page.request.get("/api/v2/me")).json() as { id: string }).id;
-  const label = async (name: string) => (await (await page.request.post(`/api/v2/workspaces/${workspace}/labels`, {
+  const me = (await (await page.request.get("/api/v4/me")).json() as { id: string }).id;
+  const label = async (name: string) => (await (await page.request.post(`/api/v4/workspaces/${workspace}/labels`, {
     headers: { Origin: base }, data: { projectId: project, name },
   })).json() as { id: string }).id;
   const labels = [await label("docs"), await label("release"), await label("web")];
@@ -45,12 +45,12 @@ test("board and issue panel", async ({ page }) => {
     { title: "Review backup schedule", priority: "low", type: "task" },
   ];
   for (const issue of fixtures) {
-    const res = await page.request.post(`/api/v2/workspaces/${workspace}/issues`, {
+    const res = await page.request.post(`/api/v4/workspaces/${workspace}/issues`, {
       headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, ...issue },
     });
     expect(res.status(), issue.title).toBe(201);
   }
-  const issuePath = async (key: string) => `/api/v2/workspaces/${workspace}/issues/${(await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/by-key/${key}`)).json() as { id: string }).id}`;
+  const issuePath = async (key: string) => `/api/v4/workspaces/${workspace}/issues/${(await (await page.request.get(`/api/v4/workspaces/${workspace}/issues/by-key/${key}`)).json() as { id: string }).id}`;
   const blocker = await issuePath("VIS-4");
   const blocks = await page.request.post(`${blocker}/relations`, {
     headers: { Origin: base, "Idempotency-Key": crypto.randomUUID(), "If-Match": (await page.request.get(blocker)).headers().etag ?? "" },
@@ -67,7 +67,7 @@ test("board and issue panel", async ({ page }) => {
     await page.getByRole("button", { name: "Move card" }).click();
     await expect(column(page, target).getByRole("link", { name: new RegExp(`^${key} `, "u") })).toBeVisible();
   }
-  await expect(column(page, "In progress")).toHaveAccessibleName("In progress 1 cards");
+  await expect(column(page, "In progress")).toHaveAccessibleName("In progress 1 card");
   const boardUrl = page.url();
 
   for (const theme of themes) {
@@ -83,7 +83,7 @@ test("board and issue panel", async ({ page }) => {
   }
 
   // The same board with every card field off, through the view's stored display (ADR 0074).
-  const viewPath = `/api/v2/workspaces/${workspace}/views/${new URL(boardUrl).searchParams.get("view") ?? ""}`;
+  const viewPath = `/api/v4/workspaces/${workspace}/views/${new URL(boardUrl).searchParams.get("view") ?? ""}`;
   const stored = await page.request.get(viewPath);
   const view = await stored.json() as { name: string; scope: string; scopeId: string; query: object; display: object };
   expect((await page.request.put(viewPath, {
@@ -111,27 +111,22 @@ test("board and issue panel", async ({ page }) => {
     }
   }
 
-  // The navigator's rail with the panel shown and collapsed, the project's pages under it, and the project tabs (ADR 0086).
+  // The navigator's areas, the project's pages under it, and the project tabs (ADR 0086, ADR 0168).
   // Only this fixture's parts are captured: other suites add projects and boards to the navigator.
   const nav = page.getByRole("complementary", { name: "Workspace navigation" });
   const personal = nav.getByRole("navigation", { name: "Areas" });
   const entry = nav.locator(".nav-project").filter({ has: page.getByRole("button", { name: "Pages of Visual fixtures", exact: true }) });
-  const toggle = page.getByRole("button", { name: "Sidebar", exact: true });
   for (const theme of themes) {
     await page.emulateMedia({ colorScheme: theme });
     await page.goto(list);
     await expect(entry.getByRole("link", { name: "Milestones of Visual fixtures" })).toBeVisible();
-    await expect(personal).toHaveScreenshot(`nav-personal-${theme}.png`, { mask: [nav.locator(".badge")] });
+    await expect(personal).toHaveScreenshot(`nav-personal-${theme}.png`, { mask: [nav.locator(".nav-count")] });
     await expect(entry).toHaveScreenshot(`nav-project-${theme}.png`);
     await expect(page.getByRole("navigation", { name: "Project pages" })).toHaveScreenshot(`project-tabs-${theme}.png`);
     // The whole shell (ADR 0084, ADR 0086): grey page, top bar, navigator and the one white content panel. The project and board
     // lists are masked, since other suites add to them.
     await expect(page).toHaveScreenshot(`shell-${theme}.png`, {
-      mask: [nav.locator(".badge, [aria-labelledby='nav-projects'], [aria-labelledby='nav-views']")],
+      mask: [nav.locator(".nav-count, .nav-version, [aria-labelledby='nav-projects'], [aria-labelledby='nav-views']")],
     });
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(personal).toHaveScreenshot(`nav-personal-collapsed-${theme}.png`, { mask: [nav.locator(".badge")] });
-    await toggle.click();
   }
 });

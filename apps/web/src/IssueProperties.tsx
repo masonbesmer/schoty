@@ -1,19 +1,22 @@
 import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
+import { labelOptions } from "./labels.tsx";
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { RichText } from "./Activity.tsx";
-import { api, APIError, data, message, versionTag } from "./api.ts";
+import { api, APIError, data, keepaliveFits, message, versionTag } from "./api.ts";
+import { newer, untouched } from "./conflict.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
-import { FieldInputs, fieldChanges, fieldText, type FieldValues } from "./CustomFields.tsx";
+import { FieldInputs, fieldChanges, fieldText, namedFields, refusedValues, type FieldValues } from "./CustomFields.tsx";
 import { Value } from "./DatePicker.tsx";
 import { Alert } from "./forms.tsx";
 import { announce } from "./announce.tsx";
-import { lazyChunk } from "./chunk.tsx";
-import { imageSource, Relations, trackSave, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
-import { priorityLabel, useAssignable, useKey, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
+import { LazyEditor as DescriptionEditor } from "./chunk.tsx";
+import { imageSource, NotAttached, Relations, trackSave, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
+import { priorityLabel, useAssignable, useKey, useMentionable, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { Popover } from "./Popover.tsx";
+import { ActivityIcon } from "./icons/activity.tsx";
 import { CalendarIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
 import { useApprovals } from "./IssueMenu.tsx";
 import { DuePopup } from "./NewIssuePopups.tsx";
@@ -23,57 +26,73 @@ import { StatusHistory } from "./StatusHistory.tsx";
 import { StatusProperty } from "./Transitions.tsx";
 import { formatDateTime, formatDay } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
-import { plainText, sameDoc } from "./richtext.ts";
+import { plainText, sameDoc, sameText } from "./richtext.ts";
 import { useRoute } from "./route.ts";
+import { Loading } from "./loading.tsx";
 
 /** A date as the chips show it ("Dec 12, 2026"), or nothing. */
 const shortDay = (day: string) => day ? formatDay(day) : "";
 
-const DescriptionEditor = lazyChunk(() => import("./Editor.tsx"));
 
 /** The result of one save: done, or a 412 with the version the server holds now. */
 type Outcome = { saved: Issue } | { conflict: number };
-export type Save = (patch: IssuePatch, version?: number, keepalive?: boolean) => Promise<Outcome>;
+/** `patch` may be made from the issue as it is when the save's turn comes, for a change relative to it (one more assignee). */
+export type Save = (patch: IssuePatch | ((latest: Issue) => IssuePatch), from?: Issue | number, keepalive?: boolean) => Promise<Outcome>;
+
+/** Each issue's saves in this tab: the last one queued, and the versions they made. An issue closed and opened again goes on with them. */
+const saves = new Map<string, { queue: Promise<unknown>; own: Map<number, Issue> }>();
 
 /**
- * Saves one field at a time with If-Match (docs/26, V12-6). Saves run one after another, and each uses
- * the latest version this view holds unless the caller passes the version its edit started from. That older
- * version is sent only if someone else changed the issue since: newer versions this view saved itself do not
- * count, so editing one field while another saves never conflicts with the user's own change. The saved
- * issue goes straight into the cache.
+ * Saves one field at a time with If-Match (docs/26, V12-6). Saves run one after another, and each uses the latest version
+ * this tab holds, unless `from` says otherwise: the issue the edit started from, or the version number the user agreed to
+ * save over. A version made since then by someone else is a conflict only if it changed the same field (`untouched`), and
+ * newer versions this tab saved itself do not count, so editing one field while another changes never conflicts. The
+ * saved issue goes straight into the cache.
  */
 export function useSave(issue: Issue | undefined, reference: string): Save {
   const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const refresh = useRefresh();
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const own = useRef(new Set<number>());
   // `keepalive` lets a save started as the page goes away finish after it (the description's flush on hide).
-  return (patch, version, keepalive = false) => {
-    const run = queue.current.catch(() => undefined).then(async (): Promise<Outcome> => {
-      const cached = client.getQueryData<Issue>(key("issue", reference)) ?? issue;
-      if (!cached) throw new Error("The issue is still loading.");
-      const latest = cached.version;
-      let sent = version ?? latest;
-      while (sent < latest && own.current.has(sent + 1)) sent += 1;
-      const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}", {
-        params: { path: { workspace, issue: cached.id }, header: { "If-Match": versionTag(sent) } }, body: patch, ...(keepalive && { keepalive }),
-      });
-      if (result.response.status === 412) {
-        // Load the newer version, so the conflict choice can be reviewed against it.
-        void client.invalidateQueries({ queryKey: key("issue", reference), exact: true });
-        return { conflict: result.error?.currentVersion ?? latest };
+  return (change, from, keepalive = false) => {
+    if (!issue) return Promise.reject(new Error("The issue is still loading."));
+    const line = saves.get(issue.id) ?? { queue: Promise.resolve(), own: new Map<number, Issue>() };
+    saves.set(issue.id, line);
+    const run = line.queue.catch(() => undefined).then(async (): Promise<Outcome> => {
+      const known = () => client.getQueryData<Issue>(key("issue", reference));
+      const latest = newer(known(), issue) ?? issue;
+      let patch = typeof change === "function" ? change(latest) : change;
+      let base = typeof from === "object" ? from : latest;
+      let sent = typeof from === "number" ? from : base.version;
+      // What this tab saved since is what the edit goes on from, not a change by someone else.
+      for (let next = line.own.get(sent + 1); next && sent < latest.version; next = line.own.get(sent + 1)) { sent += 1; base = next; }
+      if (typeof from === "object" && untouched(patch, base, latest)) sent = latest.version;
+      // Each round meets a version made since the last one; someone saving that fast is a conflict to be told about.
+      for (let round = 0; ; round += 1) {
+        const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}", {
+          params: { path: { workspace, issue: latest.id }, header: { "If-Match": versionTag(sent) } }, body: patch, ...(keepalive && keepaliveFits(patch) && { keepalive }),
+        });
+        if (result.response.status !== 412) {
+          const saved = data(result);
+          // A save that changed nothing keeps the version, which may be someone else's: not ours to save over later.
+          if (saved.version !== sent) line.own.set(saved.version, saved);
+          client.setQueryData(key("issue", reference), saved);
+          // Lists, boards and the rest of the view catch up in the background.
+          void refresh();
+          return { saved };
+        }
+        // Read by hand: refetching does nothing for the issue of a card, whose view is closed (P14-001).
+        const fresh = (await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: latest.id } } })).data;
+        if (fresh) client.setQueryData(key("issue", reference), newer(known(), fresh));
+        const current = fresh?.version ?? result.error?.currentVersion ?? latest.version;
+        if (round === 2 || !fresh || typeof from === "number") return { conflict: current };
+        if (typeof change === "function") patch = change(fresh); else if (!untouched(patch, base, fresh)) return { conflict: current };
+        sent = current;
       }
-      const saved = data(result);
-      own.current.add(saved.version);
-      client.setQueryData(key("issue", reference), saved);
-      // Lists, boards and the rest of the view catch up in the background.
-      void refresh();
-      return { saved };
     });
-    queue.current = run;
-    if (issue) trackSave(issue.id, run);
+    line.queue = run;
+    trackSave(issue.id, run);
     return run;
   };
 }
@@ -105,20 +124,28 @@ function Trouble({ problem, field, kept = `Your ${field} edit is still here.`, o
   </div>;
 }
 
+/** People or labels put on (true) or taken off, on top of whoever else changes the list meanwhile. */
+type Toggles = Record<string, boolean>;
+const toggled = (ids: string[], toggles: Toggles = {}) => [...ids.filter((id) => toggles[id] !== false), ...Object.keys(toggles).filter((id) => toggles[id] && !ids.includes(id))];
+
 /**
  * A property that saves when it changes. While a save is pending, failed or in conflict the user's value
- * stays on screen; it gives way to the issue's value once saved or discarded.
+ * stays on screen; it gives way to the issue's value once saved or discarded. A value is saved from the issue as it was when
+ * it was picked, so trying again later cannot undo what someone else set meanwhile; a change to a list (`encode` gives a
+ * function) is made on the list as it is by then.
  */
-function useProperty<T>(save: Save, encode: (value: T) => IssuePatch) {
-  const [pending, setPending] = useState<{ value: T }>();
+function useProperty<T>(issue: Issue, save: Save, encode: (value: T) => IssuePatch | ((latest: Issue) => IssuePatch)) {
+  const [pending, setPending] = useState<{ value: T; from: Issue }>();
   const [problem, setProblem] = useState<Problem>();
   // Only the latest pick settles the field: an earlier save returning must not drop a newer pick.
   const latest = useRef(0);
   const send = (value: T, version?: number) => {
     const mine = ++latest.current;
-    setPending({ value });
+    const from = pending?.from ?? issue;
+    const change = encode(value);
+    setPending({ value, from });
     setProblem(undefined);
-    save(encode(value), version).then((outcome) => {
+    save(change, version ?? (typeof change === "function" ? undefined : from)).then((outcome) => {
       if (mine !== latest.current) return;
       if ("conflict" in outcome) setProblem({ conflict: outcome.conflict });
       else setPending(undefined);
@@ -129,57 +156,98 @@ function useProperty<T>(save: Save, encode: (value: T) => IssuePatch) {
   return { pending, send, trouble };
 }
 
+/** What is being saved now, by field and issue, oldest first: another view of the same issue may have started it. */
+const sending = new Map<string, unknown[]>();
+const flying = (field: string) => sending.get(field) ?? [];
+const takeOff = (field: string, value: unknown) => { sending.set(field, [...flying(field), value]); };
+const land = (field: string) => { const rest = flying(field).slice(1); if (rest.length > 0) sending.set(field, rest); else sending.delete(field); };
+
+/** Titles typed and not saved, by issue, with the version each started from, kept as descriptions are (`drafts`). */
+const titles = new Map<string, { title: string; base: Issue }>();
+holdUnsaved(() => titles.size > 0, () => [...titles.values()].map(({ title, base }) => ({ label: `Title of ${base.key}`, text: title, issue: base.id })));
+
 /**
  * The title edits in place: Enter or leaving the field saves, Escape puts it back. The edit keeps the
- * version it started from; a newer version that changed the title too is a conflict, any other is taken in.
+ * version it started from; a newer version that changed the title too is a conflict, any other is taken in. A title not
+ * saved yet outlives the view and saves when the issue is opened again.
  */
 export function TitleField({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
-  const [base, setBase] = useState(issue);
-  const [draft, setDraft] = useState(issue.title);
+  const [base, setBase] = useState(() => titles.get(issue.id)?.base ?? issue);
+  const [draft, setDraft] = useState(() => titles.get(issue.id)?.title ?? issue.title);
   const [problem, setProblem] = useState<Problem>();
-  const [busy, setBusy] = useState(false);
-  if (issue.version > base.version && (draft === base.title || draft === issue.title || issue.title === base.title)) {
+  const [busy, setBusy] = useState(0);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const line = `title:${issue.id}`;
+  if (issue.version > base.version && ((draft === base.title && busy === 0) || draft === issue.title || issue.title === base.title)) {
     setBase(issue);
     if (draft === base.title) setDraft(issue.title);
   }
   const stale = issue.version > base.version;
-  const commit = (version = base.version) => {
-    const title = draft.trim();
+  // Handlers and the flush on leaving read the latest state, not the render they were made in. `sent`: this view's last save.
+  const now = useRef<{ base: Issue; paused: boolean; sent?: string }>({ base, paused: false });
+  // While a save runs, the text it replaces is an edit too: putting it back must be saved after it.
+  const type = (title: string) => {
+    setDraft(title);
+    if (title === now.current.base.title && flying(line).length === 0) titles.delete(issue.id);
+    else titles.set(issue.id, { title, base: now.current.base });
+  };
+  const commit = (version?: number) => {
+    const typed = titles.get(issue.id)?.title;
+    if (typed === undefined) return;
+    const from = now.current.base;
+    const title = typed.trim();
+    const running = flying(line);
+    const last = running.length > 0 ? String(running.at(-1)) : from.title;
     // An emptied title is not saved; the saved one comes back, and the reason is said (A04-7).
-    if (!title) {
-      if (draft !== base.title) { setDraft(base.title); announce("An issue needs a title. The saved title is back."); }
+    if (!title) announce("An issue needs a title. The saved title is back.");
+    if (!title || (version === undefined && title === last && (running.length === 0 || now.current.sent === title))) {
+      type(last);
+      if (running.length === 0) setProblem(undefined);
       return;
     }
-    if (title === base.title || busy) return;
-    setBusy(true);
+    setBusy((count) => count + 1);
     setProblem(undefined);
-    save({ title }, version).then((outcome) => {
-      if ("conflict" in outcome) setProblem({ conflict: outcome.conflict });
-      else { setBase(outcome.saved); setDraft(outcome.saved.title); }
-    }, (error: unknown) => { setProblem({ error: message(error) }); }).finally(() => { setBusy(false); });
+    now.current.sent = title;
+    takeOff(line, title);
+    save({ title }, version ?? from).then((outcome) => {
+      land(line);
+      if ("conflict" in outcome) { setProblem({ conflict: outcome.conflict }); return; }
+      now.current.base = outcome.saved;
+      setBase(outcome.saved);
+      setProblem(undefined);
+      const latest = titles.get(issue.id)?.title;
+      if (flying(line).length === 0 && (latest === undefined || latest === typed || latest === outcome.saved.title)) { titles.delete(issue.id); setDraft(outcome.saved.title); }
+      else if (latest !== undefined) titles.set(issue.id, { title: latest, base: outcome.saved }); // Typing while the save ran stays.
+    }, (error: unknown) => { land(line); setProblem({ error: message(error) }); }).finally(() => { setBusy((count) => count - 1); });
   };
+  const flush = useRef(commit);
+  useEffect(() => { now.current.base = base; now.current.paused = Boolean(problem) || stale; flush.current = commit; });
+  // A title kept from an earlier visit saves again, and so does one that had to wait for a change that was taken back.
+  useEffect(() => { if (!now.current.paused && document.activeElement !== field.current) flush.current(); }, [stale]);
+  useEffect(() => () => { if (!now.current.paused) flush.current(); }, []);
+  const discard = () => { titles.delete(issue.id); setProblem(undefined); setBase(issue); setDraft(issue.title); };
   return <div className="title-field">
     {/* A text area, so a long title wraps (A17-18); it stays one paragraph: Enter saves and line breaks become spaces. */}
-    <textarea className="title-input" aria-label="Title" value={draft} required maxLength={500} readOnly={!editable} aria-busy={busy} rows={1}
+    <textarea ref={field} className="title-input" aria-label="Title" value={draft} required maxLength={500} readOnly={!editable} aria-busy={busy > 0} rows={1}
       data-dirty={draft !== base.title}
-      onChange={(event) => { setDraft(event.target.value.replace(/[\r\n]+/gu, " ")); }}
+      onChange={(event) => { type(event.target.value.replace(/[\r\n]+/gu, " ")); }}
       onKeyDown={(event) => {
         if (event.key === "Enter") { event.preventDefault(); commit(); }
-        if (event.key === "Escape" && draft !== base.title) { event.preventDefault(); event.stopPropagation(); setDraft(base.title); setProblem(undefined); }
+        if (event.key === "Escape" && draft !== base.title) { event.preventDefault(); event.stopPropagation(); type(base.title); setProblem(undefined); }
       }}
       onBlur={() => { if (!problem && !stale) commit(); }} />
     {stale && !problem && <div className="notice" role="status">
       <p>This issue changed while you were editing, in another tab or by someone else. Your edits are kept; saving will ask you to review the change.</p>
-      <button type="button" className="secondary" onClick={() => { setBase(issue); setDraft(issue.title); }}>Discard my edits and load the update</button>
+      <button type="button" className="secondary" onClick={discard}>Discard my edits and load the update</button>
     </div>}
-    {problem && <Trouble problem={problem} field="title" onRetry={commit} onDiscard={() => { setProblem(undefined); setBase(issue); setDraft(issue.title); }} />}
+    {problem && <Trouble problem={problem} field="title" onRetry={commit} onDiscard={discard} />}
   </div>;
 }
 
 /** Unsaved descriptions by issue, with the version each started from, so closing the view loses no text. */
 const drafts = new Map<string, { doc: RichTextDoc; base: Issue }>();
 // They live in this tab only: leaving the page while any is held asks first (A05-2).
-holdUnsaved(() => drafts.size > 0, () => [...drafts.values()].map(({ doc, base }) => ({ label: `Description of ${base.key}`, text: plainText(doc) })));
+holdUnsaved(() => drafts.size > 0, () => [...drafts.values()].map(({ doc, base }) => ({ label: `Description of ${base.key}`, text: plainText(doc), issue: base.id })));
 
 /**
  * The server's reason when the description itself is refused (422 invalid_document), said in words (A05-1): the server's
@@ -201,9 +269,9 @@ const blank = (doc: RichTextDoc) => (doc.content as { type?: string; content?: u
  * conflict or closing the view. With no edit pending, a newer version from someone else replaces the text.
  */
 export function DescriptionField({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
-  const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
+  const people = useMentionable(issue.projectId);
   const { workspace } = useScope();
-  const { attach, error: attachError } = useAttach(issue);
+  const { attach, failed: notAttached } = useAttach(issue);
   const ownsAttachment = useOwnImages(issue.id);
   const resolveIssueKey = useIssueKeys();
   const route = useRoute();
@@ -213,10 +281,13 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
   const [saving, setSaving] = useState<"saving" | "saved">();
   const [editorKey, setEditorKey] = useState(0);
   // Compared as text, not as JSON strings: the server answers in its canonical form with keys in another order (A05-4).
-  const same = sameDoc;
-  if (issue.version > base.version && draft === undefined) {
+  const same = sameText;
+  const line = `description:${issue.id}`;
+  // A newer version that left the description alone is taken in under the edit too (P14-003).
+  if (issue.version > base.version && (draft === undefined || same(issue.description, base.description))) {
     setBase(issue);
-    if (!same(issue.description, base.description)) setEditorKey(editorKey + 1);
+    // A mentioned issue's new title or status shows too, but not under an edit.
+    if (draft === undefined && !sameDoc(issue.description, base.description)) setEditorKey(editorKey + 1);
   }
   // Timers and the unmount flush read the latest state, not the render they were made in.
   const now = useRef({ draft, base, problem });
@@ -230,15 +301,24 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
     if (!doc) return;
     setSaving("saving");
     setProblem(undefined);
-    save({ description: doc }, version ?? from.version, keepalive).then((outcome) => {
+    takeOff(line, doc);
+    save({ description: doc }, version ?? from, keepalive).then((outcome) => {
+      land(line);
       if ("conflict" in outcome) { setProblem({ conflict: outcome.conflict }); setSaving(undefined); return; }
       setBase(outcome.saved);
-      setSaving("saved");
-      // Typing while the save ran is still a draft, now against the saved version.
-      const latest = now.current.draft;
-      if (!latest || latest === doc || same(latest, outcome.saved.description)) { drafts.delete(issue.id); setDraft(undefined); }
-      else drafts.set(issue.id, { doc: latest, base: outcome.saved });
-    }, (error: unknown) => { setProblem({ error: saveError(error) }); setSaving(undefined); });
+      // An earlier save may have failed while this one waited: its text is in this one.
+      setProblem(undefined);
+      // Typing while the save ran is still a draft, now against the saved version. It is read from `drafts`, which an edit
+      // sets at once: `now` follows a render later, and an edit made in between was dropped as if it had been saved.
+      // "Saved" is said only once no later save is on its way and what is stored is what the editor shows.
+      const latest = drafts.get(issue.id)?.doc;
+      if (flying(line).length > 0) { if (latest) drafts.set(issue.id, { doc: latest, base: outcome.saved }); }
+      else if (!latest || latest === doc || same(latest, outcome.saved.description)) {
+        // Discarded while it was being saved: the editor shows the text from before it.
+        if (!latest && !same(now.current.base.description, outcome.saved.description)) setEditorKey((key) => key + 1);
+        drafts.delete(issue.id); setDraft(undefined); setSaving("saved");
+      } else { drafts.set(issue.id, { doc: latest, base: outcome.saved }); setSaving(undefined); }
+    }, (error: unknown) => { land(line); setProblem({ error: saveError(error) }); setSaving(undefined); });
   };
   const flush = useRef(commit);
   useEffect(() => { now.current = { draft, base, problem }; flush.current = commit; });
@@ -262,14 +342,15 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
     };
   }, []);
   return <div className="description-field">
-    <Suspense fallback={<p role="status">Loading editor…</p>}>
+    <Suspense fallback={<Loading>Loading editor…</Loading>}>
       <DescriptionEditor revision={editorKey} doc={draft ?? base.description} editable={editable} insert people={people} onAttach={attach}
         imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
         issueRoute={(key) => ({ ...route, issue: key })} placeholder={editable ? "Add a description…" : undefined}
         onBlur={() => { if (now.current.draft && !now.current.problem) commit(); }}
         onChange={(description) => {
-          // The editor fills an empty document with an empty paragraph; that, or getting back to the saved text, is no edit.
-          if (same(description, base.description) || (blank(description) && blank(base.description))) {
+          // The editor fills an empty document with an empty paragraph; that, or getting back to the saved text, is no edit,
+          // unless a save is replacing that text right now: then putting it back has to be saved after it.
+          if (flying(line).length === 0 && (same(description, base.description) || (blank(description) && blank(base.description)))) {
             drafts.delete(issue.id);
             setDraft(undefined);
             clearTimeout(timer.current);
@@ -286,7 +367,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
           if (!now.current.problem || "error" in now.current.problem) schedule();
         }} />
     </Suspense>
-    <Alert>{attachError}</Alert>
+    <NotAttached files={notAttached} />
     {/* Seen, not only heard: an edit not yet sent says so and how it is saved (A17-14 d). */}
     {editable && !problem && (saving ? <p className="save-state muted" role="status">{saving === "saving" ? "Saving…" : "Saved"}</p>
       : draft && <p className="save-state muted">Not saved yet: saves by itself in a moment, or when you leave the description.</p>)}
@@ -308,30 +389,48 @@ function Row({ children }: { children: ReactNode }) {
   return <div className="prop-row">{children}</div>;
 }
 
+/** Custom field values typed and not saved, by issue, with the issue as it was at the first of them: someone may change the same field meanwhile. */
+const fieldDrafts = new Map<string, { edits: FieldValues; from: Issue }>();
+holdUnsaved(() => fieldDrafts.size > 0, () => [...fieldDrafts.values()].map(({ edits, from }) => ({ label: `Fields of ${from.key}`, issue: from.id,
+  text: Object.values(edits).map((value) => value?.text ?? value?.decimal ?? value?.integer?.toString() ?? "").filter(Boolean).join("\n") })));
+
 /**
  * Custom fields read as label/value rows; any value opens one popover with every field, which save together
  * (text and number fields are typed, so a save per keystroke would be noise). Closing it keeps the edits: each
- * edited row shows its new value and "Not saved" until Save fields or Discard.
+ * edited row shows its new value and "Not saved" until Save fields or Discard, also after the properties or the issue were closed.
  */
 function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
   const config = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
   // Names of everyone a value may hold, a disabled account included (A12-2).
   const people = [...usePeople([issue.projectId])].map(([person, label]) => ({ id: person, label }));
+  const nameless = useUnnamed(issue.projectId)("Person without access");
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
-  const [edits, setEdits] = useState<FieldValues>({});
+  // The field whose value was pressed: the popover opens on it (P13-006).
+  const [start, setStart] = useState<string>();
+  const [edits, setEdits] = useState<FieldValues>(() => fieldDrafts.get(issue.id)?.edits ?? {});
+  const edit = (next: FieldValues) => {
+    if (Object.keys(next).length === 0) fieldDrafts.delete(issue.id);
+    else fieldDrafts.set(issue.id, { edits: next, from: fieldDrafts.get(issue.id)?.from ?? issue });
+    setEdits(next);
+  };
   const [problem, setProblem] = useState<Problem>();
   const [busy, setBusy] = useState(false);
   const current = Object.fromEntries((issue.customFields ?? []).map((item) => [item.fieldId, item.value ?? null]));
   const changed = Object.keys(edits).length > 0;
   const commit = (version?: number) => {
     if (busy) return;
+    const wrong = refusedValues(config, edits);
+    if (wrong.length > 0) { setProblem({ error: wrong.map((field) => field.text).join(" ") }); return; }
     setBusy(true);
     setProblem(undefined);
-    save({ customFields: fieldChanges(edits) }, version).then((outcome) => {
-      if ("conflict" in outcome) setProblem({ conflict: outcome.conflict });
-      else { setEdits({}); document.getElementById(`${id}-pop`)?.hidePopover(); }
-    }, (error: unknown) => { setProblem({ error: message(error) }); }).finally(() => { setBusy(false); });
+    save({ customFields: fieldChanges(edits) }, version ?? fieldDrafts.get(issue.id)?.from).then((outcome) => {
+      if ("conflict" in outcome) { setProblem({ conflict: outcome.conflict }); return; }
+      // What was typed while the save ran stays, not saved yet.
+      const rest = Object.fromEntries(Object.entries(fieldDrafts.get(issue.id)?.edits ?? {}).filter(([field, value]) => !(field in edits) || value !== edits[field]));
+      edit(rest);
+      if (Object.keys(rest).length === 0) document.getElementById(`${id}-pop`)?.hidePopover();
+    }, (error: unknown) => { setProblem({ error: message(namedFields(error, config?.definitions)) }); }).finally(() => { setBusy(false); });
   };
   if (!config || config.fields.length === 0) return null;
   return <>
@@ -339,14 +438,23 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
       const field = config.definitions.find((item) => item.id === binding.fieldId);
       if (!field) return null;
       const edited = field.id in edits;
-      const text = fieldText(field, edited ? edits[field.id] : current[field.id], people);
+      const text = fieldText(field, edited ? edits[field.id] : current[field.id], people, nameless);
       // An inactive field shows only a value the issue still has (ADR 0015, A07b-1).
       if (!field.definition.active && !text && !edited) return null;
+      // A web address reads as a link, so what edits it is a button beside it (P13-007).
+      const link = field.definition.kind === "url" && !edited ? webAddress(text) : undefined;
+      const open = (event: { currentTarget: HTMLButtonElement }) => { anchor.current = event.currentTarget; setStart(field.id); };
+      const label = <span className="prop-label" id={`${id}-${field.id}`}>{field.definition.name}{!field.definition.active && " (inactive)"}</span>;
+      if (link) return <div key={field.id} className="prop">
+        {label}
+        <span className="prop-link"><a href={link} target="_blank" rel="noopener noreferrer nofollow" data-tooltip={text}>{text.replace(/^https?:\/\/(?:www\.)?/u, "")}<span className="visually-hidden"> (opens in a new tab)</span></a>
+          {editable && <button type="button" className="quiet icon-button" popoverTarget={`${id}-pop`} aria-label={`Edit ${field.definition.name}`} data-tooltip="Edit" onClick={open}><ActivityIcon name="edit" /></button>}</span>
+      </div>;
       return <div key={field.id} className="prop">
-        <span className="prop-label" id={`${id}-${field.id}`}>{field.definition.name}{!field.definition.active && " (inactive)"}</span>
+        {label}
         <button type="button" className="prop-value" disabled={!editable} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-${field.id} ${id}-${field.id}-value${edited ? ` ${id}-${field.id}-unsaved` : ""}`}
-          onClick={(event) => { anchor.current = event.currentTarget; }}>
-          <Value id={`${id}-${field.id}-value`} text={text} placeholder={editable ? "Add value" : ""} />
+          onClick={open}>
+          <Value id={`${id}-${field.id}-value`} text={text} placeholder={editable ? "Add value" : "None"} />
           {/* The space keeps the visible text inside the accessible name (WCAG 2.5.3). */}
           {edited && <> <span id={`${id}-${field.id}-unsaved`} className="prop-unsaved">Not saved</span></>}
         </button>
@@ -355,17 +463,20 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
     <Popover id={`${id}-pop`} anchor={anchor} label="Fields">
       <form className="prop-fields" onSubmit={(event) => { event.preventDefault(); commit(); }}>
         <fieldset aria-busy={busy}>
-          <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={setEdits} />
-          {problem && <Trouble problem={problem} field="fields" onRetry={commit} onDiscard={() => { setProblem(undefined); setEdits({}); }} />}
+          <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={edit} start={start} />
+          {problem && <Trouble problem={problem} field="fields" onRetry={commit} onDiscard={() => { setProblem(undefined); edit({}); }} />}
           {changed && !problem && <div className="actions">
             <button type="submit">Save fields</button>
-            <button type="button" className="secondary" onClick={() => { setEdits({}); document.getElementById(`${id}-pop`)?.hidePopover(); }}>Discard</button>
+            <button type="button" className="secondary" onClick={() => { edit({}); document.getElementById(`${id}-pop`)?.hidePopover(); }}>Discard</button>
           </div>}
         </fieldset>
       </form>
     </Popover>
   </>;
 }
+
+/** The address of a web page a person may open, or nothing for any other text. */
+const webAddress = (value: string) => { try { return ["https:", "http:"].includes(new URL(value).protocol) ? value : undefined; } catch { return undefined; } };
 
 /** A read-only property: label and value. */
 function Static({ label, children }: { label: string; children: ReactNode }) {
@@ -376,7 +487,7 @@ function Static({ label, children }: { label: string; children: ReactNode }) {
 function ApprovalsRow({ issue }: { issue: Issue }) {
   const { user } = useScope();
   const list = useApprovals(issue);
-  if (list.error) return <Alert>{message(list.error)}</Alert>;
+  if (list.error && !list.data) return <Alert>{message(list.error)}</Alert>;
   if (!list.data?.length) return null;
   return <Static label="Approvals"><ul className="prop-list" aria-label="Approved by">{list.data.map((item) =>
     <li key={item.userId} title={formatDateTime(item.approvedAt)}>{item.userId === user ? "You" : item.displayName}</li>)}</ul></Static>;
@@ -394,27 +505,26 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   const unnamed = useUnnamed(issue.projectId);
   const known = usePeople([issue.projectId]);
-  const labels = (useProjectLabels(issue.projectId).data ?? []).map((item) => ({ id: item.id, label: item.name }));
+  const labels = labelOptions(useProjectLabels(issue.projectId).data);
   const milestones = useMilestones(issue.projectId).data?.filter((m) => m.state === "open" || m.id === issue.milestoneId) ?? [];
-  const priority = useProperty<Issue["priority"]>(save, (value) => ({ priority: value }));
-  const assignees = useProperty<string[]>(save, (value) => ({ assigneeIds: value }));
-  const labelIds = useProperty<string[]>(save, (value) => ({ labelIds: value }));
-  const milestone = useProperty<string>(save, (value) => ({ milestoneId: { value: value || null } }));
-  const start = useProperty<string>(save, (value) => ({ startDate: { value: value || null } }));
-  const due = useProperty<string>(save, (value) => ({ dueDate: { value: value || null } }));
+  const priority = useProperty<Issue["priority"]>(issue, save, (value) => ({ priority: value }));
+  const assignees = useProperty<Toggles>(issue, save, (value) => ({ assigneeIds }) => ({ assigneeIds: toggled(assigneeIds, value) }));
+  const labelIds = useProperty<Toggles>(issue, save, (value) => ({ labelIds: ids }) => ({ labelIds: toggled(ids, value) }));
+  const milestone = useProperty<string>(issue, save, (value) => ({ milestoneId: { value: value || null } }));
+  const start = useProperty<string>(issue, save, (value) => ({ startDate: { value: value || null } }));
+  const due = useProperty<string>(issue, save, (value) => ({ dueDate: { value: value || null } }));
   const names = (ids: string[], options: { id: string; label: string }[], fallback: string) => ids.map((id) => options.find((o) => o.id === id)?.label ?? fallback).join(", ");
   const shownPriority = priority.pending?.value ?? issue.priority;
-  const shownAssignees = assignees.pending?.value ?? issue.assigneeIds;
-  const shownLabels = labelIds.pending?.value ?? issue.labelIds;
+  const shownAssignees = toggled(issue.assigneeIds, assignees.pending?.value);
+  const shownLabels = toggled(issue.labelIds, labelIds.pending?.value);
   const shownMilestone = milestone.pending?.value ?? issue.milestoneId ?? "";
   const shownStart = start.pending?.value ?? issue.startDate ?? "";
   const shownDue = due.pending?.value ?? issue.dueDate ?? "";
-  const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
   // Select popups (ADR 0089): the same rows as the New issue dialog's chips.
   const priorityItems = priorityOrder.map((item) => ({ id: item, label: priorityLabel[item] ?? item, icon: item === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={item} /> }));
   const personItems = [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
     .map((person) => ({ ...person, icon: <Avatar name={person.label} />, group: person.id === user ? "Current user" : "Members" }));
-  const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.label} /> }));
+  const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.name} /> }));
   const milestoneItems = [{ id: "", label: "No milestone", icon: <NavIcon name="milestones" /> },
     ...milestones.map((m) => ({ id: m.id, label: m.state === "closed" ? `${m.name} (closed)` : m.name, icon: <NavIcon name="milestones" /> }))];
   return <aside id="issue-aside" className="issue-aside" aria-label="Properties">
@@ -426,7 +536,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     <ApprovalsRow issue={issue} />
     <Row>
       {/* "none" is the empty value (X03): the button shows "Set priority" (nothing read-only); picking "No priority" saves "none". */}
-      <Chip label="Priority" text={shownPriority === "none" ? "" : priorityLabel[shownPriority] ?? shownPriority} placeholder={editable ? "Set priority" : ""} disabled={!editable}
+      <Chip label="Priority" text={shownPriority === "none" ? "" : priorityLabel[shownPriority] ?? shownPriority} placeholder={editable ? "Set priority" : "None"} disabled={!editable}
         icon={shownPriority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={shownPriority} />}
         popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems} selected={[shownPriority]}
           onPick={(value) => { close(); if (value !== shownPriority) priority.send(value as Issue["priority"]); }} />} />
@@ -434,24 +544,24 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     </Row>
     <CreatedBy issue={issue} />
     <Row>
-      <Chip label="Assignees" text={shownAssignees.map((id) => known.get(id) ?? unnamed("Person without access")).join(", ")} placeholder={editable ? "Add assignee" : ""} disabled={!editable} icon={<PersonIcon />}
+      <Chip label="Assignees" text={shownAssignees.map((id) => known.get(id) ?? unnamed("Person without access")).join(", ")} placeholder={editable ? "Add assignee" : "None"} disabled={!editable} icon={<PersonIcon />}
         popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={shownAssignees} empty="No people"
-          onPick={(value) => { assignees.send(toggle(shownAssignees, value)); }} />} />
+          onPick={(value) => { assignees.send({ ...assignees.pending?.value, [value]: !shownAssignees.includes(value) }); }} />} />
       {assignees.trouble("assignees")}
     </Row>
     <Row>
       {/* Empty, a rounded "Add label" button. */}
-      <Chip label="Labels" pill text={names(shownLabels, labels, "Label")} placeholder={editable ? "Add label" : ""} disabled={!editable} icon={<TagIcon />}
+      <Chip label="Labels" pill text={names(shownLabels, labels, "Label")} placeholder={editable ? "Add label" : "None"} disabled={!editable} icon={<TagIcon />}
         popup={() => <SelectPopup label="Labels" search="Search…" multi items={labelItems} selected={shownLabels} empty="No labels"
-          onPick={(value) => { labelIds.send(toggle(shownLabels, value)); }} />} />
+          onPick={(value) => { labelIds.send({ ...labelIds.pending?.value, [value]: !shownLabels.includes(value) }); }} />} />
       {labelIds.trouble("labels")}
     </Row>
     {(milestones.length > 0 || issue.milestoneId) && <>
       <hr className="prop-divider" />
       <Row>
-        <Chip label="Milestone" text={shownMilestone ? milestoneItems.find((item) => item.id === shownMilestone)?.label ?? "" : ""} placeholder={editable ? "Add milestone" : ""} disabled={!editable}
+        <Chip label="Milestone" text={shownMilestone ? milestoneItems.find((item) => item.id === shownMilestone)?.label ?? "" : ""} placeholder={editable ? "Add milestone" : "None"} disabled={!editable}
           icon={<NavIcon name="milestones" />}
-          popup={(close) => <SelectPopup label="Milestone" search="Select Milestone" items={milestoneItems} selected={[shownMilestone]}
+          popup={(close) => <SelectPopup label="Milestone" search="Select milestone" items={milestoneItems} selected={[shownMilestone]}
             onPick={(value) => { close(); if (value !== shownMilestone) milestone.send(value); }} />} />
         {milestone.trouble("milestone")}
       </Row>
@@ -459,13 +569,13 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     <hr className="prop-divider" />
     <Static label="Type"><TypeLabel types={types} type={issue.type} /></Static>
     <Row>
-      <Chip label="Start date" over text={shortDay(shownStart)} placeholder={editable ? "Add date" : ""} disabled={!editable} icon={<CalendarIcon />}
+      <Chip label="Start date" over text={shortDay(shownStart)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
         popup={(close) => <DuePopup key={shownStart} title="Start date" caption="Work starts on this date" value={shownStart} close={close}
           onPick={(value) => { if (value !== shownStart) start.send(value); }} />} />
       {start.trouble("start date")}
     </Row>
     <Row>
-      <Chip label="Due date" over text={shortDay(shownDue)} placeholder={editable ? "Add date" : ""} disabled={!editable} icon={<CalendarIcon />}
+      <Chip label="Due date" over text={shortDay(shownDue)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
         popup={(close) => <DuePopup key={shownDue} value={shownDue} close={close} onPick={(value) => { if (value !== shownDue) due.send(value); }} />} />
       {due.trouble("due date")}
     </Row>

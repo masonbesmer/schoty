@@ -210,6 +210,12 @@ func TestAutomation(t *testing.T) {
 	if string(again) != string(original) {
 		t.Fatalf("import changed the definition:\n%s\n%s", again, original)
 	}
+	for _, want := range []string{"Copied (copy)", "Copied (copy 2)"} { // beside a rule of its name, an import is a copy (P19-009)
+		again, _ := issueRequest(t, owner, 201, "POST", ops+"/automations/import", fieldObject{"format": exported["format"], "name": "Copied", "definition": exported["definition"]}, "", "")
+		if got := again["rule"].(map[string]any)["name"]; got != want {
+			t.Fatalf("imported again as %v, want %v", got, want)
+		}
+	}
 	issueRequest(t, owner, 422, "POST", ops+"/automations/import", fieldObject{"format": "schoty-automation/1", "name": "Bad",
 		"definition": definition(map[string]any{"type": "issue.created"}, []map[string]any{{"id": "x", "type": "delay", "delaySeconds": 0}}, [3]string{"trigger", "x", ""})}, "", "")
 
@@ -374,7 +380,7 @@ func TestAutomation(t *testing.T) {
 	if err := d.Owner.QueryRow(t.Context(), `SELECT id FROM automation_runs WHERE rule_id = $1 AND status = 'queued'`, hook["id"]).Scan(&run); err != nil {
 		t.Fatal(err)
 	}
-	workspaceID := uuid.MustParse(strings.TrimPrefix(workspace, "/api/v2/workspaces/"))
+	workspaceID := uuid.MustParse(strings.TrimPrefix(workspace, "/api/v4/workspaces/"))
 	if err := guarded.ExecuteAutomationRun(t.Context(), workspaceID, run, false); err != nil {
 		t.Fatal(err)
 	}
@@ -550,7 +556,7 @@ func TestAutomation(t *testing.T) {
 		t.Fatalf("private webhook draft: %v", local["draftProblems"])
 	}
 	self := rule(t, manager, rules, "Self", definition(map[string]any{"type": "issue.created"}, []map[string]any{
-		{"id": "out", "type": "action", "action": map[string]any{"type": "webhook", "url": origin + "/api/v2/x"}}}, [3]string{"trigger", "out", ""}))
+		{"id": "out", "type": "action", "action": map[string]any{"type": "webhook", "url": origin + "/api/v4/x"}}}, [3]string{"trigger", "out", ""}))
 	if p, _ := issueRequest(t, manager, 422, "POST", rules+"/"+self["id"].(string)+"/publish", nil, `"1"`, ""); !strings.Contains(fmt.Sprint(p), "this server") {
 		t.Fatalf("self webhook publish: %v", p)
 	}

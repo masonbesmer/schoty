@@ -92,7 +92,7 @@ SELECT id::uuid FROM purge_project(sqlc.arg(workspace_id)::uuid, sqlc.arg(id)::u
 -- name: ListGrantableUsers :many
 -- The people a project manager may grant access (ADR 0103): active members and guests of the
 -- workspace, without email, and not plugin identities (their grants are their install's, ADR 0053).
-SELECT m.user_id, u.display_name, m.role
+SELECT m.user_id, u.display_name, m.role, u.kind
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
 WHERE m.workspace_id = sqlc.arg(workspace_id) AND m.user_id > sqlc.arg(after_id)

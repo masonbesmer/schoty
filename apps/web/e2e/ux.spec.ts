@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { accountMenu, login, sidebarView, openProject } from "./helpers.ts";
+import { accountMenu, base, login, sidebarView, openProject } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -12,9 +12,9 @@ async function audit(page: Page, name: string) {
 }
 
 async function starterWorkspace(page: Page) {
-  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  const workspaces = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] };
   for (const workspace of workspaces.items) {
-    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { key: string }[] };
+    const projects = await (await page.request.get(`/api/v4/workspaces/${workspace.id}/projects`)).json() as { items: { key: string }[] };
     if (projects.items.some((project) => project.key === "START")) return workspace.id;
   }
   throw new Error("starter workspace not found");
@@ -45,9 +45,9 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
     await expect(page.locator(".issue-row").first()).toBeVisible();
     await audit(page, `${theme} project list`);
     await sidebarView(page, "Starter", "Journey board");
-    await expect(page.getByRole("region", { name: /^Done \d+ cards$/u })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Done \d+ cards?$/u })).toBeVisible();
     await audit(page, `${theme} board`);
-    await page.getByRole("region", { name: /^Done \d+ cards$/u }).getByRole("link").first().click();
+    await page.getByRole("region", { name: /^Done \d+ cards?$/u }).getByRole("link").first().click();
     await expect(page.locator(".issue-view .description-field")).toBeVisible();
     await audit(page, `${theme} issue panel`);
     await page.goto(`/?workspace=${workspace}&settings=workflows`);
@@ -77,7 +77,7 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
   await expect(menu).toHaveAttribute("aria-expanded", "true");
   await sidebarView(page, "Starter", "Journey board");
   await expect(page.getByRole("complementary", { name: "Workspace navigation" })).toBeHidden();
-  await expect(page.getByRole("region", { name: /^Done \d+ cards$/u })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Done \d+ cards?$/u })).toBeVisible();
   expect(await noHorizontalScroll(page)).toBe(true);
   await audit(page, "phone board");
 });
@@ -136,21 +136,23 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./u);
   await page.keyboard.press("ControlOrMeta+K");
   await page.getByRole("combobox", { name: "Type a command or search" }).fill("Sign out");
-  await expect(page.getByRole("option", { name: "Account Sign out" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("option", { name: "Sign out", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
 
-  // The workspace switcher is the badge at the top of the rail (ADR 0086): a menu by mouse, and by keyboard with the panel collapsed.
+  // The workspace switcher is at the top of the navigator (ADR 0168): a menu by mouse, and by keyboard.
   const nav = page.getByRole("complementary", { name: "Workspace navigation" });
   const workspaces = page.getByRole("menu", { name: "Workspaces" });
-  const target = (await (await page.request.get(`/api/v2/workspaces/${workspace}`)).json() as { name: string }).name;
+  const target = (await (await page.request.get(`/api/v4/workspaces/${workspace}`)).json() as { name: string }).name;
   await nav.getByRole("button", { name: `Workspace: ${target}` }).click();
   const other = (await workspaces.getByRole("menuitemradio").allTextContents()).find((name) => name !== target);
   if (!other) throw new Error("a second workspace is needed");
   await workspaces.getByRole("menuitemradio", { name: other, exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: other, exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Sidebar", exact: true }).click();
+  await expect(nav.getByRole("button", { name: `Workspace: ${other}`, exact: true })).toBeVisible();
   const switcher = nav.getByRole("button", { name: `Workspace: ${other}` });
   await expect(switcher).toBeVisible();
+  // While the new workspace loads, its outline draws the switcher but does not let it open (P02-013): the areas are
+  // links only in the loaded navigator.
+  await expect(nav.getByRole("navigation", { name: "Areas" })).toBeVisible();
   await switcher.focus();
   await page.keyboard.press("Enter");
   await expect(workspaces.getByRole("menuitemradio", { name: other, exact: true })).toHaveAttribute("aria-checked", "true");
@@ -158,9 +160,8 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   for (let i = 0; i < names.indexOf(target); i++) await page.keyboard.press("ArrowDown");
   await expect(workspaces.getByRole("menuitemradio", { name: target, exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: target, exact: true })).toBeVisible();
-  await audit(page, "collapsed navigator with the workspace badge");
-  await page.getByRole("button", { name: "Sidebar", exact: true }).click();
+  await expect(nav.getByRole("button", { name: `Workspace: ${target}`, exact: true })).toBeVisible();
+  await audit(page, "navigator with the workspace menu button");
 
   // Sign out by keyboard: End goes to the last item.
   await account.focus();
@@ -190,8 +191,20 @@ test("keyboard-only navigation, moves, and resizing", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Journey board" })).toBeVisible();
   await expect(palette).toHaveCount(0);
 
+  // Earlier specs usually leave a Backlog card; run on its own, this one adds it.
+  await expect(page.getByRole("region", { name: /^Backlog \d+ cards?$/u })).toBeVisible();
+  if (await page.getByRole("region", { name: "Backlog 0 cards", exact: true }).isVisible()) {
+    const projects = await (await page.request.get(`/api/v4/workspaces/${workspace}/projects`)).json() as { items: { id: string; key: string }[] };
+    const created = await page.request.post(`/api/v4/workspaces/${workspace}/issues`, {
+      headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
+      data: { projectId: projects.items.find((item) => item.key === "START")?.id, title: "Keyboard card" },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    await page.reload();
+  }
+
   // Tab to a card, move it with Alt+Arrow keys, and hear the result announced.
-  const card = page.getByRole("region", { name: /^Backlog \d+ cards$/u }).getByRole("link").first();
+  const card = page.getByRole("region", { name: /^Backlog \d+ cards?$/u }).getByRole("link").first();
   const key = (await card.locator(".card-key").innerText()).trim();
   await tabTo(page, () => card.evaluate((element) => element === document.activeElement));
   await page.keyboard.press("Alt+ArrowRight");
@@ -225,7 +238,7 @@ test("text scaled to 200% stays usable", async ({ page }) => {
   // Equivalent to a 200% browser text size: every size is in rem or em.
   await page.addInitScript(() => { document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; }); });
   await page.goto(`/?workspace=${workspace}`);
-  await page.getByRole("button", { name: "START Starter" }).click();
+  await page.getByRole("link", { name: "START Starter" }).click();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
   await expect(page.getByRole("button", { name: "New issue in Backlog" })).toBeVisible();
   await expect(page.locator(".view-head").getByRole("button", { name: "New issue", exact: true })).toBeInViewport();

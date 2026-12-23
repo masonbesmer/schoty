@@ -9,20 +9,21 @@ import (
 )
 
 func (h *handlers) ExportWorkspace(ctx context.Context, req api.ExportWorkspaceRequestObject) (api.ExportWorkspaceResponseObject, error) {
-	p, pr, status := h.signedIn(ctx)
+	p, pr, status := h.recentlySignedIn(ctx)
 	if pr != nil {
 		return api.ExportWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *pr}, nil
 	}
-	if err := h.Identity.RequireRecentAuth(p); err != nil {
-		code, pb := h.tenancyProblem(ctx, err)
-		return api.ExportWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
+	if f := req.Params.Format; f != nil && !f.Valid() {
+		msg := "Use ndjson or archive."
+		return api.ExportWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: 422, Body: h.prob(ctx, 422, "validation_failed", "Choose a supported export format.",
+			api.FieldError{Field: "format", Code: "invalid", Message: &msg})}, nil
 	}
 	archive := req.Params.Format != nil && *req.Params.Format == "archive"
 	begin := h.tenancy.BeginExport
 	if archive {
 		begin = h.tenancy.BeginArchiveExport
 	}
-	stream, err := begin(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), h.Version)
+	slug, stream, err := begin(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), h.Version)
 	if code, pb := h.tenancyProblem(ctx, err); code != 0 {
 		return api.ExportWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
 	} else if err != nil {
@@ -38,7 +39,7 @@ func (h *handlers) ExportWorkspace(ctx context.Context, req api.ExportWorkspaceR
 		}
 		_ = w.CloseWithError(err)
 	}()
-	base := "attachment; filename=\"schoty-export-" + time.Now().UTC().Format("20060102T150405Z")
+	base := "attachment; filename=\"schoty-" + slug + "-" + time.Now().UTC().Format("20060102T150405Z")
 	if archive {
 		name := base + ".zip\""
 		return api.ExportWorkspace200ApplicationzipResponse{Body: r, Headers: api.ExportWorkspace200ResponseHeaders{ContentDisposition: &name}}, nil

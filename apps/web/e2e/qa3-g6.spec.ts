@@ -11,7 +11,7 @@ const run = Date.now().toString(36).slice(-6);
 type Issue = { id: string; key: string; version: number };
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PATCH", path: string, body?: object, status = 200, headers: Record<string, string> = {}): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }), ...headers }, ...(body && { data: body }),
   });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
@@ -67,8 +67,8 @@ test("A15-20, A15-21, A10-2: an open rule fits a phone; cancelling a retried run
   await runs.getByRole("button", { name: "Cancel" }).first().focus();
   await page.keyboard.press("Enter");
   await expect(runs.getByRole("cell", { name: /^Canceled/u }).first()).toBeFocused();
-  await expect(runs).toContainText("out: canceled");
-  await expect(runs).not.toContainText("out: waiting");
+  await expect(runs).toContainText("Send webhook (out): canceled");
+  await expect(runs).not.toContainText("(out): waiting");
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
@@ -101,6 +101,8 @@ test("A15-16: View options and Card properties keep focus on the control just ch
   await expect(first).toBeFocused();
   // Restore defaults stays focused although nothing is left to restore.
   const restore = props.getByRole("button", { name: "Restore defaults" });
+  // The controls ignore input while the switch above is still saving.
+  await expect(restore).toHaveAttribute("aria-disabled", "false");
   await restore.focus();
   await page.keyboard.press("Enter");
   await expect(first).toBeChecked({ checked: was });

@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<!-- The server sends this as a header too; a proxy that sets its own must not weaken it. -->
+<meta name="referrer" content="no-referrer">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>Schoty</title>
 </head>
 <body>
-<div id="root"></div>
+<!-- Shown until the app renders (its script is the largest download); React replaces it. -->
+<div id="root"><div class="boot"><p class="loading" role="status"><span class="spinner" aria-hidden="true"></span>Loading Schoty…</p></div></div>
 <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

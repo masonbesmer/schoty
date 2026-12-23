@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assign, csvHeaders, csvRecords, distinctHeaders, downloadName, guessMapping, mappingProblem, nameColumns, rowError, separatorHint } from "./csv.ts";
+import { assign, csvHeaders, csvRecords, distinctHeaders, downloadName, guessMapping, mappingProblem, nameColumns, repeatedColumn, rowError, separatorHint, unreadable } from "./csv.ts";
 
 describe("csvHeaders", () => {
   it("reads the first record only", () => {
@@ -118,9 +118,40 @@ describe("custom field columns (QA A17-4)", () => {
     expect(assignField({ A: "f1" }, "A", "")).toEqual({});
   });
   it("names a custom field in a row error", () => {
-    expect(rowError({ field: "customFields.f1", code: "invalid_value", value: "Medium" }, new Map([["f1", "Severity"]])))
-      .toBe("Severity “Medium” is not a value this field takes");
+    expect(rowError({ field: "customFields.f1", code: "invalid_value", value: "Medium" }, new Map([["f1", { name: "Severity", kind: "single-select", active: true }]])))
+      .toBe("Severity “Medium” is not a value this field takes; use the name of one of its options");
     expect(rowError({ field: "customFields.f9", code: "not_applicable" })).toBe("Custom field does not apply to the row’s type");
+  });
+});
+
+describe("custom field row errors (QA P08-010)", () => {
+  const points = { name: "Story points", kind: "integer", active: true, minimum: "0", maximum: "100" } as const;
+  const text = (definition: Parameters<typeof rowError>[1] extends ReadonlyMap<string, infer T> | undefined ? T : never) =>
+    rowError({ field: "customFields.f", code: "invalid_value", value: "150" }, new Map([["f", definition]]));
+  it("say what the field takes, with its range", () => {
+    expect(text(points)).toBe("Story points “150” is not a value this field takes; use a whole number from 0 to 100");
+    expect(text({ name: "Cost", kind: "decimal", active: true, minimum: "0.5" })).toMatch(/use a number of 0\.5 or more$/u);
+    expect(text({ name: "Day", kind: "date", active: true, maximum: "2027-01-01" })).toMatch(/use a date such as 2026-03-01, up to 2027-01-01$/u);
+    expect(text({ name: "Note", kind: "short-text", active: true, maxLength: 2 })).toMatch(/use text of at most 2 characters$/u);
+  });
+});
+
+describe("unreadable (QA P08-009)", () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  it("refuses empty, binary and UTF-16 files up front, and takes a character cut off at the end", () => {
+    expect(unreadable(new Uint8Array())).toMatch(/^This file is empty/u);
+    expect(unreadable(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toMatch(/not UTF-8 text/u);
+    expect(unreadable(new Uint8Array([0x54, 0, 0x69, 0]))).toMatch(/not UTF-8 text/u);
+    expect(unreadable(bytes("Title\nÜbung"))).toBeUndefined();
+    expect(unreadable(bytes("Title\nÜ").slice(0, -1))).toBeUndefined();
+  });
+});
+
+describe("repeatedColumn (QA P08-006)", () => {
+  it("names a mapped header that several columns share, except labels", () => {
+    expect(repeatedColumn(["Title", "Title"], { Title: "title" }, {})).toMatch(/^The file has 2 columns named “Title”/u);
+    expect(repeatedColumn(["Title", "Points", "Points"], { Title: "title" }, { Points: "f" })).toMatch(/“Points”/u);
+    expect(repeatedColumn(["Title", "Labels", "Labels", "Notes", "Notes"], { Title: "title", Labels: "labels" }, {})).toBeUndefined();
   });
 });
 

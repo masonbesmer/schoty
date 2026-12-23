@@ -12,6 +12,7 @@ import (
 	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
 	"schoty/internal/emailaddr"
+	"schoty/internal/plaintext"
 	"schoty/internal/richtext"
 
 	"github.com/google/uuid"
@@ -273,7 +274,7 @@ func (l *csvLookups) load(ctx context.Context, plan csvPlan) error {
 	}
 	var id uuid.UUID
 	if _, err = pgx.ForEachRow(rows, []any{&id, &name}, func() error {
-		l.labels[strings.ToLower(name)] = id
+		l.labels[strings.ToLower(plaintext.Clean(name))] = id
 		return nil
 	}); err != nil {
 		return err
@@ -432,9 +433,6 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 			failOn(api.CsvImportFieldMilestone, "unknown_milestone", row.milestone)
 		}
 	}
-	if len(newLabels) > 0 {
-		out.NewLabels = &newLabels
-	}
 	row.values = l.csvFieldValues(row, failOn)
 	if len(out.Errors) > 0 {
 		return out, uuid.Nil, nil
@@ -458,13 +456,21 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 	switch {
 	case err == nil:
 	case errors.As(err, &field):
-		out.Errors = append(out.Errors, api.CsvRowError{Field: field.Field, Code: field.Code})
+		refused := api.CsvRowError{Field: field.Field, Code: field.Code}
+		// A custom field's rule (its range, its length) refused the cell: name what the cell holds (QA P08-010).
+		if id, err := uuid.Parse(strings.TrimPrefix(field.Field, "customFields.")); err == nil && row.fields[id] != "" {
+			refused.Value = new(row.fields[id])
+		}
+		out.Errors = append(out.Errors, refused)
 		return out, uuid.Nil, nil
 	default:
 		return out, uuid.Nil, err
 	}
 	out.Errors = []api.CsvRowError{}
 	out.Status = &status
+	if len(newLabels) > 0 {
+		out.NewLabels = &newLabels
+	}
 	if status != target {
 		out.StatusFallback = ptr(true)
 	}
@@ -503,7 +509,7 @@ func linkCSVParents(ctx context.Context, q *tenantTx, current Workspace, meta Au
 				e.Value = &value
 			}
 			rows[i] = api.CsvRowResult{Row: rows[i].Row, Outcome: api.CsvRowResultOutcomeFailed, Errors: append(rows[i].Errors, e),
-				Title: rows[i].Title, ExternalKey: rows[i].ExternalKey, NewLabels: rows[i].NewLabels}
+				Title: rows[i].Title, ExternalKey: rows[i].ExternalKey}
 		}
 		var parent uuid.UUID
 		switch same := byKey[row.parent]; {

@@ -6,9 +6,9 @@ import { base, login, post, viewAction, quickAdd, viewOptions, openBacklogGroups
 test.describe.configure({ mode: "serial" });
 
 async function starter(page: Page) {
-  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  const workspaces = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] };
   for (const workspace of workspaces.items) {
-    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
+    const projects = await (await page.request.get(`/api/v4/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
     const project = projects.items.find((item) => item.key === "START");
     if (project) return { workspace: workspace.id, project: project.id };
   }
@@ -31,7 +31,7 @@ test("create an issue from a template (A01)", async ({ page }) => {
   await dialog.getByLabel("Due date (days after creation)").fill("2");
   await dialog.getByLabel("Description").fill("Steps to reproduce");
   await dialog.getByRole("button", { name: "Create template" }).click();
-  await expect(panel.getByText("Bug report")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Edit Bug report" })).toBeVisible();
 
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await page.locator(".view-head").getByRole("button", { name: "New issue", exact: true }).click();
@@ -111,26 +111,26 @@ test("inbox updates live, opens the issue and marks it read; My work lists it (A
   const context = await browser.newContext({ baseURL: base });
   const member = await context.newPage();
   try {
-    const redeemed = await member.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
+    const redeemed = await member.request.post(`/api/v4/workspaces/${workspace}/invites/redeem`, {
       headers: { Origin: base }, data: { token: invite.token, displayName: "Inbox Person", password: "inbox fixture password only" },
     });
     expect(redeemed.status()).toBe(201);
-    const me = await (await member.request.get("/api/v2/me")).json() as { id: string };
-    const tag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project}`)).headers().etag ?? "";
-    expect((await page.request.post(`/api/v2/workspaces/${workspace}/projects/${project}/grants`, {
+    const me = await (await member.request.get("/api/v4/me")).json() as { id: string };
+    const tag = (await page.request.get(`/api/v4/workspaces/${workspace}/projects/${project}`)).headers().etag ?? "";
+    expect((await page.request.post(`/api/v4/workspaces/${workspace}/projects/${project}/grants`, {
       headers: { Origin: base, "If-Match": tag }, data: { userId: me.id, role: "contributor" },
     })).status()).toBe(201);
 
     await member.goto(`/?workspace=${workspace}&page=inbox`);
     await expect(member.getByText("You’re all caught up.")).toBeVisible();
-    const response = await page.request.post(`/api/v2/workspaces/${workspace}/issues`, {
+    const response = await page.request.post(`/api/v4/workspaces/${workspace}/issues`, {
       headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, title: "Inbox ping", assigneeIds: [me.id] },
     });
     expect(response.status()).toBe(201);
     const created = await response.json() as { key: string };
     const item = member.getByRole("link", { name: new RegExp(`Workspace Owner assigned you to ${created.key} Inbox ping`, "u") });
     await expect(item).toBeVisible();
-    await expect(member.getByRole("link", { name: /Inbox/u }).getByLabel("1 unread")).toBeVisible();
+    await expect(member.getByRole("link", { name: "Inbox 1 unread", exact: true })).toContainText("1");
     await item.click();
     await expect(member.getByRole("region", { name: new RegExp(created.key, "u") })).toBeVisible();
     // The issue view covers the inbox; closing it shows the item was marked read.
@@ -149,7 +149,7 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
   await login(page);
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
-  const created = await page.request.post(`/api/v2/workspaces/${workspace}/views`, {
+  const created = await page.request.post(`/api/v4/workspaces/${workspace}/views`, {
     headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
     data: { name: "Triage list", scope: "personal", query: { filter: { kind: "project", id: project }, sort: { field: "priority", direction: "desc" } },
       display: { layout: "list", grouping: "priority", columns: ["key", "title", "priority"] } },
@@ -165,13 +165,13 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/display=table/u);
   await expect(page.getByRole("region", { name: "Urgent", exact: true })).toContainText("Bulk one");
-  await expect(page.getByRole("region", { name: "Urgent", exact: true }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority"]);
+  await expect(page.getByRole("region", { name: "Urgent", exact: true }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Actions"]);
   await viewAction(page, "View settings");
   const dialog = page.getByRole("dialog", { name: "View settings" });
   await dialog.getByLabel("Group by").selectOption("status");
   await dialog.getByRole("checkbox", { name: "Due" }).check();
   await dialog.getByRole("button", { name: "Save view" }).click();
-  await expect(page.getByRole("region", { name: "Backlog" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Due"]);
+  await expect(page.getByRole("region", { name: "Backlog" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Due", "Actions"]);
   await viewAction(page, "Duplicate");
   await expect(page.getByRole("heading", { name: "Triage list (copy)" })).toBeVisible();
 });

@@ -1,4 +1,4 @@
-// Package httpserver assembles the HTTP surface: /api/v2 (generated strict handlers),
+// Package httpserver assembles the HTTP surface: /api/v4 (generated strict handlers),
 // /mcp (MCP over streamable HTTP), /metrics (bearer token), and the embedded web app. Cross-cutting middleware lives here.
 package httpserver
 
@@ -85,6 +85,10 @@ func New(d Deps) http.Handler {
 	if d.Hub == nil {
 		d.Hub = realtime.NewHub(60 * time.Second)
 	}
+	// A revoked session or a disabled account ends its open streams now, not at the next heartbeat.
+	if d.Identity != nil {
+		d.Identity.OnSessionsEnded(d.Hub.NotifyUser)
+	}
 	ops := opsCollector{pool: d.Pool, hub: d.Hub, log: d.Log, push: d.Push}
 	if d.Attachments != nil {
 		ops.quotaBytes = d.Attachments.QuotaBytes
@@ -92,7 +96,7 @@ func New(d Deps) http.Handler {
 	reg.MustRegister(ops)
 
 	r := chi.NewRouter()
-	r.Use(requestID, baseHeaders(d.Sec), recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Log, d.Sec, d.Identity))
+	r.Use(headAsGet, requestID, baseHeaders(d.Sec), recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Log, d.Sec, d.Identity))
 
 	service := tenancy.NewWithAttachments(d.Pool, d.Attachments)
 	if d.Mail != nil {
@@ -120,22 +124,26 @@ func New(d Deps) http.Handler {
 	if err != nil {
 		panic(err) // crypto/rand failure
 	}
-	r.Get("/api/v2/events", events.ServeHTTP)
+	r.Get("/api/v4/events", events.ServeHTTP)
 	limits := newWebhookLimits()
+	r.Post("/api/v4/workspaces/{workspace}/git/connections/{connection}/webhook", gitWebhook(service, limits))
+	r.Post("/api/v4/workspaces/{workspace}/automations/{rule}/webhook", automationWebhook(service, limits))
+	// ADR 0083, ADR 0182: /api/v1 and /api/v2 are gone, except the webhook URLs that Git providers and other
+	// senders store outside Schoty.
 	r.Post("/api/v2/workspaces/{workspace}/git/connections/{connection}/webhook", gitWebhook(service, limits))
 	r.Post("/api/v2/workspaces/{workspace}/automations/{rule}/webhook", automationWebhook(service, limits))
-	// ADR 0083: /api/v1 is gone, except the webhook URLs that Git providers and other
-	// senders store outside Schoty.
 	r.Post("/api/v1/orgs/{workspace}/git/connections/{connection}/webhook", gitWebhook(service, limits))
 	r.Post("/api/v1/orgs/{workspace}/automations/{rule}/webhook", automationWebhook(service, limits))
-	r.HandleFunc("/api/v1/*", func(w http.ResponseWriter, r *http.Request) {
-		problem(w, r, http.StatusGone, "api_version_removed", "This server serves /api/v2 only; /api/v1 was removed in Schoty 2.0. Update the app or client.")
-	})
+	removed := func(w http.ResponseWriter, r *http.Request) {
+		problem(w, r, http.StatusGone, "api_version_removed", removedAPITitle)
+	}
+	r.HandleFunc("/api/v1/*", removed)
+	r.HandleFunc("/api/v2/*", removed)
 
 	h := &handlers{Deps: d, tenancy: service}
 	r.Handle("/mcp", mcpHandler(h))
 	strict := api.NewStrictHandlerWithOptions(h, nil, api.StrictHTTPServerOptions{
-		RequestErrorHandlerFunc: requestProblem,
+		RequestErrorHandlerFunc: h.requestProblem,
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			serverError(d.Log, w, r, "handler error", err)
 		},
@@ -143,12 +151,14 @@ func New(d Deps) http.Handler {
 	// One limit for the public API and the public web pages (/p/…), per client address.
 	publicLimit := ratelimit.New(publicBoardsPerMinute, time.Minute)
 	r.Group(func(g chi.Router) {
-		g.Use(admitToken, h.enforceTwoFactor, h.admitCaller) // run once the route is matched, before parameters are parsed
-		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v2",
-			Middlewares: []api.MiddlewareFunc{limitJSONBody, limitRoutes(costlyReads, ratelimit.New(costlyReadsPerMinute, time.Minute)),
+		g.Use(compressAPI, admitToken, h.enforceTwoFactor, h.admitCaller) // run once the route is matched, before parameters are parsed
+		// The last of these runs first, so checkInput reads a body already limited.
+		api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: g, BaseURL: "/api/v4",
+			Middlewares: []api.MiddlewareFunc{h.checkInput, limitJSONBody, limitRoutes(costlyReads, ratelimit.New(costlyReadsPerMinute, time.Minute)),
 				limitRoutes(uploads, ratelimit.New(uploadsPerMinute, time.Minute)),
-				h.limitCSVImports(ratelimit.New(cmp.Or(d.CSVImportsPerMinute, csvImportsPerMinute), time.Minute)), publicBoardHeaders(publicLimit)}, ErrorHandlerFunc: requestProblem})
+				h.limitCSVImports(ratelimit.New(cmp.Or(d.CSVImportsPerMinute, csvImportsPerMinute), time.Minute)), publicBoardHeaders(publicLimit)}, ErrorHandlerFunc: h.requestProblem})
 	})
+	h.inputs = operationInputs(r)
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
 			problem(w, req, 404, "not_found", "Not found.")
@@ -168,7 +178,7 @@ func New(d Deps) http.Handler {
 	if d.MetricsToken != "" {
 		metrics := promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
 		r.Get("/metrics", func(w http.ResponseWriter, req *http.Request) {
-			got := strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer ")
+			got, _ := bearerToken(req)
 			if subtle.ConstantTimeCompare([]byte(got), []byte(d.MetricsToken)) != 1 {
 				w.Header().Set("WWW-Authenticate", `Bearer realm="metrics"`)
 				problem(w, req, 401, "unauthenticated", "Metrics require a bearer token.")
@@ -180,25 +190,10 @@ func New(d Deps) http.Handler {
 	return r
 }
 
-func requestProblem(w http.ResponseWriter, r *http.Request, err error) {
-	var oversized *http.MaxBytesError
-	if errors.As(err, &oversized) {
-		problem(w, r, http.StatusRequestEntityTooLarge, "body_too_large", "The request body is too large.")
-		return
-	}
-	// A required header (Idempotency-Key) is named, as the If-Match problems are.
-	var header *api.RequiredHeaderError
-	if errors.As(err, &header) {
-		problem(w, r, http.StatusBadRequest, "bad_request", "Send the "+header.ParamName+" header.")
-		return
-	}
-	problem(w, r, http.StatusBadRequest, "bad_request", "Malformed request.")
-}
-
 func limitJSONBody(next http.Handler) http.Handler {
 	const maxBodyBytes = 1 << 20
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPut && chi.RouteContext(r.Context()).RoutePattern() == "/api/v2/workspaces/{workspace}/issues/{issue}/attachments/{attachment}/content" {
+		if r.Method == http.MethodPut && chi.RouteContext(r.Context()).RoutePattern() == "/api/v4/workspaces/{workspace}/issues/{issue}/attachments/{attachment}/content" {
 			if r.Header.Get("Content-Type") != "application/octet-stream" {
 				problem(w, r, http.StatusUnsupportedMediaType, "unsupported_media_type", "Use application/octet-stream.")
 				return
@@ -206,7 +201,7 @@ func limitJSONBody(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if r.Method == http.MethodPost && chi.RouteContext(r.Context()).RoutePattern() == "/api/v2/workspaces/import" {
+		if r.Method == http.MethodPost && chi.RouteContext(r.Context()).RoutePattern() == "/api/v4/workspaces/import" {
 			// The handler authorizes first and then applies SCHOTY_IMPORT_MAX_BYTES.
 			if r.Header.Get("Content-Type") != "application/zip" {
 				problem(w, r, http.StatusUnsupportedMediaType, "unsupported_media_type", "Use application/zip.")
@@ -216,20 +211,20 @@ func limitJSONBody(next http.Handler) http.Handler {
 			return
 		}
 		if pattern := chi.RouteContext(r.Context()).RoutePattern(); r.Method == http.MethodPost &&
-			(pattern == "/api/v2/workspaces/{workspace}/projects/{project}/imports/csv" || pattern == "/api/v2/workspaces/{workspace}/projects/{project}/imports/csv/preview") {
+			(pattern == "/api/v4/workspaces/{workspace}/projects/{project}/imports/csv" || pattern == "/api/v4/workspaces/{workspace}/projects/{project}/imports/csv/preview") {
 			// The handler reports an oversized file as 413 csv_too_large (ADR 0058).
 			r.Body = http.MaxBytesReader(w, r.Body, csvBodyMaxBytes)
 			next.ServeHTTP(w, r)
 			return
 		}
-		if r.Method == http.MethodPost && chi.RouteContext(r.Context()).RoutePattern() == "/api/v2/workspaces/{workspace}/views/{view}/background-image" {
+		if r.Method == http.MethodPost && chi.RouteContext(r.Context()).RoutePattern() == "/api/v4/workspaces/{workspace}/views/{view}/background-image" {
 			// The handler reports an oversized image as 413 background_image_too_large (ADR 0061).
 			r.Body = http.MaxBytesReader(w, r.Body, backgroundBodyMaxBytes)
 			next.ServeHTTP(w, r)
 			return
 		}
 		if r.ContentLength > maxBodyBytes {
-			requestProblem(w, r, &http.MaxBytesError{Limit: maxBodyBytes})
+			bodyTooLarge(w, r)
 			return
 		}
 		if r.Body != nil {
@@ -243,14 +238,14 @@ func limitJSONBody(next http.Handler) http.Handler {
 // review, V56-3), audit pages (V6-3) and CSV export and import (V7-4); each caller may make
 // costlyReadsPerMinute of each.
 var costlyReads = map[string]bool{
-	"GET /api/v2/workspaces/{workspace}/schedule":                                true,
-	"GET /api/v2/workspaces/{workspace}/dashboards/{dashboard}/data":             true,
-	"POST /api/v2/workspaces/{workspace}/issues/{issue}/reschedule-preview":      true,
-	"GET /api/v2/workspaces/{workspace}/audit-events":                            true,
-	"GET /api/v2/admin/audit-events":                                             true,
-	"GET /api/v2/workspaces/{workspace}/views/{view}/export.csv":                 true,
-	"POST /api/v2/workspaces/{workspace}/projects/{project}/imports/csv/preview": true,
-	"POST /api/v2/workspaces/{workspace}/projects/{project}/imports/csv":         true,
+	"GET /api/v4/workspaces/{workspace}/schedule":                                true,
+	"GET /api/v4/workspaces/{workspace}/dashboards/{dashboard}/data":             true,
+	"POST /api/v4/workspaces/{workspace}/issues/{issue}/reschedule-preview":      true,
+	"GET /api/v4/workspaces/{workspace}/audit-events":                            true,
+	"GET /api/v4/admin/audit-events":                                             true,
+	"GET /api/v4/workspaces/{workspace}/views/{view}/export.csv":                 true,
+	"POST /api/v4/workspaces/{workspace}/projects/{project}/imports/csv/preview": true,
+	"POST /api/v4/workspaces/{workspace}/projects/{project}/imports/csv":         true,
 }
 
 const costlyReadsPerMinute = 60
@@ -259,9 +254,9 @@ const costlyReadsPerMinute = 60
 // of each (V9 FS-3). Unfinished reservations are also capped per uploader
 // (tenancy.MaxPendingAttachments).
 var uploads = map[string]bool{
-	"POST /api/v2/workspaces/{workspace}/issues/{issue}/attachments/initiate":            true,
-	"PUT /api/v2/workspaces/{workspace}/issues/{issue}/attachments/{attachment}/content": true,
-	"POST /api/v2/workspaces/{workspace}/views/{view}/background-image":                  true,
+	"POST /api/v4/workspaces/{workspace}/issues/{issue}/attachments/initiate":            true,
+	"PUT /api/v4/workspaces/{workspace}/issues/{issue}/attachments/{attachment}/content": true,
+	"POST /api/v4/workspaces/{workspace}/views/{view}/background-image":                  true,
 }
 
 const uploadsPerMinute = 60
@@ -285,19 +280,20 @@ func limitRoutes(routes map[string]bool, limit *ratelimit.Limiter) api.Middlewar
 // (V7-8 review, V77-F5): each one holds the workspace's import lock and its rows' writes.
 const csvImportsPerMinute = 6
 
-// limitCSVImports counts CSV previews and imports per workspace, for its members only,
-// so others cannot use up its budget (they get the route's 404).
+// limitCSVImports counts CSV previews and imports per workspace, only for people who may import into
+// the project, so others cannot use up its budget (they get the route's 404 or 403).
 func (h *handlers) limitCSVImports(limit *ratelimit.Limiter) api.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			route := r.Method + " " + chi.RouteContext(r.Context()).RoutePattern()
 			p, ok := principalFrom(r.Context())
 			workspace, err := uuid.Parse(chi.URLParam(r, "workspace"))
-			if !ok || err != nil || route != "POST /api/v2/workspaces/{workspace}/projects/{project}/imports/csv/preview" && route != "POST /api/v2/workspaces/{workspace}/projects/{project}/imports/csv" {
+			if !ok || err != nil || route != "POST /api/v4/workspaces/{workspace}/projects/{project}/imports/csv/preview" && route != "POST /api/v4/workspaces/{workspace}/projects/{project}/imports/csv" {
 				next.ServeHTTP(w, r)
 				return
 			}
-			if _, err := h.tenancy.GetWorkspace(r.Context(), p.UserID, workspace); errors.Is(err, tenancy.ErrNotFound) {
+			project, _ := uuid.Parse(chi.URLParam(r, "project"))
+			if err := h.tenancy.CheckPermission(r.Context(), p.UserID, workspace, project, tenancy.EditIssues); errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
 				next.ServeHTTP(w, r)
 				return
 			} else if err != nil {
@@ -317,6 +313,7 @@ func (h *handlers) limitCSVImports(limit *ratelimit.Limiter) api.MiddlewareFunc 
 type handlers struct {
 	Deps
 	tenancy *tenancy.Service
+	inputs  map[string]operationInput // what each route takes (checkInput)
 }
 
 func (h *handlers) GetHealth(context.Context, api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
@@ -506,3 +503,6 @@ func (c poolCollector) Collect(ch chan<- prometheus.Metric) {
 	ch <- prometheus.MustNewConstMetric(poolAcquires, prometheus.CounterValue, float64(s.AcquireCount()))
 	ch <- prometheus.MustNewConstMetric(poolWait, prometheus.CounterValue, s.AcquireDuration().Seconds())
 }
+
+// removedAPITitle answers every request under an API path this server no longer serves (ADR 0083, ADR 0182).
+const removedAPITitle = "This server serves /api/v4 only; /api/v1 was removed in Schoty 2.0 and /api/v2 in Schoty 4.0. Update the app or client."

@@ -11,7 +11,7 @@ async function signIn(page: Page) {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
-  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  const workspaces = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] };
   const workspace = workspaces.items[0]?.id;
   if (!workspace) throw new Error("no workspace");
   return workspace;
@@ -47,8 +47,8 @@ test("create a service identity and a token shown once (V4-1, C01)", async ({ pa
 
   // The token reads issues in its workspace and nothing about the account.
   const auth = { headers: { Authorization: `Bearer ${secret}` } };
-  expect((await page.request.get(`/api/v2/workspaces/${workspace}`, auth)).status()).toBe(200);
-  expect((await page.request.get("/api/v2/me", auth)).status()).toBe(403);
+  expect((await page.request.get(`/api/v4/workspaces/${workspace}`, auth)).status()).toBe(200);
+  expect((await page.request.get("/api/v4/me", auth)).status()).toBe(403);
 
   await shown.getByRole("button", { name: "Done" }).click();
   await expect(page.getByText(secret)).toHaveCount(0);
@@ -58,7 +58,7 @@ test("create a service identity and a token shown once (V4-1, C01)", async ({ pa
   await settings.getByRole("button", { name: "Disable Build bot" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Disable", exact: true }).click();
   await expect(settings.getByRole("row", { name: /Build bot/u })).toContainText("Disabled");
-  expect((await page.request.get(`/api/v2/workspaces/${workspace}`, auth)).status()).toBe(401);
+  expect((await page.request.get(`/api/v4/workspaces/${workspace}`, auth)).status()).toBe(401);
 });
 
 test("create and revoke a personal API token (V4-1)", async ({ page }) => {
@@ -71,7 +71,7 @@ test("create and revoke a personal API token (V4-1)", async ({ page }) => {
   await expect(section).toContainText(JSON.stringify({ mcpServers: { schoty: { type: "http", url: mcpURL, headers: { Authorization: "Bearer ${SCHOTY_MCP_TOKEN}" } } } }));
   const { shown, secret } = await createToken(page, "issues:write");
   const auth = { headers: { Authorization: `Bearer ${secret}` } };
-  expect((await page.request.get(`/api/v2/workspaces/${workspace}`, auth)).status()).toBe(200);
+  expect((await page.request.get(`/api/v4/workspaces/${workspace}`, auth)).status()).toBe(200);
   await shown.getByRole("button", { name: "Done" }).click();
   const result = await new AxeBuilder({ page }).include(".tokens").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
@@ -79,7 +79,7 @@ test("create and revoke a personal API token (V4-1)", async ({ page }) => {
   await section.getByRole("button", { name: "Revoke issues:write token" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Revoke", exact: true }).click();
   await expect(section).toContainText("Revoked");
-  expect((await page.request.get(`/api/v2/workspaces/${workspace}`, auth)).status()).toBe(401);
+  expect((await page.request.get(`/api/v4/workspaces/${workspace}`, auth)).status()).toBe(401);
 });
 
 test("configure an AI provider and a budget, then summarize and suggest subtasks (V4-2)", async ({ page }) => {
@@ -113,9 +113,9 @@ test("configure an AI provider and a budget, then summarize and suggest subtasks
   result = await new AxeBuilder({ page }).include(".settings").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
-  const projects = await (await page.request.get(`/api/v2/workspaces/${workspace}/projects`)).json() as { items: { id: string }[] };
+  const projects = await (await page.request.get(`/api/v4/workspaces/${workspace}/projects`)).json() as { items: { id: string }[] };
   const project = projects.items[0]?.id ?? "";
-  const created = await page.request.post(`/api/v2/workspaces/${workspace}/issues`, { headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
+  const created = await page.request.post(`/api/v4/workspaces/${workspace}/issues`, { headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
     data: { projectId: project, title: "Export fails for large files" } });
   expect(created.status()).toBe(201);
   const issue = await created.json() as { id: string; key: string };
@@ -133,15 +133,15 @@ test("configure an AI provider and a budget, then summarize and suggest subtasks
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   await dialog.getByRole("button", { name: "Close" }).click();
 
-  await assist.getByRole("button", { name: "Suggest subtasks" }).click();
-  const suggest = page.getByRole("dialog", { name: "Suggest subtasks" });
-  await suggest.getByRole("button", { name: "Suggest subtasks" }).click();
-  const list = suggest.getByRole("list", { name: "Suggested subtasks" });
+  await assist.getByRole("button", { name: "Suggest sub-issues" }).click();
+  const suggest = page.getByRole("dialog", { name: "Suggest sub-issues" });
+  await suggest.getByRole("button", { name: "Suggest sub-issues" }).click();
+  const list = suggest.getByRole("list", { name: "Suggested sub-issues" });
   await expect(list).toContainText("Write a regression test");
-  await list.getByRole("button", { name: "Create subtask Reproduce the defect" }).click();
+  await list.getByRole("button", { name: "Create sub-issue Reproduce the defect" }).click();
   await expect(list).toContainText(/Created [A-Z0-9]+-\d+/u);
   await suggest.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("region", { name: "Child issues" })).toContainText("Reproduce the defect");
+  await expect(page.getByRole("region", { name: "Sub-issues" })).toContainText("Reproduce the defect");
 
   await page.goto(`/?workspace=${workspace}&settings=budgets`);
   await expect(budgets.getByRole("row", { name: /Workspace/u })).toContainText("3,000 tokens"); // two calls of 1,500 reported tokens
@@ -153,14 +153,14 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
     expect(response.status(), await response.text()).toBe(status);
     return await response.json() as T;
   };
-  const projects = await json<{ items: { id: string; name: string }[] }>(await page.request.get(`/api/v2/workspaces/${workspace}/projects`), 200);
+  const projects = await json<{ items: { id: string; name: string }[] }>(await page.request.get(`/api/v4/workspaces/${workspace}/projects`), 200);
   const project = projects.items[0];
   if (!project) throw new Error("no project");
 
   // The agent's service identity, its project grant and its agent-scoped token.
   const identity = await json<{ id: string }>(await post(page, `/workspaces/${workspace}/service-identities`, { name: "Coding agent" }), 201);
-  const projectRes = await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project.id}`);
-  await json(await page.request.post(`/api/v2/workspaces/${workspace}/projects/${project.id}/grants`, {
+  const projectRes = await page.request.get(`/api/v4/workspaces/${workspace}/projects/${project.id}`);
+  await json(await page.request.post(`/api/v4/workspaces/${workspace}/projects/${project.id}/grants`, {
     headers: { Origin: base, "If-Match": projectRes.headers().etag ?? "" }, data: { userId: identity.id, role: "contributor" } }), 201);
   const token = await json<{ secret: string }>(await post(page, `/workspaces/${workspace}/service-identities/${identity.id}/tokens`, { name: "agent", scopes: ["agent"] }), 201);
   const agent = { headers: { Authorization: `Bearer ${token.secret}` } };
@@ -197,7 +197,7 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
   // Run the agent on an issue; the start approval gates it.
-  const issue = await json<{ id: string }>(await page.request.post(`/api/v2/workspaces/${workspace}/issues`, { headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
+  const issue = await json<{ id: string }>(await page.request.post(`/api/v4/workspaces/${workspace}/issues`, { headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
     data: { projectId: project.id, title: "Search ignores accents" } }), 201);
   await page.goto(`/?workspace=${workspace}&project=${project.id}&tab=issues&issue=${issue.id}`);
   const runs = page.getByRole("region", { name: "Agent runs" });
@@ -208,25 +208,25 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   result = await new AxeBuilder({ page }).include("dialog").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   await dialog.getByRole("button", { name: "Queue run" }).click();
-  await expect(runs.getByRole("list", { name: "Agent runs" })).toContainText("Queued");
-  const ready = await json<{ items: unknown[] }>(await page.request.get(`/api/v2/workspaces/${workspace}/agent-runs?state=ready`, agent), 200);
+  await expect(runs.getByRole("list", { name: "Agent runs" })).toContainText("Needs start approval");
+  const ready = await json<{ items: unknown[] }>(await page.request.get(`/api/v4/workspaces/${workspace}/agent-runs?state=ready`, agent), 200);
   expect(ready.items).toHaveLength(0);
 
   await page.getByRole("link", { name: "Approvals" }).click();
   const approval = page.getByRole("article", { name: /Start approval for/u });
-  await expect(approval).toContainText("Start Fix the issue by Coder");
+  await expect(approval).toContainText("Start Fix the issue on");
   result = await new AxeBuilder({ page }).include("#main-content").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   await approval.getByLabel("Comment").fill("Go ahead");
   await approval.getByRole("button", { name: /^Approve/u }).click();
-  await expect(page.getByText("Nothing waits for your approval.")).toBeVisible();
+  await expect(page.getByText(/^(?:No agent|Nothing) waits for your approval\.$/u)).toBeVisible();
 
   // The agent side: poll, claim, report the stage and the pull request, complete.
-  const list = await json<{ items: { id: string }[] }>(await page.request.get(`/api/v2/workspaces/${workspace}/agent-runs?state=ready`, agent), 200);
+  const list = await json<{ items: { id: string }[] }>(await page.request.get(`/api/v4/workspaces/${workspace}/agent-runs?state=ready`, agent), 200);
   const run = list.items[0]?.id ?? "";
   expect(list.items).toHaveLength(1);
-  const call = (path: string, data: object) => page.request.post(`/api/v2/workspaces/${workspace}/agent-runs/${run}/${path}`, { ...agent, data });
-  const snapshot = await json<{ issue: { title: string; untrusted: boolean } }>(await page.request.get(`/api/v2/workspaces/${workspace}/agent-runs/${run}/pipeline`, agent), 200);
+  const call = (path: string, data: object) => page.request.post(`/api/v4/workspaces/${workspace}/agent-runs/${run}/${path}`, { ...agent, data });
+  const snapshot = await json<{ issue: { title: string; untrusted: boolean } }>(await page.request.get(`/api/v4/workspaces/${workspace}/agent-runs/${run}/pipeline`, agent), 200);
   expect(snapshot.issue).toMatchObject({ title: "Search ignores accents", untrusted: true });
   const lease = await json<{ fence: number; leaseSecret: string }>(await call("claim", {}), 200);
   const proof = { fence: lease.fence, leaseSecret: lease.leaseSecret };
@@ -257,7 +257,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
     expect(response.ok(), await response.text()).toBe(true);
     return await response.json() as T;
   };
-  const projects = await json<{ items: { id: string }[] }>(await page.request.get(`/api/v2/workspaces/${workspace}/projects`));
+  const projects = await json<{ items: { id: string }[] }>(await page.request.get(`/api/v4/workspaces/${workspace}/projects`));
   const project = projects.items[0]?.id ?? "";
 
   // The agent's identity and its agent-scoped token, created in settings and shown once.
@@ -276,10 +276,10 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   expect(secret).toMatch(/^schoty_pat_/u);
   await shown.getByRole("button", { name: "Done" }).click();
   const agent = { headers: { Authorization: `Bearer ${secret}` } };
-  const identities = await json<{ items: { id: string; name: string }[] }>(await page.request.get(`/api/v2/workspaces/${workspace}/service-identities`));
+  const identities = await json<{ items: { id: string; name: string }[] }>(await page.request.get(`/api/v4/workspaces/${workspace}/service-identities`));
   const identity = identities.items.find((i) => i.name === "Release agent")?.id ?? "";
-  const projectRes = await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project}`);
-  await json(await page.request.post(`/api/v2/workspaces/${workspace}/projects/${project}/grants`, {
+  const projectRes = await page.request.get(`/api/v4/workspaces/${workspace}/projects/${project}`);
+  await json(await page.request.post(`/api/v4/workspaces/${workspace}/projects/${project}/grants`, {
     headers: { Origin: base, "If-Match": projectRes.headers().etag ?? "" }, data: { userId: identity, role: "contributor" } }));
   const profile = await json<{ id: string }>(await post(page, `/workspaces/${workspace}/agent-profiles`,
     { serviceIdentityId: identity, displayName: "Releaser", avatarColor: "#336699", capabilities: ["coding"], concurrency: 2, startApproval: true, enabled: true }));
@@ -312,11 +312,11 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await page.keyboard.press("Enter");
   await expect(editor.getByRole("list", { name: "Published versions" })).toContainText("Version 1: Implement → Ship");
   await axe(".settings");
-  const pipelineList = await json<{ items: { id: string; name: string }[] }>(await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project}/pipelines`));
+  const pipelineList = await json<{ items: { id: string; name: string }[] }>(await page.request.get(`/api/v4/workspaces/${workspace}/projects/${project}/pipelines`));
   const pipeline = pipelineList.items.find((p) => p.name === "Review and ship")?.id ?? "";
 
   // Two issues: one run queued from the issue, one through the API to cancel later.
-  const newIssue = async (title: string) => json<{ id: string; key: string }>(await page.request.post(`/api/v2/workspaces/${workspace}/issues`,
+  const newIssue = async (title: string) => json<{ id: string; key: string }>(await page.request.post(`/api/v4/workspaces/${workspace}/issues`,
     { headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, title } }));
   const issue = await newIssue("Release notes miss the date");
   const other = await newIssue("Changelog has duplicates");
@@ -333,9 +333,10 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await page.getByRole("link", { name: "Agents", exact: true }).click();
   await expect(page.getByRole("link", { name: /Approvals \d+ pending/u })).toBeVisible();
   await page.getByRole("combobox", { name: "Agent", exact: true }).selectOption({ label: "Releaser" });
-  const table = page.getByRole("table");
-  await expect(table.getByRole("row")).toHaveCount(3);
-  await expect(table.getByRole("row", { name: new RegExp(issue.key, "u") })).toContainText("Queued");
+  const dashboard = page.getByRole("region", { name: "Agent runs" });
+  const runLink = (title: string) => page.getByRole("link", { name: new RegExp(`^${title}\\s*—\\s*Releaser`, "u") });
+  await expect(dashboard.getByRole("listitem")).toHaveCount(2);
+  await expect(dashboard.getByRole("listitem").filter({ has: runLink("Release notes miss the date") })).toContainText("Needs start approval");
   await axe("#main-content");
 
   await page.getByRole("link", { name: "Approvals" }).click();
@@ -344,7 +345,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
 
   // Run detail: approve the start; the agent claims and reports through the protocol.
   await page.getByRole("link", { name: "Agents", exact: true }).click();
-  await page.getByRole("row", { name: new RegExp(issue.key, "u") }).getByRole("link", { name: /Releaser/u }).click();
+  await runLink("Release notes miss the date").click();
   const detail = page.getByRole("region", { name: new RegExp(`Review and ship on ${issue.key}`, "u") });
   await expect(detail.getByRole("heading", { level: 2 })).toBeFocused();
   const start = detail.getByRole("article", { name: `Start approval for ${issue.key}` });
@@ -352,9 +353,9 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await start.getByRole("button", { name: /^Approve/u }).click();
   await expect(detail.getByRole("list", { name: "Decided approvals" })).toContainText("approved");
 
-  const ready = await json<{ items: { id: string; issueId: string }[] }>(await page.request.get(`/api/v2/workspaces/${workspace}/agent-runs?state=ready`, agent));
+  const ready = await json<{ items: { id: string; issueId: string }[] }>(await page.request.get(`/api/v4/workspaces/${workspace}/agent-runs?state=ready`, agent));
   const run = ready.items.find((r) => r.issueId === issue.id)?.id ?? "";
-  const call = async (path: string, body: object) => json<Record<string, unknown>>(await page.request.post(`/api/v2/workspaces/${workspace}/agent-runs/${run}/${path}`, { ...agent, data: body }));
+  const call = async (path: string, body: object) => json<Record<string, unknown>>(await page.request.post(`/api/v4/workspaces/${workspace}/agent-runs/${run}/${path}`, { ...agent, data: body }));
   const lease = await call("claim", {}) as { fence: number; leaseSecret: string };
   const proof = { fence: lease.fence, leaseSecret: lease.leaseSecret };
   await call("heartbeat", proof);
@@ -366,8 +367,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   const stageApproval = detail.getByRole("article", { name: `Stage approval for ${issue.key}` });
   await expect(stageApproval).toBeVisible({ timeout: 15_000 });
   await expect(detail).toContainText("Waiting for approval");
-  await stageApproval.locator("summary").click();
-  await expect(stageApproval.locator("pre")).toContainText('"note": "<script>alert(1)</script>"');
+  await expect(stageApproval.getByRole("group", { name: /^What the agent sent/u })).toContainText("<script>alert(1)</script>");
   await expect(detail.getByRole("list", { name: "Stages" })).toContainText("Implement: Succeeded");
   await axe("#main-content");
   await stageApproval.getByLabel("Comment").fill("Ship it");
@@ -413,27 +413,28 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
 
   // Cancel the other run from its detail page.
   await detail.getByRole("link", { name: "All runs" }).click();
-  await page.getByRole("row", { name: new RegExp(other.key, "u") }).getByRole("link", { name: /Releaser/u }).click();
+  await runLink("Changelog has duplicates").click();
   await page.getByRole("button", { name: "Cancel run of Review and ship" }).click();
+  await page.getByRole("dialog", { name: /^Cancel the run of Review and ship/u }).getByRole("button", { name: "Cancel run", exact: true }).click();
   await expect(page.locator("#main-content p .run-state")).toHaveText("Canceled");
 
   // ADR 0078: a plan approval lists steps and grants, marking broad ones; a call outside the
   // plan is allowed or denied once.
   const planStage = (id: string, needs: string[], approval: boolean, plan: boolean) => ({ id, name: id, capability: "coding", needs,
     timeoutSeconds: 600, approval, retries: 0, inputs: [], outputs: [], workspace: "none", plan });
-  const pipelinesPath = `/api/v2/workspaces/${workspace}/projects/${project}/pipelines`;
+  const pipelinesPath = `/api/v4/workspaces/${workspace}/projects/${project}/pipelines`;
   const triage = await json<{ id: string; version: number }>(await page.request.post(pipelinesPath, { headers: { Origin: base },
     data: { name: "Triage", draft: { schemaVersion: 1, stages: [planStage("plan", [], false, true), planStage("act", ["plan"], true, false)] } } }));
   await page.request.post(`${pipelinesPath}/${triage.id}/publish`, { headers: { Origin: base, "If-Match": `"${String(triage.version)}"` } });
   const third = await newIssue("Backlog needs labels");
   // ADR 0080: an auto-merge profile's plan approval warns that code may land unread.
-  const profiles = await json<{ items: { id: string; version: number }[] }>(await page.request.get(`/api/v2/workspaces/${workspace}/agent-profiles`));
+  const profiles = await json<{ items: { id: string; version: number }[] }>(await page.request.get(`/api/v4/workspaces/${workspace}/agent-profiles`));
   const releaser = profiles.items.find((p) => p.id === profile.id);
-  expect((await page.request.patch(`/api/v2/workspaces/${workspace}/agent-profiles/${profile.id}`, { headers: { Origin: base, "If-Match": `"${String(releaser?.version)}"` },
+  expect((await page.request.patch(`/api/v4/workspaces/${workspace}/agent-profiles/${profile.id}`, { headers: { Origin: base, "If-Match": `"${String(releaser?.version)}"` },
     data: { mergePolicy: "auto" } })).status()).toBe(200);
   const triageRun = await json<{ id: string; approvals: { id: string }[] }>(await post(page, `/workspaces/${workspace}/issues/${third.id}/agent-runs`, { agentProfileId: profile.id, pipelineId: triage.id }));
   await post(page, `/workspaces/${workspace}/approvals/${triageRun.approvals[0]?.id ?? ""}/approve`, {}, 200);
-  const act = async (path: string, body: object) => json<Record<string, unknown>>(await page.request.post(`/api/v2/workspaces/${workspace}/agent-runs/${triageRun.id}/${path}`, { ...agent, data: body }));
+  const act = async (path: string, body: object) => json<Record<string, unknown>>(await page.request.post(`/api/v4/workspaces/${workspace}/agent-runs/${triageRun.id}/${path}`, { ...agent, data: body }));
   const lease2 = await act("claim", {}) as { fence: number; leaseSecret: string };
   const proof2 = { fence: lease2.fence, leaseSecret: lease2.leaseSecret };
   await act("events", { ...proof2, seq: 1, stageId: "plan", stageState: "running" });

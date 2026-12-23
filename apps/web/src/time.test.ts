@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dateAfter, shortDate } from "./dates.ts";
 import {
-  currentZone, dayIn, deviceTimeZone, formatDate, formatDateTime, formatDay, formatDayRange, formatStampIn, fromZonedInput, isTimeZone, preferredTimeZone,
+  currentZone, dayIn, deviceTimeZone, formatDate, formatDateTime, formatDay, formatDayRange, formatDateTimeIn, formatWhen, fromZonedInput, isTimeZone, preferredTimeZone,
   setTimeZonePreference, timeZone, timeZones, toZonedInput, today, zoneAliases, zoneLabel,
 } from "./time.ts";
 
@@ -26,7 +26,9 @@ describe("display time zone", () => {
     expect(timeZone()).toBe("America/New_York");
     expect(formatDateTime(at, { hour: "numeric", minute: "2-digit", hourCycle: "h23" })).toBe("20:55");
     expect(formatDate(at, { dateStyle: "full" })).toBe("Sunday, December 13, 2026");
-    expect(formatDateTime(at)).toBe(new Date(at).toLocaleString(undefined, { timeZone: "America/New_York" }));
+    // Short, without seconds, and never all in numbers (P19-017).
+    expect(formatDateTime(at)).toBe(new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York" }));
+    expect(formatDate(at)).toBe("Dec 13, 2026");
     setTimeZonePreference("Asia/Kolkata");
     expect(formatDateTime(at, { hour: "numeric", minute: "2-digit", hourCycle: "h23" })).toBe("07:25");
   });
@@ -115,14 +117,23 @@ describe("display time zone", () => {
     expect(zones).not.toContain("Asia/Calcutta");
     expect(currentZone("Asia/Saigon")).toBe("Asia/Ho_Chi_Minh");
     expect(currentZone("Europe/Berlin")).toBe("Europe/Berlin");
-    expect(zoneAliases("Asia/Kolkata")).toEqual(["Asia/Calcutta"]);
+    expect(zoneAliases("Asia/Kolkata")).toEqual(["Asia/Calcutta", "IST", "India"]);
   });
 });
 
-describe("formatStampIn", () => {
+describe("formatDateTimeIn", () => {
   it("names the rule's zone and adds the display zone when it reads differently (A08-5)", () => {
-    expect(formatStampIn("2026-12-16T07:00:00Z", "Europe/Berlin", "America/Chicago")).toBe("2026-12-16 08:00 Europe/Berlin (2026-12-16 01:00 America/Chicago)");
-    expect(formatStampIn("2026-12-16T07:00:00Z", "Europe/Berlin", "Europe/Berlin")).toBe("2026-12-16 08:00 Europe/Berlin");
-    expect(formatStampIn("2026-12-16T07:00:00Z", "Europe/Berlin", "Europe/Paris")).toBe("2026-12-16 08:00 Europe/Berlin");
+    const at = "2026-12-16T07:00:00Z";
+    expect(formatDateTimeIn(at, "Europe/Berlin", "America/Chicago").replace(/\u202F/gu, " ")).toBe("Dec 16, 2026, 8:00 AM Europe/Berlin (Dec 16, 2026, 1:00 AM America/Chicago)");
+    for (const same of ["Europe/Berlin", "Europe/Paris"]) expect(formatDateTimeIn(at, "Europe/Berlin", same)).toBe(`${formatDateTime(at, undefined, "Europe/Berlin")} Europe/Berlin`);
+  });
+});
+
+describe("formatWhen", () => {
+  it("shows the time today, the day before that, and the year only when it differs (ADR 0167)", () => {
+    const now = new Date("2026-12-14T12:00:00Z");
+    expect(formatWhen(at, "Europe/Berlin", now)).toBe(formatDateTime(at, { timeStyle: "short" }, "Europe/Berlin"));
+    expect(formatWhen(at, "America/New_York", now)).toBe(formatDay("2026-12-13", { month: "short", day: "numeric" }));
+    expect(formatWhen("2025-12-31T12:00:00Z", "Europe/Berlin", now)).toBe(formatDay("2025-12-31", { month: "short", day: "numeric", year: "numeric" }));
   });
 });

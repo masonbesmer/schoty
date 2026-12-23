@@ -1,8 +1,12 @@
 import type { components } from "@schoty/sdk";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { shortDate } from "./dates.ts";
 import { priorityLabel } from "./issues.ts";
 import { StatusLozenge } from "./Badges.tsx";
 import { issueCount } from "./naming.ts";
+import { focusAfter, pageHeading } from "./focus.ts";
+import { Loading } from "./loading.tsx";
+import { TableScroll } from "./Table.tsx";
 
 type Board = components["schemas"]["PublicBoard"];
 type PublicIssue = components["schemas"]["PublicIssue"];
@@ -11,9 +15,9 @@ type State = { kind: "loading" } | { kind: "ok"; board: Board } | { kind: "not-f
 /** API path of a public page (`/p/{token}`, `/p/s/{slug}`), or undefined for anything else. */
 export function publicSource(path: string): string | undefined {
   const slug = /^\/p\/s\/([a-z0-9-]{3,40})$/u.exec(path)?.[1];
-  if (slug) return `/api/v2/public/boards/s/${slug}`;
+  if (slug) return `/api/v4/public/boards/s/${slug}`;
   const token = /^\/p\/([A-Za-z0-9_-]{1,100})$/u.exec(path)?.[1];
-  return token ? `/api/v2/public/boards/${token}` : undefined;
+  return token ? `/api/v4/public/boards/${token}` : undefined;
 }
 
 /**
@@ -38,14 +42,20 @@ export function PublicBoardPage({ source }: { source: string | undefined }) {
   }, [source, retry]);
   useEffect(() => { document.title = state.kind === "ok" ? `${state.board.name} · Schoty` : "Schoty"; }, [state]);
 
+  const again = () => {
+    setState({ kind: "loading" });
+    setRetry(retry + 1);
+    // The button goes while the board loads; focus moves to the heading, which says what came of it (P27-005).
+    focusAfter(pageHeading);
+  };
   let content;
   switch (state.kind) {
-    case "loading": content = <><h1>Public board</h1><p role="status">Loading…</p></>; break;
-    case "not-found": content = <><h1>Board not found</h1><p>This public board does not exist or is no longer shared.</p></>; break;
+    case "loading": content = <><h1>Public board</h1><Loading>Loading…</Loading></>; break;
+    case "not-found": content = <><h1>Board not found</h1><p>This public board does not exist or is no longer shared. Ask whoever sent you the link for a new one.</p></>; break;
     case "rate-limited": content = <><h1>Slow down</h1><p role="alert">Too many requests from your network. Wait a minute, then try again.</p>
-      <button onClick={() => { setState({ kind: "loading" }); setRetry(retry + 1); }}>Try again</button></>; break;
+      <button onClick={again}>Try again</button></>; break;
     case "error": content = <><h1>Public board</h1><p role="alert">The board could not be loaded. Check your connection and try again.</p>
-      <button onClick={() => { setState({ kind: "loading" }); setRetry(retry + 1); }}>Try again</button></>; break;
+      <button onClick={again}>Try again</button></>; break;
     case "ok": content = <>
       <h1>{state.board.name}</h1>
       <p className="muted">Published by {state.board.workspaceName}</p>
@@ -53,33 +63,41 @@ export function PublicBoardPage({ source }: { source: string | undefined }) {
         state.board.layout === "board" ? <Columns board={state.board} /> : <List board={state.board} />}
     </>;
   }
-  return <main className="public-page" id="main-content">{content}<p className="muted public-foot">Shared read-only with Schoty.</p></main>;
+  return <main className="public-page" id="main-content">{content}{state.kind === "ok" && <p className="muted public-foot">Shared read-only with Schoty.</p>}</main>;
 }
 
 const label: Record<string, string> = { key: "Key", status: "Status", priority: "Priority", labels: "Labels", startDate: "Start", dueDate: "Due", assignees: "Assignees" };
 
-function value(issue: PublicIssue, field: components["schemas"]["PublicationField"]): string {
+/** A date as the app writes it, with the full date in its tooltip. */
+function day(value: string | undefined) {
+  if (!value) return "";
+  const { short, full } = shortDate(value);
+  return <time dateTime={value} title={full}>{short}</time>;
+}
+
+/** What an issue shows for a field; nothing for one that is not set. */
+function value(issue: PublicIssue, field: components["schemas"]["PublicationField"]): ReactNode {
   switch (field) {
     case "key": return issue.key ?? "";
     case "status": return issue.status?.name ?? "";
-    case "priority": return issue.priority ? priorityLabel[issue.priority] ?? issue.priority : "";
+    case "priority": return issue.priority && issue.priority !== "none" ? priorityLabel[issue.priority] ?? issue.priority : "";
     case "labels": return (issue.labels ?? []).join(", ");
-    case "startDate": return issue.startDate ?? "";
-    case "dueDate": return issue.dueDate ?? "";
+    case "startDate": return day(issue.startDate);
+    case "dueDate": return day(issue.dueDate);
     case "assignees": return (issue.assignees ?? []).join(", ");
   }
 }
 
 function List({ board }: { board: Board }) {
   const fields = board.fields;
-  return <table className="issues">
+  return <TableScroll label="Issues" cards><table className="issues">
     <caption className="visually-hidden">{board.name}</caption>
     <thead><tr><th scope="col">Title</th>{fields.map((field) => <th key={field} scope="col">{label[field]}</th>)}</tr></thead>
     <tbody>{board.issues.map((issue, index) => <tr key={index}>
-      <td>{issue.title}</td>{fields.map((field) => <td key={field}>{field === "status" && issue.status
+      <td>{issue.title}</td>{fields.map((field) => <td key={field} className={field === "key" ? "key" : field === "startDate" || field === "dueDate" ? "date" : undefined}>{field === "status" && issue.status
         ? <StatusLozenge status={issue.status}>{issue.status.name}</StatusLozenge> : value(issue, field)}</td>)}
     </tr>)}</tbody>
-  </table>;
+  </table></TableScroll>;
 }
 
 const categoryOrder = ["backlog", "todo", "active", "done", "canceled"];
@@ -89,22 +107,24 @@ function Columns({ board }: { board: Board }) {
   const columns = new Map<string, { name: string; status: PublicIssue["status"]; issues: PublicIssue[] }>();
   for (const issue of board.issues) {
     const name = issue.status?.name ?? "No status";
-    const column = columns.get(name) ?? { name, status: issue.status, issues: [] };
+    // Two workflows may name different statuses alike: a column is a status, not a name (P27-006).
+    const key = issue.status ? [issue.status.id, issue.status.category, name].join("\n") : "";
+    const column = columns.get(key) ?? { name, status: issue.status, issues: [] };
     column.issues.push(issue);
-    columns.set(name, column);
+    columns.set(key, column);
   }
   const fields = board.fields.filter((field) => field !== "status");
   // Columns follow the workflow's category order (Backlog, To do, In progress, Done, Canceled), keeping the order statuses
   // first appear in within a category, not the order issues were published in (A10-11).
-  const ordered = [...columns.values()].sort((a, b) => categoryRank(a.status) - categoryRank(b.status));
+  const ordered = [...columns].sort(([, a], [, b]) => categoryRank(a.status) - categoryRank(b.status));
   // The columns scroll sideways in their own area, which takes focus so the keyboard can scroll it (WCAG 2.1.1, A10-10).
-  return <div className="board" role="region" aria-label="Board columns" tabIndex={0}>{ordered.map((column) =>
-    <section key={column.name} className="column" aria-label={`${column.name} ${issueCount(column.issues.length)}`}>
+  return <div className="board" role="region" aria-label="Board columns" tabIndex={0}>{ordered.map(([key, column]) =>
+    <section key={key} className="column" aria-label={`${column.name} ${issueCount(column.issues.length)}`}>
       <h2 className="column-title">{column.status ? <StatusLozenge status={column.status}>{column.name}</StatusLozenge> : column.name} <span className="muted">{column.issues.length}</span></h2>
       <ul className="cards">{column.issues.map((issue, index) => <li key={index} className="card public-card">
         <span className="card-title">{issue.title}</span>
         {fields.length > 0 && <dl className="card-meta">{fields.map((field) => value(issue, field) &&
-          <div key={field}><dt className="visually-hidden">{label[field]}</dt><dd>{value(issue, field)}</dd></div>)}</dl>}
+          <div key={field}><dt className={field === "startDate" || field === "dueDate" ? undefined : "visually-hidden"}>{label[field]}</dt><dd>{value(issue, field)}</dd></div>)}</dl>}
       </li>)}</ul>
     </section>)}</div>;
 }

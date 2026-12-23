@@ -21,11 +21,11 @@ async function noViolations(page: Page, name: string) {
 }
 
 async function api<T>(page: Page, method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
 }
-const etag = async (page: Page, path: string) => (await page.request.get(`/api/v2${path}`)).headers().etag ?? "";
+const etag = async (page: Page, path: string) => (await page.request.get(`/api/v4${path}`)).headers().etag ?? "";
 const key = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
 type Filter = { kind: string; id?: string; value?: string; operator?: string; children?: Filter[] };
@@ -100,7 +100,7 @@ test.beforeAll(async ({ browser }) => {
 async function invite(browser: Browser) {
   const { token } = await api<{ token: string }>(owner, "POST", `/workspaces/${workspace}/invites`, { email: `vera-${run}@example.test`, role: "member" }, {}, 201);
   const page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
-  expect((await page.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
+  expect((await page.request.post(`/api/v4/workspaces/${workspace}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: `Vera ${run}`, password: "v12 member fixture password only" },
   })).status()).toBe(201);
   viewerId = (await api<{ id: string }>(page, "GET", "/me")).id;
@@ -113,7 +113,7 @@ async function invite(browser: Browser) {
 async function contributor(browser: Browser, name: string) {
   const { token } = await api<{ token: string }>(owner, "POST", `/workspaces/${workspace}/invites`, { email: `${name}-${run}@example.test`, role: "member" }, {}, 201);
   const page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
-  expect((await page.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
+  expect((await page.request.post(`/api/v4/workspaces/${workspace}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: `${name[0]?.toUpperCase() ?? ""}${name.slice(1)} ${run}`, password: "v12 member fixture password only" },
   })).status()).toBe(201);
   const id = (await api<{ id: string }>(page, "GET", "/me")).id;
@@ -431,9 +431,10 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await expect(urgent.locator(".card-label")).toHaveText([`frontend-${run}`]);
   await expect(urgent.getByText("Blocked", { exact: true })).toBeVisible();
   const due = urgent.locator("time");
-  await expect(due).toHaveText(/^Due Dec 10(, 2026)?$/u);
+  // Past and still open, so it reads as overdue (P07-018).
+  await expect(due).toHaveText(/^Overdue, Dec 10(, 2026)?$/u);
   await expect(due).toHaveAttribute("dateTime", "2026-12-10");
-  await expect(due).toHaveAttribute("data-tooltip", "Thursday, December 10, 2026");
+  await expect(due).toHaveAttribute("data-tooltip", "Overdue, due Thursday, December 10, 2026");
   await expect(card(issues.highLabelled).getByText("Blocked", { exact: true })).toHaveCount(0);
   await expect(card(longTitle)).toBeVisible();
   expect(await movesOverTitles(owner)).toEqual([]);
@@ -460,7 +461,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await viewAction(owner, "View settings");
   const settings = owner.getByRole("dialog", { name: "View settings" });
   const fields = settings.getByRole("group", { name: "Card fields" });
-  for (const field of ["Type", "Status", "Priority", "Assignees", "Labels", "Dates", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).uncheck();
+  for (const field of ["Type", "Status", "Priority", "Assignees", "Labels", "Dates", "Milestone", "Sub-issues", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).uncheck();
   await noViolations(owner, "view settings card fields");
   await settings.getByRole("button", { name: "Save view" }).click();
   await expect(settings).toBeHidden();
@@ -484,7 +485,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   const row = owner.locator(".issue-row").filter({ hasText: `Urgent mine ${run}` });
   await expect(row.locator(".avatars")).toContainText("You");
   await expect(row.locator(".label-chip")).toHaveText([`frontend-${run}`]);
-  await expect(row.locator(".row-meta time")).toHaveAttribute("data-tooltip", "Thursday, December 10, 2026");
+  await expect(row.locator(".row-meta time")).toHaveAttribute("data-tooltip", "Overdue, due Thursday, December 10, 2026");
   await expect(row.locator(".blocked")).toBeVisible();
   expect(await wrapped(owner)).toEqual([]);
   await noViolations(owner, "project list rows");
@@ -533,7 +534,8 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await expect(menu).toBeHidden();
   await expect(title).toBeFocused();
 
-  // Change status offers exactly the transitions the server allows: from Backlog only "Plan", never "Start" or "Complete".
+  // Change status offers what the server allows, as the Status popup does (P12-002): the transition from Backlog ("Plan"), and
+  // direct moves to the other statuses, as this workflow has open transitions.
   const allowed = (await api<{ items: { name: string }[] }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}/transitions`)).items.map((t) => t.name);
   await owner.keyboard.press("Shift+F10");
   await toItem(owner, "Change status…");
@@ -542,7 +544,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   expect(allowed).toEqual(["Plan"]);
   // Each button names the status it leads to (A17-2); the transition's own name is its tooltip.
   await expect(status.getByRole("button", { name: "Move to To do" })).toBeVisible();
-  expect(await status.locator(".transitions button").allTextContents()).toEqual(["Move to To do"]);
+  expect(await status.locator(".transitions button").allTextContents()).toEqual(["Move to To do", "Move to In progress", "Move to Done", "Move to Canceled"]);
   await noViolations(owner, "status dialog");
   for (let tabs = 0; tabs < 10 && await focused(owner) !== "Move to To do"; tabs++) await owner.keyboard.press("Tab");
   expect(await focused(owner)).toBe("Move to To do");
@@ -638,7 +640,7 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   const move = owner.getByRole("dialog", { name: `Move to project: ${issue.key}` });
   await move.getByRole("combobox", { name: "Project" }).selectOption({ label: `Filter ops ${run}` });
   await expect(move.getByRole("status")).toContainText(`${issue.key} gets a new key in Filter ops ${run}: ${opsKey}-`);
-  await expect(move.getByRole("status")).toContainText(`It follows ${opsKey}'s Task workflow (the same workflow as now) and keeps the status Backlog.`);
+  await expect(move.getByRole("status")).toContainText(`It follows ${opsKey}’s Task workflow (the same workflow as now) and keeps the status Backlog.`);
   await expect(move.getByRole("status")).toContainText("Its labels belong to this project and are removed.");
   await noViolations(owner, "move confirmation");
   await move.getByRole("button", { name: `Move to ${opsKey}` }).click();
@@ -661,7 +663,7 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   await expect(confirm).toContainText(`Move ${trashed.key} “Menu trash ${run}” to the trash?`);
   await confirm.getByRole("button", { name: "Move to trash" }).click();
   await expect(confirm).toBeHidden();
-  expect((await owner.request.get(`/api/v2/workspaces/${workspace}/issues/${trashed.id}`)).status()).toBe(404);
+  expect((await owner.request.get(`/api/v4/workspaces/${workspace}/issues/${trashed.id}`)).status()).toBe(404);
 
   // Touch screens: the "…" button and every menu item are 44px targets.
   const parentless = await createIssue(core, `Menu touch ${run}`);
@@ -794,10 +796,11 @@ test("issue view: breadcrumb with the parent, sibling arrows, copy link and the 
   await view2.getByRole("button", { name: "Properties", exact: true }).click();
   await expect(view2.getByRole("complementary", { name: "Properties" })).toBeVisible();
 
-  // Under 650px, and when the sidebar leaves the view too narrow, the aside stacks below the description.
+  // From 651px to 1100px the navigator is a drawer over the page, so the view keeps the aside beside the description
+  // (ADR 0162); under 650px the aside stacks below the description.
   await owner.setViewportSize({ width: 800, height: 900 });
   const at800 = [await view2.locator(".description-field").boundingBox(), await view2.getByRole("complementary", { name: "Properties" }).boundingBox()];
-  expect(at800[1] && at800[0] && at800[1].y >= at800[0].y + at800[0].height).toBe(true);
+  expect(at800[1] && at800[0] && at800[1].x >= at800[0].x + at800[0].width).toBe(true);
   await owner.setViewportSize({ width: 600, height: 900 });
   const description = await view2.locator(".description-field").boundingBox();
   const aside = await view2.getByRole("complementary", { name: "Properties" }).boundingBox();
@@ -850,12 +853,17 @@ test("issue view: properties save on change with app popovers, and a stale versi
   await owner.keyboard.press("Enter");
   await expect.poll(async () => (await saved()).dueDate).toBe(localDay(1));
 
-  // The server holds a newer version than the one sent: the priority keeps the pick and offers the choice.
+  // Someone else changes the priority just before: the pick stays and the choice is offered. (A change of another field is
+  // no conflict, ADR 0177.)
   let once = true;
-  await owner.route("**/api/v2/workspaces/*/issues/*", async (route) => {
+  await owner.route("**/api/v4/workspaces/*/issues/*", async (route) => {
     if (once && route.request().method() === "PATCH") {
       once = false;
-      await route.continue({ headers: { ...route.request().headers(), "if-match": "\"1\"" } });
+      const { version } = await api<{ version: number }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
+      expect((await owner.request.patch(`/api/v4/workspaces/${workspace}/issues/${issue.id}`, {
+        headers: { Origin: base, "If-Match": `"${String(version)}"` }, data: { priority: "high" },
+      })).ok()).toBe(true);
+      await route.continue();
     } else await route.continue();
   });
   await view.getByRole("button", { name: "Priority Urgent" }).click();
@@ -863,12 +871,12 @@ test("issue view: properties save on change with app popovers, and a stale versi
   const conflict = view.getByRole("alert").filter({ hasText: "Your priority edit is still here" });
   await expect(conflict).toContainText("This issue changed since you started editing");
   await expect(view.getByRole("button", { name: "Priority Low" })).toBeVisible();
-  expect((await saved()).priority).toBe("urgent");
+  expect((await saved()).priority).toBe("high");
   await noViolations(owner, "property conflict");
   await conflict.getByRole("button", { name: "Save my edits over the newer version" }).click();
   await expect(conflict).toHaveCount(0);
   await expect.poll(async () => (await saved()).priority).toBe("low");
-  await owner.unroute("**/api/v2/workspaces/*/issues/*");
+  await owner.unroute("**/api/v4/workspaces/*/issues/*");
 });
 
 test("issue view: two sessions edit the same title, and description text survives a failed save and a network failure", async ({ browser }) => {
@@ -897,20 +905,20 @@ test("issue view: two sessions edit the same title, and description text survive
   // The description is always the editor and saves itself (ADR 0085). It keeps unsaved text when the network
   // fails, and again when the server refuses.
   const editor = mine.getByRole("textbox", { name: "Description" });
-  await owner.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH" ? route.abort("internetdisconnected") : route.continue());
+  await owner.route("**/api/v4/workspaces/*/issues/*", (route) => route.request().method() === "PATCH" ? route.abort("internetdisconnected") : route.continue());
   await editor.click();
   await owner.keyboard.type(`Unsaved words ${run}`);
   const failed = mine.getByRole("alert").filter({ hasText: "Your description edit is still here" });
   await expect(failed).toContainText("Check your connection");
   await expect(editor).toContainText(`Unsaved words ${run}`);
-  await owner.unroute("**/api/v2/workspaces/*/issues/*");
-  await owner.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH"
+  await owner.unroute("**/api/v4/workspaces/*/issues/*");
+  await owner.route("**/api/v4/workspaces/*/issues/*", (route) => route.request().method() === "PATCH"
     ? route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Unavailable", status: 503, detail: "The server is busy." }) })
     : route.continue());
   await failed.getByRole("button", { name: "Try again" }).click();
   await expect(failed).toContainText("The server is busy.");
   await expect(editor).toContainText(`Unsaved words ${run}`);
-  await owner.unroute("**/api/v2/workspaces/*/issues/*");
+  await owner.unroute("**/api/v4/workspaces/*/issues/*");
   // Closing the view keeps the unsaved text; reopening saves it.
   await mine.getByRole("button", { name: "Close issue" }).click();
   await owner.getByRole("link", { name: `Theirs ${run}`, exact: true }).click();
@@ -935,7 +943,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
 
   // The API refuses Cole's edit and delete of the owner's comment.
   for (const method of ["PATCH", "DELETE"]) {
-    const response = await cole.request.fetch(`/api/v2${path}/comments/${ownerComment.id}`, {
+    const response = await cole.request.fetch(`/api/v4${path}/comments/${ownerComment.id}`, {
       method, headers: { Origin: base, "If-Match": `"${String(ownerComment.version)}"` }, ...(method === "PATCH" && { data: { body: { type: "doc", schemaVersion: 1, content: [] } } }),
     });
     expect(response.status(), `${method} by another member`).toBe(403);
@@ -1095,10 +1103,10 @@ test("attachments, relations and children: each works for permitted users only, 
   await expect(relations.getByRole("listitem")).toHaveCount(2);
 
   // Children: a new child from the view, then the menu's parent action sets and clears another parent.
-  const children = view(owner, issue).getByRole("region", { name: "Child issues" });
+  const children = view(owner, issue).getByRole("region", { name: "Sub-issues" });
   await expect(children).toHaveCount(0);
   await view(owner, issue).getByRole("button", { name: "Add sub-issue" }).click();
-  const create = owner.getByRole("dialog", { name: `New child issue of ${issue.key}` });
+  const create = owner.getByRole("dialog", { name: `New sub-issue of ${issue.key}` });
   await create.getByLabel("Title").fill(`Child ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
   await expect(children.getByRole("listitem")).toHaveCount(1);
@@ -1151,7 +1159,7 @@ test("attachments, relations and children: each works for permitted users only, 
   expect(reserved).toEqual([]);
   const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
   const big = Buffer.alloc(limit + 1);
-  const refused = await dana.request.post(`/api/v2${path(issue)}/attachments/initiate`, {
+  const refused = await dana.request.post(`/api/v4${path(issue)}/attachments/initiate`, {
     headers: { Origin: base, "If-Match": await etag(dana, path(issue)), ...key() }, data: { name: "big.bin", byteSize: big.length, sha256: sha(big) },
   });
   expect(refused.status()).toBe(422);
@@ -1168,7 +1176,7 @@ test("attachments, relations and children: each works for permitted users only, 
     const bytes = Buffer.from(`${name} ${run}`);
     const row = await api<{ id: string; version: number }>(owner, "POST", `${path(target)}/attachments/initiate`, { name, byteSize: bytes.length, sha256: sha(bytes) },
       { "If-Match": await etag(owner, path(target)), ...key() }, 201);
-    const content = await owner.request.put(`/api/v2${path(target)}/attachments/${row.id}/content`, {
+    const content = await owner.request.put(`/api/v4${path(target)}/attachments/${row.id}/content`, {
       headers: { Origin: base, "If-Match": `"${String(row.version)}"`, "Content-Type": "application/octet-stream" }, data: bytes,
     });
     expect(content.status()).toBe(200);
@@ -1189,18 +1197,18 @@ test("attachments, relations and children: each works for permitted users only, 
 
   // Authorization: Dana cannot delete the owner's file, Vera cannot delete or add anything, and nobody
   // downloads from a project they cannot read, by its own path or through a readable issue.
-  const removeAs = (page: Page, file: { id: string; version: number }) => page.request.delete(`/api/v2${path(issue)}/attachments/${file.id}`,
+  const removeAs = (page: Page, file: { id: string; version: number }) => page.request.delete(`/api/v4${path(issue)}/attachments/${file.id}`,
     { headers: { Origin: base, "If-Match": `"${String(file.version)}"` } });
   expect((await removeAs(dana, ownerFile)).status()).toBe(403);
   expect((await removeAs(viewer, ownerFile)).status()).toBe(403);
-  expect((await viewer.request.post(`/api/v2${path(issue)}/relations`, {
+  expect((await viewer.request.post(`/api/v4${path(issue)}/relations`, {
     headers: { Origin: base, "If-Match": await etag(viewer, path(issue)), ...key() }, data: { kind: "relates", issueId: blocker.id },
   })).status()).toBe(403);
   for (const page of [dana, viewer]) {
-    expect((await page.request.get(`/api/v2${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
-    expect((await page.request.get(`/api/v2${path(issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
+    expect((await page.request.get(`/api/v4${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
+    expect((await page.request.get(`/api/v4${path(issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
   }
-  expect((await owner.request.get(`/api/v2${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(200);
+  expect((await owner.request.get(`/api/v4${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(200);
   await viewer.goto(`/?workspace=${workspace}&issue=${issues.ops?.key ?? ""}`);
   await expect(viewer.getByRole("alert").filter({ hasText: "This issue is not available." })).toBeVisible();
   await expect(viewer.getByRole("link", { name: "secret.txt" })).toHaveCount(0);
@@ -1208,7 +1216,7 @@ test("attachments, relations and children: each works for permitted users only, 
   const read = view(viewer, issue);
   await expect(read.getByRole("link", { name: "owner.txt" })).toBeVisible();
   await expect(read.getByRole("group", { name: "Relations" }).getByRole("listitem")).toHaveCount(2);
-  await expect(read.getByRole("region", { name: "Child issues" }).getByRole("listitem")).toHaveCount(1);
+  await expect(read.getByRole("region", { name: "Sub-issues" }).getByRole("listitem")).toHaveCount(1);
   await expect(read.getByRole("button", { name: /^(Delete|Remove|Add sub-issue|Set parent|Edit description|Add a description)/u })).toHaveCount(0);
 
   // Dana cannot relate an issue she cannot read; the owner, as manager, may delete Dana's file.
@@ -1417,18 +1425,16 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await expect(projects.getByRole("link", { name: `Shell board ${run} in Filter core ${run}` })).toBeVisible();
   await noViolations(owner, "sidebar expanded, project boards");
 
-  // Collapsed, only the rail stays, with its named icons; the choice outlives a reload on this device.
+  // Collapsed, the navigator hides and the account button moves to the top bar (ADR 0168); the choice outlives a reload on this device.
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect.poll(async () => (await nav.boundingBox())?.width ?? 0).toBeLessThan(80);
-  await expect(nav.getByRole("link", { name: "My work" })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
-  await expect(projects).toBeHidden();
+  await expect(nav).toBeHidden();
+  await expect(owner.getByRole("banner").getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   await noViolations(owner, "sidebar collapsed");
   await owner.reload();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect.poll(async () => (await nav.boundingBox())?.width ?? 0).toBeLessThan(80);
+  await expect(nav).toBeHidden();
 
   // Narrow screens ignore it: Menu shows the whole sidebar.
   for (const state of ["collapsed", "expanded"]) {
@@ -1483,7 +1489,7 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await close(owner, "My work", { page: "home" });
   await search.fill(`Low ${run}`);
   await search.press("Enter");
-  await owner.getByRole("button", { name: new RegExp(`Low ${run}`, "u") }).click();
+  await owner.getByRole("region", { name: "Issues" }).getByRole("link", { name: new RegExp(`Low ${run}`, "u") }).click();
   await expect(owner.getByRole("region", { name: new RegExp(`Low ${run}$`, "u") })).toBeVisible();
   await close(owner, `Results for “Low ${run}”`, { q: `Low ${run}` });
 

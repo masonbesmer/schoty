@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"schoty/internal/tenancy"
+
 	"github.com/google/uuid"
 )
 
@@ -18,6 +20,7 @@ type presenceKey struct{ workspace, issue uuid.UUID }
 type viewer struct {
 	user    uuid.UUID
 	name    string
+	guest   bool // reads no names but their own (ADR 0143)
 	expires time.Time
 }
 
@@ -45,6 +48,24 @@ func (h *Hub) Notify(workspace uuid.UUID) {
 		select {
 		case c.wake <- struct{}{}:
 		default:
+		}
+	}
+}
+
+// NotifyUser wakes a person's local subscribers, which check their session again and end if it is gone.
+// It never blocks.
+func (h *Hub) NotifyUser(user uuid.UUID) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, clients := range h.workspaces {
+		for c := range clients {
+			if c.user != user {
+				continue
+			}
+			select {
+			case c.wake <- struct{}{}:
+			default:
+			}
 		}
 	}
 }
@@ -88,7 +109,7 @@ func (h *Hub) remove(c *client) {
 }
 
 // join records that c views an issue the server has just authorized it to read.
-func (h *Hub) join(c *client, key presenceKey, name string) {
+func (h *Hub) join(c *client, key presenceKey, name string, guest bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.leaveLocked(c, key)
@@ -96,13 +117,13 @@ func (h *Hub) join(c *client, key presenceKey, name string) {
 		h.presence[key] = map[*client]viewer{}
 	}
 	_, known := h.presence[key][c]
-	h.presence[key][c] = viewer{user: c.user, name: name, expires: h.now().Add(h.ttl)}
+	h.presence[key][c] = viewer{user: c.user, name: name, guest: guest, expires: h.now().Add(h.ttl)}
 	if !known {
 		h.broadcastLocked(key)
 	} else {
 		// A heartbeat refreshes the expiry; the viewer list is unchanged, but the
 		// sender gets the current list so a reconnecting client is up to date.
-		c.push(presenceMessage(key, h.viewersLocked(key)))
+		c.push(presenceMessage(key, viewersFor(h.presence[key][c], h.viewersLocked(key))))
 	}
 }
 
@@ -141,10 +162,25 @@ func (h *Hub) viewersLocked(key presenceKey) []presenceViewer {
 }
 
 func (h *Hub) broadcastLocked(key presenceKey) {
-	message := presenceMessage(key, h.viewersLocked(key))
-	for c := range h.presence[key] {
-		c.push(message)
+	list := h.viewersLocked(key)
+	for c, v := range h.presence[key] {
+		c.push(presenceMessage(key, viewersFor(v, list)))
 	}
+}
+
+// viewersFor is the viewer list as one of the viewers may read it: a guest gets everyone else
+// without their name.
+func viewersFor(to viewer, list []presenceViewer) []presenceViewer {
+	if !to.guest {
+		return list
+	}
+	out := slices.Clone(list)
+	for i := range out {
+		if out[i].UserID != to.user {
+			out[i].DisplayName = tenancy.HiddenName
+		}
+	}
+	return out
 }
 
 // Run expires presence entries whose clients stopped sending heartbeats. When ctx

@@ -1,16 +1,20 @@
 import type { components } from "@schoty/sdk";
 import { useQueries } from "@tanstack/react-query";
-import { useState } from "react";
-import { Dialog } from "./Dialog.tsx";
-import { cardFieldsOf, defaultColumns, type Column } from "./display.ts";
+import { useId, useState } from "react";
+import { Conflict } from "./Conflict.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
+import { cardFieldsOf, rowColumns, type Column } from "./display.ts";
 import { CardFieldChoices, ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { api, data, message, versionTag } from "./api.ts";
-import { Alert, useAction, val } from "./forms.tsx";
-import { projectOfView, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
-import { groupableFields, projectFields } from "./grouping.ts";
+import { focusAfter, nextRow } from "./focus.ts";
+import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
+import { may } from "./may.ts";
+import { isWorkspaceAdmin, projectOfView, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
+import { fieldGone, groupableFields, projectFields } from "./grouping.ts";
 import { FilterBar, useViewProjects } from "./FilterBar.tsx";
-import { joinFilter, splitFilter, withFilter } from "./filters.ts";
+import { joinFilter, savedFilter, splitFilter, withFilter } from "./filters.ts";
 import { tip } from "./tooltip.ts";
+import { TableScroll } from "./Table.tsx";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Mapping = components["schemas"]["BoardColumnMapping"];
@@ -20,6 +24,12 @@ const slot = (m: Pick<Mapping, "projectId" | "type" | "status">) => `${m.project
 
 /** Edits a board's columns and the column of every readable project status. */
 export function BoardSettings({ view, board, onClose }: { view: SavedView; board: Columns; onClose: () => void }) {
+  // The columns as they were when the dialog opened: a save goes against their version, so it never undoes someone else's (P14-002).
+  const [from, setFrom] = useState(board);
+  return <Dialog title="Board columns" onClose={onClose}><ColumnsForm key={from.viewVersion} view={view} board={from} onLoad={setFrom} onClose={onClose} /></Dialog>;
+}
+
+function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board: Columns; onLoad: (latest: Columns) => void; onClose: () => void }) {
   const { workspace, projects } = useScope();
   const key = useKey();
   const refresh = useRefresh();
@@ -30,6 +40,7 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
     for (const column of board.columns) for (const m of column.mappings) result.set(slot(m), { column: column.id, isDefault: m.default });
     return result;
   });
+  const [theirs, setTheirs] = useState<Columns>();
   const initial = new Set(board.columns.flatMap((column) => column.mappings.map((m) => m.projectId)));
   const [included, setIncluded] = useState<string[]>(() => [...initial]);
   const types = useQueries({
@@ -54,98 +65,110 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
     setPlacement(next);
   };
 
-  return <Dialog title="Board columns" onClose={onClose}>
-    <form className="board-settings" onSubmit={(event) => {
-      event.preventDefault();
-      void action.run(async () => {
+  /** `over`: the newer columns these are saved over. One of ours that they no longer have is made again, as a new column. */
+  const save = (version: number, over?: Columns) => {
+    void action.run(async () => {
         const body = columns.map((column) => ({
-          ...(column.id && { id: column.id }), name: column.name.trim(),
+          ...(column.id && (!over || over.columns.some((item) => item.id === column.id)) && { id: column.id }), name: column.name.trim(),
           mappings: [...placement].filter(([, value]) => value.column === column.key).map(([target, value]) => {
             const [projectId = "", type = "", status = ""] = target.split("|");
             return { projectId, type, status, default: value.isDefault };
           }).filter((m) => included.includes(m.projectId)),
         }));
-        data(await api.PUT("/workspaces/{workspace}/views/{view}/columns", {
-          params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(board.viewVersion) } }, body: { columns: body },
-        }));
+        const path = { workspace, view: view.id };
+        const result = await api.PUT("/workspaces/{workspace}/views/{view}/columns", {
+          params: { path, header: { "If-Match": versionTag(version) } }, body: { columns: body },
+        });
+        if (result.response.status === 412) {
+          setTheirs(data(await api.GET("/workspaces/{workspace}/views/{view}/columns", { params: { path } })));
+          return;
+        }
+        data(result);
         await refresh();
         onClose();
-      });
-    }}>
-      <fieldset disabled={action.busy}>
-        <legend className="visually-hidden">Columns</legend>
-        <ol className="records column-rows">{columns.map((column, at) => <li key={column.key} className="inline-form">
-          <label className="field"><span>Column {at + 1}</span><input value={column.name} required maxLength={100}
-            onChange={(event) => { setColumns(columns.map((item) => item.key === column.key ? { ...item, name: event.target.value } : item)); }} /></label>
-          <button type="button" className="quiet" disabled={at === 0} aria-label={`Move ${column.name} up`} {...tip("Earlier on the board (further left)")} onClick={() => { move(at, -1); }}>↑</button>
-          <button type="button" className="quiet" disabled={at === columns.length - 1} aria-label={`Move ${column.name} down`} {...tip("Later on the board (further right)")} onClick={() => { move(at, 1); }}>↓</button>
-          <button type="button" className="quiet danger" onClick={() => { setColumns(columns.filter((item) => item.key !== column.key)); }}>Remove {column.name}</button>
-        </li>)}</ol>
-        <button type="button" className="secondary" onClick={() => { setColumns([...columns, { key: crypto.randomUUID(), name: "New column" }]); }}>Add column</button>
-        <h3>Statuses</h3>
-        <label className="field"><span>Show statuses from</span>
-          <select value="" onChange={(event) => { if (event.target.value) setIncluded([...included, event.target.value]); }}>
-            <option value="">Add a project…</option>
-            {projects.filter((p) => !included.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </label>
-        {included.map((project, at) => {
-          const name = projects.find((p) => p.id === project)?.name ?? "Project";
-          return <div key={project} className="table-scroll" tabIndex={0} role="region" aria-label={`Statuses of ${name}`}><table className="issues">
-            <caption>{name}</caption>
-            <thead><tr><th scope="col">Type and status</th><th scope="col">Column</th><th scope="col">Default for drops</th></tr></thead>
-            <tbody>{(types[at]?.data ?? []).filter((t) => t.active).flatMap((t) => (t.statuses ?? []).map((status) => {
-              const target = slot({ projectId: project, type: t.type.key, status: status.id });
-              const current = placement.get(target);
-              return <tr key={target}>
-                <td>{t.type.settings.name} · {status.name}</td>
-                <td><select aria-label={`Column for ${name} ${t.type.settings.name} ${status.name}`} value={current?.column ?? ""}
-                  onChange={(event) => { place(target, event.target.value); }}>
-                  <option value="">Not on this board</option>
-                  {columns.map((column) => <option key={column.key} value={column.key}>{column.name}</option>)}
-                </select></td>
-                <td><input type="checkbox" aria-label={`Default for ${name} ${t.type.settings.name} in its column`} disabled={!current}
-                  checked={current?.isDefault ?? false} onChange={(event) => {
-                    const next = new Map(placement);
-                    for (const [other, value] of next) {
-                      if (event.target.checked && value.column === current?.column && other.startsWith(`${project}|${t.type.key}|`)) next.set(other, { ...value, isDefault: false });
-                    }
-                    if (current) next.set(target, { ...current, isDefault: event.target.checked });
-                    setPlacement(next);
-                  }} /></td>
-              </tr>;
-            }))}</tbody>
-          </table></div>;
-        })}
-        <Alert>{action.error}</Alert>
-        <button type="submit">Save columns</button>
-      </fieldset>
-    </form>
-  </Dialog>;
+    });
+  };
+  return <Form className="board-settings" action={action} submit={() => { save(board.viewVersion); }}>
+      <legend className="visually-hidden">Columns</legend>
+      <ol className="records column-rows">{columns.map((column, at) => <li key={column.key} className="inline-form">
+        <label className="field"><span>Column {at + 1}</span><input id={`column-${column.key}`} name={`column-${column.key}`} value={column.name} required maxLength={100}
+          onChange={(event) => { setColumns(columns.map((item) => item.key === column.key ? { ...item, name: event.target.value } : item)); }} /></label>
+        <button type="button" className="quiet" disabled={at === 0} aria-label={`Move ${column.name} up`} {...tip("Earlier on the board (further left)")} onClick={() => { move(at, -1); }}>↑</button>
+        <button type="button" className="quiet" disabled={at === columns.length - 1} aria-label={`Move ${column.name} down`} {...tip("Later on the board (further right)")} onClick={() => { move(at, 1); }}>↓</button>
+        <button type="button" className="quiet danger" onClick={(event) => {
+          const next = nextRow(event.currentTarget, "li", "input");
+          setColumns(columns.filter((item) => item.key !== column.key));
+          focusAfter(next, "add-column");
+        }}>Remove<span className="visually-hidden"> {column.name}</span></button>
+      </li>)}</ol>
+      <button type="button" className="secondary" id="add-column" onClick={() => {
+        const id = crypto.randomUUID();
+        setColumns([...columns, { key: id, name: "New column" }]);
+        // The new column's name is selected, so typing replaces it (P06-009).
+        requestAnimationFrame(() => { const field = document.getElementById(`column-${id}`); if (field instanceof HTMLInputElement) { field.focus(); field.select(); } });
+      }}>Add column</button>
+      <h3>Statuses</h3>
+      <label className="field"><span>Show statuses from</span>
+        <select value="" onChange={(event) => { if (event.target.value) setIncluded([...included, event.target.value]); }}>
+          <option value="">Add a project…</option>
+          {projects.filter((p) => !included.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      {included.map((project, at) => {
+        const name = projects.find((p) => p.id === project)?.name ?? "Project";
+        return <TableScroll key={project} label={`Statuses of ${name}`}><table className="issues">
+          <caption>{name}</caption>
+          <thead><tr><th scope="col">Type and status</th><th scope="col">Column</th><th scope="col">Default for drops</th></tr></thead>
+          <tbody>{(types[at]?.data ?? []).filter((t) => t.active).flatMap((t) => (t.statuses ?? []).map((status) => {
+            const target = slot({ projectId: project, type: t.type.key, status: status.id });
+            const current = placement.get(target);
+            return <tr key={target}>
+              <td>{t.type.settings.name} · {status.name}</td>
+              <td><select aria-label={`Column for ${name} ${t.type.settings.name} ${status.name}`} value={current?.column ?? ""}
+                onChange={(event) => { place(target, event.target.value); }}>
+                <option value="">Not on this board</option>
+                {columns.map((column) => <option key={column.key} value={column.key}>{column.name}</option>)}
+              </select></td>
+              <td><label className="check-target"><input type="checkbox" aria-label={`Default for ${name} ${t.type.settings.name} in its column`} disabled={!current}
+                checked={current?.isDefault ?? false} onChange={(event) => {
+                  const next = new Map(placement);
+                  for (const [other, value] of next) {
+                    if (event.target.checked && value.column === current?.column && other.startsWith(`${project}|${t.type.key}|`)) next.set(other, { ...value, isDefault: false });
+                  }
+                  if (current) next.set(target, { ...current, isDefault: event.target.checked });
+                  setPlacement(next);
+                }} /></label></td>
+            </tr>;
+          }))}</tbody>
+        </table></TableScroll>;
+      })}
+      <FormError />
+      {theirs && <Conflict what="This board" onOverwrite={() => { setTheirs(undefined); save(theirs.viewVersion, theirs); }} onLoad={() => { onLoad(theirs); }} />}
+      <DialogActions><button type="submit" disabled={theirs !== undefined}>Save columns</button></DialogActions>
+    </Form>;
 }
 
 const backgrounds: Background[] = ["slate", "sand", "sage", "sky", "lavender", "rose", "dawn", "lagoon", "meadow", "dusk"];
 
 /** The view's background image (ADR 0061); the image id makes a replaced image a new URL. */
 export const backgroundImageURL = (workspace: string, view: SavedView) =>
-  `/api/v2/workspaces/${encodeURIComponent(workspace)}/views/${encodeURIComponent(view.id)}/background-image?v=${encodeURIComponent(view.display.backgroundImage ?? "")}`;
+  `/api/v4/workspaces/${encodeURIComponent(workspace)}/views/${encodeURIComponent(view.id)}/background-image?v=${encodeURIComponent(view.display.backgroundImage ?? "")}`;
 
 /** Uploads, previews and removes a board's background image; each change is saved at once. */
-function BackgroundImage({ view, onUploaded }: { view: SavedView; onUploaded: () => void }) {
+function BackgroundImage({ view, onChanged }: { view: SavedView; onChanged: (view: SavedView) => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const params = { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } };
-  return <div className="field">
-    <span>Background image</span>
+  return <div className="background-image">
     {view.display.backgroundImage && <>
       <img className="background-preview" src={backgroundImageURL(workspace, view)} alt="Current background image" />
       <button type="button" className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-        data(await api.DELETE("/workspaces/{workspace}/views/{view}/background-image", { params }));
+        onChanged(data(await api.DELETE("/workspaces/{workspace}/views/{view}/background-image", { params })));
         await refresh();
       })}>Remove background image</button>
     </>}
-    <label className="field"><span>{view.display.backgroundImage ? "Replace image" : "Upload image"} (PNG, JPEG or WebP, up to 5 MB)</span>
+    <label className="field"><span>{view.display.backgroundImage ? "Replace the background image" : "Background image"} (PNG, JPEG or WebP, up to 5 MB)</span>
       <input type="file" accept="image/png,image/jpeg,image/webp" disabled={action.busy} onChange={(event) => {
         const input = event.currentTarget;
         const file = input.files?.[0];
@@ -154,9 +177,8 @@ function BackgroundImage({ view, onUploaded }: { view: SavedView; onUploaded: ()
           const form = new FormData();
           form.set("file", file);
           try {
-            data(await api.POST("/workspaces/{workspace}/views/{view}/background-image", { params, body: { file: "" }, bodySerializer: () => form }));
+            onChanged(data(await api.POST("/workspaces/{workspace}/views/{view}/background-image", { params, body: { file: "" }, bodySerializer: () => form })));
           } finally { input.value = ""; }
-          onUploaded();
           await refresh();
         });
       }} />
@@ -167,10 +189,21 @@ function BackgroundImage({ view, onUploaded }: { view: SavedView; onUploaded: ()
 
 /** Renames a view and changes who can see it. */
 export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () => void }) {
-  const { workspace, projects } = useScope();
+  // As it was when the dialog opened: a save goes against that version, so it never undoes someone else's change (P14-002).
+  const [from, setFrom] = useState(view);
+  const [round, setRound] = useState(0);
+  return <Dialog title="View settings" onClose={onClose}>
+    <ViewForm key={round} view={from} onImage={setFrom} onLoad={(latest) => { setFrom(latest); setRound(round + 1); }} onClose={onClose} />
+  </Dialog>;
+}
+
+function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage: (view: SavedView) => void; onLoad: (latest: SavedView) => void; onClose: () => void }) {
+  const { workspace, projects, role } = useScope();
   const key = useKey();
   const refresh = useRefresh();
   const action = useAction();
+  const id = useId();
+  const [theirs, setTheirs] = useState<SavedView>();
   const [grouping, setGrouping] = useState(view.display.grouping);
   const [groupField, setGroupField] = useState(view.display.groupFieldId ?? "");
   const types = useQueries({
@@ -190,8 +223,12 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
   if (grouping === "field" && !groupField && fields[0]) setGroupField(fields[0].id);
   const hiddenField = view.display.groupFieldId !== undefined && !fields.some((field) => field.id === view.display.groupFieldId) ? view.display.groupFieldId : undefined;
   const [scope, setScope] = useState(view.scope);
+  // Only the scopes this person may share with, as in Save as view (P09-007), and the one the view already has.
+  const shareable = projects.filter((project) => may(project).configure || (view.scope === "project" && project.id === view.scopeId));
+  const everyone = isWorkspaceAdmin(role) || view.scope === "workspace";
   const [layout, setLayout] = useState(view.display.layout);
-  const [columns, setColumns] = useState<Column[]>(view.display.columns.length > 0 ? view.display.columns : defaultColumns);
+  // A view without a list of columns draws the usual ones, which are ticked here; it stays without one until the reader changes them.
+  const [columns, setColumns] = useState<Column[]>(view.display.columns);
   const [background, setBackground] = useState(view.display.background);
   // Stays absent ("all fields") unless the view stores a list or the reader changes it.
   const [stored, setCardFields] = useState(view.display.cardFields);
@@ -200,77 +237,82 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
   const [{ rest, chips: initial }] = useState(() => splitFilter(view.query?.filter));
   const [chips, setChips] = useState(initial);
   const filterProjects = useViewProjects(view);
-  return <Dialog title="View settings" onClose={onClose}>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget);
-      const scopeId = form.get("scopeId");
-      void action.run(async () => {
-        if (!view.query) throw new Error("This view uses filters you can’t read, so only its owner or an admin with access can change it.");
-        // A preset replaces a stored image, which only its own endpoint removes (ADR 0061).
-        // Once removed, the refreshed view has no image, so a retry skips this step.
-        const removed = Boolean(background && view.display.backgroundImage);
-        let version = view.version;
-        if (removed) {
-          version = data(await api.DELETE("/workspaces/{workspace}/views/{view}/background-image", {
-            params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } },
-          })).version;
-          await refresh();
-        }
-        try {
-          data(await api.PUT("/workspaces/{workspace}/views/{view}", {
-            params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(version) } },
-            body: { name: val(form, "name").trim(), scope, query: withFilter(view.query, joinFilter(rest, chips)),
-              display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns, ...(fieldColumns.length > 0 && { fieldColumns }),
-                ...(stored && { cardFields: stored }), ...(background && { background }),
-                ...(view.display.hideClosedAfterDays && { hideClosedAfterDays: view.display.hideClosedAfterDays }),
-                ...(view.display.hideReleased && { hideReleased: true }) },
-              ...(scope === "project" && typeof scopeId === "string" && { scopeId }) },
-          }));
-        } catch (error) {
-          if (removed) throw new Error(`The background image was removed, but the other settings were not saved: ${message(error)}`, { cause: error });
-          throw error;
-        }
+  const save = (form: FormData, from: SavedView) => {
+    const scopeId = form.get("scopeId");
+    const path = { workspace, view: view.id };
+    void action.run(async () => {
+      if (!view.query) throw new Error("This view uses filters you can’t read, so only its owner or an admin with access can change it.");
+      // Someone else's version since the dialog opened: nothing is saved until the user has chosen between the two.
+      const conflict = async () => { setTheirs(data(await api.GET("/workspaces/{workspace}/views/{view}", { params: { path } }))); };
+      // A preset replaces a stored image, which only its own endpoint removes (ADR 0061).
+      // Once removed, the view has no image, so a retry skips this step.
+      const removed = Boolean(background && from.display.backgroundImage);
+      let version = from.version;
+      if (removed) {
+        const result = await api.DELETE("/workspaces/{workspace}/views/{view}/background-image", { params: { path, header: { "If-Match": versionTag(version) } } });
+        if (result.response.status === 412) { await conflict(); return; }
+        const without = data(result);
+        version = without.version;
+        onImage(without);
         await refresh();
-        onClose();
-      });
-    }}>
-      <fieldset disabled={action.busy}>
-        <label className="field"><span>View name</span><input name="name" defaultValue={view.name} required maxLength={200} /></label>
-        <label className="field"><span>Visible to</span><select value={scope} onChange={(event) => { setScope(event.target.value as SavedView["scope"]); }}>
-          <option value="personal">Only the owner</option>
-          <option value="project">Everyone in a project</option><option value="workspace">Everyone in the workspace</option>
-        </select></label>
-        {/* A personal or workspace view whose filter names one project starts on that project (A06-4). */}
-        {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={projectOfView(view)}>
-          {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-        </select></label>}
-        {view.query && <fieldset className="filter-editor"><legend>Filter</legend>
-          <FilterBar chips={chips} onChange={setChips} base={joinFilter(rest, [])} projects={filterProjects} />
-          {rest.some((node) => node.kind !== "project") && <p className="hint">This view also has rules this editor can’t show. Saving keeps them.</p>}
-        </fieldset>}
-        <label className="field"><span>Show as</span><select value={layout} onChange={(event) => { setLayout(event.target.value as SavedView["display"]["layout"]); }}>
-          <option value="board">Board</option><option value="list">List</option>
-        </select></label>
-        {layout === "board" && <label className="field"><span>Board background</span>
-          <select value={background ?? ""} onChange={(event) => { setBackground(backgrounds.find((item) => item === event.target.value)); }}>
-            <option value="">Default</option>
-            {backgrounds.map((item) => <option key={item} value={item}>{item.charAt(0).toUpperCase() + item.slice(1)}</option>)}
-          </select>
-        </label>}
-        {layout === "board" && <BackgroundImage view={view} onUploaded={() => { setBackground(undefined); }} />}
-        {layout === "board" && <CardFieldChoices fields={cardFields} onChange={setCardFields} />}
-        {layout === "list" && <>
-          <GroupBy grouping={grouping} fieldId={groupField} fields={fields} withProject hiddenField={hiddenField}
-            onChange={(next, field) => { setGrouping(next); setGroupField(field); }} />
-          <ColumnChoices columns={columns} onChange={setColumns} blocked={cardFields.includes("blocked")}
-            fields={columnFields} fieldColumns={fieldColumns} onFields={setFieldColumns}
-            onBlocked={(on) => { setCardFields(on ? [...cardFields, "blocked"] : cardFields.filter((field) => field !== "blocked")); }} />
-        </>}
-        <p className="instruction">Shared views show each reader only the issues they can access.</p>
-        <Alert>{action.error}</Alert>
-        <button type="submit" disabled={grouping === "field" && !groupField}>Save view</button>
-      </fieldset>
-    </form>
-  </Dialog>;
+      }
+      try {
+        const result = await api.PUT("/workspaces/{workspace}/views/{view}", {
+          params: { path, header: { "If-Match": versionTag(version) } },
+          body: { name: val(form, "name").trim(), scope, query: withFilter(view.query, joinFilter(rest, chips)),
+            display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns, ...(fieldColumns.length > 0 && { fieldColumns }),
+              ...(stored && { cardFields: stored }), ...(background && { background }),
+              ...(view.display.hideClosedAfterDays && { hideClosedAfterDays: view.display.hideClosedAfterDays }),
+              ...(view.display.hideReleased && { hideReleased: true }) },
+            ...(scope === "project" && typeof scopeId === "string" && { scopeId }) },
+        });
+        if (result.response.status === 412) { await conflict(); return; }
+        data(result);
+      } catch (error) {
+        if (removed) throw new Error(`The background image was removed, but the other settings were not saved: ${message(error)}`, { cause: error });
+        throw error;
+      }
+      await refresh();
+      onClose();
+    });
+  };
+  return <Form action={action} id={id} submit={(form) => { save(form, view); }}>
+      <label className="field"><span>View name</span><input name="name" defaultValue={view.name} required maxLength={200} /></label>
+      <label className="field"><span>Visible to</span><select value={scope} onChange={(event) => { setScope(event.target.value as SavedView["scope"]); }}>
+        <option value="personal">Only the owner</option>
+        {shareable.length > 0 && <option value="project">Everyone in a project</option>}{everyone && <option value="workspace">Everyone in the workspace</option>}
+      </select></label>
+      {(shareable.length === 0 || !everyone) && <p className="hint">{shareable.length === 0 ? "Only managers of a project can share a view with everyone in it" : "You can share it with the projects you manage"}; workspace owners and admins can share one with the whole workspace.</p>}
+      {/* A personal or workspace view whose filter names one project starts on that project (A06-4). */}
+      {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={projectOfView(view)}>
+        {shareable.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+      </select></label>}
+      {view.query && <fieldset className="filter-editor"><legend>Issues shown</legend>
+        <FilterBar chips={chips} onChange={setChips} base={joinFilter(rest, [])} saved={joinFilter(rest, [])} projects={filterProjects} />
+        {savedFilter(joinFilter(rest, [])).other.length > 0 && <p className="hint">A rule without a × can’t be changed here. Saving keeps it.</p>}
+      </fieldset>}
+      <label className="field"><span>Show as</span><select value={layout} onChange={(event) => { setLayout(event.target.value as SavedView["display"]["layout"]); }}>
+        <option value="board">Board</option><option value="list">List</option>
+      </select></label>
+      {layout === "board" && <label className="field"><span>Board background</span>
+        <select value={background ?? ""} onChange={(event) => { setBackground(backgrounds.find((item) => item === event.target.value)); }}>
+          <option value="">Default</option>
+          {backgrounds.map((item) => <option key={item} value={item}>{item.charAt(0).toUpperCase() + item.slice(1)}</option>)}
+        </select>
+      </label>}
+      {layout === "board" && <BackgroundImage view={view} onChanged={(next) => { onImage(next); if (next.display.backgroundImage) setBackground(undefined); }} />}
+      {layout === "board" && <CardFieldChoices fields={cardFields} onChange={setCardFields} />}
+      {layout === "list" && <>
+        <GroupBy grouping={grouping} fieldId={groupField} fields={fields} withProject hiddenField={hiddenField} hiddenName={hiddenField && fieldGone(types.map((query) => query.data), hiddenField)}
+          onChange={(next, field) => { setGrouping(next); setGroupField(field); }} />
+        <ColumnChoices columns={columns.length > 0 ? columns : rowColumns} onChange={setColumns} blocked={cardFields.includes("blocked")}
+          fields={columnFields} fieldColumns={fieldColumns} onFields={setFieldColumns}
+          onBlocked={(on) => { setCardFields(on ? [...cardFields, "blocked"] : cardFields.filter((field) => field !== "blocked")); }} />
+      </>}
+      <p className="instruction">Shared views show each reader only the issues they can access.</p>
+      <FormError />
+      {theirs && <Conflict what="This view" onLoad={() => { onLoad(theirs); }}
+        onOverwrite={() => { const form = document.getElementById(id); setTheirs(undefined); if (form instanceof HTMLFormElement) save(new FormData(form), theirs); }} />}
+      <DialogActions><button type="submit" disabled={theirs !== undefined || (grouping === "field" && !groupField)}>Save view</button></DialogActions>
+    </Form>;
 }

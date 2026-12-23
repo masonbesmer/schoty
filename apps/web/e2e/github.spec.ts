@@ -30,7 +30,7 @@ test("admin connects GitHub and an issue shows and refreshes a linked pull reque
   await expect(starter).toBeChecked();
 
   // START-1 exists from the issues journey; link PR #1 explicitly, then refresh.
-  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  const workspaces = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] };
   await page.goto(`/?workspace=${workspaces.items[0]?.id ?? ""}&issue=START-1`);
   const git = page.getByRole("region", { name: "Git" });
   await expect(git).toBeVisible();

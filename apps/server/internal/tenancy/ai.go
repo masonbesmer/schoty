@@ -115,11 +115,14 @@ func fieldList(in []api.AssistField) ([]string, error) {
 	return slices.Compact(slices.Sorted(slices.Values(out))), nil
 }
 
-// validProvider checks p (the merged state) and returns its normalized allowed fields.
-func (s *Service) validProvider(p *modelProvider) ([]string, error) {
+// validProvider checks p (the merged state) and returns its normalized allowed fields; current is its stored name.
+func (s *Service) validProvider(p *modelProvider, current string) ([]string, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	if p.Name == "" || utf8.RuneCountInString(p.Name) > 100 || strings.ContainsRune(p.Name, 0) {
 		return nil, IssueFieldError{Field: "name", Code: "invalid_name"}
+	}
+	if err := lineText("name", p.Name, current); err != nil {
+		return nil, err
 	}
 	if !slices.Contains(ai.Kinds, string(p.Kind)) {
 		return nil, IssueFieldError{Field: "kind", Code: "invalid"}
@@ -230,7 +233,7 @@ func (s *Service) CreateModelProvider(ctx context.Context, actor, workspace uuid
 			}
 			p.key = sealed
 		}
-		fields, err := s.validProvider(&p)
+		fields, err := s.validProvider(&p, "")
 		if err != nil {
 			return err
 		}
@@ -269,7 +272,7 @@ func (s *Service) UpdateModelProvider(ctx context.Context, actor, workspace, id 
 				*dst = *v
 			}
 		}
-		oldOrigin := urlOrigin(p.BaseUrl)
+		oldOrigin, oldName := urlOrigin(p.BaseUrl), p.Name
 		set(&p.Name, in.Name)
 		set(&p.BaseUrl, in.BaseUrl)
 		set(&p.Model, in.Model)
@@ -314,7 +317,7 @@ func (s *Service) UpdateModelProvider(ctx context.Context, actor, workspace, id 
 		if p.key != nil && in.ApiKey == nil && urlOrigin(p.BaseUrl) != oldOrigin {
 			return IssueFieldError{Field: "apiKey", Code: "required"}
 		}
-		fields, err := s.validProvider(&p)
+		fields, err := s.validProvider(&p, oldName)
 		if err != nil {
 			return err
 		}

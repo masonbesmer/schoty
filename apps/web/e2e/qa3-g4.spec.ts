@@ -27,7 +27,7 @@ function totp(secret: string, offset = 0) {
 }
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PUT" | "PATCH", path: string, body?: object, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return (status === 204 ? undefined : await response.json()) as T;
 }
@@ -35,7 +35,7 @@ async function call<T>(page: Page, method: "GET" | "POST" | "PUT" | "PATCH", pat
 /** Confirms the password (recent authentication), waiting out the per-address limit the suite can reach. */
 async function reauthenticate(page: Page, password: string) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const response = await page.request.post("/api/v2/auth/reauthenticate", { headers: { Origin: base }, data: { password } });
+    const response = await page.request.post("/api/v4/auth/reauthenticate", { headers: { Origin: base }, data: { password } });
     if (response.status() !== 429) {
       expect(response.status(), `POST /auth/reauthenticate: ${await response.text()}`).toBe(204);
       return;
@@ -48,7 +48,7 @@ async function reauthenticate(page: Page, password: string) {
 /** A password sign-in through the API, waiting out the per-address limit of 20 a minute as login() does. */
 async function signInByAPI<T>(page: Page, email: string, password: string): Promise<T> {
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const response = await page.request.post("/api/v2/auth/login", { headers: { Origin: base }, data: { email, password } });
+    const response = await page.request.post("/api/v4/auth/login", { headers: { Origin: base }, data: { email, password } });
     if (response.status() !== 429) {
       expect(response.status(), `POST /auth/login: ${await response.text()}`).toBe(200);
       return await response.json() as T;
@@ -81,16 +81,16 @@ test("A01-13, A02-16, A01-14: invisible-only passwords are blank; the maximum co
   const person = await invitedAccount(browser, page, "invisible");
   try {
     for (const invisible of ["​", "﻿", "᠎", "ㅤ", "⠀"]) {
-      const change = await person.page.request.put("/api/v2/me/password", { headers: { Origin: base }, data: { currentPassword: memberPassword, newPassword: invisible.repeat(12) } });
+      const change = await person.page.request.put("/api/v4/me/password", { headers: { Origin: base }, data: { currentPassword: memberPassword, newPassword: invisible.repeat(12) } });
       expect(change.status(), `U+${invisible.codePointAt(0)?.toString(16) ?? ""}`).toBe(422);
       expect(blankField(await change.json())).toEqual([expect.objectContaining({ field: "newPassword", code: "blank" })]);
-      const set = await page.request.put(`/api/v2/admin/users/${person.id}/password`, { headers: { Origin: base }, data: { password: invisible.repeat(12) } });
+      const set = await page.request.put(`/api/v4/admin/users/${person.id}/password`, { headers: { Origin: base }, data: { password: invisible.repeat(12) } });
       expect(set.status()).toBe(422);
     }
     // 200 Cyrillic letters are 400 bytes but 200 characters: allowed. 257 characters are not.
     const cyrillic = "щ".repeat(200);
     await call(person.page, "PUT", "/me/password", { currentPassword: memberPassword, newPassword: cyrillic }, 204);
-    const tooLong = await person.page.request.put("/api/v2/me/password", { headers: { Origin: base }, data: { currentPassword: cyrillic, newPassword: "щ".repeat(257) } });
+    const tooLong = await person.page.request.put("/api/v4/me/password", { headers: { Origin: base }, data: { currentPassword: cyrillic, newPassword: "щ".repeat(257) } });
     expect(tooLong.status()).toBe(422);
     expect(blankField(await tooLong.json())).toEqual([expect.objectContaining({ field: "newPassword", code: "length" })]);
     await call(page, "PUT", `/admin/users/${person.id}/password`, { password: "😀".repeat(65) }, 204);
@@ -117,10 +117,9 @@ test("A01-15, A02-12, A02-13, A02-15: Account warns before the first passkey and
     await expect(passkeyHint).toBeVisible();
     await expect(totpHint).toBeVisible();
     await person.page.getByLabel("Passkey name").fill(`Key ${run}`);
-    await person.page.getByLabel("Password to add a passkey").fill(memberPassword);
     await person.page.getByRole("button", { name: "Add passkey" }).click();
     await expect(person.page.getByRole("status").filter({ hasText: "Passkey added. Any other sessions you had are signed out." })).toBeVisible();
-    expect((await older.request.get("/api/v2/me")).status()).toBe(401);
+    expect((await older.request.get("/api/v4/me")).status()).toBe(401);
     // With a passkey, the authenticator is not the first factor: turning it on ends nothing, so no warning.
     await expect(passkeyHint).toHaveCount(0);
     await expect(totpHint).toHaveCount(0);
@@ -144,12 +143,12 @@ test("A15-17, A02-12: focus follows Verify and enable, I've saved my codes and D
     await signInByAPI(older, person.email, memberPassword);
     const account = person.page;
     await account.goto("/account");
-    await account.getByLabel("Password for two-step verification").fill(memberPassword);
-    await account.getByLabel("Password for two-step verification").press("Enter");
+    await account.getByRole("button", { name: "Set up authenticator" }).focus();
+    await account.keyboard.press("Enter");
     const code = account.getByLabel("Verify authenticator code");
     await expect(code).toBeFocused();
     // A wrong code keeps focus in the field.
-    await code.fill("12345");
+    await code.fill("000000");
     await code.press("Enter");
     await expect(account.getByRole("alert")).toBeVisible();
     await expect(code).toBeFocused();
@@ -158,7 +157,7 @@ test("A15-17, A02-12: focus follows Verify and enable, I've saved my codes and D
     await code.press("Enter");
     await expect(account.getByRole("heading", { name: "Recovery codes" })).toBeFocused();
     await expect(account.getByRole("status").filter({ hasText: "Two-step verification is on. Any other sessions you had are signed out." })).toBeVisible();
-    expect((await older.request.get("/api/v2/me")).status()).toBe(401);
+    expect((await older.request.get("/api/v4/me")).status()).toBe(401);
 
     await account.getByRole("button", { name: "I’ve saved my codes" }).focus();
     await account.keyboard.press("Enter");
@@ -166,9 +165,12 @@ test("A15-17, A02-12: focus follows Verify and enable, I've saved my codes and D
     await expect(toggle).toBeFocused();
     await expect(account.getByText("Turning it on signs you out of your other sessions.")).toHaveCount(0);
 
-    // The password confirmed for set-up still holds: no second prompt (A02-9).
-    await expect(account.getByLabel("Password for two-step verification")).toHaveCount(0);
+    // The recent sign-in still holds: nothing asks for the password (A02-9).
     await account.keyboard.press("Enter");
+    // Removing a way to sign in always asks first (P01-009), with Cancel focused.
+    const sure = account.getByRole("dialog", { name: "Disable two-step verification with your authenticator?" });
+    await expect(sure.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await sure.getByRole("button", { name: "Disable authenticator" }).click();
     await expect(account.getByRole("status").filter({ hasText: "Two-step verification disabled." })).toBeVisible();
     await expect(account.getByRole("button", { name: "Set up authenticator" })).toBeFocused();
   } finally {
@@ -195,7 +197,7 @@ test("A02-14, A15-18: the sign-out count leaves out half-finished sign-ins; the 
     await expect(sessions).toHaveCount(3);
     await person.page.getByRole("button", { name: "Sign out all other sessions" }).click();
     await expect(person.page.getByRole("status").filter({ hasText: "Signed out of 2 other sessions." })).toBeVisible();
-    for (const other of others) expect((await other.request.get("/api/v2/me")).status()).toBe(401);
+    for (const other of others) expect((await other.request.get("/api/v4/me")).status()).toBe(401);
 
     // Sign-in: the code field replaces the password field and takes focus; a refused code keeps it there, marked.
     await fresh.goto("/login");
@@ -209,7 +211,7 @@ test("A02-14, A15-18: the sign-out count leaves out half-finished sign-ins; the 
     await expect(fresh.getByRole("alert")).toBeVisible();
     await expect(field).toBeFocused();
     await expect(field).toHaveAttribute("aria-invalid", "true");
-    await expect(field).toHaveAttribute("aria-describedby", "login-error");
+    await expect(field).toHaveAccessibleDescription(/That code is not valid\.$/u);
     await fresh.getByRole("button", { name: "Use a recovery code" }).click();
     const recovery = fresh.getByLabel("Recovery code");
     await expect(recovery).toBeFocused();

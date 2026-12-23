@@ -123,7 +123,7 @@ func deliverWebhooks(t *testing.T, d *dbtest.DB, cfg *tenancy.PluginConfig) {
 func testManifest(endpoint string, scopes, events []string) fieldObject {
 	origin := endpoint[:strings.Index(endpoint[len("https://"):], "/")+len("https://")]
 	return fieldObject{"manifestVersion": 1, "id": "dev.schoty.test", "name": "Test plugin", "publisher": "Schoty tests", "version": "1.0.0",
-		"description": "Records webhooks.", "apiVersion": 2, "endpoint": endpoint, "scopes": scopes, "events": events,
+		"description": "Records webhooks.", "apiVersion": 4, "endpoint": endpoint, "scopes": scopes, "events": events,
 		"configSchema": fieldObject{"type": "object", "properties": fieldObject{
 			"greeting": fieldObject{"type": "string", "title": "Greeting", "maxLength": 50}}, "required": []string{"greeting"}},
 		"links": []fieldObject{{"label": "Open", "url": origin + "/o/{workspace}/p/{project}/i/{issue}"}}}
@@ -214,6 +214,25 @@ func TestPlugins(t *testing.T) {
 	}
 	if count(t, d, `SELECT count(*) FROM plugin_installs`) != 0 || count(t, d, `SELECT count(*) FROM users WHERE kind = 'service'`) != 0 {
 		t.Fatal("review stored something")
+	}
+
+	// An unknown member is named by its path, one that differs only in letter case too.
+	for path, change := range map[string]func(fieldObject){
+		"homepage": func(m fieldObject) { m["homepage"] = "https://example.test" },
+		"Name":     func(m fieldObject) { m["Name"] = m["name"]; delete(m, "name") },
+		"configSchema.properties.greeting.pattern": func(m fieldObject) {
+			m["configSchema"] = fieldObject{"type": "object", "properties": fieldObject{"greeting": fieldObject{"type": "string", "title": "Greeting", "pattern": "a"}}}
+		},
+		"links[0].icon": func(m fieldObject) {
+			m["links"] = []fieldObject{{"label": "Open", "url": recv.URL + "/", "icon": "x"}}
+		},
+	} {
+		odd := testManifest(recv.URL+"/hook", []string{"issues:read"}, []string{"issue.created"})
+		change(odd)
+		out, _ := issueRequest(t, owner, 422, "POST", plugins+"/review", fieldObject{"manifest": odd}, "", "")
+		if first := out["fieldErrors"].([]any)[0].(map[string]any); first["field"] != path || first["code"] != "unknown_field" {
+			t.Fatalf("%s: %v", path, out)
+		}
 	}
 
 	// Install: exactly the reviewed scopes and events, admins with recent authentication.
@@ -460,6 +479,23 @@ func TestPlugins(t *testing.T) {
 		t.Fatalf("refused: %s %d", status, attempts)
 	}
 
+	// Why, in codes: what the endpoint answered, what the policy refused, and what a retry got no answer from.
+	reasons := map[string]int{}
+	rows, err := d.Owner.Query(t.Context(), `SELECT coalesce(drop_reason, '') || '/' || coalesce(last_error, '') || '/' || coalesce(response_code::text, '') FROM plugin_deliveries WHERE status = 'dropped'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var reason string
+		if err := rows.Scan(&reason); err != nil {
+			t.Fatal(err)
+		}
+		reasons[reason]++
+	}
+	if !maps.Equal(reasons, map[string]int{"endpoint_refused//400": 1, "endpoint_refused//302": 1, "endpoint_not_allowed//": 1}) {
+		t.Fatalf("drop reasons %v", reasons)
+	}
+
 	// Ping, then a rotated secret signs the next delivery.
 	ping, _ := issueRequest(t, owner, 202, "POST", installPath+"/ping", nil, "", "")
 	_, tag = issueRequest(t, owner, 200, "GET", installPath, nil, "", "")
@@ -594,9 +630,9 @@ func TestPluginsNeedMasterKey(t *testing.T) {
 	recv := startReceiver(t)
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	manifest := testManifest(recv.URL+"/hook", []string{"issues:read"}, nil)
-	for _, path := range []string{"/plugins/review", "/plugins"} {
-		if out, _ := issueRequest(t, owner, 409, "POST", workspace+path, fieldObject{"manifest": manifest, "scopes": []string{"issues:read"}, "events": []string{},
-			"projects": []string{}, "grant": "viewer"}, "", ""); out["code"] != "plugins_unavailable" {
+	for path, body := range map[string]fieldObject{"/plugins/review": {"manifest": manifest},
+		"/plugins": {"manifest": manifest, "scopes": []string{"issues:read"}, "events": []string{}, "projects": []string{}, "grant": "viewer"}} {
+		if out, _ := issueRequest(t, owner, 409, "POST", workspace+path, body, "", ""); out["code"] != "plugins_unavailable" {
 			t.Fatalf("%s: %v", path, out)
 		}
 	}
@@ -723,9 +759,9 @@ func TestPluginWebhookBacklog(t *testing.T) {
 	}
 }
 
-// A plugin installed for API version 1 cannot be enabled again on Schoty 2 (ADR 0083): it
-// must be installed again with an apiVersion 2 manifest.
-func TestPluginBuiltForSchoty1CannotBeEnabled(t *testing.T) {
+// A plugin installed for an earlier API version cannot be enabled again (ADR 0083, ADR 0182): it calls an API
+// path that is gone, and must be installed again with an apiVersion 4 manifest.
+func TestPluginBuiltForAnEarlierAPICannotBeEnabled(t *testing.T) {
 	recv := startReceiver(t)
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Plugins: pluginConfig(recv, "127.0.0.1")})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
@@ -735,11 +771,13 @@ func TestPluginBuiltForSchoty1CannotBeEnabled(t *testing.T) {
 	installPath := workspace + "/plugins/" + id
 	_, res := issueRequest(t, owner, 200, "GET", installPath, nil, "", "")
 	_, res = issueRequest(t, owner, 200, "PATCH", installPath, fieldObject{"enabled": false}, res.Header.Get("ETag"), "")
-	if _, err := d.Owner.Exec(t.Context(), `UPDATE plugin_installs SET manifest = jsonb_set(manifest, '{apiVersion}', '1') WHERE id = $1`, id); err != nil {
-		t.Fatal(err)
-	}
-	if out, _ := issueRequest(t, owner, 409, "PATCH", installPath, fieldObject{"enabled": true}, res.Header.Get("ETag"), ""); out["code"] != "plugin_outdated" {
-		t.Fatalf("enable an apiVersion 1 plugin: %v", out)
+	for _, version := range []string{"1", "2"} {
+		if _, err := d.Owner.Exec(t.Context(), `UPDATE plugin_installs SET manifest = jsonb_set(manifest, '{apiVersion}', $2::jsonb) WHERE id = $1`, id, version); err != nil {
+			t.Fatal(err)
+		}
+		if out, _ := issueRequest(t, owner, 409, "PATCH", installPath, fieldObject{"enabled": true}, res.Header.Get("ETag"), ""); out["code"] != "plugin_outdated" {
+			t.Fatalf("enable an apiVersion %s plugin: %v", version, out)
+		}
 	}
 	issueRequest(t, owner, 200, "PATCH", installPath, fieldObject{"config": fieldObject{"greeting": "hello"}}, res.Header.Get("ETag"), "")
 }

@@ -56,7 +56,7 @@ func (s *Service) IssueRunToken(ctx context.Context, actor, workspace, id uuid.U
 		}
 		plan, err := agentrun.ParsePlan(raw)
 		if err != nil {
-			return err
+			return ErrPlanNotApproved // stored before its names were checked: nobody was shown this plan
 		}
 		tools := []string{}
 		for _, g := range plan.Grants {

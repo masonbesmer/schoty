@@ -5,6 +5,8 @@ package httpserver_test
 import (
 	"slices"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -303,4 +305,61 @@ func TestChildCountsAndEpicFilter(t *testing.T) {
 		t.Fatalf("backlog of the epic %v", got)
 	}
 	issueRequest(t, reader, 422, "GET", project+"/backlog?epic="+hiddenEpic["id"].(string), nil, "", "")
+}
+
+// ADR 0164: the status-category filter, tested as hashed sets, matches schoty_status_category
+// row by row, NULL included: an issue whose status its workflow lacks is in no category, so
+// neither a category nor its negation selects it.
+func TestStatusCategoryFilterMatchesFunction(t *testing.T) {
+	d, owner, workspace, _, _ := bootMembershipServer(t)
+	project := createProjectFixture(t, owner, workspace, "cats", "CAT", "Categories")
+	var issues []fieldObject
+	for _, title := range []string{"Backlog-one", "Started-one", "Done-one", "Orphan-one"} {
+		issue, path := createGraphIssue(t, owner, workspace, project, title, nil)
+		switch title {
+		case "Started-one":
+			transition(t, owner, path, defaultPlan, defaultStart)
+		case "Done-one":
+			transition(t, owner, path, defaultPlan, defaultStart, defaultComplete)
+		}
+		issues = append(issues, issue)
+	}
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE issues SET status = 'not-in-workflow' WHERE id = $1`, issues[3]["id"]); err != nil {
+		t.Fatal(err)
+	}
+	category := func(value string) fieldObject { return fieldObject{"kind": "status-category", "value": value} }
+	not := func(child fieldObject) fieldObject {
+		return fieldObject{"kind": "not", "children": []fieldObject{child}}
+	}
+	cases := []struct {
+		filter fieldObject
+		sql    string // the same filter with the SQL function, as before ADR 0164
+	}{
+		{category("done"), "c = 'done'"},
+		{category("backlog"), "c = 'backlog'"},
+		{not(category("done")), "NOT (c = 'done')"},
+		{fieldObject{"kind": "or", "children": []fieldObject{category("active"), not(category("backlog"))}}, "c = 'active' OR NOT (c = 'backlog')"},
+		{fieldObject{"kind": "and", "children": []fieldObject{not(category("todo")), not(category("canceled"))}}, "NOT (c = 'todo') AND NOT (c = 'canceled')"},
+	}
+	for _, tc := range cases {
+		page, _ := issueRequest(t, owner, 200, "POST", workspace+"/issues/query", fieldObject{"filter": fieldObject{"kind": "and",
+			"children": []fieldObject{{"kind": "project", "id": leafID(project)}, tc.filter}}}, "", "")
+		got := itemIDs(page)
+		slices.Sort(got)
+		rows, err := d.Owner.Query(t.Context(), `SELECT id::text FROM (SELECT id, schoty_status_category(workspace_id, project_id, type_key, status) AS c
+			FROM issues WHERE project_id = $1 AND deleted_at IS NULL) i WHERE (`+tc.sql+`) IS TRUE ORDER BY id::text`, leafID(project))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: got %v, want %v", tc.sql, got, want)
+		}
+		if slices.Contains(got, issues[3]["id"].(string)) {
+			t.Fatalf("%s selected the issue whose status has no category", tc.sql)
+		}
+	}
 }

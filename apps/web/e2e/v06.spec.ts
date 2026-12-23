@@ -23,7 +23,7 @@ async function settled(page: Page) {
 }
 
 async function api<T>(page: Page, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}`).toBe(status);
   return (status === 204 ? undefined : await response.json()) as T;
 }
@@ -90,7 +90,7 @@ function record(target: Page) {
   target.on("request", (request) => { requests.push({ url: request.url(), headers: request.allHeaders() }); });
   target.on("websocket", (socket) => { sockets.push(socket.url()); });
   target.on("response", (response) => {
-    if (new URL(response.url()).pathname.startsWith("/api/v2/public/boards/") && response.ok()) boards.push(response.json());
+    if (new URL(response.url()).pathname.startsWith("/api/v4/public/boards/") && response.ok()) boards.push(response.json());
   });
   return { requests, sockets, boards };
 }
@@ -117,14 +117,14 @@ async function expectAnonymous({ requests, sockets }: Recording, apiOnly = false
   expect(sockets, "no realtime socket").toEqual([]);
   for (const request of requests) {
     const path = new URL(request.url).pathname;
-    expect(path, "no event stream").not.toBe("/api/v2/events");
+    expect(path, "no event stream").not.toBe("/api/v4/events");
     expect(path, "only the public API").not.toMatch(/^\/api\/v1\/(?!public\/)/u);
     expect(path).not.toMatch(/^\/mcp/u);
     const headers = await request.headers;
     if (!apiOnly || path.startsWith("/api/")) expect(headers.cookie, `cookie on ${path}`).toBeUndefined();
     expect(headers.authorization).toBeUndefined();
   }
-  expect(requests.some((request) => new URL(request.url).pathname.startsWith("/api/v2/public/boards/"))).toBe(true);
+  expect(requests.some((request) => new URL(request.url).pathname.startsWith("/api/v4/public/boards/"))).toBe(true);
 }
 
 /** The public API answer has exactly the board keys, and each issue the title plus the chosen fields. */
@@ -248,7 +248,7 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
   const fresh = await openPublic(browser, rotated);
   await expect(fresh.visitor.getByRole("heading", { level: 1 })).toHaveText("Roadmap");
   // The rate limit answer is shown as its own state.
-  await fresh.visitor.route("**/api/v2/public/boards/**", (route) => route.fulfill({ status: 429, contentType: "application/problem+json", body: "{}" }));
+  await fresh.visitor.route("**/api/v4/public/boards/**", (route) => route.fulfill({ status: 429, contentType: "application/problem+json", body: "{}" }));
   await fresh.visitor.reload();
   await expect(fresh.visitor.getByRole("heading", { level: 1 })).toHaveText("Slow down");
   await noViolations(fresh.visitor, "public board slow down");
@@ -287,7 +287,7 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
 
 test("public boards hidden while the instance turns them off (V6-5, ADR 0052)", async () => {
   const other = await page.context().newPage();
-  await other.route("**/api/v2/instance", async (route) => {
+  await other.route("**/api/v4/instance", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json() as object, publicBoardsEnabled: false } });
   });
@@ -305,7 +305,7 @@ test("public boards hidden while the instance turns them off (V6-5, ADR 0052)", 
 
 const manifest = {
   manifestVersion: 1, id: "com.example.hello", name: "Hello plugin", publisher: "Example Publisher", version: "1.0.0",
-  description: "Greets new issues.", apiVersion: 2, endpoint: "https://hello.example.com/webhooks",
+  description: "Greets new issues.", apiVersion: 4, endpoint: "https://hello.example.com/webhooks",
   scopes: ["issues:read", "issues:write"], events: ["issue.created", "plugin.ping"],
   configSchema: { type: "object", properties: {
     greeting: { type: "string", title: "Greeting", description: "Text of the comment.", maxLength: 50 },
@@ -376,10 +376,10 @@ test("keyboard-only plugin install through the review screen; token and secret s
   expect(installs.items[0]?.config).toEqual({ greeting: "Hello from the plugin", loud: false });
   // The token works only through its scopes and project.
   const bearer = { headers: { Authorization: `Bearer ${token ?? ""}` } };
-  expect((await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project}`, bearer)).status()).toBe(200);
+  expect((await page.request.get(`/api/v4/workspaces/${workspace}/projects/${project}`, bearer)).status()).toBe(200);
   const ungranted = (await api<{ items: { id: string; key: string }[] }>(page, "GET", `/workspaces/${workspace}/projects`)).items.find((p) => p.key === "START")?.id ?? "";
   expect(ungranted).not.toBe("");
-  expect((await page.request.get(`/api/v2/workspaces/${workspace}/projects/${ungranted}`, bearer)).status()).toBe(404);
+  expect((await page.request.get(`/api/v4/workspaces/${workspace}/projects/${ungranted}`, bearer)).status()).toBe(404);
   await page.reload();
   await expect(page.getByRole("row", { name: /Hello plugin/u })).toContainText("Enabled");
   await expect(page.getByText(token ?? "")).toHaveCount(0);
@@ -475,7 +475,7 @@ test("keyboard-only audit log: filters, details as text, load more (V6-5, E05)",
   expect(await installed.locator("pre.details").evaluate((element) => element.children.length)).toBe(0);
   // Shown in the browser's time zone and locale.
   const time = installed.locator("time");
-  await expect(time).toHaveText(await time.evaluate((element) => new Date(element.getAttribute("datetime") ?? "").toLocaleString()));
+  await expect(time).toHaveText(await time.evaluate((element) => new Date(element.getAttribute("datetime") ?? "").toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" })));
   await noViolations(page, "audit log", ".settings");
 
   // A time range in the future finds nothing.

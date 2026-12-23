@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Editor } from "@tiptap/core";
-import { createSchotyEditor, fromEditorContent, handleBridgeRequest, plainText, type RichTextDoc } from "../src/index.ts";
+import { createSchotyEditor, fromEditorContent, handleBridgeRequest, plainText, TEXT_COLORS, textColorName, type RichTextDoc } from "../src/index.ts";
 
 const load = (path: string): RichTextDoc => JSON.parse(readFileSync(resolve(import.meta.dirname, path), "utf8")) as RichTextDoc;
 const rich = load("../fixtures/rich.json");
@@ -168,6 +168,30 @@ describe("Huly formats (ADR 0085)", () => {
   it("round-trips highlight, color, sub/superscript, alignment and math", () => {
     editor = createSchotyEditor({ doc: huly });
     expect(fromEditorContent(editor.getJSON())).toEqual(huly);
+  });
+
+  it("names the seven colors it offers for the theme's shade and keeps the stored hex", () => {
+    expect(TEXT_COLORS.map(textColorName)).toEqual(["red", "orange", "yellow", "green", "blue", "purple", "grey"]);
+    expect([textColorName("#E5484D"), textColorName("#010203"), textColorName(undefined)]).toEqual(["red", undefined, undefined]);
+    const colored = (color: string): RichTextDoc => ({ ...rich, content: [{ type: "paragraph", content: [{ type: "text", marks: [{ type: "textStyle", attrs: { color } }], text: "x" }] }] });
+    editor = createSchotyEditor({ doc: colored("#e5484d") });
+    const span = editor.view.dom.querySelector("span");
+    expect(span?.dataset["textColor"]).toBe("red");
+    expect(span?.style.color).toBe("rgb(229, 72, 77)");
+    expect(fromEditorContent(editor.getJSON())).toEqual(colored("#e5484d"));
+    editor.destroy();
+    editor = createSchotyEditor({ doc: colored("#010203") });
+    expect(editor.view.dom.querySelector("span")?.hasAttribute("data-text-color")).toBe(false);
+  });
+
+  it("disables checklist boxes in read-only text", () => {
+    const list: RichTextDoc = { ...rich, content: [{ type: "taskList", content: [{ type: "taskItem", attrs: { checked: true }, content: [{ type: "paragraph", content: [{ type: "text", text: "done" }] }] }] }] };
+    for (const editable of [true, false]) {
+      editor = createSchotyEditor({ doc: list, editable });
+      const box = editor.view.dom.querySelector("input");
+      expect([box?.checked, box?.disabled]).toEqual([true, !editable]);
+      editor.destroy();
+    }
   });
 
   it("stores an rgb() color as #rrggbb (A05-21) and drops one the server would refuse", () => {

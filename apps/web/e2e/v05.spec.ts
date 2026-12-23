@@ -16,13 +16,17 @@ function day(offset: number) {
   return `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** A calendar date as the app writes it: "Dec 7", with the year when it is not this one. */
+const shown = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC",
+  ...(date.slice(0, 4) !== day(0).slice(0, 4) && { year: "numeric" }) });
+
 async function signIn(page: Page) {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
-  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  const workspaces = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] };
   for (const workspace of workspaces.items) {
-    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
+    const projects = await (await page.request.get(`/api/v4/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
     const project = projects.items.find((item) => item.key === "START");
     if (project) return { workspace: workspace.id, project: project.id };
   }
@@ -30,11 +34,11 @@ async function signIn(page: Page) {
 }
 
 async function api<T>(page: Page, method: "POST" | "PUT" | "PATCH", path: string, body: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, data: body });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, data: body });
   expect(response.status(), `${method} ${path}`).toBe(status);
   return await response.json() as T;
 }
-const get = async <T>(page: Page, path: string) => await (await page.request.get(`/api/v2${path}`)).json() as T;
+const get = async <T>(page: Page, path: string) => await (await page.request.get(`/api/v4${path}`)).json() as T;
 
 async function createIssue(page: Page, workspace: string, project: string, title: string, dates: { startDate?: string; dueDate?: string }) {
   return api<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title, ...dates }, { "Idempotency-Key": crypto.randomUUID() }, 201);
@@ -170,7 +174,7 @@ test("calendar shows dated issues, moves one by drag and by date fields (V5-4, D
   await fields.getByRole("button", { name: "Preview changes" }).click();
   const token = (await (await preview).json() as { token: string }).token;
   const plan = page.getByRole("dialog", { name: `Reschedule ${p.key}` });
-  await expect(plan.getByRole("table", { name: "Changes" }).getByRole("row", { name: new RegExp(q.key, "u") })).toContainText(`${day(1)} → ${day(1)}${day(2)} → ${day(2)}`);
+  await expect(plan.getByRole("table", { name: "Changes" }).getByRole("row", { name: new RegExp(q.key, "u") })).toContainText(`${shown(day(1))}${shown(day(2))}`);
   await api(page, "POST", `/workspaces/${workspace}/issues/${p.id}/reschedule`, { token });
   await plan.getByRole("button", { name: "Apply 2 changes" }).click();
   await expect(plan.getByRole("alert")).toContainText("This preview expired or was already used");
@@ -212,8 +216,8 @@ test("timeline drag previews a successor change and a locked conflict, survives 
   await page.mouse.up();
   const dialog = page.getByRole("dialog", { name: `Reschedule ${a.key}` });
   const changes = dialog.getByRole("table", { name: "Changes" });
-  await expect(changes.getByRole("row", { name: new RegExp(a.key, "u") })).toContainText(`${d(0)} → ${d(3)}`);
-  await expect(changes.getByRole("row", { name: new RegExp(b.key, "u") })).toContainText(`${d(3)} → ${d(5)}${d(4)} → ${d(6)}`);
+  await expect(changes.getByRole("row", { name: new RegExp(a.key, "u") })).toContainText(`${shown(d(0))} → ${shown(d(3))}`);
+  await expect(changes.getByRole("row", { name: new RegExp(b.key, "u") })).toContainText(`${shown(d(3))} → ${shown(d(5))}${shown(d(4))} → ${shown(d(6))}`);
   await expect(dialog.getByRole("table", { name: "Not moved" }).getByRole("row", { name: new RegExp(c.key, "u") })).toContainText("Done or canceled");
   await noViolations(page, "dialog");
 
@@ -302,7 +306,7 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   const context = await browser.newContext({ baseURL: base });
   const member = await context.newPage();
   try {
-    expect((await member.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
+    expect((await member.request.post(`/api/v4/workspaces/${workspace}/invites/redeem`, {
       headers: { Origin: base }, data: { token: invite.token, displayName: "Dashboard Reader", password: "dashboard fixture password only" },
     })).status()).toBe(201);
     await member.goto(`/?workspace=${workspace}&page=dashboards&item=${dashboardId}`);
@@ -343,10 +347,12 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   await press("Move widget 1 left");
   await press("Remove widget 1");
   await press("Save dashboard");
-  await expect(page.getByRole("alert")).toContainText("Someone else changed this dashboard");
+  await expect(page.getByRole("alert")).toContainText("This dashboard changed since you started editing");
   const kept = await get<Stored>(page, `/workspaces/${workspace}/dashboards/${dashboardId}`);
   expect([kept.version, kept.name, kept.widgets.length]).toEqual([before.version + 1, "Team overview (renamed)", 2]);
-  await press("Discard my changes and reload");
+  await press("Discard my edits and load it");
+  await expect(page.getByLabel("Dashboard name")).toHaveValue("Team overview (renamed)");
+  await press("Cancel");
 
   // Remove a widget and save: the server keeps only the other one, unmoved.
   await press("Edit dashboard");

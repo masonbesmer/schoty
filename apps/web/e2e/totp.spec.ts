@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { login, ownerPassword, signOut } from "./helpers.ts";
+import { login, signOut } from "./helpers.ts";
 
 // Runs last: it leaves the owner with two-step verification enabled. Precondition: the owner has no
 // factor (auth.spec removes its passkey), since a password session may only enroll the first one (ADR 0066).
@@ -26,7 +26,6 @@ test("enrolls TOTP and signs in with authenticator and recovery codes", async ({
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   await page.goto("/account");
   await expect(page.getByText("No passkeys registered.")).toBeVisible();
-  await page.getByLabel("Password for two-step verification").fill(ownerPassword);
   await page.getByRole("button", { name: "Set up authenticator" }).click();
   const secret = await page.locator("code.one-time").innerText();
   // Codes typed the way authenticator apps show them, "123 456", are accepted (A02-1).
@@ -35,16 +34,16 @@ test("enrolls TOTP and signs in with authenticator and recovery codes", async ({
   await expect(page.getByRole("heading", { name: "Recovery codes" })).toBeVisible();
   const recovery = await page.locator(".codes code").first().innerText();
   await page.getByRole("button", { name: "I’ve saved my codes" }).click();
-  await page.getByRole("link", { name: "Workspace" }).click();
+  await page.getByRole("link", { name: "← Workspace" }).click();
   await signOut(page);
   await login(page);
   await page.getByLabel("Authenticator code").fill(spaced(totp(secret, 1)));
   await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
   await signOut(page);
   await login(page);
   await page.getByRole("button", { name: "Use a recovery code" }).click();
   await page.getByLabel("Recovery code", { exact: true }).fill(recovery);
   await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
 });

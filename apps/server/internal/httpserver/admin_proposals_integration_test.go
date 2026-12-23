@@ -46,28 +46,28 @@ func TestAccountSecuritySelfService(t *testing.T) {
 	member, _ := registerWorkspaceMember(t, owner, a, "member@example.com", "member")
 	ctx := t.Context()
 	remaining := func(c *client) float64 {
-		out, _ := workspaceRequest(t, c, 200, "GET", "/api/v2/me/recovery-codes", nil, nil)
+		out, _ := workspaceRequest(t, c, 200, "GET", "/api/v4/me/recovery-codes", nil, nil)
 		return out["remaining"].(float64)
 	}
 	if remaining(owner) != 0 {
 		t.Fatal("codes counted without an authenticator")
 	}
-	if out, _ := workspaceRequest(t, owner, 409, "POST", "/api/v2/me/recovery-codes", nil, sameOrigin); out["code"] != "totp_state" {
+	if out, _ := workspaceRequest(t, owner, 409, "POST", "/api/v4/me/recovery-codes", nil, sameOrigin); out["code"] != "totp_state" {
 		t.Fatalf("regenerate without an authenticator: %v", out)
 	}
-	enrolled, _ := workspaceRequest(t, owner, 201, "POST", "/api/v2/me/totp", nil, sameOrigin)
+	enrolled, _ := workspaceRequest(t, owner, 201, "POST", "/api/v4/me/totp", nil, sameOrigin)
 	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(enrolled["secret"].(string))
 	if err != nil {
 		t.Fatal(err)
 	}
-	confirmed, _ := workspaceRequest(t, owner, 200, "POST", "/api/v2/me/totp/confirm", map[string]string{"code": totpNow(secret)}, sameOrigin)
+	confirmed, _ := workspaceRequest(t, owner, 200, "POST", "/api/v4/me/totp/confirm", map[string]string{"code": totpNow(secret)}, sameOrigin)
 	first := confirmed["recoveryCodes"].([]any)
 	if remaining(owner) != 10 {
 		t.Fatal("ten codes expected after enrolling")
 	}
 	recover := func(code string, want int) *client {
 		c := loginAs(t, owner, "owner@example.com")
-		status, out, res := c.do("POST", "/api/v2/auth/recovery", mustJSON(t, map[string]string{"code": code}), sameOrigin)
+		status, out, res := c.do("POST", "/api/v4/auth/recovery", mustJSON(t, map[string]string{"code": code}), sameOrigin)
 		if status != want {
 			t.Fatalf("recovery sign-in: %d %v", status, out)
 		}
@@ -83,17 +83,24 @@ func TestAccountSecuritySelfService(t *testing.T) {
 	if _, err := d.Owner.Exec(ctx, "UPDATE sessions SET second_factor = false WHERE user_id = $1 AND id <> (SELECT id FROM sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1)", ownerID); err != nil {
 		t.Fatal(err)
 	}
-	if out, _ := workspaceRequest(t, owner, 403, "POST", "/api/v2/me/recovery-codes", nil, sameOrigin); out["code"] != "second_factor_required" {
+	if out, _ := workspaceRequest(t, owner, 403, "POST", "/api/v4/me/recovery-codes", nil, sameOrigin); out["code"] != "second_factor_required" {
 		t.Fatalf("regenerate from a password-only session: %v", out)
+	}
+	// The client can tell beforehand whether the password will be asked (ADR 0181).
+	if me, _ := workspaceRequest(t, laptop, 200, "GET", "/api/v4/me", nil, nil); me["recentAuthSeconds"].(float64) < 60 {
+		t.Fatalf("after a sign-in: %v", me)
 	}
 	if _, err := d.Owner.Exec(ctx, "UPDATE sessions SET recent_auth_at = now() - interval '1 hour' WHERE user_id = $1", ownerID); err != nil {
 		t.Fatal(err)
 	}
-	if out, _ := workspaceRequest(t, laptop, 403, "POST", "/api/v2/me/recovery-codes", nil, sameOrigin); out["code"] != "recent_auth_required" {
+	if me, _ := workspaceRequest(t, laptop, 200, "GET", "/api/v4/me", nil, nil); me["recentAuthSeconds"] != 0.0 {
+		t.Fatalf("an hour after the sign-in: %v", me)
+	}
+	if out, _ := workspaceRequest(t, laptop, 403, "POST", "/api/v4/me/recovery-codes", nil, sameOrigin); out["code"] != "recent_auth_required" {
 		t.Fatalf("regenerate without a recent sign-in: %v", out)
 	}
-	workspaceRequest(t, laptop, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
-	fresh, _ := workspaceRequest(t, laptop, 200, "POST", "/api/v2/me/recovery-codes", nil, sameOrigin)
+	workspaceRequest(t, laptop, 204, "POST", "/api/v4/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	fresh, _ := workspaceRequest(t, laptop, 200, "POST", "/api/v4/me/recovery-codes", nil, sameOrigin)
 	codes := fresh["recoveryCodes"].([]any)
 	if len(codes) != 10 || remaining(laptop) != 10 || codes[0] == first[1] {
 		t.Fatalf("new codes: %v", codes)
@@ -103,45 +110,45 @@ func TestAccountSecuritySelfService(t *testing.T) {
 
 	// Passkey names: own passkeys only.
 	registerPasskey(t, laptop)
-	keys, _ := workspaceRequest(t, laptop, 200, "GET", "/api/v2/me/passkeys", nil, nil)
+	keys, _ := workspaceRequest(t, laptop, 200, "GET", "/api/v4/me/passkeys", nil, nil)
 	key := keys["items"].([]any)[0].(map[string]any)["id"].(string)
-	workspaceRequest(t, laptop, 204, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": "  Work laptop  "}, sameOrigin)
-	keys, _ = workspaceRequest(t, laptop, 200, "GET", "/api/v2/me/passkeys", nil, nil)
+	workspaceRequest(t, laptop, 204, "PATCH", "/api/v4/me/passkeys/"+key, map[string]string{"name": "  Work laptop  "}, sameOrigin)
+	keys, _ = workspaceRequest(t, laptop, 200, "GET", "/api/v4/me/passkeys", nil, nil)
 	if name := keys["items"].([]any)[0].(map[string]any)["name"]; name != "Work laptop" {
 		t.Fatalf("renamed passkey: %v", name)
 	}
 	// A rename needs a name of at most 100 characters; refusing it leaves the name (A02-10).
-	if out, _ := workspaceRequest(t, laptop, 422, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{}, sameOrigin); out["code"] != "validation_failed" {
+	if out, _ := workspaceRequest(t, laptop, 422, "PATCH", "/api/v4/me/passkeys/"+key, map[string]string{}, sameOrigin); out["code"] != "validation_failed" {
 		t.Fatalf("rename without a name: %v", out)
 	}
-	if status, out, _ := laptop.do("PATCH", "/api/v2/me/passkeys/"+key, `{"name":null}`, sameOrigin); status != 422 || out["code"] != "validation_failed" {
+	if status, out, _ := laptop.do("PATCH", "/api/v4/me/passkeys/"+key, `{"name":null}`, sameOrigin); status != 422 || out["code"] != "validation_failed" {
 		t.Fatalf("rename to null: %d %v", status, out)
 	}
-	workspaceRequest(t, laptop, 422, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": strings.Repeat("n", 101)}, sameOrigin)
+	workspaceRequest(t, laptop, 422, "PATCH", "/api/v4/me/passkeys/"+key, map[string]string{"name": strings.Repeat("n", 101)}, sameOrigin)
 	// Nor may a blank one: spaces, tabs, ideographic spaces or invisible characters only (A02-15).
 	for _, blank := range []string{"", "   ", "\t\n ", "\u3000\u3000", "\u200b\u200b"} {
-		workspaceRequest(t, laptop, 422, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": blank}, sameOrigin)
+		workspaceRequest(t, laptop, 422, "PATCH", "/api/v4/me/passkeys/"+key, map[string]string{"name": blank}, sameOrigin)
 	}
-	workspaceRequest(t, laptop, 204, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": strings.Repeat("n", 100)}, sameOrigin)
-	workspaceRequest(t, laptop, 204, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": "  Work laptop  "}, sameOrigin)
-	keys, _ = workspaceRequest(t, laptop, 200, "GET", "/api/v2/me/passkeys", nil, nil)
+	workspaceRequest(t, laptop, 204, "PATCH", "/api/v4/me/passkeys/"+key, map[string]string{"name": strings.Repeat("n", 100)}, sameOrigin)
+	workspaceRequest(t, laptop, 204, "PATCH", "/api/v4/me/passkeys/"+key, map[string]string{"name": "  Work laptop  "}, sameOrigin)
+	keys, _ = workspaceRequest(t, laptop, 200, "GET", "/api/v4/me/passkeys", nil, nil)
 	if name := keys["items"].([]any)[0].(map[string]any)["name"]; name != "Work laptop" {
 		t.Fatalf("renamed passkey after refusals: %v", name)
 	}
-	workspaceRequest(t, member, 404, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": "Mine"}, sameOrigin)
-	workspaceRequest(t, laptop, 404, "PATCH", "/api/v2/me/passkeys/not-base64!", map[string]string{"name": "x"}, sameOrigin)
-	workspaceRequest(t, laptop, 404, "PATCH", "/api/v2/me/passkeys/AAAA", map[string]string{"name": "x"}, sameOrigin)
+	workspaceRequest(t, member, 404, "PATCH", "/api/v4/me/passkeys/"+key, map[string]string{"name": "Mine"}, sameOrigin)
+	workspaceRequest(t, laptop, 404, "PATCH", "/api/v4/me/passkeys/not-base64!", map[string]string{"name": "x"}, sameOrigin)
+	workspaceRequest(t, laptop, 404, "PATCH", "/api/v4/me/passkeys/AAAA", map[string]string{"name": "x"}, sameOrigin)
 
 	// Sign out every other session at once: the owner's first session and the phone end, the laptop stays.
-	out, _ := workspaceRequest(t, laptop, 200, "POST", "/api/v2/me/sessions/revoke-others", nil, sameOrigin)
+	out, _ := workspaceRequest(t, laptop, 200, "POST", "/api/v4/me/sessions/revoke-others", nil, sameOrigin)
 	if out["revoked"].(float64) < 2 {
 		t.Fatalf("revoked: %v", out)
 	}
-	workspaceRequest(t, owner, 401, "GET", "/api/v2/me", nil, nil)
-	workspaceRequest(t, phone, 401, "GET", "/api/v2/me", nil, nil)
-	workspaceRequest(t, laptop, 200, "GET", "/api/v2/me", nil, nil)
-	workspaceRequest(t, member, 200, "GET", "/api/v2/me", nil, nil) // someone else's sessions are untouched
-	sessions, _ := workspaceRequest(t, laptop, 200, "GET", "/api/v2/me/sessions", nil, nil)
+	workspaceRequest(t, owner, 401, "GET", "/api/v4/me", nil, nil)
+	workspaceRequest(t, phone, 401, "GET", "/api/v4/me", nil, nil)
+	workspaceRequest(t, laptop, 200, "GET", "/api/v4/me", nil, nil)
+	workspaceRequest(t, member, 200, "GET", "/api/v4/me", nil, nil) // someone else's sessions are untouched
+	sessions, _ := workspaceRequest(t, laptop, 200, "GET", "/api/v4/me/sessions", nil, nil)
 	if len(sessions["items"].([]any)) != 1 {
 		t.Fatalf("sessions left: %v", sessions["items"])
 	}
@@ -150,7 +157,7 @@ func TestAccountSecuritySelfService(t *testing.T) {
 		('mfa.recovery_codes_regenerated', 'passkey.renamed', 'auth.other_sessions_revoked')`, ownerID).Scan(&audited); err != nil || audited != 5 { // one regenerate, three renames, one revoke-others
 		t.Fatalf("audit rows: %d %v", audited, err)
 	}
-	workspaceRequest(t, &client{t: t, srv: owner.srv}, 401, "POST", "/api/v2/me/sessions/revoke-others", nil, sameOrigin)
+	workspaceRequest(t, &client{t: t, srv: owner.srv}, 401, "POST", "/api/v4/me/sessions/revoke-others", nil, sameOrigin)
 }
 
 // ADR 0103 (A03-1, A03-10): a project manager who is not a workspace owner or admin sees whom they
@@ -235,7 +242,7 @@ func TestAdminWorkspaceListNamesWhoDeleted(t *testing.T) {
 	member, _ := registerWorkspaceMember(t, owner, a, "member@example.com", "member")
 	row := func(id string) map[string]any {
 		t.Helper()
-		out, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/admin/workspaces", nil, nil)
+		out, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/admin/workspaces", nil, nil)
 		for _, item := range out["items"].([]any) {
 			if w := item.(map[string]any); w["id"] == id {
 				return w
@@ -252,8 +259,8 @@ func TestAdminWorkspaceListNamesWhoDeleted(t *testing.T) {
 	if w := row(id); w["deletedAt"] == nil || w["deletedById"] != ownerID || w["deletedByName"] != "Owner" {
 		t.Fatalf("deleted workspace: %v", w)
 	}
-	workspaceRequest(t, member, 403, "GET", "/api/v2/admin/workspaces", nil, nil)
-	workspaceRequest(t, owner, 204, "POST", "/api/v2/admin/workspaces/"+id+"/restore", nil, sameOrigin)
+	workspaceRequest(t, member, 403, "GET", "/api/v4/admin/workspaces", nil, nil)
+	workspaceRequest(t, owner, 204, "POST", "/api/v4/admin/workspaces/"+id+"/restore", nil, sameOrigin)
 	if w := row(id); w["deletedAt"] != nil || w["deletedById"] != nil {
 		t.Fatalf("restored workspace: %v", w)
 	}
