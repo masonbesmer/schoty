@@ -343,6 +343,7 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 	}
 	issueRequest(t, coder, 422, "POST", asks, l.with(fieldObject{"kind": "question", "summary": "Which?", "payload": fieldObject{"question": "Which?"}}), "", "")
 	issueRequest(t, coder, 422, "POST", asks, l.with(fieldObject{"kind": "question", "stageId": "code", "summary": "Which?", "payload": fieldObject{}}), "", "")
+	issueRequest(t, coder, 422, "POST", asks, l.with(fieldObject{"kind": "question", "stageId": "code", "summary": "Which?", "payload": fieldObject{"question": "Which?", "Question": "What?"}}), "", "")
 	issueRequest(t, coder, 422, "POST", asks, question("code", "  "), "", "")
 	if out, _ := issueRequest(t, coder, 409, "POST", asks, question("plan", "Which database?"), "", ""); out["code"] != "stage_not_running" {
 		t.Fatalf("question on a finished stage: %v", out)

@@ -3268,7 +3268,7 @@ type AgentApprovalRequest struct {
 	Kind        AgentApprovalRequestKind `json:"kind"`
 	LeaseSecret string                   `json:"leaseSecret"`
 
-	// Payload At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
+	// Payload At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted) and nothing else is sent. For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`), names in this letter case; anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
 	Payload *map[string]any `json:"payload,omitempty"`
 
 	// StageId Required for kinds stage, question, plan and permission. A question's or permission's stage must be running; a plan approval names the gated stage that needs the plan stage, which must have succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval.
