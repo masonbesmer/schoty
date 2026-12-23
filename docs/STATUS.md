@@ -3213,9 +3213,34 @@ The operator asked for work in preparation for the production release. Run on `d
 - CI: `backend-web` now runs `task test-agent` after `test-integration` (about 3 minutes).
 - In a container without an init process, `TestHarnessTimeoutKillsProcessGroup` fails ("background child survived": the killed child stays a zombie). That is the shim, not the adapter: with `docker run --init` it passes.
 
-Not done, the operator's to decide or authorize:
-- **The version number.** docs/COMPATIBILITY.md says a breaking API change needs a new major version, and 3.0 was a major release for tightenings of this kind. Refusing unknown properties and parameters (ADR 0174) and reading approval payloads exactly (ADR 0178) are such tightenings, which points to 4.0.0, not 3.2.0. No version was changed here.
-- The version bump, docs/30 and the release report, the `release/X.Y.Z` branch, the tag and the production upgrade.
-- Not verified, as before: visual baselines (they need a Mac), the release QA plan on the candidate, real phones, Safari, Firefox, screen readers.
+Open at that point: the version number (decided the same day, next section), the release itself, and what was not verified before: visual baselines (they need a Mac), the release QA plan on the candidate, real phones, Safari, Firefox, screen readers.
 
 Before the production upgrade: `00142` erases the earlier versions of deleted comments for good, so the pre-upgrade backup is the only copy; an agent plan approved before the upgrade may need to be asked for again (409 `plan_not_approved`); upgrade the server first, then the agent adapter.
+
+## 4.0.0 and API version 4 (ADR 0182, 2026-12-23, Claude Code)
+
+The operator decided in chat on 2026-12-23: "4.0.0, open the PR. Jump to api version 4 to match the major version." Pull request #80 into `develop` holds the section above and this one. docs/30-v4.0.md is the release's scope and the order of the production upgrade.
+
+- **Path.** The contract, the event stream and the OIDC callback moved from `/api/v2` to `/api/v4` in the server, web app, agent adapter, plugin SDK, TypeScript SDK, QA seed kit, drills and dev pipeline scripts. Names inside the contract are unchanged, and the generated Go and TypeScript code came out the same.
+- **Removed path.** `/api/v2/*` answers 410 `api_version_removed` like `/api/v1/*`, with one title for both. The Git and automation webhook URLs under `/api/v2` keep working, as the `/api/v1/orgs` ones do (senders store them).
+- **Plugins.** Manifest `apiVersion` 4. Migration `00182_plugins_api_v4` disables enabled version 2 plugins and their service identities; enabling one again is 409 `plugin_outdated`.
+- **Versions.** 4.0.0 in `Taskfile.yml`, `compose.yaml`, `deploy/compose-smoke.sh` and `apps/web`.
+- **Drills.** `api_of` in `deploy/drill-lib.sh` finds the API of the version it talks to (`/api/v4`, `/api/v2`, `/api/v1`); the upgrade drill's readiness sampler does the same.
+- **Docs.** ADR 0182, docs/30-v4.0.md, COMPATIBILITY ("Schoty 4.0"), INSTALL ("From 3.x to 4.0"), SUPPORT, 01, 04, 12, README, the QA plan and seed README. docs/IOS-DEBT.md has the iOS entry: iOS 2.0.0 does not work against 4.0. `apps/ios/` and `packages/sdk-swift` are untouched (freeze).
+
+Evidence, on this tree, on claudebox (as above: Go and `rsync` through shims):
+
+| Check | Result |
+|---|---|
+| `gofmt`, `go vet` (with and without `-tags integration`, server and agent), Go short tests | PASS |
+| TypeScript typecheck, lint, unit tests | PASS: web 315, editor 134, plugin SDK 81, design tokens 63, SDK 20 |
+| Go integration suite (`task test-integration`, by hand) | PASS: 489 top-level tests, with `TestPluginsAPIv4Migration`, the 410 for `/api/v2` and the `/api/v2` webhook URL |
+| Agent adapter (`task test-agent`, by hand) | PASS: 51 tests on `/api/v4` |
+| `SCHOTY_UPGRADE_FROM=v3.1.0 deploy/upgrade-test.sh` | PASS: schema 141 → 182; 4 not-ready samples (0.5 s apart); the 3.1.0 image refuses the upgraded schema; a 3.1.0 backup restores into a clean 4.0.0 install |
+| `SCHOTY_ROLLBACK_FROM=v3.1.0 deploy/rollback-test.sh` | PASS |
+| `deploy/restore-drill.sh` | PASS |
+| `deploy/compose-smoke.sh` | PASS: reports 4.0.0 |
+
+Not verified: `swift test` and the Swift client (freeze; `packages/sdk-swift` still names `/api/v2`); the upgrade matrix from releases before 3.1.0; visual baselines; real phones, Safari, Firefox, screen readers.
+
+Next: the release itself is the operator's to authorize (`release/4.0.0` into `main`, the tag, the GitHub release with the agent archives, the production upgrade in the order of docs/30-v4.0.md).

@@ -11,7 +11,7 @@ const project = `Lanes ${run}`;
 type Issue = { id: string; key: string; version: number; title: string; status: string };
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PATCH" | "PUT", path: string, body?: object, headers: Record<string, string> = {}): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method !== "GET" && { "Idempotency-Key": crypto.randomUUID() }), ...headers }, ...(body && { data: body }),
   });
   expect(response.ok(), `${method} ${path}: ${String(response.status())} ${await response.text()}`).toBe(true);

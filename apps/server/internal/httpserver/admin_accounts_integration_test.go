@@ -81,7 +81,7 @@ func TestRenewWorkspaceInvite(t *testing.T) {
 	if out := renew(admin, 403, a, id); out["code"] != "recent_auth_required" {
 		t.Fatalf("stale session: %v", out)
 	}
-	workspaceRequest(t, admin, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	workspaceRequest(t, admin, 204, "POST", "/api/v4/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
 
 	// An expired invitation stays in the list and can be renewed, but not redeemed.
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE workspace_invites SET expires_at = now() - interval '1 minute' WHERE id = $1`, id); err != nil {
@@ -159,7 +159,7 @@ func TestLeavingKeepsAnOwner(t *testing.T) {
 	if out, _ := workspaceRequest(t, guest, 403, "DELETE", a+"/members/"+guestID, nil, tag()); out["code"] != "recent_auth_required" {
 		t.Fatalf("stale leave: %v", out)
 	}
-	workspaceRequest(t, guest, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	workspaceRequest(t, guest, 204, "POST", "/api/v4/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
 	workspaceRequest(t, guest, 204, "DELETE", a+"/members/"+guestID, nil, tag())
 	workspaceRequest(t, guest, 404, "GET", a, nil, nil)
 
@@ -224,7 +224,7 @@ func TestLeavingKeepsAnOwner(t *testing.T) {
 		}
 	}
 	disable := func() int {
-		code, _, _ := owner.do("PATCH", "/api/v2/admin/users/"+otherID, `{"status":"disabled"}`, sameOrigin)
+		code, _, _ := owner.do("PATCH", "/api/v4/admin/users/"+otherID, `{"status":"disabled"}`, sameOrigin)
 		return code
 	}
 	for range 5 {
@@ -273,7 +273,7 @@ func TestAuditTargetNames(t *testing.T) {
 		}
 	}
 	workspaceRequest(t, owner, 204, "DELETE", b, nil, sameOrigin)
-	workspaceRequest(t, owner, 204, "POST", "/api/v2/admin/workspaces/"+leafID(b)+"/purge", nil, sameOrigin)
+	workspaceRequest(t, owner, 204, "POST", "/api/v4/admin/workspaces/"+leafID(b)+"/purge", nil, sameOrigin)
 	if got := auditRows(t, d, "workspace.purged", leafID(b)); len(got) != 1 || got[0] != `{"name": "Second Workspace", "slug": "second-workspace", "placeholderAccounts": 0}` {
 		t.Fatalf("purge record: %v", got)
 	}
@@ -323,7 +323,7 @@ func TestRefusedSignInNamesTheAccountInTheAuditOnly(t *testing.T) {
 	anon := &client{t: t, srv: owner.srv}
 	try := func(want int, email string) map[string]any {
 		t.Helper()
-		out, _ := workspaceRequest(t, anon, want, "POST", "/api/v2/auth/login", map[string]string{"email": email, "password": "not the password"}, sameOrigin)
+		out, _ := workspaceRequest(t, anon, want, "POST", "/api/v4/auth/login", map[string]string{"email": email, "password": "not the password"}, sameOrigin)
 		delete(out, "requestId")
 		delete(out, "instance")
 		return out
@@ -347,7 +347,7 @@ func TestRefusedSignInNamesTheAccountInTheAuditOnly(t *testing.T) {
 	if got := auditRows(t, d, "auth.login_failed", ""); len(got) != 6 || got[1] != `{"account": "unknown"}` {
 		t.Fatalf("unknown account: %v", got)
 	}
-	page, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/admin/audit-events?action=auth.login_rate", nil, nil)
+	page, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/admin/audit-events?action=auth.login_rate", nil, nil)
 	if row := page["items"].([]any)[0].(map[string]any); row["actorId"] != nil || row["targetName"] != "Invitee" {
 		t.Fatalf("instance log: %v", row)
 	}
@@ -362,22 +362,22 @@ func TestResetOfADisabledAccount(t *testing.T) {
 	const next = "another long password"
 	setStatus := func(status string) {
 		t.Helper()
-		workspaceRequest(t, owner, 204, "PATCH", "/api/v2/admin/users/"+memberID, map[string]string{"status": status}, sameOrigin)
+		workspaceRequest(t, owner, 204, "PATCH", "/api/v4/admin/users/"+memberID, map[string]string{"status": status}, sameOrigin)
 	}
 	reset := func(want int, token string) string {
 		t.Helper()
-		out, _ := workspaceRequest(t, anon, want, "POST", "/api/v2/auth/password-reset", map[string]string{"token": token, "password": next}, sameOrigin)
+		out, _ := workspaceRequest(t, anon, want, "POST", "/api/v4/auth/password-reset", map[string]string{"token": token, "password": next}, sameOrigin)
 		code, _ := out["code"].(string)
 		return code
 	}
 	login := func(want int, password string) string {
 		t.Helper()
-		out, _ := workspaceRequest(t, anon, want, "POST", "/api/v2/auth/login", map[string]string{"email": "member@example.test", "password": password}, sameOrigin)
+		out, _ := workspaceRequest(t, anon, want, "POST", "/api/v4/auth/login", map[string]string{"email": "member@example.test", "password": password}, sameOrigin)
 		code, _ := out["code"].(string)
 		return code
 	}
 	setStatus("disabled")
-	issued, _ := workspaceRequest(t, owner, 201, "POST", "/api/v2/admin/users/"+memberID+"/password-reset", nil, sameOrigin)
+	issued, _ := workspaceRequest(t, owner, 201, "POST", "/api/v4/admin/users/"+memberID+"/password-reset", nil, sameOrigin)
 	token := issued["token"].(string)
 	if code := reset(400, strings.Repeat("x", 43)); code != "invalid_token" {
 		t.Fatalf("a made-up token: %s", code)
@@ -404,7 +404,7 @@ func TestResetOfADisabledAccount(t *testing.T) {
 func TestAdminUserUpdateDetailsAndPlaceholders(t *testing.T) {
 	d, owner, a, _, _ := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
-	path := "/api/v2/admin/users/" + memberID
+	path := "/api/v4/admin/users/" + memberID
 	issueRequest(t, member, 403, "PATCH", path, fieldObject{"displayName": "Me"}, "", "")
 	issueRequest(t, owner, 204, "PATCH", path, fieldObject{"displayName": "Invitee", "email": "member@example.test", "status": "active", "isInstanceAdmin": false}, "", "")
 	issueRequest(t, owner, 204, "PATCH", path, fieldObject{"displayName": "New Name", "status": "active", "isInstanceAdmin": false}, "", "")
@@ -416,7 +416,7 @@ func TestAdminUserUpdateDetailsAndPlaceholders(t *testing.T) {
 
 	placeholder := func() any {
 		t.Helper()
-		page, _ := issueRequest(t, owner, 200, "GET", "/api/v2/admin/users", nil, "", "")
+		page, _ := issueRequest(t, owner, 200, "GET", "/api/v4/admin/users", nil, "", "")
 		for _, item := range page["items"].([]any) {
 			if row := item.(map[string]any); row["id"] == memberID {
 				return row["importPlaceholder"]
@@ -448,12 +448,12 @@ func TestInstanceInvitesPage(t *testing.T) {
 	_, owner, a, _, _ := bootMembershipServer(t)
 	member, _ := registerWorkspaceMember(t, owner, a, "member@example.test", "admin")
 	for i := range 3 {
-		workspaceRequest(t, owner, 201, "POST", "/api/v2/admin/invites", map[string]string{"email": fmt.Sprintf("n%d@example.test", i)}, sameOrigin)
+		workspaceRequest(t, owner, 201, "POST", "/api/v4/admin/invites", map[string]string{"email": fmt.Sprintf("n%d@example.test", i)}, sameOrigin)
 	}
-	workspaceRequest(t, member, 403, "GET", "/api/v2/admin/invites?limit=2", nil, nil)
-	workspaceRequest(t, owner, 400, "GET", "/api/v2/admin/invites?cursor=nope", nil, nil)
-	first, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/admin/invites?limit=2", nil, nil)
-	rest, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/admin/invites?limit=2&cursor="+first["nextCursor"].(string), nil, nil)
+	workspaceRequest(t, member, 403, "GET", "/api/v4/admin/invites?limit=2", nil, nil)
+	workspaceRequest(t, owner, 400, "GET", "/api/v4/admin/invites?cursor=nope", nil, nil)
+	first, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/admin/invites?limit=2", nil, nil)
+	rest, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/admin/invites?limit=2&cursor="+first["nextCursor"].(string), nil, nil)
 	emails := []string{}
 	for _, item := range append(first["items"].([]any), rest["items"].([]any)...) {
 		emails = append(emails, item.(map[string]any)["email"].(string))
@@ -467,7 +467,7 @@ func TestInstanceInvitesPage(t *testing.T) {
 func TestOptionalSession(t *testing.T) {
 	_, owner, _, _, _ := bootMembershipServer(t)
 	anon := &client{t: t, srv: owner.srv}
-	for _, path := range []string{"/api/v2/me", "/api/v2/me/preferences"} {
+	for _, path := range []string{"/api/v4/me", "/api/v4/me/preferences"} {
 		if out, _ := workspaceRequest(t, anon, 401, "GET", path, nil, nil); out["code"] != "unauthenticated" {
 			t.Fatalf("%s: %v", path, out)
 		}
@@ -478,7 +478,7 @@ func TestOptionalSession(t *testing.T) {
 		workspaceRequest(t, &client{t: t, srv: owner.srv, cookie: "__Host-schoty=made-up"}, 204, "GET", path+"?optional=true", nil, nil)
 		workspaceRequest(t, owner, 200, "GET", path+"?optional=true", nil, nil)
 	}
-	workspaceRequest(t, owner, 400, "GET", "/api/v2/me/sessions?optional=true", nil, nil)
+	workspaceRequest(t, owner, 400, "GET", "/api/v4/me/sessions?optional=true", nil, nil)
 }
 
 // The reviewer is told what would stop deliveries as the endpoint's host resolves now; the review itself still passes, and

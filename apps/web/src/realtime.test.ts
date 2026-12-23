@@ -144,7 +144,7 @@ async function gatedPage(subscribeAfterMs: number | undefined) {
   const observer = new QueryObserver(client, {
     queryKey: ["schoty", "u", "w", "projects"],
     queryFn: async () => {
-      const request = new Request("http://localhost/api/v2/workspaces/w/projects");
+      const request = new Request("http://localhost/api/v4/workspaces/w/projects");
       await stream.gateReads.onRequest({ request });
       sent.push(request.url);
       return sent.length;
@@ -153,8 +153,8 @@ async function gatedPage(subscribeAfterMs: number | undefined) {
   const unsubscribe = observer.subscribe(() => {});
   // Another workspace's reads and this workspace's writes never wait.
   const passed: string[] = [];
-  void stream.gateReads.onRequest({ request: new Request("http://localhost/api/v2/workspaces/x/projects") }).then(() => { passed.push("other"); });
-  void stream.gateReads.onRequest({ request: new Request("http://localhost/api/v2/workspaces/w/issues", { method: "POST" }) }).then(() => { passed.push("write"); });
+  void stream.gateReads.onRequest({ request: new Request("http://localhost/api/v4/workspaces/x/projects") }).then(() => { passed.push("other"); });
+  void stream.gateReads.onRequest({ request: new Request("http://localhost/api/v4/workspaces/w/issues", { method: "POST" }) }).then(() => { passed.push("write"); });
   await vi.advanceTimersByTimeAsync(10);
   expect(passed.sort()).toEqual(["other", "write"]);
   expect(sent).toEqual([]);

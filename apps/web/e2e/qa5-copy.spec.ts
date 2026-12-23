@@ -16,7 +16,7 @@ let id = "";
 let issue: Row;
 
 async function call<T>(method: "GET" | "POST" | "PUT", path: string, body?: object, version?: number): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method !== "GET" && { "Idempotency-Key": crypto.randomUUID() }), ...(version && { "If-Match": `"${String(version)}"` }) }, ...(body && { data: body }),
   });
   expect(response.ok(), `${method} ${path}: ${String(response.status())} ${await response.text()}`).toBe(true);

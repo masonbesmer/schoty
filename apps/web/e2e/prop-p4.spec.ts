@@ -10,7 +10,7 @@ const run = Date.now().toString(36).slice(-6);
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg==", "base64");
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PATCH", path: string, body?: object, status = 200, ifMatch?: string): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method,
+  const response = await page.request.fetch(`/api/v4${path}`, { method,
     headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }), ...(ifMatch && { "If-Match": ifMatch }) }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;

@@ -100,7 +100,7 @@ export async function openBacklogGroups(page: Page, projects: string[]) {
 }
 
 export async function post(page: Page, path: string, body: object, status = 201) {
-  const response = await page.request.post("/api/v2" + path, { headers: { Origin: base }, data: body });
+  const response = await page.request.post("/api/v4" + path, { headers: { Origin: base }, data: body });
   expect(response.status(), path).toBe(status);
   return response;
 }
@@ -110,7 +110,7 @@ export async function post(page: Page, path: string, body: object, status = 201)
  * journeys that add status columns themselves. The web client makes views with View options → Save as view (V21-9).
  */
 export async function emptyBoard(page: Page, workspace: string, project: string, name: string, shared = false) {
-  const response = await page.request.post(`/api/v2/workspaces/${workspace}/views`, {
+  const response = await page.request.post(`/api/v4/workspaces/${workspace}/views`, {
     headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
     data: { name, scope: shared ? "project" : "personal", ...(shared && { scopeId: project }), query: { filter: { kind: "project", id: project } } },
   });
@@ -161,7 +161,7 @@ export async function allPages<T>(page: Page, path: string): Promise<T[]> {
   const items: T[] = [];
   let cursor: string | undefined;
   do {
-    const response = await page.request.get(`/api/v2${path}?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    const response = await page.request.get(`/api/v4${path}?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
     expect(response.status(), path).toBe(200);
     const found = await response.json() as { items: T[]; nextCursor?: string };
     items.push(...found.items);

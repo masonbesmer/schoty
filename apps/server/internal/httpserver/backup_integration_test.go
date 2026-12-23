@@ -210,7 +210,7 @@ func TestRestoreRevokesSessionsByDefault(t *testing.T) {
 	restored := serveRestored(t, target, files)
 	restored.cookie = f.owner.cookie
 	issueRequest(t, restored, 401, "GET", f.issuePath, nil, "", "")
-	workspaceRequest(t, restored, 200, "POST", "/api/v2/auth/login", map[string]string{"email": "owner@example.com", "password": workspaceFixturePassword}, sameOrigin)
+	workspaceRequest(t, restored, 200, "POST", "/api/v4/auth/login", map[string]string{"email": "owner@example.com", "password": workspaceFixturePassword}, sameOrigin)
 }
 
 func TestBackupAndRestoreFailSafely(t *testing.T) {

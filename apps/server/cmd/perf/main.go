@@ -89,7 +89,7 @@ func (c *client) call(method, path string, body any, hdr map[string]string, want
 		raw, _ := json.Marshal(body)
 		r = bytes.NewReader(raw)
 	}
-	req, _ := http.NewRequest(method, *baseURL+"/api/v2"+path, r)
+	req, _ := http.NewRequest(method, *baseURL+"/api/v4"+path, r)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", *baseURL)
 	if method == "POST" && hdr["Idempotency-Key"] == "" {
@@ -230,7 +230,7 @@ func listen(ctx context.Context, f fixture, s *samples) error {
 	for _, c := range f.clients[0].http.Jar.Cookies(must(http.NewRequest("GET", *baseURL, nil)).URL) {
 		hdr.Add("Cookie", c.Name+"="+c.Value)
 	}
-	conn, _, err := websocket.Dial(ctx, "ws"+u+"/api/v2/events", &websocket.DialOptions{HTTPHeader: hdr})
+	conn, _, err := websocket.Dial(ctx, "ws"+u+"/api/v4/events", &websocket.DialOptions{HTTPHeader: hdr})
 	if err != nil {
 		return err
 	}

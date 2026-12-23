@@ -36,7 +36,7 @@ describe("plugin manifest refusals", () => {
     expect(manifestProblems([{ field: "id", code: "reverse_dns_required" }])).toEqual(["Plugin id: must be a reverse domain name in lower case, like com.example.my-plugin."]);
     expect(manifestProblems([{ field: "links[0].url", code: "other_origin" }])).toEqual(["Issue link 1, url (links[0].url): must be on the same host as the endpoint."]);
     expect(manifestProblems([{ field: "homepage", code: "unknown_field" }])[0]).toMatch(/^“homepage”: is not something a manifest can have/u);
-    expect(manifestProblems([{ field: "apiVersion", code: "unsupported" }])[0]).toContain("It must be 2.");
+    expect(manifestProblems([{ field: "apiVersion", code: "unsupported" }])[0]).toContain("It must be 4.");
     expect(manifestPlace("configSchema.properties.token.enum")).toBe("Setting “token”, enum (configSchema.properties.token.enum)");
     expect(manifestPlace("configSchema.type")).toBe("Settings, type (configSchema.type)");
     // A code this version does not know still reads as a sentence.

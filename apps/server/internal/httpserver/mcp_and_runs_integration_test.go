@@ -267,7 +267,7 @@ func TestImportIgnoresCommentRevisions(t *testing.T) {
 	footer.Rows["comment_revisions"] = 1
 	end, _ := json.Marshal(footer)
 	archive := zipOf(t, append(append(slices.Clone(lines[:len(lines)-1]), row), end))
-	code, raw := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=older&name=Older", "application/zip", archive)
+	code, raw := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=older&name=Older", "application/zip", archive)
 	if code != 201 {
 		t.Fatalf("import: %d %s", code, raw)
 	}

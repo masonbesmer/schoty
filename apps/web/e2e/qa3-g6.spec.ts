@@ -11,7 +11,7 @@ const run = Date.now().toString(36).slice(-6);
 type Issue = { id: string; key: string; version: number };
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PATCH", path: string, body?: object, status = 200, headers: Record<string, string> = {}): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }), ...headers }, ...(body && { data: body }),
   });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);

@@ -24,7 +24,7 @@ The manifest is JSON (`packages/api-contract/plugin-manifest.schema.json`, at mo
 | `name`, `publisher` | 1–100 characters. |
 | `description` | Optional, at most 1000 characters. |
 | `version` | Semver: `1.2.3`, `1.2.3-beta.1`. |
-| `apiVersion` | `2` |
+| `apiVersion` | `4` |
 | `endpoint` | `https://` URL that receives the webhooks. No credentials, query or fragment. The host is stored in IDNA ASCII form (`xn--…`). |
 | `scopes` | Non-empty, without duplicates: `issues:read`, `issues:write`, `agent`, `mcp`. Request only what you use. |
 | `events` | Optional, without duplicates: see [Events](#events). |

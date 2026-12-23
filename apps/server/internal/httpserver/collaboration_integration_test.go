@@ -220,7 +220,7 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 	}
 	asset := path + "/attachments/" + row["id"].(string)
 	// The uploader is named, so clients offer Delete only to the uploader or a manager (ADR 0075).
-	if me, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/me", nil, nil); row["uploaderId"] == nil || row["uploaderId"] != me["id"] {
+	if me, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/me", nil, nil); row["uploaderId"] == nil || row["uploaderId"] != me["id"] {
 		t.Fatalf("uploader: %v", row["uploaderId"])
 	}
 	issueRequest(t, viewer, 404, "GET", asset, nil, "", "")

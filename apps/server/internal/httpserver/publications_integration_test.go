@@ -207,8 +207,8 @@ func TestPublicBoards(t *testing.T) {
 	issueRequest(t, viewer, 403, "DELETE", path, nil, `"1"`, "")
 	issueRequest(t, guest, 403, "POST", path+"/rotate-token", nil, `"1"`, "")
 
-	board := "/api/v2/public/boards/" + token
-	bySlug := "/api/v2/public/boards/s/eng-roadmap"
+	board := "/api/v4/public/boards/" + token
+	bySlug := "/api/v4/public/boards/s/eng-roadmap"
 	const addr = "198.51.100.1"
 	expect := func(path string, want ...string) map[string]any {
 		t.Helper()
@@ -253,10 +253,10 @@ func TestPublicBoards(t *testing.T) {
 	if _, slugBody, _, _ := publicGet(t, srv, bySlug, addr, ""); mustJSON(t, slugBody) != mustJSON(t, body) {
 		t.Fatalf("slug board differs: %v", slugBody)
 	}
-	expect("/api/v2/public/boards/not-a-token")
-	expect("/api/v2/public/boards/schoty_pub_" + strings.Repeat("A", 43))
-	expect("/api/v2/public/boards/" + strings.Repeat("A", 43))
-	expect("/api/v2/public/boards/s/unknown-slug")
+	expect("/api/v4/public/boards/not-a-token")
+	expect("/api/v4/public/boards/schoty_pub_" + strings.Repeat("A", 43))
+	expect("/api/v4/public/boards/" + strings.Repeat("A", 43))
+	expect("/api/v4/public/boards/s/unknown-slug")
 
 	// Slugs are unique on the instance.
 	setPublicBoardsIn := func(workspace string) {
@@ -423,7 +423,7 @@ func TestPublicBoards(t *testing.T) {
 	if _, has := rotated["publication"].(map[string]any)["slug"]; has {
 		t.Fatalf("rotate kept the slug: %v", rotated)
 	}
-	newBoard := "/api/v2/public/boards/" + newToken
+	newBoard := "/api/v4/public/boards/" + newToken
 	expect(newBoard, "Published one")
 
 	// A token issued before the schoty_pub_ prefix (43 base64url characters) still works (V6-7 F7).
@@ -431,7 +431,7 @@ func TestPublicBoards(t *testing.T) {
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE publications SET token_hash = sha256($1::bytea) WHERE id = $2`, []byte(legacy), pub["id"]); err != nil {
 		t.Fatal(err)
 	}
-	expect("/api/v2/public/boards/"+legacy, "Published one")
+	expect("/api/v4/public/boards/"+legacy, "Published one")
 	expect(newBoard)
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE publications SET token_hash = sha256($1::bytea) WHERE id = $2`, []byte(newToken), pub["id"]); err != nil {
 		t.Fatal(err)
@@ -475,10 +475,10 @@ func TestPublicBoards(t *testing.T) {
 			t.Fatalf("public board with the instance setting off: %d", code)
 		}
 	}
-	if _, instance, _ := off.do("GET", "/api/v2/instance", "", nil); instance["publicBoardsEnabled"] != false {
+	if _, instance, _ := off.do("GET", "/api/v4/instance", "", nil); instance["publicBoardsEnabled"] != false {
 		t.Fatalf("instance: %v", instance)
 	}
-	if _, instance, _ := owner.do("GET", "/api/v2/instance", "", nil); instance["publicBoardsEnabled"] != true {
+	if _, instance, _ := owner.do("GET", "/api/v4/instance", "", nil); instance["publicBoardsEnabled"] != true {
 		t.Fatalf("instance: %v", instance)
 	}
 
@@ -504,7 +504,7 @@ func TestPublicBoards(t *testing.T) {
 	if code, body, _, header := publicGet(t, srv, bySlug, "203.0.113.7", ""); code != 429 || body["code"] != "rate_limited" || header.Get("Retry-After") != "60" {
 		t.Fatalf("61st request: %d %v", code, body)
 	}
-	if code, _, _, _ := publicGet(t, srv, "/api/v2/public/boards/s/unknown-slug", "203.0.113.7", ""); code != 429 {
+	if code, _, _, _ := publicGet(t, srv, "/api/v4/public/boards/s/unknown-slug", "203.0.113.7", ""); code != 429 {
 		t.Fatalf("limit counts every public request: %d", code)
 	}
 	// The web pages have the same limit of their own, so that one view of a board counts once (P27-007).
@@ -582,7 +582,7 @@ func TestPublicBoards(t *testing.T) {
 			t.Fatalf("token or slug in the request log")
 		}
 	}
-	if !strings.Contains(logged, "/api/v2/public/boards/{token}") || !strings.Contains(logged, "/api/v2/public/boards/s/{slug}") {
+	if !strings.Contains(logged, "/api/v4/public/boards/{token}") || !strings.Contains(logged, "/api/v4/public/boards/s/{slug}") {
 		t.Fatal("public requests missing from the request log")
 	}
 

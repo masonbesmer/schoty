@@ -37,8 +37,8 @@ if [ -z "$commit" ]; then
 fi
 printf '%s' "$commit" | grep -Eq '^[0-9a-f]{40}$' || { echo "Could not resolve a commit for $label." >&2; exit 1; }
 
-# The version the dev build reports (/api/v2/health, the navigation footer): the deployed commit's own
-# SCHOTY_VERSION default from Taskfile.yml, marked as a dev build of that commit, e.g. 3.1.0-dev+419a3f8a.
+# The version the dev build reports (/api/v4/health, the navigation footer): the deployed commit's own
+# SCHOTY_VERSION default from Taskfile.yml, marked as a dev build of that commit, e.g. 4.0.0-dev+419a3f8a.
 base=$(curl -fsS "https://raw.githubusercontent.com/$repo/$commit/Taskfile.yml" |
   sed -n 's/^ *SCHOTY_VERSION: .*default "\([0-9][0-9.]*\)".*/\1/p' | head -n 1)
 printf '%s' "$base" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Could not read SCHOTY_VERSION from Taskfile.yml at $commit." >&2; exit 1; }

@@ -43,29 +43,30 @@ func TestSystemEndpoints(t *testing.T) {
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 
-	resp, body := get(t, srv, "/api/v2/health", "")
+	resp, body := get(t, srv, "/api/v4/health", "")
 	if resp.StatusCode != 200 || !strings.Contains(body, `"version":"test"`) || resp.Header.Get("X-Request-Id") == "" {
 		t.Fatalf("health: %d %s", resp.StatusCode, body)
 	}
-	resp, body = get(t, srv, "/api/v2/ready", "")
+	resp, body = get(t, srv, "/api/v4/ready", "")
 	if resp.StatusCode != 200 || !strings.Contains(body, `"status":"ready"`) {
 		t.Fatalf("ready: %d %s", resp.StatusCode, body)
 	}
 
-	resp, body = get(t, srv, "/api/v2/nope", "")
+	resp, body = get(t, srv, "/api/v4/nope", "")
 	var p struct{ Code, RequestId string }
 	_ = json.Unmarshal([]byte(body), &p)
 	if resp.StatusCode != 404 || resp.Header.Get("Content-Type") != "application/problem+json" || p.Code != "not_found" || p.RequestId != resp.Header.Get("X-Request-Id") {
 		t.Fatalf("404: %d %s", resp.StatusCode, body)
 	}
-	// Schoty 2 serves /api/v2 only (ADR 0083): old clients get 410, not a 404 or the web app.
-	for _, path := range []string{"/api/v1/health", "/api/v1/orgs", "/api/v1/orgs/" + uuid.NewString() + "/issues"} {
+	// Schoty 4 serves /api/v4 only (ADR 0083, ADR 0182): old clients get 410, not a 404 or the web app.
+	for _, path := range []string{"/api/v1/health", "/api/v1/orgs", "/api/v1/orgs/" + uuid.NewString() + "/issues",
+		"/api/v2/health", "/api/v2/workspaces", "/api/v2/workspaces/" + uuid.NewString() + "/issues", "/api/v2/auth/oidc/callback"} {
 		resp, body = get(t, srv, path, "")
 		var gone struct{ Code, Title string }
 		_ = json.Unmarshal([]byte(body), &gone)
 		// The title holds for every later major version too (A01-4): no "Schoty 2".
 		if resp.StatusCode != 410 || resp.Header.Get("Content-Type") != "application/problem+json" || gone.Code != "api_version_removed" ||
-			gone.Title != "This server serves /api/v2 only; /api/v1 was removed in Schoty 2.0. Update the app or client." {
+			gone.Title != "This server serves /api/v4 only; /api/v1 was removed in Schoty 2.0 and /api/v2 in Schoty 4.0. Update the app or client." {
 			t.Fatalf("%s: %d %s", path, resp.StatusCode, body)
 		}
 	}
@@ -80,8 +81,8 @@ func TestSystemEndpoints(t *testing.T) {
 		t.Fatalf("metrics with wrong token: %d", resp.StatusCode)
 	}
 	resp, body = get(t, srv, "/metrics", token)
-	if resp.StatusCode != 200 || !strings.Contains(body, `schoty_http_request_duration_seconds_count{method="GET",route="/api/v2/health",status="2xx"}`) ||
-		!strings.Contains(body, "schoty_db_pool_connections") || strings.Contains(body, "/api/v2/nope") {
+	if resp.StatusCode != 200 || !strings.Contains(body, `schoty_http_request_duration_seconds_count{method="GET",route="/api/v4/health",status="2xx"}`) ||
+		!strings.Contains(body, "schoty_db_pool_connections") || strings.Contains(body, "/api/v4/nope") {
 		t.Fatalf("metrics content unexpected:\n%s", body)
 	}
 
@@ -89,7 +90,7 @@ func TestSystemEndpoints(t *testing.T) {
 	if _, err := d.Owner.Exec(context.Background(), `DELETE FROM goose_db_version WHERE version_id = (SELECT max(version_id) FROM goose_db_version)`); err != nil {
 		t.Fatal(err)
 	}
-	if resp, body = get(t, srv, "/api/v2/ready", ""); resp.StatusCode != 503 || !strings.Contains(body, `"not_ready"`) {
+	if resp, body = get(t, srv, "/api/v4/ready", ""); resp.StatusCode != 503 || !strings.Contains(body, `"not_ready"`) {
 		t.Fatalf("ready after schema rollback: %d %s", resp.StatusCode, body)
 	}
 }

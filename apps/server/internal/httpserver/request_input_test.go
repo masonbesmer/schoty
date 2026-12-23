@@ -37,7 +37,7 @@ func contractOperations(t *testing.T) []contractOperation {
 		if m := path.FindStringSubmatch(line); m != nil {
 			at = m[1]
 		} else if m := method.FindStringSubmatch(line); m != nil {
-			out = append(out, contractOperation{route: strings.ToUpper(m[1]) + " /api/v2" + at})
+			out = append(out, contractOperation{route: strings.ToUpper(m[1]) + " /api/v4" + at})
 		} else if len(out) > 0 {
 			op := &out[len(out)-1]
 			if m := operation.FindStringSubmatch(line); m != nil {
@@ -79,8 +79,8 @@ func TestRecentAuthMatchesContract(t *testing.T) {
 	}
 	// UpdateWorkspace, UpdatePublication and the instance's own operations check inside their transaction
 	// or after the administrator check.
-	elsewhere := []string{"PATCH /api/v2/workspaces/{workspace}", "PUT /api/v2/workspaces/{workspace}/projects/{project}/publications/{publication}",
-		"POST /api/v2/workspaces", "POST /api/v2/workspaces/import", "DELETE /api/v2/admin/invites/{invite}"}
+	elsewhere := []string{"PATCH /api/v4/workspaces/{workspace}", "PUT /api/v4/workspaces/{workspace}/projects/{project}/publications/{publication}",
+		"POST /api/v4/workspaces", "POST /api/v4/workspaces/import", "DELETE /api/v4/admin/invites/{invite}"}
 	for route := range marked {
 		if _, ok := recentAuthPermission[route]; !ok && !slices.Contains(elsewhere, route) {
 			t.Errorf("%s is marked x-recent-auth but recentAuthPermission does not have it", route)
@@ -90,7 +90,7 @@ func TestRecentAuthMatchesContract(t *testing.T) {
 
 func TestJSONBodiesCoverContract(t *testing.T) {
 	r := chi.NewRouter()
-	api.HandlerWithOptions(api.Unimplemented{}, api.ChiServerOptions{BaseRouter: r, BaseURL: "/api/v2"})
+	api.HandlerWithOptions(api.Unimplemented{}, api.ChiServerOptions{BaseRouter: r, BaseURL: "/api/v4"})
 	inputs := operationInputs(r)
 	n := 0
 	for _, op := range contractOperations(t) {
@@ -136,7 +136,7 @@ func TestBadPropertyNamesTheField(t *testing.T) {
 // The names of query parameters come from the generated code; the contract's text has the ones written in place.
 func TestQueryNamesCoverContract(t *testing.T) {
 	r := chi.NewRouter()
-	api.HandlerWithOptions(api.Unimplemented{}, api.ChiServerOptions{BaseRouter: r, BaseURL: "/api/v2"})
+	api.HandlerWithOptions(api.Unimplemented{}, api.ChiServerOptions{BaseRouter: r, BaseURL: "/api/v4"})
 	inputs := operationInputs(r)
 	named := regexp.MustCompile(`(?m)^        - name: (\S+)\n          in: query$`)
 	n := 0
@@ -151,7 +151,7 @@ func TestQueryNamesCoverContract(t *testing.T) {
 			}
 		}
 	}
-	if n < 15 || !inputs["GET /api/v2/workspaces/{workspace}/labels"].query["limit"] {
+	if n < 15 || !inputs["GET /api/v4/workspaces/{workspace}/labels"].query["limit"] {
 		t.Fatalf("read only %d parameters", n)
 	}
 }

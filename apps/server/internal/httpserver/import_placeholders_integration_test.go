@@ -71,7 +71,7 @@ func TestPurgeImportPlaceholders(t *testing.T) {
 	before := accounts()
 	var copies []string
 	for _, slug := range []string{"copy-one", "copy-two"} {
-		code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug="+slug+"&name="+slug, "application/zip", archive)
+		code, body := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug="+slug+"&name="+slug, "application/zip", archive)
 		if code != 201 {
 			t.Fatalf("import: %d %s", code, body)
 		}
@@ -107,16 +107,16 @@ func TestPurgeImportPlaceholders(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	workspaceRequest(t, owner, 204, "PATCH", "/api/v2/admin/users/"+activated, map[string]string{"status": "active"}, sameOrigin)
-	workspaceRequest(t, owner, 204, "PATCH", "/api/v2/admin/users/"+activated, map[string]string{"status": "disabled"}, sameOrigin)
+	workspaceRequest(t, owner, 204, "PATCH", "/api/v4/admin/users/"+activated, map[string]string{"status": "active"}, sameOrigin)
+	workspaceRequest(t, owner, 204, "PATCH", "/api/v4/admin/users/"+activated, map[string]string{"status": "disabled"}, sameOrigin)
 	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'member')`, leafID(other), elsewhere); err != nil {
 		t.Fatal(err)
 	}
 
 	purge := func(id string, wantRemoved string) {
 		t.Helper()
-		workspaceRequest(t, owner, 204, "DELETE", "/api/v2/workspaces/"+id, nil, sameOrigin)
-		workspaceRequest(t, owner, 204, "POST", "/api/v2/admin/workspaces/"+id+"/purge", nil, sameOrigin)
+		workspaceRequest(t, owner, 204, "DELETE", "/api/v4/workspaces/"+id, nil, sameOrigin)
+		workspaceRequest(t, owner, 204, "POST", "/api/v4/admin/workspaces/"+id+"/purge", nil, sameOrigin)
 		var removed string
 		if err := d.Owner.QueryRow(t.Context(), `SELECT details->>'placeholderAccounts' FROM audit_events WHERE action = 'workspace.purged' AND target_id = $1`, id).Scan(&removed); err != nil || removed != wantRemoved {
 			t.Fatalf("purge audit: %q %v, want %s", removed, err, wantRemoved)

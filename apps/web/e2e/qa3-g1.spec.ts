@@ -11,7 +11,7 @@ const run = Date.now().toString(36).slice(-6);
 const upper = run.toUpperCase();
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
 }
@@ -32,7 +32,7 @@ async function project(page: Page, workspace: string, slug: string, key: string,
   return (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`, { slug: `${slug}-${run}`, key, name, visibility: "private" }, {}, 201)).id;
 }
 
-const etag = async (page: Page, workspace: string, id: string) => (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${id}`)).headers().etag ?? "";
+const etag = async (page: Page, workspace: string, id: string) => (await page.request.get(`/api/v4/workspaces/${workspace}/projects/${id}`)).headers().etag ?? "";
 
 async function bind(page: Page, workspace: string, id: string, flow: string, version: number) {
   await call(page, "PUT", `/workspaces/${workspace}/projects/${id}/issue-types/task/workflow`, { workflowId: flow, version }, { "If-Match": await etag(page, workspace, id) });

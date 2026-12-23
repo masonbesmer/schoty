@@ -230,7 +230,7 @@ export class Stream {
   readonly gateReads = {
     onRequest: async ({ request }: { request: Request }) => {
       if (this.synced !== undefined || (request.method !== "GET" && !request.url.includes("/issues/query"))) return undefined;
-      if (!new URL(request.url, location.origin).pathname.startsWith(`/api/v2/workspaces/${this.workspace}/`)) return undefined;
+      if (!new URL(request.url, location.origin).pathname.startsWith(`/api/v4/workspaces/${this.workspace}/`)) return undefined;
       await this.gate;
       return undefined;
     },
@@ -269,7 +269,7 @@ export class Stream {
   }
 
   private connect() {
-    const url = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/v2/events`;
+    const url = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/v4/events`;
     const socket = new WebSocket(url);
     this.socket = socket;
     let greeted = false;

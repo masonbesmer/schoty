@@ -53,7 +53,7 @@ export function NotAttached({ files }: { files: string[] }) {
 }
 
 /** An attachment's content, on this origin: the session's cookie authenticates it (ADR 0108). */
-export const attachmentPath = (workspace: string, issue: string, attachment: string) => `/api/v2/workspaces/${workspace}/issues/${issue}/attachments/${attachment}/content`;
+export const attachmentPath = (workspace: string, issue: string, attachment: string) => `/api/v4/workspaces/${workspace}/issues/${issue}/attachments/${attachment}/content`;
 /** The types the server serves inline once it has verified them, so they may be shown as images. */
 export const inlineImage = (media: string | undefined) => media === "image/png" || media === "image/jpeg" || media === "image/gif";
 const ATTACHMENT_SRC = /^schoty-attachment:([0-9a-f-]{36})$/u;

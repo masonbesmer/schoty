@@ -18,7 +18,7 @@ let view = "";
 const issues: Item[] = [];
 
 async function call<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: object, status = 200, headers: Record<string, string> = {}): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }), ...headers }, ...(body && { data: body }),
   });
   const text = await response.text();
@@ -151,7 +151,7 @@ test("Workspace export: the password is asked before the download starts, not in
   await page.goto(`/?workspace=${workspace}&settings=data`);
   // As after ten minutes: the server says the sign-in is no longer recent, until the password is confirmed.
   let confirmed = false;
-  await page.route("**/api/v2/me", async (route) => {
+  await page.route("**/api/v4/me", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json() as object, ...(!confirmed && { recentAuthSeconds: 0 }) } });
   });
@@ -163,7 +163,7 @@ test("Workspace export: the password is asked before the download starts, not in
   expect(download.suggestedFilename()).toMatch(/\.ndjson$/u);
   const lines = (await readFile(await download.path(), "utf8")).trim().split("\n");
   expect(lines.at(-1)).toContain('"kind":"footer"');
-  await page.unroute("**/api/v2/me");
+  await page.unroute("**/api/v4/me");
 });
 
 test("Backups: saving the schedule says so", async () => {
@@ -210,7 +210,7 @@ test("Public board: dates are named, unset values draw nothing, titles read in f
 
   // Try again keeps the keyboard's place (P27-005).
   let broken = true;
-  await guest.route("**/api/v2/public/**", (route) => broken ? route.fulfill({ status: 500, body: "" }) : route.fallback());
+  await guest.route("**/api/v4/public/**", (route) => broken ? route.fulfill({ status: 500, body: "" }) : route.fallback());
   await guest.goto(board);
   const retry = guest.getByRole("button", { name: "Try again" });
   await retry.focus();
@@ -224,7 +224,7 @@ test("Public board: dates are named, unset values draw nothing, titles read in f
 /** The /seed page on an instance that does not serve it: the same web app, told that it does. It writes through the normal API only (ADR 0090). */
 async function openSeed(target: Page) {
   await target.route((url) => url.pathname === "/seed", async (route) => { await route.fulfill({ response: await route.fetch({ url: `${base}/login` }) }); });
-  await target.route("**/api/v2/instance", async (route) => {
+  await target.route("**/api/v4/instance", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json() as object, seedUiEnabled: true } });
   });

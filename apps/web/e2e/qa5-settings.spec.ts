@@ -20,7 +20,7 @@ let flow = "";
 const tag = (version: number) => ({ "If-Match": `"${String(version)}"` });
 
 async function call<T>(at: Page, method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: object, headers: Record<string, string> = {}): Promise<T> {
-  const response = await at.request.fetch(`/api/v2${path}`, {
+  const response = await at.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method !== "GET" && { "Idempotency-Key": crypto.randomUUID() }), ...headers }, ...(body && { data: body }),
   });
   expect(response.ok(), `${method} ${path}: ${String(response.status())} ${await response.text()}`).toBe(true);
@@ -366,7 +366,7 @@ test("P19-003, P19-016: an archived project's settings are read-only, and erasin
 
 test("P01-024: a refused sign-in counts down before it can be tried again", async ({ browser }) => {
   const visitor = await (await browser.newContext({ baseURL: base })).newPage();
-  await visitor.route("**/api/v2/auth/login", (route) => route.fulfill({ status: 429, headers: { "Retry-After": "2" }, contentType: "application/problem+json",
+  await visitor.route("**/api/v4/auth/login", (route) => route.fulfill({ status: 429, headers: { "Retry-After": "2" }, contentType: "application/problem+json",
     body: JSON.stringify({ type: "about:blank", title: "Too many attempts. Try again in a minute.", status: 429, code: "rate_limited", requestId: "r" }) }));
   await visitor.goto("/login");
   await visitor.getByLabel("Email", { exact: true }).fill("someone@example.test");

@@ -47,7 +47,7 @@ export interface PluginManifest {
   publisher: string;
   version: string;
   description: string;
-  apiVersion: 2;
+  apiVersion: 4;
   endpoint: string;
   scopes: Scope[];
   events: EventType[];
@@ -365,7 +365,7 @@ export function validateManifest(input: unknown): ValidationResult<PluginManifes
   if (!display(m.publisher, 1, 100)) return fail("publisher", "invalid");
   if (m.version.length > 40 || !VERSION_PATTERN.test(m.version)) return fail("version", "invalid");
   if (!display(m.description, 0, 1000)) return fail("description", Array.from(m.description).length > 1000 ? "too_long" : "invalid");
-  if (m.apiVersion !== 2) return fail("apiVersion", "unsupported");
+  if (m.apiVersion !== 4) return fail("apiVersion", "unsupported");
   if (m.scopes.length === 0 || !subset(m.scopes, SCOPES)) return fail("scopes", "unknown_or_duplicate");
   if (!subset(m.events, EVENT_TYPES)) return fail("events", "unknown_or_duplicate");
 

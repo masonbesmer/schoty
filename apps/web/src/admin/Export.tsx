@@ -77,7 +77,7 @@ export function Export() {
       // The server wants a recent sign-in, and a download cannot ask for the password: ask before it starts.
       const { recentAuthSeconds } = data(await api.GET("/me"));
       if (recentAuthSeconds !== undefined && recentAuthSeconds < 10) throw new ConfirmPassword();
-      download(`/api/v2/workspaces/${workspace}/export?format=${format}`);
+      download(`/api/v4/workspaces/${workspace}/export?format=${format}`);
       setStarted(`Your browser is downloading the ${format === "archive" ? "archive" : "data file"} and shows its progress. A large workspace can take a while; if the download breaks off, start it again.`);
     });
   };

@@ -9,7 +9,7 @@ const wcag = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const run = Date.now().toString(36).slice(-6);
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
 }
@@ -271,9 +271,9 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${flowPath}/preview`, { mappings: [] }, { "If-Match": "\"1\"" });
   await call(page, "POST", `${flowPath}/publish`, { mappings: [], previewToken }, { "If-Match": "\"1\"", ...once() });
   // Workflows allow any status to any status by default (ADR 0093); this one keeps only its defined transitions.
-  { const stored = await page.request.get(`/api/v2${flowPath}`);
+  { const stored = await page.request.get(`/api/v4${flowPath}`);
     await call(page, "PUT", `${flowPath}/settings`, { openTransitions: false }, { "If-Match": stored.headers().etag ?? "" }); }
-  const etag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${strict}`)).headers().etag ?? "";
+  const etag = (await page.request.get(`/api/v4/workspaces/${workspace}/projects/${strict}`)).headers().etag ?? "";
   await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 }, { "If-Match": etag });
   await page.goto(`/?workspace=${workspace}&project=${strict}&tab=issues`);
   await page.getByRole("button", { name: "New issue in ready", exact: true }).click();
@@ -476,7 +476,7 @@ test("V21-6: board cards: status icon, key and parent on top, property buttons w
   // Card fields (ADR 0074): all off, then priority back on.
   const setFields = async (cardFields: string[]) => {
     const path = `/workspaces/${workspace}/views/${view}`;
-    const stored = await page.request.get(`/api/v2${path}`);
+    const stored = await page.request.get(`/api/v4${path}`);
     const current = await stored.json() as { name: string; scope: string; scopeId: string; query: object; display: object };
     await call(page, "PUT", path, { name: current.name, scope: current.scope, scopeId: current.scopeId, query: current.query, display: { ...current.display, cardFields } },
       { "If-Match": stored.headers().etag ?? "" });
@@ -751,7 +751,7 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   // F4: a typed field value survives a click outside the popover, marked "Not saved", and saves after reopening.
   const fieldName = `Note ${run}`;
   const field = await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/fields`, { name: fieldName, kind: "short-text", active: true }, {}, 201);
-  const etag = async (id: string) => (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${id}`)).headers().etag ?? "";
+  const etag = async (id: string) => (await page.request.get(`/api/v4/workspaces/${workspace}/projects/${id}`)).headers().etag ?? "";
   await call(page, "PUT", `/workspaces/${workspace}/projects/${project}/issue-types/task`, { active: true, fields: [{ fieldId: field.id, required: false }] }, { "If-Match": await etag(project) });
   await page.reload();
   await button(`${fieldName} Add value`).click();
@@ -781,7 +781,7 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${flowPath}/preview`, { mappings: [] }, { "If-Match": "\"1\"" });
   await call(page, "POST", `${flowPath}/publish`, { mappings: [], previewToken }, { "If-Match": "\"1\"", ...once() });
   // Workflows allow any status to any status by default (ADR 0093); this one keeps only its defined transitions.
-  { const stored = await page.request.get(`/api/v2${flowPath}`);
+  { const stored = await page.request.get(`/api/v4${flowPath}`);
     await call(page, "PUT", `${flowPath}/settings`, { openTransitions: false }, { "If-Match": stored.headers().etag ?? "" }); }
   await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 }, { "If-Match": await etag(strict) });
   await page.goto(`/?workspace=${workspace}&project=${strict}&tab=issues`);
@@ -895,14 +895,14 @@ test("V21-10: QA fixes in the editor, comments and attachments (A05, A14-2, A15-
   await expect(view.getByRole("alert")).toHaveCount(0);
 
   // A05-1: if the server still refuses the document, the alert says why, and the next edit saves by itself.
-  await page.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH"
+  await page.route("**/api/v4/workspaces/*/issues/*", (route) => route.request().method() === "PATCH"
     ? route.fulfill({ status: 422, contentType: "application/problem+json",
       body: JSON.stringify({ title: "Check the issue fields.", status: 422, code: "validation_failed", fieldErrors: [{ field: "description", code: "invalid_document" }] }) })
     : route.continue());
   await page.keyboard.type(" refused");
   const refused = view.getByRole("alert").filter({ hasText: "cannot store" });
   await expect(refused).toContainText("Your description edit is still here, in this tab only");
-  await page.unroute("**/api/v2/workspaces/*/issues/*");
+  await page.unroute("**/api/v4/workspaces/*/issues/*");
   await page.keyboard.type(` resumed ${run}`);
   await expect(refused).toHaveCount(0);
   await expect.poll(async () => JSON.stringify((await read()).description)).toContain(`resumed ${run}`);
@@ -946,7 +946,7 @@ test("V21-10: QA fixes in the editor, comments and attachments (A05, A14-2, A15-
   await editor.click();
   await toDocumentEnd(page);
   await page.keyboard.type(` mine ${run}`);
-  const theirs = await page.request.fetch(`/api/v2/workspaces/${workspace}/issues/${issue.id}`, {
+  const theirs = await page.request.fetch(`/api/v4/workspaces/${workspace}/issues/${issue.id}`, {
     method: "PATCH", headers: { Origin: base, "If-Match": `"${String(current.version)}"` },
     data: { description: { type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text: `Theirs ${run}` }] }] } },
   });
@@ -1028,7 +1028,7 @@ test("V21-10: QA fixes in the editor, comments and attachments (A05, A14-2, A15-
   await expect(view.locator(".description-field")).toContainText("odd.txt cannot be attached under this name");
   await page.unroute("**/attachments/initiate");
   // A05-6: the server refuses a text-direction override in a new name.
-  const bidi = await page.request.fetch(`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/initiate`, {
+  const bidi = await page.request.fetch(`/api/v4/workspaces/${workspace}/issues/${issue.id}/attachments/initiate`, {
     method: "POST", headers: { Origin: base, "If-Match": `"${String((await read()).version)}"`, ...once() },
     data: { name: "‮gnp.exe", byteSize: 3, sha256: "a".repeat(64) },
   });

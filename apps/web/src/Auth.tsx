@@ -107,7 +107,7 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
           onClick={() => void action.run(async () => { await passkeyLogin(); finish(next); })}>Use a passkey</button>}
         {instance.oidcProvider && <button className="secondary" disabled={action.busy} onClick={() => {
           sessionStorage.setItem(ssoNext, next);
-          location.assign("/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "login", next }).toString());
+          location.assign("/api/v4/auth/oidc/start?" + new URLSearchParams({ mode: "login", next }).toString());
         }}>Continue with {instance.oidcProvider}</button>}
       </div>}
       <nav className="auth-links"><a href="/invite">Accept an invitation</a><a href="/reset">Reset password</a></nav>
@@ -120,7 +120,7 @@ export function Setup({ instance }: { instance: Instance }) {
   return <AuthFrame title="Set up Schoty">
     <p>Create the first administrator.</p>
     {instance.oidcProvider && <p><button className="secondary" onClick={() => {
-      location.assign("/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: "/" }).toString());
+      location.assign("/api/v4/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: "/" }).toString());
     }}>Set up with {instance.oidcProvider}</button> <span className="muted">Only members of the configured admin group can set up Schoty this way.</span></p>}
     <p className="instruction">Generate the setup token with <code>schoty admin setup-token</code>.</p>
     <Alert>{action.error}</Alert>

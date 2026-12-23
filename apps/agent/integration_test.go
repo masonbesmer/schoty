@@ -118,7 +118,7 @@ func call(c *http.Client, method, path string, body any, want int, headers ...st
 		raw, _ := json.Marshal(body)
 		r = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequest(method, env.base+"/api/v2"+path, r)
+	req, err := http.NewRequest(method, env.base+"/api/v4"+path, r)
 	must(err)
 	req.Header.Set("Origin", env.base)
 	req.Header.Set("Content-Type", "application/json")
@@ -201,7 +201,7 @@ func TestMain(m *testing.M) {
 		}
 	}()
 	for i := 0; ; i++ {
-		if res, err := http.Get(env.base + "/api/v2/ready"); err == nil && res.StatusCode == 200 {
+		if res, err := http.Get(env.base + "/api/v4/ready"); err == nil && res.StatusCode == 200 {
 			res.Body.Close()
 			break
 		}

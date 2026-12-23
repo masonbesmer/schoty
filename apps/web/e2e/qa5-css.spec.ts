@@ -12,7 +12,7 @@ const rules = ["color-contrast", "link-in-text-block", "target-size"];
 type Issue = { id: string; key: string; version: number };
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PATCH", path: string, body?: object, status = 200, headers: Record<string, string> = {}): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }), ...headers }, ...(body && { data: body }),
   });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
@@ -102,7 +102,7 @@ for (const theme of ["light", "dark"] as const) {
 
 test("a plan approval fits a phone, with Approve in reach (P23-003)", async ({ browser }) => {
   const phone = await device(browser, 390, true);
-  await phone.route("**/api/v2/workspaces/*/approvals*", (route) => route.fulfill({ json: { items: [{
+  await phone.route("**/api/v4/workspaces/*/approvals*", (route) => route.fulfill({ json: { items: [{
     id: "0199a000-0000-7000-8000-000000000001", agentRunId: "0199a000-0000-7000-8000-000000000002", projectId: project, issueId: child.id, issueKey: child.key, issueTitle: longTitle, agentName: "Layout agent",
     kind: "plan", state: "pending", summary: "Plan", payloadHash: "0".repeat(64), mergePolicy: "auto", createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 864e5).toISOString(),
     payload: { summary: "Change the outbox.", steps: ["Edit", "Test"], grants: [{ tool: "Edit", pattern: "apps/server/internal/outbox/**", why: "The delivery code lives there" }, { tool: "Bash", why: "Runs the tests" }] },

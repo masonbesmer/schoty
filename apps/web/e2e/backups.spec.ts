@@ -9,7 +9,7 @@ test("instance admin schedules and runs a backup from settings", async ({ page }
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
-  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  const workspaces = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] };
   await page.goto(`/?workspace=${workspaces.items[0]?.id ?? ""}`);
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Backups" }).click();

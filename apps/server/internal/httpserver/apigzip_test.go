@@ -54,7 +54,7 @@ func readBody(t *testing.T, res *http.Response) string {
 }
 
 func TestCompressAPILargeJSONRead(t *testing.T) {
-	for _, tc := range []struct{ method, path string }{{"GET", "/api/v2/workspaces/w/views"}, {"POST", "/api/v2/workspaces/w/issues/query"}} {
+	for _, tc := range []struct{ method, path string }{{"GET", "/api/v4/workspaces/w/views"}, {"POST", "/api/v4/workspaces/w/issues/query"}} {
 		res := serveCompressed(t, tc.method, tc.path, "gzip, deflate, br", jsonBody(20_000))
 		if res.Header.Get("Content-Encoding") != "gzip" {
 			t.Fatalf("%s %s: not compressed", tc.method, tc.path)
@@ -73,16 +73,16 @@ func TestCompressAPILeavesOthersAlone(t *testing.T) {
 		name, method, path, accept string
 		h                          http.HandlerFunc
 	}{
-		{"small body", "GET", "/api/v2/me", "gzip", jsonBody(10)},
-		{"no gzip accepted", "GET", "/api/v2/me", "", jsonBody(20_000)},
-		{"gzip refused", "GET", "/api/v2/me", "gzip;q=0", jsonBody(20_000)},
+		{"small body", "GET", "/api/v4/me", "gzip", jsonBody(10)},
+		{"no gzip accepted", "GET", "/api/v4/me", "", jsonBody(20_000)},
+		{"gzip refused", "GET", "/api/v4/me", "gzip;q=0", jsonBody(20_000)},
 		// A write's response can hold a secret shown once (a new token): never compressed (BREACH).
-		{"write", "POST", "/api/v2/me/tokens", "gzip", jsonBody(20_000)},
-		{"binary", "GET", "/api/v2/workspaces/w/issues/i/attachments/a/content", "gzip", func(w http.ResponseWriter, _ *http.Request) {
+		{"write", "POST", "/api/v4/me/tokens", "gzip", jsonBody(20_000)},
+		{"binary", "GET", "/api/v4/workspaces/w/issues/i/attachments/a/content", "gzip", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = w.Write(bytes.Repeat([]byte{1}, 20_000))
 		}},
-		{"no content", "GET", "/api/v2/x", "gzip", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }},
+		{"no content", "GET", "/api/v4/x", "gzip", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -98,7 +98,7 @@ func TestCompressAPILeavesOthersAlone(t *testing.T) {
 }
 
 func TestCompressAPISmallBodyKeepsStatusAndBody(t *testing.T) {
-	res := serveCompressed(t, "GET", "/api/v2/x", "gzip", func(w http.ResponseWriter, r *http.Request) {
+	res := serveCompressed(t, "GET", "/api/v4/x", "gzip", func(w http.ResponseWriter, r *http.Request) {
 		problem(w, r, http.StatusNotFound, "not_found", "Not found.")
 	})
 	if res.StatusCode != http.StatusNotFound || !strings.Contains(readBody(t, res), `"not_found"`) {
@@ -107,7 +107,7 @@ func TestCompressAPISmallBodyKeepsStatusAndBody(t *testing.T) {
 }
 
 func TestCompressAPIImplicitStatusAndFlush(t *testing.T) {
-	res := serveCompressed(t, "GET", "/api/v2/x", "gzip", func(w http.ResponseWriter, _ *http.Request) {
+	res := serveCompressed(t, "GET", "/api/v4/x", "gzip", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		_, _ = io.WriteString(w, "a,b\n")
 		http.NewResponseController(w).Flush() // a flush before the threshold sends what there is, uncompressed
@@ -116,7 +116,7 @@ func TestCompressAPIImplicitStatusAndFlush(t *testing.T) {
 	if res.StatusCode != 200 || res.Header.Get("Content-Encoding") != "" || readBody(t, res) != "a,b\n"+strings.Repeat("1,2\n", 1000) {
 		t.Fatalf("status %d encoding %q", res.StatusCode, res.Header.Get("Content-Encoding"))
 	}
-	res = serveCompressed(t, "GET", "/api/v2/x", "gzip", func(w http.ResponseWriter, _ *http.Request) {
+	res = serveCompressed(t, "GET", "/api/v4/x", "gzip", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		_, _ = io.WriteString(w, strings.Repeat("1,2\n", 1000))
 	})
@@ -127,7 +127,7 @@ func TestCompressAPIImplicitStatusAndFlush(t *testing.T) {
 
 func BenchmarkCompressAPI(b *testing.B) {
 	h := compressAPI(jsonBody(64_000))
-	req := httptest.NewRequest("GET", "/api/v2/workspaces/w/me/dashboard", nil)
+	req := httptest.NewRequest("GET", "/api/v4/workspaces/w/me/dashboard", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	b.ReportAllocs()
 	for b.Loop() {

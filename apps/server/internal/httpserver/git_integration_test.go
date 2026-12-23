@@ -246,10 +246,12 @@ func TestGitHubIntegration(t *testing.T) {
 	if code := signedDelivery(t, owner, hook, "wrong-secret", "pull_request", "aaaaaaaa-0001", pr); code != 401 {
 		t.Fatalf("bad signature: %d", code)
 	}
-	// The Schoty 1 webhook URL that providers already store still reaches the same handler (ADR 0083).
-	legacy := strings.Replace(hook, "/api/v2/workspaces/", "/api/v1/orgs/", 1)
-	if code := signedDelivery(t, owner, legacy, "wrong-secret", "pull_request", "aaaaaaaa-0001", pr); legacy == hook || code != 401 {
-		t.Fatalf("legacy webhook URL %s: %d", legacy, code)
+	// The webhook URLs of Schoty 1 and of Schoty 2 and 3, which providers already store, still reach the same
+	// handler (ADR 0083, ADR 0182).
+	for _, legacy := range []string{strings.Replace(hook, "/api/v4/workspaces/", "/api/v1/orgs/", 1), strings.Replace(hook, "/api/v4/", "/api/v2/", 1)} {
+		if code := signedDelivery(t, owner, legacy, "wrong-secret", "pull_request", "aaaaaaaa-0001", pr); legacy == hook || code != 401 {
+			t.Fatalf("legacy webhook URL %s: %d", legacy, code)
+		}
 	}
 	if code := signedDelivery(t, owner, strings.Replace(hook, conn["id"].(string), "01a20000-0000-7000-8000-000000000000", 1), secret, "pull_request", "aaaaaaaa-0002", pr); code != 401 {
 		t.Fatalf("unknown connection: %d", code)

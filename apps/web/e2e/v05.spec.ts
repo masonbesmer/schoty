@@ -24,9 +24,9 @@ async function signIn(page: Page) {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
-  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  const workspaces = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] };
   for (const workspace of workspaces.items) {
-    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
+    const projects = await (await page.request.get(`/api/v4/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
     const project = projects.items.find((item) => item.key === "START");
     if (project) return { workspace: workspace.id, project: project.id };
   }
@@ -34,11 +34,11 @@ async function signIn(page: Page) {
 }
 
 async function api<T>(page: Page, method: "POST" | "PUT" | "PATCH", path: string, body: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, data: body });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, data: body });
   expect(response.status(), `${method} ${path}`).toBe(status);
   return await response.json() as T;
 }
-const get = async <T>(page: Page, path: string) => await (await page.request.get(`/api/v2${path}`)).json() as T;
+const get = async <T>(page: Page, path: string) => await (await page.request.get(`/api/v4${path}`)).json() as T;
 
 async function createIssue(page: Page, workspace: string, project: string, title: string, dates: { startDate?: string; dueDate?: string }) {
   return api<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title, ...dates }, { "Idempotency-Key": crypto.randomUUID() }, 201);
@@ -306,7 +306,7 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   const context = await browser.newContext({ baseURL: base });
   const member = await context.newPage();
   try {
-    expect((await member.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
+    expect((await member.request.post(`/api/v4/workspaces/${workspace}/invites/redeem`, {
       headers: { Origin: base }, data: { token: invite.token, displayName: "Dashboard Reader", password: "dashboard fixture password only" },
     })).status()).toBe(201);
     await member.goto(`/?workspace=${workspace}&page=dashboards&item=${dashboardId}`);

@@ -2,10 +2,10 @@ openapi: 3.1.0
 info:
   title: Schoty API
   description: >-
-    Schoty 2 serves this contract under /api/v2 (ADR 0083). Every other request under /api/v1
+    Schoty 4 serves this contract under /api/v4 (ADR 0182). Every other request under /api/v1 and /api/v2
     answers 410 with problem code `api_version_removed`, except the Git and automation webhook
-    URLs /api/v1/orgs/{workspace}/git/connections/{connection}/webhook and
-    /api/v1/orgs/{workspace}/automations/{rule}/webhook, which senders store outside Schoty.
+    URLs, which senders store outside Schoty: /api/v2/workspaces/{workspace}/git/connections/{connection}/webhook,
+    /api/v2/workspaces/{workspace}/automations/{rule}/webhook, and the same two under /api/v1/orgs/{workspace}.
 
 
     Order of checks: the caller (401), the workspace (404), whether the request can be read (400, 413, 415), then the
@@ -34,7 +34,7 @@ info:
     name: Apache-2.0
     identifier: Apache-2.0
 servers:
-  - url: /api/v2
+  - url: /api/v4
 security:
   - sessionCookie: []
   - bearer: []

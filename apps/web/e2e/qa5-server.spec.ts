@@ -10,7 +10,7 @@ const run = Date.now().toString(36).slice(-6);
 const memberPassword = "qa5 server member fixture password";
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PATCH", path: string, body?: object, status = 200, headers: Record<string, string> = {}): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }), ...headers }, ...(body && { data: body }),
   });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
@@ -88,7 +88,7 @@ test("P17-002, P28-002: a guest reads no names but their own, and a kind's count
   try {
     await call(guest, "POST", `/workspaces/${workspace}/invites/redeem`, { token: invite.token, displayName: `Gina ${run}`, password: memberPassword }, 201);
     const id = (await call<{ id: string }>(guest, "GET", "/me")).id;
-    const tag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project}`)).headers().etag ?? "";
+    const tag = (await page.request.get(`/api/v4/workspaces/${workspace}/projects/${project}`)).headers().etag ?? "";
     await call(page, "POST", `/workspaces/${workspace}/projects/${project}/grants`, { userId: id, role: "guest-commenter" }, 201, { "If-Match": tag });
     const shared = await issue(page, `Shared ${run}`);
     const comments = `/workspaces/${workspace}/issues/${shared.id}/comments`;

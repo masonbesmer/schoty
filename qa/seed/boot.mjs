@@ -19,7 +19,7 @@ export function parseArgs(argv = process.argv.slice(2)) {
   const url = new URL(a.url);
   const origin = url.origin;
   // The API is reached on 127.0.0.1 when the URL says localhost (Docker publishes on IPv4); Origin stays the public URL.
-  const api = (a.api && a.api !== true ? a.api : origin.replace("//localhost", "//127.0.0.1")).replace(/\/+$/, "").replace(/(\/api\/v2)?$/, "/api/v2");
+  const api = (a.api && a.api !== true ? a.api : origin.replace("//localhost", "//127.0.0.1")).replace(/\/+$/, "").replace(/(\/api\/v4)?$/, "/api/v4");
   const out = path.resolve(a.out && a.out !== true ? a.out : path.join(KIT, "out", `${url.hostname}-${url.port || (url.protocol === "https:" ? 443 : 80)}`));
   fs.mkdirSync(out, { recursive: true });
   const list = (v) => (v && v !== true ? String(v).split(",").map((s) => s.trim()).filter(Boolean) : undefined);

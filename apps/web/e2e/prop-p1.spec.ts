@@ -11,13 +11,13 @@ const run = Date.now().toString(36).slice(-6);
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 async function call<T>(page: Page, method: Method, path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return (response.status() === 204 ? undefined : await response.json()) as T;
 }
 
 async function etag(page: Page, path: string) {
-  const response = await page.request.get(`/api/v2${path}`);
+  const response = await page.request.get(`/api/v4${path}`);
   expect(response.status(), path).toBe(200);
   return response.headers().etag ?? "";
 }
@@ -125,7 +125,7 @@ test("A16-1: a workspace's audit log names an instance administrator who acted w
   const context = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } });
   try {
     const ana = await context.newPage();
-    expect((await ana.request.post(`/api/v2/workspaces/${other.id}/invites/redeem`, {
+    expect((await ana.request.post(`/api/v4/workspaces/${other.id}/invites/redeem`, {
       headers: { Origin: base }, data: { token, displayName: `Ana ${run}`, password: "p1 audit fixture password only" },
     })).status()).toBe(201);
     const anaID = (await call<{ id: string }>(ana, "GET", "/me")).id;

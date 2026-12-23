@@ -31,7 +31,7 @@ func backupAdminRequest(t *testing.T, c *client, want int, method, path, body st
 	if method != "GET" {
 		hdr = sameOrigin
 	}
-	code, out, _ := c.do(method, "/api/v2/admin/backups"+path, body, hdr)
+	code, out, _ := c.do(method, "/api/v4/admin/backups"+path, body, hdr)
 	if code != want {
 		t.Fatalf("%s %s: got %d want %d: %v", method, path, code, want, out)
 	}

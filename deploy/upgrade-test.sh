@@ -127,8 +127,8 @@ member_can() {
   [ -n "$team_member" ] || return 0
   step "the team member still contributes to the starter project at $1"
   printf '{"email":"member@example.test","password":"%s"}' "$member_password" |
-    curl -fsS -o /dev/null -c "$2" -H "Origin: ${1/127.0.0.1/localhost}" -H 'Content-Type: application/json' --data-binary @- "$1/api/v2/auth/login"
-  test "$(curl -fsS -b "$2" "$1/api/v2/workspaces/$workspace/projects/$project" | json '[d["capabilities"]["mutateIssues"], d["capabilities"]["administer"]]')" = "[True, False]"
+    curl -fsS -o /dev/null -c "$2" -H "Origin: ${1/127.0.0.1/localhost}" -H 'Content-Type: application/json' --data-binary @- "$1/api/v4/auth/login"
+  test "$(curl -fsS -b "$2" "$1/api/v4/workspaces/$workspace/projects/$project" | json '[d["capabilities"]["mutateIssues"], d["capabilities"]["administer"]]')" = "[True, False]"
 }
 archive="$(as_a dc schoty-upgrade-a exec -T "$ob" "/usr/local/bin/$name" admin backup create --no-encrypt | json 'd["archive"]')"
 mkdir -p "$work/restore"
@@ -158,7 +158,7 @@ new_a run --rm --no-deps -T backup admin upgrade check | tee "$work/check.json"
 test "$(json 'd["supported"] and d["current_schema"]' < "$work/check.json")" = "$old_schema"
 
 step "in-place upgrade to the current tree (readiness sampled every 0.5 s: Compose stops the old app before migrate runs)"
-( while true; do printf '%s %s\n' "$(date +%s)" "$({ c="$(curl -s -o /dev/null -w '%{http_code}' "$a/api/v2/ready")"; [ "$c" = 200 ] || c="$(curl -s -o /dev/null -w '%{http_code}' "$a/api/v1/ready")"; echo "$c"; })"; sleep 0.5; done ) > "$work/ready-samples.txt" &
+( while true; do printf '%s %s\n' "$(date +%s)" "$({ c=000; for v in v4 v2 v1; do c="$(curl -s -o /dev/null -w '%{http_code}' "$a/api/$v/ready")"; [ "$c" != 200 ] || break; done; echo "$c"; })"; sleep 0.5; done ) > "$work/ready-samples.txt" &
 sampler=$!
 new_a up -d --wait --wait-timeout 180
 kill "$sampler"; wait "$sampler" 2>/dev/null || true
@@ -169,14 +169,14 @@ test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$(
 new_schema="$(schema)"
 echo "schema $old_schema -> $new_schema"
 test "$new_schema" -ge "$old_schema" # equal when the old version already has the newest migration
-curl -fsS "$a/api/v2/ready" | grep '"ready"' >/dev/null
+curl -fsS "$a/api/v4/ready" | grep '"ready"' >/dev/null
 if [ -n "$atlas" ]; then # the session cookie was renamed (atlas_session -> schoty_session): sign in again
   printf '{"email":"upgrade@example.test","password":"%s"}' "$password" |
-    curl -fsS -o /dev/null -c "$jar" -H "Origin: $origin" -H 'Content-Type: application/json' --data-binary @- "$a/api/v2/auth/login"
-  curl -fsS -b "$jar" "$a/api/v2/workspaces/$workspace/issues/$issue" | grep -q "\"schoty-attachment:$image\""
+    curl -fsS -o /dev/null -c "$jar" -H "Origin: $origin" -H 'Content-Type: application/json' --data-binary @- "$a/api/v4/auth/login"
+  curl -fsS -b "$jar" "$a/api/v4/workspaces/$workspace/issues/$issue" | grep -q "\"schoty-attachment:$image\""
 fi
-test "$(curl -fsS -b "$jar" "$a/api/v2/workspaces/$workspace/issues/$issue" | json 'd["title"]')" = "Written by $from"
-curl -fsS -b "$jar" -o "$work/after.bin" "$a/api/v2/workspaces/$workspace/issues/$issue/attachments/$asset/content"
+test "$(curl -fsS -b "$jar" "$a/api/v4/workspaces/$workspace/issues/$issue" | json 'd["title"]')" = "Written by $from"
+curl -fsS -b "$jar" -o "$work/after.bin" "$a/api/v4/workspaces/$workspace/issues/$issue/attachments/$asset/content"
 test "$(shasum -a 256 "$work/after.bin" | cut -d' ' -f1)" = "$sum"
 member_can "$a" "$member_jar"
 step "a backup requested through the API is run by the backup worker"
@@ -203,9 +203,9 @@ as_b env SCHOTY_IMAGE="$new_image" docker compose -p schoty-upgrade-b run --rm -
 as_b env SCHOTY_IMAGE="$new_image" docker compose -p schoty-upgrade-b up -d --wait --wait-timeout 120
 b="http://127.0.0.1:$port_b" origin_b="http://localhost:$port_b" jar_b="$work/cookie-b"
 printf '{"email":"upgrade@example.test","password":"%s"}' "$password" |
-  curl -fsS -o /dev/null -c "$jar_b" -H "Origin: $origin_b" -H 'Content-Type: application/json' --data-binary @- "$b/api/v2/auth/login"
-test "$(curl -fsS -b "$jar_b" "$b/api/v2/workspaces/$workspace/issues/$issue" | json 'd["title"]')" = "Written by $from"
-curl -fsS -b "$jar_b" -o "$work/restored.bin" "$b/api/v2/workspaces/$workspace/issues/$issue/attachments/$asset/content"
+  curl -fsS -o /dev/null -c "$jar_b" -H "Origin: $origin_b" -H 'Content-Type: application/json' --data-binary @- "$b/api/v4/auth/login"
+test "$(curl -fsS -b "$jar_b" "$b/api/v4/workspaces/$workspace/issues/$issue" | json 'd["title"]')" = "Written by $from"
+curl -fsS -b "$jar_b" -o "$work/restored.bin" "$b/api/v4/workspaces/$workspace/issues/$issue/attachments/$asset/content"
 test "$(shasum -a 256 "$work/restored.bin" | cut -d' ' -f1)" = "$sum"
 member_can "$b" "$work/cookie-member-b"
 step "test-upgrade: PASS (from $from, schema $old_schema -> $new_schema)"

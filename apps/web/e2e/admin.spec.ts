@@ -4,9 +4,9 @@ import { base, login, requiredEnv, sidebarView, viewAction, quickAdd, openProjec
 test.describe.configure({ mode: "serial" });
 
 async function starterWorkspace(page: Page) {
-  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  const workspaces = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] };
   for (const workspace of workspaces.items) {
-    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { key: string }[] };
+    const projects = await (await page.request.get(`/api/v4/workspaces/${workspace.id}/projects`)).json() as { items: { key: string }[] };
     if (projects.items.some((project) => project.key === "START")) return workspace.id;
   }
   throw new Error("starter workspace not found");
@@ -120,11 +120,11 @@ test("admin configuration changes the board and is denied to members", async ({ 
     await expect(member.getByRole("link", { name: "Workflows" })).toHaveCount(0);
     await member.goto(`/?workspace=${workspace}&settings=workflows`);
     await expect(member.getByText("Only workspace owners and admins manage workflows.")).toBeVisible();
-    const denied = await member.request.post(`/api/v2/workspaces/${workspace}/workflows`, {
+    const denied = await member.request.post(`/api/v4/workspaces/${workspace}/workflows`, {
       headers: { Origin: base, "Idempotency-Key": "member-denied" }, data: { name: "Nope", definition: { initialStatus: "a", statuses: [], transitions: [] } },
     });
     expect([403, 404]).toContain(denied.status());
-    const fields = await member.request.post(`/api/v2/workspaces/${workspace}/fields`, { headers: { Origin: base }, data: { name: "Nope", kind: "boolean", active: true } });
+    const fields = await member.request.post(`/api/v4/workspaces/${workspace}/fields`, { headers: { Origin: base }, data: { name: "Nope", kind: "boolean", active: true } });
     expect([403, 404]).toContain(fields.status());
   } finally { await member.close(); }
 });

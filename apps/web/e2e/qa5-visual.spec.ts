@@ -20,7 +20,7 @@ let across = "";
 let child: Issue;
 
 async function call<T>(method: "GET" | "POST", path: string, body?: object, version?: number): Promise<T> {
-  const response = await page.request.fetch(`/api/v2/workspaces/${workspace}${path}`, {
+  const response = await page.request.fetch(`/api/v4/workspaces/${workspace}${path}`, {
     method, ...(body && { data: body }),
     headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }), ...(version !== undefined && { "If-Match": `"${String(version)}"` }) },
   });
@@ -33,9 +33,9 @@ test.beforeAll(async ({ browser }) => {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("button", { name: /^Account: / }).first()).toBeAttached();
-  const { items } = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string; slug: string }[] };
+  const { items } = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string; slug: string }[] };
   workspace = items.find((item) => item.slug === "workspace")?.id ?? items[0]?.id ?? "";
-  const { id: user } = await (await page.request.get("/api/v2/me")).json() as { id: string };
+  const { id: user } = await (await page.request.get("/api/v4/me")).json() as { id: string };
   project = (await call<{ id: string }>("POST", "/projects", { slug: `visual-${run}`, key: `V${run.toUpperCase()}`.slice(0, 10), name: `Customer platform ${run}`, visibility: "workspace" })).id;
   const milestone = await call<{ id: string }>("POST", `/projects/${project}/milestones`, { name: `Release candidate ${run}`, targetDate: "2027-03-01" });
   const label = await call<{ id: string }>("POST", "/labels", { name: `customer-reported ${run}`, projectId: project });

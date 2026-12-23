@@ -6,9 +6,9 @@ import { base, login, post, viewAction, quickAdd, viewOptions, openBacklogGroups
 test.describe.configure({ mode: "serial" });
 
 async function starter(page: Page) {
-  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  const workspaces = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] };
   for (const workspace of workspaces.items) {
-    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
+    const projects = await (await page.request.get(`/api/v4/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
     const project = projects.items.find((item) => item.key === "START");
     if (project) return { workspace: workspace.id, project: project.id };
   }
@@ -111,19 +111,19 @@ test("inbox updates live, opens the issue and marks it read; My work lists it (A
   const context = await browser.newContext({ baseURL: base });
   const member = await context.newPage();
   try {
-    const redeemed = await member.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
+    const redeemed = await member.request.post(`/api/v4/workspaces/${workspace}/invites/redeem`, {
       headers: { Origin: base }, data: { token: invite.token, displayName: "Inbox Person", password: "inbox fixture password only" },
     });
     expect(redeemed.status()).toBe(201);
-    const me = await (await member.request.get("/api/v2/me")).json() as { id: string };
-    const tag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project}`)).headers().etag ?? "";
-    expect((await page.request.post(`/api/v2/workspaces/${workspace}/projects/${project}/grants`, {
+    const me = await (await member.request.get("/api/v4/me")).json() as { id: string };
+    const tag = (await page.request.get(`/api/v4/workspaces/${workspace}/projects/${project}`)).headers().etag ?? "";
+    expect((await page.request.post(`/api/v4/workspaces/${workspace}/projects/${project}/grants`, {
       headers: { Origin: base, "If-Match": tag }, data: { userId: me.id, role: "contributor" },
     })).status()).toBe(201);
 
     await member.goto(`/?workspace=${workspace}&page=inbox`);
     await expect(member.getByText("You’re all caught up.")).toBeVisible();
-    const response = await page.request.post(`/api/v2/workspaces/${workspace}/issues`, {
+    const response = await page.request.post(`/api/v4/workspaces/${workspace}/issues`, {
       headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, title: "Inbox ping", assigneeIds: [me.id] },
     });
     expect(response.status()).toBe(201);
@@ -149,7 +149,7 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
   await login(page);
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
-  const created = await page.request.post(`/api/v2/workspaces/${workspace}/views`, {
+  const created = await page.request.post(`/api/v4/workspaces/${workspace}/views`, {
     headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
     data: { name: "Triage list", scope: "personal", query: { filter: { kind: "project", id: project }, sort: { field: "priority", direction: "desc" } },
       display: { layout: "list", grouping: "priority", columns: ["key", "title", "priority"] } },

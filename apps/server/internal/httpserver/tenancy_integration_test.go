@@ -26,14 +26,14 @@ func TestWorkspaceRoutesRequireCurrentMembership(t *testing.T) {
 		Log: slog.New(slog.DiscardHandler), Pool: db.App, Identity: ids, Sec: httpserver.Security{BaseURL: base},
 	}))
 	defer server.Close()
-	root := "/api/v2/workspaces"
+	root := "/api/v4/workspaces"
 	const password = "correct horse battery staple"
 	admin := &client{t: t, srv: server}
 	token, err := ids.CreateSetupToken(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, adminUser, res := admin.do("POST", "/api/v2/setup", `{"setupToken":"`+token+`","email":"admin@example.com","displayName":"Admin","password":"`+password+`"}`, sameOrigin)
+	code, adminUser, res := admin.do("POST", "/api/v4/setup", `{"setupToken":"`+token+`","email":"admin@example.com","displayName":"Admin","password":"`+password+`"}`, sameOrigin)
 	if code != 201 {
 		t.Fatalf("setup returned %d", code)
 	}
@@ -87,17 +87,17 @@ func TestWorkspaceRoutesRequireCurrentMembership(t *testing.T) {
 	request(admin, 400, "GET", root+"?limit=101", "", nil)
 	request(admin, 400, "GET", root+"?cursor=invalid", "", nil)
 
-	invite := request(admin, 201, "POST", "/api/v2/admin/invites", `{"email":"member@example.com"}`, sameOrigin)
+	invite := request(admin, 201, "POST", "/api/v4/admin/invites", `{"email":"member@example.com"}`, sameOrigin)
 	peer := &client{t: t, srv: server}
-	code, peerUser, res := peer.do("POST", "/api/v2/invites/redeem", `{"token":"`+invite["token"].(string)+`","displayName":"Member","password":"`+password+`"}`, sameOrigin)
+	code, peerUser, res := peer.do("POST", "/api/v4/invites/redeem", `{"token":"`+invite["token"].(string)+`","displayName":"Member","password":"`+password+`"}`, sameOrigin)
 	if code != 201 {
 		t.Fatalf("redeem returned %d (%v)", code, peerUser["code"])
 	}
 	peer.cookie = strings.SplitN(res.Header.Get("Set-Cookie"), ";", 2)[0]
 	list(peer, root)
 	request(peer, 404, "GET", a, "", nil)
-	request(peer, 403, "GET", "/api/v2/admin/workspaces", "", nil)
-	request(peer, 403, "POST", "/api/v2/admin/workspaces/"+first["id"].(string)+"/join", "", sameOrigin)
+	request(peer, 403, "GET", "/api/v4/admin/workspaces", "", nil)
+	request(peer, 403, "POST", "/api/v4/admin/workspaces/"+first["id"].(string)+"/join", "", sameOrigin)
 	// Any person may create their own workspace and owns it.
 	own := request(peer, 201, "POST", root, `{"slug":"peer-workspace","name":"Peer"}`, sameOrigin)
 	if own["role"] != "owner" {
@@ -140,7 +140,7 @@ func TestWorkspaceRoutesRequireCurrentMembership(t *testing.T) {
 	request(peer, 404, "GET", a, "", nil)
 
 	// An instance administrator sees every workspace and can join one as an owner (audited).
-	all := request(peer, 200, "GET", "/api/v2/admin/workspaces", "", nil)["items"].([]any)
+	all := request(peer, 200, "GET", "/api/v4/admin/workspaces", "", nil)["items"].([]any)
 	if len(all) != 3 {
 		t.Fatalf("admin sees %d workspaces, want 3", len(all))
 	}
@@ -149,9 +149,9 @@ func TestWorkspaceRoutesRequireCurrentMembership(t *testing.T) {
 			t.Fatalf("membership flag %v", row)
 		}
 	}
-	request(peer, 404, "POST", "/api/v2/admin/workspaces/"+uuid.NewString()+"/join", "", sameOrigin)
-	request(peer, 204, "POST", "/api/v2/admin/workspaces/"+second["id"].(string)+"/join", "", sameOrigin)
-	request(peer, 204, "POST", "/api/v2/admin/workspaces/"+second["id"].(string)+"/join", "", sameOrigin)
+	request(peer, 404, "POST", "/api/v4/admin/workspaces/"+uuid.NewString()+"/join", "", sameOrigin)
+	request(peer, 204, "POST", "/api/v4/admin/workspaces/"+second["id"].(string)+"/join", "", sameOrigin)
+	request(peer, 204, "POST", "/api/v4/admin/workspaces/"+second["id"].(string)+"/join", "", sameOrigin)
 	if got := request(peer, 200, "GET", b, "", nil); got["role"] != "owner" {
 		t.Fatalf("joined role %v", got["role"])
 	}

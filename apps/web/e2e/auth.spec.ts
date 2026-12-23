@@ -91,7 +91,7 @@ test("redeems a workspace invitation and resets a password without URL secrets",
     await expect(guest.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
     await expect(guest).toHaveURL(new RegExp(`workspace=${workspace}`, "u"));
     await expect(guest.getByText("Starter", { exact: true })).toHaveCount(0);
-    const me = await (await guest.request.get("/api/v2/me")).json() as { id: string };
+    const me = await (await guest.request.get("/api/v4/me")).json() as { id: string };
     const reset = await (await post(page, `/admin/users/${me.id}/password-reset`, {})).json() as { token: string };
     await guest.goto("/reset");
     await guest.getByLabel("Recovery token").fill(reset.token);
@@ -111,12 +111,12 @@ test("native consent issues a product PKCE grant only after approval", async ({ 
     client_id: "schoty-ios", redirect_uri: "schoty://auth/callback", code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256", state,
   });
-  await page.goto("/api/v2/auth/authorize?" + params.toString());
+  await page.goto("/api/v4/auth/authorize?" + params.toString());
   await login(page);
   await expect(page.getByRole("heading", { name: "Connect Schoty for iOS" })).toBeVisible();
   await expect(page.getByText(ownerEmail, { exact: false })).toBeVisible();
   await noViolations(page);
-  const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/v2/auth/authorize"));
+  const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/v4/auth/authorize"));
   await page.getByRole("button", { name: "Allow sign-in" }).click();
   const { redirectTo } = await (await response).json() as { redirectTo: string };
   const callback = new URL(redirectTo);
@@ -125,7 +125,7 @@ test("native consent issues a product PKCE grant only after approval", async ({ 
     grantType: "authorization_code", code: callback.searchParams.get("code"), codeVerifier: verifier,
     clientId: "schoty-ios", redirectUri: "schoty://auth/callback",
   }, 200)).json() as { accessToken: string };
-  const me = await page.request.get("/api/v2/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
+  const me = await page.request.get("/api/v4/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
   expect(me.status()).toBe(200);
   await post(page, "/auth/token", {
     grantType: "authorization_code", code: callback.searchParams.get("code"), codeVerifier: verifier,
@@ -136,20 +136,20 @@ test("native consent issues a product PKCE grant only after approval", async ({ 
   const native = page.getByRole("listitem").filter({ hasText: "Schoty for iOS" });
   await native.getByRole("button", { name: "Revoke session" }).click();
   await expect(page.getByRole("status")).toContainText("Session revoked");
-  const revoked = await page.request.get("/api/v2/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
+  const revoked = await page.request.get("/api/v4/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
   expect(revoked.status()).toBe(401);
 });
 
 test("offers configured SSO and explains an unavailable provider", async ({ page }) => {
   // Exercise the advertised capability and the real server's failure redirect.
   // IdP exchanges are covered by the server's separate OIDC integration tests.
-  await page.route("**/api/v2/instance", async (route) => {
+  await page.route("**/api/v4/instance", async (route) => {
     const response = await route.fetch();
     const caps = await response.json() as Record<string, unknown>;
     await route.fulfill({ response, json: { ...caps, oidcProvider: "Fixture SSO" } });
   });
   await page.goto("/login?next=%2Faccount");
-  const start = page.waitForRequest((request) => request.url().includes("/api/v2/auth/oidc/start"));
+  const start = page.waitForRequest((request) => request.url().includes("/api/v4/auth/oidc/start"));
   await page.getByRole("button", { name: "Continue with Fixture SSO" }).click();
   const params = new URL((await start).url()).searchParams;
   expect(params.get("mode")).toBe("login");
