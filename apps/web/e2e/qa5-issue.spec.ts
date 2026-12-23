@@ -421,3 +421,362 @@ test("a title typed while an earlier title is being saved is kept and saved too"
   await expect.poll(async () => (await read(page, item)).title).toBe(`First ${run} and more`);
   await expect(title).toHaveValue(`First ${run} and more`);
 });
+
+// Review of the fixes: what is typed around a save, a failed save or a closed view is neither lost nor overwritten.
+/** Holds the first matching change until the returned function is called; the ones after it go through. */
+async function hold(page: Page, url: string, method: string) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let first = true;
+  await page.route(url, async (route) => {
+    if (route.request().method() === method && first) { first = false; await held; }
+    await route.continue();
+  });
+  return () => { release(); };
+}
+const commentsOf = async (page: Page, issue: Issue) => (await call<{ items: { body: object }[] }>(page, "GET", `${ws}/issues/${issue.id}/comments`)).items.map((item) => JSON.stringify(item.body));
+const view = (page: Page, issue: Issue) => page.getByRole("region", { name: new RegExp(issue.key, "u") });
+const openIssue = async (page: Page, issue: Issue) => { await go(page, `project=${id}&tab=issues&mode=backlog&issue=${issue.key}`); await expect(view(page, issue).getByRole("textbox", { name: "Description" })).toBeVisible(); };
+const words = async (page: Page, issue: Issue) => JSON.stringify((await read(page, issue)).description);
+
+test("a link applied in the comment box or the New issue dialog does not send it", async ({ page, browser }) => {
+  await signIn(page, browser);
+  const item = await make(page, `Link ${run}`);
+  await openIssue(page, item);
+  const link = async () => {
+    await page.keyboard.type("the docs");
+    await page.keyboard.press("Shift+Home");
+    await page.keyboard.press("Control+k");
+    await page.getByLabel("Link address").fill("https://example.com/docs");
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("Link address")).toHaveCount(0);
+  };
+  const box = view(page, item).getByRole("textbox", { name: "Add a comment" });
+  await box.click();
+  await link();
+  await expect(box.locator("a")).toHaveText("the docs");
+  expect(await commentsOf(page, item)).toHaveLength(0);
+  await page.getByRole("button", { name: "Send comment" }).click();
+  await expect.poll(async () => (await commentsOf(page, item)).join()).toContain("https://example.com/docs");
+
+  await go(page, `project=${id}`);
+  await page.locator(".view-head").getByRole("button", { name: "New issue" }).click();
+  const form = page.locator(".new-issue-form");
+  await form.getByLabel("Title").fill(`Linked ${run}`);
+  await form.getByRole("textbox", { name: "Description" }).click();
+  await link();
+  await expect(form.getByRole("textbox", { name: "Description" }).locator("a")).toHaveText("the docs");
+  await form.getByRole("button", { name: "Create issue" }).click();
+  await expect(page.locator(".issue-view .title-input")).toHaveValue(`Linked ${run}`);
+  await expect(page.locator(".issue-view .description-field a")).toHaveText("the docs");
+});
+
+test("text put back while its replacement is being saved is saved after it, and a failure before a good save is not left standing", async ({ page, browser }) => {
+  await signIn(page, browser);
+  const item = await make(page, `Undo ${run}`, { description: text("Original") });
+  await openIssue(page, item);
+  const field = view(page, item).locator(".description-field");
+  const editor = field.getByRole("textbox", { name: "Description" });
+  let release = await hold(page, `**/issues/${item.id}`, "PATCH");
+  await editor.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" wrong");
+  await expect(field).toContainText("Saving…");
+  for (let at = 0; at < 6; at++) await page.keyboard.press("Backspace");
+  release();
+  await expect.poll(async () => (await read(page, item)).version).toBeGreaterThan(item.version + 1);
+  expect(await words(page, item)).toContain('"Original"');
+  await expect(editor).toHaveText("Original");
+  await expect(field).toContainText("Saved");
+  await page.unroute(`**/issues/${item.id}`);
+
+  // The same for the title.
+  const title = view(page, item).getByRole("textbox", { name: "Title" });
+  release = await hold(page, `**/issues/${item.id}`, "PATCH");
+  await title.fill("Wrong title");
+  await title.press("Enter");
+  await expect(title).toHaveAttribute("aria-busy", "true");
+  await title.fill(item.title);
+  await title.blur();
+  release();
+  await expect(title).toHaveAttribute("aria-busy", "false");
+  await expect.poll(async () => (await read(page, item)).title).toBe(item.title);
+  await expect(title).toHaveValue(item.title);
+  await page.unroute(`**/issues/${item.id}`);
+
+  // The first save fails after typing went on; the second one, already waiting, brings everything.
+  let fail = () => {};
+  const failing = new Promise<void>((resolve) => { fail = resolve; });
+  let first = true;
+  await page.route(`**/issues/${item.id}`, async (route) => {
+    if (route.request().method() !== "PATCH" || !first) { await route.continue(); return; }
+    first = false;
+    await failing;
+    await route.abort();
+  });
+  await editor.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" one");
+  await expect(field).toContainText("Saving…");
+  await page.keyboard.type(" two");
+  await expect(field).toContainText("Saving…");
+  fail();
+  await expect.poll(() => words(page, item)).toContain("Original one two");
+  await expect(field).toContainText("Saved");
+  await expect(field.getByRole("alert")).toHaveCount(0);
+});
+
+test("a comment takes no typing while it is sent, and waits for a file still uploading", async ({ page, browser }) => {
+  await signIn(page, browser);
+  const item = await make(page, `Send ${run}`);
+  await openIssue(page, item);
+  const box = view(page, item).getByRole("textbox", { name: "Add a comment" });
+  const answer = await hold(page, `**/issues/${item.id}/comments`, "POST");
+  await box.click();
+  await page.keyboard.type("First");
+  await page.keyboard.press("Enter");
+  await expect(box).toHaveAttribute("contenteditable", "false");
+  await page.keyboard.type("lost?");
+  await expect(box).toHaveText("First");
+  answer();
+  await expect(box).toHaveText("");
+  await expect(box).toBeFocused();
+  await page.keyboard.type("Second");
+  await expect(box).toHaveText("Second");
+  // A refused comment leaves the box ready to go on where the caret was.
+  await page.unroute(`**/issues/${item.id}/comments`);
+  await page.route(`**/issues/${item.id}/comments`, (route) => route.request().method() === "POST" ? route.abort() : route.continue());
+  await page.keyboard.press("Enter");
+  await expect(view(page, item).locator(".composer [role=alert]")).toBeVisible();
+  await expect(box).toBeFocused();
+  await page.keyboard.type(" try");
+  await expect(box).toHaveText("Second try");
+  await page.unroute(`**/issues/${item.id}/comments`);
+
+  const uploaded = await hold(page, "**/attachments/*/content", "PUT");
+  await view(page, item).locator(".composer input[type=file]").setInputFiles({ name: "log.txt", mimeType: "text/plain", buffer: Buffer.from("log") });
+  await expect(view(page, item).locator(".composer")).toContainText("Uploading.");
+  await expect(page.getByRole("button", { name: "Send comment" })).toBeDisabled();
+  await box.click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect(box).toHaveText("Second try");
+  uploaded();
+  await expect(box.locator("a")).toHaveText("log.txt");
+  await page.keyboard.press("Enter");
+  await expect(box).toHaveText("");
+  const sent = await commentsOf(page, item);
+  expect(sent).toHaveLength(2);
+  expect(sent.join()).toContain("log.txt");
+});
+
+test("a title not saved yet outlives the view, and leaving the page asks", async ({ page, browser }) => {
+  await signIn(page, browser);
+  const item = await make(page, `Kept ${run}`);
+  await openIssue(page, item);
+  const title = view(page, item).getByRole("textbox", { name: "Title" });
+  const close = () => page.getByRole("button", { name: "Close issue" }).click();
+  const reopen = () => page.locator(`[data-issue="${item.id}"] a`).click();
+  // Closed while the save fails: opened again, the title is there and is saved.
+  await page.route(`**/issues/${item.id}`, (route) => route.request().method() === "PATCH" ? route.abort() : route.continue());
+  await title.fill(`Mine ${run}`);
+  await close();
+  await expect(title).toHaveCount(0);
+  await page.unroute(`**/issues/${item.id}`);
+  await reopen();
+  await expect(title).toHaveValue(`Mine ${run}`);
+  await expect.poll(async () => (await read(page, item)).title).toBe(`Mine ${run}`);
+  // Typed on while a save runs, then closed and opened again before the answer: saved whole, and no conflict with itself.
+  const release = await hold(page, `**/issues/${item.id}`, "PATCH");
+  await title.press("End");
+  await page.keyboard.type(" and");
+  await title.press("Enter");
+  await expect(title).toHaveAttribute("aria-busy", "true");
+  await page.keyboard.type(" more");
+  await close();
+  await expect(title).toHaveCount(0);
+  await reopen();
+  await expect(title).toHaveValue(`Mine ${run} and more`);
+  release();
+  await expect.poll(async () => (await read(page, item)).title).toBe(`Mine ${run} and more`);
+  await expect(title).toHaveAttribute("aria-busy", "false");
+  await expect(view(page, item).locator(".title-field .notice")).toHaveCount(0);
+  let asked = 0;
+  page.on("dialog", (dialog) => { asked++; void dialog.accept(); });
+  await page.reload();
+  expect(asked, "nothing is left unsaved").toBe(0);
+  await title.press("End");
+  await page.keyboard.type(" typed");
+  await page.reload();
+  expect(asked, "a typed title asks").toBe(1);
+});
+
+test("custom field values typed during a save, or before the properties were hidden, are kept", async ({ page, browser }) => {
+  await signIn(page, browser);
+  const field = (name: string) => call<{ id: string }>(page, "POST", `${ws}/fields`, { name: `${name} ${run}`, kind: "short-text", active: true });
+  const [one, two] = [await field("One"), await field("Two")];
+  const p = await call<{ version: number }>(page, "GET", `${ws}/projects/${id}`);
+  await call(page, "PUT", `${ws}/projects/${id}/issue-types/bug`, { active: true, fields: [one, two].map((item) => ({ fieldId: item.id, required: false })) }, at(p.version));
+  const item = await make(page, `Fields ${run}`, { type: "bug" });
+  await openIssue(page, item);
+  const release = await hold(page, `**/issues/${item.id}`, "PATCH");
+  await page.locator(".issue-aside").getByRole("button", { name: new RegExp(`^One ${run}`, "u") }).click();
+  await page.getByRole("textbox", { name: `One ${run}` }).fill("first");
+  await page.getByRole("button", { name: "Save fields" }).click();
+  await page.getByRole("textbox", { name: `Two ${run}` }).fill("second");
+  release();
+  await expect.poll(async () => JSON.stringify((await read(page, item)).customFields)).toContain("first");
+  await expect(page.locator(".prop-unsaved")).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: `Two ${run}` })).toHaveValue("second");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Properties", exact: true }).click();
+  await expect(page.locator(".issue-aside")).toHaveCount(0);
+  await page.getByRole("button", { name: "Properties", exact: true }).click();
+  await page.locator(".issue-aside").getByRole("button", { name: new RegExp(`^Two ${run}`, "u") }).click();
+  await page.getByRole("button", { name: "Save fields" }).click();
+  await expect.poll(async () => JSON.stringify((await read(page, item)).customFields)).toContain("second");
+  await expect(page.locator(".prop-unsaved")).toHaveCount(0);
+});
+
+test("trying a failed property save again keeps what someone else did meanwhile", async ({ page, browser }) => {
+  await signIn(page, browser);
+  const label = async (name: string) => (await call<{ id: string }>(page, "POST", `${ws}/labels`, { name: `${name}-${run}`, projectId: id })).id;
+  const [mine, theirs] = [await label("mine"), await label("theirs")];
+  const item = await make(page, `Retry ${run}`);
+  await openIssue(page, item);
+  let failing = true;
+  await page.route(`**/issues/${item.id}`, (route) => failing && route.request().method() === "PATCH" ? route.abort() : route.continue());
+  const aside = page.locator(".issue-aside");
+  await aside.locator("[data-prop=Labels]").click();
+  await page.getByRole("option", { name: `mine-${run}` }).click();
+  await page.keyboard.press("Escape");
+  await expect(aside).toContainText("Your labels edit is still here.");
+  await aside.locator("[data-prop=Priority]").click();
+  await page.getByRole("option", { name: "Low" }).click();
+  await expect(aside).toContainText("Your priority edit is still here.");
+  await mateEdits(item, { labelIds: [theirs], priority: "urgent" });
+  await expect(aside.locator("[data-prop=Labels]")).toContainText(`theirs-${run}`);
+  failing = false;
+  // A list takes both; one value asks.
+  await aside.getByRole("button", { name: "Try again" }).last().click();
+  await expect.poll(async () => (await call<{ labelIds: string[] }>(page, "GET", `${ws}/issues/${item.id}`)).labelIds.sort()).toEqual([mine, theirs].sort());
+  await aside.getByRole("button", { name: "Try again" }).click();
+  await expect(aside).toContainText("This issue changed since you started editing");
+  expect((await read(page, item)).priority).toBe("urgent");
+  await aside.getByRole("button", { name: "Save my edits over the newer version" }).click();
+  await expect.poll(async () => (await read(page, item)).priority).toBe("low");
+});
+
+test("Edit comment asks before it drops what was typed", async ({ page, browser }) => {
+  await signIn(page, browser);
+  const item = await make(page, `Edit ${run}`);
+  await call(page, "POST", `${ws}/issues/${item.id}/comments`, { body: text("As posted") }, at(item.version));
+  await openIssue(page, item);
+  const edit = async () => {
+    await page.getByRole("button", { name: "More actions for the comment by You" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+  };
+  const dialog = page.getByRole("dialog", { name: "Edit comment" });
+  const field = dialog.getByRole("textbox", { name: "Comment" });
+  const question = page.getByRole("dialog", { name: "Discard your changes?" });
+  await edit();
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await edit();
+  await expect(field).toBeFocused();
+  await page.keyboard.type(" and rewritten");
+  await page.keyboard.press("Escape");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(field).toHaveText("As posted and rewritten");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await question.getByRole("button", { name: "Discard" }).click();
+  await expect(dialog).toHaveCount(0);
+  await edit();
+  await expect(field).toHaveText("As posted");
+  await page.keyboard.type(" again");
+  await dialog.getByRole("button", { name: "Save comment" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await commentsOf(page, item)).join()).toContain("As posted again");
+});
+
+test("a long description is saved when its tab is hidden", async ({ page, browser }) => {
+  await signIn(page, browser);
+  const item = await make(page, `Long ${run}`, { description: { ...text(""), content: Array.from({ length: 70 }, () => text("x".repeat(990)).content[0]) } });
+  await openIssue(page, item);
+  const editor = view(page, item).getByRole("textbox", { name: "Description" });
+  await editor.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" the end");
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => words(page, item)).toContain(" the end");
+  await expect(view(page, item).locator(".description-field [role=alert]")).toHaveCount(0);
+});
+
+test("a description meets no conflict over a mentioned issue's new name or its own save, and follows the project's archive", async ({ page, browser }) => {
+  await signIn(page, browser);
+  const target = await make(page, `Target ${run}`);
+  const mention = { type: "issueRef", attrs: { id: target.id, key: target.key } };
+  const item = await make(page, `Mentions ${run}`, { description: { schemaVersion: 1, type: "doc", content: [{ type: "paragraph", content: [mention, { type: "text", text: " start" }] }] } });
+  await openIssue(page, item);
+  const field = view(page, item).locator(".description-field");
+  const editor = field.getByRole("textbox", { name: "Description" });
+  await expect(editor).toContainText(`Target ${run}`);
+  await mateEdits(target, { title: `Renamed target ${run}` });
+  await editor.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" mine");
+  await mateEdits(item, { priority: "high" });
+  await expect.poll(() => words(page, item)).toContain(" start mine");
+  await expect(field.getByRole("alert")).toHaveCount(0);
+
+  // Closed and opened again before the closing save is answered.
+  const release = await hold(page, `**/issues/${item.id}`, "PATCH");
+  await page.keyboard.type(" again");
+  await page.getByRole("button", { name: "Close issue" }).click();
+  await expect(editor).toHaveCount(0);
+  await page.locator(`[data-issue="${item.id}"] a`).click();
+  await expect(editor).toContainText("mine again");
+  release();
+  await expect(field).toContainText("Saved");
+  await expect(field.getByRole("alert")).toHaveCount(0);
+  expect(await words(page, item)).toContain("mine again");
+
+  // A project of its own, archived and back while the issue is open.
+  const other = await call<{ id: string; version: number }>(page, "POST", `${ws}/projects`, { slug: `closing-${run}`, key: `C${run.toUpperCase()}`, name: `Closing ${run}`, visibility: "workspace" });
+  const last = await call<Issue>(page, "POST", `${ws}/issues`, { projectId: other.id, title: `Last ${run}`, description: text("Words") });
+  await go(page, `project=${other.id}&issue=${last.key}`);
+  await expect(editor).toHaveCount(0);
+  const words2 = view(page, last).getByRole("textbox", { name: "Description" });
+  await expect(words2).toHaveAttribute("contenteditable", "true");
+  const version = async () => at((await call<{ version: number }>(page, "GET", `${ws}/projects/${other.id}`)).version);
+  await call(page, "POST", `${ws}/projects/${other.id}/archive`, undefined, await version());
+  await expect(words2).toHaveAttribute("contenteditable", "false");
+  await call(page, "POST", `${ws}/projects/${other.id}/restore`, undefined, await version());
+  await expect(words2).toHaveAttribute("contenteditable", "true");
+});
+
+test("another project keeps the priority, due date and files of a new issue", async ({ page, browser }) => {
+  await signIn(page, browser);
+  await go(page, "page=home");
+  await page.getByRole("button", { name: "New issue" }).first().click();
+  const form = page.locator(".new-issue-form");
+  const chip = (name: RegExp) => form.getByRole("button", { name });
+  await form.getByLabel("Title").fill(`Moved ${run}`);
+  await chip(/^Priority/u).click();
+  await page.getByRole("option", { name: "High" }).click();
+  await chip(/^Due date/u).click();
+  await page.getByLabel("Needs to be completed by this date").fill("2027-03-01");
+  await page.keyboard.press("Enter");
+  await form.locator("input[type=file]").setInputFiles({ name: "kept.txt", mimeType: "text/plain", buffer: Buffer.from("kept") });
+  const before = await chip(/^Project/u).textContent();
+  await chip(/^Project/u).click();
+  await page.locator("[role=option][aria-selected=false]:visible").first().click();
+  await expect(chip(/^Project/u)).not.toHaveText(before ?? "");
+  await expect(chip(/^Priority/u)).toContainText("High");
+  await expect(chip(/^Due date/u)).toContainText("2027");
+  await expect(form.getByRole("list", { name: "Files to attach" })).toContainText("kept.txt");
+});
