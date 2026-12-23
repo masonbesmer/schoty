@@ -142,6 +142,9 @@ export function samePlace(a: string, b: string): boolean {
   return params(a) === params(b);
 }
 
+/** The route of the address now, for work that ends after the page it began on may have gone. */
+export const currentRoute = (): Route => read();
+
 export function useRoute(): Route {
   const [route, setRoute] = useState(read);
   useEffect(() => {

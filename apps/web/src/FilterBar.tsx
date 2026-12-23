@@ -13,7 +13,7 @@ import { fieldGone } from "./grouping.ts";
 import { priorities, priorityLabel, statusesOf, useEpics, useLabelsOf, useMilestonesOf, usePeople, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { Picker } from "./Picker.tsx";
-import { navigate, useRoute } from "./route.ts";
+import { currentRoute, navigate, useRoute } from "./route.ts";
 import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.ts";
 
 type Input = "values" | "date" | "datetime" | "number" | "text" | "url";
@@ -327,8 +327,11 @@ export function SaveToView({ view, chips }: { view: SavedView; chips: Chip[] }) 
           query: withFilter(query, combine(query.filter, toFilter(chips))) },
       }));
       await refresh();
-      navigate({ ...route, filter: undefined }, true);
       announce(`Saved to ${view.name}.`);
+      // The person may have gone elsewhere, or changed the filter, meanwhile.
+      const now = currentRoute();
+      if ((["workspace", "project", "tab", "view", "page", "filter"] as const).some((name) => now[name] !== route[name])) return;
+      navigate({ ...now, filter: undefined }, true);
       focusAfter(() => document.querySelector(".filter-bar .filter-add"));
     })}>Save to view</button>
     <Alert>{action.error}</Alert>
