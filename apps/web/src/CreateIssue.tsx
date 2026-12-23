@@ -1,7 +1,7 @@
 import { NavIcon, PriorityIcon, TypeIcon } from "@schoty/design-tokens";
 import { labelOptions } from "./labels.tsx";
 import type { RichTextDoc } from "@schoty/sdk";
-import { Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
 import { api, APIError, data, message, requestKey } from "./api.ts";
@@ -78,16 +78,22 @@ export function CreateIssue({ project: fixed, parent, type, returnFocus, onClose
   const project = fixed ?? writable.find((item) => item.id === chosen);
   const name = parent ? `New sub-issue of ${parent.key}` : fixed ? `New issue in ${fixed.name}` : "New issue";
   const choices = (fixed ? [fixed] : writable).map((item) => ({ id: item.id, label: `${item.key} ${item.name}`, icon: <NavIcon name="boards" /> }));
+  // What another project can take too outlives the change of project: the priority, the due date and the files.
+  const [own, setOwn] = useState<Partial<Values>>({});
+  const [staged, setStaged] = useState<File[]>([]);
   // Another project remounts the form and with it this chip; focus goes to the new chip, not the page (A04-6).
   const projectChip = <span className="new-issue-project" ref={chipBox}><Chip label="Project" small text={choices.find((item) => item.id === project?.id)?.label ?? ""} placeholder="Project" icon={<NavIcon name="boards" />}
     fixed={fixed && "The project of the page you opened this from"} popup={(close) => <SelectPopup label="Project" search="Search…" items={choices} selected={project ? [project.id] : []}
       onPick={(value) => {
         close();
-        flushSync(() => { setChosen(value); update({ project: value }); });
+        flushSync(() => {
+          setChosen(value); update({ project: value });
+          setOwn(({ priority, dueDate }) => ({ ...(priority !== undefined && { priority }), ...(dueDate !== undefined && { dueDate }) }));
+        });
         chipBox.current?.querySelector<HTMLElement>(".prop-value")?.focus();
       }} />} /></span>;
   return <Dialog title={name} returnFocus={returnFocus} onClose={onClose} className="new-issue" bare>
-    {project ? <IssueForm key={project.id} project={project} parent={parent} type={type} draft={draft} update={update} projectChip={projectChip} onClose={onClose} done={(issue) => {
+    {project ? <IssueForm key={project.id} project={project} parent={parent} type={type} draft={draft} update={update} own={own} setOwn={setOwn} staged={staged} setStaged={setStaged} projectChip={projectChip} onClose={onClose} done={(issue) => {
       clear();
       onClose();
       // From the project's Board page, which leaves the backlog out, the page then says where the issue went.
@@ -113,8 +119,10 @@ function Head({ children, onClose }: { children: ReactNode; onClose: () => void 
 /** The create shortcut as this platform writes it (ADR 0133). */
 const shortcut = /Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘ Enter" : "Ctrl Enter";
 
-function IssueForm({ project, parent, type, draft, update, projectChip, onClose, done }: {
-  project: Project; parent: Issue | undefined; type: string | undefined; draft: Draft; update: (next: Partial<Draft>) => void; projectChip: ReactNode; onClose: () => void; done: (issue: Issue) => void;
+function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, setStaged, projectChip, onClose, done }: {
+  project: Project; parent: Issue | undefined; type: string | undefined; draft: Draft; update: (next: Partial<Draft>) => void;
+  /** What the user picked. A chip nobody touched shows the chosen template's value, so changing the template keeps the picks (P11-011). */
+  own: Partial<Values>; setOwn: Dispatch<SetStateAction<Partial<Values>>>; staged: File[]; setStaged: Dispatch<SetStateAction<File[]>>; projectChip: ReactNode; onClose: () => void; done: (issue: Issue) => void;
 }) {
   const { workspace, user } = useScope();
   const refresh = useRefresh();
@@ -130,8 +138,6 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
   const files = useRef<HTMLInputElement>(null);
   const [typeKey, setTypeKey] = useState(type ?? "");
   const [templateId, setTemplateId] = useState("");
-  // What the user picked. A chip nobody touched shows the chosen template's value, so changing the template keeps the picks (P11-011).
-  const [own, setOwn] = useState<Partial<Values>>({});
   const choose = (next: Partial<Values>) => { setOwn((now) => ({ ...now, ...next })); };
   // A sub-issue starts in its parent's milestone while that milestone is open (QA A17-7); a pick, "No milestone" included, replaces it.
   const [picked, setMilestone] = useState<string>();
@@ -139,7 +145,6 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
   const milestone = picked ?? inherited;
   const [ownFields, setFields] = useState<FieldValues>({});
   const [parentRef, setParentRef] = useState<Ref>();
-  const [staged, setStaged] = useState<File[]>([]);
   // A required field left empty, said before anything is sent (A07-2).
   const [missing, setMissing] = useState<{ text: string; ids: string[] }>();
   const fieldsChip = useRef<HTMLDivElement>(null);
@@ -254,7 +259,7 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
       <div className="new-issue-description">
         <Suspense fallback={<Loading>Loading editor…</Loading>}>
           {/* The editor reads its placeholder once, so a template change remounts it (the text is the draft's). */}
-          <DescriptionEditor key={templateId} doc={draft.description ?? textDoc("")} people={mentionable} onChange={(doc) => { update({ description: doc }); }}
+          <DescriptionEditor key={templateId} busy={action.busy} doc={draft.description ?? textDoc("")} people={mentionable} onChange={(doc) => { update({ description: doc }); }}
             resolveIssueKey={resolveIssueKey} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add a description…"} />
         </Suspense>
       </div>
