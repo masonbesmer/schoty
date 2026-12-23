@@ -749,7 +749,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           focusAfter(() => rowLink(results.map((r) => r.id)));
         }} />}
       {list.ready && !backlogMode && items.length === 0 && (filter || !statuses || grouping !== "status") && <p>{filter ? "No issues match these filters." : "No issues yet."}</p>}
-      {list.ready && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={listed} properties={properties} fieldColumns={fieldColumns}
+      {list.ready && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows layout="table" issues={listed} properties={properties} fieldColumns={fieldColumns}
         grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={editable ? { selected, onSelect: select } : undefined} onShown={setShownIds} blocked={route.blocked !== "hide"}
         project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts}
         more={perStatus ? groupMore : undefined} notes={retiredNotes} partial={list.more} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
