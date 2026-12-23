@@ -221,3 +221,46 @@ test("P07-012, P10-003, P09-015, P02-005: focus moves on when an action takes it
   await openProject(page, name, "Milestones");
   await expect(page.locator("#main-content h1")).toBeFocused();
 });
+
+test("a page the person scrolled away from stays where they are when their action ends", async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 1000, height: 500 });
+  for (let at = 0; at < 14; at++) {
+    const item = await issue(page, `Away ${String(at)} ${run}`);
+    await call(page, "DELETE", `/workspaces/${workspace}/issues/${item.id}`, undefined, 204, { "If-Match": `"${String(item.version)}"` });
+  }
+  await page.goto(`/?workspace=${workspace}&project=${project}&trash=1`);
+  const restore = page.getByRole("button", { name: /^Restore /u });
+  await expect(restore).toHaveCount(14);
+  let go: () => void = () => undefined;
+  await page.route("**/restore", async (route) => { await new Promise<void>((resolve) => { go = resolve; }); await route.continue(); });
+  const scrolled = () => page.evaluate(() => scrollY);
+
+  // Scrolled up meanwhile: the next row gets focus, and the page stays.
+  await restore.nth(12).click();
+  expect(await scrolled()).toBeGreaterThan(200);
+  await page.mouse.wheel(0, -5_000);
+  await expect.poll(scrolled).toBe(0);
+  go();
+  await expect(restore).toHaveCount(13);
+  await expect(restore.nth(12)).toBeFocused();
+  expect(await scrolled()).toBe(0);
+
+  // Not scrolled: the next row comes into view with its focus, also after a double click.
+  await restore.nth(11).dblclick();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.matches("button:not(:disabled)"))).toBe(false);
+  go();
+  await expect(restore).toHaveCount(12);
+  await expect(restore.nth(11)).toBeFocused();
+  await expect(restore.nth(11)).toBeInViewport();
+
+  // Pressed elsewhere: focus stays out of it.
+  const search = page.getByRole("combobox", { name: /^Search/u }).or(page.getByRole("searchbox")).first();
+  await restore.nth(5).click();
+  await search.click();
+  go();
+  await expect(restore).toHaveCount(11);
+  await page.waitForTimeout(300);
+  await expect(search).toBeFocused();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});

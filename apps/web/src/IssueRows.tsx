@@ -5,6 +5,7 @@ import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Checklist, Form, FormError, useAction } from "./forms.tsx";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, TypeLabel } from "./Badges.tsx";
 import { useIssueMenu } from "./IssueMenu.tsx";
+import { focusNext } from "./focus.ts";
 import { fieldValueText, shownFields, useNames, type Selection } from "./IssueTable.tsx";
 import { groupIssues, type FieldDefinition, type Grouping } from "./grouping.ts";
 import { rowColumns, type Column } from "./display.ts";
@@ -185,13 +186,12 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
   const rows = useRef<HTMLUListElement>(null);
   const [adding, setAdding] = useState(false);
   // After Show more, focus moves to the first issue it loaded, since the button may be gone (nothing left to load).
-  const focusFrom = useRef<number>(undefined);
+  const next = useRef<{ from: number; focus: () => void }>(undefined);
   const loaded = group.issues.length;
   useEffect(() => {
-    const from = focusFrom.current;
-    if (from === undefined || loaded <= from) return;
-    rows.current?.querySelectorAll<HTMLAnchorElement>(":scope > li .row-title > a")[from]?.focus();
-    focusFrom.current = undefined;
+    if (!next.current || loaded <= next.current.from) return;
+    next.current.focus();
+    next.current = undefined;
   }, [loaded]);
   const all = selection !== undefined && group.issues.length > 0 && group.issues.every((issue) => selection.selected.has(issue.id));
   const status = group.status;
@@ -221,7 +221,10 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
       onClose={() => { setAdding(false); add.current?.focus(); }} />}
     {!collapsed && <ul ref={rows} id={id} className="issue-rows">{children}</ul>}
     {!collapsed && more && more.remaining > 0 && <button type="button" className="quiet group-more" disabled={more.busy}
-      onClick={() => { focusFrom.current = loaded; more.load(); }}>
+      onClick={() => {
+        next.current = { from: loaded, focus: focusNext(() => rows.current?.querySelectorAll(":scope > li .row-title > a")[loaded]) };
+        more.load();
+      }}>
       {more.busy ? "Loading…" : `Show ${String(Math.min(more.page, more.remaining))} more`}<span className="visually-hidden"> in {group.label}</span></button>}
   </section>;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type SubmitEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { APIError, message } from "./api.ts";
-import { around, focusLost, settle, trigger } from "./focus.ts";
+import { actionRuns, around, focusLost, settle, trigger } from "./focus.ts";
 
 /** Why an action failed: the text, the fields it is about (names, or the control itself) and the form it was run from. */
 export type Failure = { text: string; fields: (string | HTMLElement)[]; code?: string | undefined; form?: string | undefined; /** Seconds to wait before trying again. */ retryAfter?: number | undefined };
@@ -47,7 +47,7 @@ export function useAction() {
     started.current = undefined;
     if (!focusLost()) return;
     if (origin.from.isConnected && !origin.from.matches(":disabled")) origin.from.focus({ preventScroll: true });
-    settle([], origin.from, origin.path, { since: origin.since });
+    settle([], origin.from, origin.path, { since: origin.since, began: origin.since });
   }, [busy]);
   useEffect(() => {
     if (!failure || failure.form) return;
@@ -57,12 +57,14 @@ export function useAction() {
   }, [failure]);
   async function run(action: () => Promise<void>, from = trigger()) {
     if (busy) return;
-    started.current = from && { from, path: around(from), since: performance.now() };
+    const since = performance.now();
+    started.current = from && { from, path: around(from), since };
+    const ended = actionRuns(since);
     const form = formOf(from, id);
     setBusy(true);
     setFailure(undefined);
     try { await action(); } catch (reason) { setFailure(failureOf(reason, form)); }
-    finally { setBusy(false); }
+    finally { ended(); setBusy(false); }
   }
   return {
     id, busy, failure, error: failure && !failure.form ? failure.text : "", run,

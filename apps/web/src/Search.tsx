@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { api, data, message } from "./api.ts";
 import { StatusLozenge } from "./Badges.tsx";
+import { focusNext } from "./focus.ts";
 import { Alert } from "./forms.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { counted } from "./naming.ts";
@@ -126,9 +127,10 @@ export function SearchResults({ q: asked }: { q: string }) {
   const total = results.data?.pages[0]?.total ?? 0;
   const more = async () => {
     const before = new Set(items.map((item) => item.id));
-    await results.fetchNextPage();
     // Like the issue lists: focus goes to the first result that was not there before.
-    requestAnimationFrame(() => { [...list.current?.querySelectorAll<HTMLElement>("[data-result]") ?? []].find((link) => !before.has(link.dataset.result ?? ""))?.focus(); });
+    const moveOn = focusNext(() => [...list.current?.querySelectorAll<HTMLElement>("[data-result]") ?? []].find((link) => !before.has(link.dataset.result ?? "")));
+    await results.fetchNextPage();
+    moveOn();
   };
   return <section aria-labelledby="search-title" className="search-results">
     <h2 id="search-title">Results for “{q}”</h2>

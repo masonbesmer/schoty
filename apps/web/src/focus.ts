@@ -14,7 +14,12 @@ const LOST_MS = 1000;
 // The control used last. A press on a button does not focus it in Safari, and a control disabled while its action runs loses
 // focus, so document.activeElement alone does not say what started an action.
 let used: { control: HTMLElement; at: number } | undefined;
-let pressed = 0;
+/** The person's last press, or Tab: where it was and when. */
+let pressed: { at: number; on: Element | undefined } = { at: 0, on: undefined };
+/** When the person last scrolled. */
+let scrolled = 0;
+/** When the actions now running began. */
+const running = new Set<number>();
 /** The running move that has a target to look for; only the latest runs. */
 let sought: { start: number } | undefined;
 if (typeof document !== "undefined") {
@@ -22,8 +27,24 @@ if (typeof document !== "undefined") {
   document.addEventListener("focusin", (event) => { const control = controlAt(event); if (control) used = { control, at: -Infinity }; }, true);
   // A press on nothing leaves whatever was used before.
   document.addEventListener("click", (event) => { const control = controlAt(event); used = control ? { control, at: performance.now() } : undefined; }, true);
-  document.addEventListener("pointerdown", () => { pressed = performance.now(); }, true);
+  document.addEventListener("pointerdown", (event) => { pressed = { at: performance.now(), on: event.target instanceof Element ? event.target : undefined }; }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Tab") pressed = { at: performance.now(), on: undefined };
+    // With Alt the arrows move a card or row, which the page follows.
+    if (!event.altKey && ["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(event.key)) scrolled = performance.now();
+  }, true);
+  for (const type of ["wheel", "touchmove"]) document.addEventListener(type, () => { scrolled = performance.now(); }, { capture: true, passive: true });
 }
+
+/** Marks an action as running, so that a focus move at its end knows what the person did meanwhile. Returns its end. */
+export function actionRuns(since: number): () => void {
+  running.add(since);
+  return () => { running.delete(since); };
+}
+/** When the action that now moves focus began: the last one started of those running, else this moment. */
+const actionBegan = () => running.size > 0 ? Math.max(...running) : performance.now();
+/** The person pressed somewhere else since. A second press on the control that started it (a double click) is no going elsewhere. */
+const wentOn = (began: number, from: Element | undefined) => pressed.at > began && !(pressed.on && from?.contains(pressed.on));
 
 const active = () => document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : undefined;
 
@@ -86,14 +107,17 @@ export function focusAfter(...targets: Target[]) {
 export function focusNext(target: Target): () => void {
   const from = trigger();
   const path = around(from);
-  return () => { settle([target], from, path, { leave: true }); };
+  const began = performance.now();
+  return () => { settle([target], from, path, { leave: true, began }); };
 }
 
 /**
  * `focusAfter` for a control recorded earlier with what was `around` it. With `leave`, focus also leaves a control that stays.
  * `since` is when the action began: a move that this action asked for by name comes before one that has nowhere of its own to go.
+ * `began` is when the person started what ends here: nothing moves once they pressed elsewhere since, and once they scrolled
+ * since, focus moves without scrolling the page back to a place they left.
  */
-export function settle(targets: Target[], from: HTMLElement | undefined, path: Element[], { leave = false, since = performance.now() - 200 } = {}) {
+export function settle(targets: Target[], from: HTMLElement | undefined, path: Element[], { leave = false, since = performance.now() - 200, began = actionBegan() } = {}) {
   const start = performance.now();
   // Looked up again until found. Without any, a short wait is enough: a control that was only disabled gets focus back.
   const seeking = targets.some((target) => typeof target === "function" || typeof target === "string");
@@ -101,19 +125,20 @@ export function settle(targets: Target[], from: HTMLElement | undefined, path: E
   if (seeking) sought = own;
   let at: Element | undefined = from;
   let lostAt: number | undefined;
+  const move = () => targets.some((target) => focusOn(target, { preventScroll: scrolled > began }));
   const done = () => {
     const now = performance.now();
     // The person pressed somewhere, or a later action moves focus.
-    if (pressed > start || (seeking ? sought !== own : sought && sought.start >= since)) return true;
+    if (wentOn(began, from) || (seeking ? sought !== own : sought && sought.start >= since)) return true;
     if (!focusLost()) {
       lostAt = undefined;
       // Something else took focus.
       if (document.activeElement !== at || now - start > WATCH_MS) return true;
-      if (leave && targets.some((target) => focusOn(target))) { leave = false; at = active(); }
+      if (leave && move()) { leave = false; at = active(); }
       return false;
     }
     // What took it is watched too: a page that is still loading may draw its heading again.
-    if (targets.some((target) => focusOn(target))) { at = active(); return false; }
+    if (move()) { at = active(); return false; }
     lostAt ??= now;
     if (now - lostAt <= (seeking ? LOST_MS : 150)) return false;
     fallBack(path);
@@ -128,12 +153,20 @@ export function settle(targets: Target[], from: HTMLElement | undefined, path: E
 
 /**
  * Shows a part of the page that an action opened or that replaced the one in view (a detail panel under a table): waits
- * for it to be drawn, focuses it (its heading, by id) and brings it into view when it is not already.
+ * for it to be drawn, focuses it (its heading, by id) and brings it into view when it is not already. A person who meanwhile
+ * pressed elsewhere or moved focus keeps it; one who scrolled keeps their place, and gets focus only when nothing has it.
  */
 export function focusSoon(id: string) {
   const start = performance.now();
+  const began = actionBegan();
+  const from = trigger();
   const step = () => {
+    if (wentOn(began, from)) return;
     const element = document.getElementById(id);
+    if (element && scrolled > began) {
+      if (focusLost()) focusOn(element, { preventScroll: true });
+      return;
+    }
     if (element && focusOn(element, { preventScroll: true })) {
       const { top, bottom } = element.getBoundingClientRect();
       // A heading at the bottom edge would leave its section below the fold.
