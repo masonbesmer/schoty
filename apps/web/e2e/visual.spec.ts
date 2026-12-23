@@ -25,15 +25,15 @@ test("board and issue panel", async ({ page }) => {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
-  const workspace = (await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string; slug: string }[] })
+  const workspace = (await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string; slug: string }[] })
     .items.find((o) => o.slug === "workspace")?.id ?? "";
-  const created = await page.request.post(`/api/v2/workspaces/${workspace}/projects`, {
+  const created = await page.request.post(`/api/v4/workspaces/${workspace}/projects`, {
     headers: { Origin: base }, data: { slug: "visual", key: "VIS", name: "Visual fixtures" },
   });
   expect(created.status()).toBe(201);
   const project = (await created.json() as { id: string }).id;
-  const me = (await (await page.request.get("/api/v2/me")).json() as { id: string }).id;
-  const label = async (name: string) => (await (await page.request.post(`/api/v2/workspaces/${workspace}/labels`, {
+  const me = (await (await page.request.get("/api/v4/me")).json() as { id: string }).id;
+  const label = async (name: string) => (await (await page.request.post(`/api/v4/workspaces/${workspace}/labels`, {
     headers: { Origin: base }, data: { projectId: project, name },
   })).json() as { id: string }).id;
   const labels = [await label("docs"), await label("release"), await label("web")];
@@ -45,12 +45,12 @@ test("board and issue panel", async ({ page }) => {
     { title: "Review backup schedule", priority: "low", type: "task" },
   ];
   for (const issue of fixtures) {
-    const res = await page.request.post(`/api/v2/workspaces/${workspace}/issues`, {
+    const res = await page.request.post(`/api/v4/workspaces/${workspace}/issues`, {
       headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, ...issue },
     });
     expect(res.status(), issue.title).toBe(201);
   }
-  const issuePath = async (key: string) => `/api/v2/workspaces/${workspace}/issues/${(await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/by-key/${key}`)).json() as { id: string }).id}`;
+  const issuePath = async (key: string) => `/api/v4/workspaces/${workspace}/issues/${(await (await page.request.get(`/api/v4/workspaces/${workspace}/issues/by-key/${key}`)).json() as { id: string }).id}`;
   const blocker = await issuePath("VIS-4");
   const blocks = await page.request.post(`${blocker}/relations`, {
     headers: { Origin: base, "Idempotency-Key": crypto.randomUUID(), "If-Match": (await page.request.get(blocker)).headers().etag ?? "" },
@@ -83,7 +83,7 @@ test("board and issue panel", async ({ page }) => {
   }
 
   // The same board with every card field off, through the view's stored display (ADR 0074).
-  const viewPath = `/api/v2/workspaces/${workspace}/views/${new URL(boardUrl).searchParams.get("view") ?? ""}`;
+  const viewPath = `/api/v4/workspaces/${workspace}/views/${new URL(boardUrl).searchParams.get("view") ?? ""}`;
   const stored = await page.request.get(viewPath);
   const view = await stored.json() as { name: string; scope: string; scopeId: string; query: object; display: object };
   expect((await page.request.put(viewPath, {

@@ -402,7 +402,7 @@ func (s *Service) UpdatePlugin(ctx context.Context, actor, workspace, id uuid.UU
 		}
 		action := "plugin.updated"
 		if in.Enabled != nil && *in.Enabled != enabled {
-			if *in.Enabled && current.manifest.APIVersion != 2 {
+			if *in.Enabled && current.manifest.APIVersion != 4 {
 				return ErrPluginOutdated
 			}
 			enabled = *in.Enabled

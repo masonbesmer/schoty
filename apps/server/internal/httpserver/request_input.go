@@ -32,29 +32,29 @@ import (
 // publicRoutes are the operations the contract marks `security: []`; everything else is for a caller
 // this server knows. A workspace invitation is answered by someone who is not a member yet.
 var publicRoutes = map[string]bool{
-	"GET /api/v2/health":                                 true,
-	"GET /api/v2/ready":                                  true,
-	"GET /api/v2/instance":                               true,
-	"GET /api/v2/public/boards/{token}":                  true,
-	"GET /api/v2/public/boards/s/{slug}":                 true,
-	"POST /api/v2/setup":                                 true,
-	"POST /api/v2/auth/login":                            true,
-	"POST /api/v2/invites/redeem":                        true,
-	"POST /api/v2/auth/password-reset":                   true,
-	"POST /api/v2/auth/passkey/options":                  true,
-	"POST /api/v2/auth/passkey":                          true,
-	"GET /api/v2/auth/authorize":                         true,
-	"POST /api/v2/auth/token":                            true,
-	"GET /api/v2/auth/oidc/start":                        true,
-	"GET /api/v2/auth/oidc/callback":                     true,
-	"POST /api/v2/workspaces/{workspace}/invites/redeem": true,
+	"GET /api/v4/health":                                 true,
+	"GET /api/v4/ready":                                  true,
+	"GET /api/v4/instance":                               true,
+	"GET /api/v4/public/boards/{token}":                  true,
+	"GET /api/v4/public/boards/s/{slug}":                 true,
+	"POST /api/v4/setup":                                 true,
+	"POST /api/v4/auth/login":                            true,
+	"POST /api/v4/invites/redeem":                        true,
+	"POST /api/v4/auth/password-reset":                   true,
+	"POST /api/v4/auth/passkey/options":                  true,
+	"POST /api/v4/auth/passkey":                          true,
+	"GET /api/v4/auth/authorize":                         true,
+	"POST /api/v4/auth/token":                            true,
+	"GET /api/v4/auth/oidc/start":                        true,
+	"GET /api/v4/auth/oidc/callback":                     true,
+	"POST /api/v4/workspaces/{workspace}/invites/redeem": true,
 }
 
 // headAsGet serves HEAD on an API route as its GET without the body, which net/http drops. The method
 // is changed before routing, so every check keyed by method and route sees the GET it stands for.
 func headAsGet(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodHead && strings.HasPrefix(r.URL.Path, "/api/v2/") && r.URL.Path != "/api/v2/events" {
+		if r.Method == http.MethodHead && strings.HasPrefix(r.URL.Path, "/api/v4/") && r.URL.Path != "/api/v4/events" {
 			get := *r
 			get.Method = http.MethodGet
 			r = &get
@@ -121,8 +121,8 @@ type operationInput struct {
 // anyQuery are the operations another party sends people to with parameters of its own: OAuth 2.0 (RFC 6749, 3.1 and
 // 4.1.2) has both sides ignore the ones they do not know.
 var anyQuery = map[string]bool{
-	"GET /api/v2/auth/authorize":     true,
-	"GET /api/v2/auth/oidc/callback": true,
+	"GET /api/v4/auth/authorize":     true,
+	"GET /api/v4/auth/oidc/callback": true,
 }
 
 // operationInputs reads each route's input from the generated code. The generated router registers the wrapper method

@@ -638,7 +638,7 @@ function UpgradeNotice({ notices, workspace }: { notices: UseQueryResult<Notice[
       <li>Organizations are now workspaces.</li>
       <li>Teams are gone. Team access became direct project grants{settings ? <>, shown in <a href={href(settings)}
         onClick={(event) => { follow(event, settings); }}>Settings → Projects</a></> : ""}.</li>
-      <li>API clients, plugins and agent adapters must move to <code>/api/v2</code>. Plugins must be enabled again after review.</li>
+      <li>API clients, plugins and agent adapters must move to the workspace paths of the API (<code>/api/v4</code> since Schoty 4.0). Plugins must be enabled again after review.</li>
     </ul></details>
     <p><a href="https://github.com/masonbesmer/schoty/releases/tag/v2.0.0">Schoty 2.0 release notes</a></p>
     <Alert>{action.error}</Alert>

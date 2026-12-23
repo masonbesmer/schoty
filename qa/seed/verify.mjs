@@ -29,7 +29,7 @@ try {
   await browser.close(); process.exit(1);
 }
 // Ids come from the API with the browser's own session (same origin).
-const api = async (p) => { const r = await page.request.get(`${base}/api/v2${p}`); return r.ok() ? r.json() : {}; };
+const api = async (p) => { const r = await page.request.get(`${base}/api/v4${p}`); return r.ok() ? r.json() : {}; };
 const pages = async (p) => { const items = []; let cursor; do { const r = await api(p + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "")); items.push(...(r.items ?? [])); cursor = r.nextCursor; } while (cursor); return items; };
 const wss = (await api("/workspaces")).items ?? [];
 const ws = (env.workspace ? wss.find((w) => w.name === env.workspace || w.slug === env.workspace) : wss.find((w) => w.slug === "workspace")) ?? wss[0];

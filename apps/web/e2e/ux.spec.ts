@@ -12,9 +12,9 @@ async function audit(page: Page, name: string) {
 }
 
 async function starterWorkspace(page: Page) {
-  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  const workspaces = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] };
   for (const workspace of workspaces.items) {
-    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { key: string }[] };
+    const projects = await (await page.request.get(`/api/v4/workspaces/${workspace.id}/projects`)).json() as { items: { key: string }[] };
     if (projects.items.some((project) => project.key === "START")) return workspace.id;
   }
   throw new Error("starter workspace not found");
@@ -142,7 +142,7 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   // The workspace switcher is at the top of the navigator (ADR 0168): a menu by mouse, and by keyboard.
   const nav = page.getByRole("complementary", { name: "Workspace navigation" });
   const workspaces = page.getByRole("menu", { name: "Workspaces" });
-  const target = (await (await page.request.get(`/api/v2/workspaces/${workspace}`)).json() as { name: string }).name;
+  const target = (await (await page.request.get(`/api/v4/workspaces/${workspace}`)).json() as { name: string }).name;
   await nav.getByRole("button", { name: `Workspace: ${target}` }).click();
   const other = (await workspaces.getByRole("menuitemradio").allTextContents()).find((name) => name !== target);
   if (!other) throw new Error("a second workspace is needed");
@@ -150,6 +150,9 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   await expect(nav.getByRole("button", { name: `Workspace: ${other}`, exact: true })).toBeVisible();
   const switcher = nav.getByRole("button", { name: `Workspace: ${other}` });
   await expect(switcher).toBeVisible();
+  // While the new workspace loads, its outline draws the switcher but does not let it open (P02-013): the areas are
+  // links only in the loaded navigator.
+  await expect(nav.getByRole("navigation", { name: "Areas" })).toBeVisible();
   await switcher.focus();
   await page.keyboard.press("Enter");
   await expect(workspaces.getByRole("menuitemradio", { name: other, exact: true })).toHaveAttribute("aria-checked", "true");
@@ -191,8 +194,8 @@ test("keyboard-only navigation, moves, and resizing", async ({ page }) => {
   // Earlier specs usually leave a Backlog card; run on its own, this one adds it.
   await expect(page.getByRole("region", { name: /^Backlog \d+ cards?$/u })).toBeVisible();
   if (await page.getByRole("region", { name: "Backlog 0 cards", exact: true }).isVisible()) {
-    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace}/projects`)).json() as { items: { id: string; key: string }[] };
-    const created = await page.request.post(`/api/v2/workspaces/${workspace}/issues`, {
+    const projects = await (await page.request.get(`/api/v4/workspaces/${workspace}/projects`)).json() as { items: { id: string; key: string }[] };
+    const created = await page.request.post(`/api/v4/workspaces/${workspace}/issues`, {
       headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
       data: { projectId: projects.items.find((item) => item.key === "START")?.id, title: "Keyboard card" },
     });

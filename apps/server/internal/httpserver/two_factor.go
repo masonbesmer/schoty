@@ -14,7 +14,7 @@ const twoFactorRequiredTitle = "This workspace requires two-step verification. S
 	"if you have one, sign out and sign in again with your passkey, or with your password and authenticator code."
 
 // workspaceRoutePrefix marks the workspace-scoped routes of the generated API.
-const workspaceRoutePrefix = "/api/v2/workspaces/{workspace}"
+const workspaceRoutePrefix = "/api/v4/workspaces/{workspace}"
 
 // openWhileRefused are the workspace routes a person refused by the two-factor policy
 // may still call: read the workspace, list and revoke their API tokens, remove their

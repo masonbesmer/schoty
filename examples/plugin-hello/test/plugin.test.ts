@@ -20,7 +20,7 @@ const COMMENT_TEXT = "Hello from plugin-hello";
 
 let cookie = "";
 async function api(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
-  const response = await fetch(base + "/api/v2" + path, {
+  const response = await fetch(base + "/api/v4" + path, {
     method,
     headers: { Origin: base, Cookie: cookie, ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -59,7 +59,7 @@ function step(name: string) {
 }
 
 step("bootstrap the workspace admin");
-const setup = await fetch(base + "/api/v2/setup", {
+const setup = await fetch(base + "/api/v4/setup", {
   method: "POST",
   headers: { Origin: base, "Content-Type": "application/json" },
   body: JSON.stringify({ setupToken, email: "plugin-admin@example.test", displayName: "Plugin admin", password: "plugin test fixture password" }),

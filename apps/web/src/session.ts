@@ -11,7 +11,7 @@ let leaving = false;
 const listeners = new Set<() => void>();
 
 export const endsSession = (path: string, status: number, code: string | undefined) =>
-  status === 401 && code === "unauthenticated" && !path.startsWith("/api/v2/auth/");
+  status === 401 && code === "unauthenticated" && !path.startsWith("/api/v4/auth/");
 
 export function endSession() {
   if (ended || leaving) return;

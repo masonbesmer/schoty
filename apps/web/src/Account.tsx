@@ -253,7 +253,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         </> : <button type="button" className="secondary" disabled={action.busy} onClick={() => { action.run(async () => {
           // Linking leaves the page, where nothing can ask for the password: ask before.
           if ((data(await api.GET("/me")).recentAuthSeconds ?? 0) < 60) throw new ConfirmPassword();
-          location.assign("/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "link", next: "/account" }).toString());
+          location.assign("/api/v4/auth/oidc/start?" + new URLSearchParams({ mode: "link", next: "/account" }).toString());
         }); }}>Link {instance.oidcProvider}</button>}
       </section>}
       <section className="panel" aria-labelledby="sessions-title">

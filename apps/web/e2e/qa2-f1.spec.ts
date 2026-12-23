@@ -9,7 +9,7 @@ test.describe.configure({ mode: "serial", timeout: 120_000 });
 const run = Date.now().toString(36).slice(-6);
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
 }
@@ -40,7 +40,7 @@ async function workflow(page: Page, workspace: string, name: string, transitions
 
 /** A project whose Task type follows a closed workflow: Ship (To do → Done) needs the Resolution field. */
 async function gated(page: Page, workspace: string, suffix: string) {
-  const etag = async (id: string) => (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${id}`)).headers().etag ?? "";
+  const etag = async (id: string) => (await page.request.get(`/api/v4/workspaces/${workspace}/projects/${id}`)).headers().etag ?? "";
   const gate = await project(page, workspace, `gate-${suffix}-${run}`, `G${suffix.toUpperCase()}${run.toUpperCase()}`, `Gate ${suffix} ${run}`);
   const field = await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/fields`, { name: `Resolution ${suffix} ${run}`, kind: "short-text", active: true }, {}, 201);
   await call(page, "PUT", `/workspaces/${workspace}/projects/${gate}/issue-types/task`, { active: true, fields: [{ fieldId: field.id, required: false }] }, { "If-Match": await etag(gate) });

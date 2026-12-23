@@ -10,7 +10,7 @@ const run = Date.now().toString(36).slice(-6);
 const phone = { width: 390, height: 844 };
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method !== "GET" && { "Idempotency-Key": crypto.randomUUID() }), ...headers }, ...(body && { data: body }),
   });
   expect(response.ok(), `${method} ${path}: ${String(response.status())} ${await response.text()}`).toBe(true);
@@ -56,7 +56,7 @@ async function queue(page: Page, title: string, ask?: object) {
     await call(page, "POST", `${ws}/approvals/${queued.approvals[0]?.id ?? ""}/approve`, {});
     // The adapter is another client, without the person's session.
     const agent = async (path: string, body: object) => {
-      const response = await fetch(`${base}/api/v2${ws}/agent-runs/${queued.id}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` }, body: JSON.stringify(body) });
+      const response = await fetch(`${base}/api/v4${ws}/agent-runs/${queued.id}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` }, body: JSON.stringify(body) });
       expect(response.ok, `${path}: ${String(response.status)}`).toBe(true);
       return await response.json() as { fence: number; leaseSecret: string };
     };
@@ -256,7 +256,7 @@ test("P05-002, P25-009: labels of one name show their scope in pickers and are o
   const own = await call<{ id: string }>(page, "POST", `${ws}/labels`, { name: `twin-${run}`, projectId: project });
   // New pairs are refused, but older ones stay: the workspace's twin is added to what the server lists.
   const twin = crypto.randomUUID();
-  await page.route("**/api/v2/workspaces/*/labels?*", async (route) => {
+  await page.route("**/api/v4/workspaces/*/labels?*", async (route) => {
     const response = await route.fetch();
     const body = await response.json() as { items: object[] };
     await route.fulfill({ response, json: { ...body, items: [...body.items, { id: twin, name: `Twin-${run}` }] } });

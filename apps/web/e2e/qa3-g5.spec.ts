@@ -8,7 +8,7 @@ test.describe.configure({ mode: "serial", timeout: 120_000 });
 const run = Date.now().toString(36).slice(-6);
 
 async function call<T>(page: Page, method: "GET" | "POST", path: string, body?: object, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }) }, ...(body && { data: body }),
   });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);

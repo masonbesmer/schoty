@@ -18,7 +18,7 @@ import (
 func TestAuditViewer(t *testing.T) {
 	d, owner, a, b, ownerID := bootServer(t, httpserver.Deps{})
 	ctx := context.Background()
-	workspaceA, workspaceB := strings.TrimPrefix(a, "/api/v2/workspaces/"), strings.TrimPrefix(b, "/api/v2/workspaces/")
+	workspaceA, workspaceB := strings.TrimPrefix(a, "/api/v4/workspaces/"), strings.TrimPrefix(b, "/api/v4/workspaces/")
 	admin, adminID := registerWorkspaceMember(t, owner, a, "admin@example.test", "admin")
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	guest, _ := registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")
@@ -76,25 +76,25 @@ func TestAuditViewer(t *testing.T) {
 		if body := list(bot, a+"/audit-events", nil, 403); body["code"] != "token_not_allowed" {
 			t.Fatalf("token: %v", body)
 		}
-		if body := list(bot, "/api/v2/admin/audit-events", nil, 403); body["code"] != "token_not_allowed" {
+		if body := list(bot, "/api/v4/admin/audit-events", nil, 403); body["code"] != "token_not_allowed" {
 			t.Fatalf("token admin: %v", body)
 		}
 		list(outsider, a+"/audit-events", nil, 404)
 		list(admin, b+"/audit-events", nil, 404)
-		list(owner, "/api/v2/workspaces/00000000-0000-7000-8000-000000000002/audit-events", nil, 404)
+		list(owner, "/api/v4/workspaces/00000000-0000-7000-8000-000000000002/audit-events", nil, 404)
 		if got := ids(list(owner, b+"/audit-events", test, 200)); !slices.Equal(got, []string{bEvent}) {
 			t.Fatalf("workspace b events: %v", got)
 		}
-		list(admin, "/api/v2/admin/audit-events", nil, 403)
-		list(outsider, "/api/v2/admin/audit-events", nil, 403)
+		list(admin, "/api/v4/admin/audit-events", nil, 403)
+		list(outsider, "/api/v4/admin/audit-events", nil, 403)
 		for _, c := range []*client{owner, member} {
-			if got := ids(list(c, "/api/v2/admin/audit-events", test, 200)); !slices.Equal(got, []string{instEvent}) {
+			if got := ids(list(c, "/api/v4/admin/audit-events", test, 200)); !slices.Equal(got, []string{instEvent}) {
 				t.Fatalf("instance events: %v", got)
 			}
 		}
 		// Unfiltered, the instance list holds no workspace's events and a workspace list no
 		// other workspace's or instance events.
-		all := append(ids(list(owner, "/api/v2/admin/audit-events", url.Values{"limit": {"200"}}, 200)),
+		all := append(ids(list(owner, "/api/v4/admin/audit-events", url.Values{"limit": {"200"}}, 200)),
 			ids(list(owner, b+"/audit-events", url.Values{"limit": {"200"}}, 200))...)
 		if slices.Contains(all, aEvent) || slices.Contains(all, aOutsider) || slices.Contains(all, aGone) {
 			t.Fatal("workspace a event leaked")
@@ -127,7 +127,7 @@ func TestAuditViewer(t *testing.T) {
 				t.Fatalf("non-member actor: %v", byID[id])
 			}
 		}
-		inst := list(owner, "/api/v2/admin/audit-events", test, 200)["items"].([]any)[0].(map[string]any)
+		inst := list(owner, "/api/v4/admin/audit-events", test, 200)["items"].([]any)[0].(map[string]any)
 		if inst["actorDisplayName"] != "Owner" || inst["clientIp"] != "192.0.2.1" {
 			t.Fatalf("instance event: %v", inst)
 		}
@@ -172,7 +172,7 @@ func TestAuditViewer(t *testing.T) {
 				t.Errorf("%s: %v, want %v", c.q.Encode(), got, c.want)
 			}
 		}
-		if got := ids(list(owner, "/api/v2/admin/audit-events", url.Values{"action": {"test."}, "targetType": {"member"}}, 200)); got != nil {
+		if got := ids(list(owner, "/api/v4/admin/audit-events", url.Values{"action": {"test."}, "targetType": {"member"}}, 200)); got != nil {
 			t.Errorf("instance targetType: %v", got)
 		}
 		for _, q := range []url.Values{{"action": {strings.Repeat("a", 101)}}, {"targetType": {strings.Repeat("t", 101)}}} {
@@ -234,7 +234,7 @@ func TestAuditViewer(t *testing.T) {
 		tooEarly := uint64(time.Date(0, 12, 31, 0, 0, 0, 0, time.UTC).UnixMicro())
 		for _, bad := range []url.Values{{"limit": {"201"}}, {"limit": {"0"}}, {"cursor": {"garbage"}}, {"cursor": {"AAAAAAAAAAAAAAAAAAAAAA"}},
 			{"cursor": {farCursor(tooLate)}}, {"cursor": {farCursor(tooEarly)}}, {"cursor": {farCursor(1 << 63)}}} {
-			for _, path := range []string{a + "/audit-events", "/api/v2/admin/audit-events"} {
+			for _, path := range []string{a + "/audit-events", "/api/v4/admin/audit-events"} {
 				if body := list(owner, path, bad, 422); body["code"] != "invalid_audit_query" {
 					t.Errorf("%s %v: %v", path, bad, body)
 				}
@@ -281,17 +281,17 @@ func TestAuditViewer(t *testing.T) {
 		if _, err := d.Owner.Exec(ctx, `UPDATE users SET is_instance_admin = true WHERE id = $1`, instID); err != nil {
 			t.Fatal(err)
 		}
-		list(inst, "/api/v2/admin/audit-events", nil, 200)
+		list(inst, "/api/v4/admin/audit-events", nil, 200)
 		if _, err := d.Owner.Exec(ctx, `UPDATE users SET is_instance_admin = false WHERE id = $1`, instID); err != nil {
 			t.Fatal(err)
 		}
-		if body := list(inst, "/api/v2/admin/audit-events", nil, 403); body["code"] != "forbidden" {
+		if body := list(inst, "/api/v4/admin/audit-events", nil, 403); body["code"] != "forbidden" {
 			t.Fatalf("demoted instance admin: %v", body)
 		}
 		if _, err := d.Owner.Exec(ctx, `UPDATE users SET is_instance_admin = true, status = 'disabled' WHERE id = $1`, instID); err != nil {
 			t.Fatal(err)
 		}
-		if body := list(inst, "/api/v2/admin/audit-events", nil, 401); body["code"] != "unauthenticated" {
+		if body := list(inst, "/api/v4/admin/audit-events", nil, 401); body["code"] != "unauthenticated" {
 			t.Fatalf("disabled instance admin: %v", body)
 		}
 	})

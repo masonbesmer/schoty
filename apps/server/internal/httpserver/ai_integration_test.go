@@ -144,7 +144,7 @@ func TestModelProvidersBudgetsAndAssist(t *testing.T) {
 		t.Fatalf("recent auth: %v", out)
 	}
 	issueRequest(t, owner, 200, "PATCH", workspace+"/model-providers/"+providerID, fieldObject{"priceVersion": "2026-12b"}, `"1"`, "")
-	workspaceRequest(t, owner, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	workspaceRequest(t, owner, 204, "POST", "/api/v4/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
 
 	// V4-8 L1: the sealed key stays with its host; another scheme, host or port needs it again.
 	moved := strings.Replace(fakeSrv.URL, ":"+fakeSrv.URL[strings.LastIndex(fakeSrv.URL, ":")+1:], ":1", 1)
@@ -384,7 +384,7 @@ func TestAIReviewFixes(t *testing.T) {
 	if out, _ := issueRequest(t, owner, 403, "POST", workspace+"/budgets", budgetBody, "", ""); out["code"] != "recent_auth_required" {
 		t.Fatalf("budget create: %v", out)
 	}
-	workspaceRequest(t, owner, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	workspaceRequest(t, owner, 204, "POST", "/api/v4/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
 	budget, _ := issueRequest(t, owner, 201, "POST", workspace+"/budgets", budgetBody, "", "")
 	budgetPath := workspace + "/budgets/" + budget["id"].(string)
 	issueRequest(t, owner, 422, "PUT", budgetPath, fieldObject{"limitTokens": 1999, "currency": "EUR"}, `"1"`, "")
@@ -403,7 +403,7 @@ func TestAIReviewFixes(t *testing.T) {
 		t.Fatal(err)
 	}
 	issueRequest(t, owner, 403, "DELETE", budgetPath, nil, `"1"`, "")
-	workspaceRequest(t, owner, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	workspaceRequest(t, owner, 204, "POST", "/api/v4/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
 	issueRequest(t, owner, 204, "DELETE", budgetPath, nil, `"1"`, "")
 
 	// A provider deleted during the call: the reservation is settled and the call logged without it.

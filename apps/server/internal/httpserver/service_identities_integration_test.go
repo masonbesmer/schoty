@@ -55,10 +55,10 @@ func TestServiceIdentitiesAndTokens(t *testing.T) {
 	grantFixture(t, owner, eng, botID, "contributor")
 
 	// It cannot sign in, have its password reset, or accept an invitation.
-	if out, _ := workspaceRequest(t, anon, 401, "POST", "/api/v2/auth/login", map[string]string{"email": email, "password": workspaceFixturePassword}, sameOrigin); out["code"] != "invalid_credentials" {
+	if out, _ := workspaceRequest(t, anon, 401, "POST", "/api/v4/auth/login", map[string]string{"email": email, "password": workspaceFixturePassword}, sameOrigin); out["code"] != "invalid_credentials" {
 		t.Fatalf("login: %v", out)
 	}
-	workspaceRequest(t, owner, 404, "POST", "/api/v2/admin/users/"+botID+"/password-reset", nil, sameOrigin)
+	workspaceRequest(t, owner, 404, "POST", "/api/v4/admin/users/"+botID+"/password-reset", nil, sameOrigin)
 	invite, _ := issueWorkspaceInvite(t, owner, workspaceB, email, "member")
 	workspaceRequest(t, anon, 409, "POST", workspaceB+"/invites/redeem", signupInvite(invite), sameOrigin)
 
@@ -70,7 +70,7 @@ func TestServiceIdentitiesAndTokens(t *testing.T) {
 	if out, _ := issueRequest(t, owner, 403, "POST", tokens, fieldObject{"name": "ci", "scopes": []string{"issues:read"}}, "", ""); out["code"] != "recent_auth_required" {
 		t.Fatalf("recent auth: %v", out)
 	}
-	workspaceRequest(t, owner, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	workspaceRequest(t, owner, 204, "POST", "/api/v4/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
 	// The field error says what an expiry may be (A11-7).
 	if out, _ := issueRequest(t, owner, 422, "POST", tokens, fieldObject{"name": "ci", "scopes": []string{"issues:read"}, "expiresAt": time.Now().AddDate(1, 1, 0)}, "", ""); !strings.Contains(fmt.Sprint(out["fieldErrors"]), "Choose an expiry in the future") {
 		t.Fatalf("expiry title: %v", out)
@@ -110,14 +110,14 @@ func TestServiceIdentitiesAndTokens(t *testing.T) {
 	}
 	issueRequest(t, botClient, 404, "GET", workspaceB+"/issues", nil, "", "")
 	issueRequest(t, botClient, 404, "GET", workspaceB, nil, "", "")
-	for _, op := range [][2]string{{"GET", "/api/v2/me"}, {"GET", "/api/v2/me/sessions"}, {"GET", "/api/v2/workspaces"}, {"GET", workspace + "/members"},
-		{"GET", workspace + "/service-identities"}, {"GET", workspace + "/me/api-tokens"}, {"GET", workspace + "/export"}, {"GET", "/api/v2/admin/invites"},
+	for _, op := range [][2]string{{"GET", "/api/v4/me"}, {"GET", "/api/v4/me/sessions"}, {"GET", "/api/v4/workspaces"}, {"GET", workspace + "/members"},
+		{"GET", workspace + "/service-identities"}, {"GET", workspace + "/me/api-tokens"}, {"GET", workspace + "/export"}, {"GET", "/api/v4/admin/invites"},
 		{"DELETE", workspace + "/issues/" + issue["id"].(string)}} {
 		if out, _ := issueRequest(t, botClient, 403, op[0], op[1], nil, "", ""); out["code"] != "token_not_allowed" {
 			t.Fatalf("%s %s: %v", op[0], op[1], out)
 		}
 	}
-	issueRequest(t, botClient, 401, "GET", "/api/v2/events", nil, "", "")
+	issueRequest(t, botClient, 401, "GET", "/api/v4/events", nil, "", "")
 
 	readOnly, _ := issueRequest(t, owner, 201, "POST", tokens, fieldObject{"name": "reader", "scopes": []string{"issues:read"}}, "", "")
 	reader := &client{t: t, srv: owner.srv, bearer: readOnly["secret"].(string)}
@@ -225,8 +225,8 @@ func TestTokenRevocationAndImportedServiceUsers(t *testing.T) {
 	personal, _ := issueRequest(t, member, 201, "POST", workspace+"/me/api-tokens", fieldObject{"name": "laptop", "scopes": []string{"issues:read"}}, "", "")
 	token := &client{t: t, srv: owner.srv, bearer: personal["secret"].(string)}
 	issueRequest(t, token, 200, "GET", workspace, nil, "", "")
-	reset, _ := workspaceRequest(t, owner, 201, "POST", "/api/v2/admin/users/"+memberID+"/password-reset", nil, sameOrigin)
-	workspaceRequest(t, &client{t: t, srv: owner.srv}, 204, "POST", "/api/v2/auth/password-reset", map[string]string{"token": reset["token"].(string), "password": "a brand new long password"}, sameOrigin)
+	reset, _ := workspaceRequest(t, owner, 201, "POST", "/api/v4/admin/users/"+memberID+"/password-reset", nil, sameOrigin)
+	workspaceRequest(t, &client{t: t, srv: owner.srv}, 204, "POST", "/api/v4/auth/password-reset", map[string]string{"token": reset["token"].(string), "password": "a brand new long password"}, sameOrigin)
 	issueRequest(t, token, 401, "GET", workspace, nil, "", "")
 	if n := count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'api_token.revoked_all' AND target_id = $1 AND details->>'count' = '1'`, memberID); n != 1 {
 		t.Fatalf("token revocation audit: %d", n)
@@ -235,7 +235,7 @@ func TestTokenRevocationAndImportedServiceUsers(t *testing.T) {
 	bot, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": "Import bot"}, "", "")
 	botID := bot["id"].(string)
 	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO project_grants (workspace_id, project_id, user_id, role)
-		SELECT workspace_id, id, $2, 'contributor' FROM projects WHERE workspace_id = $1 LIMIT 1`, strings.TrimPrefix(workspace, "/api/v2/workspaces/"), botID); err != nil {
+		SELECT workspace_id, id, $2, 'contributor' FROM projects WHERE workspace_id = $1 LIMIT 1`, strings.TrimPrefix(workspace, "/api/v4/workspaces/"), botID); err != nil {
 		t.Fatal(err)
 	}
 	code, archive := rawRequest(t, owner, "GET", workspace+"/export?format=archive", "", nil)
@@ -246,7 +246,7 @@ func TestTokenRevocationAndImportedServiceUsers(t *testing.T) {
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE users SET email = 'moved-' || email, email_normalized = 'moved-' || email_normalized WHERE id = $1`, botID); err != nil {
 		t.Fatal(err)
 	}
-	code, imported := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=copy&name=Copy", "application/zip", archive)
+	code, imported := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=copy&name=Copy", "application/zip", archive)
 	if code != 201 || strings.Contains(string(imported), "service.invalid") || strings.Contains(string(imported), "Import bot") {
 		t.Fatalf("import: %d %s", code, imported)
 	}
@@ -268,7 +268,7 @@ func TestTokenRevocationAndImportedServiceUsers(t *testing.T) {
 	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'member')`, copyID, botID); err != nil {
 		t.Fatal(err)
 	}
-	copyWorkspace := "/api/v2/workspaces/" + copyID
+	copyWorkspace := "/api/v4/workspaces/" + copyID
 	workspaceRequest(t, owner, 403, "PATCH", copyWorkspace+"/members/"+botID, map[string]string{"role": "admin"}, workspacePrecondition(workspaceVersion(t, owner, copyWorkspace)))
 	workspaceRequest(t, owner, 204, "DELETE", copyWorkspace+"/members/"+botID, nil, workspacePrecondition(workspaceVersion(t, owner, copyWorkspace)))
 	workspaceRequest(t, owner, 403, "DELETE", workspace+"/members/"+botID, nil, workspacePrecondition(workspaceVersion(t, owner, workspace)))

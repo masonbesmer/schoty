@@ -10,7 +10,7 @@ const run = Date.now().toString(36).slice(-6);
 const memberPassword = "prop p2 member fixture password only";
 
 async function call<T>(page: Page, method: "GET" | "POST" | "DELETE", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return (status === 204 ? undefined : await response.json()) as T;
 }
@@ -84,9 +84,9 @@ test("A02-4, A01-8: the authenticator setup shows a QR code; one request signs o
 
     await person.page.getByRole("button", { name: "Sign out all other sessions" }).click();
     await expect(person.page.getByRole("status").filter({ hasText: /Signed out of \d+ other sessions?\./u })).toBeVisible();
-    expect((await other.request.get("/api/v2/me")).status()).toBe(401);
-    expect((await third.request.get("/api/v2/me")).status()).toBe(401);
-    expect((await person.page.request.get("/api/v2/me")).status()).toBe(200);
+    expect((await other.request.get("/api/v4/me")).status()).toBe(401);
+    expect((await third.request.get("/api/v4/me")).status()).toBe(401);
+    expect((await person.page.request.get("/api/v4/me")).status()).toBe(200);
   } finally {
     // A failed close must not hide the error of the journey itself.
     await other.close().catch(() => undefined);

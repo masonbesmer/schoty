@@ -126,9 +126,10 @@ var csrfExempt = map[string]bool{}
 // automation rules), which ignore cookies.
 func isGitWebhook(r *http.Request) bool {
 	parts := strings.Split(r.URL.Path, "/")
-	// /api/v2/workspaces/..., or the /api/v1/orgs/... webhook URLs kept for senders (ADR 0083).
+	// /api/v4/workspaces/..., or the /api/v2/workspaces/... and /api/v1/orgs/... webhook URLs kept for senders
+	// (ADR 0083, ADR 0182).
 	if r.Method != http.MethodPost || len(parts) < 7 || parts[1] != "api" ||
-		!(parts[2] == "v2" && parts[3] == "workspaces" || parts[2] == "v1" && parts[3] == "orgs") {
+		!((parts[2] == "v4" || parts[2] == "v2") && parts[3] == "workspaces" || parts[2] == "v1" && parts[3] == "orgs") {
 		return false
 	}
 	// .../git/connections/{connection}/webhook, or .../automations/{rule}/webhook (automation inbound webhook).
@@ -137,7 +138,7 @@ func isGitWebhook(r *http.Request) bool {
 }
 
 // probeRoutes answer without a caller, so a failed credential lookup does not refuse them.
-var probeRoutes = map[string]bool{"/api/v2/health": true, "/api/v2/ready": true}
+var probeRoutes = map[string]bool{"/api/v4/health": true, "/api/v4/ready": true}
 
 // headerKey holds the response headers, so a strict handler can add one (Retry-After).
 type headerKey struct{}

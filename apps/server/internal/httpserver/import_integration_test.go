@@ -131,10 +131,10 @@ func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 	}
 
 	// Only instance administrators import.
-	if code, _ := rawRequest(t, member, "POST", "/api/v2/workspaces/import?slug=nope&name=Nope", "application/zip", archive); code != 403 {
+	if code, _ := rawRequest(t, member, "POST", "/api/v4/workspaces/import?slug=nope&name=Nope", "application/zip", archive); code != 403 {
 		t.Fatalf("member import: %d", code)
 	}
-	code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=imported&name=Imported", "application/zip", archive)
+	code, body := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=imported&name=Imported", "application/zip", archive)
 	if code != 201 {
 		t.Fatalf("import: %d %s", code, body)
 	}
@@ -145,7 +145,7 @@ func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 		Accounts  []struct{ Email, Role string } `json:"matchedAccounts"`
 	}
 	mustDecode(t, body, &result)
-	b := "/api/v2/workspaces/" + result.Workspace.ID
+	b := "/api/v4/workspaces/" + result.Workspace.ID
 	if len(archive) <= 1<<20 {
 		t.Fatalf("archive should exceed 1 MiB, is %d bytes", len(archive))
 	}
@@ -246,25 +246,25 @@ func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 		t.Fatal("source changed")
 	}
 	// The same archive imports again under another slug; the slug must be free.
-	if code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=imported-again&name=Again", "application/zip", archive); code != 201 {
+	if code, body := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=imported-again&name=Again", "application/zip", archive); code != 201 {
 		t.Fatalf("second import: %d %s", code, body)
 	}
-	if code, _ := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=imported&name=Dup", "application/zip", archive); code != 409 {
+	if code, _ := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=imported&name=Dup", "application/zip", archive); code != 409 {
 		t.Fatalf("taken slug: %d", code)
 	}
 
 	// Hostile or damaged archives create nothing.
-	workspaces, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	workspaces, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/workspaces", nil, nil)
 	var other string
 	for _, o := range workspaces["items"].([]any) {
 		if id := o.(map[string]any)["id"].(string); !strings.Contains(a, id) && !strings.Contains(b, id) {
-			other = "/api/v2/workspaces/" + id
+			other = "/api/v4/workspaces/" + id
 			break
 		}
 	}
 	_, strangerID := registerWorkspaceMember(t, owner, other, "stranger@example.test", "member")
 	foreignProject := leafID(createProjectFixture(t, owner, other, "foreign", "FOREIGN", "Foreign"))
-	workspacesBefore, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	workspacesBefore, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/workspaces", nil, nil)
 	bad := map[string][]byte{
 		"tampered file": rezip(t, archive, func(name string, data []byte) []byte {
 			if strings.HasPrefix(name, "attachments/") {
@@ -354,7 +354,7 @@ func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 		}, nil),
 	}
 	for name, payload := range bad {
-		code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=bad-one&name=Bad", "application/zip", payload)
+		code, body := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=bad-one&name=Bad", "application/zip", payload)
 		if code != 422 {
 			t.Errorf("%s: got %d %s", name, code, body)
 			continue
@@ -370,7 +370,7 @@ func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 			t.Errorf("%s: refusal %s", name, body)
 		}
 	}
-	workspacesAfter, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	workspacesAfter, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/workspaces", nil, nil)
 	if len(workspacesAfter["items"].([]any)) != len(workspacesBefore["items"].([]any)) {
 		t.Fatal("a failed import left a workspace behind")
 	}
@@ -409,13 +409,13 @@ func TestImportLimitsAndMarkdownRedaction(t *testing.T) {
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	body := bytes.Repeat([]byte("x"), 100<<10)
 	// Everyone but instance administrators is refused before the upload is read.
-	if code, _ := rawRequest(t, member, "POST", "/api/v2/workspaces/import?slug=x1&name=X", "application/zip", body); code != 403 {
+	if code, _ := rawRequest(t, member, "POST", "/api/v4/workspaces/import?slug=x1&name=X", "application/zip", body); code != 403 {
 		t.Fatalf("member import: %d", code)
 	}
-	if code, _ := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=x1&name=X", "text/plain", body); code != 415 {
+	if code, _ := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=x1&name=X", "text/plain", body); code != 415 {
 		t.Fatalf("content type: %d", code)
 	}
-	if code, _ := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=x1&name=X", "application/zip", body); code != 413 {
+	if code, _ := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=x1&name=X", "application/zip", body); code != 413 {
 		t.Fatalf("oversized upload: %d", code)
 	}
 	// A small ZIP whose export expands past the limit is refused without reading it all.
@@ -427,7 +427,7 @@ func TestImportLimitsAndMarkdownRedaction(t *testing.T) {
 	if bomb.Len() > 64<<10 {
 		t.Fatalf("bomb fixture too large: %d", bomb.Len())
 	}
-	if code, out := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=x1&name=X", "application/zip", bomb.Bytes()); code != 422 ||
+	if code, out := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=x1&name=X", "application/zip", bomb.Bytes()); code != 422 ||
 		!strings.Contains(string(out), "larger than this server accepts") {
 		t.Fatalf("expanding archive: %d %s", code, out)
 	}
@@ -562,7 +562,7 @@ func TestWorkspaceArchiveParentOrder(t *testing.T) {
 		t.Fatal("the reordered archive should start with a sub-issue")
 	}
 	for i, name := range []string{"exported", "children first"} {
-		code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=tree-"+strconv.Itoa(i)+"&name=Tree", "application/zip", imports[name])
+		code, body := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=tree-"+strconv.Itoa(i)+"&name=Tree", "application/zip", imports[name])
 		if code != 201 {
 			t.Fatalf("%s: import: %d %s", name, code, body)
 		}
@@ -570,7 +570,7 @@ func TestWorkspaceArchiveParentOrder(t *testing.T) {
 			Workspace struct{ ID string } `json:"workspace"`
 		}
 		mustDecode(t, body, &result)
-		b := "/api/v2/workspaces/" + result.Workspace.ID
+		b := "/api/v4/workspaces/" + result.Workspace.ID
 		parent := ""
 		for level := range 5 {
 			got, _ := issueRequest(t, owner, 200, "GET", b+"/issues/by-key/TREE-"+strconv.Itoa(5-level), nil, "", "")
@@ -595,11 +595,11 @@ func TestWorkspaceArchiveParentOrder(t *testing.T) {
 
 	// Waiting for a parent does not relax the checks: a parent that is not in the archive, in
 	// another project, or a cycle still refuses the archive and creates nothing.
-	workspaces, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	workspaces, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/workspaces", nil, nil)
 	var foreignIssue string
 	for _, o := range workspaces["items"].([]any) {
 		if id := o.(map[string]any)["id"].(string); !strings.Contains(a, id) && foreignIssue == "" {
-			w := "/api/v2/workspaces/" + id
+			w := "/api/v4/workspaces/" + id
 			row, _ := createGraphIssue(t, owner, w, createProjectFixture(t, owner, w, "foreign", "FOREIGN", "Foreign"), "Foreign", nil)
 			foreignIssue = row["id"].(string)
 		}
@@ -622,7 +622,7 @@ func TestWorkspaceArchiveParentOrder(t *testing.T) {
 			return bytes.Join(lines, []byte("\n"))
 		}, nil)
 	}
-	workspacesBefore, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	workspacesBefore, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/workspaces", nil, nil)
 	for name, payload := range map[string][]byte{
 		"unknown parent":              setParent(leafIssue, `"0190d9a4-1c2b-7d3e-8f40-123456789abc"`),
 		"parent in another workspace": setParent(leafIssue, `"`+foreignIssue+`"`),
@@ -636,7 +636,7 @@ func TestWorkspaceArchiveParentOrder(t *testing.T) {
 			return d
 		}, nil),
 	} {
-		code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=tree-bad&name=Bad", "application/zip", payload)
+		code, body := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=tree-bad&name=Bad", "application/zip", payload)
 		if code != 422 {
 			t.Errorf("%s: got %d %s", name, code, body)
 		}
@@ -646,7 +646,7 @@ func TestWorkspaceArchiveParentOrder(t *testing.T) {
 			t.Errorf("%s: refusal names the wrong cause: %s", name, body)
 		}
 	}
-	workspacesAfter, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	workspacesAfter, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/workspaces", nil, nil)
 	if len(workspacesAfter["items"].([]any)) != len(workspacesBefore["items"].([]any)) {
 		t.Fatal("a refused import left a workspace behind")
 	}
@@ -791,7 +791,7 @@ func TestWorkspaceArchiveRelationsAnyOrder(t *testing.T) {
 		return bytes.Join(lines, []byte("\n"))
 	}, nil)
 	for i, payload := range [][]byte{archive, archive, shuffled} {
-		code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=rel-"+strconv.Itoa(i)+"&name=Relations", "application/zip", payload)
+		code, body := rawRequest(t, owner, "POST", "/api/v4/workspaces/import?slug=rel-"+strconv.Itoa(i)+"&name=Relations", "application/zip", payload)
 		if code != 201 {
 			t.Fatalf("import %d: %d %s", i, code, body)
 		}
@@ -799,7 +799,7 @@ func TestWorkspaceArchiveRelationsAnyOrder(t *testing.T) {
 			Workspace struct{ ID string } `json:"workspace"`
 		}
 		mustDecode(t, body, &result)
-		b := "/api/v2/workspaces/" + result.Workspace.ID
+		b := "/api/v4/workspaces/" + result.Workspace.ID
 		for prefix, count := range map[string]int{"SEED": seedCount, "RAND": treeCount, "SMALL": 3} {
 			if got := relationSet(t, owner, b, prefix, count); !slices.Equal(got, want[prefix]) {
 				t.Fatalf("import %d, %s: relations and parents differ:\n got %v\nwant %v", i, prefix, got, want[prefix])

@@ -3196,3 +3196,54 @@ Evidence, all on 29f3128 (only docs after it):
 - CI (lint, unit, Go integration, image) passed. 315 web unit tests.
 
 Left as is: "Show more" in a status group reads the loaded pages again; a description closed while a file uploads gets the file in Attachments, not in the text; there is no error boundary around the page content.
+
+## Release gates for the next release, and the agent test in CI (2026-12-23, Claude Code)
+
+The operator asked for work in preparation for the production release. Run on `develop` at bd36fbb, on claudebox (Docker 29.10.2, 4 CPU, 7.8 GB); Go 1.27.5 and `rsync` ran through local shims (the `golang:1.27.5` image; a `tar` copy), as the host has neither. Production runs 3.1.0.
+
+| Gate | Command | Result |
+|---|---|---|
+| Upgrade from the running production version | `SCHOTY_UPGRADE_FROM=v3.1.0 deploy/upgrade-test.sh` | PASS: schema 141 → 155; 3 not-ready readiness samples (0.5 s apart) during the in-place upgrade; the 3.1.0 image refuses the upgraded schema; a 3.1.0 backup restores into a clean new install |
+| Rollback | `SCHOTY_ROLLBACK_FROM=v3.1.0 deploy/rollback-test.sh` | PASS: both images refuse the half-upgraded database; the pre-upgrade backup restores with 3.1.0 |
+| Restore | `deploy/restore-drill.sh` | PASS |
+| Agent adapter | `task test-agent`, its commands run by hand (no `task` on the host) | FAIL at bd36fbb, PASS (51 tests) after the fix below |
+
+**Found: `task test-agent` failed on `develop`.** Setup stopped with 422 `git_credential_rejected`. Since #79 the server checks a personal token by reading `/user` (not the rate limit, which GitHub answers without a token). `cmd/fakegit` got `/user` then; the fake GitHub API inside `apps/agent/integration_test.go` did not, and CI does not run `test-agent`, so nothing showed it. The entry of 2026-12-22 that says `test-agent` passed was written before that change to the credential check.
+- Fix: the test's fake serves `GET /user` in place of `/rate_limit`. Only the test changed. The adapter's code is the same as in v3.1.0, so the passing run also shows that the installed 3.1.0 adapter works against a server that refuses unknown input (ADR 0174): plan, approval, question, usage, pull request and cancel paths.
+- CI: `backend-web` now runs `task test-agent` after `test-integration` (about 3 minutes).
+- In a container without an init process, `TestHarnessTimeoutKillsProcessGroup` fails ("background child survived": the killed child stays a zombie). That is the shim, not the adapter: with `docker run --init` it passes.
+
+Open at that point: the version number (decided the same day, next section), the release itself, and what was not verified before: visual baselines (they need a Mac), the release QA plan on the candidate, real phones, Safari, Firefox, screen readers.
+
+Before the production upgrade: `00142` erases the earlier versions of deleted comments for good, so the pre-upgrade backup is the only copy; an agent plan approved before the upgrade may need to be asked for again (409 `plan_not_approved`); upgrade the server first, then the agent adapter.
+
+## 4.0.0 and API version 4 (ADR 0182, 2026-12-23, Claude Code)
+
+The operator decided in chat on 2026-12-23: "4.0.0, open the PR. Jump to api version 4 to match the major version." Pull request #80 into `develop` holds the section above and this one. docs/30-v4.0.md is the release's scope and the order of the production upgrade.
+
+- **Path.** The contract, the event stream and the OIDC callback moved from `/api/v2` to `/api/v4` in the server, web app, agent adapter, plugin SDK, TypeScript SDK, QA seed kit, drills and dev pipeline scripts. Names inside the contract are unchanged, and the generated Go and TypeScript code came out the same.
+- **Removed path.** `/api/v2/*` answers 410 `api_version_removed` like `/api/v1/*`, with one title for both. The Git and automation webhook URLs under `/api/v2` keep working, as the `/api/v1/orgs` ones do (senders store them).
+- **Plugins.** Manifest `apiVersion` 4. Migration `00182_plugins_api_v4` disables enabled version 2 plugins and their service identities; enabling one again is 409 `plugin_outdated`.
+- **Versions.** 4.0.0 in `Taskfile.yml`, `compose.yaml`, `deploy/compose-smoke.sh` and `apps/web`.
+- **Drills.** `api_of` in `deploy/drill-lib.sh` finds the API of the version it talks to (`/api/v4`, `/api/v2`, `/api/v1`); the upgrade drill's readiness sampler does the same.
+- **Docs.** ADR 0182, docs/30-v4.0.md, COMPATIBILITY ("Schoty 4.0"), INSTALL ("From 3.x to 4.0"), SUPPORT, 01, 04, 12, README, the QA plan and seed README. docs/IOS-DEBT.md has the iOS entry: iOS 2.0.0 does not work against 4.0. `apps/ios/` and `packages/sdk-swift` are untouched (freeze).
+
+Evidence, on this tree, on claudebox (as above: Go and `rsync` through shims):
+
+| Check | Result |
+|---|---|
+| `gofmt`, `go vet` (with and without `-tags integration`, server and agent), Go short tests | PASS |
+| TypeScript typecheck, lint, unit tests | PASS: web 315, editor 134, plugin SDK 81, design tokens 63, SDK 20 |
+| Go integration suite (`task test-integration`, by hand) | PASS: 489 top-level tests, with `TestPluginsAPIv4Migration`, the 410 for `/api/v2` and the `/api/v2` webhook URL |
+| Agent adapter (`task test-agent`, by hand) | PASS: 51 tests on `/api/v4` |
+| `SCHOTY_UPGRADE_FROM=v3.1.0 deploy/upgrade-test.sh` | PASS: schema 141 → 182; 4 not-ready samples (0.5 s apart); the 3.1.0 image refuses the upgraded schema; a 3.1.0 backup restores into a clean 4.0.0 install |
+| `SCHOTY_ROLLBACK_FROM=v3.1.0 deploy/rollback-test.sh` | PASS |
+| `deploy/restore-drill.sh` | PASS |
+| `deploy/compose-smoke.sh` | PASS: reports 4.0.0 |
+| Browser suite (`task test-e2e` with `PLAYWRIGHT_ARGS="--ignore-snapshots --retries 1"`) | PASS: 293 tests, 292 at the first try; `prop-p4` A09-4 passed at the second (its `beforeAll` took over 30 s; it does that on `develop` on this host too) |
+
+**Found by the browser suite: the workspace switcher test raced the loading navigator.** `ux` "account menu and workspace switcher" (V21-2) failed here 5 times in 6, and once in 4 on `develop` (3612251): after switching workspace by mouse it focused the switcher and pressed Enter while the new workspace's outline was still drawn. The outline shows the switcher but keeps it from opening, on purpose (P02-013), so the key press did nothing. The test now waits for the loaded navigator (its Areas navigation) first; 3 runs of the file and the full suite pass. The app is unchanged.
+
+Not verified: `swift test` and the Swift client (freeze; `packages/sdk-swift` still names `/api/v2`); the upgrade matrix from releases before 3.1.0; visual baselines; real phones, Safari, Firefox, screen readers.
+
+Next: the release itself is the operator's to authorize (`release/4.0.0` into `main`, the tag, the GitHub release with the agent archives, the production upgrade in the order of docs/30-v4.0.md).

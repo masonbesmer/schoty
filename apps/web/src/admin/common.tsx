@@ -42,7 +42,7 @@ export function useAdminAction() {
       run(retry.task, retry.from);
     })}>
       <p>This needs a recent sign-in. Type your password to go on.</p>
-      {provider && <p className="muted">No password? <a href={"/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: location.pathname + location.search }).toString()}>Sign in again with {provider}</a>.</p>}
+      {provider && <p className="muted">No password? <a href={"/api/v4/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: location.pathname + location.search }).toString()}>Sign in again with {provider}</a>.</p>}
       <Field label="Password" name="password" type="password" autoComplete="current-password" data-autofocus />
       <FormError />
       <DialogActions><button type="submit">Confirm and continue</button></DialogActions>

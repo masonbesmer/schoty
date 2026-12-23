@@ -17,7 +17,7 @@ let project = "";
 let me: { id: string; displayName: string };
 
 async function call<T>(method: "GET" | "POST", path: string, body?: object, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }) }, ...(body && { data: body }),
   });
   const text = await response.text();

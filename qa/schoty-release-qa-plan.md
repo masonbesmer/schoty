@@ -86,20 +86,20 @@ Record each in the run directory as `facts.md`; the report quotes it. Do not tru
 | Fact | How |
 |---|---|
 | Pinned commit `SHA`, `SHA8` | `git fetch origin`, then `git rev-parse <TARGET>^{commit}`; for an image tag, read its `org.opencontainers.image.revision` label |
-| Version string the build reports | `VERSION` build argument used by CI or the release workflow; after the build, `/api/v2/health` |
+| Version string the build reports | `VERSION` build argument used by CI or the release workflow; after the build, `/api/v4/health` |
 | CI status of `SHA` | `gh run list --commit <SHA>` or the forge's status page. If a required check failed, stop and tell the owner |
 | What CI covers and what it does not | Read `.github/workflows/*` and `Taskfile.yml`: list every `test-*` task and mark which ones CI runs. The rest go to A00 |
 | Size of the browser suite | `grep -c "test(" apps/web/e2e/*.spec.ts` (approximate); the last recorded result from `docs/STATUS.md` or `docs/evidence/*/` |
 | Configuration rules | `docs/INSTALL.md` and `schoty config check --help`: base URL rules, required secrets, flags such as `SCHOTY_SEED_UI`, `SCHOTY_SEED_STARTER`, `SCHOTY_PUBLIC_BOARDS`, attachment limits. Note any the target renamed or removed; adjust the flavours in section 5 to match |
 | Default Compose project name | `name:` in `compose.yaml` |
-| Production's version and settings | `PROD_URL/api/v2/health`; settings from the site profile or A13's read |
-| Dev instance version | `DEV_URL/api/v2/health` |
+| Production's version and settings | `PROD_URL/api/v4/health`; settings from the site profile or A13's read |
+| Dev instance version | `DEV_URL/api/v4/health` |
 | Release specs and ADRs that apply | `docs/NN-vX.Y.md` files and `docs/adr/` entries added between production's version and the target (`git log --diff-filter=A --name-only <prod-sha>..<SHA> -- docs/`). These are the behaviour changes agents must check against |
 | Known defects | `docs/STATUS.md`, `docs/IOS-DEBT.md` and any open "known issues" section |
 
 ### 4.3 Deploy the target to dev
 
-Only if `DEV_URL` and a deploy trigger are available. Trigger the deploy for `SHA` (see the site profile for how), wait for it to finish (give up after 45 minutes), then check that `DEV_URL/api/v2/health` reports the target's version and that the dev administrator can sign in. If the version differs, stop. If the dev instance is unreachable, say so, carry on with local instances, and record that the dev deploy and A14 were not done.
+Only if `DEV_URL` and a deploy trigger are available. Trigger the deploy for `SHA` (see the site profile for how), wait for it to finish (give up after 45 minutes), then check that `DEV_URL/api/v4/health` reports the target's version and that the dev administrator can sign in. If the version differs, stop. If the dev instance is unreachable, say so, carry on with local instances, and record that the dev deploy and A14 were not done.
 
 ### 4.4 Prepare the run
 
@@ -354,7 +354,7 @@ Docs: INSTALL sections on backups, restore, moving and exporting a workspace; AD
 
 #### A13 Production upgrade rehearsal (two instances, API and CLI heavy)
 This is the test closest to what the owner will do. Without `PROD_URL`, rehearse from the previous release tag.
-- Get the build production runs: read its version from `PROD_URL/api/v2/health` and pull the matching published image. If the pull fails or there is no build for this machine's architecture, build that commit from a second worktree with `deploy/Dockerfile`. Call it `OLD_IMAGE`.
+- Get the build production runs: read its version from `PROD_URL/api/v4/health` and pull the matching published image. If the pull fails or there is no build for this machine's architecture, build that commit from a second worktree with `deploy/Dockerfile`. Call it `OLD_IMAGE`.
 - Production's configuration, read-only and only with existing access: record the stack's Compose file and environment variable names, with secret values redacted. Check it against INSTALL for the target: required services (for example a backup worker), database roles, and settings the target renamed or removed. Say whether production is taking backups at all.
 - Start an instance from `OLD_IMAGE` with the Compose file of that commit (`git show <old-sha>:compose.yaml`) and production's settings, minus single sign-on and the proxy. Confirm its health endpoint reports production's version.
 - Fill it the way a real install looks. Run the seed kit against it: it records what the old version cannot take. Add anything production has that the kit does not (single sign-on users excepted).

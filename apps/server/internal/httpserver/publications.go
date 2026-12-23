@@ -21,7 +21,7 @@ const publicBoardsPerMinute = 60
 
 // isPublicBoard matches the anonymous public board routes, which never read credentials.
 func isPublicBoard(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, "/api/v2/public/")
+	return strings.HasPrefix(r.URL.Path, "/api/v4/public/")
 }
 
 // publicBoardHeaders sets the public response headers (the handler replaces X-Robots-Tag
@@ -31,7 +31,7 @@ func isPublicBoard(r *http.Request) bool {
 func publicBoardHeaders(limit *ratelimit.Limiter) api.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !strings.HasPrefix(chi.RouteContext(r.Context()).RoutePattern(), "/api/v2/public/") {
+			if !strings.HasPrefix(chi.RouteContext(r.Context()).RoutePattern(), "/api/v4/public/") {
 				next.ServeHTTP(w, r)
 				return
 			}

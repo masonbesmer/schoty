@@ -37,7 +37,7 @@ const fieldErrorText: Record<string, string> = { required: "Required.", invalid:
   invalid_length: "Has lengths outside 0 to 10,000, or a minimum above the maximum.", invalid_range: "Has a minimum above its maximum." };
 /** What a refusal means for one field, where the general words would not help. */
 const manifestErrorText: Record<string, string> = {
-  "apiVersion unsupported": "Is not a plugin API version this Schoty supports. It must be 2.", "manifestVersion unsupported": "Must be 1.",
+  "apiVersion unsupported": "Is not a plugin API version this Schoty supports. It must be 4.", "manifestVersion unsupported": "Must be 1.",
   "version invalid": "Must be three numbers, like 1.4.0.", "description too_long": "Is longer than 1,000 characters.", "manifest too_large": "Is larger than 64 KiB.",
   "links too_many": "Has more than 5 entries.", "configSchema.properties too_many": "Has more than 50 settings.",
   "scopes unknown_or_duplicate": "Must list one or more of issues:read, issues:write, agent and mcp, each once.",

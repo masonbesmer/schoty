@@ -10,7 +10,7 @@ const run = Date.now().toString(36).slice(-6);
 const password = "qa5 admin fixture password";
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: object, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return (status === 204 ? undefined : await response.json()) as T;
 }
@@ -86,7 +86,7 @@ test("P01-018: one dialog asks for the password when a change needs it", async (
   // Only changing the password itself has password fields.
   await expect(who.page.locator("input[type=password]")).toHaveCount(3);
   let refused = false;
-  await who.page.route("**/api/v2/me/totp", async (route) => {
+  await who.page.route("**/api/v4/me/totp", async (route) => {
     if (route.request().method() !== "POST" || refused) { await route.continue(); return; }
     refused = true;
     await route.fulfill({ status: 403, contentType: "application/problem+json", body: JSON.stringify({ status: 403, code: "recent_auth_required", title: "Confirm your password." }) });
@@ -264,7 +264,7 @@ test("P21-014, P21-017: deleting, restoring and permanently deleting a workspace
 
 test("P22-003, P22-005: a plugin manifest is refused in words, and an endpoint without an address is pointed out", async () => {
   await owner.goto(`/?workspace=${workspace}&settings=plugins`);
-  const manifest = { manifestVersion: 1, id: "test.schoty.words", name: "Words", publisher: "Schoty tests", version: "1.0.0", description: "", apiVersion: 2,
+  const manifest = { manifestVersion: 1, id: "test.schoty.words", name: "Words", publisher: "Schoty tests", version: "1.0.0", description: "", apiVersion: 4,
     endpoint: "https://plugin.invalid/hook", scopes: ["issues:read"], events: [], configSchema: { type: "object", properties: {} }, links: [] };
   const review = async (changed: object) => {
     await owner.getByLabel("Plugin manifest (JSON)").fill(JSON.stringify({ ...manifest, ...changed }));

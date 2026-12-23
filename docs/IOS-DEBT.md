@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-23 — API version 4 (ADR 0182, Schoty 4.0.0)
+
+- **Server/contract now:** the API is served under `/api/v4`; every request under `/api/v2` answers 410 `api_version_removed`. Names inside the contract did not change. The server also refuses request properties and parameters the contract does not have (ADR 0174).
+- **iOS today:** iOS 2.0.0 (200) calls `/api/v2`, so it does not work against a 4.0 server: every request, sign-in included, gets the 410 title. `packages/sdk-swift` still holds the `/api/v2` client.
+- **iOS needs:** regenerate the Swift SDK from the contract (the server URL becomes `/api/v4`); move saved accounts from `/api/v2` addresses to `/api/v4` as 2.0 did for `/api/v1`; use `/api/v4/events` for the stream and the `/api/v4` paths in the native sign-in; check every request against ADR 0174, since unknown properties are refused; a new build and version. The iOS helper scripts `deploy/app-store-seed.py` and `deploy/posture-tour-prep.sh` still call `/api/v2` and move with the app.
+
 ## 2026-12-20 — Projects landing page (ADR 0163)
 
 - **Web now:** the workspace root leads with the projects holding the user's open issues (counts, overdue, three nearest-due issues) and lists the rest compactly. Web only; no contract change.

@@ -380,7 +380,7 @@ func TestAutomation(t *testing.T) {
 	if err := d.Owner.QueryRow(t.Context(), `SELECT id FROM automation_runs WHERE rule_id = $1 AND status = 'queued'`, hook["id"]).Scan(&run); err != nil {
 		t.Fatal(err)
 	}
-	workspaceID := uuid.MustParse(strings.TrimPrefix(workspace, "/api/v2/workspaces/"))
+	workspaceID := uuid.MustParse(strings.TrimPrefix(workspace, "/api/v4/workspaces/"))
 	if err := guarded.ExecuteAutomationRun(t.Context(), workspaceID, run, false); err != nil {
 		t.Fatal(err)
 	}
@@ -556,7 +556,7 @@ func TestAutomation(t *testing.T) {
 		t.Fatalf("private webhook draft: %v", local["draftProblems"])
 	}
 	self := rule(t, manager, rules, "Self", definition(map[string]any{"type": "issue.created"}, []map[string]any{
-		{"id": "out", "type": "action", "action": map[string]any{"type": "webhook", "url": origin + "/api/v2/x"}}}, [3]string{"trigger", "out", ""}))
+		{"id": "out", "type": "action", "action": map[string]any{"type": "webhook", "url": origin + "/api/v4/x"}}}, [3]string{"trigger", "out", ""}))
 	if p, _ := issueRequest(t, manager, 422, "POST", rules+"/"+self["id"].(string)+"/publish", nil, `"1"`, ""); !strings.Contains(fmt.Sprint(p), "this server") {
 		t.Fatalf("self webhook publish: %v", p)
 	}

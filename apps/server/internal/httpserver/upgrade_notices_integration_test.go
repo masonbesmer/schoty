@@ -31,7 +31,7 @@ func TestUpgradeNotices(t *testing.T) {
 
 	list := func(c *client) []string {
 		t.Helper()
-		out, _ := issueRequest(t, c, 200, "GET", "/api/v2/me/notices", nil, "", "")
+		out, _ := issueRequest(t, c, 200, "GET", "/api/v4/me/notices", nil, "", "")
 		var ids []string
 		for _, item := range out["items"].([]any) {
 			row := item.(map[string]any)
@@ -50,8 +50,8 @@ func TestUpgradeNotices(t *testing.T) {
 	}
 
 	// Another person's notice, and one that does not exist, are not found.
-	issueRequest(t, owner, 404, "POST", "/api/v2/me/notices/"+other+"/dismiss", nil, "", "")
-	issueRequest(t, owner, 404, "POST", "/api/v2/me/notices/"+uuid.NewString()+"/dismiss", nil, "", "")
+	issueRequest(t, owner, 404, "POST", "/api/v4/me/notices/"+other+"/dismiss", nil, "", "")
+	issueRequest(t, owner, 404, "POST", "/api/v4/me/notices/"+uuid.NewString()+"/dismiss", nil, "", "")
 	if got := list(member); len(got) != 1 {
 		t.Fatal("another person dismissed the member's notice")
 	}
@@ -59,19 +59,19 @@ func TestUpgradeNotices(t *testing.T) {
 	// API tokens cannot list or dismiss.
 	token, _ := issueRequest(t, owner, 201, "POST", workspace+"/me/api-tokens", fieldObject{"name": "laptop", "scopes": []string{"issues:read"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
 	bearer := &client{t: t, srv: owner.srv, bearer: token["secret"].(string)}
-	for _, call := range [][2]string{{"GET", "/api/v2/me/notices"}, {"POST", "/api/v2/me/notices/" + live + "/dismiss"}} {
+	for _, call := range [][2]string{{"GET", "/api/v4/me/notices"}, {"POST", "/api/v4/me/notices/" + live + "/dismiss"}} {
 		if out, _ := issueRequest(t, bearer, 403, call[0], call[1], nil, "", ""); out["code"] != "token_not_allowed" {
 			t.Fatalf("token %s: %v", call[1], out)
 		}
 	}
-	issueRequest(t, &client{t: t, srv: owner.srv}, 401, "GET", "/api/v2/me/notices", nil, "", "")
+	issueRequest(t, &client{t: t, srv: owner.srv}, 401, "GET", "/api/v4/me/notices", nil, "", "")
 
 	// Dismissed for good; dismissing again changes nothing.
-	issueRequest(t, owner, 204, "POST", "/api/v2/me/notices/"+live+"/dismiss", nil, "", "")
+	issueRequest(t, owner, 204, "POST", "/api/v4/me/notices/"+live+"/dismiss", nil, "", "")
 	if got := list(owner); len(got) != 0 {
 		t.Fatalf("dismissed notice still listed: %v", got)
 	}
-	issueRequest(t, owner, 204, "POST", "/api/v2/me/notices/"+live+"/dismiss", nil, "", "")
+	issueRequest(t, owner, 204, "POST", "/api/v4/me/notices/"+live+"/dismiss", nil, "", "")
 	if got := list(member); len(got) != 1 {
 		t.Fatal("dismissing changed another person's notices")
 	}

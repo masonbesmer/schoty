@@ -21,11 +21,11 @@ async function noViolations(page: Page, name: string) {
 }
 
 async function api<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
 }
-const etag = async (page: Page, path: string) => (await page.request.get(`/api/v2${path}`)).headers().etag ?? "";
+const etag = async (page: Page, path: string) => (await page.request.get(`/api/v4${path}`)).headers().etag ?? "";
 const paragraph = (...content: object[]) => ({ type: "paragraph", content });
 const text = (value: string) => ({ type: "text", text: value });
 const task = (label: string, checked: boolean) => ({ type: "taskItem", attrs: { checked }, content: [paragraph(text(label))] });
@@ -48,7 +48,7 @@ const createIssue = (projectId: string, title: string, content: object[] = []) =
 async function invite(browser: Browser) {
   const { token } = await api<{ token: string }>(owner, "POST", `/workspaces/${workspace}/invites`, { email: `dana-${run}@example.test`, role: "member" }, {}, 201);
   const page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
-  expect((await page.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
+  expect((await page.request.post(`/api/v4/workspaces/${workspace}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: `Dana ${run}`, password: "v08 member fixture password only" },
   })).status()).toBe(201);
   const me = await api<{ id: string }>(page, "GET", "/me");

@@ -21,11 +21,11 @@ async function noViolations(page: Page, name: string) {
 }
 
 async function api<T>(page: Page, method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
 }
-const etag = async (page: Page, path: string) => (await page.request.get(`/api/v2${path}`)).headers().etag ?? "";
+const etag = async (page: Page, path: string) => (await page.request.get(`/api/v4${path}`)).headers().etag ?? "";
 const key = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
 type Filter = { kind: string; id?: string; value?: string; operator?: string; children?: Filter[] };
@@ -100,7 +100,7 @@ test.beforeAll(async ({ browser }) => {
 async function invite(browser: Browser) {
   const { token } = await api<{ token: string }>(owner, "POST", `/workspaces/${workspace}/invites`, { email: `vera-${run}@example.test`, role: "member" }, {}, 201);
   const page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
-  expect((await page.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
+  expect((await page.request.post(`/api/v4/workspaces/${workspace}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: `Vera ${run}`, password: "v12 member fixture password only" },
   })).status()).toBe(201);
   viewerId = (await api<{ id: string }>(page, "GET", "/me")).id;
@@ -113,7 +113,7 @@ async function invite(browser: Browser) {
 async function contributor(browser: Browser, name: string) {
   const { token } = await api<{ token: string }>(owner, "POST", `/workspaces/${workspace}/invites`, { email: `${name}-${run}@example.test`, role: "member" }, {}, 201);
   const page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
-  expect((await page.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
+  expect((await page.request.post(`/api/v4/workspaces/${workspace}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: `${name[0]?.toUpperCase() ?? ""}${name.slice(1)} ${run}`, password: "v12 member fixture password only" },
   })).status()).toBe(201);
   const id = (await api<{ id: string }>(page, "GET", "/me")).id;
@@ -663,7 +663,7 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   await expect(confirm).toContainText(`Move ${trashed.key} “Menu trash ${run}” to the trash?`);
   await confirm.getByRole("button", { name: "Move to trash" }).click();
   await expect(confirm).toBeHidden();
-  expect((await owner.request.get(`/api/v2/workspaces/${workspace}/issues/${trashed.id}`)).status()).toBe(404);
+  expect((await owner.request.get(`/api/v4/workspaces/${workspace}/issues/${trashed.id}`)).status()).toBe(404);
 
   // Touch screens: the "…" button and every menu item are 44px targets.
   const parentless = await createIssue(core, `Menu touch ${run}`);
@@ -856,11 +856,11 @@ test("issue view: properties save on change with app popovers, and a stale versi
   // Someone else changes the priority just before: the pick stays and the choice is offered. (A change of another field is
   // no conflict, ADR 0177.)
   let once = true;
-  await owner.route("**/api/v2/workspaces/*/issues/*", async (route) => {
+  await owner.route("**/api/v4/workspaces/*/issues/*", async (route) => {
     if (once && route.request().method() === "PATCH") {
       once = false;
       const { version } = await api<{ version: number }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
-      expect((await owner.request.patch(`/api/v2/workspaces/${workspace}/issues/${issue.id}`, {
+      expect((await owner.request.patch(`/api/v4/workspaces/${workspace}/issues/${issue.id}`, {
         headers: { Origin: base, "If-Match": `"${String(version)}"` }, data: { priority: "high" },
       })).ok()).toBe(true);
       await route.continue();
@@ -876,7 +876,7 @@ test("issue view: properties save on change with app popovers, and a stale versi
   await conflict.getByRole("button", { name: "Save my edits over the newer version" }).click();
   await expect(conflict).toHaveCount(0);
   await expect.poll(async () => (await saved()).priority).toBe("low");
-  await owner.unroute("**/api/v2/workspaces/*/issues/*");
+  await owner.unroute("**/api/v4/workspaces/*/issues/*");
 });
 
 test("issue view: two sessions edit the same title, and description text survives a failed save and a network failure", async ({ browser }) => {
@@ -905,20 +905,20 @@ test("issue view: two sessions edit the same title, and description text survive
   // The description is always the editor and saves itself (ADR 0085). It keeps unsaved text when the network
   // fails, and again when the server refuses.
   const editor = mine.getByRole("textbox", { name: "Description" });
-  await owner.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH" ? route.abort("internetdisconnected") : route.continue());
+  await owner.route("**/api/v4/workspaces/*/issues/*", (route) => route.request().method() === "PATCH" ? route.abort("internetdisconnected") : route.continue());
   await editor.click();
   await owner.keyboard.type(`Unsaved words ${run}`);
   const failed = mine.getByRole("alert").filter({ hasText: "Your description edit is still here" });
   await expect(failed).toContainText("Check your connection");
   await expect(editor).toContainText(`Unsaved words ${run}`);
-  await owner.unroute("**/api/v2/workspaces/*/issues/*");
-  await owner.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH"
+  await owner.unroute("**/api/v4/workspaces/*/issues/*");
+  await owner.route("**/api/v4/workspaces/*/issues/*", (route) => route.request().method() === "PATCH"
     ? route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Unavailable", status: 503, detail: "The server is busy." }) })
     : route.continue());
   await failed.getByRole("button", { name: "Try again" }).click();
   await expect(failed).toContainText("The server is busy.");
   await expect(editor).toContainText(`Unsaved words ${run}`);
-  await owner.unroute("**/api/v2/workspaces/*/issues/*");
+  await owner.unroute("**/api/v4/workspaces/*/issues/*");
   // Closing the view keeps the unsaved text; reopening saves it.
   await mine.getByRole("button", { name: "Close issue" }).click();
   await owner.getByRole("link", { name: `Theirs ${run}`, exact: true }).click();
@@ -943,7 +943,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
 
   // The API refuses Cole's edit and delete of the owner's comment.
   for (const method of ["PATCH", "DELETE"]) {
-    const response = await cole.request.fetch(`/api/v2${path}/comments/${ownerComment.id}`, {
+    const response = await cole.request.fetch(`/api/v4${path}/comments/${ownerComment.id}`, {
       method, headers: { Origin: base, "If-Match": `"${String(ownerComment.version)}"` }, ...(method === "PATCH" && { data: { body: { type: "doc", schemaVersion: 1, content: [] } } }),
     });
     expect(response.status(), `${method} by another member`).toBe(403);
@@ -1159,7 +1159,7 @@ test("attachments, relations and children: each works for permitted users only, 
   expect(reserved).toEqual([]);
   const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
   const big = Buffer.alloc(limit + 1);
-  const refused = await dana.request.post(`/api/v2${path(issue)}/attachments/initiate`, {
+  const refused = await dana.request.post(`/api/v4${path(issue)}/attachments/initiate`, {
     headers: { Origin: base, "If-Match": await etag(dana, path(issue)), ...key() }, data: { name: "big.bin", byteSize: big.length, sha256: sha(big) },
   });
   expect(refused.status()).toBe(422);
@@ -1176,7 +1176,7 @@ test("attachments, relations and children: each works for permitted users only, 
     const bytes = Buffer.from(`${name} ${run}`);
     const row = await api<{ id: string; version: number }>(owner, "POST", `${path(target)}/attachments/initiate`, { name, byteSize: bytes.length, sha256: sha(bytes) },
       { "If-Match": await etag(owner, path(target)), ...key() }, 201);
-    const content = await owner.request.put(`/api/v2${path(target)}/attachments/${row.id}/content`, {
+    const content = await owner.request.put(`/api/v4${path(target)}/attachments/${row.id}/content`, {
       headers: { Origin: base, "If-Match": `"${String(row.version)}"`, "Content-Type": "application/octet-stream" }, data: bytes,
     });
     expect(content.status()).toBe(200);
@@ -1197,18 +1197,18 @@ test("attachments, relations and children: each works for permitted users only, 
 
   // Authorization: Dana cannot delete the owner's file, Vera cannot delete or add anything, and nobody
   // downloads from a project they cannot read, by its own path or through a readable issue.
-  const removeAs = (page: Page, file: { id: string; version: number }) => page.request.delete(`/api/v2${path(issue)}/attachments/${file.id}`,
+  const removeAs = (page: Page, file: { id: string; version: number }) => page.request.delete(`/api/v4${path(issue)}/attachments/${file.id}`,
     { headers: { Origin: base, "If-Match": `"${String(file.version)}"` } });
   expect((await removeAs(dana, ownerFile)).status()).toBe(403);
   expect((await removeAs(viewer, ownerFile)).status()).toBe(403);
-  expect((await viewer.request.post(`/api/v2${path(issue)}/relations`, {
+  expect((await viewer.request.post(`/api/v4${path(issue)}/relations`, {
     headers: { Origin: base, "If-Match": await etag(viewer, path(issue)), ...key() }, data: { kind: "relates", issueId: blocker.id },
   })).status()).toBe(403);
   for (const page of [dana, viewer]) {
-    expect((await page.request.get(`/api/v2${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
-    expect((await page.request.get(`/api/v2${path(issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
+    expect((await page.request.get(`/api/v4${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
+    expect((await page.request.get(`/api/v4${path(issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
   }
-  expect((await owner.request.get(`/api/v2${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(200);
+  expect((await owner.request.get(`/api/v4${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(200);
   await viewer.goto(`/?workspace=${workspace}&issue=${issues.ops?.key ?? ""}`);
   await expect(viewer.getByRole("alert").filter({ hasText: "This issue is not available." })).toBeVisible();
   await expect(viewer.getByRole("link", { name: "secret.txt" })).toHaveCount(0);

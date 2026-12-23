@@ -44,7 +44,7 @@ var admitBeforeInput = map[string]bool{
 	"POST " + workspaceRoutePrefix + "/views/{view}/background-image":                        true,
 	"POST " + workspaceRoutePrefix + "/projects/{project}/imports/csv":                       true,
 	"POST " + workspaceRoutePrefix + "/projects/{project}/imports/csv/preview":               true,
-	"POST /api/v2/workspaces/import":                                                         true,
+	"POST /api/v4/workspaces/import":                                                         true,
 }
 
 // admitCaller answers for the caller before the operations of admitBeforeInput read their

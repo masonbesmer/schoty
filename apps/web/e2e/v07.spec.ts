@@ -26,11 +26,11 @@ async function settled(page: Page) {
 }
 
 async function api<T>(page: Page, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return (status === 204 ? undefined : await response.json()) as T;
 }
-const etag = async (page: Page, path: string) => (await page.request.get(`/api/v2${path}`)).headers().etag ?? "";
+const etag = async (page: Page, path: string) => (await page.request.get(`/api/v4${path}`)).headers().etag ?? "";
 /** Renews recent authentication (10 minutes) before API calls that need it. */
 const reauth = (page: Page, password = ownerPassword) => api(page, "POST", "/auth/reauthenticate", { password }, {}, 204);
 const doc = (text: string) => ({ type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
@@ -75,7 +75,7 @@ async function invite(browser: Browser, inWorkspace: string, name: string, role:
   const { token } = await api<{ token: string }>(owner, "POST", `/workspaces/${inWorkspace}/invites`, { email, role }, {}, 201);
   const context = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
-  expect((await page.request.post(`/api/v2/workspaces/${inWorkspace}/invites/redeem`, {
+  expect((await page.request.post(`/api/v4/workspaces/${inWorkspace}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: name, password: memberPassword },
   })).status()).toBe(201);
   const me = await api<{ id: string }>(page, "GET", "/me");

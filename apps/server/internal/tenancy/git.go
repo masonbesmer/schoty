@@ -161,7 +161,7 @@ func scanConnection(row pgx.Row) (gitConnection, error) {
 func (c gitConnection) value() api.GitConnection {
 	return api.GitConnection{Id: c.ID, Name: c.Name, Provider: api.GitProvider(c.Provider), Kind: api.GitConnectionKind(c.Kind), BaseUrl: c.BaseURL, AppId: c.AppID,
 		InstallationId: c.InstallationID, PollIntervalSeconds: c.PollInterval, Paused: c.Paused, BranchCreation: c.BranchCreation, BranchTemplate: c.BranchTemplate, LastOkAt: c.LastOkAt, LastError: c.LastError,
-		WebhookPath: fmt.Sprintf("/api/v2/workspaces/%s/git/connections/%s/webhook", c.WorkspaceID, c.ID), CreatedAt: c.CreatedAt, Version: c.Version}
+		WebhookPath: fmt.Sprintf("/api/v4/workspaces/%s/git/connections/%s/webhook", c.WorkspaceID, c.ID), CreatedAt: c.CreatedAt, Version: c.Version}
 }
 
 // webHost is where the connection's repositories live in a browser: github.com for the

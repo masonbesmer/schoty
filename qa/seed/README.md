@@ -1,6 +1,6 @@
 # Schoty seed kit
 
-Recreates a fully populated Schoty instance through the HTTP API (`/api/v2`), from an empty instance, with one command.
+Recreates a fully populated Schoty instance through the HTTP API (`/api/v4`), from an empty instance, with one command.
 No browser and no `/seed` page needed (`SCHOTY_SEED_UI=false` works). Node 22+ built-ins only; Playwright is used by
 `verify.mjs` alone.
 
@@ -37,7 +37,7 @@ node qa/seed/seed.mjs --url https://dev.example --owner-email dev-admin@example 
 
 `state.json` (ids and done steps), `sessions/` (session cookies), `accounts.txt`, `failures.log`, `summary.md`
 (section table: created / applied / skipped existing / skipped unsupported / failed, the Schoty version from
-`/api/v2/health`, and an inventory), `verify.md` and `shots/` from verify. One out dir per instance, so several
+`/api/v4/health`, and an inventory), `verify.md` and `shots/` from verify. One out dir per instance, so several
 instances can be seeded in parallel. `state.json` holds the fake agents' service-token secrets for that instance.
 
 ## What it creates

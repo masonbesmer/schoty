@@ -152,7 +152,7 @@ const backgrounds: Background[] = ["slate", "sand", "sage", "sky", "lavender", "
 
 /** The view's background image (ADR 0061); the image id makes a replaced image a new URL. */
 export const backgroundImageURL = (workspace: string, view: SavedView) =>
-  `/api/v2/workspaces/${encodeURIComponent(workspace)}/views/${encodeURIComponent(view.id)}/background-image?v=${encodeURIComponent(view.display.backgroundImage ?? "")}`;
+  `/api/v4/workspaces/${encodeURIComponent(workspace)}/views/${encodeURIComponent(view.id)}/background-image?v=${encodeURIComponent(view.display.backgroundImage ?? "")}`;
 
 /** Uploads, previews and removes a board's background image; each change is saved at once. */
 function BackgroundImage({ view, onChanged }: { view: SavedView; onChanged: (view: SavedView) => void }) {

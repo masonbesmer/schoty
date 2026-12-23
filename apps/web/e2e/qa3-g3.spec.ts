@@ -10,7 +10,7 @@ const run = Date.now().toString(36).slice(-6);
 const KEY = `G${run.toUpperCase()}`;
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PATCH", path: string, body?: object, status = 200, headers: Record<string, string> = {}): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, "Idempotency-Key": crypto.randomUUID(), ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base, "Idempotency-Key": crypto.randomUUID(), ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return (response.status() === 204 ? undefined : await response.json()) as T;
 }
@@ -148,7 +148,7 @@ test("A03-19: an issue of an archived project names the project and says it is r
   const { context, page } = await signedIn(browser);
   try {
     const issue = await newIssue(page, `Archived ${run}`);
-    const etag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project}`)).headers()["etag"] ?? "";
+    const etag = (await page.request.get(`/api/v4/workspaces/${workspace}/projects/${project}`)).headers()["etag"] ?? "";
     await call(page, "POST", `/workspaces/${workspace}/projects/${project}/archive`, undefined, 200, { "If-Match": etag });
     await page.goto(`/?workspace=${workspace}&issue=${issue.key}`);
     const view = page.getByRole("region", { name: `${issue.key} ${issue.title}` });
@@ -156,7 +156,7 @@ test("A03-19: an issue of an archived project names the project and says it is r
     await expect(view.getByRole("navigation", { name: "Issue path" })).toContainText(`G3 ${run}`);
     await expect(view.getByRole("complementary", { name: "Properties" })).toContainText(`G3 ${run} (archived)`);
     await expect(view.getByRole("textbox", { name: "Add a comment" })).toHaveCount(0);
-    const restoreTag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project}`)).headers()["etag"] ?? "";
+    const restoreTag = (await page.request.get(`/api/v4/workspaces/${workspace}/projects/${project}`)).headers()["etag"] ?? "";
     await call(page, "POST", `/workspaces/${workspace}/projects/${project}/restore`, undefined, 200, { "If-Match": restoreTag });
   } finally {
     await context.close();

@@ -15,9 +15,9 @@ type State = { kind: "loading" } | { kind: "ok"; board: Board } | { kind: "not-f
 /** API path of a public page (`/p/{token}`, `/p/s/{slug}`), or undefined for anything else. */
 export function publicSource(path: string): string | undefined {
   const slug = /^\/p\/s\/([a-z0-9-]{3,40})$/u.exec(path)?.[1];
-  if (slug) return `/api/v2/public/boards/s/${slug}`;
+  if (slug) return `/api/v4/public/boards/s/${slug}`;
   const token = /^\/p\/([A-Za-z0-9_-]{1,100})$/u.exec(path)?.[1];
-  return token ? `/api/v2/public/boards/${token}` : undefined;
+  return token ? `/api/v4/public/boards/${token}` : undefined;
 }
 
 /**

@@ -108,7 +108,7 @@ func TestTwoWorkspacePermissionMatrix(t *testing.T) {
 	staleProject := workspaceVersion(t, owner, eng)
 	workspaceRequest(t, owner, 204, "DELETE", a+"/members/"+revokedID, nil, workspacePrecondition(workspaceVersion(t, owner, a)))
 	workspaceRequest(t, owner, 412, "PATCH", eng, map[string]string{"name": "stale"}, workspacePrecondition(staleProject))
-	workspaceRequest(t, revoked, 200, "GET", "/api/v2/me", nil, nil)
+	workspaceRequest(t, revoked, 200, "GET", "/api/v4/me", nil, nil)
 	if _, err := db.Owner.Exec(ctx, "UPDATE users SET status='disabled' WHERE id=$1", disabledID); err != nil {
 		t.Fatal(err)
 	}

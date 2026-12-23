@@ -19,7 +19,7 @@ let archived = "";
 let issue: Item;
 
 async function call<T>(method: "GET" | "POST", path: string, body?: object, status = 200, headers: Record<string, string> = {}): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }), ...headers }, ...(body && { data: body }),
   });
   const text = await response.text();
@@ -146,15 +146,15 @@ test("changed access keeps what the person is doing, and takes away what they ma
   mate.on("dialog", (question) => { void question.accept(); });
   const address = `access-${run}@example.test`;
   const { token } = await call<{ token: string }>("POST", `/workspaces/${workspace}/invites`, { email: address, role: "member" }, 201);
-  const joined = await mate.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, { headers: { Origin: base }, data: { token, displayName: `Access ${run}`, password: "a second person, for access" } });
+  const joined = await mate.request.post(`/api/v4/workspaces/${workspace}/invites/redeem`, { headers: { Origin: base }, data: { token, displayName: `Access ${run}`, password: "a second person, for access" } });
   expect(joined.ok(), await joined.text()).toBe(true);
-  const id = (await (await mate.request.get("/api/v2/me")).json() as { id: string }).id;
+  const id = (await (await mate.request.get("/api/v4/me")).json() as { id: string }).id;
   const hidden = async (suffix: string) => (await call<Item>("POST", `/workspaces/${workspace}/projects`,
     { slug: `acc-${suffix}-${run}`, key: `A${suffix.toUpperCase()}${run.toUpperCase()}`.slice(0, 10), name: `Access ${suffix} ${run}`, visibility: "private" }, 201)).id;
   const at = async (on: string) => ({ "If-Match": `"${String((await call<Item>("GET", `/workspaces/${workspace}/projects/${on}`)).version)}"` });
   const grant = async (on: string, role = "contributor") => (await call<{ id: string }>("POST", `/workspaces/${workspace}/projects/${on}/grants`, { userId: id, role }, 201, await at(on))).id;
   const revoke = async (on: string, grantId: string) => {
-    const response = await page.request.delete(`/api/v2/workspaces/${workspace}/projects/${on}/grants/${grantId}`, { headers: { Origin: base, ...await at(on) } });
+    const response = await page.request.delete(`/api/v4/workspaces/${workspace}/projects/${on}/grants/${grantId}`, { headers: { Origin: base, ...await at(on) } });
     expect(response.status()).toBe(204);
   };
   const [secret, unrelated] = [await hidden("x"), await hidden("y")];
@@ -246,7 +246,7 @@ test("P01-003, P01-004, P01-019: signing out asks about a draft first; an ended 
   const question = device.getByRole("dialog", { name: "Sign out without saving?" });
   await expect(question).toContainText(`Comment on ${issue.key}`);
   await question.getByRole("button", { name: "Cancel" }).click();
-  expect((await device.request.get("/api/v2/me")).status()).toBe(200);
+  expect((await device.request.get("/api/v4/me")).status()).toBe(200);
 
   // Its session is revoked from here: the tab says so without being touched, and keeps the draft to copy.
   await expect(device.getByText("Live", { exact: true })).toBeAttached();

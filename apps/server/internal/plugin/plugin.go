@@ -314,7 +314,7 @@ func (m *Manifest) validate() error {
 		return invalid("description", "too_long")
 	case !display(m.Description, 0, 1000):
 		return invalid("description", "invalid")
-	case m.APIVersion != 2:
+	case m.APIVersion != 4:
 		return invalid("apiVersion", "unsupported")
 	case len(m.Scopes) == 0 || !subset(m.Scopes, Scopes):
 		return invalid("scopes", "unknown_or_duplicate")

@@ -16,17 +16,17 @@ func TestAdminActionsAndResetHardening(t *testing.T) {
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET recent_auth_at = now() - interval '1 hour'`); err != nil {
 		t.Fatal(err)
 	}
-	if out, _ := workspaceRequest(t, owner, 403, "POST", "/api/v2/admin/users/"+memberID+"/password-reset", nil, sameOrigin); out["code"] != "recent_auth_required" {
+	if out, _ := workspaceRequest(t, owner, 403, "POST", "/api/v4/admin/users/"+memberID+"/password-reset", nil, sameOrigin); out["code"] != "recent_auth_required" {
 		t.Fatalf("reset without recent auth: %v", out)
 	}
-	if out, _ := workspaceRequest(t, owner, 403, "POST", "/api/v2/admin/invites", map[string]string{"email": "new@example.com"}, sameOrigin); out["code"] != "recent_auth_required" {
+	if out, _ := workspaceRequest(t, owner, 403, "POST", "/api/v4/admin/invites", map[string]string{"email": "new@example.com"}, sameOrigin); out["code"] != "recent_auth_required" {
 		t.Fatalf("invite without recent auth: %v", out)
 	}
-	workspaceRequest(t, owner, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	workspaceRequest(t, owner, 204, "POST", "/api/v4/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
 
 	// Two reset links; using one voids the other, pending native codes, and the SSO link.
-	first, _ := workspaceRequest(t, owner, 201, "POST", "/api/v2/admin/users/"+memberID+"/password-reset", nil, sameOrigin)
-	second, _ := workspaceRequest(t, owner, 201, "POST", "/api/v2/admin/users/"+memberID+"/password-reset", nil, sameOrigin)
+	first, _ := workspaceRequest(t, owner, 201, "POST", "/api/v4/admin/users/"+memberID+"/password-reset", nil, sameOrigin)
+	second, _ := workspaceRequest(t, owner, 201, "POST", "/api/v4/admin/users/"+memberID+"/password-reset", nil, sameOrigin)
 	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO oidc_identities (issuer, subject, user_id) VALUES ('https://idp.example', 'attacker', $1)`, memberID); err != nil {
 		t.Fatal(err)
 	}
@@ -34,8 +34,8 @@ func TestAdminActionsAndResetHardening(t *testing.T) {
 		t.Fatal("a second single sign-on link was accepted for one account")
 	}
 	anon := &client{t: t, srv: owner.srv}
-	workspaceRequest(t, anon, 204, "POST", "/api/v2/auth/password-reset", map[string]string{"token": first["token"].(string), "password": "a brand new long password"}, sameOrigin)
-	if out, _ := workspaceRequest(t, anon, 400, "POST", "/api/v2/auth/password-reset", map[string]string{"token": second["token"].(string), "password": "attacker chosen password"}, sameOrigin); out["title"] != "This recovery token is invalid, already used, or expired." {
+	workspaceRequest(t, anon, 204, "POST", "/api/v4/auth/password-reset", map[string]string{"token": first["token"].(string), "password": "a brand new long password"}, sameOrigin)
+	if out, _ := workspaceRequest(t, anon, 400, "POST", "/api/v4/auth/password-reset", map[string]string{"token": second["token"].(string), "password": "attacker chosen password"}, sameOrigin); out["title"] != "This recovery token is invalid, already used, or expired." {
 		t.Fatalf("used recovery token: %v", out)
 	}
 	var links int
@@ -47,22 +47,22 @@ func TestAdminActionsAndResetHardening(t *testing.T) {
 // Users see and remove their own single sign-on link; unlinking needs a recent sign-in.
 func TestSSOLinkVisibleAndRemovable(t *testing.T) {
 	d, owner, _, _, ownerID := bootMembershipServer(t)
-	if out, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/me/sso", nil, nil); out["linked"] != false {
+	if out, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/me/sso", nil, nil); out["linked"] != false {
 		t.Fatalf("initial: %v", out)
 	}
 	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO oidc_identities (issuer, subject, user_id) VALUES ('https://idp.example', 'me', $1)`, ownerID); err != nil {
 		t.Fatal(err)
 	}
-	if out, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/me/sso", nil, nil); out["linked"] != true || out["issuer"] != "https://idp.example" {
+	if out, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/me/sso", nil, nil); out["linked"] != true || out["issuer"] != "https://idp.example" {
 		t.Fatalf("linked: %v", out)
 	}
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET recent_auth_at = now() - interval '1 hour'`); err != nil {
 		t.Fatal(err)
 	}
-	workspaceRequest(t, owner, 403, "DELETE", "/api/v2/me/sso", nil, sameOrigin)
-	workspaceRequest(t, owner, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
-	workspaceRequest(t, owner, 204, "DELETE", "/api/v2/me/sso", nil, sameOrigin)
-	workspaceRequest(t, owner, 404, "DELETE", "/api/v2/me/sso", nil, sameOrigin)
+	workspaceRequest(t, owner, 403, "DELETE", "/api/v4/me/sso", nil, sameOrigin)
+	workspaceRequest(t, owner, 204, "POST", "/api/v4/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	workspaceRequest(t, owner, 204, "DELETE", "/api/v4/me/sso", nil, sameOrigin)
+	workspaceRequest(t, owner, 404, "DELETE", "/api/v4/me/sso", nil, sameOrigin)
 	var audits int
 	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'auth.oidc_unlinked'`).Scan(&audits); err != nil || audits != 1 {
 		t.Fatalf("unlink audit: %d %v", audits, err)

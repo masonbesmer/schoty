@@ -123,7 +123,7 @@ func deliverWebhooks(t *testing.T, d *dbtest.DB, cfg *tenancy.PluginConfig) {
 func testManifest(endpoint string, scopes, events []string) fieldObject {
 	origin := endpoint[:strings.Index(endpoint[len("https://"):], "/")+len("https://")]
 	return fieldObject{"manifestVersion": 1, "id": "dev.schoty.test", "name": "Test plugin", "publisher": "Schoty tests", "version": "1.0.0",
-		"description": "Records webhooks.", "apiVersion": 2, "endpoint": endpoint, "scopes": scopes, "events": events,
+		"description": "Records webhooks.", "apiVersion": 4, "endpoint": endpoint, "scopes": scopes, "events": events,
 		"configSchema": fieldObject{"type": "object", "properties": fieldObject{
 			"greeting": fieldObject{"type": "string", "title": "Greeting", "maxLength": 50}}, "required": []string{"greeting"}},
 		"links": []fieldObject{{"label": "Open", "url": origin + "/o/{workspace}/p/{project}/i/{issue}"}}}
@@ -759,9 +759,9 @@ func TestPluginWebhookBacklog(t *testing.T) {
 	}
 }
 
-// A plugin installed for API version 1 cannot be enabled again on Schoty 2 (ADR 0083): it
-// must be installed again with an apiVersion 2 manifest.
-func TestPluginBuiltForSchoty1CannotBeEnabled(t *testing.T) {
+// A plugin installed for an earlier API version cannot be enabled again (ADR 0083, ADR 0182): it calls an API
+// path that is gone, and must be installed again with an apiVersion 4 manifest.
+func TestPluginBuiltForAnEarlierAPICannotBeEnabled(t *testing.T) {
 	recv := startReceiver(t)
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Plugins: pluginConfig(recv, "127.0.0.1")})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
@@ -771,11 +771,13 @@ func TestPluginBuiltForSchoty1CannotBeEnabled(t *testing.T) {
 	installPath := workspace + "/plugins/" + id
 	_, res := issueRequest(t, owner, 200, "GET", installPath, nil, "", "")
 	_, res = issueRequest(t, owner, 200, "PATCH", installPath, fieldObject{"enabled": false}, res.Header.Get("ETag"), "")
-	if _, err := d.Owner.Exec(t.Context(), `UPDATE plugin_installs SET manifest = jsonb_set(manifest, '{apiVersion}', '1') WHERE id = $1`, id); err != nil {
-		t.Fatal(err)
-	}
-	if out, _ := issueRequest(t, owner, 409, "PATCH", installPath, fieldObject{"enabled": true}, res.Header.Get("ETag"), ""); out["code"] != "plugin_outdated" {
-		t.Fatalf("enable an apiVersion 1 plugin: %v", out)
+	for _, version := range []string{"1", "2"} {
+		if _, err := d.Owner.Exec(t.Context(), `UPDATE plugin_installs SET manifest = jsonb_set(manifest, '{apiVersion}', $2::jsonb) WHERE id = $1`, id, version); err != nil {
+			t.Fatal(err)
+		}
+		if out, _ := issueRequest(t, owner, 409, "PATCH", installPath, fieldObject{"enabled": true}, res.Header.Get("ETag"), ""); out["code"] != "plugin_outdated" {
+			t.Fatalf("enable an apiVersion %s plugin: %v", version, out)
+		}
 	}
 	issueRequest(t, owner, 200, "PATCH", installPath, fieldObject{"config": fieldObject{"greeting": "hello"}}, res.Header.Get("ETag"), "")
 }

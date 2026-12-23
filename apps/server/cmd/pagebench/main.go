@@ -54,7 +54,7 @@ func (c *client) do(method, path string, body any) (result, error) {
 		raw, _ := json.Marshal(body)
 		rd = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequest(method, c.origin+"/api/v2"+path, rd)
+	req, err := http.NewRequest(method, c.origin+"/api/v4"+path, rd)
 	if err != nil {
 		return result{}, err
 	}

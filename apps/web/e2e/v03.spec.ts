@@ -10,9 +10,9 @@ const fakegit = requiredEnv("SCHOTY_E2E_FAKEGIT");
 const sha = "b".repeat(40);
 
 async function starter(page: Page) {
-  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  const workspaces = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] };
   for (const workspace of workspaces.items) {
-    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
+    const projects = await (await page.request.get(`/api/v4/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
     const project = projects.items.find((item) => item.key === "START");
     if (project) return { workspace: workspace.id, project: project.id };
   }
@@ -20,7 +20,7 @@ async function starter(page: Page) {
 }
 
 async function createIssue(page: Page, workspace: string, project: string, title: string, priority?: string) {
-  const response = await page.request.post(`/api/v2/workspaces/${workspace}/issues`, {
+  const response = await page.request.post(`/api/v4/workspaces/${workspace}/issues`, {
     headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, title, ...(priority && { priority }) } });
   expect(response.status()).toBe(201);
   return await response.json() as { id: string; key: string; version: number };
@@ -112,7 +112,7 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   await detail.getByRole("button", { name: /^Milestone / }).click();
   await page.getByRole("dialog", { name: "Milestone" }).getByRole("option", { name: "Release 1" }).click();
   await expect(detail.getByRole("button", { name: "Milestone Release 1" })).toBeVisible();
-  await expect.poll(async () => (await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/${issue.id}`)).json() as { milestoneId?: string }).milestoneId)
+  await expect.poll(async () => (await (await page.request.get(`/api/v4/workspaces/${workspace}/issues/${issue.id}`)).json() as { milestoneId?: string }).milestoneId)
     .toBeTruthy();
 
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);

@@ -8,7 +8,7 @@ test.describe.configure({ mode: "serial", timeout: 120_000 });
 const run = Date.now().toString(36).slice(-6);
 
 async function call<T>(page: Page, method: "GET" | "POST", path: string, body?: object, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, {
+  const response = await page.request.fetch(`/api/v4${path}`, {
     method, headers: { Origin: base, ...(method === "POST" && { "Idempotency-Key": crypto.randomUUID() }) }, ...(body && { data: body }),
   });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
@@ -65,7 +65,7 @@ test("A17-2: closing an epic from the Release dialog updates its not-done count"
   const milestoneId = list.find((item) => item.name === `Spring ${run}`)?.id;
   const epic = await call<{ id: string; key: string }>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Epic ${run}`, type: "epic", milestoneId }, 201);
   const child = await call<{ id: string; version: number }>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Child ${run}`, parentId: epic.id, milestoneId }, 201);
-  const response = await page.request.fetch(`/api/v2/workspaces/${workspace}/issues/${child.id}/transition`, {
+  const response = await page.request.fetch(`/api/v4/workspaces/${workspace}/issues/${child.id}/transition`, {
     method: "POST", headers: { Origin: base, "If-Match": `"${String(child.version)}"`, "Idempotency-Key": crypto.randomUUID() }, data: { toStatus: "done" } });
   expect(response.status(), await response.text()).toBe(200);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);

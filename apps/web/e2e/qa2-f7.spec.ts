@@ -26,7 +26,7 @@ function totp(secret: string, offset = 0) {
 }
 
 async function call<T>(page: Page, method: "GET" | "POST" | "PUT" | "PATCH", path: string, body?: object, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v4${path}`, { method, headers: { Origin: base }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return (status === 204 ? undefined : await response.json()) as T;
 }
@@ -37,7 +37,7 @@ async function call<T>(page: Page, method: "GET" | "POST" | "PUT" | "PATCH", pat
  */
 async function signInByAPI<T>(page: Page, email: string, password: string): Promise<T> {
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const response = await page.request.post("/api/v2/auth/login", { headers: { Origin: base }, data: { email, password } });
+    const response = await page.request.post("/api/v4/auth/login", { headers: { Origin: base }, data: { email, password } });
     if (response.status() !== 429) {
       expect(response.status(), `POST /auth/login: ${await response.text()}`).toBe(200);
       return await response.json() as T;
@@ -79,7 +79,7 @@ test("A03-16, A01-10, A01-12: one open instance invitation per address; blank pa
   await call(page, "POST", "/auth/reauthenticate", { password: ownerPassword }, 204);
   const email = `dup-${run}@example.test`;
   await call(page, "POST", "/admin/invites", { email }, 201);
-  const again = await page.request.post("/api/v2/admin/invites", { headers: { Origin: base }, data: { email: email.toUpperCase() } });
+  const again = await page.request.post("/api/v4/admin/invites", { headers: { Origin: base }, data: { email: email.toUpperCase() } });
   expect(again.status()).toBe(409);
   expect((await again.json() as { code: string }).code).toBe("invite_exists");
 
@@ -90,11 +90,11 @@ test("A03-16, A01-10, A01-12: one open instance invitation per address; blank pa
     expect(open.items.map((item) => item.email)).not.toContain(person.email);
     expect(open.items.map((item) => item.email)).toContain(email);
 
-    const change = await person.page.request.put("/api/v2/me/password", { headers: { Origin: base }, data: { currentPassword: memberPassword, newPassword: " ".repeat(14) } });
+    const change = await person.page.request.put("/api/v4/me/password", { headers: { Origin: base }, data: { currentPassword: memberPassword, newPassword: " ".repeat(14) } });
     expect(change.status()).toBe(422);
     const fields = (await change.json() as { fieldErrors: { field: string; code: string }[] }).fieldErrors;
     expect(fields).toEqual([expect.objectContaining({ field: "newPassword", code: "blank" })]);
-    const short = await person.page.request.put("/api/v2/me/password", { headers: { Origin: base }, data: { currentPassword: memberPassword, newPassword: "short" } });
+    const short = await person.page.request.put("/api/v4/me/password", { headers: { Origin: base }, data: { currentPassword: memberPassword, newPassword: "short" } });
     expect(((await short.json()) as { fieldErrors: { field: string }[] }).fieldErrors[0]?.field).toBe("newPassword");
   } finally {
     await person.page.close().catch(() => undefined);
@@ -117,8 +117,8 @@ test("A02-9, A02-11: sessions name how they signed in, half-finished sign-ins ar
     const enrollment = await call<{ secret: string }>(person.page, "POST", "/me/totp", undefined, 201);
     const confirmed = await call<{ recoveryCodes: string[] }>(person.page, "POST", "/me/totp/confirm", { code: totp(enrollment.secret) });
     // Turning on the factor ended the other session; the acting one stays.
-    expect((await older.request.get("/api/v2/me")).status()).toBe(401);
-    expect((await person.page.request.get("/api/v2/me")).status()).toBe(200);
+    expect((await older.request.get("/api/v4/me")).status()).toBe(401);
+    expect((await person.page.request.get("/api/v4/me")).status()).toBe(200);
 
     // One session finishes with a recovery code, one stops at the code prompt.
     expect((await signInByAPI<{ mfaRequired?: boolean }>(second, person.email, memberPassword)).mfaRequired).toBe(true);

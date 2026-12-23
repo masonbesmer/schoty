@@ -14,14 +14,14 @@ import (
 func TestWorkspaceExport(t *testing.T) {
 	f := seedBackupFixture(t)
 	owner := f.owner
-	workspaces, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	workspaces, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/workspaces", nil, nil)
 	var a, b string
 	for _, item := range workspaces["items"].([]any) {
 		workspace := item.(map[string]any)
-		if strings.HasPrefix(f.issuePath, "/api/v2/workspaces/"+workspace["id"].(string)) {
-			a = "/api/v2/workspaces/" + workspace["id"].(string)
+		if strings.HasPrefix(f.issuePath, "/api/v4/workspaces/"+workspace["id"].(string)) {
+			a = "/api/v4/workspaces/" + workspace["id"].(string)
 		} else {
-			b = "/api/v2/workspaces/" + workspace["id"].(string)
+			b = "/api/v4/workspaces/" + workspace["id"].(string)
 		}
 	}
 	issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Private plan", "scope": "personal", "query": fieldObject{}}, "", "pv")
@@ -115,7 +115,7 @@ func TestWorkspaceExport(t *testing.T) {
 	}
 	workspaceRequest(t, member, 403, "GET", a+"/usage", nil, nil)
 	// Members cannot read usage, so the per-file limit is also on the public instance facts (ADR 0075).
-	if instance, _ := workspaceRequest(t, member, 200, "GET", "/api/v2/instance", nil, nil); instance["attachmentMaxBytes"] != float64(1<<20) {
+	if instance, _ := workspaceRequest(t, member, 200, "GET", "/api/v4/instance", nil, nil); instance["attachmentMaxBytes"] != float64(1<<20) {
 		t.Fatalf("instance attachment limit: %v", instance)
 	}
 }

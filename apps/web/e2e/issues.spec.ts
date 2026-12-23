@@ -4,9 +4,9 @@ import { base, emptyBoard, login, projectAction, quickAdd, sidebarView, openProj
 test.describe.configure({ mode: "serial" });
 
 async function starterWorkspace(page: Page) {
-  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  const workspaces = await (await page.request.get("/api/v4/workspaces")).json() as { items: { id: string }[] };
   for (const workspace of workspaces.items) {
-    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
+    const projects = await (await page.request.get(`/api/v4/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
     const starter = projects.items.find((project) => project.key === "START");
     if (starter) return { workspace: workspace.id, project: starter.id };
   }
@@ -56,10 +56,10 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await detail.getByRole("button", { name: /^Priority / }).click();
   await page.getByRole("dialog", { name: "Priority" }).getByRole("option", { name: "High" }).click();
   await expect(detail.getByRole("button", { name: "Priority High" })).toBeVisible();
-  await expect.poll(async () => (await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/by-key/${key}`)).json() as { priority: string }).priority).toBe("high");
-  const current = await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/by-key/${key}`)).json() as { id: string; version: number };
+  await expect.poll(async () => (await (await page.request.get(`/api/v4/workspaces/${workspace}/issues/by-key/${key}`)).json() as { priority: string }).priority).toBe("high");
+  const current = await (await page.request.get(`/api/v4/workspaces/${workspace}/issues/by-key/${key}`)).json() as { id: string; version: number };
   await detail.getByLabel("Title").fill("Journey card edited");
-  const concurrent = await page.request.patch(`/api/v2/workspaces/${workspace}/issues/${current.id}`, {
+  const concurrent = await page.request.patch(`/api/v4/workspaces/${workspace}/issues/${current.id}`, {
     headers: { Origin: base, "If-Match": `"${String(current.version)}"` }, data: { title: "Journey card from the API", dueDate: { value: "2027-01-15" } },
   });
   expect(concurrent.status()).toBe(200);

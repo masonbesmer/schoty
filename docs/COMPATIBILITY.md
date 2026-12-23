@@ -1,15 +1,26 @@
 # Compatibility policy
 
-What Schoty keeps working across versions, and what it does not. Written for v0.8 (docs/21-v0.8.md); ADR 0062 (upgrade paths) holds the details; ADR 0063 holds client tolerance of newer server values (iOS, V8-5). The current release is **v3.1.0** (server, image and web app 3.1.0; the iOS app stays 2.0.0, build 200, under the iOS freeze). v2.0 broke compatibility on purpose ("Schoty 2.0" below, ADR 0083); v3.0 tightens some `/api/v2` behaviour without a deprecation period ("Schoty 3.0" below). Earlier releases were `0.x` and `1.x`, and the rules below applied to them too unless a release report said otherwise. Minor releases (2.x) follow the additive rules below again; a breaking API change needs a new major version or the deprecation period below.
+What Schoty keeps working across versions, and what it does not. Written for v0.8 (docs/21-v0.8.md); ADR 0062 (upgrade paths) holds the details; ADR 0063 holds client tolerance of newer server values (iOS, V8-5). The current release is **v4.0.0** (server, image, web app and agent adapter 4.0.0; the iOS app stays 2.0.0, build 200, under the iOS freeze, and does not work against a 4.0 server). v2.0 broke compatibility on purpose ("Schoty 2.0" below, ADR 0083); v3.0 tightens some `/api/v2` behaviour without a deprecation period ("Schoty 3.0" below). Earlier releases were `0.x` and `1.x`, and the rules below applied to them too unless a release report said otherwise. Minor releases (2.x) follow the additive rules below again; a breaking API change needs a new major version or the deprecation period below.
 
-## After 3.1.0 (unreleased)
+## Schoty 4.0
 
-Four migrations, applied in order by `migrate` as usual. Rolling back means restoring the pre-upgrade backup, as for any release with a migration.
+v4.0.0 is the first release after v3.1.0; there is no 3.2. It is a major version because it tightens the API without a deprecation period, and it moves the API to `/api/v4` to say so (ADR 0182, docs/30-v4.0.md). INSTALL, "Upgrades", has the steps.
+
+- **API path.** The API lives under `/api/v4` only; operations, schemas and codes keep their names. Every request under `/api/v2` answers 410 `api_version_removed`, as `/api/v1` does. Two kinds of URL under the old paths keep working, because senders store them outside Schoty: the Git connection and automation webhooks.
+- **OIDC sign-in.** The redirect URI is now `<SCHOTY_BASE_URL>/api/v4/auth/oidc/callback`. Add it at the identity provider before the upgrade, or single sign-on fails.
+- **Agent adapter.** `schoty-agent` 4.0.0 calls `/api/v4`; earlier adapters get 410. Replace it together with the server. Its configuration is unchanged.
+- **Plugins.** The manifest's `apiVersion` is 4. The upgrade disables installed plugins built for API version 2 (migration `00182_plugins_api_v4`); install them again from an `apiVersion` 4 manifest.
+- **Unaffected.** MCP clients (`/mcp`), personal API tokens, sessions and passkeys, web links, public board addresses, backups and workspace archives.
+- **Monitoring and scripts** that call `/api/v2/health`, `/api/v2/ready` or anything else under `/api/v2` must move to `/api/v4`.
+- **iOS.** iOS 2.0.0 calls `/api/v2` and does not work against 4.0; there is no iOS 4.0 build (freeze, docs/IOS-DEBT.md).
+
+Five migrations from 3.1.0, applied in order by `migrate` as usual. Rolling back means restoring the pre-upgrade backup onto a clean 3.1.0 installation, as for any release with a migration.
 
 - `00142_deleted_comment_revisions` blanks the earlier versions of comments that were deleted (ADR 0173). It rewrites only those rows, and **that text is gone after the upgrade**; only an older backup still has it.
 - `00149_import_placeholders` marks the disabled accounts earlier workspace imports made under a reserved address. Purging the imported workspace removes them, unless somebody took them into use or something still refers to them (ADR 0181).
 - `00150_plugin_delivery_reasons` lets a plugin delivery say why it was dropped or got no answer (ADR 0180).
 - `00155_card_fields_milestone_children` adds the milestone and the sub-issue count to saved views that chose their own card fields, so their cards stay as they were (ADR 0176).
+- `00182_plugins_api_v4` disables enabled plugins built for API version 2 and their service identities (ADR 0182).
 
 What changes for API clients:
 
@@ -74,9 +85,9 @@ v2.0 renames organizations to workspaces in every layer, removes teams and moves
 
 ## HTTP API
 
-- The API lives under `/api/v2` (from 2.0; `/api/v1` answers 410 except the two webhook URLs above); `packages/api-contract/openapi.yaml` is the contract and generated clients follow it.
-- Within `/api/v2`, a release may add endpoints, optional request fields, response fields and **enum values**. Clients must ignore unknown fields and must not fail on an unknown enum value (show it as "unknown" or skip the item). A server refuses request fields it does not have (ADR 0174), so upgrade the server before a client that sends new ones. Release notes list new enum values, because older clients that do not follow this rule may break.
-- Removing or renaming an endpoint, field or value, changing a type, or making an optional request field required happens only after a deprecation period announced in release notes at least one minor release earlier. No deprecation is pending today. Schoty 2.0 removed `/api/v1` without one, as a major release (ADR 0083), and Schoty 3.0 tightened some `/api/v2` requests without one, also as a major release ("Schoty 3.0").
+- The API lives under `/api/v4` (from 4.0; `/api/v1` and `/api/v2` answer 410 except their webhook URLs); `packages/api-contract/openapi.yaml` is the contract and generated clients follow it.
+- Within `/api/v4`, a release may add endpoints, optional request fields, response fields and **enum values**. Clients must ignore unknown fields and must not fail on an unknown enum value (show it as "unknown" or skip the item). A server refuses request fields it does not have (ADR 0174), so upgrade the server before a client that sends new ones. Release notes list new enum values, because older clients that do not follow this rule may break.
+- Removing or renaming an endpoint, field or value, changing a type, or making an optional request field required happens only after a deprecation period announced in release notes at least one minor release earlier. No deprecation is pending today. Schoty 2.0 removed `/api/v1` and Schoty 4.0 removed `/api/v2` without one, as a major release (ADR 0083), and Schoty 3.0 tightened some `/api/v2` requests without one, also as a major release ("Schoty 3.0").
 - Problem `code` values are stable once released; new codes may be added.
 - Plugins use their own manifest `apiVersion` (ADR 0053; `2` from Schoty 2.0, ADR 0083); the realtime event types follow the same additive rule.
 

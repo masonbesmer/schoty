@@ -379,7 +379,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL), identity.WithStarter(cfg.SeedStarter),
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					UserGroup: cfg.OIDC.UserGroup, AdminGroup: cfg.OIDC.AdminGroup, GroupsClaim: cfg.OIDC.GroupsClaim,
-					RedirectURL: cfg.BaseURL.String() + "/api/v2/auth/oidc/callback"})),
+					RedirectURL: cfg.BaseURL.String() + "/api/v4/auth/oidc/callback"})),
 			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Mail: mailer, Push: pusher, PublicBoards: cfg.PublicBoards, SeedUI: cfg.SeedUI, ImportMaxBytes: cfg.ImportMaxBytes,
 			AgentHeartbeat: cfg.AgentHeartbeat, AgentLease: cfg.AgentLease, Shutdown: shutdown, Sec: httpserver.Security{BaseURL: cfg.BaseURL, TrustedProxies: cfg.TrustedProxies}}),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -462,7 +462,7 @@ func healthcheck() int {
 		scheme = "https"
 		client.Transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: base.Hostname(), MinVersion: tls.VersionTLS12}}
 	}
-	resp, err := client.Get(scheme + "://127.0.0.1:" + port + "/api/v2/ready")
+	resp, err := client.Get(scheme + "://127.0.0.1:" + port + "/api/v4/ready")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

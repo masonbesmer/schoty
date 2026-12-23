@@ -31,12 +31,12 @@ func TestRoleBeforeRecentSignIn(t *testing.T) {
 	outsider, _ := registerWorkspaceMember(t, owner, otherWorkspace, "outsider@example.test", "member")
 	grantFixture(t, owner, eng, memberID, "contributor")
 	grantFixture(t, owner, eng, managerID, "manager")
-	invite := issueBody(t, owner, 201, "POST", "/api/v2/admin/invites", fieldObject{"email": "someone@example.test"}, "", "")
+	invite := issueBody(t, owner, 201, "POST", "/api/v4/admin/invites", fieldObject{"email": "someone@example.test"}, "", "")
 	inviteID := invite["invite"].(map[string]any)["id"].(string)
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET recent_auth_at = now() - interval '1 hour'`); err != nil {
 		t.Fatal(err)
 	}
-	made := "/api/v2/workspaces/" + uuid.NewString()
+	made := "/api/v4/workspaces/" + uuid.NewString()
 	id := uuid.NewString
 	workspaceOps := [][2]string{{"POST", "/projects"}, {"GET", "/export"}, {"POST", "/fields"}, {"PUT", "/fields/" + id()}, {"POST", "/issue-types"}, {"POST", "/workflows"},
 		{"POST", "/invites"}, {"DELETE", "/invites/" + id()}, {"POST", "/invites/" + id() + "/renew"}, {"PATCH", "/members/" + id()}, {"DELETE", "/members/" + id()}, {"POST", "/plugins"}, {"DELETE", "/plugins/" + id()},
@@ -70,9 +70,9 @@ func TestRoleBeforeRecentSignIn(t *testing.T) {
 	// Everyone may leave, and make a token of their own: these only need the password.
 	check("member leaving", member, "DELETE", workspace+"/members/"+memberID, 403, "recent_auth_required")
 	check("member's token", member, "POST", workspace+"/me/api-tokens", 403, "recent_auth_required")
-	check("instance invitation", owner, "DELETE", "/api/v2/admin/invites/"+inviteID, 403, "recent_auth_required")
-	check("instance invitation, member", member, "DELETE", "/api/v2/admin/invites/"+inviteID, 403, "forbidden")
-	code, body, _ := member.do("POST", "/api/v2/workspaces/import?slug=copy&name=Copy", "zip", map[string]string{"Origin": origin, "Content-Type": "application/zip"})
+	check("instance invitation", owner, "DELETE", "/api/v4/admin/invites/"+inviteID, 403, "recent_auth_required")
+	check("instance invitation, member", member, "DELETE", "/api/v4/admin/invites/"+inviteID, 403, "forbidden")
+	code, body, _ := member.do("POST", "/api/v4/workspaces/import?slug=copy&name=Copy", "zip", map[string]string{"Origin": origin, "Content-Type": "application/zip"})
 	if code != 403 || body["code"] != "forbidden" {
 		t.Errorf("workspace import, member: %d %v", code, body)
 	}
@@ -137,18 +137,18 @@ func TestUnknownInputIsRefused(t *testing.T) {
 		map[string]string{"Origin": origin, "Idempotency-Key": "open"}); body["code"] == "bad_request" {
 		t.Errorf("document attributes: %d %v", code, body)
 	}
-	for _, path := range []string{"/api/v2/auth/oidc/callback?code=x&state=y&session_state=z&iss=w", "/api/v2/auth/authorize?resource=x"} {
+	for _, path := range []string{"/api/v4/auth/oidc/callback?code=x&state=y&session_state=z&iss=w", "/api/v4/auth/authorize?resource=x"} {
 		if _, body, _ := owner.do("GET", path, "", nil); strings.Contains(fmt.Sprint(body), "unknown_parameter") {
 			t.Errorf("%s: %v", path, body)
 		}
 	}
 
 	// Signing in is checked too, and no body is read past its limit, declared or not.
-	if code, body, _ := anon.do("POST", "/api/v2/auth/login", `{"email":"a@example.test","password":"x","remember":true}`, sameOrigin); code != 400 || fieldCode(body) != "remember:unknown_property" {
+	if code, body, _ := anon.do("POST", "/api/v4/auth/login", `{"email":"a@example.test","password":"x","remember":true}`, sameOrigin); code != 400 || fieldCode(body) != "remember:unknown_property" {
 		t.Errorf("sign-in: %d %v", code, body)
 	}
 	endless := io.MultiReader(strings.NewReader(`{"email":"`), strings.NewReader(strings.Repeat("x", 3<<20)))
-	req, err := http.NewRequestWithContext(t.Context(), "POST", owner.srv.URL+"/api/v2/auth/login", endless)
+	req, err := http.NewRequestWithContext(t.Context(), "POST", owner.srv.URL+"/api/v4/auth/login", endless)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestRequestInputProblems(t *testing.T) {
 		}
 	}
 	// Public operations keep their own answer: nobody is signed in there.
-	if code, out, _ := anon.do("POST", "/api/v2/auth/login", `{"email":1}`, sameOrigin); code != 400 || fieldCode(out) != "email:invalid" {
+	if code, out, _ := anon.do("POST", "/api/v4/auth/login", `{"email":1}`, sameOrigin); code != 400 || fieldCode(out) != "email:invalid" {
 		t.Errorf("sign-in with a bad body: %d %v", code, out)
 	}
 	for media, want := range map[string]int{"text/plain": 415, "application/x-www-form-urlencoded": 415, "application/json; charset=utf-8": 200, "": 200} {
@@ -430,7 +430,7 @@ func TestNewestFirstAndKinds(t *testing.T) {
 	}
 	issueBody(t, member, 422, "POST", workspace+"/notifications/read-all?kind=bogus", nil, "", "")
 	// The workspace comes before the operation's own checks.
-	missing := "/api/v2/workspaces/" + uuid.NewString()
+	missing := "/api/v4/workspaces/" + uuid.NewString()
 	issueBody(t, member, 404, "POST", missing+"/notifications/read-all?kind=bogus", nil, "", "")
 	issueBody(t, member, 404, "GET", missing+"/notifications?kind=bogus", nil, "", "")
 	issueBody(t, member, 404, "PUT", missing+"/notifications", fieldObject{"ids": []any{}, "read": true}, "", "")

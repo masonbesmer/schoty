@@ -39,7 +39,7 @@ func dialStream(t *testing.T, c *client, from string) (*websocket.Conn, *http.Re
 	if c.cookie != "" {
 		header.Set("Cookie", c.cookie)
 	}
-	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(c.srv.URL, "http")+"/api/v2/events", &websocket.DialOptions{HTTPHeader: header})
+	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(c.srv.URL, "http")+"/api/v4/events", &websocket.DialOptions{HTTPHeader: header})
 }
 
 func openStream(t *testing.T, c *client, workspace string) *stream {
@@ -198,13 +198,13 @@ func TestEventStreamDeliveryReplayAndRevocation(t *testing.T) {
 func TestEventStreamSessionRevocationAndForeignWorkspace(t *testing.T) {
 	owner, workspace := bootRealtimeServer(t, time.Minute)
 	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
-	other, _ := workspaceRequest(t, owner, 201, "POST", "/api/v2/workspaces", map[string]string{"slug": "third-workspace", "name": "Third"}, sameOrigin)
+	other, _ := workspaceRequest(t, owner, 201, "POST", "/api/v4/workspaces", map[string]string{"slug": "third-workspace", "name": "Third"}, sameOrigin)
 
 	s := openStream(t, member, "")
 	s.send(map[string]any{"type": "subscribe", "workspace": other["id"]})
 	s.next("permission_revoked")
 	s.subscribe(workspace, nil)
-	if code, _, _ := member.do("POST", "/api/v2/auth/logout", "", sameOrigin); code != 204 {
+	if code, _, _ := member.do("POST", "/api/v4/auth/logout", "", sameOrigin); code != 204 {
 		t.Fatal("logout failed")
 	}
 	// The next heartbeat re-verifies the session.
@@ -381,7 +381,7 @@ func TestEventStreamEndsWithItsSession(t *testing.T) {
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 30 * time.Second})
 	signIn := func(email string) *client {
 		c := &client{t: t, srv: owner.srv}
-		_, res := workspaceRequest(t, c, 200, "POST", "/api/v2/auth/login", map[string]string{"email": email, "password": workspaceFixturePassword}, sameOrigin)
+		_, res := workspaceRequest(t, c, 200, "POST", "/api/v4/auth/login", map[string]string{"email": email, "password": workspaceFixturePassword}, sameOrigin)
 		c.cookie = strings.SplitN(res.Header.Get("Set-Cookie"), ";", 2)[0]
 		return c
 	}
@@ -390,13 +390,13 @@ func TestEventStreamEndsWithItsSession(t *testing.T) {
 		by   func(t *testing.T, member *client, id string)
 	}{
 		{"other sessions revoked", func(t *testing.T, member *client, _ string) {
-			workspaceRequest(t, member, 200, "POST", "/api/v2/me/sessions/revoke-others", nil, sameOrigin)
+			workspaceRequest(t, member, 200, "POST", "/api/v4/me/sessions/revoke-others", nil, sameOrigin)
 		}},
 		{"signed out by an administrator", func(t *testing.T, _ *client, id string) {
-			workspaceRequest(t, owner, 204, "POST", "/api/v2/admin/users/"+id+"/sign-out", nil, sameOrigin)
+			workspaceRequest(t, owner, 204, "POST", "/api/v4/admin/users/"+id+"/sign-out", nil, sameOrigin)
 		}},
 		{"account disabled", func(t *testing.T, _ *client, id string) {
-			workspaceRequest(t, owner, 204, "PATCH", "/api/v2/admin/users/"+id, map[string]string{"status": "disabled"}, sameOrigin)
+			workspaceRequest(t, owner, 204, "PATCH", "/api/v4/admin/users/"+id, map[string]string{"status": "disabled"}, sameOrigin)
 		}},
 	} {
 		t.Run(end.name, func(t *testing.T) {

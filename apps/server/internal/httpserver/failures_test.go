@@ -89,13 +89,13 @@ func TestFailedRequestsWithoutDatabase(t *testing.T) {
 		}
 	}
 	cookie := map[string]string{"Cookie": "schoty_session=some-session-secret"}
-	unavailable("session", serve(t.Context(), "GET", "/api/v2/me", "", cookie))
-	unavailable("native token", serve(t.Context(), "GET", "/api/v2/workspaces", "", map[string]string{"Authorization": "Bearer some-access-token"}))
-	unavailable("API token", serve(t.Context(), "GET", "/api/v2/workspaces", "", map[string]string{"Authorization": "Bearer schoty_pat_sometoken"}))
-	unavailable("handler", serve(t.Context(), "GET", "/api/v2/instance", "", nil))
+	unavailable("session", serve(t.Context(), "GET", "/api/v4/me", "", cookie))
+	unavailable("native token", serve(t.Context(), "GET", "/api/v4/workspaces", "", map[string]string{"Authorization": "Bearer some-access-token"}))
+	unavailable("API token", serve(t.Context(), "GET", "/api/v4/workspaces", "", map[string]string{"Authorization": "Bearer schoty_pat_sometoken"}))
+	unavailable("handler", serve(t.Context(), "GET", "/api/v4/instance", "", nil))
 	unavailable("MCP", serve(t.Context(), "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
 		map[string]string{"Authorization": "Bearer schoty_pat_sometoken", "Content-Type": "application/json", "Accept": "application/json, text/event-stream"}))
-	if w := serve(t.Context(), "GET", "/api/v2/health", "", cookie); w.Code != 200 {
+	if w := serve(t.Context(), "GET", "/api/v4/health", "", cookie); w.Code != 200 {
 		t.Errorf("health with a session cookie: %d", w.Code)
 	}
 	if strings.Contains(logs.String(), `"level":"ERROR"`) || !strings.Contains(logs.String(), `"level":"WARN","msg":"credential lookup"`) {
@@ -106,12 +106,12 @@ func TestFailedRequestsWithoutDatabase(t *testing.T) {
 	logs.Reset()
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
-	for _, path := range []string{"/api/v2/me", "/api/v2/instance"} {
+	for _, path := range []string{"/api/v4/me", "/api/v4/instance"} {
 		if w := serve(gone, "GET", path, "", cookie); w.Code != statusClientClosedRequest || w.Body.Len() != 0 {
 			t.Errorf("%s after the client left: %d %s", path, w.Code, w.Body)
 		}
 	}
-	if w := serve(gone, "GET", "/api/v2/instance", "", nil); w.Code != statusClientClosedRequest {
+	if w := serve(gone, "GET", "/api/v4/instance", "", nil); w.Code != statusClientClosedRequest {
 		t.Errorf("handler error after the client left: %d", w.Code)
 	}
 	if out := logs.String(); strings.Contains(out, `"level":"ERROR"`) || strings.Contains(out, `"level":"WARN"`) ||

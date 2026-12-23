@@ -23,7 +23,7 @@ describe("images in the issue's text (ADR 0108)", () => {
   const source = imageSource("w1", "i1");
   it("loads an attachment image inline from this origin", () => {
     expect(source("schoty-attachment:0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11"))
-      .toBe("/api/v2/workspaces/w1/issues/i1/attachments/0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11/content?inline=true");
+      .toBe("/api/v4/workspaces/w1/issues/i1/attachments/0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11/content?inline=true");
   });
   it("fetches nothing else (A05-11)", () => {
     expect(source("https://example.test/a.png")).toBeUndefined();

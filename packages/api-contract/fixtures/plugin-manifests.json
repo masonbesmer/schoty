@@ -10,7 +10,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -67,7 +67,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -87,7 +87,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://B\u00fccher.example/hook",
         "scopes": [
           "issues:read",
@@ -148,7 +148,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -207,7 +207,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -266,7 +266,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "http://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -325,7 +325,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://user:pw@hello.example.com/",
         "scopes": [
           "issues:read",
@@ -384,7 +384,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook?x=1",
         "scopes": [
           "issues:read",
@@ -443,7 +443,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -503,7 +503,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -563,7 +563,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -622,7 +622,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -682,7 +682,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -761,7 +761,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -820,7 +820,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -879,7 +879,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [],
         "events": [
@@ -935,7 +935,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -994,7 +994,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1054,7 +1054,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1113,7 +1113,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1231,7 +1231,7 @@
         "publisher": "Schoty examples",
         "version": "latest",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1290,7 +1290,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1350,7 +1350,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1409,7 +1409,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1471,7 +1471,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1531,7 +1531,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1590,7 +1590,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1830,7 +1830,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2092,7 +2092,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://workspace.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2151,7 +2151,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2211,7 +2211,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2270,7 +2270,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2329,7 +2329,7 @@
         "publisher": "Schoty\u200b examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2388,7 +2388,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "First\nSecond",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2447,7 +2447,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2506,7 +2506,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2565,7 +2565,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2621,7 +2621,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2678,7 +2678,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -2700,7 +2700,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -2720,7 +2720,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -2740,7 +2740,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -2759,7 +2759,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -2780,7 +2780,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://my_host.example.com/h",
         "scopes": [
           "issues:read"
@@ -2800,7 +2800,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://-a.example.com/h",
         "scopes": [
           "issues:read"
@@ -2820,7 +2820,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://ex%41mple.com/h",
         "scopes": [
           "issues:read"
@@ -2840,7 +2840,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://0x7f.1/h",
         "scopes": [
           "issues:read"
@@ -2860,7 +2860,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://2130706433/h",
         "scopes": [
           "issues:read"
@@ -2880,7 +2880,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2.0,
+        "apiVersion": 4.0,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -2900,7 +2900,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hooks.example.org/\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
         "scopes": [
           "issues:read"
@@ -2919,7 +2919,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hooks.example.org/h?",
         "scopes": [
           "issues:read"
@@ -2938,7 +2938,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hooks.example.org/h#",
         "scopes": [
           "issues:read"
@@ -2958,7 +2958,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 2,
+        "apiVersion": 4,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",

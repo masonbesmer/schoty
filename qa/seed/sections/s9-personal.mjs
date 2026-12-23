@@ -43,7 +43,7 @@ export default async function personal(ctx) {
     console.log(`  notifications ${notes.length}, marked read ${read}`);
   }
   // plugins
-  const manifest = (id, name, endpoint, events, extra = {}) => ({ manifestVersion: 1, id, name, publisher: "Example Publisher", version: "1.2.0", description: `${name} for the Atlas team (test fixture).`, apiVersion: 2, endpoint, scopes: ["issues:read", "issues:write"], events, ...extra });
+  const manifest = (id, name, endpoint, events, extra = {}) => ({ manifestVersion: 1, id, name, publisher: "Example Publisher", version: "1.2.0", description: `${name} for the Atlas team (test fixture).`, apiVersion: 4, endpoint, scopes: ["issues:read", "issues:write"], events, ...extra });
   const plugins = await ctx.list(o, o.w("/plugins"));
   const preexisting = new Set(plugins.map((x) => x.id));
   for (const [m, config, projects, grant] of [

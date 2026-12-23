@@ -56,7 +56,7 @@ const manifestInput: PluginManifestInput = {
   publisher: "Schoty examples",
   version: "1.0.0",
   description: `Comments "${COMMENT_TEXT}" on new issues.`,
-  apiVersion: 2,
+  apiVersion: 4,
   endpoint: publicUrl + "/webhook",
   scopes: ["issues:read", "issues:write"],
   events: ["issue.created", "plugin.ping"],

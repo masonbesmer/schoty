@@ -16,9 +16,14 @@ refuses() {
 }
 
 # api_of URL: the API base and tenant path segment of the server at URL. Schoty 1 serves
-# /api/v1/orgs; Schoty 2 serves /api/v2/workspaces and answers 410 under /api/v1 (ADR 0083).
+# /api/v1/orgs; Schoty 2 and 3 serve /api/v2/workspaces and answer 410 under /api/v1 (ADR 0083);
+# Schoty 4 serves /api/v4/workspaces and answers 410 under both (ADR 0182).
 api_of() {
-  if [ "$(curl -s -o /dev/null -w '%{http_code}' "$1/api/v1/health")" = 200 ]; then echo "$1/api/v1 orgs"; else echo "$1/api/v2 workspaces"; fi
+  local v
+  for v in v4 v2; do
+    if [ "$(curl -s -o /dev/null -w '%{http_code}' "$1/api/$v/health")" = 200 ]; then echo "$1/api/$v workspaces"; return; fi
+  done
+  echo "$1/api/v1 orgs"
 }
 
 # backup_via_worker URL JAR RESTART...: requests a backup through the API as the instance

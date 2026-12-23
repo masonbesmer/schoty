@@ -28,7 +28,7 @@ const (
 	inboundEvery = 200 * time.Millisecond
 )
 
-// Handler upgrades GET /api/v2/events. The surrounding middleware has already
+// Handler upgrades GET /api/v4/events. The surrounding middleware has already
 // authenticated the cookie or bearer credential.
 type Handler struct {
 	Log       *slog.Logger
