@@ -264,3 +264,27 @@ test("a page the person scrolled away from stays where they are when their actio
   await expect(search).toBeFocused();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
+
+test("Escape pressed again and again keeps a dialog that asks about unsaved text, and its text", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("button", { name: "New template" }).click();
+  const form = page.getByRole("dialog", { name: "New template" });
+  const question = page.getByRole("dialog", { name: "Discard your changes?" });
+  await form.getByLabel("Template name").fill(`Kept ${run}`);
+  for (let press = 1; press <= 9; press++) {
+    await page.keyboard.press("Escape");
+    // The question opens and closes in turn; the form stays under it.
+    await expect(question).toHaveCount(press % 2);
+    await expect.poll(() => page.locator("dialog").evaluateAll((all) => all.every((item) => (item as HTMLDialogElement).open))).toBe(true);
+  }
+  // The question is on top and has focus, so it can be answered.
+  await expect.poll(() => question.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(form.getByLabel("Template name")).toHaveValue(`Kept ${run}`);
+  await form.getByLabel("Template name").click();
+  await page.keyboard.press("Escape");
+  await question.getByRole("button", { name: "Discard" }).click();
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New template" })).toBeFocused();
+});
