@@ -18,6 +18,7 @@ import { may } from "../may.ts";
 import { useMedia } from "../swipe.ts";
 import { Conflict } from "../Conflict.tsx";
 import { changedMeanwhile, useEdits } from "../edits.ts";
+import { sameDoc } from "../richtext.ts";
 import { useLeaveGuard } from "../leave.ts";
 import { follow, href, useRoute } from "../route.ts";
 import { categoryLabel } from "../IssueRows.tsx";
@@ -522,11 +523,16 @@ function DelayForm({ node, onChange }: { node: AutoNode; onChange: (n: AutoNode)
 function ConditionForm({ project, condition, onChange }: { project: Project; condition: Condition; onChange: (c: Condition) => void }) {
   const tests = condition.field ? [condition] : condition.all ?? condition.any;
   const simple = tests?.every((t) => t.field) ?? false;
-  const [json, setJson] = useState(JSON.stringify(condition, null, 2));
+  // The text stays as typed while it says what the condition is; another condition (their version was loaded) replaces it.
+  const [json, setJson] = useState({ text: JSON.stringify(condition, null, 2), of: condition });
+  if (!sameDoc(json.of, condition)) setJson({ text: JSON.stringify(condition, null, 2), of: condition });
   if (!simple || !tests) {
-    return <label className="field"><span>Condition (JSON)</span><textarea rows={6} value={json} spellCheck={false} onChange={(e) => {
-      setJson(e.target.value);
-      try { onChange(JSON.parse(e.target.value) as Condition); } catch { /* keep typing */ }
+    return <label className="field"><span>Condition (JSON)</span><textarea rows={6} value={json.text} spellCheck={false} onChange={(e) => {
+      const text = e.target.value;
+      let next = json.of;
+      try { next = JSON.parse(text) as Condition; } catch { /* keep typing */ }
+      setJson({ text, of: next });
+      if (next !== json.of) onChange(next);
     }} /></label>;
   }
   const mode = condition.any ? "any" : "all";
@@ -545,6 +551,10 @@ function TestForm({ project, test, onChange, onRemove }: { project: Project; tes
   const field = test.field ?? "priority";
   const op = test.op ?? "in";
   const choices = options[field];
+  // The text stays as typed while it says the same ids, or a comma before the next one could not be typed.
+  const [typed, setTyped] = useState("");
+  const ids = (text: string) => text.split(",").map((v) => v.trim()).filter(Boolean);
+  const values = test.values ?? [];
   return <div className="row automation-test">
     <label className="field"><span>Field</span><select value={field} onChange={(e) => {
       const f = e.target.value as NonNullable<Condition["field"]>;
@@ -555,8 +565,8 @@ function TestForm({ project, test, onChange, onRemove }: { project: Project; tes
     {op !== "isEmpty" && op !== "isNotEmpty" && (choices
       ? <label className="field"><span>Values</span><select multiple value={test.values ?? []} onChange={(e) => { onChange({ ...test, values: [...e.target.selectedOptions].map((o) => o.value) }); }}>
         {choices.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
-      : <label className="field"><span>{field === "title" ? "Text" : "Values (comma-separated ids)"}</span><input value={(test.values ?? []).join(",")}
-        onChange={(e) => { onChange({ ...test, values: field === "title" ? [e.target.value] : e.target.value.split(",").map((v) => v.trim()).filter(Boolean) }); }} /></label>)}
+      : <label className="field"><span>{field === "title" ? "Text" : "Values (comma-separated ids)"}</span><input value={field !== "title" && ids(typed).join() === values.join() ? typed : values.join(",")}
+        onChange={(e) => { setTyped(e.target.value); onChange({ ...test, values: field === "title" ? [e.target.value] : ids(e.target.value) }); }} /></label>)}
     {onRemove && <button className="quiet danger" onClick={onRemove}>Remove test</button>}
   </div>;
 }

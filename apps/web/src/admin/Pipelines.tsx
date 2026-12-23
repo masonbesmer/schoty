@@ -14,6 +14,7 @@ import { changedMeanwhile, useEdits } from "../edits.ts";
 import { useLeaveGuard } from "../leave.ts";
 import { useRoute } from "../route.ts";
 import { useAdminAction } from "./common.tsx";
+import { changeStage, removeStage } from "./stages.ts";
 import { formatDateTime } from "../time.ts";
 
 type Definition = components["schemas"]["PipelineDefinition"];
@@ -103,7 +104,7 @@ function PipelineEditor({ project, pipeline, editable, onDirty }: { project: Pro
   useEffect(() => { onDirty(dirty); return () => { onDirty(false); }; }, [dirty, onDirty]);
   const route = useRoute();
   useLeaveGuard(dirty, leaving, (to) => to.workspace === route.workspace && to.settings === route.settings && to.item === route.item);
-  const setStage = (i: number, stage: Stage) => { setDef({ ...def, stages: def.stages.map((s, j) => j === i ? stage : s) }); };
+  const setStage = (i: number, stage: Stage) => { setDef({ ...def, stages: changeStage(def.stages, i, stage) }); };
   const save = async (version = edits.version) => {
     const result = await api.PUT("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}", {
       params: { path, header: { "If-Match": versionTag(version) } }, body: { name: name.trim(), draft: def },
@@ -126,7 +127,7 @@ function PipelineEditor({ project, pipeline, editable, onDirty }: { project: Pro
       {def.stages.length > 0 && <StageGraph stages={def.stages} caption="Preview of the stages and their needs (read-only); the forms below have the same content." />}
       <ol className="stages">{def.stages.map((stage, i) => <li key={i}>
         <StageForm stage={stage} index={i} stages={def.stages} onChange={(s) => { setStage(i, s); }}
-          onRemove={() => { setDef({ ...def, stages: def.stages.filter((_, j) => j !== i) }); }} />
+          onRemove={() => { setDef({ ...def, stages: removeStage(def.stages, i) }); }} />
       </li>)}</ol>
       {edits.behind && <Conflict what="This pipeline" onOverwrite={() => { action.run(async () => { await save(pipeline.version); await refresh(); }); }} onLoad={edits.load} />}
       {editable && pipeline.published !== undefined && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(pipeline.publishedVersion)}, which runs use now.`
@@ -157,6 +158,8 @@ function StageForm({ stage, index, stages, onChange, onRemove }: {
 }) {
   const others = stages.filter((_, i) => i !== index);
   const sources = [...issueInputs, ...others.flatMap((s) => s.outputs.map((o) => `${s.id}.${o.name}`))];
+  // A stage that is gone stays listed, so that it can be unticked.
+  const gone = stage.needs.filter((id) => !others.some((o) => o.id === id));
   const label = `stage ${String(index + 1)}`;
   return <fieldset className="stage">
     <legend>Stage {index + 1}: {stage.name || stage.id}</legend>
@@ -178,11 +181,12 @@ function StageForm({ stage, index, stages, onChange, onRemove }: {
     </div>
     <label className="check"><input type="checkbox" checked={stage.approval} onChange={(e) => { onChange({ ...stage, approval: e.target.checked }); }} /> Needs approval before it starts</label>
     <label className="check"><input type="checkbox" checked={stage.plan ?? false} onChange={(e) => { onChange({ ...stage, plan: e.target.checked }); }} /> Plan stage: writes a plan that a person approves before the stages that need it act</label>
-    {others.length > 0 && <fieldset>
+    {others.length + gone.length > 0 && <fieldset>
       <legend>Needs</legend>
       <div className="check-row">{others.map((o) => <label key={o.id} className="check"><input type="checkbox" checked={stage.needs.includes(o.id)} onChange={() => {
         onChange({ ...stage, needs: stage.needs.includes(o.id) ? stage.needs.filter((n) => n !== o.id) : [...stage.needs, o.id] });
-      }} /> {o.name || o.id}</label>)}</div>
+      }} /> {o.name || o.id}</label>)}
+      {gone.map((id) => <label key={`gone:${id}`} className="check"><input type="checkbox" checked onChange={() => { onChange({ ...stage, needs: stage.needs.filter((n) => n !== id) }); }} /> <code>{id}</code> (no such stage)</label>)}</div>
     </fieldset>}
     <fieldset>
       <legend>Inputs</legend>
