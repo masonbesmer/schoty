@@ -249,6 +249,8 @@ function BoardColumn({ column, columns, name, order, manual, fields, drag, onDra
     setOver(undefined);
     const id = event.dataTransfer.getData("text/plain");
     const issue = Object.values(order).flat().find((item) => item.id === id);
+    // Someone else took it off the board while it was dragged: say so, since nothing moves.
+    if (!issue && id && id === drag?.id) { announce("The card was not moved: it is no longer on this board."); return; }
     if (!issue || !droppable) return;
     const others = items.filter((item) => item.id !== issue.id);
     const at = dropIndex(event.currentTarget, event.clientY, issue.id);
@@ -261,7 +263,8 @@ function BoardColumn({ column, columns, name, order, manual, fields, drag, onDra
   const others = drag ? items.filter((item) => item.id !== drag.id) : [];
   const landing = drag && manual && over !== undefined && over !== items.findIndex((item) => item.id === drag.id) ? over : undefined;
   const markOf = (issue: Issue) => {
-    if (issue.id === drag?.id) return "dragging" as const;
+    // Drawn anew in another column (someone else moved it meanwhile), the browser never says that its drag ended.
+    if (issue.id === drag?.id && column === drag.from) return "dragging" as const;
     if (landing === undefined) return undefined;
     if (issue === others[landing]) return "drop-before" as const;
     return landing === others.length && issue === others.at(-1) ? "drop-after" as const : undefined;

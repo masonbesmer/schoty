@@ -431,3 +431,22 @@ test("Review: renaming a list view keeps the columns it draws", async ({ page })
   await expect(row(page, item)).toContainText(`Seen ${run}`);
   expect((await call<{ display: { columns: string[] } }>(page, "GET", `${ws}/views/${view.id}`)).display.columns).toEqual([]);
 });
+
+test("Review: a card someone else moves or trashes in the middle of a drag", async ({ page }) => {
+  const moved = await make(page, `Pulled ${run}`, {}, "todo");
+  const trashed = await make(page, `Trashed ${run}`, {}, "todo");
+  await go(page, "tab=board");
+  await card(page, moved).scrollIntoViewIfNeeded();
+  await drag(page, card(page, moved), lane(page, "Done"), .8, async () => {
+    await call(page, "POST", `${ws}/issues/${moved.id}/transition`, { toStatus: "active" }, at(moved.version));
+    await expect.poll(() => inLane(page, "In progress")).toContain(moved.id);
+  });
+  await expect.poll(() => inLane(page, "Done")).toContain(moved.id);
+  await expect(card(page, moved)).not.toHaveClass(/dragging/u);
+  await card(page, trashed).scrollIntoViewIfNeeded();
+  await drag(page, card(page, trashed), lane(page, "Done"), .8, async () => {
+    await call(page, "POST", `${ws}/issues/bulk`, { items: [{ id: trashed.id, version: trashed.version }], atomic: false, changes: { trash: true } });
+    await expect(card(page, trashed)).toHaveCount(0);
+  });
+  await said(page, "The card was not moved: it is no longer on this board.");
+});
