@@ -105,6 +105,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
     },
   });
   const items = results.data?.pages.flatMap((page) => page.items) ?? [];
+  const total = results.data?.pages[0]?.total ?? 0;
   const columns = view.display.columns.length > 0 ? view.display.columns : defaultColumns;
   const blocked = cardFieldsOf(view.display).includes("blocked");
   // Rows by default; `display=table` keeps the 2.0 table (ADR 0084). It is a URL choice, since the view's stored display has no such field.
@@ -124,16 +125,16 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
         unavailable={view.query ? undefined : "This view’s filter uses something you can’t see or a custom field that was turned off, so it can’t be filtered here."}>
         <SaveToView view={view} chips={usable} />
       </FilterBar>
-      {results.data && <span className="muted view-count">{issueCount(results.data.pages[0]?.total ?? 0)}</span>}
+      {results.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
     </ViewHead>
     {groupGone && <p className="muted view-note">Not grouped: this view groups by {groupGone}.</p>}
     {results.error && <Alert>{message(results.error)}</Alert>}
     {results.isPending && <Loading>Loading view…</Loading>}
     {results.data && items.length === 0 && <p>{filter ? "No issues match these filters." : "No issues match this view."}</p>}
     {items.length > 0 && (route.display === "table"
-      ? <IssueTable issues={items} columns={columns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />
+      ? <IssueTable issues={items} columns={columns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} partial={results.hasNextPage} />
       : <IssueRows issues={items} properties={view.display.columns.length > 0 ? view.display.columns : rowColumns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping}
-        groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />)}
+        groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} partial={results.hasNextPage} />)}
     <LoadMore query={results} rows=".issue-rows .row-title > a, .issues .title-cell a" />
     {editing && <ViewSharing view={view} onClose={() => { setEditing(false); }} />}
   </section>;

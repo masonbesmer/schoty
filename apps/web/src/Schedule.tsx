@@ -396,7 +396,7 @@ export function Calendar({ view }: { view: SavedView }) {
             {marks.map((m) => <li key={m.id} className="milestone" title={m.name}>◆ {m.name}</li>)}
             {items.slice(0, DAY_CHIPS).map((item) => <li key={item.id} className={closed(item) ? "day-chip closed" : "day-chip"} draggable={movable(item) && !closed(item)} title={`${item.key} ${item.title}`}
               onDragStart={(event) => { event.dataTransfer.setData("text/plain", `${item.id}|${day}`); event.dataTransfer.effectAllowed = "move"; }}>
-              <a tabIndex={-1} {...open(item)}>{item.key} {item.title}</a>
+              <a tabIndex={-1} draggable={false} {...open(item)}>{item.key} {item.title}</a>
             </li>)}
             {/* A busy day shows its first few issues and a count; the day's panel below lists them all (A15-3). */}
             {items.length > DAY_CHIPS && <li className="day-more"><button type="button" className="link" tabIndex={-1}
@@ -564,7 +564,9 @@ export function Timeline({ view }: { view: SavedView }) {
             <div className="timeline-track">
               <div className={`bar${closed(item) ? " closed" : ""}${movable(item) ? "" : " fixed"}${geometry.cutStart ? " cut-start" : ""}${geometry.cutEnd ? " cut-end" : ""}`} data-issue={item.key}
                 style={{ left: geometry.left, width: geometry.width }} aria-hidden="true"
-                onPointerDown={(event) => { down(event, item); }} onPointerMove={moveTo} onPointerUp={(event) => { up(event, item); }} onPointerCancel={() => { setDrag(undefined); }}>
+                onPointerDown={(event) => { down(event, item); }} onPointerMove={moveTo} onPointerUp={(event) => { up(event, item); }} onPointerCancel={() => { setDrag(undefined); }}
+                // Nothing to drag here: a press on the bar opens the issue, as its label does.
+                onClick={movable(item) ? undefined : () => { navigate({ ...route, issue: item.key }); }}>
                 <span className="handle" data-edge="start" />
                 <span className="bar-text">{"\u200B"}<span>{item.key}</span></span>
                 <span className="handle" data-edge="due" />

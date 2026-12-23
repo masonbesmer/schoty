@@ -3,7 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Conflict } from "./Conflict.tsx";
 import { Dialog, DialogActions } from "./Dialog.tsx";
-import { cardFieldsOf, defaultColumns, type Column } from "./display.ts";
+import { cardFieldsOf, rowColumns, type Column } from "./display.ts";
 import { CardFieldChoices, ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { focusAfter, nextRow } from "./focus.ts";
@@ -65,10 +65,11 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
     setPlacement(next);
   };
 
-  const save = (version: number) => {
+  /** `over`: the newer columns these are saved over. One of ours that they no longer have is made again, as a new column. */
+  const save = (version: number, over?: Columns) => {
     void action.run(async () => {
         const body = columns.map((column) => ({
-          ...(column.id && { id: column.id }), name: column.name.trim(),
+          ...(column.id && (!over || over.columns.some((item) => item.id === column.id)) && { id: column.id }), name: column.name.trim(),
           mappings: [...placement].filter(([, value]) => value.column === column.key).map(([target, value]) => {
             const [projectId = "", type = "", status = ""] = target.split("|");
             return { projectId, type, status, default: value.isDefault };
@@ -142,7 +143,7 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
         </table></TableScroll>;
       })}
       <FormError />
-      {theirs && <Conflict what="This board" onOverwrite={() => { setTheirs(undefined); save(theirs.viewVersion); }} onLoad={() => { onLoad(theirs); }} />}
+      {theirs && <Conflict what="This board" onOverwrite={() => { setTheirs(undefined); save(theirs.viewVersion, theirs); }} onLoad={() => { onLoad(theirs); }} />}
       <DialogActions><button type="submit" disabled={theirs !== undefined}>Save columns</button></DialogActions>
     </Form>;
 }
@@ -226,7 +227,8 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
   const shareable = projects.filter((project) => may(project).configure || (view.scope === "project" && project.id === view.scopeId));
   const everyone = isWorkspaceAdmin(role) || view.scope === "workspace";
   const [layout, setLayout] = useState(view.display.layout);
-  const [columns, setColumns] = useState<Column[]>(view.display.columns.length > 0 ? view.display.columns : defaultColumns);
+  // A view without a list of columns draws the usual ones, which are ticked here; it stays without one until the reader changes them.
+  const [columns, setColumns] = useState<Column[]>(view.display.columns);
   const [background, setBackground] = useState(view.display.background);
   // Stays absent ("all fields") unless the view stores a list or the reader changes it.
   const [stored, setCardFields] = useState(view.display.cardFields);
@@ -303,7 +305,7 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
       {layout === "list" && <>
         <GroupBy grouping={grouping} fieldId={groupField} fields={fields} withProject hiddenField={hiddenField} hiddenName={hiddenField && fieldGone(types.map((query) => query.data), hiddenField)}
           onChange={(next, field) => { setGrouping(next); setGroupField(field); }} />
-        <ColumnChoices columns={columns} onChange={setColumns} blocked={cardFields.includes("blocked")}
+        <ColumnChoices columns={columns.length > 0 ? columns : rowColumns} onChange={setColumns} blocked={cardFields.includes("blocked")}
           fields={columnFields} fieldColumns={fieldColumns} onFields={setFieldColumns}
           onBlocked={(on) => { setCardFields(on ? [...cardFields, "blocked"] : cardFields.filter((field) => field !== "blocked")); }} />
       </>}

@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { allPages, base, login, moveCard, viewOptions } from "./helpers.ts";
+import { allPages, base, login, moveCard, viewAction, viewOptions } from "./helpers.ts";
 
 // QA run f275947 (2026-12-22): the board (P06-001, 002, 005, 006, 010, 011, 012, 013, 017, 019), the issue list and bulk edit
-// (P07-001 to P07-006, 010, 018, 021, P15-002) and the schedule and epic pages (P09-004, 005, 009, 016, P10-001, 006).
+// (P07-001 to P07-006, 010, 018, 021, P15-002) and the schedule and epic pages (P09-004, 005, 009, 016, P10-001, 006). The tests
+// named "Review" are findings of the review of its fixes.
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
 const run = Date.now().toString(36).slice(-6);
@@ -53,7 +54,11 @@ async function drag(page: Page, from: ReturnType<Page["locator"]>, to: ReturnTyp
   await page.mouse.down();
   await page.mouse.move(a.x + a.width / 2 + 8, a.y + 48, { steps: 3 });
   await page.mouse.move(b.x + b.width / 2, b.y + b.height * share, { steps: 8 });
-  await before?.();
+  if (before) {
+    await before();
+    // A held pointer is never quite still, and the browser asks where it is before it lets a card drop.
+    await page.mouse.move(b.x + b.width / 2 + 4, b.y + b.height * share, { steps: 4 });
+  }
   // One move at a time: the board says so while the last one is being saved.
   await expect(page.locator(".board")).toHaveAttribute("aria-busy", "false");
   await page.mouse.up();
@@ -352,4 +357,96 @@ test("P06-014: a board of several projects offers New issue, and asks for the pr
   await expect(page.getByRole("dialog", { name: /^New issue/u }).getByRole("button", { name: /^Project/u })).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect((await viewOptions(page))).toBeVisible();
+});
+
+test("Review: an issue that comes into a group leaves none out between its loaded pages", async ({ page }) => {
+  const own = (await call<{ id: string }>(page, "POST", `${ws}/projects`, { slug: `pages-${run}`, key: `P${run.toUpperCase()}`, name: `Pages ${run}`, visibility: "private" })).id;
+  const early = await make(page, `Early ${run}`, { projectId: own });
+  for (let n = 0; n < 53; n++) await make(page, `Page ${String(n)} ${run}`, { projectId: own }, "todo");
+  await page.goto(`/?workspace=${ws.split("/")[2] ?? ""}&project=${own}&tab=issues`);
+  const group = page.getByRole("region", { name: "To do", exact: true });
+  const rows = group.locator(".issue-row");
+  await expect(rows).toHaveCount(50);
+  await group.getByRole("button", { name: "Show 3 more in To do" }).click();
+  await expect(rows).toHaveCount(53);
+  await call(page, "POST", `${ws}/issues/${early.id}/transition`, { toStatus: "todo" }, at(early.version));
+  await expect(rows.first()).toContainText(early.title);
+  await expect(rows).toHaveCount(54);
+  await expect(group.getByRole("button", { name: /^Show /u })).toHaveCount(0);
+});
+
+test("Review: changes collected for several issues are asked about, kept for one, and never dropped", async ({ page }) => {
+  const [one, two] = [await make(page, `Staged one ${run}`, {}, "active"), await make(page, `Staged two ${run}`, {}, "active")];
+  await go(page, "tab=issues");
+  const bar = page.getByRole("region", { name: "Bulk edit" });
+  for (const item of [one, two]) await row(page, item).getByRole("checkbox").check();
+  await bar.getByLabel("Set priority").selectOption("high");
+  await page.locator(".mode-switch").getByText("Backlog", { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Change the list without applying?" });
+  await expect(dialog).toContainText("Not applied yet: Priority: High.");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(bar).toContainText("2 selected");
+  // One of them left: a second pick joins the first instead of being sent without it.
+  await row(page, two).getByRole("checkbox").uncheck();
+  await bar.getByLabel("Move to status").selectOption("done");
+  await expect(bar).toContainText("Not applied yet: Priority: High; Status: Done.");
+  await bar.getByRole("button", { name: "Apply to 1 issue" }).click();
+  await expect(bar).toHaveCount(0);
+  expect(await call<object>(page, "GET", `${ws}/issues/${one.id}`)).toMatchObject({ priority: "high", status: "done" });
+  // Discarded on purpose: the list changes, and what is still selected starts afresh.
+  await row(page, two).getByRole("checkbox").check();
+  await row(page, cards[0]).getByRole("checkbox").check();
+  await bar.getByLabel("Set priority").selectOption("urgent");
+  await page.locator(".mode-switch").getByText("Active", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Discard and go on" }).click();
+  await expect(page).toHaveURL(/mode=active/u);
+  await expect(bar).toContainText("2 selected");
+  await expect(bar).not.toContainText("Not applied yet");
+});
+
+test("Review: a parent and its sub-issue go to the trash together", async ({ page }) => {
+  const parent = await make(page, `Parent ${run}`, {}, "active");
+  const child = await make(page, `Child ${run}`, { parentId: parent.id }, "active");
+  await go(page, "tab=issues");
+  const bar = page.getByRole("region", { name: "Bulk edit" });
+  for (const item of [parent, child]) await row(page, item).getByRole("checkbox").check();
+  await bar.getByRole("button", { name: "Move to trash" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Move to trash" }).click();
+  await expect(page.locator("#toast")).toHaveText("Moved 2 issues to the trash.");
+});
+
+test("Review: renaming a list view keeps the columns it draws", async ({ page }) => {
+  const label = await call<{ id: string }>(page, "POST", `${ws}/labels`, { name: `Seen ${run}`, projectId: id });
+  const item = await make(page, `Labelled ${run}`, { labelIds: [label.id] });
+  const view = await call<{ id: string }>(page, "POST", `${ws}/views`, { name: `Plain ${run}`, scope: "personal",
+    query: { filter: { kind: "project", id } }, display: { layout: "list", grouping: "none", columns: [] } });
+  await page.goto(`/?workspace=${ws.split("/")[2] ?? ""}&view=${view.id}`);
+  await expect(row(page, item)).toContainText(`Seen ${run}`);
+  await viewAction(page, "View settings");
+  const dialog = page.getByRole("dialog", { name: "View settings" });
+  await expect(dialog.getByRole("checkbox", { name: "Labels", exact: true })).toBeChecked();
+  await dialog.getByLabel("View name").fill(`Renamed ${run}`);
+  await dialog.getByRole("button", { name: "Save view" }).click();
+  await expect(page.getByRole("heading", { name: `Renamed ${run}` })).toBeVisible();
+  await expect(row(page, item)).toContainText(`Seen ${run}`);
+  expect((await call<{ display: { columns: string[] } }>(page, "GET", `${ws}/views/${view.id}`)).display.columns).toEqual([]);
+});
+
+test("Review: a card someone else moves or trashes in the middle of a drag", async ({ page }) => {
+  const moved = await make(page, `Pulled ${run}`, {}, "todo");
+  const trashed = await make(page, `Trashed ${run}`, {}, "todo");
+  await go(page, "tab=board");
+  await card(page, moved).scrollIntoViewIfNeeded();
+  await drag(page, card(page, moved), lane(page, "Done"), .8, async () => {
+    await call(page, "POST", `${ws}/issues/${moved.id}/transition`, { toStatus: "active" }, at(moved.version));
+    await expect.poll(() => inLane(page, "In progress")).toContain(moved.id);
+  });
+  await expect.poll(() => inLane(page, "Done")).toContain(moved.id);
+  await expect(card(page, moved)).not.toHaveClass(/dragging/u);
+  await card(page, trashed).scrollIntoViewIfNeeded();
+  await drag(page, card(page, trashed), lane(page, "Done"), .8, async () => {
+    await call(page, "POST", `${ws}/issues/bulk`, { items: [{ id: trashed.id, version: trashed.version }], atomic: false, changes: { trash: true } });
+    await expect(card(page, trashed)).toHaveCount(0);
+  });
+  await said(page, "The card was not moved: it is no longer on this board.");
 });

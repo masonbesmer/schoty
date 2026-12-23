@@ -22,11 +22,13 @@ describe("search text", () => {
   it("opens each kind of result where its issues are", () => {
     const result = (value: Partial<SearchResult>): SearchResult => ({ id: "x", name: "X", kind: "issue" as const, ...value });
     const from = { workspace: "w", page: "home" as const };
-    expect(resultRoute(from, "w", result({ key: "ATL-1" }))).toEqual({ workspace: "w", page: "home", issue: "ATL-1" });
-    expect(resultRoute(from, "w", result({ kind: "project" }))).toEqual({ workspace: "w", project: "x" });
-    expect(resultRoute(from, "w", result({ kind: "user" }))).toEqual({ workspace: "w", page: "issues", filter: '{"kind":"assignee","id":"x"}' });
-    expect(resultRoute(from, "w", result({ kind: "label" }))).toEqual({ workspace: "w", page: "issues", filter: '{"kind":"label","id":"x"}' });
-    expect(resultRoute(from, "w", result({ kind: "label", projectId: "p" }))).toEqual({ workspace: "w", project: "p", tab: "issues", filter: '{"kind":"label","id":"x"}' });
+    expect(resultRoute(from, "w", result({ key: "ATL-1" }), "me")).toEqual({ workspace: "w", page: "home", issue: "ATL-1" });
+    expect(resultRoute(from, "w", result({ kind: "project" }), "me")).toEqual({ workspace: "w", project: "x" });
+    expect(resultRoute(from, "w", result({ kind: "user" }), "me")).toEqual({ workspace: "w", page: "issues", filter: '{"kind":"assignee","id":"x"}' });
+    // The reader's own issues are those assigned to "Me".
+    expect(resultRoute(from, "w", result({ kind: "user", id: "me" }), "me")).toEqual({ workspace: "w", page: "issues", filter: '{"kind":"assigned-to-me"}' });
+    expect(resultRoute(from, "w", result({ kind: "label" }), "me")).toEqual({ workspace: "w", page: "issues", filter: '{"kind":"label","id":"x"}' });
+    expect(resultRoute(from, "w", result({ kind: "label", projectId: "p" }), "me")).toEqual({ workspace: "w", project: "p", tab: "issues", filter: '{"kind":"label","id":"x"}' });
   });
 });
 

@@ -1179,6 +1179,6 @@ span.loading { display: inline-flex; vertical-align: middle; }
 .skeleton-row .skeleton-line:not(.key) { flex: 1 1 auto; max-inline-size: 60%; }
 /* The app's first paint, before its script has run (index.html); replaced when the app renders. */
 .boot { min-block-size: 60vh; display: grid; place-items: center; }
-/* A bar its reader cannot move (P09-006). */
-.bar.fixed { cursor: default; touch-action: auto; }
+/* A bar its reader cannot move (P09-006): a press opens the issue. */
+.bar.fixed { cursor: pointer; touch-action: auto; }
 .bar.fixed > .handle { visibility: hidden; }

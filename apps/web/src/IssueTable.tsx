@@ -83,11 +83,11 @@ function Row({ issue, columns, fields, names, blocked, selection }: {
 /**
  * Issues as a table per group, with the chosen columns. Grouping is client-side over the loaded
  * issues; an issue with several values (assignees, labels) is listed under each. `blocked` marks
- * blocked issues beside their title.
+ * blocked issues beside their title. With `partial` (more pages to load) a group's count reads "n loaded".
  */
-export function IssueTable({ issues, columns = defaultColumns, fieldColumns, grouping = "none", groupFieldId, label, selection, blocked = true }: {
+export function IssueTable({ issues, columns = defaultColumns, fieldColumns, grouping = "none", groupFieldId, label, selection, blocked = true, partial = false }: {
   issues: Issue[]; columns?: Column[] | undefined; fieldColumns?: string[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined;
-  label?: string | undefined; selection?: Selection | undefined; blocked?: boolean | undefined;
+  label?: string | undefined; selection?: Selection | undefined; blocked?: boolean | undefined; partial?: boolean | undefined;
 }) {
   const names = useNames(issues);
   const fields = shownFields(fieldColumns, names);
@@ -107,7 +107,7 @@ export function IssueTable({ issues, columns = defaultColumns, fieldColumns, gro
     </table></TableScroll>;
     if (!group.label && !label) return <Fragment key={group.key}>{table}</Fragment>;
     return <section key={group.key} className="view-group" aria-label={group.label || label}>
-      {group.label && <h3 aria-level={2}>{group.label} <span className="muted">{group.issues.length}</span></h3>}
+      {group.label && <h3 aria-level={2}>{group.label} <span className="muted">{group.issues.length}{partial && " loaded"}</span></h3>}
       {table}
     </section>;
   });

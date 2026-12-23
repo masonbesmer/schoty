@@ -86,7 +86,11 @@ test("P03-003, P03-006: a label and a person lead to their issues, labels name t
   await field().fill(me.displayName);
   await suggestions().getByRole("option", { name: new RegExp(`^Person ${me.displayName}`, "u") }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "All issues" })).toBeVisible();
-  expect(new URL(page.url()).searchParams.get("filter")).toContain(me.id);
+  // Searching for oneself is "Me", and so is a filter that names the reader.
+  expect(new URL(page.url()).searchParams.get("filter")).toBe('{"kind":"assigned-to-me"}');
+  await expect(page.getByRole("button", { name: "Assignee: Me", exact: true })).toBeVisible();
+  await page.goto(`${page.url().replace(/&filter=.*$/u, "")}&filter=${encodeURIComponent(JSON.stringify({ kind: "assignee", id: me.id }))}`);
+  await expect(page.getByRole("button", { name: "Assignee: Me", exact: true })).toBeVisible();
 
   await page.route("**/search?**", (route) => route.fulfill({ status: 500, contentType: "application/problem+json", body: '{"title":"Internal error","status":500}' }));
   await field().fill("broken");
