@@ -153,8 +153,18 @@ test("P03-008 to P03-012, P03-014: the palette ranks, scrolls, ignores compositi
   await page.keyboard.press("ControlOrMeta+k");
   await expect(create.getByRole("textbox", { name: "Link address" })).toBeFocused();
   await page.keyboard.type("example.test");
+  // The formatting bar comes back without ever moving what is under the text; it used to push it down until it had its place.
+  await create.evaluate((dialog) => {
+    const chips = dialog.querySelector(".prop-value");
+    const tops = new Set<number>();
+    const step = () => { tops.add(Math.round(chips?.getBoundingClientRect().top ?? 0)); (dialog as HTMLElement).dataset["tops"] = String(tops.size); requestAnimationFrame(step); };
+    step();
+  });
   await page.keyboard.press("Enter");
   await expect(text.getByRole("link", { name: "linked" })).toHaveAttribute("href", "https://example.test");
+
+  await expect(page.locator(".format-menu")).toHaveCSS("position", "absolute");
+  await expect(create).toHaveAttribute("data-tops", "1");
 
   // Page Down passes through February without losing the 30th (P03-022).
   await create.getByRole("button", { name: /^Due date/u }).click();

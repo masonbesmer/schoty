@@ -392,7 +392,13 @@ export function ModeSwitch({ mode }: { mode: Mode }) {
   useEffect(() => {
     const row = box.current?.closest(".view-head-row");
     if (!row || (placed.current?.mode === mode && placed.current.left !== row.scrollLeft)) return;
-    box.current?.querySelector("label:has(:checked)")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // Only the row moves: scrollIntoView would scroll the page too, away from what the person reads.
+    const label = box.current?.querySelector("label:has(:checked)")?.getBoundingClientRect();
+    if (label) {
+      const { left, right } = row.getBoundingClientRect();
+      if (label.left < left) row.scrollLeft -= left - label.left;
+      else if (label.right > right) row.scrollLeft += Math.min(label.right - right, label.left - left);
+    }
     placed.current = { mode, left: row.scrollLeft };
   });
   return <fieldset ref={box} className="mode-switch">
