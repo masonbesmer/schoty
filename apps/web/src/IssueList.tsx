@@ -396,8 +396,8 @@ export function ModeSwitch({ mode }: { mode: Mode }) {
     const label = box.current?.querySelector("label:has(:checked)")?.getBoundingClientRect();
     if (label) {
       const { left, right } = row.getBoundingClientRect();
-      if (label.left < left) row.scrollLeft -= left - label.left;
-      else if (label.right > right) row.scrollLeft += Math.min(label.right - right, label.left - left);
+      if (label.left < left) row.scrollLeft -= Math.ceil(left - label.left);
+      else if (label.right > right) row.scrollLeft += Math.ceil(Math.min(label.right - right, label.left - left));
     }
     placed.current = { mode, left: row.scrollLeft };
   });
