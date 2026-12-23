@@ -143,7 +143,9 @@ function DashboardPage({ id }: { id: string }) {
   const head = (name: string, actions?: ReactNode) => <ViewHead top actions={actions} title={<>
     <a className="view-project dash-crumb" href={href({ workspace, page: "dashboards" })} onClick={(event) => { follow(event, { workspace, page: "dashboards" }); }}>Dashboards</a>
     <span className="view-sep" aria-hidden="true">›</span><h1 id="dashboard-title" className="view-page-name" {...cut(name)}>{name}</h1></>} />;
-  if (dashboard.error) {
+  // A failed refetch keeps the dashboard, and an edit of it, on screen; one that is gone goes.
+  const gone = dashboard.error instanceof APIError && (dashboard.error.status === 404 || dashboard.error.status === 403);
+  if (dashboard.error && (!d || gone)) {
     return <>{head("Dashboard")}<Alert>{dashboard.error instanceof APIError && (dashboard.error.status === 404 || dashboard.error.status === 400) ? "This dashboard is not available." : message(dashboard.error)}</Alert></>;
   }
   if (!d) return <>{head("Dashboard")}<Loading>Loading dashboard…</Loading></>;
@@ -153,6 +155,7 @@ function DashboardPage({ id }: { id: string }) {
       <button className="quiet danger" onClick={() => { setDeleting(true); }}>Delete dashboard</button>
       <button id="edit-dashboard" className="secondary" onClick={() => { setEditing(true); focusSoon("dashboard-name"); }}>Edit dashboard</button>
     </>)}
+    {dashboard.error && <Alert>{message(dashboard.error)}</Alert>}
     {editing ? <DashboardEditor dashboard={d} title={title} onDone={() => { setEditing(false); focusSoon("edit-dashboard"); }} /> : <>
       {result.error && <Alert>{message(result.error)}</Alert>}
       {views.error && <Alert>{`Saved view names could not be loaded: ${message(views.error)}`}</Alert>}

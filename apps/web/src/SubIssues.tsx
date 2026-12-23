@@ -121,7 +121,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   const own = workflowStatus(useProjectTypes(issue.projectId).data, issue);
   const refresh = useRefresh();
   const dialog = creating && project && <CreateIssue project={project} parent={issue} returnFocus={() => add.current} onClose={() => { setCreating(false); }} />;
-  if (children.error) return <Alert>{message(children.error)}</Alert>;
+  if (children.error && !children.data) return <Alert>{message(children.error)}</Alert>;
   // With no children, one "+ Add sub-issue" row for editors (ADR 0089); nothing for readers.
   if (items.length === 0) return children.isPending || !project ? null : <div className="add-subissue">
     <button ref={add} type="button" className="quiet" onClick={() => { setCreating(true); }}><NavIcon name="plus" />Add sub-issue</button>

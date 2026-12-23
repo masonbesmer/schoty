@@ -415,7 +415,7 @@ function Static({ label, children }: { label: string; children: ReactNode }) {
 function ApprovalsRow({ issue }: { issue: Issue }) {
   const { user } = useScope();
   const list = useApprovals(issue);
-  if (list.error) return <Alert>{message(list.error)}</Alert>;
+  if (list.error && !list.data) return <Alert>{message(list.error)}</Alert>;
   if (!list.data?.length) return null;
   return <Static label="Approvals"><ul className="prop-list" aria-label="Approved by">{list.data.map((item) =>
     <li key={item.userId} title={formatDateTime(item.approvedAt)}>{item.userId === user ? "You" : item.displayName}</li>)}</ul></Static>;

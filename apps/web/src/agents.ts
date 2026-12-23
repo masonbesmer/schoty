@@ -107,6 +107,38 @@ export function visibleText(value: string): string {
     (char) => char === " " || char === "\n" || char === "\t" ? char : `\\u{${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}}`);
 }
 
+export interface PlanGrant { tool: string; pattern?: string; why: string }
+export interface Plan { summary: string; steps: string[]; grants: PlanGrant[] }
+
+const onlyKeys = (value: object, ...names: string[]) => Object.keys(value).every((name) => names.includes(name));
+const isGrant = (value: unknown): value is { tool: string; pattern?: string | null; why: string } => {
+  if (typeof value !== "object" || value === null || !onlyKeys(value, "tool", "pattern", "why")) return false;
+  const { tool, pattern, why } = value as Record<string, unknown>;
+  return typeof tool === "string" && typeof why === "string" && (pattern === undefined || pattern === null || typeof pattern === "string");
+};
+
+/**
+ * A plan approval's plan (ADR 0078), or undefined when its payload is anything else: a name this app does not know or a
+ * value of another type may mean something to whoever acts on it, so such a request is shown as it was sent (AgentCall).
+ */
+export function planOf({ payload }: Pick<Approval, "payload">): Plan | undefined {
+  const { summary, steps, grants } = payload as Record<string, unknown>;
+  const granted: unknown = grants ?? [];
+  if (!onlyKeys(payload, "summary", "steps", "grants") || typeof summary !== "string" || !Array.isArray(steps) || !Array.isArray(granted)) return undefined;
+  if (!steps.every((step) => typeof step === "string") || !granted.every(isGrant)) return undefined;
+  return { summary, steps, grants: granted.map(({ tool, pattern, why }) => ({ tool, why, ...(pattern && { pattern }) })) };
+}
+
+/** A question's text (ADR 0077), or undefined when its payload holds anything else. */
+export function questionOf({ payload }: Pick<Approval, "payload">): string | undefined {
+  const question = (payload as Record<string, unknown>).question;
+  return typeof question === "string" && onlyKeys(payload, "question") ? question : undefined;
+}
+
+/** A request whose payload is not in the form its kind has. */
+export const unreadable = (a: Pick<Approval, "kind" | "payload">): boolean => a.kind === "plan" ? !planOf(a) : a.kind === "question" ? questionOf(a) === undefined
+  : a.kind === "permission" && !(typeof a.payload.tool === "string" && "input" in a.payload && onlyKeys(a.payload, "tool", "input"));
+
 /** The reference adapter's summary of a tool call only repeats the call, cut to 1000 characters. */
 export function repeatsCall(a: Approval): boolean {
   const start = `Allow ${String(a.payload["tool"])} outside the plan`;
