@@ -179,7 +179,7 @@ test("P18-007 to P18-009: a field change keeps its form, warns about views, and 
   await page.getByRole("button", { name: "Review and save" }).click();
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByLabel("Maximum")).toHaveValue("2");
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: `Edit Flag ${run}` }).click();
   await page.getByRole("checkbox", { name: /^Active/u }).uncheck();
   await page.getByRole("button", { name: "Review and save" }).click();

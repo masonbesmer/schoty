@@ -866,7 +866,8 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .table-scroll + form { margin-block-start: 1.75rem; }
 .table-scroll + button { margin-block-start: .75rem; }
 .account-page > .section-head { justify-content: space-between; align-items: center; margin-block-end: 1rem; }
-.audit:not([data-cards] > *) :is(td:first-child, td:nth-child(2)) { min-inline-size: 7rem; }
+.audit:not([data-cards] > *) td:first-child { min-inline-size: 8.5rem; }
+.audit:not([data-cards] > *) td:nth-child(2) { min-inline-size: 7rem; }
 .audit:not([data-cards] > *) td:nth-child(4) { min-inline-size: 10.5rem; }
 .audit .details { min-width: 10rem; overflow-wrap: break-word; }
 .publication-issues { max-height: 20rem; overflow-y: auto; }
@@ -990,7 +991,10 @@ a.key-title { gap: .35em; }
 .editor .ProseMirror table { border-collapse: collapse; margin-block: .5rem; }
 .editor .ProseMirror :is(td, th) { min-width: 4rem; padding: .25rem .5rem; border: 1px solid var(--line); vertical-align: top; }
 .rich-editor .editor { position: relative; }
-.format-menu { display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 1px; padding: 2px; border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--overlay); z-index: 20; }
+/* Out of the flow from the start, and unseen until it has its place: Tiptap positions it a moment after it adds it, and until
+   then it pushed what follows the text down, so a click there missed. */
+.format-menu:not([style*="left"]) { clip-path: inset(100%); pointer-events: none; }
+.format-menu { position: absolute; left: 0; top: 0; width: max-content; display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 1px; padding: 2px; border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--overlay); z-index: 20; }
 .format-button { justify-content: center; min-width: 1.75rem; height: 1.75rem; padding: 0 .25rem; border: 0; background: none; color: var(--muted); font: 600 .8125rem/1 var(--body); }
 .format-button:hover { background: var(--hover); color: var(--ink); }
 .format-button[aria-pressed="true"] { background: var(--pressed); color: var(--ink); }

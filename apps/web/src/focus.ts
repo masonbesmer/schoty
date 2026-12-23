@@ -74,7 +74,9 @@ function fallBack(path: Element[]) {
  */
 export function focusAfter(...targets: Target[]) {
   const from = trigger();
-  settle(targets, from, around(from));
+  // A control disabled by its action has lost focus, or loses it at the next frame. When a fast action enables it again before
+  // that, it keeps focus, and focus still has to go where the action sends it.
+  settle(targets, from, around(from), { leave: focusLost() });
 }
 
 /**
