@@ -109,6 +109,18 @@ test("P14-002: View settings and Edit columns do not undo someone else's change"
   await expect(dialog.getByRole("alert")).toContainText("This board changed since you started editing");
   await dialog.getByRole("button", { name: "Discard my edits and load it" }).click();
   await expect(dialog.getByLabel("Column 1")).toHaveValue(`Theirs ${run}`);
+
+  // Saving over a version without one of the columns makes that column again (review of f275947's fixes).
+  await dialog.getByLabel("Column 1").fill(`Mine ${run}`);
+  const now = await call<typeof columns>(mate, "GET", `${ws}/views/${view.id}/columns`);
+  const last = now.columns.at(-1)?.name ?? "";
+  await call(mate, "PUT", `${ws}/views/${view.id}/columns`, { columns: now.columns.slice(0, -1) }, at(now.viewVersion));
+  await dialog.getByRole("button", { name: "Save columns" }).click();
+  await dialog.getByRole("button", { name: "Save my edits over the newer version" }).click();
+  await expect(dialog).toHaveCount(0);
+  const saved = (await call<typeof columns>(page, "GET", `${ws}/views/${view.id}/columns`)).columns;
+  expect(saved.map((column) => column.name)).toEqual([`Mine ${run}`, ...now.columns.slice(1, -1).map((column) => column.name), last]);
+  expect(saved.at(-1)?.mappings).toHaveLength(now.columns.at(-1)?.mappings.length ?? 0);
 });
 
 test("P14-003, P14-004: a description edit survives someone else's change of another field, and the trash", async ({ page, browser }) => {

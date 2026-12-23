@@ -414,3 +414,20 @@ test("Review: a parent and its sub-issue go to the trash together", async ({ pag
   await page.getByRole("dialog").getByRole("button", { name: "Move to trash" }).click();
   await expect(page.locator("#toast")).toHaveText("Moved 2 issues to the trash.");
 });
+
+test("Review: renaming a list view keeps the columns it draws", async ({ page }) => {
+  const label = await call<{ id: string }>(page, "POST", `${ws}/labels`, { name: `Seen ${run}`, projectId: id });
+  const item = await make(page, `Labelled ${run}`, { labelIds: [label.id] });
+  const view = await call<{ id: string }>(page, "POST", `${ws}/views`, { name: `Plain ${run}`, scope: "personal",
+    query: { filter: { kind: "project", id } }, display: { layout: "list", grouping: "none", columns: [] } });
+  await page.goto(`/?workspace=${ws.split("/")[2] ?? ""}&view=${view.id}`);
+  await expect(row(page, item)).toContainText(`Seen ${run}`);
+  await viewAction(page, "View settings");
+  const dialog = page.getByRole("dialog", { name: "View settings" });
+  await expect(dialog.getByRole("checkbox", { name: "Labels", exact: true })).toBeChecked();
+  await dialog.getByLabel("View name").fill(`Renamed ${run}`);
+  await dialog.getByRole("button", { name: "Save view" }).click();
+  await expect(page.getByRole("heading", { name: `Renamed ${run}` })).toBeVisible();
+  await expect(row(page, item)).toContainText(`Seen ${run}`);
+  expect((await call<{ display: { columns: string[] } }>(page, "GET", `${ws}/views/${view.id}`)).display.columns).toEqual([]);
+});
