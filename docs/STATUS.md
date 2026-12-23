@@ -3240,6 +3240,9 @@ Evidence, on this tree, on claudebox (as above: Go and `rsync` through shims):
 | `SCHOTY_ROLLBACK_FROM=v3.1.0 deploy/rollback-test.sh` | PASS |
 | `deploy/restore-drill.sh` | PASS |
 | `deploy/compose-smoke.sh` | PASS: reports 4.0.0 |
+| Browser suite (`task test-e2e` with `PLAYWRIGHT_ARGS="--ignore-snapshots --retries 1"`) | PASS: 293 tests, 292 at the first try; `prop-p4` A09-4 passed at the second (its `beforeAll` took over 30 s; it does that on `develop` on this host too) |
+
+**Found by the browser suite: the workspace switcher test raced the loading navigator.** `ux` "account menu and workspace switcher" (V21-2) failed here 5 times in 6, and once in 4 on `develop` (3612251): after switching workspace by mouse it focused the switcher and pressed Enter while the new workspace's outline was still drawn. The outline shows the switcher but keeps it from opening, on purpose (P02-013), so the key press did nothing. The test now waits for the loaded navigator (its Areas navigation) first; 3 runs of the file and the full suite pass. The app is unchanged.
 
 Not verified: `swift test` and the Swift client (freeze; `packages/sdk-swift` still names `/api/v2`); the upgrade matrix from releases before 3.1.0; visual baselines; real phones, Safari, Firefox, screen readers.
 

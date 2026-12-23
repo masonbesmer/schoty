@@ -150,6 +150,9 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   await expect(nav.getByRole("button", { name: `Workspace: ${other}`, exact: true })).toBeVisible();
   const switcher = nav.getByRole("button", { name: `Workspace: ${other}` });
   await expect(switcher).toBeVisible();
+  // While the new workspace loads, its outline draws the switcher but does not let it open (P02-013): the areas are
+  // links only in the loaded navigator.
+  await expect(nav.getByRole("navigation", { name: "Areas" })).toBeVisible();
   await switcher.focus();
   await page.keyboard.press("Enter");
   await expect(workspaces.getByRole("menuitemradio", { name: other, exact: true })).toHaveAttribute("aria-checked", "true");
