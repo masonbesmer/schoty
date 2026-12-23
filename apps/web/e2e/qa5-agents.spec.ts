@@ -124,6 +124,44 @@ test("P23-005, P23-009: merge and custom requests show their payload; an expired
   await expect(page.locator(".plan-summary")).not.toContainText("within the hour");
 });
 
+test("a request that is not in the form of its kind is shown as it was sent, and never as a plan without tools", async ({ page }) => {
+  // Such a plan is refused now; one stored before is still shown.
+  const issue = await queue(page, `Odd ${run}`, { kind: "custom", summary: "Odd", payload: {} });
+  const pending = (url: URL) => url.pathname.endsWith("/approvals");
+  const show = async (payload: object) => {
+    await page.unroute(pending);
+    await page.route(pending, async (route) => {
+      const response = await route.fetch();
+      const { items } = await response.json() as { items: { issueKey: string }[] };
+      await route.fulfill({ response, json: { items: items.map((item) => item.issueKey === issue.key ? { ...item, kind: "plan", payload } : item) } });
+    });
+    await go(page, "page=approvals");
+  };
+  const card = page.getByRole("article", { name: `Plan approval for ${issue.key}` });
+  for (const payload of [{ summary: "Tidy", steps: ["Tidy"], Grants: [{ tool: "Bash", why: "x" }] }, { summary: "Tidy", steps: ["Tidy"], grants: [{ Tool: "Bash", why: "x" }] }]) {
+    await show(payload);
+    await expect(card.getByRole("note")).toContainText("Schoty can’t read this request.");
+    await expect(card.getByRole("group", { name: `What the agent sent for ${issue.key}` })).toContainText("Bash");
+    await expect(card).not.toContainText("No tools granted");
+    await expect(card.getByRole("button", { name: /^Reject/u })).toBeVisible();
+  }
+  await show({ summary: "Tidy", steps: ["Tidy"], grants: [{ tool: "Bash", pattern: "deploy [redacted]", why: "x" }] });
+  await expect(card.getByRole("table", { name: `Tools granted by the plan for ${issue.key}` })).toContainText("deploy [redacted]");
+  await expect(card.getByRole("note")).toContainText("hidden as [redacted]");
+  await page.unroute(pending);
+});
+
+test("a run page keeps a typed answer while the server is away", async ({ page }) => {
+  const issue = await queue(page, `Asks ${run}`, { kind: "question", stageId: "act", summary: "Which?", payload: { question: "Which region?" } });
+  await go(page, `page=agents&item=${issue.run}`);
+  await page.getByLabel("Answer").fill("The one in Berlin");
+  const own = (url: URL) => url.pathname.endsWith(`/agent-runs/${issue.run}`);
+  await page.route(own, (route) => route.fulfill({ status: 502, contentType: "text/html", body: "" }));
+  await queue(page, `Next ${run}`); // another run makes the page read this one again
+  await expect(page.getByText("The server could not complete the request.")).toBeVisible();
+  await expect(page.getByLabel("Answer")).toHaveValue("The one in Berlin");
+});
+
 test("P23-008, P23-017: a run that waits for its start approval needs attention, and Cancel run asks first", async ({ page }) => {
   const issue = await queue(page, `Waiting ${run}`);
   await go(page, "page=agents");
@@ -149,8 +187,22 @@ test("P04-002, P04-018: Mark all read marks the kind shown, and a run of notific
   await call(page, "POST", `${ws}/projects/${project}/grants`, { userId: writerId, role: "contributor" }, tag(version));
   for (const n of [1, 2, 3, 4]) await call(writer, "POST", `${ws}/issues`, { projectId: project, title: `Assigned ${run} ${String(n)}`, assigneeIds: [me] });
   const mine = await call<{ id: string; version: number }>(page, "POST", `${ws}/issues`, { projectId: project, title: `Talk ${run}` });
-  await call(writer, "POST", `${ws}/issues/${mine.id}/comments`, { body: { schemaVersion: 1, type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }] } }, tag(mine.version));
+  const comment = async (id: string) => {
+    const { version: at } = await call<{ version: number }>(writer, "GET", `${ws}/issues/${id}`);
+    await call(writer, "POST", `${ws}/issues/${id}/comments`, { body: { schemaVersion: 1, type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }] } }, tag(at));
+  };
+  // A run of comments, two on one issue: opening that issue from the group marks both read.
+  const second = await call<{ id: string }>(page, "POST", `${ws}/issues`, { projectId: project, title: `Chat ${run}` });
+  for (const id of [mine.id, second.id, mine.id]) await comment(id);
   await other.close();
+  const about = async (id: string) => (await call<{ items: { issueId: string }[] }>(page, "GET", `${ws}/notifications?unread=true&kind=commented&limit=50`)).items.filter((item) => item.issueId === id).length;
+  await expect.poll(() => about(mine.id)).toBe(2);
+  await go(page, "page=inbox");
+  const talk = page.locator(".inbox-group").filter({ hasText: `Writer ${run} commented on 2 issues` });
+  await talk.locator("summary").click();
+  await talk.getByRole("link", { name: new RegExp(`Talk ${run}`, "u") }).click();
+  await expect.poll(() => about(mine.id)).toBe(0);
+  expect(await about(second.id)).toBe(1);
 
   const unread = async (kind: string) => (await call<{ kindUnreadCount: number }>(page, "GET", `${ws}/notifications?unread=true&kind=${kind}`)).kindUnreadCount;
   await expect.poll(() => unread("commented")).toBeGreaterThan(0);

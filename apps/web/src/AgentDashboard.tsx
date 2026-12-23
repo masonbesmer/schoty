@@ -3,9 +3,9 @@ import { NavIcon } from "@schoty/design-tokens";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, type ReactNode } from "react";
 import { AgentCall } from "./AgentCall.tsx";
-import { ApprovalItem, PlanView, planOf, questionText, RunControls, RunState, ToneIcon, usePoll } from "./AgentRuns.tsx";
+import { ApprovalItem, PlanView, RunControls, RunState, ToneIcon, usePoll } from "./AgentRuns.tsx";
 import { StageGraph } from "./StageGraph.tsx";
-import { approvalKindLabel, isHttps, runDuration, runOutcome, runStateLabel, runTone, stageStateLabel, stageTone, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
+import { approvalKindLabel, isHttps, planOf, questionOf, runDuration, runOutcome, runStateLabel, runTone, stageStateLabel, stageTone, unreadable, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
 import { money } from "./admin/AI.tsx";
 import { APIError, api, data, message } from "./api.ts";
 import { useTitle } from "./title.ts";
@@ -181,7 +181,9 @@ function RunDetail({ id }: { id: string }) {
       params: { path: { workspace, project: run?.projectId ?? "", pipeline: run?.pipelineId ?? "" } }, signal })).items,
   });
   const back = <p className="run-back"><Go to={{ workspace, page: "agents" }}><NavIcon name="expand" />All runs</Go></p>;
-  if (query.error) return <>{back}<Alert>{query.error instanceof APIError && query.error.status === 404 ? "This agent run is not available." : message(query.error)}</Alert></>;
+  // A failed refetch keeps what is on screen, and an answer being typed. A run that is gone, or no longer the reader's, goes.
+  const refused = query.error instanceof APIError && (query.error.status === 404 || query.error.status === 403);
+  if (query.error && (!run || refused)) return <>{back}<Alert>{query.error instanceof APIError && query.error.status === 404 ? "This agent run is not available." : message(query.error)}</Alert></>;
   if (!run) return <>{back}<Loading>Loading run…</Loading></>;
   const definition = versions.data?.find((v) => v.number === run.pipelineVersion)?.definition;
   const stages = (run.stages ?? []).map((s) => ({ ...s, needs: definition?.stages.find((d) => d.id === s.id)?.needs ?? [] }));
@@ -200,6 +202,7 @@ function RunDetail({ id }: { id: string }) {
   ].filter(Boolean).map((part, i) => <span key={i}>{part}</span>);
   return <section aria-labelledby="run-title" className="run-detail">
     {back}
+    {query.error && <Alert>{message(query.error)}</Alert>}
     <header className="run-head">
       <div className="run-title">
         <h2 id="run-title" ref={heading} tabIndex={-1}>{run.pipelineName}<span className="visually-hidden"> on {run.issueKey}</span></h2>
@@ -239,11 +242,11 @@ function RunDetail({ id }: { id: string }) {
             {approvalKindLabel[a.kind]}{a.stageId && <> for {stageName(a.stageId)}</>}: {a.state} {a.decidedAt && <>{when(a.decidedAt)}</>}
             {a.comment && <> — “{a.comment}”</>}
             {a.kind === "question" && <dl className="run-facts">
-              <dt>Question</dt><dd><pre className="release-notes" tabIndex={0}>{questionText(a)}</pre></dd>
+              <dt>Question</dt><dd><pre className="release-notes" tabIndex={0}>{questionOf(a) ?? a.summary}</pre></dd>
               {a.answer !== undefined && <><dt>Answer</dt><dd><pre className="release-notes" tabIndex={0}>{a.answer}</pre></dd></>}
             </dl>}
             {a.kind === "plan" && <PlanDetails approval={a} label={run.issueKey} />}
-            {(a.kind === "permission" || a.kind === "stage" || a.kind === "merge" || a.kind === "custom") && <AgentCall approval={a} label={run.issueKey} />}
+            {(a.kind === "permission" || a.kind === "stage" || a.kind === "merge" || a.kind === "custom" || unreadable(a)) && <AgentCall approval={a} label={run.issueKey} />}
           </li>)}</ul>
         </section>}
       </div>

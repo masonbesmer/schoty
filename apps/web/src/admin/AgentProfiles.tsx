@@ -26,13 +26,14 @@ export function AgentProfiles() {
     enabled: isWorkspaceAdmin(role),
     queryFn: async ({ signal }) => {
       const { data: body, response } = await api.GET("/workspaces/{workspace}/git/repositories", { params: { path: { workspace } }, signal });
-      return response.ok && body ? body.items : []; // Git may not be configured on this server
+      return response.ok && body ? body.items : null; // Git may not be configured on this server
     },
   });
   if (!isWorkspaceAdmin(role)) return <Forbidden />;
   const refresh = () => client.invalidateQueries({ queryKey: ["schoty"] });
   // The form opens under the list and its button goes, so focus moves to it, and back when it closes.
-  const edit = (what: AgentProfile | "new") => { setEditing(what); focusSoon("profile-form-title"); };
+  // Edit on the profile that is open keeps the version the form was opened with, so a save over a newer one is refused.
+  const edit = (what: AgentProfile | "new") => { setEditing((now) => typeof now === "object" && typeof what === "object" && now.id === what.id ? now : what); focusSoon("profile-form-title"); };
   const closed = () => { setEditing(undefined); focusSoon(editing === undefined || editing === "new" ? "add-profile" : `edit-profile-${editing.id}`); };
   const free = (identities.data ?? []).filter((i) => i.active && !i.plugin && !profiles.data?.some((p) => p.serviceIdentityId === i.id));
 
@@ -71,7 +72,7 @@ export function AgentProfiles() {
     {editing === undefined
       ? <button id="add-profile" type="button" onClick={() => { edit("new"); }} disabled={free.length === 0}>Add agent profile</button>
       : <ProfileForm key={editing === "new" ? "new" : editing.id} profile={editing === "new" ? undefined : editing} identities={free}
-        repositories={repositories.data ?? []} action={action} onCancel={() => { closed(); }}
+        repositories={repositories.data} action={action} onCancel={() => { closed(); }}
         onSubmit={(body) => {
           action.run(async () => {
             if (editing === "new") {
@@ -90,7 +91,7 @@ export function AgentProfiles() {
 }
 
 function ProfileForm({ profile, identities, repositories, action, onSubmit, onCancel }: {
-  profile: AgentProfile | undefined; identities: components["schemas"]["ServiceIdentity"][]; repositories: components["schemas"]["GitRepository"][];
+  profile: AgentProfile | undefined; identities: components["schemas"]["ServiceIdentity"][]; repositories: components["schemas"]["GitRepository"][] | null | undefined;
   action: Action; onSubmit: (body: ProfileBody) => void; onCancel: () => void;
 }) {
   return <Form action={action} submit={(f) => {
@@ -103,7 +104,8 @@ function ProfileForm({ profile, identities, repositories, action, onSubmit, onCa
     const body: ProfileBody = {
       displayName: val(f, "displayName").trim(), avatarColor: val(f, "avatarColor"), harness: val(f, "harness").trim(),
       capabilities,
-      repositoryIds: f.getAll("repository").filter((x): x is string => typeof x === "string"),
+      // Sent only when the form showed them: a list that is loading or failed must not clear the choice.
+      ...(repositories?.length && { repositoryIds: f.getAll("repository").filter((x): x is string => typeof x === "string") }),
       concurrency: Number(val(f, "concurrency")), startApproval: f.get("startApproval") === "on", enabled: f.get("enabled") === "on",
       mergePolicy: val(f, "mergePolicy") === "auto" ? "auto" : "manual",
     };
@@ -121,7 +123,8 @@ function ProfileForm({ profile, identities, repositories, action, onSubmit, onCa
       <input name="capabilities" defaultValue={profile?.capabilities.join(", ")} placeholder="planning, coding, review" /></label>
     <label className="field"><span>Harness</span><input name="harness" maxLength={100} defaultValue={profile?.harness} placeholder="claude-code" /></label>
     <label className="field"><span>Concurrent runs</span><input name="concurrency" type="number" min={1} max={10} required defaultValue={profile?.concurrency ?? 1} /></label>
-    {repositories.length > 0 && <fieldset>
+    {!repositories && profile && profile.repositoryIds.length > 0 && <p className="muted">The repositories could not be loaded; this agent keeps the {profile.repositoryIds.length} it has.</p>}
+    {repositories && repositories.length > 0 && <fieldset>
       <legend>Repositories</legend>
       {repositories.map((r) => <label key={r.id} className="check"><input type="checkbox" name="repository" value={r.id}
         defaultChecked={profile?.repositoryIds.includes(r.id)} /> {r.fullName}</label>)}

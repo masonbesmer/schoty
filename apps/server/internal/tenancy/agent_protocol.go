@@ -573,7 +573,7 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, workspace, id
 		return out, IssueFieldError{Field: "kind", Code: "invalid"}
 	case needsStage != (in.StageId != nil):
 		return out, IssueFieldError{Field: "stageId", Code: "invalid"}
-	case question && !validQuestion(payload["question"]):
+	case question && !(validQuestion(payload["question"]) && agentrun.OnlyKeys(payload, "question")):
 		return out, IssueFieldError{Field: "payload.question", Code: "invalid"}
 	case permission && !validPermission(payload):
 		return out, IssueFieldError{Field: "payload", Code: "invalid"}

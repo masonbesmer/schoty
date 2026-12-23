@@ -62,9 +62,9 @@ export function Home() {
     queryKey: key("home", zone),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/me/dashboard", { params: { path: { workspace }, query: { timeZone: zone } }, signal })),
   });
-  if (dashboard.error) return <LoadFailed what="Your work" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />;
+  const failed = dashboard.error && <LoadFailed what="Your work" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />;
   const d = dashboard.data;
-  if (!d) return <Loading>Loading your work…</Loading>;
+  if (!d) return failed ?? <Loading>Loading your work…</Loading>;
   const assigned: { title: string; kind: BucketKind; issues: Issue[]; count: string }[] = [
     { title: "Overdue", kind: "overdue", issues: d.overdue, count: "overdue" },
     { title: "Due today", kind: "today", issues: d.dueToday, count: "due today" },
@@ -75,6 +75,7 @@ export function Home() {
   const all = { workspace, page: "issues" as const };
   const inbox = { workspace, page: "inbox" as const };
   return <div className="home">
+    {failed}
     <div className="home-summary">
       <div>
         <p className="home-today">{formatDay(d.today, { weekday: "long", month: "long", day: "numeric" })}</p>
@@ -108,8 +109,8 @@ export function Preferences({ page = false }: { page?: boolean }) {
   const read = async (signal?: AbortSignal) => data(await api.GET("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } }, ...signal && { signal } }));
   const prefs = useQuery({ queryKey: key("notifications", "preferences"), queryFn: ({ signal }) => read(signal) });
   const saves = useInstantSaves<components["schemas"]["NotificationPreferences"]>(key("notifications", "preferences"), read);
-  if (prefs.error) return <Alert>{`Notification settings could not be loaded: ${message(prefs.error)}`}</Alert>;
-  if (!prefs.data) return <Loading>Loading notification settings…</Loading>;
+  const failed = prefs.error && <Alert>{`Notification settings could not be loaded: ${message(prefs.error)}`}</Alert>;
+  if (!prefs.data) return failed ?? <Loading>Loading notification settings…</Loading>;
   const push = prefs.data.pushAvailable === true;
   // Only the channel ticked changes: the row is read fresh first, so a tab or device that is out of date cannot turn the
   // other channels back (A09-1). Preference changes raise no event (ADR 0056), so the page also shows what it read.
@@ -120,6 +121,7 @@ export function Preferences({ page = false }: { page?: boolean }) {
     });
   };
   const settings = <>
+    {failed}
     {!prefs.data.emailAvailable && <p className="muted">This server does not send email; email settings take effect once an administrator configures it.</p>}
     {push && <p className="muted">Push goes to the Schoty iOS app on devices where you allowed notifications. A kind is pushed only while “In Schoty” is also on for it.</p>}
     <TableScroll label="Notification kinds"><table className="issues"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
@@ -238,21 +240,24 @@ export function Inbox() {
   const mine = unreadOnly && !kind ? items.filter((n) => forYou.has(n.kind)).length : 0;
   const refresh = () => client.invalidateQueries({ queryKey: key("notifications") });
   // A run is marked in one request (at most 100 ids each), so it does not shrink row by row while it is under way (P04-018).
-  const markAll = (group: Notification[], read: boolean) => action.run(async () => {
+  const mark = async (group: Notification[], read: boolean) => {
     for (let at = 0; at < group.length; at += 100) {
       data(await api.PUT("/workspaces/{workspace}/notifications", { params: { path: { workspace } }, body: { ids: group.slice(at, at + 100).map((n) => n.id), read } }));
     }
     await refresh();
-  });
-  const open = (n: Notification) => {
-    if (!n.readAt) void markAll([n], true);
+  };
+  const markAll = (group: Notification[], read: boolean) => action.run(() => mark(group, read));
+  /** Opens a notification's issue and marks it read, with the others in its row about the same issue (`row`), also while another action runs. */
+  const open = (n: Notification, row: Notification[] = [n]) => {
+    const unread = row.filter((item) => item.issueId === n.issueId && !item.readAt);
+    if (unread.length > 0) mark(unread, true).catch((error: unknown) => { action.fail(message(error)); });
     // Over the inbox itself, so closing the issue comes back here (V12-10).
     navigate({ workspace, page: "inbox", issue: n.issueKey });
   };
   // The link reads as one sentence ("Ava Chen changed the status of ATL-17 API shows the wrong time zone to To do"); the
   // title is what shows, the rest is said by the line under it.
-  const link = (n: Notification, className?: string) => <a className={className} {...cut(className && n.issueTitle)} href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`}
-    onClick={(event) => { if (!plainClick(event)) return; event.preventDefault(); open(n); }}>
+  const link = (n: Notification, className?: string, row?: Notification[]) => <a className={className} {...cut(className && n.issueTitle)} href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`}
+    onClick={(event) => { if (!plainClick(event)) return; event.preventDefault(); open(n, row); }}>
     <span className="visually-hidden">{n.actorName} {verb[n.kind]} {n.issueKey} </span><span className="issue-title" {...cut(className ? undefined : n.issueTitle)}>{n.issueTitle}</span>
     {n.kind === "status_changed" && n.message && <span className="visually-hidden"> to {n.message}</span>}</a>;
   const toggle = (group: Notification[], context: string) => {
@@ -321,7 +326,7 @@ export function Inbox() {
             {dot}
             <details className="feed-main inbox-group">
               <summary className="feed-title"><NavIcon name="expand" /><span><strong>{first.actorName}</strong> {verb[first.kind]} {issues.length === 1 ? first.issueKey : issueCount(issues.length)}</span></summary>
-              <ul>{issues.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}><span className="feed-key">{n.issueKey}</span> {link(n)}</li>)}</ul>
+              <ul>{issues.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}><span className="feed-key">{n.issueKey}</span> {link(n, undefined, group)}</li>)}</ul>
             </details>
             <div className="feed-aside">{toggle(group, `${issues.length === 1 ? first.issueKey : issueCount(issues.length)} from ${first.actorName}`)}{when(first)}</div>
           </li>;

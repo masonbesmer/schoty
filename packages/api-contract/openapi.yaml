@@ -10067,10 +10067,10 @@ components:
           additionalProperties: true
           description: >-
             At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the
-            question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078):
+            question as Markdown (1–8,000 characters, untrusted) and nothing else is sent. For kind plan, the plan (ADR 0078):
             `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most
-            50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind
-            permission, `tool` and `input`, the tool call outside the plan.
+            50 of `tool`, optional `pattern`, `why`), names in this letter case; anything else is 422
+            invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
     AgentCompletion:
       type: object
       required: [fence, leaseSecret, outcome]

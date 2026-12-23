@@ -3,9 +3,10 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { api, check, data, message } from "../api.ts";
 import { focusSoon } from "../focus.ts";
-import { Alert, Form, FormError, val } from "../forms.tsx";
+import { Alert, Form, FormError, val, type Action } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
+import { useChanges } from "./changes.ts";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
 import { Popover } from "../Popover.tsx";
@@ -101,26 +102,13 @@ export function GitHub() {
         const c = connections.data?.find((item) => item.id === branching);
         if (!c) return null;
         const close = () => { setBranching(undefined); focusSoon(`branches-${c.id}`); };
-        return <Form key={c.id} action={action} submit={(f) => {
-          const body = f.get("branchCreation") === "on" ? { branchCreation: true, branchTemplate: val(f, "branchTemplate").trim() } : { branchCreation: false };
+        return <Branches key={c.id} connection={c} action={action} onClose={close} onSave={(body) => {
           action.run(async () => {
             data(await api.PATCH("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } }, body }));
             await refresh();
             close();
           });
-        }}>
-          <legend>Branches through {c.name}</legend>
-          <label className="check"><input type="checkbox" name="branchCreation" defaultChecked={c.branchCreation} autoFocus /> Contributors can create branches from an issue</label>
-          <p className="muted">This needs a credential with write access to the repositories.</p>
-          <label className="field"><span>Branch name template</span>
-            <input name="branchTemplate" defaultValue={c.branchTemplate} maxLength={200} aria-describedby={`branch-template-${c.id}`} /></label>
-          <p id={`branch-template-${c.id}`} className="muted">Use <code>{"{key}"}</code>; <code>{"{title}"}</code> and <code>{"{type}"}</code> are optional.</p>
-          <FormError />
-          <div className="actions">
-            <button type="submit">Save branch settings</button>
-            <button type="button" className="secondary" onClick={close}>Cancel</button>
-          </div>
-        </Form>;
+        }} />;
       })()}
       <Form action={action} submit={(f, form) => {
         const baseUrl = val(f, "baseUrl").trim();
@@ -206,6 +194,33 @@ export function GitHub() {
       {(repos.data?.length ?? 0) > 0 && <p className="muted">Choose a repository’s projects to link its pull requests and commits to those projects’ issues.</p>}
     </section>
   </>;
+}
+
+/** Whether contributors make branches through a connection, and their names. It has no version to check, so only what was changed here is sent. */
+function Branches({ connection: c, action, onSave, onClose }: {
+  connection: Connection; action: Action; onSave: (changes: { branchCreation?: boolean; branchTemplate?: string }) => void; onClose: () => void;
+}) {
+  const form = useChanges({ branchCreation: c.branchCreation, branchTemplate: c.branchTemplate });
+  const [unchanged, setUnchanged] = useState(false);
+  const set = (change: Partial<typeof form.value>) => { setUnchanged(false); form.set(change); };
+  return <Form action={action} submit={() => {
+    const { branchCreation, branchTemplate } = form.changes;
+    if (branchCreation === undefined && branchTemplate === undefined) { setUnchanged(true); return; }
+    onSave({ ...(branchCreation !== undefined && { branchCreation }), ...(branchTemplate !== undefined && { branchTemplate: branchTemplate.trim() }) });
+  }}>
+    <legend>Branches through {c.name}</legend>
+    <label className="check"><input type="checkbox" name="branchCreation" checked={form.value.branchCreation} onChange={(event) => { set({ branchCreation: event.target.checked }); }} autoFocus /> Contributors can create branches from an issue</label>
+    <p className="muted">This needs a credential with write access to the repositories.</p>
+    <label className="field"><span>Branch name template</span>
+      <input name="branchTemplate" value={form.value.branchTemplate} onChange={(event) => { set({ branchTemplate: event.target.value }); }} maxLength={200} aria-describedby={`branch-template-${c.id}`} /></label>
+    <p id={`branch-template-${c.id}`} className="muted">Use <code>{"{key}"}</code>; <code>{"{title}"}</code> and <code>{"{type}"}</code> are optional.</p>
+    <FormError />
+    {unchanged && <p role="status" className="muted">Nothing to save: you have not changed anything.</p>}
+    <div className="actions">
+      <button type="submit">Save branch settings</button>
+      <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+    </div>
+  </Form>;
 }
 
 /** The projects a repository's work links to: their keys on a button that opens the list to tick, however many projects there are. */

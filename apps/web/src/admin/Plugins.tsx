@@ -6,7 +6,7 @@ import { focusNext, focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
-import { Forbidden, useAdminAction } from "./common.tsx";
+import { Forbidden, StoredSelect, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
 import { TableScroll } from "../Table.tsx";
@@ -116,11 +116,11 @@ function ConfigFields({ schema, values, errors }: { schema: ConfigSchema; values
         input = <label className="check"><input type="checkbox" {...common} defaultChecked={current === true} /> {property.title}</label>;
       } else {
         const control = property.enum
-          ? <select {...common} required={required} defaultValue={typeof current === "string" ? current : ""}>
+          ? <StoredSelect {...common} required={required} defaultValue={typeof current === "string" ? current : ""}>
             {!required && <option value="">Not set</option>}
             {required && current === undefined && <option value="" disabled>Choose…</option>}
             {property.enum.map((option) => <option key={option} value={option}>{option}</option>)}
-          </select>
+          </StoredSelect>
           : property.type === "number"
             ? <input {...common} type="number" step="any" required={required} min={property.minimum} max={property.maximum}
               defaultValue={typeof current === "number" ? current : ""} />

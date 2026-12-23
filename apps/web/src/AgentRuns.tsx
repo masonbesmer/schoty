@@ -1,17 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { AgentCall } from "./AgentCall.tsx";
+import { AgentCall, hasRedacted } from "./AgentCall.tsx";
 import { ask } from "./confirm.tsx";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { useEffect, useState } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
-import { approvalExpiry, approvalKindLabel, isHttps, repeatsCall, runStateLabel, runTone, visibleText, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type RunTone } from "./agents.ts";
+import { approvalExpiry, approvalKindLabel, isHttps, planOf, questionOf, repeatsCall, runStateLabel, runTone, visibleText, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type Plan, type PlanGrant, type RunTone } from "./agents.ts";
 import { announce } from "./announce.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
 import { focusAfter, nextRow } from "./focus.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
-import { isWorkspaceAdmin, useKey, useRefresh, useScope, type Issue } from "./issues.ts";
+import { isWorkspaceAdmin, statusName, useKey, useRefresh, useScope, useTypesOf, type Issue } from "./issues.ts";
 import { money } from "./admin/AI.tsx";
 import { useMay } from "./may.ts";
 import { useStreamStatus } from "./realtime.tsx";
@@ -190,6 +190,8 @@ function IssuesAwaitingApproval({ list }: { list: ReturnType<typeof useIssuesAwa
   const refresh = useRefresh();
   const action = useAction();
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const shown = [...new Set(items.map((issue) => issue.projectId))];
+  const types = useTypesOf(shown);
   const approve = (issue: Issue, button: HTMLElement) => {
     const next = nextRow(button);
     void action.run(async () => {
@@ -216,7 +218,8 @@ function IssuesAwaitingApproval({ list }: { list: ReturnType<typeof useIssuesAwa
       return <li key={issue.id} className="feed-row">
         <div className="feed-main">
           <a className="feed-title" href={href(to)} onClick={(event) => { follow(event, to); }}>{issue.title}</a>
-          <p className="feed-sub"><span className="feed-key">{issue.key}</span><span>{projects.find((project) => project.id === issue.projectId)?.name}</span></p>
+          <p className="feed-sub"><span className="feed-key">{issue.key}</span>{/* What an approval counts for. */}
+            <span>Status: <strong>{statusName(types[shown.indexOf(issue.projectId)]?.data, issue)}</strong></span><span>{projects.find((project) => project.id === issue.projectId)?.name}</span></p>
         </div>
         <div className="feed-aside">
           <button type="button" className="secondary" disabled={action.busy} onClick={(event) => { approve(issue, event.currentTarget); }}>Approve<span className="visually-hidden"> {issue.key}</span></button>
@@ -248,7 +251,7 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
   const [comment, setComment] = useState("");
   const [answer, setAnswer] = useState("");
   const now = useNow();
-  const question = a.kind === "question" ? questionText(a) : undefined;
+  const question = a.kind === "question" ? questionOf(a) ?? a.summary : undefined;
   const permission = a.kind === "permission";
   const decide = (approve: boolean, button: HTMLElement) => {
     // The decided card goes: focus moves to the next request, else to the group's heading (P04-006).
@@ -285,6 +288,7 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
       {question !== undefined ? <>
         <p className="muted">The agent asks (its text is untrusted):</p>
         <pre className="release-notes" tabIndex={0} aria-label={`Question text for ${a.issueKey}`}>{question}</pre>
+        {questionOf(a) === undefined && <AgentCall approval={a} label={a.issueKey} />}
       </> : plan ? <PlanView plan={plan} label={a.issueKey} /> : a.kind !== "start" && <AgentCall approval={a} label={a.issueKey} />}
       {words !== undefined && <div className="approval-words">
         <p className="approval-label">In the agent’s own words (not checked)</p>
@@ -329,15 +333,6 @@ function headline(a: Approval) {
   }
 }
 
-export interface PlanGrant { tool: string; pattern?: string; why: string }
-export interface Plan { summary: string; steps: string[]; grants: PlanGrant[] }
-
-/** A plan approval's plan (ADR 0078); the server checked its shape. */
-export function planOf(a: Approval): Plan | undefined {
-  const p = a.payload as Partial<Plan>;
-  return typeof p.summary === "string" && Array.isArray(p.steps) ? { summary: p.summary, steps: p.steps, grants: p.grants ?? [] } : undefined;
-}
-
 /** A grant that amounts to full autonomy for its tool: Bash without a narrowing pattern, or every tool of an MCP server. */
 export function broadGrant(g: PlanGrant): boolean {
   const p = (g.pattern ?? "").trim();
@@ -359,11 +354,6 @@ export function PlanView({ plan, label }: { plan: Plan; label: string }) {
           <td>{visibleText(g.why)}</td>
         </tr>)}</tbody>
       </table></TableScroll>}
+    {hasRedacted(plan) && <p className="notice" role="note">Parts that look like secrets are hidden as [redacted]. Ask whoever runs the agent before you approve if you need to know them.</p>}
   </>;
-}
-
-/** A question's text from its payload (ADR 0077), falling back to the summary. */
-export function questionText(a: Approval): string {
-  const q = a.payload["question"];
-  return typeof q === "string" ? q : a.summary;
 }

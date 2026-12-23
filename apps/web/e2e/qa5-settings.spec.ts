@@ -152,6 +152,12 @@ test("P18-015, P18-016, P18-020: a refused board move and bulk change name the i
   await expect(page.getByRole("status").filter({ hasText: "Updated 0 of 1." })).toContainText("its workflow has no transition from Legacy to In review");
 });
 
+test("Approvals names the status an approval counts for", async () => {
+  const row = await issue(`Named ${run}`, "Plan", "Start", "Send to review");
+  await go(page, "page=approvals");
+  await expect(page.getByRole("list", { name: "Issues waiting for your approval" }).getByRole("listitem").filter({ hasText: row.key })).toContainText("In review");
+});
+
 test("P18-012, P18-013: open transitions ask first, and a draft can be compared and discarded", async () => {
   await go(page, `settings=workflows&item=${flow}`);
   await page.getByRole("button", { name: "Edit a new draft" }).click();
@@ -167,6 +173,39 @@ test("P18-012, P18-013: open transitions ask first, and a draft can be compared 
   await page.getByRole("button", { name: "Discard draft" }).click();
   await page.getByRole("dialog", { name: `Discard the draft of Flow ${run}?` }).getByRole("button", { name: "Discard draft" }).click();
   await expect(page.getByRole("button", { name: "Edit a new draft" })).toBeVisible();
+});
+
+test("a workflow draft being edited is not published without its edits, nor lost to a failed refetch or another admin", async () => {
+  const made = await call<{ id: string; revision: number }>(page, "POST", `${ws}/workflows`, { name: `Edited ${run}`, definition: { initialStatus: "todo", transitions: [],
+    statuses: [{ id: "todo", name: "To do", category: "todo", color: "#456789" }, { id: "done", name: "Done", category: "done", color: "#456789" }] } });
+  await go(page, `settings=workflows&item=${made.id}`);
+  const status = page.getByLabel("Name of status todo");
+  const preview = page.getByRole("button", { name: /^(Preview changes|Refresh preview)$/u }), publish = page.getByRole("button", { name: "Publish version 1" });
+  await preview.click();
+  await expect(publish).toBeEnabled();
+  await status.fill("Queued");
+  await expect(publish).toBeDisabled();
+  await expect(preview).toBeDisabled();
+  await expect(page.getByText("Save the draft first")).toBeVisible();
+
+  // The server is away for a moment: what is typed stays. Another workflow makes the page read this one again.
+  const own = (url: URL) => url.pathname.endsWith(`/workflows/${made.id}`);
+  await page.route(own, (route) => route.fulfill({ status: 502, contentType: "text/html", body: "" }));
+  await call(page, "POST", `${ws}/workflows`, { name: `Other ${run}`, definition: { initialStatus: "a", transitions: [], statuses: [{ id: "a", name: "A", category: "todo", color: "#456789" }] } });
+  await expect(page.getByText("The server could not complete the request.")).toBeVisible();
+  await expect(status).toHaveValue("Queued");
+  await page.unroute(own);
+
+  // Published elsewhere: the editor stays with the text and says so.
+  const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${ws}/workflows/${made.id}/preview`, { mappings: [] }, tag(made.revision));
+  await call(page, "POST", `${ws}/workflows/${made.id}/publish`, { mappings: [], previewToken }, tag(made.revision));
+  await expect(page.getByRole("alert").filter({ hasText: "This draft was published or discarded elsewhere while you were editing it; version 1 is in use" })).toBeVisible();
+  await expect(status).toHaveValue("Queued");
+  await expect(page.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  await page.getByRole("button", { name: "Discard my changes" }).click();
+  await page.getByRole("dialog", { name: "Discard your changes?" }).getByRole("button", { name: "Discard changes" }).click();
+  await expect(page.getByRole("button", { name: "Edit a new draft" })).toBeVisible();
+  await expect(status).toHaveCount(0);
 });
 
 test("P18-007 to P18-009: a field change keeps its form, warns about views, and a turned-off field stops no list", async () => {
@@ -246,6 +285,41 @@ test("P19-007, P19-020: a pipeline is published once per change, and Escape keep
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("dialog", { name: "Discard your changes?" }).getByRole("button", { name: "Discard" }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test("a stage that others need can be removed or renamed, and one that is gone unticked", async () => {
+  const stage = (key: string, needs: string[]) => ({ id: key, name: key, capability: "coding", needs, timeoutSeconds: 600, approval: false, retries: 0, inputs: [], outputs: [] });
+  await call(page, "POST", `${ws}/projects/${id}/pipelines`, { name: `Chain ${run}`, draft: { schemaVersion: 1, stages: [stage("first", []), stage("second", ["first", "lost"]), stage("third", ["first"])] } });
+  await settings();
+  await page.getByRole("button", { name: `Edit Chain ${run}` }).click();
+  const second = page.getByRole("group", { name: "Stage 2: second" });
+  await page.getByRole("group", { name: "Stage 1: first" }).getByLabel("Stage id").fill("start");
+  const lost = second.getByRole("checkbox", { name: "lost (no such stage)" });
+  await lost.click();
+  await expect(lost).toHaveCount(0);
+  await expect(second.getByRole("checkbox", { name: "first" })).toBeChecked();
+  await page.getByRole("button", { name: "Remove stage 1" }).click();
+  await page.locator("section", { has: page.getByRole("heading", { name: `Edit Chain ${run}` }) }).last().getByRole("button", { name: "Publish" }).click();
+  await said(`Version 1 of Chain ${run} published.`);
+});
+
+test("an agent profile keeps its repositories when their list does not load", async () => {
+  const identity = await call<{ id: string }>(page, "POST", `${ws}/service-identities`, { name: `Keeper ${run}` });
+  const profile = await call<{ id: string }>(page, "POST", `${ws}/agent-profiles`, { serviceIdentityId: identity.id, displayName: `Keeper ${run}`, avatarColor: "#336699", capabilities: [], startApproval: true, enabled: true });
+  const repositories = (url: URL) => url.pathname.endsWith("/git/repositories"), list = (url: URL) => url.pathname.endsWith("/agent-profiles");
+  await page.route(repositories, (route) => route.fulfill({ status: 502, contentType: "text/html", body: "" }));
+  await page.route(list, async (route) => {
+    const response = await route.fetch();
+    const { items } = await response.json() as { items: { id: string; repositoryIds: string[] }[] };
+    await route.fulfill({ response, json: { items: items.map((item) => item.id === profile.id ? { ...item, repositoryIds: [crypto.randomUUID()] } : item) } });
+  });
+  await go(page, "settings=agent-profiles");
+  await page.getByRole("button", { name: `Edit Keeper ${run}` }).click();
+  await expect(page.getByText("this agent keeps the 1 it has")).toBeVisible();
+  const [request] = await Promise.all([page.waitForRequest((item) => item.method() === "PATCH"), page.getByRole("button", { name: "Save agent profile" }).click()]);
+  expect(request.postDataJSON()).not.toHaveProperty("repositoryIds");
+  await page.unroute(repositories);
+  await page.unroute(list);
 });
 
 test("ws 15: a reader is offered nothing the server refuses", async () => {

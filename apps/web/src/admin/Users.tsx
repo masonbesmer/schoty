@@ -7,6 +7,7 @@ import { ask } from "../confirm.tsx";
 import { counted } from "../naming.ts";
 import { formatDateTime } from "../time.ts";
 import { TokenNotice, useAdminAction } from "./common.tsx";
+import { useChanges } from "./changes.ts";
 import { Loading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
 
@@ -101,6 +102,9 @@ function Person({ user: u, self, load, onClose }: { user: User; self: boolean; l
     action.run(async () => { await task(); await load(); if (text) setNotice({ at, text }); });
   };
   const path = { params: { path: { user: u.id } } };
+  // An account has no version to check, so a save sends only what was changed here: what another administrator did to the
+  // rest meanwhile (disabled it, took its administration away) stays.
+  const form = useChanges({ displayName: u.displayName, email: u.email, status: u.status, isInstanceAdmin: u.isInstanceAdmin });
   const title = `person-${u.id}-title`;
   const disabled = u.status === "disabled";
   const issueReset = () => {
@@ -124,33 +128,28 @@ function Person({ user: u, self, load, onClose }: { user: User; self: boolean; l
       <button type="button" className="secondary" onClick={onClose}>Close<span className="visually-hidden"> {u.displayName}</span></button></div>
     {u.importPlaceholder && <p className="notice">An import made this account so that the work of somebody who had none here keeps its author. Nobody can sign in to it, and it goes when its workspace is deleted permanently.
       To let the person in, set their email address and the status Active, save, then issue a reset link.</p>}
-    <Form key={`${u.status}-${String(u.isInstanceAdmin)}`} action={action} submit={(fields, form) => {
-      const status = val(fields, "status") as User["status"], isInstanceAdmin = fields.get("admin") === "on";
-      const stored = () => {
-        for (const item of form.elements) {
-          if (item instanceof HTMLSelectElement && item.name === "status") item.value = u.status;
-          if (item instanceof HTMLInputElement && item.type === "checkbox" && item.name === "admin") item.checked = u.isInstanceAdmin;
-        }
-      };
+    <Form action={action} submit={() => {
+      const { changes } = form;
+      if (Object.keys(changes).length === 0) { setNotice({ at: "details", text: "Nothing to save: you have not changed anything." }); return; }
       const save = () => { act("details", "Saved.", async () => {
-        const result = await api.PATCH("/admin/users/{user}", { ...path, body: { displayName: val(fields, "name"), email: val(fields, "email"), status, isInstanceAdmin } });
-        // A refusal about the account itself (its workspace's last owner, …): the controls say again what is stored.
-        if (result.error && !result.error.fieldErrors?.length && result.error.code !== "email_taken" && result.error.code !== "recent_auth_required") stored();
+        const result = await api.PATCH("/admin/users/{user}", { ...path, body: changes });
+        // A refusal about the account itself (its workspace’s last owner, …): the controls say again what is stored.
+        if (result.error && !result.error.fieldErrors?.length && result.error.code !== "email_taken" && result.error.code !== "recent_auth_required") form.undo("status", "isInstanceAdmin");
         check(result);
+        form.saved(changes);
       }); };
       // What takes access away, or gives power over the whole instance, is asked about first (P21-004).
-      const disables = status === "disabled" && !disabled, promotes = isInstanceAdmin && !u.isInstanceAdmin;
+      const disables = changes.status === "disabled", promotes = changes.isInstanceAdmin === true;
       if (!disables && !promotes) { save(); return; }
       ask(disables
         ? { title: `Disable ${u.displayName}?`, detail: `They are signed out everywhere at once, their API tokens are revoked, and they can’t sign in until you enable the account.${promotes ? " You also make them an instance administrator." : ""}`, action: "Disable" }
         : { title: `Make ${u.displayName} an instance administrator?`, detail: "They can manage every account and every workspace on this instance, reset passwords and make other administrators.", action: "Make administrator" }, save);
     }}>
-      <label className="field"><span>Display name</span><input name="name" defaultValue={u.displayName} required maxLength={200} /></label>
-      <label className="field"><span>Email</span><input name="email" type="email" defaultValue={u.email} required maxLength={320} /></label>
-      <label className="field"><span>Status</span><select name="status" defaultValue={u.status} disabled={self}>
+      <label className="field"><span>Display name</span><input name="name" value={form.value.displayName} onChange={(event) => { form.set({ displayName: event.target.value }); }} required maxLength={200} /></label>
+      <label className="field"><span>Email</span><input name="email" type="email" value={form.value.email} onChange={(event) => { form.set({ email: event.target.value }); }} required maxLength={320} /></label>
+      <label className="field"><span>Status</span><select name="status" value={form.value.status} onChange={(event) => { form.set({ status: event.target.value as User["status"] }); }} disabled={self}>
         <option value="active">Active</option><option value="disabled">Disabled (signed out everywhere)</option></select></label>
-      <label className="check"><input type="checkbox" name="admin" defaultChecked={u.isInstanceAdmin} disabled={self} /> Instance administrator</label>
-      {self && <><input type="hidden" name="status" value={u.status} /><input type="hidden" name="admin" value={u.isInstanceAdmin ? "on" : ""} /></>}
+      <label className="check"><input type="checkbox" name="admin" checked={form.value.isInstanceAdmin} onChange={(event) => { form.set({ isInstanceAdmin: event.target.checked }); }} disabled={self} /> Instance administrator</label>
       <FormError />
       <button type="submit">Save</button>
       {said("details")}
@@ -160,12 +159,12 @@ function Person({ user: u, self, load, onClose }: { user: User; self: boolean; l
       {reset && <TokenNotice key={reset.token} link={resetLink()} token={reset.token} both={`Choose a new password at ${resetLink()}\nRecovery token: ${reset.token}`}
         onDone={() => { setReset(undefined); focusSoon(title); }}>
         Send {u.displayName} this link and the one-time recovery token below, privately. The token works once, until {formatDateTime(reset.expiresAt)}, and won’t be shown again.</TokenNotice>}
-      {!u.importPlaceholder && <Form action={action} submit={(fields, form) => {
+      {!u.importPlaceholder && <Form action={action} submit={(fields, element) => {
         const password = val(fields, "password");
         ask({ title: `Set a new password for ${u.displayName}?`, detail: `Their old password stops working and they are signed out everywhere.${disabled ? " The account stays disabled." : ""}`, action: "Set password" }, () => {
           act("password", "Password set; they were signed out everywhere.", async () => {
             check(await api.PUT("/admin/users/{user}/password", { ...path, body: { password } }));
-            form.reset();
+            element.reset();
           });
         });
       }}>
