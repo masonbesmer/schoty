@@ -3196,3 +3196,26 @@ Evidence, all on 29f3128 (only docs after it):
 - CI (lint, unit, Go integration, image) passed. 315 web unit tests.
 
 Left as is: "Show more" in a status group reads the loaded pages again; a description closed while a file uploads gets the file in Attachments, not in the text; there is no error boundary around the page content.
+
+## Release gates for the next release, and the agent test in CI (2026-12-23, Claude Code)
+
+The operator asked for work in preparation for the production release. Run on `develop` at bd36fbb, on claudebox (Docker 29.10.2, 4 CPU, 7.8 GB); Go 1.27.5 and `rsync` ran through local shims (the `golang:1.27.5` image; a `tar` copy), as the host has neither. Production runs 3.1.0.
+
+| Gate | Command | Result |
+|---|---|---|
+| Upgrade from the running production version | `SCHOTY_UPGRADE_FROM=v3.1.0 deploy/upgrade-test.sh` | PASS: schema 141 → 155; 3 not-ready readiness samples (0.5 s apart) during the in-place upgrade; the 3.1.0 image refuses the upgraded schema; a 3.1.0 backup restores into a clean new install |
+| Rollback | `SCHOTY_ROLLBACK_FROM=v3.1.0 deploy/rollback-test.sh` | PASS: both images refuse the half-upgraded database; the pre-upgrade backup restores with 3.1.0 |
+| Restore | `deploy/restore-drill.sh` | PASS |
+| Agent adapter | `task test-agent`, its commands run by hand (no `task` on the host) | FAIL at bd36fbb, PASS (51 tests) after the fix below |
+
+**Found: `task test-agent` failed on `develop`.** Setup stopped with 422 `git_credential_rejected`. Since #79 the server checks a personal token by reading `/user` (not the rate limit, which GitHub answers without a token). `cmd/fakegit` got `/user` then; the fake GitHub API inside `apps/agent/integration_test.go` did not, and CI does not run `test-agent`, so nothing showed it. The entry of 2026-12-22 that says `test-agent` passed was written before that change to the credential check.
+- Fix: the test's fake serves `GET /user` in place of `/rate_limit`. Only the test changed. The adapter's code is the same as in v3.1.0, so the passing run also shows that the installed 3.1.0 adapter works against a server that refuses unknown input (ADR 0174): plan, approval, question, usage, pull request and cancel paths.
+- CI: `backend-web` now runs `task test-agent` after `test-integration` (about 3 minutes).
+- In a container without an init process, `TestHarnessTimeoutKillsProcessGroup` fails ("background child survived": the killed child stays a zombie). That is the shim, not the adapter: with `docker run --init` it passes.
+
+Not done, the operator's to decide or authorize:
+- **The version number.** docs/COMPATIBILITY.md says a breaking API change needs a new major version, and 3.0 was a major release for tightenings of this kind. Refusing unknown properties and parameters (ADR 0174) and reading approval payloads exactly (ADR 0178) are such tightenings, which points to 4.0.0, not 3.2.0. No version was changed here.
+- The version bump, docs/30 and the release report, the `release/X.Y.Z` branch, the tag and the production upgrade.
+- Not verified, as before: visual baselines (they need a Mac), the release QA plan on the candidate, real phones, Safari, Firefox, screen readers.
+
+Before the production upgrade: `00142` erases the earlier versions of deleted comments for good, so the pre-upgrade backup is the only copy; an agent plan approved before the upgrade may need to be asked for again (409 `plan_not_approved`); upgrade the server first, then the agent adapter.

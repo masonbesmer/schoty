@@ -59,8 +59,8 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	if r.Header.Get("Authorization") == "Bearer "+serverGHToken { // the server: connection check, repository, polling
 		switch {
-		case r.Method == "GET" && r.URL.Path == "/rate_limit":
-			_, _ = io.WriteString(w, `{}`)
+		case r.Method == "GET" && r.URL.Path == "/user": // the credential check of a personal token
+			_, _ = io.WriteString(w, `{"id":7,"login":"octo"}`)
 		case r.Method == "GET" && r.URL.Path == "/repos/acme/widgets":
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": 42, "full_name": "acme/widgets", "html_url": f.web + "/acme/widgets"})
 		default:

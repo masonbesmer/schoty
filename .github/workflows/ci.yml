@@ -33,6 +33,9 @@ jobs:
       - run: cd apps/server && go test ./internal/api/...
       # Real PostgreSQL (and the S3 test gateway) in Docker on the runner.
       - run: task test-integration
+      # The reference agent adapter against the built server, on its own PostgreSQL (about 3 minutes). It was
+      # not run here before, and a server change broke its setup unnoticed (docs/STATUS.md, 2026-12-23).
+      - run: task test-agent
       # Builds the image natively on this amd64 runner and runs the two-service install.
       - run: task compose-smoke
       - run: task test-restore
