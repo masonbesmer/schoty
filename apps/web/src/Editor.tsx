@@ -43,11 +43,12 @@ const openTab = (address: string) => { window.open(address, "_blank", "noopener,
  * is given (see InsertRow). Typing "@" suggests `people` at the caret (ADR 0109); `imageSource` says where images load
  * from (ADR 0108) and `resolveIssueKey` turns typed issue keys into references (ADR 0109). `ownsAttachment` names the
  * edited issue's own images, the only attachment images pasted text keeps; without it (the New issue dialog) none is kept (A05-14).
+ * While `busy` the text cannot be typed in, as what is typed then would be lost, but the rest stays in place.
  * Each new `revision` replaces the text with `doc` in place, keeping focus and the caret where they were (A17-1).
  */
-export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur, editable = true, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
+export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy = false, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
   imageSource, ownsAttachment, resolveIssueKey, issueRoute }: {
-  doc: RichTextDoc; revision?: number; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; label?: string; autoFocus?: boolean;
+  doc: RichTextDoc; revision?: number; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; busy?: boolean; label?: string; autoFocus?: boolean;
   placeholder?: string | undefined; insert?: boolean; people?: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined;
   imageSource?: ImageSource | undefined; ownsAttachment?: OwnsAttachment | undefined; resolveIssueKey?: ResolveIssueKey | undefined;
   /** Where an issue reference in the text leads; without it a reference is not a link (the New issue dialog). */
@@ -115,7 +116,6 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
         ...(placeholder ? [Placeholder.configure({ placeholder })] : []),
       ],
     });
-    if (!editable) e.view.dom.setAttribute("aria-readonly", "true");
     e.view.dom.setAttribute("aria-label", label);
     e.view.dom.setAttribute("role", "textbox");
     e.view.dom.setAttribute("aria-multiline", "true");
@@ -215,6 +215,18 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
     };
     // The editor owns its state after mount; a new document remounts it through the parent's key.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The project can be archived, or access change, while the text is open; and a busy form takes no typing. Focus and caret stay.
+  const writable = editable && !busy;
+  const held = useRef(false);
+  useEffect(() => {
+    if (!editor) return;
+    if (writable) editor.view.dom.removeAttribute("aria-readonly"); else editor.view.dom.setAttribute("aria-readonly", "true");
+    if (editor.isEditable === writable) return;
+    if (!writable) held.current = editor.view.hasFocus();
+    editor.setEditable(writable, false);
+    for (const box of editor.view.dom.querySelectorAll<HTMLInputElement>('li[data-checked] > label input[type="checkbox"]')) box.disabled = !writable;
+    if (writable && held.current && (!document.activeElement || document.activeElement === document.body)) editor.view.focus();
+  }, [editor, writable]);
   // Someone else's newer text replaces the shown one in place: the editor keeps focus and the caret, so typing goes on
   // landing in it (A17-1). Not an edit: no change event and no undo step.
   const shown = useRef(revision);
