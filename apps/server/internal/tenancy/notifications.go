@@ -249,10 +249,10 @@ func (s *Service) ListNotifications(ctx context.Context, actor, workspace uuid.U
 		}
 		before = &id
 	}
-	if filter.Kind != nil && !slices.Contains(NotificationKinds, *filter.Kind) {
-		return page, IssueFieldError{Field: "kind", Code: "invalid_kind"}
-	}
 	err := s.inInbox(ctx, actor, workspace, false, func(m issueMutation, projects []uuid.UUID) error {
+		if filter.Kind != nil && !slices.Contains(NotificationKinds, *filter.Kind) {
+			return IssueFieldError{Field: "kind", Code: "invalid_kind"}
+		}
 		q := m.q
 		rows, err := q.tx.Query(ctx, `SELECT `+notificationColumns+` `+notificationVisible+`
 			AND ($4::uuid IS NULL OR n.id < $4) AND (NOT $5 OR n.read_at IS NULL) AND ($6::text IS NULL OR n.kind = $6)
@@ -325,13 +325,13 @@ func (s *Service) MarkNotification(ctx context.Context, actor, workspace, id uui
 // MarkNotifications marks up to 100 of the caller's visible notifications read or unread in one step.
 func (s *Service) MarkNotifications(ctx context.Context, actor, workspace uuid.UUID, ids []uuid.UUID, read bool) (int64, error) {
 	var n int64
-	if len(ids) == 0 {
-		return n, IssueFieldError{Field: "ids", Code: "required"}
-	}
-	if len(ids) > 100 {
-		return n, IssueFieldError{Field: "ids", Code: "too_many"}
-	}
 	err := s.inInbox(ctx, actor, workspace, true, func(m issueMutation, projects []uuid.UUID) error {
+		if len(ids) == 0 {
+			return IssueFieldError{Field: "ids", Code: "required"}
+		}
+		if len(ids) > 100 {
+			return IssueFieldError{Field: "ids", Code: "too_many"}
+		}
 		q := m.q
 		tag, err := q.tx.Exec(ctx, `UPDATE notifications SET read_at = CASE WHEN $5 THEN statement_timestamp() END WHERE workspace_id = $1 AND id IN (
 			SELECT n.id `+notificationVisible+` AND n.id = ANY($4::uuid[]) AND (n.read_at IS NULL) = $5)`, workspace, actor, projects, ids, read)
@@ -348,10 +348,10 @@ func (s *Service) MarkNotifications(ctx context.Context, actor, workspace uuid.U
 // MarkAllNotificationsRead marks every visible unread notification read, or those of one kind.
 func (s *Service) MarkAllNotificationsRead(ctx context.Context, actor, workspace uuid.UUID, kind *string) (int64, error) {
 	var n int64
-	if kind != nil && !slices.Contains(NotificationKinds, *kind) {
-		return n, IssueFieldError{Field: "kind", Code: "invalid_kind"}
-	}
 	err := s.inInbox(ctx, actor, workspace, true, func(m issueMutation, projects []uuid.UUID) error {
+		if kind != nil && !slices.Contains(NotificationKinds, *kind) {
+			return IssueFieldError{Field: "kind", Code: "invalid_kind"}
+		}
 		q := m.q
 		tag, err := q.tx.Exec(ctx, `UPDATE notifications SET read_at = statement_timestamp() WHERE workspace_id = $1 AND id IN (
 			SELECT n.id `+notificationVisible+` AND n.read_at IS NULL AND ($4::text IS NULL OR n.kind = $4))`, workspace, actor, projects, kind)

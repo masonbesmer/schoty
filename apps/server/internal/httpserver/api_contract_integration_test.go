@@ -411,6 +411,8 @@ func TestNewestFirstAndKinds(t *testing.T) {
 			t.Errorf("%s: oldest first %v, newest first reversed %v", list, oldest, newest)
 		}
 	}
+	issueBody(t, owner, 422, "GET", path+"/comments?order=latest", nil, "", "")
+	issueBody(t, owner, 422, "GET", path+"/activity?order=latest", nil, "", "")
 	first := issueBody(t, owner, 200, "GET", path+"/comments?limit=1&order=newest", nil, "", "")
 	if got := itemIDs(first); len(got) != 1 || got[0] != ids[4] {
 		t.Errorf("newest comment: %v", got)
@@ -427,6 +429,11 @@ func TestNewestFirstAndKinds(t *testing.T) {
 		t.Errorf("after one kind: %v unread, %v", unread, kinds(items))
 	}
 	issueBody(t, member, 422, "POST", workspace+"/notifications/read-all?kind=bogus", nil, "", "")
+	// The workspace comes before the operation's own checks.
+	missing := "/api/v2/workspaces/" + uuid.NewString()
+	issueBody(t, member, 404, "POST", missing+"/notifications/read-all?kind=bogus", nil, "", "")
+	issueBody(t, member, 404, "GET", missing+"/notifications?kind=bogus", nil, "", "")
+	issueBody(t, member, 404, "PUT", missing+"/notifications", fieldObject{"ids": []any{}, "read": true}, "", "")
 	if out := issueBody(t, member, 200, "POST", workspace+"/notifications/read-all", nil, "", ""); out["updated"] != 5.0 {
 		t.Errorf("marked all: %v", out)
 	}

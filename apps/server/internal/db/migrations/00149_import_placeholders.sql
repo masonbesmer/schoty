@@ -49,7 +49,7 @@ BEGIN
       INTO doomed USING doomed;
   END LOOP;
   -- Each deleted account is looked up once in every table that may refer to one, and some of those are large. The rest
-  -- goes with the next purge.
+  -- goes with the next run of the cleanup job.
   DELETE FROM users WHERE id = ANY (doomed[1:100]);
   GET DIAGNOSTICS removed = ROW_COUNT;
   RETURN removed;

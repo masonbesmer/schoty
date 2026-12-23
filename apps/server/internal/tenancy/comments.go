@@ -96,15 +96,30 @@ func (m issueMutation) commentValue(ctx context.Context, issue sqlcdb.Issue, row
 	return value, nil
 }
 
+// newestFirst reads a list's order: oldest (the default) or newest.
+func newestFirst(order *string) (bool, error) {
+	if order == nil || *order == "oldest" {
+		return false, nil
+	}
+	if *order != "newest" {
+		return false, IssueFieldError{Field: "order", Code: "invalid"}
+	}
+	return true, nil
+}
+
 // ListIssueComments pages an issue's root comments, or the replies to parent, oldest first or
 // newest first.
-func (s *Service) ListIssueComments(ctx context.Context, actor, workspace, id uuid.UUID, parent *uuid.UUID, newest bool, cursor *string, limit int32) (api.CommentPage, error) {
+func (s *Service) ListIssueComments(ctx context.Context, actor, workspace, id uuid.UUID, parent *uuid.UUID, order *string, cursor *string, limit int32) (api.CommentPage, error) {
 	page := api.CommentPage{Items: []api.IssueComment{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
 	err = s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, issue sqlcdb.Issue, _ Project) error {
+		newest, err := newestFirst(order)
+		if err != nil {
+			return err
+		}
 		if parent != nil {
 			if _, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{WorkspaceID: workspace, IssueID: id, ID: *parent}); err != nil {
 				return missingIssue(err)
@@ -264,13 +279,17 @@ func (s *Service) ChangeIssueComment(ctx context.Context, actor, workspace, id, 
 }
 
 // ListIssueActivity pages what happened to an issue, oldest first or newest first.
-func (s *Service) ListIssueActivity(ctx context.Context, actor, workspace, id uuid.UUID, newest bool, cursor *string, limit int32) (api.IssueActivityPage, error) {
+func (s *Service) ListIssueActivity(ctx context.Context, actor, workspace, id uuid.UUID, order *string, cursor *string, limit int32) (api.IssueActivityPage, error) {
 	page := api.IssueActivityPage{Items: []api.IssueActivity{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
 	err = s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
+		newest, err := newestFirst(order)
+		if err != nil {
+			return err
+		}
 		var rows []sqlcdb.ListIssueActivityRow
 		if newest {
 			var older []sqlcdb.ListNewestIssueActivityRow

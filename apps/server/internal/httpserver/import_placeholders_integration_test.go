@@ -9,6 +9,7 @@ import (
 
 	"schoty/internal/attachment"
 	"schoty/internal/httpserver"
+	"schoty/internal/tenancy"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -132,5 +133,26 @@ func TestPurgeImportPlaceholders(t *testing.T) {
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
 		t.Fatalf("accounts after the purge:\n%v\nwant\n%v", got, want)
+	}
+
+	// A purge removes at most 100; the periodic cleanup removes the rest and leaves a record.
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO users (id, webauthn_handle, email, email_normalized, display_name, status, import_workspaces)
+		SELECT gen_random_uuid(), sha256(n::text::bytea), n || '@left.example', n || '@left.example', 'Left ' || n, 'disabled', ARRAY[gen_random_uuid()] FROM generate_series(1, 130) n`); err != nil {
+		t.Fatal(err)
+	}
+	service := tenancy.New(d.App)
+	for _, want := range []int32{100, 30, 0} {
+		if removed, err := service.RemoveImportPlaceholders(t.Context()); err != nil || removed != want {
+			t.Fatalf("cleanup removed %d %v, want %d", removed, err, want)
+		}
+	}
+	got = accounts()
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Fatalf("accounts after the cleanup: %v", got)
+	}
+	var records int
+	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'import_accounts.removed' AND workspace_id IS NULL`).Scan(&records); err != nil || records != 2 {
+		t.Fatalf("cleanup records: %d %v", records, err)
 	}
 }

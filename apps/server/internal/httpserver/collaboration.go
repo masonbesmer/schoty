@@ -97,14 +97,12 @@ func (h *handlers) DownloadIssueAttachment(ctx context.Context, req api.Download
 	return privateAttachmentDownload{file: file, size: row.ByteSize, name: row.Name, media: media, inline: media != "application/octet-stream"}, nil
 }
 
-func newestFirst[T ~string](order *T) bool { return order != nil && *order == "newest" }
-
 func (h *handlers) ListIssueComments(ctx context.Context, req api.ListIssueCommentsRequestObject) (api.ListIssueCommentsResponseObject, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
 		return api.ListIssueCommentsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ListIssueComments(ctx, p.UserID, req.Workspace, req.Issue, req.Params.ParentId, newestFirst(req.Params.Order), req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.ListIssueComments(ctx, p.UserID, req.Workspace, req.Issue, req.Params.ParentId, (*string)(req.Params.Order), req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.ListIssueCommentsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -160,7 +158,7 @@ func (h *handlers) ListIssueActivity(ctx context.Context, req api.ListIssueActiv
 	if problem != nil {
 		return api.ListIssueActivitydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ListIssueActivity(ctx, p.UserID, req.Workspace, req.Issue, newestFirst(req.Params.Order), req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.ListIssueActivity(ctx, p.UserID, req.Workspace, req.Issue, (*string)(req.Params.Order), req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.ListIssueActivitydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {

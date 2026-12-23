@@ -331,6 +331,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		jobs.RegisterPlugins(rc) // without a master key, cancels leftover webhook jobs
 		jobs.RegisterRecurrences(rc)
 		jobs.RegisterAIReconciliation(rc)
+		jobs.RegisterImportCleanup(rc)
 		jobs.RegisterAgentReaper(rc)
 		auto := tenancy.NewWithAttachments(pool, storage)
 		if mailer != nil {
