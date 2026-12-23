@@ -30,7 +30,7 @@ const place = (item: SearchResult) => item.kind === "label" ? item.projectName ?
  * Enter with none active opens the full grouped results.
  */
 export function SearchBox({ onCommands }: { onCommands?: (() => void) | undefined } = {}) {
-  const { workspace } = useScope();
+  const { workspace, user } = useScope();
   const key = useKey();
   const route = useRoute();
   const [text, setText] = useState(route.q ?? "");
@@ -56,7 +56,7 @@ export function SearchBox({ onCommands }: { onCommands?: (() => void) | undefine
   const items = listed ? suggestions.data ?? [] : [];
   const current = items[active];
   const close = () => { setOpen(false); setActive(-1); };
-  const pick = (item: SearchResult) => { close(); navigate(resultRoute(route, workspace, item)); };
+  const pick = (item: SearchResult) => { close(); navigate(resultRoute(route, workspace, item, user)); };
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
     // A key that confirms a candidate of an input method is the input method's.
     if (event.nativeEvent.isComposing) return;
@@ -105,7 +105,7 @@ const Marked = ({ text, q }: { text: string; q: string }) => marked(text, q).map
 
 /** The results page: everything found, grouped by kind, 50 at a time in the server's order. */
 export function SearchResults({ q: asked }: { q: string }) {
-  const { workspace } = useScope();
+  const { workspace, user } = useScope();
   const key = useKey();
   const route = useRoute();
   const { q, problem } = searchable(asked);
@@ -143,7 +143,7 @@ export function SearchResults({ q: asked }: { q: string }) {
         return found.length > 0 && <section key={kind} aria-label={title} className="result-group">
           <h3>{title}</h3>
           <ul className="records">{found.map((item) => {
-            const to = resultRoute(route, workspace, item);
+            const to = resultRoute(route, workspace, item, user);
             const project = kind === "issue" ? item.projectName : place(item);
             return <li key={item.id} data-issue={kind === "issue" ? item.id : undefined}>
               <a className="link" data-result={item.id} href={href(to)} onClick={(event) => { follow(event, to); }}>

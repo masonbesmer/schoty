@@ -15,12 +15,13 @@ export function searchable(text: string): { q: string; problem?: "empty" | "long
 
 /**
  * Where a result leads: an issue opens over the page the search started from (V12-10), a project opens, a label or a
- * person shows the issues that have it: a project's label in that project, any other in every project (P03-003).
+ * person shows the issues that have it: a project's label in that project, any other in every project (P03-003). `user` is the
+ * reader, whose own issues are those assigned to "Me".
  */
-export function resultRoute(route: Route, workspace: string, result: SearchResult): Route {
+export function resultRoute(route: Route, workspace: string, result: SearchResult, user: string): Route {
   if (result.kind === "issue") return { ...route, workspace, issue: result.key ?? result.id };
   if (result.kind === "project") return { workspace, project: result.id };
-  const filter = JSON.stringify({ kind: result.kind === "label" ? "label" : "assignee", id: result.id });
+  const filter = JSON.stringify(result.kind === "user" && result.id === user ? { kind: "assigned-to-me" } : { kind: result.kind === "label" ? "label" : "assignee", id: result.id });
   return result.kind === "label" && result.projectId
     ? { workspace, project: result.projectId, tab: "issues", filter } : { workspace, page: "issues", filter };
 }

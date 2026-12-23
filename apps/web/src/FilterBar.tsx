@@ -18,7 +18,7 @@ import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.
 
 type Input = "values" | "date" | "datetime" | "number" | "text" | "url";
 /** A field the bar can filter on, with the values the reader may see. */
-type Spec = { field: ChipField; id?: string | undefined; label: string; input: Input; options?: (Option & { ids?: string[] })[]; operators: Operator[] };
+type Spec = { field: ChipField; id?: string | undefined; label: string; input: Input; options?: (Option & { ids?: string[]; picks?: string[] })[]; operators: Operator[] };
 
 const ordered: Operator[] = ["lt", "lte", "eq", "gte", "gt"];
 const dateWords: Record<string, string> = { lt: "before", lte: "on or before", eq: "on", gte: "on or after", gt: "after" };
@@ -47,7 +47,8 @@ function useSpecs(projects: string[], epics: string | undefined): Spec[] {
     { field: "status", label: "Status", input: "values", operators: [], options: unique(statusesOf(types).map((s) => ({ id: s.id, label: s.name }))) },
     { field: "type", label: "Type", input: "values", operators: [], options: unique(types.map((type) => ({ id: type.type.key, label: type.type.settings.name }))) },
     { field: "priority", label: "Priority", input: "values", operators: [], options: priorities.map((p) => ({ id: p, label: priorityLabel[p] ?? p })) },
-    { field: "assignee", label: "Assignee", input: "values", operators: [], options: [{ id: ME, label: "Me" }, { id: UNASSIGNED, label: "Unassigned" }, ...peopleOptions] },
+    // A filter that names the reader is "Me" to them; it keeps their name for the others who read it.
+    { field: "assignee", label: "Assignee", input: "values", operators: [], options: [{ id: ME, label: "Me", ids: [ME, user], picks: [ME] }, { id: UNASSIGNED, label: "Unassigned" }, ...peopleOptions] },
     { field: "label", label: "Label", input: "values", operators: [], options: mergeLabels(labels.flatMap((q) => q.data ?? [])) },
     { field: "milestone", label: "Milestone", input: "values", operators: [], options: unique(milestones.flatMap((q) => q.data ?? []).map((m) => ({ id: m.id, label: m.name }))) },
     ...(epics ? [{ field: "epic" as const, label: "Epic", input: "values" as const, operators: [], options: (epicList ?? []).map((e) => ({ id: e.id, label: `${e.key} ${e.title}` })) }] : []),

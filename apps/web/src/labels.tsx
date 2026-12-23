@@ -36,15 +36,17 @@ export function mergeLabels(labels: Label[]): { id: string; label: string; ids: 
   return [...merged.values()].sort((a, b) => a.label.localeCompare(b.label));
 }
 
-type Merged = { id: string; ids?: string[] | undefined };
+/** `ids`: the values an option stands for, all of them picked with it unless `picks` says which. */
+type Merged = { id: string; ids?: string[] | undefined; picks?: string[] | undefined };
 /** The options a filter's values pick: one of a merged label's ids is enough (an older saved filter names one). */
 export const pickedOptions = (options: Merged[], values: string[]): string[] => [...new Set(values.map((value) => options.find((option) => option.ids?.includes(value))?.id ?? value))];
 
 /** The filter values for picked options: what a kept option already matched stays as it was, a new one brings all of its ids. */
 export function valuesOf(options: Merged[], picked: string[], before: string[]): string[] {
   return picked.flatMap((id) => {
-    const ids = options.find((option) => option.id === id)?.ids ?? [id];
+    const option = options.find((item) => item.id === id);
+    const ids = option?.ids ?? [id];
     const kept = before.filter((value) => ids.includes(value));
-    return kept.length > 0 ? kept : ids;
+    return kept.length > 0 ? kept : option?.picks ?? ids;
   });
 }

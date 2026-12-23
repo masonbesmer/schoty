@@ -22,4 +22,10 @@ describe("labels of one name (P05-002, P25-009)", () => {
     expect(valuesOf(options, ["w", "d"], ["p"])).toEqual(["p", "d"]);
     expect(valuesOf(options, ["d"], ["p", "w"])).toEqual(["d"]);
   });
+  it("shows a filter naming the reader as Me, and keeps the name in it", () => {
+    const options = [{ id: "me", ids: ["me", "u1"], picks: ["me"] }, { id: "u2" }];
+    expect(pickedOptions(options, ["u1"])).toEqual(["me"]);
+    expect(valuesOf(options, ["me", "u2"], ["u1"])).toEqual(["u1", "u2"]);
+    expect(valuesOf(options, ["me"], [])).toEqual(["me"]);
+  });
 });
