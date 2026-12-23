@@ -30,6 +30,7 @@ few pixels.
    date with its name; others from 40rem.
 7. **Bulk edit.**
    - The selection is the selected issues that are in the list. "Select all shown issues" leaves collapsed groups out.
+     While changes are staged, another filter, mode, sort or grouping asks first, since it can take those issues off the page.
    - The bar docks to the bottom at `(max-width: 900px), (max-height: 700px)`: there the bar at the top covered a third of
      the window or more. The row is 56px under every pointer.
    - A result without failures is a toast, and focus goes to a changed row. Failures stay in the bar with their issues.

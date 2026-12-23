@@ -5,7 +5,7 @@ import { ProjectHeader, ReadOnlyNote, ViewOptions } from "./ProjectHeader.tsx";
 import { SaveAsView } from "./SaveView.tsx";
 import { MAX_VALUES, combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
-import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ask } from "./confirm.tsx";
 import { Dialog } from "./Dialog.tsx";
@@ -33,6 +33,7 @@ import { fieldGone, groupableFields, projectFields, type FieldDefinition } from 
 import { FieldInput, fieldText } from "./CustomFields.tsx";
 import { columnsParam, groupParam, parseColumns, parseFieldColumns, parseFieldSort, parseGroup, parseSort, rowColumns, sortLabel, sortableKinds, sorts } from "./display.ts";
 import { issueCount } from "./naming.ts";
+import { childrenFirst, readPages } from "./lists.ts";
 import { Loading, SkeletonRows } from "./loading.tsx";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
@@ -106,7 +107,8 @@ function BulkBar({ project, issues, hidden, onAll, outcome, onDone }: {
   const personNames = people.map((person) => ({ id: person.id, label: person.displayName }));
   const statuses = statusesOf(types?.filter((t) => t.active)).map((s): [string, string] => [s.id, s.name]);
   const [pending, setPending] = useState<BulkChanges>({});
-  const staged = issues.length > 1;
+  // What was collected for several issues stays collected when only one of them is left.
+  const staged = issues.length > 1 || Object.keys(pending).length > 0;
   // The bottom bar's "More…" sheet (narrow or short screens); it closes once a change is applied, so the result shows.
   const [sheet, setSheet] = useState(false);
   // How many issues the server has answered for while a change is applied (P07-005).
@@ -119,10 +121,12 @@ function BulkBar({ project, issues, hidden, onAll, outcome, onDone }: {
       // are reported together (A07-3). Each issue still takes all of the changes or none.
       const outcome: BulkResult = { committed: true, results: [] };
       setApplied(0);
-      for (let at = 0; at < issues.length; at += BULK_LIMIT) {
+      // An issue goes to the trash only after its sub-issues (ADR 0016).
+      const ordered = changes.trash ? childrenFirst(issues) : issues;
+      for (let at = 0; at < ordered.length; at += BULK_LIMIT) {
         const part = data(await api.POST("/workspaces/{workspace}/issues/bulk", {
           params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
-          body: { items: issues.slice(at, at + BULK_LIMIT).map((issue) => ({ id: issue.id, version: issue.version })), atomic: false, changes },
+          body: { items: ordered.slice(at, at + BULK_LIMIT).map((issue) => ({ id: issue.id, version: issue.version })), atomic: false, changes },
         }));
         outcome.committed &&= part.committed;
         outcome.results.push(...part.results);
@@ -160,12 +164,15 @@ function BulkBar({ project, issues, hidden, onAll, outcome, onDone }: {
     ].filter((item): item is string => Boolean(item));
   }
   const summary = describe(pending);
-  // Staged changes live only in this bar: a reload, or a move to another page, asks first instead of dropping them (A06-4).
-  // Opening an issue, a filter, the mode or the sort keep the page and the bar, so they do not ask.
+  // Staged changes live only in this bar: a reload, or a move to another page, asks first instead of dropping them (A06-4). So
+  // does another filter, mode, sort or grouping, which can take the selected issues, and the bar, off the page. Opening an issue does not.
   const route = useRoute();
   const unapplied = summary.join("; ");
-  useLeaveGuard(unapplied !== "", { title: "Leave without applying?", detail: `Not applied yet: ${unapplied}. Leaving this page discards these changes.` },
-    (to) => to.workspace === route.workspace && to.project === route.project && to.tab === route.tab && !to.trash && !to.csv && !to.settings && !to.page && !to.view);
+  const samePage = (to: Route) => to.workspace === route.workspace && to.project === route.project && to.tab === route.tab && !to.trash && !to.csv && !to.settings && !to.page && !to.view;
+  useLeaveGuard(unapplied !== "", (to) => samePage(to)
+    ? { title: "Change the list without applying?", detail: `Not applied yet: ${unapplied}. Showing other issues discards these changes.`, action: "Discard and go on", onLeave: () => { setPending({}); } }
+    : { title: "Leave without applying?", detail: `Not applied yet: ${unapplied}. Leaving this page discards these changes.` },
+    (to) => samePage(to) && (["mode", "sort", "filter", "epic", "group"] as const).every((name) => to[name] === route[name]));
   // Where the bar stays at the top of the window, the page keeps keyboard focus out from under it (A15-12): its height is
   // the page's scroll padding. Where it is fixed to the bottom, its height is the room the page keeps under the last row,
   // and it spans the main column only, so the navigator beside it stays whole.
@@ -571,25 +578,30 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     { id: "other", filter: { kind: "and", children: chunks(modeStatuses.map((status) => status.id), MAX_VALUES)
       .map((ids) => ({ kind: "not", children: [{ kind: "or", children: ids.map((id) => ({ kind: "status", value: id })) }] })) } },
   ];
-  // The cursors of each group's further pages; a new mode, sort or filter starts every group at its first page again.
-  const listAt = JSON.stringify([mode, route.sort ?? sort, filter]);
-  const [further, setFurther] = useState<{ at: string; cursors: Record<string, string[]> }>({ at: listAt, cursors: {} });
-  const cursors = further.at === listAt ? further.cursors : {};
-  const slots = buckets.flatMap((bucket) => [undefined, ...(cursors[bucket.id] ?? [])].map((cursor) => ({ bucket, cursor })));
-  const groupPages = useQueries({ queries: slots.map(({ bucket, cursor }) => ({
-    queryKey: key("issues", project.id, mode, route.sort ?? sort, filter, "status", bucket.id, cursor ?? ""),
-    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<IssuePage> => data(await api.POST("/workspaces/{workspace}/issues/query", {
-      params: { path: { workspace }, query: { limit: groupPage, childCounts: true, ...(cursor && { cursor }) } }, signal,
-      body: { filter: combine(scope, bucket.filter), sort: sortBody },
-    })),
+  // A group is one query of all its loaded pages, read one after another: a page starts where the one before it ends now, so
+  // an issue that moves in or out of the group never falls between two pages.
+  const [wanted] = useState(() => new Map<string, number>());
+  const groupKey = (id: string) => key("issues", project.id, mode, route.sort ?? sort, filter, "status", id);
+  const groupLists = useQueries({ queries: buckets.map((bucket) => ({
+    queryKey: groupKey(bucket.id),
+    queryFn: ({ signal, client, queryKey }: { signal: AbortSignal; client: QueryClient; queryKey: QueryKey }) => {
+      const drawn = client.getQueryData<IssuePage[]>(queryKey)?.length ?? 1;
+      return readPages(() => Math.max(drawn, wanted.get(JSON.stringify(queryKey)) ?? 1), async (cursor) => data(await api.POST("/workspaces/{workspace}/issues/query", {
+        params: { path: { workspace }, query: { limit: groupPage, childCounts: true, ...(cursor && { cursor }) } }, signal,
+        body: { filter: combine(scope, bucket.filter), sort: sortBody },
+      })));
+    },
   })) });
-  const bucketState = buckets.map((bucket) => {
-    const pages = slots.flatMap((slot, at) => slot.bucket.id === bucket.id ? [groupPages[at]] : []);
-    const last = pages.at(-1);
-    return { bucket, pages, total: pages[0]?.data?.total, next: last?.data?.nextCursor, busy: pages.some((page) => page?.isFetching && !page.data) };
+  const [growing, setGrowing] = useState<string[]>([]);
+  const bucketState = buckets.map((bucket, at) => {
+    const pages = groupLists[at]?.data ?? [];
+    return { bucket, pages, total: pages[0]?.total, next: pages.at(-1)?.nextCursor, busy: growing.includes(bucket.id), refetch: groupLists[at]?.refetch };
   });
-  const loadGroup = (id: string, cursor: string) => {
-    setFurther({ at: listAt, cursors: { ...cursors, [id]: [...(cursors[id] ?? []), cursor] } });
+  const loadGroup = ({ bucket: { id }, pages, refetch }: typeof bucketState[number]) => {
+    wanted.set(JSON.stringify(groupKey(id)), pages.length + 1);
+    setGrowing((current) => [...current, id]);
+    // A refetch already running reads the page too, since it looks up how many are wanted after each one.
+    void refetch?.({ cancelRefetch: false }).finally(() => { setGrowing((current) => current.filter((item) => item !== id)); });
   };
   const issues = useInfiniteQuery({
     enabled: !perStatus,
@@ -605,12 +617,11 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
         body: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), sort: sortBody },
       })),
   });
-  const firstPages = bucketState.map((state) => state.pages[0]);
   const list = perStatus ? {
-    ready: types !== undefined && firstPages.every((page) => page?.data),
-    pending: types === undefined || firstPages.some((page) => page?.isPending),
-    error: groupPages.find((page) => page.error)?.error ?? null,
-    items: [...new Map(groupPages.flatMap((page) => page.data?.items ?? []).map((issue) => [issue.id, issue])).values()],
+    ready: types !== undefined && groupLists.every((group) => group.data),
+    pending: types === undefined || groupLists.some((group) => group.isPending),
+    error: groupLists.find((group) => group.error)?.error ?? null,
+    items: [...new Map(bucketState.flatMap((state) => state.pages.flatMap((page) => page.items)).map((issue) => [issue.id, issue])).values()],
     total: bucketState.reduce((sum, state) => sum + (state.total ?? 0), 0),
     more: bucketState.some((state) => state.next),
   } : {
@@ -624,13 +635,13 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const { items, total } = list;
   // The page's own Load more: every page of an ungrouped or otherwise grouped list.
   const other = bucketState.find((state) => state.bucket.id === "other");
-  const retired = (other?.pages ?? []).flatMap((page) => page?.data?.items ?? []).map((issue) => `${project.id}:${issue.status}`);
+  const retired = (other?.pages ?? []).flatMap((page) => page.items).map((issue) => `${project.id}:${issue.status}`);
   const retiredNotes = Object.fromEntries(retired.map((group) => [group, "not in the current workflow"]));
   const groupMore = Object.fromEntries(bucketState.flatMap((state) => state.total === undefined ? [] : [[state.bucket.id === "other" ? retired.at(-1) ?? "" : `${project.id}:${state.bucket.id}`, {
-    remaining: state.total - state.pages.reduce((sum, page) => sum + (page?.data?.items.length ?? 0), 0),
+    remaining: state.next ? Math.max(1, state.total - state.pages.reduce((sum, page) => sum + page.items.length, 0)) : 0,
     page: groupPage,
     busy: state.busy,
-    load: () => { if (state.next) loadGroup(state.bucket.id, state.next); },
+    load: () => { loadGroup(state); },
   }]]));
   // An issue a group's "+" adds is sorted past the loaded pages of a long list (oldest first): until "Load more" reaches it,
   // it shows at the end of its group, read afresh like any issue, while it still fits the mode and no filter is set (A14-1).
