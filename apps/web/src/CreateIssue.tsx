@@ -217,6 +217,8 @@ function IssueForm({ project, parent, type, draft, update, projectChip, onClose,
       if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return;
       // A chip's open popup (a portal that bubbles through the form) keeps its own keys.
       if (event.target instanceof Element && event.target.closest("[popover], [role=listbox]")) return;
+      // So does a link's address or a formula: a form of its own inside this one.
+      if (event.target instanceof Element && event.target.closest("form") !== event.currentTarget) return;
       event.preventDefault();
       event.stopPropagation();
       if (ready && !action.busy) submit();

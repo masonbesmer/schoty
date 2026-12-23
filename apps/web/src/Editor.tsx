@@ -354,6 +354,8 @@ function FormatMenu({ editor, menu, linking }: { editor: Tiptap; menu: HTMLEleme
   // An address without a scheme gets https://; a scheme links may not have is refused with a reason (A05-4).
   if (mode === "link") return <form className="format-link" onSubmit={(event) => {
     event.preventDefault();
+    // The comment box and the New issue dialog are forms around this one: applying a link must not send them.
+    event.stopPropagation();
     const address = href.trim() ? linkHref(href) : "";
     if (address === undefined) { setRefused(true); return; }
     run((c) => address ? c.extendMarkRange("link").setLink({ href: address }) : c.extendMarkRange("link").unsetLink());
