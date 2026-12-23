@@ -259,7 +259,7 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 /* Canceled work counts toward closing but is not done: the done colour, faded. */
 .milestone-canceled { background: color-mix(in srgb, var(--cat-done) 35%, var(--divider)); }
 .milestone-today { position: absolute; inset-block: -4px; inline-size: 2px; margin-inline-start: -1px; border-radius: 999px; background: var(--ink); }
-.milestone-list li.milestone-row .milestone-progress p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .125rem .75rem; color: var(--muted);
+.milestone-list li.milestone-row .milestone-progress p { display: flex; max-inline-size: none; flex-wrap: wrap; justify-content: space-between; gap: .125rem .75rem; color: var(--muted);
   font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .milestone-left { display: inline-flex; align-items: center; gap: .25rem; color: var(--ink); font-weight: 500; }
 .milestone-left.late { color: var(--danger); }

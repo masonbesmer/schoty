@@ -866,7 +866,7 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .table-scroll + form { margin-block-start: 1.75rem; }
 .table-scroll + button { margin-block-start: .75rem; }
 .account-page > .section-head { justify-content: space-between; align-items: center; margin-block-end: 1rem; }
-.audit:not([data-cards] > *) td:first-child { min-inline-size: 8.5rem; }
+.audit:not([data-cards] > *) td:first-child { min-inline-size: 8.5rem; text-wrap: balance; }
 .audit:not([data-cards] > *) td:nth-child(2) { min-inline-size: 7rem; }
 .audit:not([data-cards] > *) td:nth-child(4) { min-inline-size: 10.5rem; }
 .audit .details { min-width: 10rem; overflow-wrap: break-word; }
