@@ -327,6 +327,52 @@ func TestEventStreamSignalsRoleOnlyGrantChange(t *testing.T) {
 	}
 }
 
+// ADR 0023: access changed while the client was disconnected is reported when it resumes; an unchanged one is not.
+func TestEventStreamReportsAccessChangedWhileAway(t *testing.T) {
+	owner, workspace := bootRealtimeServer(t, time.Minute)
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "away@example.com", "member")
+	kept := createProjectFixture(t, owner, workspace, "kept", "KEPT", "Kept")
+	lost := createProjectFixture(t, owner, workspace, "lost", "LOST", "Lost")
+	grantFixture(t, owner, kept, memberID, "viewer")
+	grant := grantFixture(t, owner, lost, memberID, "viewer")
+	first := openStream(t, member, "")
+	ack := first.subscribe(workspace, nil)
+	_ = first.conn.Close(websocket.StatusNormalClosure, "")
+
+	same := openStream(t, member, "")
+	if ack = same.subscribe(workspace, ack["cursor"]); ack["reason"] != "resumed" {
+		t.Fatalf("cursor not accepted: %v", ack)
+	}
+	issue, _ := createGraphIssue(t, owner, workspace, kept, "Marker", nil)
+	marker := same.event(issue["id"].(string))
+	if same.leaked("resync_required") {
+		t.Fatalf("a resume without a change resynchronized: %v", same.log)
+	}
+	_ = same.conn.Close(websocket.StatusNormalClosure, "")
+
+	revokeGrantFixture(t, owner, lost, grant)
+	back := openStream(t, member, "")
+	// Not told yet when the connection drops again: the cursor of the acknowledgement still says so.
+	if ack = back.subscribe(workspace, marker["cursor"]); ack["reason"] != "resumed" {
+		t.Fatalf("cursor not accepted: %v", ack)
+	}
+	_ = back.conn.Close(websocket.StatusNormalClosure, "")
+	again := openStream(t, member, "")
+	again.subscribe(workspace, ack["cursor"])
+	resync := again.next("resync_required")
+	if resync["reason"] != "access_changed" {
+		t.Fatalf("access changed while away not reported: %v", resync)
+	}
+	_ = again.conn.Close(websocket.StatusNormalClosure, "")
+	told := openStream(t, member, "")
+	told.subscribe(workspace, resync["cursor"])
+	issue, _ = createGraphIssue(t, owner, workspace, kept, "Marker-2", nil)
+	told.event(issue["id"].(string))
+	if told.leaked("resync_required") {
+		t.Fatalf("the change was reported twice: %v", told.log)
+	}
+}
+
 // P01-019, P21-018: revoking a session, signing out everywhere and an administrator disabling the account end the person's
 // open streams at once, not at the next heartbeat; another person's stream goes on.
 func TestEventStreamEndsWithItsSession(t *testing.T) {

@@ -294,10 +294,11 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 		h.Hub.subscribe(c, c.workspace)
 		resumed := false
 		if m.Cursor != nil {
-			position, err := h.cursors.open(c.user, c.session, c.workspace, *m.Cursor)
+			position, fingerprint, err := h.cursors.open(c.user, c.session, c.workspace, *m.Cursor)
 			if err == nil && position <= head {
-				c.position, resumed = position, true
-			} else if err := write(serverMessage{Type: "resync_required", Workspace: &c.workspace, Reason: "cursor_invalid", Cursor: h.cursors.seal(c.user, c.session, c.workspace, head)}); err != nil {
+				// The access the client last heard of: sync reports a change made while it was away.
+				c.position, c.fingerprint, resumed = position, fingerprint, true
+			} else if err := write(serverMessage{Type: "resync_required", Workspace: &c.workspace, Reason: "cursor_invalid", Cursor: h.seal(c, head)}); err != nil {
 				return err
 			}
 		}
@@ -305,7 +306,7 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 		if resumed {
 			reason = "resumed"
 		}
-		if err := write(serverMessage{Type: "subscribed", Workspace: &c.workspace, Reason: reason, Cursor: h.cursors.seal(c.user, c.session, c.workspace, c.position)}); err != nil {
+		if err := write(serverMessage{Type: "subscribed", Workspace: &c.workspace, Reason: reason, Cursor: h.seal(c, c.position)}); err != nil {
 			return err
 		}
 		return h.sync(ctx, c, write)
@@ -340,6 +341,11 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 	}
 }
 
+// seal returns the client's cursor at a position, with the access it knows about.
+func (h *Handler) seal(c *client, position int64) string {
+	return h.cursors.seal(c.user, c.session, c.workspace, position, c.fingerprint)
+}
+
 // sync reports an access change, then delivers staged events after the client's
 // position. Every call re-verifies the session and membership.
 func (h *Handler) sync(ctx context.Context, c *client, write func(serverMessage) error) error {
@@ -353,7 +359,7 @@ func (h *Handler) sync(ctx context.Context, c *client, write func(serverMessage)
 	if fingerprint != c.fingerprint {
 		c.fingerprint = fingerprint
 		h.leave(c)
-		if err := write(serverMessage{Type: "resync_required", Workspace: &c.workspace, Reason: "access_changed", Cursor: h.cursors.seal(c.user, c.session, c.workspace, c.position)}); err != nil {
+		if err := write(serverMessage{Type: "resync_required", Workspace: &c.workspace, Reason: "access_changed", Cursor: h.seal(c, c.position)}); err != nil {
 			return err
 		}
 	}
@@ -374,7 +380,7 @@ func (h *Handler) sync(ctx context.Context, c *client, write func(serverMessage)
 		before := c.position
 		position, err := h.Delivery.Deliver(ctx, c.workspace, c.recipient, c.position, func(_ context.Context, e outbox.Event) error {
 			return write(serverMessage{Type: "event", Workspace: &c.workspace, EventID: &e.ID, EventType: e.Type, OccurredAt: &e.OccurredAt,
-				ResourceType: e.ResourceType, ResourceID: &e.ResourceID, Version: e.Version, Cursor: h.cursors.seal(c.user, c.session, c.workspace, e.Position)})
+				ResourceType: e.ResourceType, ResourceID: &e.ResourceID, Version: e.Version, Cursor: h.seal(c, e.Position)})
 		})
 		c.position = max(c.position, position)
 		if errors.Is(err, outbox.ErrDeliveryDenied) {
