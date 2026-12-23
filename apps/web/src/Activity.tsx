@@ -147,7 +147,8 @@ function EditComment({ issue, comment, onClose, returnFocus }: { issue: Issue; c
   const version = kept?.version ?? comment.version;
   const change = (doc: RichTextDoc) => {
     setBody(doc);
-    if (sameText(doc, comment.body)) commentEdits.delete(comment.id);
+    // The editor adds an empty line after a code block at the end; it is not sent and is no edit.
+    if (sameText(trimmed(doc), trimmed(comment.body ?? textDoc("")))) commentEdits.delete(comment.id);
     else commentEdits.set(comment.id, { doc, version, label: `Edited comment on ${issue.key}`, issue: issue.id });
   };
   // Escape, × and Cancel ask before they drop what was typed, as in the template form; a save on its way keeps it if it fails.
