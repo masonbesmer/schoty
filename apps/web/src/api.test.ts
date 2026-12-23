@@ -1,6 +1,6 @@
 import type { Problem } from "@schoty/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { APIError, message, safeNext } from "./api.ts";
+import { APIError, message, safeNext, keepaliveFits } from "./api.ts";
 
 const refused = (fieldErrors: Problem["fieldErrors"], title = "Check the issue fields.") =>
   new APIError(new Response(null, { status: 422 }), { type: "about:blank", title, status: 422, code: "validation_failed", requestId: "r", ...(fieldErrors && { fieldErrors }) });
@@ -54,5 +54,13 @@ describe("safeNext", () => {
       "javascript:alert(1)", "/admin#x", "/ admin", "/admin\t"]) {
       expect(safeNext(value)).toBe("/");
     }
+  });
+});
+
+describe("keepaliveFits", () => {
+  it("counts bytes, as the browser's limit does", () => {
+    expect(keepaliveFits({ text: "x".repeat(50_000) })).toBe(true);
+    expect(keepaliveFits({ text: "x".repeat(66_000) })).toBe(false);
+    expect(keepaliveFits({ text: "漢".repeat(30_000) })).toBe(false);
   });
 });

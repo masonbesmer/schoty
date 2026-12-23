@@ -72,6 +72,12 @@ export class APIError extends Error {
 /** Strong ETag for a resource version. */
 export const versionTag = (version: number) => `"${String(version)}"`;
 
+/**
+ * Whether a request with this body may ask to outlive its page: the browser refuses `keepalive` bodies of 64 KiB together, counted
+ * in bytes, so a longer text goes as an ordinary request.
+ */
+export const keepaliveFits = (body: unknown) => new TextEncoder().encode(JSON.stringify(body)).length <= 60_000;
+
 /** A fresh key per user action; the server deduplicates retries of the same action. */
 export const requestKey = () => crypto.randomUUID();
 
