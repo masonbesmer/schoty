@@ -140,6 +140,100 @@ test("P02-003, P02-004: closing the drawer does only that; the phone menu closes
   await page.setViewportSize({ width: 1280, height: 640 });
 });
 
+test("changed access keeps what the person is doing, and takes away what they may no longer see (ADR 0023)", async ({ browser }) => {
+  const mate = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 800 } })).newPage();
+  // Leaving a page with a draft asks first.
+  mate.on("dialog", (question) => { void question.accept(); });
+  const address = `access-${run}@example.test`;
+  const { token } = await call<{ token: string }>("POST", `/workspaces/${workspace}/invites`, { email: address, role: "member" }, 201);
+  const joined = await mate.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, { headers: { Origin: base }, data: { token, displayName: `Access ${run}`, password: "a second person, for access" } });
+  expect(joined.ok(), await joined.text()).toBe(true);
+  const id = (await (await mate.request.get("/api/v2/me")).json() as { id: string }).id;
+  const hidden = async (suffix: string) => (await call<Item>("POST", `/workspaces/${workspace}/projects`,
+    { slug: `acc-${suffix}-${run}`, key: `A${suffix.toUpperCase()}${run.toUpperCase()}`.slice(0, 10), name: `Access ${suffix} ${run}`, visibility: "private" }, 201)).id;
+  const at = async (on: string) => ({ "If-Match": `"${String((await call<Item>("GET", `/workspaces/${workspace}/projects/${on}`)).version)}"` });
+  const grant = async (on: string, role = "contributor") => (await call<{ id: string }>("POST", `/workspaces/${workspace}/projects/${on}/grants`, { userId: id, role }, 201, await at(on))).id;
+  const revoke = async (on: string, grantId: string) => {
+    const response = await page.request.delete(`/api/v2/workspaces/${workspace}/projects/${on}/grants/${grantId}`, { headers: { Origin: base, ...await at(on) } });
+    expect(response.status()).toBe(204);
+  };
+  const [secret, unrelated] = [await hidden("x"), await hidden("y")];
+  const access = await grant(secret);
+  const item = await call<Item>("POST", `/workspaces/${workspace}/issues`, { projectId: secret, title: `Secret issue ${run}` }, 201);
+  const nav = (on: Page) => on.locator("#nav-panel");
+  const live = (on: Page) => expect(on.getByText("Live", { exact: true })).toBeAttached();
+  const listed = (on: Page, name: string) => expect(nav(on).getByRole("button", { name: `Pages of ${name} ${run}` }));
+  /** The owner creates a project in another tab; done when the navigator of this one has it. */
+  const create = async (suffix: string) => {
+    await listed(page, `Access ${suffix}`).toHaveCount(0);
+    await hidden(suffix);
+    await listed(page, `Access ${suffix}`).toBeAttached();
+  };
+
+  // A New issue with its chips.
+  await mate.goto(`/?workspace=${workspace}&project=${secret}&tab=issues`);
+  await live(mate);
+  await mate.locator(".view-head").getByRole("button", { name: "New issue" }).click();
+  const dialog = mate.locator("dialog.new-issue");
+  await dialog.getByLabel("Title").fill("Half written");
+  await dialog.getByRole("button", { name: /No priority/u }).click();
+  await mate.getByRole("option", { name: "High" }).click();
+  await dialog.getByLabel("Title").focus();
+  await listed(mate, "Access y").toHaveCount(0);
+  await grant(unrelated, "viewer");
+  await listed(mate, "Access y").toBeAttached();
+  await mate.keyboard.type(" issue");
+  await expect(dialog.getByLabel("Title")).toHaveValue("Half written issue");
+  await expect(dialog.getByRole("button", { name: /High/u })).toBeVisible();
+
+  // A comment being typed, and a dashboard's edits, while the same person creates projects in another tab.
+  await open(`&issue=${issue.key}`);
+  await live(page);
+  const draft = page.getByRole("textbox", { name: "Add a comment" });
+  await draft.click();
+  await page.keyboard.type("Typed before");
+  await create("a");
+  await page.keyboard.type(" and after");
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveText("Typed before and after");
+  await draft.fill("");
+
+  const board = (await call<Item>("POST", `/workspaces/${workspace}/dashboards`, { name: `Access ${run}`, scope: "personal", widgets: [] }, 201)).id;
+  await open(`&page=dashboards&item=${board}`);
+  await live(page);
+  await page.getByRole("button", { name: "Edit dashboard" }).click();
+  await page.locator("#dashboard-name").fill("Renamed, not saved");
+  await create("b");
+  await expect(page.locator("#dashboard-name")).toHaveValue("Renamed, not saved");
+  await page.locator("#dashboard-name").fill(`Access ${run}`);
+
+  // Access that ends: the open issue, the navigator, All issues and the project's own page.
+  await mate.goto(`/?workspace=${workspace}&issue=${item.key}`);
+  await live(mate);
+  await expect(mate.locator(".issue-view .title-input")).toHaveValue(`Secret issue ${run}`);
+  await mate.getByRole("textbox", { name: "Add a comment" }).click();
+  await mate.keyboard.type("Never sent");
+  await revoke(secret, access);
+  await expect(mate.getByRole("alert").filter({ hasText: "This issue is not available." })).toBeVisible();
+  await expect(mate.getByRole("textbox", { name: `Comment on ${item.key}` })).toHaveValue("Never sent");
+  await expect(mate.locator(".issue-view .title-input")).toHaveCount(0);
+  await expect(mate.getByText(`Secret issue ${run}`)).toHaveCount(0);
+  await listed(mate, "Access x").toHaveCount(0);
+
+  for (const [query, there] of [["&page=issues", mate.getByRole("link", { name: `Secret issue ${run}` })], [`&project=${secret}&tab=issues`, mate.getByRole("heading", { level: 1, name: `Access x ${run}` })]] as const) {
+    const again = await grant(secret);
+    await mate.goto(`/?workspace=${workspace}${query}`);
+    await live(mate);
+    await expect(there).toBeVisible();
+    await listed(mate, "Access x").toBeAttached();
+    await revoke(secret, again);
+    await expect(there).toHaveCount(0);
+    await listed(mate, "Access x").toHaveCount(0);
+  }
+  await expect(mate.getByRole("heading", { level: 1, name: "Project not available" })).toBeVisible();
+  await mate.context().close();
+});
+
 test("P01-003, P01-004, P01-019: signing out asks about a draft first; an ended session shows on every page, at once", async ({ browser }) => {
   // Another device, signed in on its own.
   const device = await browser.newPage({ baseURL: base });

@@ -5,7 +5,7 @@ import { GitLinks } from "./GitLinks.tsx";
 import { SubIssues } from "./SubIssues.tsx";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, data, message, problemCode } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
@@ -175,7 +175,7 @@ function ParentCard({ issue }: { issue: Issue }) {
  * In place of an issue the reader cannot open. When it was open here before (`last`), the text typed on it and not saved is
  * shown for copying, and someone who may restore it from the trash can do so (P14-004).
  */
-function Gone({ reference, last }: { reference: string; last: Issue | undefined }) {
+function Gone({ reference, last }: { reference: string; last: Pick<Issue, "id" | "projectId"> | undefined }) {
   const { project } = useProject(last?.projectId);
   const trash = useTrash(project?.capabilities.mutateIssues && !project.archivedAt ? project.id : undefined).data;
   const trashed = trash?.find((item) => item.id === last?.id);
@@ -213,6 +213,9 @@ export function IssueView({ reference }: { reference: string }) {
   // alert on every panel; the view says once that it is gone (A09-2).
   const gone = problemCode(issue.error) === "not_found";
   const current = gone ? undefined : issue.data;
+  // Which issue it was, and no more of it: its data is dropped with the reader's access (realtime.tsx).
+  const [last, setLast] = useState<Pick<Issue, "id" | "projectId">>();
+  if (issue.data && (last?.id !== issue.data.id || last.projectId !== issue.data.projectId)) setLast({ id: issue.data.id, projectId: issue.data.projectId });
   const viewers = usePresence(current?.id, user);
   // A copied comment link scrolls to its comment as soon as that is drawn, so it does not wait for the other parts.
   const settled = useSettled(current) || location.hash.startsWith("#comment-");
@@ -302,7 +305,7 @@ export function IssueView({ reference }: { reference: string }) {
       </div>
       {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />}
     </div> : <div className="issue-column">
-      {gone ? <Gone reference={reference} last={issue.data} /> : issue.error && <Alert>{message(issue.error)}</Alert>}
+      {gone ? <Gone reference={reference} last={last} /> : issue.error && <Alert>{message(issue.error)}</Alert>}
       {issue.isPending && <Loading>Loading issue…</Loading>}
     </div>}
   </section>;

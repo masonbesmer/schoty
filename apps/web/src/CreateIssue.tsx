@@ -75,7 +75,8 @@ export function CreateIssue({ project: fixed, parent, type, returnFocus, onClose
   const { draft, update, clear } = useDraft(parent);
   const chipBox = useRef<HTMLSpanElement>(null);
   const [chosen, setChosen] = useState(() => fixed?.id ?? [draft.project, route.project].find((id) => writable.some((item) => item.id === id)) ?? writable[0]?.id);
-  const project = fixed ?? writable.find((item) => item.id === chosen);
+  // A project the person lost while the dialog was open gives way to another they may create issues in; the text is kept.
+  const project = fixed ?? writable.find((item) => item.id === chosen) ?? writable[0];
   const name = parent ? `New sub-issue of ${parent.key}` : fixed ? `New issue in ${fixed.name}` : "New issue";
   const choices = (fixed ? [fixed] : writable).map((item) => ({ id: item.id, label: `${item.key} ${item.name}`, icon: <NavIcon name="boards" /> }));
   // Another project remounts the form and with it this chip; focus goes to the new chip, not the page (A04-6).
