@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Dialog, DialogActions } from "../Dialog.tsx";
 import { api, check, problemCode } from "../api.ts";
 import { trigger } from "../focus.ts";
@@ -69,6 +69,20 @@ export function TokenNotice({ link, token, both, onDone, children }: { link: str
     </div>
     <button type="button" onClick={onDone}>Done</button>
   </div>;
+}
+
+/**
+ * A select left to the browser that takes in a newer stored value until the person picks another, as inputs with a default
+ * value do by themselves. Without this a save against the newest version would write back the older choice.
+ */
+export function StoredSelect({ defaultValue, ...rest }: Omit<ComponentProps<"select">, "defaultValue" | "ref"> & { defaultValue: string }) {
+  const ref = useRef<HTMLSelectElement>(null);
+  const shown = useRef(defaultValue);
+  useLayoutEffect(() => {
+    if (ref.current?.value === shown.current) ref.current.value = defaultValue;
+    shown.current = defaultValue;
+  }, [defaultValue]);
+  return <select {...rest} ref={ref} defaultValue={defaultValue} />;
 }
 
 export const workspaceRoles = ["owner", "admin", "member", "guest"] as const;

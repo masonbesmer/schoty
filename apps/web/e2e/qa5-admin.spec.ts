@@ -216,6 +216,27 @@ test("P21-004, P21-006, P21-008, P21-013: finding and managing a person", async 
   await who.page.context().close();
 });
 
+test("a change to a person leaves alone what another administrator changed meanwhile", async ({ browser }) => {
+  const who = await person(browser, "stale");
+  await owner.goto("/admin");
+  await owner.getByLabel("Name or email").fill(who.email);
+  await owner.getByRole("button", { name: `Manage ${who.name}` }).click();
+  const panel = owner.getByRole("group", { name: `Manage ${who.name}` });
+  await panel.getByRole("button", { name: "Save" }).click();
+  await expect(panel.getByText("Nothing to save")).toBeVisible();
+
+  await call(owner, "PATCH", `/admin/users/${who.id}`, { status: "disabled" }, 204);
+  await expect(panel.getByLabel("Status")).toHaveValue("active");
+  await panel.getByLabel("Display name").fill(`${who.name} B`);
+  await panel.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByRole("group", { name: `Manage ${who.name} B` }).getByText("Saved.")).toBeVisible();
+  await expect(owner.locator("table.people tbody tr").first()).toContainText("Disabled");
+  await expect(owner.getByRole("group", { name: `Manage ${who.name} B` }).getByLabel("Status")).toHaveValue("disabled");
+  const { items } = await call<{ items: { action: string; details: object }[] }>(owner, "GET", "/admin/audit-events?limit=5");
+  expect(items.filter((item) => item.action === "admin.user_updated")[0]?.details).not.toHaveProperty("status");
+  await who.page.context().close();
+});
+
 test("P21-014, P21-017: deleting, restoring and permanently deleting a workspace say so and keep focus", async () => {
   const doomed = `Doomed ${run}`;
   await call(owner, "POST", "/workspaces", { slug: `doomed-${run}`, name: doomed }, 201);

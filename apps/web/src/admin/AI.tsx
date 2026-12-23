@@ -73,7 +73,7 @@ export function AIProviders() {
         <td>{p.allowedFields.length ? assistFields.filter((a) => p.allowedFields.includes(a.id)).map((a) => a.label).join(", ") : "None"}</td>
         <td>{p.enabled ? "Enabled" : "Disabled"}</td>
         <td className="actions">
-          <button id={`edit-provider-${p.id}`} className="secondary" onClick={() => { setEditing(p); focusSoon("provider-form-title"); }}>Edit<span className="visually-hidden"> {p.name}</span></button>
+          <button id={`edit-provider-${p.id}`} className="secondary" onClick={() => { setEditing((now) => typeof now === "object" && now.id === p.id ? now : p); focusSoon("provider-form-title"); }}>Edit<span className="visually-hidden"> {p.name}</span></button>
           <button className="quiet danger" disabled={action.busy} onClick={() => {
             ask({ title: `Delete the provider ${p.name}?`, detail: "Its key is deleted; usage records stay.", action: "Delete" }, () => {
               action.run(async () => {

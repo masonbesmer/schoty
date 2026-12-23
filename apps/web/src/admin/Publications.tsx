@@ -8,7 +8,7 @@ import { issueCount } from "../naming.ts";
 import { changedMeanwhile, useEdits } from "../edits.ts";
 import { Conflict } from "../Conflict.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
-import { useAdminAction } from "./common.tsx";
+import { StoredSelect, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { Loading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
@@ -206,9 +206,9 @@ function PublicationForm({ project, existing, onSaved, onCancel }: {
     <legend>{existing ? `Edit ${existing.name}` : "New public board"}</legend>
     {existing && <p className="muted">Changes show on the public page at once; its links stay the same.</p>}
     <label className="field"><span>Public board name</span><input name="name" required maxLength={200} defaultValue={existing?.name} /></label>
-    <label className="field"><span>Layout</span><select name="layout" defaultValue={existing?.layout ?? "board"}>
+    <label className="field"><span>Layout</span><StoredSelect name="layout" defaultValue={existing?.layout ?? "board"}>
       <option value="board">Board, by status</option><option value="list">List</option>
-    </select></label>
+    </StoredSelect></label>
     <fieldset>
       <legend>Fields shown besides the title</legend>
       <div className="check-row">{fieldOptions.map((option) => <label key={option.id} className="check">
