@@ -281,3 +281,8 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 ## 2026-12-22 — QA f275947, copy
 
 - Optional, wording only: "sub-issue" for child issue and subtask; the date formats and wording rules in docs/06.
+
+## 2026-12-23 — Review of the QA fixes
+
+- **Server/web now:** a resumed event stream is told `access_changed` when access changed while it was away; an unknown `order` answers 422; approval payloads are checked for exact names (ADR 0178).
+- **iOS needs:** show a plan or question payload with names it does not know as it was sent, never as a plan without tools; on `access_changed`, keep unsaved text while reading again (ADR 0023).

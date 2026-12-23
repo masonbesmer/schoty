@@ -3175,5 +3175,24 @@ Found by the two full runs and fixed:
 - Text typed into an issue's title while an earlier title was being saved was overwritten (also in f275947). New test in `qa5-issue`.
 - `focusAfter` left focus on a button that a fast action had already enabled again.
 
-Known, also in f275947: when what a person may read changes, the whole workspace is redrawn; an open menu closes, and by reading, text in an unsaved form is lost.
+Known at that point, also in f275947: when what a person may read changes, the whole workspace is redrawn and unsaved text is lost. Fixed in the review round below.
 Not verified: real phones, Safari, Firefox, screen readers.
+
+## Independent review of the pull request (2026-12-23, Claude Code)
+
+Five reviewers who had written none of the code read it by area (shared web code, issue view and editor, boards and lists, settings and agents, server) and tried their findings on a seeded instance. 39 findings, most of them also in f275947; all fixed, each fix read again before it was merged.
+
+The ones that lost work, hid something or let something through:
+- **Live updates (ADR 0023).** A change of access, or a project one creates oneself in another tab, remounted the workspace and dropped every unsaved form. What is on screen is now read again in place; only what the server then refuses goes. A client that was away hears of a change when it resumes.
+- **Approvals (ADR 0178).** The server read a plan's names in any letter case, the approval card only as documented, so the card could leave out a grant. Names are now exact on the server, and the card shows a payload it cannot read as it was sent.
+- **Administration.** Saving a person, branch settings or the backup schedule sends only what was changed, so it cannot undo what another administrator did meanwhile. A workflow is published only from a saved draft.
+- **Issue view (ADR 0177).** Applying a link in a comment or in New issue sent the form. Undoing an edit while it was being saved, typing while a comment was sent, unsaved titles and field values, and an edited comment were lost in some orders of events. A retry could overwrite someone else's change.
+- **Lists (ADR 0176).** An issue could fall between two pages of a status group; staged bulk changes went without a question; saving a list view's settings changed its columns.
+- **Server.** Leftover import accounts are removed by a job (at most 100 a purge before), an unknown `order` is refused, and inbox operations check the workspace first.
+
+Evidence, all on 29f3128 (only docs after it):
+- **Browser suite** as in the final check above, with the committed limits: 293 tests, every project except `github` passed without a rerun; screenshots not compared.
+- **Release gates** on a freshly seeded instance, 86 screens at 390px and 84 at 626 and 1440px, light and dark: no WCAG A/AA axe violation, no page wider than the device.
+- CI (lint, unit, Go integration, image) passed. 315 web unit tests.
+
+Left as is: "Show more" in a status group reads the loaded pages again; a description closed while a file uploads gets the file in Attachments, not in the text; there is no error boundary around the page content.
