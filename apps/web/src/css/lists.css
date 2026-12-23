@@ -319,3 +319,27 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 @container (max-width: 80rem) { .issue-list :is(.t-parent, .t-type) { display: none; } }
 @container (max-width: 68rem) { .issue-list .t-labels, .issue-list .t-age:last-of-type { display: none; } }
 @container (max-width: 52rem) { .issue-list :is(.t-cell, .row-table-head) { display: none; } }
+/* Where the rows fold (52rem), the columns give way to ADR 0165's shape: the title leads, then one line (`.row-fold`,
+   hidden while there are columns) of the key and what is set, with the dates and avatars at its end, then the
+   description. No checkbox gutter: the row menu's Select starts a selection, and the checkboxes show while one is on. */
+.issue-list[data-layout="table"] .row-fold { display: none; }
+.issue-list .row-milestone { gap: .25rem; }
+.issue-list .row-milestone .icon { inline-size: 12px; block-size: 12px; }
+@container (max-width: 52rem) {
+  .issue-list[data-layout="table"] .issue-row > .row-key, .issue-list[data-layout="table"] .issue-row > .row-meta { display: none; }
+  .issue-list[data-layout="table"] .row-fold { display: flex; align-items: center; gap: .75rem; min-inline-size: 0; }
+  .issue-list[data-layout="table"] .row-fold > .row-sub { flex: 1 1 0; }
+  .issue-list[data-layout="table"] .row-fold-meta { flex: none; display: inline-flex; align-items: center; gap: .625rem; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .issue-list[data-layout="table"] .row-fold-meta .row-date-name { color: var(--faint); }
+  .issue-list[data-layout="table"] .row-fold-meta .avatar { inline-size: 1.25rem; block-size: 1.25rem; font-size: .6rem; }
+  .issue-list[data-layout="table"] .row-main { flex: 1 1 0; min-inline-size: 0; gap: .125rem; }
+  .issue-list[data-layout="table"] .issue-row { align-items: start; padding-block: .5rem; padding-inline: .75rem .25rem; }
+  /* Every title starts at the row's edge: the priority mark sits after it, beside the row menu. */
+  .issue-list[data-layout="table"] .issue-row > .row-check { order: -3; }
+  .issue-list[data-layout="table"] .row-main { order: -2; }
+  .issue-list[data-layout="table"] .row-priority { order: -1; margin-block-start: .1875rem; }
+  .issue-list[data-layout="table"] .row-priority:empty { display: none; }
+  .issue-list[data-layout="table"] .row-fold-meta .row-due.overdue { color: var(--danger); }
+  .issue-list[data-layout="table"]:not([data-selecting]) :is(.issue-row, .group-head) > .row-check { display: none; }
+  .issue-list[data-layout="table"][data-moves] .row-move, .issue-list[data-layout="table"][data-moves] .row-check ~ .row-move { margin-inline-start: 0; }
+}

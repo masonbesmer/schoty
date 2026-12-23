@@ -59,7 +59,12 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
   const route = useRoute();
   const move = backlog?.move;
   const reorder = backlog?.reorder;
-  const menu = useIssueMenu(issue, move ? [{ label: "Move to board", run: () => { move(issue); } }] : []);
+  // In the table layout a narrow list draws no checkbox until something is selected (lists.css), so the menu starts a selection.
+  const picked = selection?.selected.has(issue.id);
+  const menu = useIssueMenu(issue, [
+    ...(move ? [{ label: "Move to board", run: () => { move(issue); } }] : []),
+    ...(table && selection ? [{ label: picked ? "Deselect" : "Select", run: () => { selection.onSelect([issue.id], !picked); } }] : []),
+  ]);
   const types = names.typesOf(issue.projectId);
   const status = workflowStatus(types, issue);
   const has = (column: Column) => properties.includes(column);
@@ -109,6 +114,24 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
         {children && children.total > 0 && <span className="row-children" {...tip("Sub-issues done")}>
           {children.done}/{children.total}<span className="visually-hidden"> sub-issues done</span></span>}
         <Checklist checklist={issue.checklist} />
+      </span>
+      {/* Where the list is too narrow for columns (lists.css), this line stands in for them: the key, then what is set. */}
+      <span className="row-fold">
+        <span className="row-sub">
+        <code className="row-key">{issue.key}</code>
+        {shows("status") && <span className="row-lozenge"><IssueStatus types={types} issue={issue} /></span>}
+        {shows("type") && issue.type !== "task" && <span className="row-type"><TypeLabel types={types} type={issue.type} /></span>}
+        {parent && <span className="row-parent"><span className="visually-hidden">Parent: </span>{parent.key}</span>}
+        {shows("labels") && issue.labelIds.length > 0 && <span className="row-labels"><LabelChips names={issue.labelIds.map(names.label)} limit={3} /></span>}
+        {milestone && <span className="row-milestone"><NavIcon name="milestones" /><span className="visually-hidden">Milestone: </span>{milestone}</span>}
+        <span className="row-touched">Updated {ago(issue.updatedAt)}</span>
+        </span>
+        {/* The dates and avatars of `.row-meta`, which a narrow list hides: at the line's end, never dropped. */}
+        <span className="row-fold-meta">
+          {has("start-date") && issue.startDate && <span><span className="row-date-name">Start </span><DateText value={issue.startDate} /></span>}
+          {has("due-date") && issue.dueDate && <span className={late ? "row-due overdue" : undefined}>{late && <NavIcon name="clock" />}<span className="visually-hidden">{late ? "Overdue, due: " : "Due: "}</span><DateText value={issue.dueDate} tooltip={late ? "Overdue, due" : undefined} /></span>}
+          {has("assignees") && issue.assigneeIds.length > 0 && <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} limit={2} />}
+        </span>
       </span>
       {excerpt && <span className="row-excerpt">{excerpt}</span>}
     </span>}

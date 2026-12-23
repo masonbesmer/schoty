@@ -29,7 +29,11 @@ an epic's children, saved list views, workspace lists) keep the rows of ADR 0165
    hidden text, and the list stays a list of links, not a grid.
 5. The page column is at most 104rem wide here (72rem elsewhere). Columns drop as the list narrows: milestone and
    custom fields at 92rem, parent and type at 80rem, labels and Created at 68rem; at 52rem the header and all columns
-   go and the row is key, title, description and the meta line.
+   go and the row takes ADR 0165's shape: the title at the row's edge with the priority mark after it, then a
+   `.row-fold` line (in the markup always, hidden while there are columns) of key, status, type, parent, labels,
+   milestone and "Updated …" with the dates and avatars at its end, then the description. `.row-meta` is hidden there.
+6. At that width a row draws no checkbox until something is selected, so no gutter stands empty: the row menu has
+   Select (Deselect once selected), and while a selection is on every row and group header shows its checkbox.
 
 Classes the Playwright suite uses (`.issue-row`, `.row-main`, `.row-title a`, `.row-key`, `.row-meta`, `.row-due`)
 keep their meaning. Rows are at least 2.75rem tall. No API change: the description, dates and milestone are already
