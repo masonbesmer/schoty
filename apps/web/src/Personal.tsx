@@ -11,7 +11,7 @@ import { href, navigate, follow, plainClick, rowClick } from "./route.ts";
 import { NavIcon } from "@schoty/design-tokens";
 import { counted, issueCount } from "./naming.ts";
 import { formatDateTime, formatDay, formatWhen, useTimeZone } from "./time.ts";
-import { Loading } from "./loading.tsx";
+import { Loading, PageLoading } from "./loading.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 import "./css/feeds.css";
@@ -64,7 +64,7 @@ export function Home() {
   });
   const failed = dashboard.error && <LoadFailed what="Your work" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />;
   const d = dashboard.data;
-  if (!d) return failed ?? <Loading>Loading your work…</Loading>;
+  if (!d) return failed ?? <PageLoading>Loading your work…</PageLoading>;
   const assigned: { title: string; kind: BucketKind; issues: Issue[]; count: string }[] = [
     { title: "Overdue", kind: "overdue", issues: d.overdue, count: "overdue" },
     { title: "Due today", kind: "today", issues: d.dueToday, count: "due today" },
@@ -110,7 +110,7 @@ export function Preferences({ page = false }: { page?: boolean }) {
   const prefs = useQuery({ queryKey: key("notifications", "preferences"), queryFn: ({ signal }) => read(signal) });
   const saves = useInstantSaves<components["schemas"]["NotificationPreferences"]>(key("notifications", "preferences"), read);
   const failed = prefs.error && <Alert>{`Notification settings could not be loaded: ${message(prefs.error)}`}</Alert>;
-  if (!prefs.data) return failed ?? <Loading>Loading notification settings…</Loading>;
+  if (!prefs.data) return failed ?? <PageLoading>Loading notification settings…</PageLoading>;
   const push = prefs.data.pushAvailable === true;
   // Only the channel ticked changes: the row is read fresh first, so a tab or device that is out of date cannot turn the
   // other channels back (A09-1). Preference changes raise no event (ADR 0056), so the page also shows what it read.
@@ -288,7 +288,7 @@ export function Inbox() {
     </div>
     <Alert>{action.error}</Alert>
     {list.error && <LoadFailed what="Your notifications" error={list.error} busy={list.isFetching} onRetry={list.refetch} />}
-    {list.isPending && <Loading>Loading notifications…</Loading>}
+    {list.isPending && <PageLoading>Loading notifications…</PageLoading>}
     {list.data && items.length === 0 && <div className="plan-empty">
       <span className="plan-empty-icon"><NavIcon name="inbox" /></span>
       {kind ? <p><strong>{unreadOnly ? "Nothing unread" : "No notifications"} in {kindLabel[kind]}.</strong>

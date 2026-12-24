@@ -12,7 +12,7 @@ import { combine } from "./filters.ts";
 import { IssueRows, categoryLabel } from "./IssueRows.tsx";
 import { isLate, projectOfView, workflowStatus, useEpics, useKey, useProjectTypes, useScope, useViews, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { href, useRoute, follow } from "./route.ts";
-import { Loading } from "./loading.tsx";
+import { Loading, PageLoading, SkeletonBoard } from "./loading.tsx";
 import { cut } from "./tooltip.ts";
 
 /** An epic's progress at the right of its row and of its own page: a percentage, a bar and done/total sub-issues. */
@@ -43,7 +43,7 @@ export function ProjectBoard({ project }: { project: Project }) {
   return <>
     <ProjectTabs project={project} current="board" />
     {views.error && <Alert>{message(views.error)}</Alert>}
-    {!views.data ? !views.error && <Loading>Loading board…</Loading> : <p className="muted">This project has no board.</p>}
+    {!views.data ? !views.error && <SkeletonBoard label="Loading board…" /> : <p className="muted">This project has no board.</p>}
   </>;
 }
 
@@ -92,7 +92,7 @@ export function Epics({ project }: { project: Project }) {
         actions={canCreate && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New epic</button>} />
       {project.archivedAt && <ReadOnlyNote project={project} />}
       {epics.error && <Alert>{message(epics.error)}</Alert>}
-      {(epics.isPending || (!types && !epics.error)) && <Loading>Loading epics…</Loading>}
+      {(epics.isPending || (!types && !epics.error)) && <PageLoading>Loading epics…</PageLoading>}
       {epics.data && types && epics.data.length === 0 && <div className="plan-empty">
         <span className="plan-empty-icon"><NavIcon name="epics" /></span>
         <p><strong>No epics yet.</strong> An epic gathers the issues behind one larger piece of work and shows how far along it is.</p>
@@ -164,7 +164,7 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
     {project.archivedAt && <ReadOnlyNote project={project} />}
     <p className="epic-back"><a href={href(list)} onClick={(event) => { follow(event, list); }}><NavIcon name="expand" />All epics</a></p>
     {epic.error && <Alert>{message(epic.error)}</Alert>}
-    {epic.isPending && <Loading>Loading epic…</Loading>}
+    {epic.isPending && <PageLoading>Loading epic…</PageLoading>}
     {epic.data && !item && <Alert>This epic is not available.</Alert>}
     {item && <div className="epic-head">
       <div className="epic-main">

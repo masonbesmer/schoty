@@ -1158,27 +1158,55 @@ html:has(.bulk-dock) .toast { inset-block-end: calc(var(--bulk-bar-size, 0px) + 
 .dialog.bulk-sheet .bulk-pending { position: sticky; inset-block-end: calc(-1.5rem - env(safe-area-inset-bottom)); margin: 1rem -1.5rem calc(-1.5rem - env(safe-area-inset-bottom));
   padding: .75rem 1.5rem calc(.75rem + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--divider); background: var(--overlay-bg); }
 
-/* Loading states (ADR 0164): only the part that waits shows one. The status fades in after 150ms, so a quick answer
+/* Loading states (ADR 0164, 0185): only the part that waits shows one. The status fades in after 150ms, so a quick answer
    never flashes it; skeletons keep the shape of what is coming so nothing jumps when it lands. Under reduced motion the
    rule above stops every animation: the spinner and skeletons then stand still. */
 .loading { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); animation: loading-in var(--fast) var(--ease) 150ms both; }
 span.loading { display: inline-flex; vertical-align: middle; }
-.spinner { flex: none; inline-size: 14px; block-size: 14px; border-radius: 50%; border: 2px solid var(--line); border-block-start-color: var(--accent); animation: spinner .7s linear infinite; }
+.spinner { flex: none; inline-size: 1rem; block-size: 1rem; border-radius: 50%; border: 2px solid var(--control-line); border-block-start-color: var(--accent); animation: spinner .7s linear infinite; }
 @keyframes spinner { to { transform: rotate(360deg); } }
 @keyframes loading-in { from { opacity: 0; } }
 @keyframes skeleton { from { opacity: .45; } to { opacity: .9; } }
-.skeleton-line { display: block; block-size: .7rem; inline-size: 88%; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--muted) 20%, transparent); animation: skeleton .9s var(--ease) infinite alternate; }
+/* A whole page that waits (ADR 0185) fills the content area: what is left of the window under the top bar and a page
+   header. The status sits in its middle, a large spinner over text at reading size, not a line in a corner. */
+:root { --page-rest: max(14rem, calc(100svh - var(--toolbar-size) - 17rem)); }
+.page-loading, .boot { display: grid; place-items: center; min-block-size: var(--page-rest); }
+:is(.page-loading, .boot) > .loading { flex-direction: column; gap: var(--space-4); margin: 0; max-inline-size: 32rem; color: var(--ink); font-size: var(--text-lg); font-weight: 500; text-align: center; text-wrap: balance; }
+:is(.page-loading, .boot) > .loading > .spinner { inline-size: 2.5rem; block-size: 2.5rem; border-width: 3px; }
+/* In a settings panel, a card (sign-in) or a dialog, the panel is what waits: the same status, without the window's height. */
+:is(.panel, .auth-card, dialog, .dialog) .page-loading { min-block-size: 10rem; }
+/* A skeleton of a page fills the same space and fades out at its foot, so the page reads as coming, not as short. */
+.skeleton-page { block-size: var(--page-rest); overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); animation: loading-in var(--fast) var(--ease) 150ms both; }
+.skeleton-line { display: block; block-size: .75rem; inline-size: 88%; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--muted) 22%, transparent); animation: skeleton .9s var(--ease) infinite alternate; }
 .skeleton-line.short { inline-size: 40%; margin-block-start: .5rem; }
-.skeleton-line.head { inline-size: 45%; block-size: .85rem; margin: .75rem .5rem .75rem; }
-.skeleton-line.key { flex: none; inline-size: 4.5rem; }
+.skeleton-line.head { inline-size: 45%; block-size: .875rem; margin: .75rem .5rem .75rem; }
+.skeleton-line.key { flex: none; inline-size: 4rem; }
 .skeleton-card { padding: .75rem; border-radius: var(--radius); background: var(--panel); box-shadow: var(--raised); }
 .skeleton-cards { animation: loading-in var(--fast) var(--ease) 150ms both; }
-.skeleton-board { display: flex; align-items: flex-start; gap: .5rem; padding-block: .75rem; overflow: hidden; animation: loading-in var(--fast) var(--ease) 150ms both; }
-.skeleton-column { flex: none; inline-size: min(300px, 80vw); min-block-size: 8rem; padding: 0 .25rem .5rem; border-radius: var(--radius-lg); background: var(--lane); }
-.skeleton-rows .issue-rows { animation: loading-in var(--fast) var(--ease) 150ms both; }
-.skeleton-row .skeleton-line:not(.key) { flex: 1 1 auto; max-inline-size: 60%; }
+.skeleton-board { display: flex; align-items: stretch; gap: .5rem; padding-block: .75rem; }
+.skeleton-column { flex: none; inline-size: min(300px, 80vw); padding: 0 .25rem .5rem; border-radius: var(--radius-lg); background: var(--lane); }
+/* Rows shaped like the rows to come: a key, a title over a second line, a date and an age at the row's end. */
+.skeleton-rows .skeleton-row { flex-wrap: nowrap; gap: .75rem; min-block-size: 3.75rem; padding: .625rem .75rem .625rem 2.25rem; }
+.skeleton-rows .skeleton-main { flex: 1 1 0; min-inline-size: 0; display: grid; gap: .5rem; }
+.skeleton-rows .skeleton-line.sub { block-size: .625rem; opacity: .7; }
+.skeleton-rows .skeleton-line.date { flex: none; inline-size: 4.5rem; }
+.skeleton-rows .skeleton-line.age { flex: none; inline-size: 2.5rem; margin-inline-end: 2.5rem; }
+.skeleton-rows .skeleton-group { border: 1px solid var(--line); border-radius: var(--radius-md); }
+.skeleton-rows .skeleton-group + .skeleton-group { margin-block-start: 1rem; }
+.skeleton-rows .skeleton-group .group-head { min-block-size: 2.75rem; padding-inline: 2.25rem .5rem; border-radius: var(--radius-md) var(--radius-md) 0 0; border-block-end: 1px solid var(--line); background: var(--lane); }
+.skeleton-rows .skeleton-group .skeleton-line.head { inline-size: 7rem; margin: 0; }
+.skeleton-rows .skeleton-group .skeleton-row:last-child { border-block-end: 0; }
+.skeleton-rows[data-layout="table"] { margin-block-start: 2.25rem; /* the column names' row */ }
+.skeleton-rows[data-layout="table"] .skeleton-main { max-inline-size: 40rem; margin-inline-end: auto; }
+/* A phone has two rows of top bar and no room for the row's end: the title and second line take the row. */
+@media (max-width: 650px) {
+  :root { --page-rest: max(14rem, calc(100svh - var(--toolbar-size) - 19rem)); }
+  .skeleton-rows .skeleton-line:is(.key, .date, .age) { display: none; }
+  .skeleton-rows .skeleton-row, .skeleton-rows .skeleton-group .group-head { padding-inline-start: .75rem; }
+  .skeleton-rows[data-layout="table"] { margin-block-start: 0; }
+}
 /* The app's first paint, before its script has run (index.html); replaced when the app renders. */
-.boot { min-block-size: 60vh; display: grid; place-items: center; }
+.boot { min-block-size: 100svh; }
 /* A bar its reader cannot move (P09-006): a press opens the issue. */
 .bar.fixed { cursor: pointer; touch-action: auto; }
 .bar.fixed > .handle { visibility: hidden; }

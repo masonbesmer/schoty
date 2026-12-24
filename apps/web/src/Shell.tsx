@@ -40,7 +40,7 @@ import { href, navigate, useRoute, type Route, follow } from "./route.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
 import "./css/navigator.css";
 import { focusAfter, pageHeading } from "./focus.ts";
-import { Loading } from "./loading.tsx";
+import { PageLoading } from "./loading.tsx";
 import { LazyEditor, lazyComponent } from "./chunk.tsx";
 import { Elsewhere, NotAvailable } from "./NotAvailable.tsx";
 import { useTitle } from "./title.ts";
@@ -367,7 +367,7 @@ export function ShellOutline({ account, label, version }: { account?: ReactNode;
     <div className="workspace-layout" style={{ "--navigator-width": collapsed ? "0px" : `${sidebar}px` } as CSSProperties}>
       <NavigatorOutline open={false} collapsed={collapsed} account={inNav ? account : undefined} version={version} />
       {!collapsed && <SplitterOutline />}
-      <ContentOutline><Loading>{label}</Loading></ContentOutline>
+      <ContentOutline><PageLoading>{label}</PageLoading></ContentOutline>
     </div>
   </div>;
 }
@@ -395,7 +395,7 @@ function ViewPage({ id }: { id: string }) {
     return view.error instanceof APIError && view.error.status === 404
       ? <NotAvailable title="View not available"><Alert>This view is not available. It was deleted, or you can no longer see it.</Alert></NotAvailable> : <Alert>{message(view.error)}</Alert>;
   }
-  if (!view.data) return <Loading>Loading view…</Loading>;
+  if (!view.data) return <PageLoading>Loading view…</PageLoading>;
   const modes = [{ as: undefined, label: view.data.display.layout === "list" ? "List" : "Board" }, { as: "calendar", label: "Calendar" }, { as: "timeline", label: "Timeline" }] as const;
   // ADR 0091's header with the view's name (A06-7): the view's display modes where a project page has its switcher.
   const chrome = {
@@ -406,7 +406,7 @@ function ViewPage({ id }: { id: string }) {
   if (route.as === "calendar" || route.as === "timeline") {
     return <>
       <ViewHead top nav={chrome.modes} title={<h1 className="view-page-name">{view.data.name}</h1>} actions={chrome.extra} />
-      <Suspense fallback={<Loading>Loading {route.as}…</Loading>}>
+      <Suspense fallback={<PageLoading>Loading {route.as}…</PageLoading>}>
         {route.as === "calendar" ? <Calendar key={view.data.id} view={view.data} /> : <Timeline key={view.data.id} view={view.data} />}
       </Suspense>
     </>;
@@ -486,7 +486,7 @@ function Main({ workspace }: { workspace: Workspace }) {
   else if (project && route.tab === "epics") content = <Epics key={project.id} project={project} />;
   else if (project && route.tab === "milestones") content = <ProjectMilestones key={project.id} project={project} />;
   else if (project) content = <ProjectBoard key={project.id} project={project} />;
-  else if (route.project && named.pending) content = <Loading>Loading project…</Loading>;
+  else if (route.project && named.pending) content = <PageLoading>Loading project…</PageLoading>;
   else if (route.project && named.error && !(named.error instanceof APIError && named.error.status === 404)) content = <Alert>{message(named.error)}</Alert>;
   else if (route.project) content = <NotAvailable title="Project not available">
     <Alert>This project is not available. It was deleted, it is in another workspace, or you have no access to it.</Alert>
@@ -520,7 +520,7 @@ function Main({ workspace }: { workspace: Workspace }) {
       </ol></nav>}
       {!projectPage && !landing && route.page !== "dashboards" && <div className="page-title"><h1>{heading}</h1></div>}
       {/* A page loaded on first use (ADR 0164) shows its loading state here, under the page title. */}
-      <Suspense fallback={<Loading>Loading page…</Loading>}>{content}</Suspense>
+      <Suspense fallback={<PageLoading>Loading page…</PageLoading>}>{content}</Suspense>
       </Behind>
       {route.issue && <IssueView key={route.issue} reference={route.issue} />}
       <Announcer />
@@ -575,7 +575,7 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
       <NavigatorOutline open={layout.navOpen} collapsed={layout.collapsed} badge={layout.badge} account={layout.account} version={layout.version} failed={Boolean(projects.error)} />
       {!layout.collapsed && !layout.overlay && <SplitterOutline />}
       <ContentOutline>{projects.error ? <><Alert>{message(projects.error)}</Alert><button onClick={() => void projects.refetch()}>Retry</button></> :
-        <Loading>Loading projects…</Loading>}</ContentOutline>
+        <PageLoading>Loading projects…</PageLoading>}</ContentOutline>
     </>;
   }
   const scope: Scope = { user: user.id, workspace: workspace.id, role: workspace.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
@@ -823,7 +823,7 @@ export function Shell({ user, version }: { user: Me; version: string }) {
           <h1>{workspaces?.length === 0 ? "Get started" : "Workspace"}</h1>
           <Alert>{error}</Alert>
           {error ? <button onClick={() => void workspaceList.refetch()}>Retry</button> :
-            !workspaces ? <Loading>Loading workspaces…</Loading> :
+            !workspaces ? <PageLoading>Loading workspaces…</PageLoading> :
             workspaces.length === 0 ? <><p>You haven’t joined a workspace. Create one below, or <a href="/invite">accept an invitation</a>.</p><CreateWorkspace /></> :
               <p>This workspace is unavailable. Choose another workspace to continue.</p>}
         </main>}

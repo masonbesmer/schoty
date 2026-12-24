@@ -7,7 +7,7 @@ import { Alert } from "./forms.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { counted } from "./naming.ts";
 import { chord } from "./keyboard.ts";
-import { Loading } from "./loading.tsx";
+import { Loading, PageLoading } from "./loading.tsx";
 import { follow, href, navigate, useRoute } from "./route.ts";
 import { marked, maxSearch, resultRoute, searchable, type SearchResult } from "./search.ts";
 import { tip } from "./tooltip.ts";
@@ -135,7 +135,7 @@ export function SearchResults({ q: asked }: { q: string }) {
   return <section aria-labelledby="search-title" className="search-results">
     <h2 id="search-title">Results for “{q}”</h2>
     {results.error && <Alert>{message(results.error)}</Alert>}
-    {results.isPending && <Loading>Searching…</Loading>}
+    {results.isPending && <PageLoading>Searching…</PageLoading>}
     {results.data && items.length > 0 && <p className="muted" role="status">
       {items.length < total ? `Showing ${String(items.length)} of ${String(total)} results` : counted(total, "result")}</p>}
     {results.data && items.length === 0 && <p>Nothing matches. Search looks at issue keys and numbers, titles, descriptions and comments, and at project, label and people names.</p>}

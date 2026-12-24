@@ -8,7 +8,7 @@ import { follow, href, type Route } from "./route.ts";
 import { useTimeZone } from "./time.ts";
 import { cut, tip } from "./tooltip.ts";
 import "./css/projects-home.css";
-import { Loading } from "./loading.tsx";
+import { PageLoading } from "./loading.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 
 type Project = ReturnType<typeof useScope>["projects"][number];
@@ -77,7 +77,7 @@ export function ProjectsHome() {
       {isWorkspaceAdmin(role) && <Link to={create} className="button"><NavIcon name="plus" />New project</Link>}
     </header>
     {dashboard.error && <LoadFailed what="Your assigned issues" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />}
-    {!d && !dashboard.error ? <Loading className="muted">Loading your work…</Loading> : <>
+    {!d && !dashboard.error ? <PageLoading>Loading your work…</PageLoading> : <>
       {busy.length > 0 && <section aria-labelledby="projects-busy">
         <h2 id="projects-busy" className="projects-group">Where your work is</h2>
         <ul className="projects-busy">{busy.map(({ project, issues, overdue }) => {

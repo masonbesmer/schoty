@@ -11,7 +11,7 @@ import { groupIssues, type FieldDefinition, type Grouping } from "./grouping.ts"
 import { rowColumns, type Column } from "./display.ts";
 import { categoryRank, docText, isLate, priorityLabel, useMilestonesOf, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { ruleReasons } from "./rules.ts";
-import { usePreference } from "./prefs.ts";
+import { usePreference, writePreference } from "./prefs.ts";
 import { href, navigate, rowClick, useRoute, follow } from "./route.ts";
 import { cut, tip } from "./tooltip.ts";
 import "./css/lists.css";
@@ -176,7 +176,7 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
         ? <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} /> : <span className="row-people" />)}
     </span>
     {table && <span className="t-cell t-age" {...tip(`Updated ${ago(issue.updatedAt)}`)}><span className="visually-hidden">Updated </span>{age(issue.updatedAt)}</span>}
-    {table && <span className="t-cell t-age" {...tip(`Created ${ago(issue.createdAt)}${creator ? ` by ${creator}` : ""}`)}><span className="visually-hidden">Created </span>{age(issue.createdAt)}</span>}
+    {table && <span className="t-cell t-age t-created" {...tip(`Created ${ago(issue.createdAt)}${creator ? ` by ${creator}` : ""}`)}><span className="visually-hidden">Created </span>{age(issue.createdAt)}</span>}
     {move && <button type="button" className="quiet row-move" disabled={backlog.busy} onClick={() => { move(issue); }}>
       Move to board<span className="visually-hidden"> {issue.key}</span></button>}
     {menu.trigger}{menu.element}
@@ -342,7 +342,7 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
       {showing("start-date") && <span className="row-start">Start</span>}{showing("due-date") && <span className="row-due">Due</span>}
       {showing("updated-at") && <span className="row-updated">Updated on</span>}{showing("assignees") && <span className="row-people">Assignees</span>}
     </span>
-    <span className="t-cell t-age">Updated</span><span className="t-cell t-age">Created</span>
+    <span className="t-cell t-age">Updated</span><span className="t-cell t-age t-created">Created</span>
     {backlog?.move && <span className="row-move-slot" />}<span className="t-menu" />
   </div>;
   const position = (status: WorkflowStatus | undefined) => status ? rank[status.category] * 1000 + Math.max(0, statuses?.findIndex((item) => item.id === status.id) ?? 0) : 9999;
@@ -365,6 +365,8 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
   const row = (issue: Issue, index: number) => <Row key={issue.id} issue={issue} index={index} names={names} properties={properties} fields={fields} blocked={blocked}
     grouped={byStatus} parents={parents} selection={selection} backlog={backlog} table={table} />;
   const selecting = selection && selection.selected.size > 0 ? "" : undefined;
+  // The page column is as wide as its columns need (lists.css): with fewer than two property columns it stays narrow.
+  const wide = table && table.columns.length + fields.length > 1 ? "" : undefined;
   // Lists with more than one date fold their dates under the title much earlier (lists.css, P07-001).
   const dates = properties.includes("start-date") || properties.includes("updated-at") ? "" : undefined;
   const moves = backlog?.move ? "" : undefined;
@@ -373,10 +375,14 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
   const flat = groups.length === 1 && !groups[0]?.label;
   const shown = [...new Set(groups.filter((group) => flat || !folded(group)).flatMap((group) => group.issues.map((issue) => issue.id)))].join(" ");
   useEffect(() => { onShown?.(shown ? shown.split(" ") : []); }, [shown, onShown]);
+  // The page's skeleton (loading.tsx) takes the width the list last had, so the header does not move when the rows arrive.
+  const projectId = project?.id;
+  const listed = issues.length > 0;
+  useEffect(() => { if (tabled && projectId && listed) writePreference(`issues-wide:${projectId}`, wide === "" ? "true" : undefined); }, [tabled, projectId, listed, wide]);
   if (flat) {
-    return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves}>{head}<ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
+    return <div className="issue-list" data-layout={table && "table"} data-wide={wide} data-selecting={selecting} data-dates={dates} data-moves={moves}>{head}<ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
   }
-  return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves}>
+  return <div className="issue-list" data-layout={table && "table"} data-wide={wide} data-selecting={selecting} data-dates={dates} data-moves={moves}>
     {head}
     {backlog?.reorder && <p id="backlog-help" className="visually-hidden">Press Alt with the up or down arrow key to move the focused issue in the backlog.</p>}
     {groups.map((group) => {

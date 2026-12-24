@@ -7,7 +7,7 @@ import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { useMembers } from "./Access.tsx";
 import { detailLines, unnamedActor } from "./auditText.ts";
 import { formatDateTime, fromZonedInput, useTimeZone } from "../time.ts";
-import { Loading } from "../loading.tsx";
+import { Loading, PageLoading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
 import { LoadMore } from "../LoadMore.tsx";
 import { announce } from "../announce.tsx";
@@ -120,7 +120,7 @@ export function AuditLog() {
       the target type matches exactly, as listed.</p>
     <Alert>{filterError}</Alert>
     {events.error && <Alert>{message(events.error)}</Alert>}
-    {events.isPending && <Loading>Loading events…</Loading>}
+    {events.isPending && <PageLoading>Loading events…</PageLoading>}
     {events.data && items.length === 0 && <p className="muted">{Object.keys(filters).length > 0 ? "No events match these filters. A target type must match exactly." : "No events yet."}</p>}
     {items.length > 0 && <TableScroll label="Audit events" cards><table className="issues audit">
       <caption className="visually-hidden">Audit events, newest first</caption>

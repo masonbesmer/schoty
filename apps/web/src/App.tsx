@@ -7,7 +7,7 @@ import { api, check, data, message, safeNext } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { applyAccent, cachedAccent, showAccent } from "./accent.ts";
 import { setTimeZonePreference, useTimeZone } from "./time.ts";
-import { Loading } from "./loading.tsx";
+import { PageLoading } from "./loading.tsx";
 import { lazyComponent } from "./chunk.tsx";
 
 // Signed-in pages other than the workspace load when opened (ADR 0164).
@@ -60,7 +60,7 @@ export function App() {
   // stream gone, instead of an alert on every panel under a "Live" badge (A01-1, A09-3).
   else if (ended && context?.user && signedInPaths.has(path)) view = <SessionEnded />;
   else if (!context && path === "/") view = <ShellOutline label="Connecting…" />;
-  else if (!context || redirect) view = <AuthFrame title="Schoty"><Loading>Connecting…</Loading></AuthFrame>;
+  else if (!context || redirect) view = <AuthFrame title="Schoty"><PageLoading>Connecting…</PageLoading></AuthFrame>;
   else {
     const { instance, user, mfaPending } = context;
     switch (path) {
@@ -78,7 +78,7 @@ export function App() {
     }
   }
   return <><a className="skip" href="#main-content">Skip to content</a>
-    <Suspense fallback={<AuthFrame title="Schoty"><Loading>Loading…</Loading></AuthFrame>}>{view}</Suspense><Confirmer /></>;
+    <Suspense fallback={<AuthFrame title="Schoty"><PageLoading>Loading…</PageLoading></AuthFrame>}>{view}</Suspense><Confirmer /></>;
 }
 
 const signedInPaths = new Set(["/", "/account", "/admin", "/authorize", "/seed"]);
