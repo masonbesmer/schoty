@@ -3277,3 +3277,17 @@ Not run: Playwright (its Issues page and loading baselines need refreshing); Saf
 phone. Not changed: other lists' 12px second line (ADR 0165) and the app's 12px form labels, which the bulk bar uses.
 
 Next: refresh the visual baselines; decide whether My work, saved lists and the other lists take ADR 0184's sizes.
+
+## Issues page: larger text, same layout (ADR 0186, 2026-12-24, Claude Code)
+
+The operator reviewed ADR 0184 in production and asked for the text size only: its layout changes are reverted and
+ADR 0186 supersedes it. Four sizes were shown; the operator chose the largest: titles 16px, all other text of the
+Issues page 14px, nothing in `--faint`, columns a sixth wider, columns dropping a little sooner. ADR 0185's loading
+states and ADR 0184's Created column name fix stay.
+
+Evidence, on claudebox: web typecheck and `eslint src` clean; unit tests 316 of 316. Checked by hand in a local Vite
+preview against the dev instance's data at 2000, 1700, 1440, 1280, 1000, 820 and 390px, light and dark: no visible text
+of the list under 14px except avatar initials, no cut column but three label cells that ADR 0183 cut too, no sideways
+scroll.
+
+Not run: Playwright (the Issues page baselines need refreshing).

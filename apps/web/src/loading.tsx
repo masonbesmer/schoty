@@ -42,10 +42,9 @@ export function SkeletonBoard({ label }: { label: string }) {
 
 /**
  * An issue list's outline while it loads (ADR 0185): placeholder rows down the page, shaped like the rows to come, and
- * the status for assistive technology. `table` draws the Issues page's rows (ADR 0183) in bordered groups; `wide` says its
- * list had two or more property columns the last time, so the page column is already as wide as it will be.
+ * the status for assistive technology. `table` draws the Issues page's rows (ADR 0183) in bordered groups, in its page column.
  */
-export function SkeletonRows({ label, table = false, wide = false }: { label: string; table?: boolean; wide?: boolean }) {
+export function SkeletonRows({ label, table = false }: { label: string; table?: boolean }) {
   const row = (i: number) => <li key={i} className="issue-row skeleton-row">
     <span className="skeleton-line key" />
     <span className="skeleton-main">
@@ -58,7 +57,7 @@ export function SkeletonRows({ label, table = false, wide = false }: { label: st
     <div className="group-head"><span className="skeleton-line head" /></div>
     <ul className="issue-rows">{lines(count).map((i) => row(from + i))}</ul>
   </div>;
-  return <div className="skeleton-rows skeleton-page" data-layout={table ? "table" : undefined} data-wide={table && wide ? "" : undefined}>
+  return <div className="skeleton-rows skeleton-page" data-layout={table ? "table" : undefined}>
     <Loading className="visually-hidden">{label}</Loading>
     <div className="skeleton-fill" aria-hidden="true">
       {table ? [group(0, 4), group(4, 16)] : <ul className="issue-rows">{lines(18).map(row)}</ul>}

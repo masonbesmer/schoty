@@ -23,7 +23,7 @@ waited. For a part of a page that is right. For a whole page it left the content
 2. **Pages whose shape is known before their data show it.** `SkeletonRows` (the Issues page, saved list views) and
    `SkeletonBoard` (a board, and a project waiting for its board) fill the same space and fade out at the foot. The
    Issues page's skeleton has ADR 0183's shape (bordered groups; a key, a title over a second line, a date and an age)
-   and ADR 0184's width. A column waiting for its cards shows five placeholder cards. The status of a skeleton is
+   and its page column (ADR 0186 took back ADR 0184's two widths). A column waiting for its cards shows five placeholder cards. The status of a skeleton is
    read by assistive technology and not drawn.
 3. **`Loading` stays for a part of a page**: an issue's references and details, sub-issues, the editor, a select's
    options, search suggestions, project notification rules, a workflow version. Its spinner is 1rem.

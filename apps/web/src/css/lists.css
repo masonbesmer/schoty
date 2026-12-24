@@ -288,56 +288,45 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 }
 
 /* Table layout (ADR 0183, the project's Issues page): one line of properties a row, one column a property, named by a
-   header row; the description's first words sit under the title. The page column widens to hold the columns it has:
-   a list with fewer than two property columns keeps to 84rem, so the ages stay near the titles they belong to. */
-@media (min-width: 651px) {
-  section:has(> .view-head ~ :is(.issue-list, .skeleton-rows)[data-layout="table"]) { --list-measure: 84rem; }
-  section:has(> .view-head ~ :is(.issue-list, .skeleton-rows)[data-layout="table"][data-wide]) { --list-measure: 112rem; }
-}
-/* Readable secondary text (ADR 0184): on this page nothing is smaller than --text-md (13px at the default text size) and
-   nothing is drawn in --faint. The title is told from the rest by weight and ink, not by the rest being small. */
-.issue-list[data-layout="table"] { --faint: var(--muted); --row-text: var(--text-md); }
-.issue-list[data-layout="table"] .issue-row { min-block-size: 3rem; padding-block: .5rem; }
-.issue-list[data-layout="table"] .issue-row .row-key { font-size: var(--row-text); letter-spacing: 0; font-variant-numeric: tabular-nums; }
-.issue-list[data-layout="table"] .issue-row > .row-key { flex: none; inline-size: 5.25rem; min-inline-size: 0; }
-.issue-list[data-layout="table"] .row-main { flex: 1 1 18rem; min-inline-size: 14rem; gap: .125rem; }
-.issue-list[data-layout="table"] .row-title > a { font-weight: 600; }
-.issue-list[data-layout="table"] :is(.row-meta, .row-children, .blocked, .checklist, .lozenge, .label-chip, .row-move, .group-toggle .count) { font-size: var(--row-text); }
-.issue-list[data-layout="table"] .row-labels .label-chip { line-height: 1.375rem; }
-.issue-list[data-layout="table"] .row-labels .label-chip::before { background: var(--label, var(--muted)); }
-/* Initials a step larger, and avatars overlapping less, so the second letter of each stays readable. */
-.issue-list[data-layout="table"] .avatar { font-size: var(--text-xs); }
-.issue-list[data-layout="table"] .avatars .avatar + .avatar { margin-inline-start: -.25rem; }
-/* The description is prose: the title's size, at most two lines of about 80 characters. */
-.issue-list .row-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; max-inline-size: 75ch;
-  color: var(--muted); font-size: var(--text-base); line-height: 1.375rem; }
-.issue-list .t-cell { flex: none; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--row-text); }
-.issue-list .t-type { inline-size: 6rem; }
-.issue-list .t-type .type { gap: .3125rem; max-inline-size: 100%; vertical-align: top; }
-.issue-list .t-type .icon { inline-size: 14px; block-size: 14px; }
-.issue-list .t-status { inline-size: 8rem; min-inline-size: 0; }
-.issue-list .t-parent { inline-size: 5.25rem; font-variant-numeric: tabular-nums; }
-.issue-list .t-labels { inline-size: 13rem; justify-content: flex-start; }
-.issue-list .t-milestone { inline-size: 8.5rem; }
-.issue-list .t-field { inline-size: 8.5rem; }
-.issue-list .t-age { inline-size: 4rem; text-align: end; font-variant-numeric: tabular-nums; }
-.issue-list[data-layout="table"] .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 6.25rem; }
-.issue-list[data-layout="table"] .row-meta > :is(.avatars, .row-people) { min-inline-size: 6.5rem; }
-.issue-list[data-layout="table"] .row-move { inline-size: 7.5rem; }
-.issue-list :is(.row-move-slot) { flex: none; inline-size: 7.5rem; }
+   header row; the description's first words sit under the title. The page column widens to hold the columns.
+   Text is a step larger here than in other lists (ADR 0186): titles --text-lg, everything else --text-base, and nothing
+   in --faint. The layout is ADR 0183's; the columns are as much wider as their text. */
+@media (min-width: 651px) { section:has(> .view-head ~ :is(.issue-list, .skeleton-rows)[data-layout="table"]) { --list-measure: 104rem; } }
+.issue-list[data-layout="table"] { --faint: var(--muted); }
+.issue-list[data-layout="table"] .issue-row { min-block-size: 2.75rem; padding-block: .375rem; }
+.issue-list[data-layout="table"] .issue-row .row-key { font-size: var(--text-base); }
+.issue-list[data-layout="table"] .issue-row > .row-key { flex: none; inline-size: 5.5rem; min-inline-size: 0; }
+.issue-list[data-layout="table"] .row-title > a { font-size: var(--text-lg); line-height: 1.5714rem; }
+.issue-list[data-layout="table"] .group-head h3 { font-size: var(--text-lg); }
+.issue-list[data-layout="table"] :is(.row-meta, .row-parent, .row-children, .blocked, .checklist, .lozenge, .label-chip, .row-move, .group-toggle .count) { font-size: var(--text-base); }
+.issue-list[data-layout="table"] .row-labels .label-chip { line-height: 1.4286rem; }
+.issue-list[data-layout="table"] .row-main { flex: 1 1 16rem; min-inline-size: 12rem; gap: 0; }
+.issue-list .row-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--faint); font-size: var(--text-base); line-height: 1.4286rem; }
+.issue-list .t-cell { flex: none; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-base); }
+.issue-list .t-type { inline-size: 6.5rem; }
+.issue-list .t-type .icon { inline-size: 14px; block-size: 14px; margin-inline-end: .25rem; vertical-align: -2px; }
+.issue-list .t-status { inline-size: 8.75rem; min-inline-size: 0; }
+.issue-list .t-parent { inline-size: 5.5rem; font-variant-numeric: tabular-nums; }
+.issue-list .t-labels { inline-size: 14rem; justify-content: flex-start; }
+.issue-list .t-milestone { inline-size: 9.25rem; }
+.issue-list .t-field { inline-size: 9.25rem; }
+.issue-list .t-age { inline-size: 4.75rem; text-align: end; font-variant-numeric: tabular-nums; }
+.issue-list[data-layout="table"] .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 6.5rem; }
+.issue-list[data-layout="table"] .row-move { inline-size: 8.75rem; }
+.issue-list :is(.row-move-slot) { flex: none; inline-size: 8.75rem; }
 .issue-list .t-menu { flex: none; inline-size: var(--target); }
 /* The header row: column names over the cells, above the groups, staying in view with the group header under it. */
-.issue-list .row-table-head { position: sticky; inset-block-start: 0; z-index: 3; min-block-size: 2.25rem; padding-block: 0; border: 0 solid transparent; border-inline-width: 1px; background: var(--bg, var(--panel)); }
+.issue-list .row-table-head { position: sticky; inset-block-start: 0; z-index: 3; min-block-size: 2rem; padding-block: 0; border: 0 solid transparent; border-inline-width: 1px; background: var(--bg, var(--panel)); }
 .issue-list .row-table-head:hover { background: var(--bg, var(--panel)); }
-.issue-list .row-table-head :is(.row-key, .row-main, .t-cell, .row-meta > *) { color: var(--muted); font: 600 var(--row-text) var(--body); letter-spacing: 0; }
+.issue-list .row-table-head :is(.row-key, .row-main, .t-cell, .row-meta > *) { color: var(--faint); font: 600 var(--text-base) var(--body); letter-spacing: 0; }
 .issue-list .row-table-head .row-meta { visibility: visible; }
-.issue-list[data-layout="table"] .group-head { inset-block-start: 2.25rem; }
+.issue-list[data-layout="table"] .group-head { inset-block-start: 2rem; }
 .bulk-bar:not(.bulk-dock) ~ .issue-list[data-layout="table"] .row-table-head { inset-block-start: var(--bulk-bar-size, 0px); }
-.bulk-bar:not(.bulk-dock) ~ .issue-list[data-layout="table"] .group-head { inset-block-start: calc(var(--bulk-bar-size, 0px) + 2.25rem); }
-/* Narrower lists drop columns from the least needed, so the title and description keep at least 20rem; at the width where
-   rows fold (52rem) the header goes too. */
+.bulk-bar:not(.bulk-dock) ~ .issue-list[data-layout="table"] .group-head { inset-block-start: calc(var(--bulk-bar-size, 0px) + 2rem); }
+/* Narrower lists drop columns from the least needed, a little sooner than at ADR 0183's text size so the title keeps its
+   room; at the width where rows fold (52rem) the header goes too. */
 @container (max-width: 100rem) { .issue-list :is(.t-milestone, .t-field) { display: none; } }
-@container (max-width: 88rem) { .issue-list :is(.t-parent, .t-type) { display: none; } }
+@container (max-width: 86rem) { .issue-list :is(.t-parent, .t-type) { display: none; } }
 @container (max-width: 72rem) { .issue-list :is(.t-labels, .t-created) { display: none; } }
 @container (max-width: 52rem) { .issue-list :is(.t-cell, .row-table-head) { display: none; } }
 /* Where the rows fold (52rem), the columns give way to ADR 0165's shape: the title leads, then one line (`.row-fold`,
@@ -349,11 +338,12 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 @container (max-width: 52rem) {
   .issue-list[data-layout="table"] .issue-row > .row-key, .issue-list[data-layout="table"] .issue-row > .row-meta { display: none; }
   .issue-list[data-layout="table"] .row-fold { display: flex; align-items: center; gap: .75rem; min-inline-size: 0; }
-  .issue-list[data-layout="table"] .row-fold > .row-sub { flex: 1 1 0; max-block-size: 1.375rem; font-size: var(--row-text); line-height: 1.375rem; }
-  .issue-list[data-layout="table"] .row-fold-meta { flex: none; display: inline-flex; align-items: center; gap: .625rem; color: var(--muted); font-size: var(--row-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .issue-list[data-layout="table"] .row-fold-meta .avatar { inline-size: 1.5rem; block-size: 1.5rem; }
-  .issue-list[data-layout="table"] .row-main { flex: 1 1 0; min-inline-size: 0; gap: .1875rem; }
-  .issue-list[data-layout="table"] .issue-row { align-items: start; padding-block: .625rem; padding-inline: .75rem .25rem; }
+  .issue-list[data-layout="table"] .row-fold > .row-sub { flex: 1 1 0; max-block-size: 1.4286rem; font-size: var(--text-base); line-height: 1.4286rem; }
+  .issue-list[data-layout="table"] .row-fold-meta { flex: none; display: inline-flex; align-items: center; gap: .625rem; color: var(--muted); font-size: var(--text-base); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .issue-list[data-layout="table"] .row-fold-meta .row-date-name { color: var(--faint); }
+  .issue-list[data-layout="table"] .row-fold-meta .avatar { inline-size: 1.25rem; block-size: 1.25rem; font-size: .6rem; }
+  .issue-list[data-layout="table"] .row-main { flex: 1 1 0; min-inline-size: 0; gap: .125rem; }
+  .issue-list[data-layout="table"] .issue-row { align-items: start; padding-block: .5rem; padding-inline: .75rem .25rem; }
   /* Every title starts at the row's edge: the priority mark sits after it, beside the row menu. */
   .issue-list[data-layout="table"] .issue-row > .row-check { order: -3; }
   .issue-list[data-layout="table"] .row-main { order: -2; }
