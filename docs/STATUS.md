@@ -3251,3 +3251,7 @@ Next: the release itself is the operator's to authorize (`release/4.0.0` into `m
 ## Release v4.0.0 (2026-12-23, Claude Code)
 
 The operator asked in chat on 2026-12-23: "merge it and run the release". #80 was squash-merged into `develop` (5c9c6fb). The release report is docs/evidence/v4.0/release-report.md. Next: `release/4.0.0` into `main` with a merge commit, the signed `v4.0.0` tag, the GitHub release, and the production upgrade in the order of docs/30-v4.0.md.
+
+## Issues page table rows (2026-12-23, Claude Code)
+
+Branch `design/backlog-row-density`: the project's Issues page draws table rows with the description's first words under the title (ADR 0183); other lists keep ADR 0165's rows. Evidence: web typecheck and `eslint src` clean; unit tests 309 of 316 pass on Windows, the 7 failures being the time-zone tests in `dates`, `layout` and `time` that fail there without this change too (Git Bash does not give Node `TZ=Europe/Berlin`); checked by hand at 1900, 1280 and 820px against a local 4.0.0 instance seeded with `qa/seed`. Not run: Playwright (its Issues page baselines need refreshing). Next: refresh the baselines and run the E2E suite.
