@@ -1,10 +1,13 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { api, check, data, message, versionTag } from "../api.ts";
+import { announce } from "../announce.tsx";
+import { api, check, data, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
+import { LoadFailed } from "../LoadFailed.tsx";
+import { PageLoading } from "../loading.tsx";
 import { href, navigate, useRoute } from "../route.ts";
 import { Tokens, type TokenInput } from "../Tokens.tsx";
 import { Forbidden, useAdminAction } from "./common.tsx";
@@ -42,10 +45,11 @@ export function ServiceIdentities() {
       <p className="muted">Automations and agents act as service identities. They are workspace members that cannot sign in;
         give them project access with project grants and use them through API tokens.</p>
       <Alert>{action.error}</Alert>
-      {list.error && <Alert>{message(list.error)}</Alert>}
-      <TableScroll label="Identities and their tokens" actions cards><table className="issues">
+      {list.isPending && <PageLoading>Loading service identities…</PageLoading>}
+      {list.error && <LoadFailed inline what="The service identities" error={list.error} busy={list.isFetching} onRetry={() => list.refetch()} />}
+      {list.data && list.data.length > 0 && <TableScroll label="Identities and their tokens" actions cards><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Description</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-        <tbody>{(list.data ?? []).map((item) => <tr key={item.id}>
+        <tbody>{list.data.map((item) => <tr key={item.id}>
           <td>{item.name}</td>
           <td>{item.description}</td>
           <td>{item.plugin ? "Managed by its plugin" : item.active ? "Active" : "Disabled"}</td>
@@ -62,14 +66,16 @@ export function ServiceIdentities() {
                   await refresh();
                 });
               };
-              if (item.active) ask({ title: `Disable ${item.name}?`, detail: "All of its tokens are revoked.", action: "Disable" }, toggle);
+              if (item.active) ask({ title: `Disable ${item.name}?`, detail: "All of its tokens are revoked. Enabling it again does not bring them back.", action: "Disable" }, toggle);
               else toggle();
             }}>{item.active ? "Disable" : "Enable"}<span className="visually-hidden"> {item.name}</span></button>
           </td>}
         </tr>)}</tbody>
-      </table></TableScroll>
+      </table></TableScroll>}
       {list.data?.length === 0 && <p className="muted">No service identities yet.</p>}
-      <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
+      {/* One thing to finish at a time (R07b-9): while an identity's tokens are open, its own form is the page's. */}
+      {selected && <button type="button" className="secondary" onClick={() => { navigate({ workspace, settings: "service-identities" }); focusSoon("new-identity-name"); }}>New service identity</button>}
+      {list.data && !selected && <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {
           const created = data(await api.POST("/workspaces/{workspace}/service-identities", {
             params: { path: { workspace } }, body: { name: val(fields, "name").trim(), description: val(fields, "description").trim() },
@@ -78,13 +84,14 @@ export function ServiceIdentities() {
           await refresh();
           navigate({ workspace, settings: "service-identities", item: created.id });
           focusSoon("identity-tokens-title");
+          announce(`Service identity ${created.name} created.`);
         });
       }}>
-        <label className="field"><span>Service identity name</span><input name="name" required maxLength={100} /></label>
+        <label className="field"><span>Service identity name</span><input id="new-identity-name" name="name" required maxLength={100} /></label>
         <label className="field"><span>Description</span><input name="description" maxLength={1000} /></label>
         <FormError />
         <button type="submit" disabled={action.busy}>Create service identity</button>
-      </Form>
+      </Form>}
     </section>
     {selected && <IdentityTokens key={selected.id} identity={selected} />}
   </>;

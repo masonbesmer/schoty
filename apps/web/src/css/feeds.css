@@ -99,6 +99,7 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 
 /* Inbox: unread rows carry a dot and a heavier title; read rows step back. A bulk run opens to its issues. */
 .unread-dot { inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--accent); }
+@media (forced-colors: active) { .unread-dot { forced-color-adjust: none; background: Highlight; } }
 .inbox .feed-row.unread .feed-title { font-weight: 600; }
 .inbox .feed-row.read .feed-title { color: var(--muted); font-weight: 400; }
 .inbox .feed-sub { flex-wrap: nowrap; }
@@ -112,11 +113,15 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 .inbox-group[open] > summary > .icon:first-child { rotate: 90deg; }
 @media (prefers-reduced-motion: reduce) { .inbox-group > summary > .icon:first-child { transition: none; } }
 .inbox-group[open] > summary { margin-block-end: .25rem; }
-.inbox-group ul { display: grid; gap: .125rem; margin: 0; padding: 0; list-style: none; }
-.inbox-group li { display: flex; align-items: baseline; gap: .75rem; min-inline-size: 0; padding-inline-start: 1.25rem; font-size: var(--text-sm); }
+/* One column for the keys, so every title starts at the same edge; the keys start under the heading's text. */
+.inbox-group ul { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .125rem .75rem; margin: 0; padding: 0; padding-inline-start: calc(14px + .375rem); list-style: none; }
+.inbox-group li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; font-size: var(--text-sm); }
+.inbox-group li .feed-key { white-space: nowrap; }
 .inbox-group li a { min-inline-size: 0; color: var(--ink); }
 .inbox-group li .issue-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-group li.read a { color: var(--muted); }
+/* Load more stands at the start under the groups, which it pages together, at its own width as in the other feeds. */
+.inbox > .feed-more { justify-self: start; }
 
 /* Approvals: agent requests inside their group lose the card's own frame (no card in a card); the decision sits at the foot. */
 .feed-group .approval-list { max-inline-size: none; margin: 0; gap: 0; }
@@ -144,6 +149,9 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
   /* A row whose only action is one button (Approve, or Mark read once the time has joined the sub line) keeps it beside the title. */
   .feed-row:has(> .feed-aside > button:first-child:not(:nth-last-child(n + 3))) { flex-wrap: nowrap; }
   .feed-row:has(> .feed-aside > button:first-child:not(:nth-last-child(n + 3))) .feed-aside { flex-basis: auto; padding-inline-start: 0; }
+  /* Mark read holds its place beside the title, so the title takes a second line before it is cut, as in a phone's issue list. */
+  .inbox a.feed-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .inbox-group li .issue-title { white-space: normal; overflow-wrap: anywhere; }
   .inbox .feed-aside > .feed-time { display: none; }
   .inbox .feed-sub > .feed-time { display: inline; }
   /* The key and the time lead; who did what follows and takes a line of its own where it does not fit, so neither is cut. */
@@ -152,6 +160,8 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
   .inbox .feed-sub > .feed-did { flex: 0 1 auto; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
 }
 .inbox .feed-sub > .feed-time { min-inline-size: 0; }
+/* The count has a line of its own where the tools fill the row, also before it is known, so the tools never move down. */
+@container (max-width: 48rem) { .inbox .feed-head > .plan-summary { flex: 0 0 100%; min-block-size: 1lh; } }
 @container (min-width: 40.01rem) { .inbox .feed-sub > .feed-time { display: none; } }
 /* The page's title starts where its centred column does, as on Epics and Milestones (P28-016). */
 .page-title:has(+ .feed-page) { inline-size: 100%; max-inline-size: 72rem; margin-inline: auto; }

@@ -1,0 +1,26 @@
+/* API tokens (Tokens.tsx) and the notice for a secret shown once (ShownOnce.tsx). */
+
+/* The notice stands in the flow between a list and a form. "Copied." comes after the row's last button, so Done stays put. */
+.shown-once { margin-block: var(--space-4); }
+.shown-once + form { margin-block-start: var(--space-6); }
+.shown-once > .actions > [aria-live] { order: 1; }
+
+/* The toggle's words start on the table's edge. */
+.old-tokens { margin-inline-start: calc(-.5rem - 1px); }
+.old-tokens + form { margin-block-start: var(--space-4); }
+
+/* A token as a card: Revoke beside the name and, where there is room, its four facts in two columns. */
+.tokens > .table-scroll { container-type: inline-size; }
+.tokens .as-cards[data-cards].with-actions > table > tbody > tr { grid-template-columns: minmax(0, 1fr) auto; }
+.tokens .as-cards[data-cards].with-actions > table > tbody > tr > td { grid-column: 1 / -1; }
+.tokens .as-cards[data-cards].with-actions > table > tbody > tr > td:first-child { grid-area: 1 / 1; align-self: center; overflow-wrap: anywhere; }
+.tokens .as-cards[data-cards].with-actions > table > tbody > tr > td:last-child { grid-area: 1 / 2; padding-block: 0; }
+@container (min-width: 36rem) {
+  .tokens .as-cards[data-cards].with-actions > table > tbody > tr { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); column-gap: var(--space-6); }
+  .tokens .as-cards[data-cards].with-actions > table > tbody > tr > td:not(:first-child, :last-child) { grid-template-columns: 5rem minmax(0, 1fr); align-self: start; }
+  .tokens .as-cards[data-cards].with-actions > table > tbody > tr > td:nth-child(2) { grid-area: 2 / 1; }
+  .tokens .as-cards[data-cards].with-actions > table > tbody > tr > td:nth-child(3) { grid-area: 3 / 1; }
+  .tokens .as-cards[data-cards].with-actions > table > tbody > tr > td:nth-child(4) { grid-area: 2 / 2; }
+  .tokens .as-cards[data-cards].with-actions > table > tbody > tr > td:nth-child(5) { grid-area: 3 / 2; }
+  .tokens .as-cards[data-cards].with-actions > table > tbody > tr > td:last-child { justify-self: end; }
+}

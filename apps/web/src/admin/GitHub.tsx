@@ -1,10 +1,13 @@
 import type { components } from "@schoty/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
-import { api, check, data, message } from "../api.ts";
+import { api, check, data } from "../api.ts";
 import { focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val, type Action } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
+import { LoadFailed } from "../LoadFailed.tsx";
+import { PageLoading } from "../loading.tsx";
+import { ShownOnce } from "../ShownOnce.tsx";
 import { useAdminAction } from "./common.tsx";
 import { useChanges } from "./changes.ts";
 import { ask } from "../confirm.tsx";
@@ -53,6 +56,8 @@ export function GitHub() {
     })),
   });
   const refresh = () => client.invalidateQueries({ queryKey: key("admin", "git") });
+  // Both lists, and the projects named on the repositories' buttons, come together: the second part of the page never moves.
+  const loading = connections.isPending || repos.isPending || (repos.data !== undefined && repos.data.length > 0 && mappings.some((m) => m.isPending));
   const connectionName = (id: string) => connections.data?.find((c) => c.id === id)?.name ?? "—";
 
   return <>
@@ -61,16 +66,9 @@ export function GitHub() {
       <h2 id="git-connections-title">Git connections</h2>
       <p className="muted">Schoty reads from GitHub and GitLab. It checks mapped repositories every few minutes, so no inbound access is needed. Pull requests and commits that mention an issue key of a mapped project link to that issue.</p>
       <Alert>{action.error}</Alert>
-      {connections.error && <Alert>{message(connections.error)}</Alert>}
-      {created && <div className="notice" role="status">
-        {created.gitlab
-          ? <p>Connection added. To receive updates instantly, add a project or group webhook on GitLab (triggers: push events, merge request events, job events):</p>
-          : <p>Connection added. To receive updates instantly, add a repository webhook on GitHub (content type <code>application/json</code>; events: pull requests, pushes, statuses, check runs):</p>}
-        <p>{created.gitlab ? "URL" : "Payload URL"}: <code className="one-time">{location.origin + created.path}</code></p>
-        <p>{created.gitlab ? "Secret token" : "Secret"} (shown once): <code className="one-time">{created.secret}</code></p>
-        <button className="secondary" onClick={() => { setCreated(undefined); }}>Done</button>
-      </div>}
-      {(connections.data?.length ?? 0) > 0 && <TableScroll label="Git connections" actions cards><table className="issues">
+      {loading && <PageLoading>Loading Git connections…</PageLoading>}
+      {connections.error && <LoadFailed inline what="The Git connections" error={connections.error} busy={connections.isFetching} onRetry={() => connections.refetch()} />}
+      {!loading && (connections.data?.length ?? 0) > 0 && <TableScroll label="Git connections" actions cards><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{connections.data?.map((c) => <tr key={c.id}>
           <td>{c.name}<br /><span className="muted">{c.baseUrl}</span></td>
@@ -110,7 +108,14 @@ export function GitHub() {
           });
         }} />;
       })()}
-      <Form action={action} submit={(f, form) => {
+      {created && <ShownOnce key={created.path} says={created.gitlab
+        ? "Connection created. To receive updates instantly, add a project or group webhook on GitLab (triggers: push events, merge request events, job events):"
+        : <>Connection created. To receive updates instantly, add a repository webhook on GitHub (content type <code>application/json</code>; events: pull requests, pushes, statuses, check runs):</>}>
+        <p>{created.gitlab ? "URL" : "Payload URL"}: <code className="one-time">{location.origin + created.path}</code></p>
+        <p>{created.gitlab ? "Secret token" : "Secret"} (shown once): <code className="one-time">{created.secret}</code></p>
+        <button className="secondary" onClick={() => { setCreated(undefined); focusSoon("git-connection-name"); }}>Done</button>
+      </ShownOnce>}
+      {!loading && connections.data && <Form action={action} submit={(f, form) => {
         const baseUrl = val(f, "baseUrl").trim();
         const body = gitlab || kind === "pat"
           ? { name: val(f, "name"), provider, kind: "pat" as const, token: val(f, "token"), ...(baseUrl && { baseUrl }) }
@@ -122,12 +127,12 @@ export function GitHub() {
           await refresh();
         });
       }}>
-        <legend>Add a connection</legend>
+        <legend>New connection</legend>
         <div className="check-row" role="radiogroup" aria-label="Provider">
           <label className="check"><input type="radio" name="provider" checked={!gitlab} onChange={() => { setProvider("github"); }} /> GitHub</label>
           <label className="check"><input type="radio" name="provider" checked={gitlab} onChange={() => { setProvider("gitlab"); }} /> GitLab</label>
         </div>
-        <label className="field"><span>Name</span><input name="name" required maxLength={100} key={provider} defaultValue={gitlab ? "GitLab" : "GitHub"} /></label>
+        <label className="field"><span>Name</span><input id="git-connection-name" name="name" required maxLength={100} key={provider} defaultValue={gitlab ? "GitLab" : "GitHub"} /></label>
         {!gitlab && <div className="check-row" role="radiogroup" aria-label="Connection type">
           <label className="check"><input type="radio" name="kind" checked={kind === "pat"} onChange={() => { setKind("pat"); }} /> Fine-grained access token</label>
           <label className="check"><input type="radio" name="kind" checked={kind === "app"} onChange={() => { setKind("app"); }} /> GitHub App installation</label>
@@ -143,13 +148,13 @@ export function GitHub() {
         <p id="git-url-hint" className="hint">{gitlab ? <>Leave empty for gitlab.com. A self-managed server is like <code>https://gitlab.example.com/api/v4</code>.</>
           : <>Leave empty for github.com. An Enterprise Server is like <code>https://github.example.com/api/v3</code>.</>}</p>
         <FormError />
-        <button type="submit">Add connection</button>
-      </Form>
+        <button type="submit" className="secondary">Create connection</button>
+      </Form>}
     </section>
 
-    <section className="panel" aria-labelledby="git-repos-title">
+    {!loading && <section className="panel" aria-labelledby="git-repos-title">
       <h2 id="git-repos-title">Repositories</h2>
-      {repos.error && <Alert>{message(repos.error)}</Alert>}
+      {repos.error && <LoadFailed inline what="The repositories" error={repos.error} busy={repos.isFetching} onRetry={() => repos.refetch()} />}
       {(repos.data?.length ?? 0) > 0 && <TableScroll label="Mapped repositories" actions cards><table className="issues">
         <thead><tr><th scope="col">Repository</th><th scope="col">Connection</th><th scope="col">Last checked</th>
           <th scope="col">Projects</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
@@ -178,7 +183,7 @@ export function GitHub() {
           }}>Remove<span className="visually-hidden"> {r.fullName}</span></button></td>
         </tr>)}</tbody>
       </table></TableScroll>}
-      {(connections.data?.length ?? 0) > 0 ? <Form action={action} submit={(f, form) => {
+      {repos.data && connections.data && (connections.data.length > 0 ? <Form action={action} submit={(f, form) => {
         action.run(async () => {
           data(await api.POST("/workspaces/{workspace}/git/repositories", { params: { path: { workspace } }, body: { connectionId: val(f, "connection"), fullName: val(f, "fullName").trim() } }));
           form.reset();
@@ -186,13 +191,13 @@ export function GitHub() {
         });
       }}>
         <legend>Add a repository</legend>
-        <label className="field"><span>Connection</span><select name="connection">{connections.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label className="field"><span>Connection</span><select name="connection">{connections.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label className="field"><span>Repository (owner/name, or group/subgroup/project on GitLab)</span><input name="fullName" required pattern="[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)+" autoComplete="off" /></label>
         <FormError />
-        <button type="submit">Add repository</button>
-      </Form> : <p className="muted">Add a connection first.</p>}
+        <button type="submit" className="secondary">Add repository</button>
+      </Form> : <p className="muted">Create a connection first.</p>)}
       {(repos.data?.length ?? 0) > 0 && <p className="muted">Choose a repository’s projects to link its pull requests and commits to those projects’ issues.</p>}
-    </section>
+    </section>}
   </>;
 }
 
@@ -213,7 +218,7 @@ function Branches({ connection: c, action, onSave, onClose }: {
     <p className="muted">This needs a credential with write access to the repositories.</p>
     <label className="field"><span>Branch name template</span>
       <input name="branchTemplate" value={form.value.branchTemplate} onChange={(event) => { set({ branchTemplate: event.target.value }); }} maxLength={200} aria-describedby={`branch-template-${c.id}`} /></label>
-    <p id={`branch-template-${c.id}`} className="muted">Use <code>{"{key}"}</code>; <code>{"{title}"}</code> and <code>{"{type}"}</code> are optional.</p>
+    <p id={`branch-template-${c.id}`} className="hint">Use <code>{"{key}"}</code>; <code>{"{title}"}</code> and <code>{"{type}"}</code> are optional.</p>
     <FormError />
     {unchanged && <p role="status" className="muted">Nothing to save: you have not changed anything.</p>}
     <div className="actions">

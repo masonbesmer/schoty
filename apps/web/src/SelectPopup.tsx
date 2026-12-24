@@ -53,7 +53,7 @@ export function SelectPopup({ label, items, selected, onPick, search, multi = fa
       const text = event.timeStamp - typed.current.at > 500 ? event.key : typed.current.text + event.key;
       typed.current = { text, at: event.timeStamp };
       // One letter, pressed again, goes on to the next row that starts with it; several letters stay on a row that matches them.
-      const same = [...text].every((letter) => letter === text[0]);
+      const same = text === event.key.repeat(text.length);
       const found = typeAhead(shown.map((item) => item.label), same ? at : at - 1, same ? event.key : text);
       if (found >= 0) go(found);
     } else if (event.key === "Enter") {

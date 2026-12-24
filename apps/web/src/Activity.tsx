@@ -5,7 +5,7 @@ import { Fragment, Suspense, useEffect, useId, useRef, useState, type KeyboardEv
 import "./css/activity.css";
 import "./css/code.css";
 import { ActivityIcon, type ActivityIconName } from "./icons/activity.tsx";
-import { api, data, message, requestKey, versionTag } from "./api.ts";
+import { api, data, requestKey, versionTag } from "./api.ts";
 import { LazyEditor as CommentEditor } from "./chunk.tsx";
 import { UnknownAvatar } from "./Badges.tsx";
 import { ask } from "./confirm.tsx";

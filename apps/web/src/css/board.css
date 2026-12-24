@@ -4,30 +4,32 @@
 /* ── Header: two 56px rows across the content card, a faint line under each. ── */
 .view-head { --px: calc(1rem / 14); margin: 0 -2.5rem 1rem; padding: 0 calc(16 * var(--px)); border-block-end: 1px solid var(--divider); }
 .view-head.top { margin-block-start: -1.5rem; }
-.view-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-height: calc(56 * var(--px)); padding: calc(12 * var(--px)) 0; }
+/* Positioned, so what is visually hidden in a row is clipped by a row that scrolls sideways instead of widening the page (R02b-1). */
+.view-head-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-height: calc(56 * var(--px)); padding: calc(12 * var(--px)) 0; }
 .view-head.two-rows .view-head-row:first-child { border-block-end: 1px solid var(--divider); }
-.view-head-row.second { padding-block: calc(12 * var(--px)); }
+/* A bar that wraps keeps the count and the switch level with its first line. */
+.view-head-row.second { align-items: flex-start; padding-block: calc(12 * var(--px)); }
 .view-head-tools { display: flex; flex-wrap: wrap; align-items: center; gap: calc(4 * var(--px)); }
 .view-head-title { display: flex; align-items: center; gap: calc(4 * var(--px)); flex: 1 1 auto; min-width: 0; }
 .view-head-title :is(h1, h2) { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.view-head .view-project { padding-inline-start: calc(8 * var(--px)); color: var(--ink); font: 700 calc(16 * var(--px)) / calc(28 * var(--px)) var(--body); }
+.view-head .view-project { padding-inline-start: calc(8 * var(--px)); color: var(--ink); font: 600 var(--text-lg) / calc(28 * var(--px)) var(--display); letter-spacing: -.011em; }
 .view-head .view-sep { margin-inline: calc(4 * var(--px)); color: var(--faint); }
-.view-head .view-page-name { color: var(--muted); font: 700 calc(16 * var(--px)) / calc(28 * var(--px)) var(--body); white-space: nowrap; }
+.view-head .view-page-name { color: var(--muted); font: 600 var(--text-lg) / calc(28 * var(--px)) var(--display); letter-spacing: -.011em; white-space: nowrap; }
 .view-head :is(h1, h2).view-page-name { padding-inline-start: calc(8 * var(--px)); color: var(--ink); }
 .view-head-actions { display: flex; align-items: center; gap: calc(8 * var(--px)); margin-inline-start: auto; }
 
-/* The view switcher: a 68×32 group, items 32px, the current one tinted. */
-.view-switch { display: flex; gap: calc(4 * var(--px)); border-radius: calc(6 * var(--px)); }
-.view-switch a { display: grid; place-items: center; inline-size: max(calc(32 * var(--px)), var(--target)); block-size: max(calc(32 * var(--px)), var(--target));
-  border-radius: calc(6 * var(--px)); color: var(--muted); }
+/* The view switcher: a 68×32 group, items 32px, the current one tinted with an edge (--current-ring, styles.css). */
+.view-switch { display: flex; gap: calc(4 * var(--px)); border-radius: var(--radius); }
+.view-switch a { display: grid; place-items: center; inline-size: var(--target-lg); block-size: var(--target-lg);
+  border-radius: var(--radius); color: var(--muted); }
 .view-switch a:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
-.view-switch a[aria-current] { background: var(--accent-subtle); color: var(--accent-text); } /* ADR 0133: the current item is tinted, like the navigator's */
+.view-switch a[aria-current] { background: var(--accent-subtle); color: var(--accent-text); }
 /* A saved view's display modes (Board or List, Calendar, Timeline) as the switcher's text items. */
-.view-switch.text a { inline-size: auto; padding-inline: calc(12 * var(--px)); font-size: calc(14 * var(--px)); }
+.view-switch.text a { inline-size: auto; padding-inline: calc(12 * var(--px)); font-size: var(--text-base); }
 
 /* The header's 32px icon buttons: View options, Card properties and the view's "…". */
-.view-head :is(.head-button, .view-head-actions .menu-button, .project-menu) { display: grid; place-items: center; flex: none; inline-size: max(calc(32 * var(--px)), var(--target));
-  block-size: max(calc(32 * var(--px)), var(--target)); min-height: 0; padding: 0; border: 1px solid transparent; border-radius: calc(6 * var(--px));
+.view-head :is(.head-button, .view-head-actions .menu-button, .project-menu) { display: grid; place-items: center; flex: none; inline-size: var(--target-lg);
+  block-size: var(--target-lg); min-height: 0; padding: 0; border: 1px solid transparent; border-radius: var(--radius);
   background: transparent; color: var(--muted); font-weight: 500; }
 .view-head :is(.head-button, .view-head-actions .menu-button, .project-menu):not(:disabled):hover { filter: none; background: var(--hover); color: var(--ink); }
 .view-head :is(.head-button, .menu-button):is(:popover-open, [aria-expanded="true"]) { background: var(--hover); color: var(--ink); }
@@ -36,20 +38,23 @@
 /* Beside the project's name its menu is a chevron, the usual sign that the name opens a menu (the "…" read as nothing). */
 .view-head .view-head-title .project-menu::before {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E"); }
-.view-head .head-primary { white-space: nowrap; min-height: max(calc(32 * var(--px)), var(--target)); padding: 0 calc(12 * var(--px)); border-radius: calc(6 * var(--px)); font-size: calc(13 * var(--px)); font-weight: 400; }
+.view-head .head-primary { white-space: nowrap; min-height: var(--target-lg); padding: 0 calc(12 * var(--px)); border-radius: var(--radius); font-size: var(--text-md); font-weight: 500; }
 
 /* Second row: the regular Filter button, the chips, the count and, on the right, All · Active · Backlog. */
 .view-head .filter-bar { flex: 1 1 16rem; margin: 0; }
-.filter-bar .filter-add { --px: calc(1rem / 14); display: inline-flex; align-items: center; gap: calc(6 * var(--px)); min-height: max(calc(32 * var(--px)), var(--target)); padding: 0 calc(12 * var(--px));
-  border: 1px solid var(--control-line); border-radius: calc(6 * var(--px)); background: transparent; color: var(--ink); font-size: calc(13 * var(--px)); font-weight: 400; }
+.filter-bar .filter-add { --px: calc(1rem / 14); display: inline-flex; align-items: center; gap: calc(6 * var(--px)); min-height: var(--target-lg); padding: 0 calc(12 * var(--px));
+  border: 1px solid var(--control-line); border-radius: var(--radius); background: transparent; color: var(--ink); font-size: var(--text-md); font-weight: 400; }
 .filter-bar .filter-add:not(:disabled):hover { filter: none; background: var(--hover); }
 .filter-bar .filter-add:is(:active, :popover-open) { background: var(--pressed); }
-.view-head .view-count { font-size: calc(13 * var(--px)); }
-.view-head .mode-switch { gap: calc(4 * var(--px)); margin-inline-start: auto; padding: 0; border-radius: calc(6 * var(--px)); background: none; }
-.view-head .mode-switch label { min-height: max(calc(32 * var(--px)), var(--target)); padding-inline: calc(12 * var(--px)); border-radius: calc(6 * var(--px)); color: var(--muted);
-  font-size: calc(14 * var(--px)); font-weight: 400; }
+/* One height and one text size for all that stands in the row: Filter, the chips, the saved view's own chips and the text buttons (R04b-8). */
+.view-head .filter-bar :is(.chip, button.quiet:not(.chip-remove), button:not([class])) { min-height: var(--target-lg); font-size: var(--text-md); }
+.view-head .chip > button { min-height: calc(var(--target-lg) - 2px); font-size: inherit; }
+.view-head .view-count { display: inline-flex; align-items: center; min-block-size: var(--target-lg); font-size: var(--text-md); }
+.view-head .mode-switch { gap: calc(4 * var(--px)); margin-inline-start: auto; padding: 0; border-radius: var(--radius); background: none; }
+.view-head .mode-switch label { min-height: var(--target-lg); padding-inline: calc(12 * var(--px)); border-radius: var(--radius); color: var(--muted);
+  font-size: var(--text-base); font-weight: 400; }
 .view-head .mode-switch label:hover { background: var(--hover); color: var(--ink); }
-.view-head .mode-switch label:has(:checked) { background: var(--accent-subtle); color: var(--accent-text); box-shadow: none; }
+.view-head .mode-switch label:has(:checked) { background: var(--accent-subtle); color: var(--accent-text); }
 
 /* Stacked (ProjectHeader.tsx, ADR 0176): on a phone the name shares its line with the actions, on two lines of its own when it is
    long, and the second row holds everything that changes what the page shows, scrolling sideways rather than wrapping. */
@@ -74,8 +79,7 @@
 .view-head.stacked .view-head-row.second[data-more~="start"][data-more~="end"] { mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }
 
 /* The header's popovers: View options (280px) and Card properties (200px, switches). */
-.popover.head-pop { --px: calc(1rem / 14); min-width: calc(200 * var(--px)); padding: calc(12 * var(--px)) calc(16 * var(--px)); border-radius: calc(8 * var(--px));
-  box-shadow: 0 0 calc(8 * var(--px)) light-dark(rgb(0 0 0 / .2), rgb(0 0 0 / .5)); }
+.popover.head-pop { --px: calc(1rem / 14); min-width: calc(200 * var(--px)); padding: calc(12 * var(--px)) calc(16 * var(--px)); }
 /* Export CSV: its words where the header has room, its icon where it has not (P08-004). */
 .export-csv .icon { display: none; }
 @media (max-width: 650px) {
@@ -90,15 +94,22 @@
 .export-pop .export-done:not(:empty) { margin-block-start: calc(8 * var(--px)); }
 .popover.head-pop.wide { min-width: min(calc(360 * var(--px)), calc(100vw - 16px)); }
 .card-props { display: grid; gap: 0; }
-.card-props .restore { justify-self: end; min-height: max(calc(28 * var(--px)), var(--target)); padding: 0 calc(4 * var(--px)); background: transparent; color: var(--ink); font-size: calc(12 * var(--px)); font-weight: 400; }
-.card-props .switch-row { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--px)); min-height: max(calc(36 * var(--px)), var(--target)); color: var(--ink); font-size: calc(14 * var(--px)); }
+.card-props .restore { justify-self: end; min-height: max(calc(28 * var(--px)), var(--target)); padding: 0 calc(4 * var(--px)); background: transparent; color: var(--ink); font-size: var(--text-sm); font-weight: 400; }
+.card-props .switch-row { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--px)); min-height: max(calc(36 * var(--px)), var(--target)); color: var(--ink); font-size: var(--text-base); }
 .card-props input[role="switch"] { appearance: none; position: relative; flex: none; inline-size: calc(36 * var(--px)); block-size: calc(20 * var(--px)); min-height: 0; margin: 0;
-  border-radius: calc(10 * var(--px)); background: var(--control-line); cursor: pointer; transition: background-color .15s; }
+  border-radius: 999px; background: var(--control-line); cursor: pointer; }
 .card-props input[role="switch"]::before { content: ""; position: absolute; inset: calc(2 * var(--px)) auto auto calc(2 * var(--px)); inline-size: calc(16 * var(--px)); block-size: calc(16 * var(--px));
-  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: translate .15s; }
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: translate var(--fast) var(--ease); }
 .card-props input[role="switch"]:checked { background: var(--accent); }
-.card-props input[role="switch"]:checked::before { translate: calc(16 * var(--px)) 0; }
+.card-props input[role="switch"]:checked::before { translate: calc(16 * var(--px)) 0; background: var(--on-accent); }
 .card-props input[role="switch"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Track and knob are backgrounds, which forced colours take away: they get the system's own colours (R04b-1). */
+@media (forced-colors: active) {
+  .card-props input[role="switch"] { forced-color-adjust: none; border: 1px solid ButtonText; background: ButtonFace; }
+  .card-props input[role="switch"]::before { inset: 1px auto auto 1px; background: ButtonText; box-shadow: none; }
+  .card-props input[role="switch"]:checked { border-color: Highlight; background: Highlight; }
+  .card-props input[role="switch"]:checked::before { background: HighlightText; }
+}
 
 /* ── Board: 320px columns that touch, 8px between cards. ── */
 /* The columns scroll in their own area under the header, so the header, the filter bar and the
@@ -396,7 +407,8 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   .column-strip [data-category="done"] { --col-icon: var(--cat-done); }
   .column-strip [data-category="canceled"] { --col-icon: var(--cat-canceled); }
   .column-strip .icon { flex: none; color: var(--col-icon); }
-  .column-strip .count { display: inline-grid; place-items: center; min-inline-size: calc(20 * var(--px)); padding: 0 calc(6 * var(--px)); border-radius: 999px;
+  /* As wide as two digits from the start, so the names beside it stay put when the count replaces the "…". */
+  .column-strip .count { display: inline-grid; place-items: center; min-inline-size: calc(26 * var(--px)); padding: 0 calc(6 * var(--px)); border-radius: 999px;
     background: var(--hover); color: var(--muted); font-size: var(--text-sm); font-weight: 600; line-height: 1.5; }
 }
 
@@ -407,7 +419,8 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   /* The board is what is left of the window, however low: with a least height the page scrolled around it too (R04-14). */
   .board-wrap { min-block-size: 0; }
   .view-head.two-rows { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; column-gap: calc(8 * var(--px)); margin-block-end: .5rem; }
-  .view-head.two-rows > .view-head-row { flex: 1 0 100%; padding-block: calc(6 * var(--px)); }
+  .view-head > .view-head-row { padding-block: calc(6 * var(--px)); }
+  .view-head.two-rows > .view-head-row { flex: 1 0 100%; }
   @container (min-width: 54rem) {
     .view-head.two-rows > .view-head-row { display: contents; }
     .view-head.two-rows > .view-head-row > * { flex: none; margin-block: calc(6 * var(--px)); }
@@ -416,8 +429,11 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
     .view-head.two-rows :is(.view-sep, .view-sep + .view-page-name) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
     .view-head.two-rows .filter-bar { flex: 1 1 7rem; flex-wrap: nowrap; min-width: 7rem; overflow-x: auto; scrollbar-width: none; }
     .view-head.two-rows .filter-bar > * { flex: none; }
-    .view-head.two-rows .filter-bar .chips { flex-wrap: nowrap; }
+    .view-head.two-rows .filter-bar .chips:not(:empty) { display: flex; flex-wrap: nowrap; }
     .view-head.two-rows .filter-bar .filter-add { order: -1; }
+    .view-head.two-rows .filter-bar[data-more~="end"] { mask-image: linear-gradient(to left, transparent, #000 2.5rem); }
+    .view-head.two-rows .filter-bar[data-more~="start"] { mask-image: linear-gradient(to right, transparent, #000 2.5rem); }
+    .view-head.two-rows .filter-bar[data-more~="start"][data-more~="end"] { mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }
     .view-head.two-rows .view-head-actions { order: 1; }
   }
   @container (min-width: 54rem) and (max-width: 66rem) { .view-head.two-rows .view-count { display: none; } }
@@ -428,10 +444,14 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .head-pop .view-options > .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, calc(190 * var(--px))); align-items: center; gap: calc(12 * var(--px)); }
 /* Touch fields are 16px, too wide for a value beside its label. */
 @media (pointer: coarse) { .head-pop .view-options > .field { grid-template-columns: minmax(0, 1fr); gap: calc(4 * var(--px)); } }
-.head-pop .view-options > .field > span { color: var(--ink); font-size: calc(14 * var(--px)); font-weight: 400; }
-.head-pop .view-options select { min-height: max(calc(32 * var(--px)), var(--target)); padding: 0 calc(8 * var(--px)); border: 1px solid var(--control-line); border-radius: calc(6 * var(--px));
-  background-color: transparent; color: var(--ink); font-size: calc(13 * var(--px)); }
+.head-pop .view-options > .field > span { color: var(--ink); font-size: var(--text-base); font-weight: 400; }
+.head-pop .view-options select { min-height: var(--target-lg); padding: 0 calc(8 * var(--px)); border: 1px solid var(--control-line); border-radius: var(--radius);
+  background-color: transparent; color: var(--ink); font-size: var(--text-md); }
 .head-pop .view-options > :is(.field, fieldset) + :is(button, .secondary) { margin-block-start: calc(4 * var(--px)); border-block-start: 1px solid var(--divider); }
+/* "Save as view…" stays in view under a long list of properties (R02b-27); a focused property scrolls clear of it. */
+.popover.head-pop:has(.view-options-foot) { scroll-padding-block-end: calc(var(--target) + 24 * var(--px)); }
+.head-pop .view-options-foot { position: sticky; inset-block-end: calc(-12 * var(--px)); z-index: 1; display: grid; justify-items: start; margin: 0 calc(-16 * var(--px)) calc(-12 * var(--px));
+  padding: calc(10 * var(--px)) calc(16 * var(--px)) calc(12 * var(--px)); border-block-start: 1px solid var(--divider); background: var(--overlay-bg); }
 .board .pop-marks { display: contents; }
 
 /* Labels page (ADR 0091). */

@@ -42,7 +42,6 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
       popover?.hidePopover();
       setOpen(true);
     }}>Save as view…</button>
-    <p className="hint">To export these issues as CSV, save them as a view: a saved view’s page has Export CSV.</p>
     {open && createPortal(<Dialog title="Save as view" returnFocus={() => opener.current} onClose={close}>
       <Form action={action} submit={(fields) => {
         void action.run(async () => {

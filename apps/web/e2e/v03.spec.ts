@@ -36,11 +36,11 @@ async function signIn(page: Page) {
 test("connect a private Git host, see checks, and create a branch (B02, B03, B05)", async ({ page }) => {
   const { workspace, project } = await signIn(page);
   await page.goto(`/?workspace=${workspace}&settings=github`);
-  const form = page.getByRole("group", { name: "Add a connection" });
+  const form = page.getByRole("group", { name: "New connection" });
   await form.getByLabel("Token (read-only Contents, Pull requests, Commit statuses)").fill("fakegit-token");
   await form.getByLabel("API URL (GitHub Enterprise Server only)").fill("https://fakegit:8443");
-  await form.getByRole("button", { name: "Add connection" }).click();
-  await expect(page.getByRole("region", { name: "Settings" }).getByRole("status")).toContainText("Connection added");
+  await form.getByRole("button", { name: "Create connection" }).click();
+  await expect(page.getByRole("region", { name: "Settings" }).getByRole("status")).toContainText("Connection created");
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByLabel("Repository (owner/name, or group/subgroup/project on GitLab)").fill("acme/widgets");
   await page.getByRole("button", { name: "Add repository" }).click();

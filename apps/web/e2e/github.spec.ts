@@ -18,7 +18,7 @@ test("admin connects GitHub and an issue shows and refreshes a linked pull reque
   await page.getByRole("link", { name: "Git", exact: true }).click();
 
   await page.getByLabel(/^Token/u).fill(token);
-  await page.getByRole("button", { name: "Add connection" }).click();
+  await page.getByRole("button", { name: "Create connection" }).click();
   await expect(page.getByText("Secret (shown once):")).toBeVisible();
   await expect(page.getByRole("cell", { name: /^OK, last checked/u })).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();

@@ -24,7 +24,9 @@ async function createToken(page: Page, scope: string) {
   if (scope === "issues:write") await write.check();
   await form.getByRole("button", { name: "Create token" }).click();
   const shown = page.getByRole("status").filter({ hasText: "won’t be shown again" });
-  await expect(shown).toBeVisible();
+  // It takes focus in the middle of the window, wherever the form's button was (R08-1).
+  await expect(shown).toBeFocused();
+  await expect(shown).toBeInViewport({ ratio: 1 });
   const secret = (await shown.locator("code").textContent()) ?? "";
   expect(secret).toMatch(/^schoty_pat_/u);
   return { shown, secret };
@@ -52,7 +54,7 @@ test("create a service identity and a token shown once (V4-1, C01)", async ({ pa
 
   await shown.getByRole("button", { name: "Done" }).click();
   await expect(page.getByText(secret)).toHaveCount(0);
-  await expect(tokens.getByRole("list", { name: "Tokens of Build bot" })).toContainText("issues:read token");
+  await expect(tokens.getByRole("table", { name: "Tokens of Build bot" })).toContainText("issues:read token");
 
   // Disabling the identity revokes the token.
   await settings.getByRole("button", { name: "Disable Build bot" }).click();
@@ -78,7 +80,10 @@ test("create and revoke a personal API token (V4-1)", async ({ page }) => {
 
   await section.getByRole("button", { name: "Revoke issues:write token" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Revoke", exact: true }).click();
-  await expect(section).toContainText("Revoked");
+  // A revoked token goes out of the way; it can still be seen (R08-13).
+  await expect(section.getByRole("button", { name: "Revoke issues:write token" })).toHaveCount(0);
+  await section.getByRole("button", { name: /^Show revoked/u }).click();
+  await expect(section.getByRole("row", { name: /issues:write token/u }).first()).toContainText("Revoked");
   expect((await page.request.get(`/api/v4/workspaces/${workspace}`, auth)).status()).toBe(401);
 });
 
@@ -86,15 +91,15 @@ test("configure an AI provider and a budget, then summarize and suggest subtasks
   const workspace = await signIn(page);
   await page.goto(`/?workspace=${workspace}&settings=ai-providers`);
   const providers = page.getByRole("region", { name: "AI providers" });
-  await providers.getByRole("button", { name: "Add provider" }).click();
+  await providers.getByRole("button", { name: "Create provider" }).click();
   const form = providers.getByRole("group", { name: "New provider" });
   await form.getByLabel("Provider name").fill("Fake model");
   await form.getByLabel("Kind").selectOption("openai_compatible");
   await form.getByLabel("Base URL").fill("https://fakegit:8443");
   await form.getByLabel("Model").fill("fake-1");
   await form.getByLabel(/API key/u).fill("fake-ai-key");
-  await form.getByLabel("Input price per million tokens (minor units)").fill("300");
-  await form.getByLabel("Output price per million tokens (minor units)").fill("1500");
+  await form.getByLabel("Input price").fill("300");
+  await form.getByLabel("Output price").fill("1500");
   await form.getByRole("checkbox", { name: "Description" }).check();
   await form.getByRole("button", { name: "Create provider" }).click();
   const row = providers.getByRole("row", { name: /Fake model/u });
@@ -110,6 +115,16 @@ test("configure an AI provider and a budget, then summarize and suggest subtasks
   await create.getByLabel("Token limit").fill("1000000");
   await create.getByRole("button", { name: "Create budget" }).click();
   await expect(budgets.getByRole("row", { name: /Workspace/u })).toContainText("1,000,000 tokens");
+  // Editing opens under the row and takes focus; Escape and Cancel give it back to Edit (R09a-1).
+  const edit = budgets.getByRole("button", { name: "Edit Workspace monthly" });
+  await edit.click();
+  const limits = budgets.getByRole("form", { name: "Limits of Workspace monthly" });
+  await expect(limits.getByLabel("Cost limit")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await limits.getByRole("button", { name: "Cancel" }).click();
+  await expect(edit).toBeFocused();
   result = await new AxeBuilder({ page }).include(".settings").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
@@ -168,7 +183,7 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   // Workspace settings › Agent profiles.
   await page.goto(`/?workspace=${workspace}&settings=agent-profiles`);
   const profiles = page.getByRole("region", { name: "Agent profiles" });
-  await profiles.getByRole("button", { name: "Add agent profile" }).click();
+  await profiles.getByRole("button", { name: "Create agent profile" }).click();
   const form = profiles.getByRole("group", { name: "New agent profile" });
   await form.getByLabel("Service identity").selectOption({ label: "Coding agent" });
   await form.getByLabel("Agent name").fill("Coder");

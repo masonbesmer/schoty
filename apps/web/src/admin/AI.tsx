@@ -1,14 +1,18 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { api, check, data, message, pages, versionTag } from "../api.ts";
-import { focusSoon } from "../focus.ts";
+import { Fragment, useState } from "react";
+import { announce } from "../announce.tsx";
+import { api, check, data, pages, versionTag } from "../api.ts";
+import { focusAfter, focusSoon, nextRow } from "../focus.ts";
 import { Alert, Form, FormError, val, type Action } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
+import { LoadFailed } from "../LoadFailed.tsx";
+import { PageLoading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
+import { cut } from "../tooltip.ts";
 import { currencyClash } from "./budgets.ts";
 
 type Provider = components["schemas"]["ModelProvider"];
@@ -61,25 +65,28 @@ export function AIProviders() {
     <p className="muted">Members can send the issue fields a provider allows for summaries and suggested sub-issues.
       Plain http works only for hosts the server operator lists in SCHOTY_AI_PRIVATE_HOSTS. Keys are stored encrypted and never shown again.</p>
     <Alert>{action.error}</Alert>
-    {list.error && <Alert>{message(list.error)}</Alert>}
+    {list.isPending && <PageLoading>Loading AI providers…</PageLoading>}
+    {list.error && <LoadFailed inline what="The AI providers" error={list.error} busy={list.isFetching} onRetry={() => list.refetch()} />}
     {list.data && list.data.length > 0 && <TableScroll label="Providers" actions cards="wide"><table className="issues">
       <thead><tr><th scope="col">Name</th><th scope="col">Model</th><th scope="col">Key</th>
         <th scope="col">Price per million tokens</th><th scope="col">Allowed fields</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{list.data.map((p) => <tr key={p.id}>
         <td><div className="provider-name">{p.name}<div className="hint muted">{kindLabel(p.kind)}</div></div></td>
-        <td><div className="provider-model"><code>{p.model}</code><div className="hint">{p.baseUrl}</div></div></td>
+        <td><div className="provider-model"><code {...cut(p.model)}>{p.model}</code><div className="hint" {...cut(p.baseUrl)}>{p.baseUrl}</div></div></td>
         <td>{p.hasKey ? "Stored" : "None"}</td>
-        <td>{money(p.inputPriceMinor, p.currency)} in · {money(p.outputPriceMinor, p.currency)} out{p.priceVersion && ` (${p.priceVersion})`}</td>
+        <td><div className="provider-price">{money(p.inputPriceMinor, p.currency)} in · {money(p.outputPriceMinor, p.currency)} out{p.priceVersion && <div className="hint">{p.priceVersion}</div>}</div></td>
         <td>{p.allowedFields.length ? assistFields.filter((a) => p.allowedFields.includes(a.id)).map((a) => a.label).join(", ") : "None"}</td>
         <td>{p.enabled ? "Enabled" : "Disabled"}</td>
         <td className="actions">
           <button id={`edit-provider-${p.id}`} className="secondary" onClick={() => { setEditing((now) => typeof now === "object" && now.id === p.id ? now : p); focusSoon("provider-form-title"); }}>Edit<span className="visually-hidden"> {p.name}</span></button>
-          <button className="quiet danger" disabled={action.busy} onClick={() => {
+          <button className="quiet danger" disabled={action.busy} onClick={(event) => {
+            const next = nextRow(event.currentTarget);
             ask({ title: `Delete the provider ${p.name}?`, detail: "Its key is deleted; usage records stay.", action: "Delete" }, () => {
               action.run(async () => {
                 check(await api.DELETE("/workspaces/{workspace}/model-providers/{provider}", { params: { path: { workspace, provider: p.id }, header: { "If-Match": versionTag(p.version) } } }));
                 if (editing !== "new" && editing?.id === p.id) setEditing(undefined);
                 await refresh();
+                focusSoon(next()?.id ?? "add-provider");
               });
             });
           }}>Delete<span className="visually-hidden"> {p.name}</span></button>
@@ -87,8 +94,8 @@ export function AIProviders() {
       </tr>)}</tbody>
     </table></TableScroll>}
     {list.data?.length === 0 && <p className="muted">No providers yet.</p>}
-    {editing === undefined
-      ? <button id="add-provider" type="button" onClick={() => { setEditing("new"); focusSoon("provider-form-title"); }}>Add provider</button>
+    {list.data && (editing === undefined
+      ? <button id="add-provider" type="button" onClick={() => { setEditing("new"); focusSoon("provider-form-title"); }}>Create provider</button>
       : <ProviderForm key={editing === "new" ? "new" : editing.id} provider={editing === "new" ? undefined : editing} action={action}
         onCancel={() => { setEditing(undefined); focusSoon(editing === "new" ? "add-provider" : `edit-provider-${editing.id}`); }}
         onSubmit={(body) => {
@@ -100,11 +107,13 @@ export function AIProviders() {
                 params: { path: { workspace, provider: editing.id }, header: { "If-Match": versionTag(editing.version) } }, body,
               }));
             }
+            announce(`Provider ${body.name ?? ""} ${editing === "new" ? "created" : "saved"}.`);
+            // The table grows first: focus then brings the button into view where it stays.
+            await refresh();
             setEditing(undefined);
             focusSoon(editing === "new" ? "add-provider" : `edit-provider-${editing.id}`);
-            await refresh();
           });
-        }} />}
+        }} />)}
   </section>;
 }
 
@@ -149,13 +158,14 @@ function ProviderForm({ provider, action, onSubmit, onCancel }: {
     </label>
     {provider?.hasKey && keyOptional && <label className="check"><input type="checkbox" name="clearKey" /> Remove the stored key</label>}
     <div className="row">
-      <label className="field"><span>Input price per million tokens (minor units)</span>
-        <input name="inputPrice" type="number" min={0} max={1_000_000_000} step={1} required defaultValue={provider?.inputPriceMinor ?? 0} /></label>
-      <label className="field"><span>Output price per million tokens (minor units)</span>
-        <input name="outputPrice" type="number" min={0} max={1_000_000_000} step={1} required defaultValue={provider?.outputPriceMinor ?? 0} /></label>
+      <label className="field"><span>Input price</span>
+        <input name="inputPrice" aria-describedby="provider-price-hint" type="number" min={0} max={1_000_000_000} step={1} required defaultValue={provider?.inputPriceMinor ?? 0} /></label>
+      <label className="field"><span>Output price</span>
+        <input name="outputPrice" aria-describedby="provider-price-hint" type="number" min={0} max={1_000_000_000} step={1} required defaultValue={provider?.outputPriceMinor ?? 0} /></label>
       <label className="field"><span>Currency</span><input name="currency" required pattern="[A-Za-z]{3}" maxLength={3} defaultValue={provider?.currency ?? "USD"} /></label>
       <label className="field"><span>Price version</span><input name="priceVersion" maxLength={100} defaultValue={provider?.priceVersion} /></label>
     </div>
+    <p id="provider-price-hint" className="hint">Per million tokens, in the currency’s smallest unit: 300 = $3.00.</p>
     <fieldset className="checks">
       <legend>Issue fields this provider may receive</legend>
       <div className="check-row">{assistFields.map((a) => <label key={a.id} className="check">
@@ -201,6 +211,9 @@ export function Budgets() {
   });
   if (!admin) return <Forbidden what="budgets" />;
   const refresh = () => client.invalidateQueries({ queryKey: key });
+  // The rows name members, so they wait for them too; without them a row falls back to the member's id.
+  const loading = list.isPending || (!!list.data && members.isPending);
+  const stopEditing = (id: string) => { setEditing(undefined); focusSoon(`edit-budget-${id}`); };
   const people = (members.data ?? []).filter((m) => m.kind === "person");
   const agents = (members.data ?? []).filter((m) => m.kind === "service");
   const target = (b: Budget) => {
@@ -216,54 +229,62 @@ export function Budgets() {
 
   return <section className="panel" aria-labelledby="budgets-title">
     {action.dialog}
-    <h2 id="budgets-title">Budgets</h2>
+    <h2 id="budgets-title" tabIndex={-1}>Budgets</h2>
     <p className="muted">Every AI request and agent run reserves its estimated cost against every budget that applies before it starts,
       and is refused if any would be exceeded. Spend includes open reservations; unknown costs count their estimate.</p>
     <Alert>{action.error}</Alert>
-    {list.error && <Alert>{message(list.error)}</Alert>}
-    {list.data && list.data.length > 0 && <TableScroll label="Budget list" actions cards><table className="issues">
+    {loading && <PageLoading>Loading budgets…</PageLoading>}
+    {list.error && <LoadFailed inline what="The budgets" error={list.error} busy={list.isFetching} onRetry={() => list.refetch()} />}
+    {!loading && list.data && list.data.length > 0 && <TableScroll label="Budget list" actions cards><table className="issues">
       <thead><tr><th scope="col">Scope</th><th scope="col">Period</th><th scope="col">Spent</th><th scope="col">Limit</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{list.data.map((b) => {
         const name = `${scopeLabel[b.scope]}${b.scopeId ? ` ${target(b)}` : ""} ${b.period}`;
-        return <tr key={b.id}>
+        return <Fragment key={b.id}><tr>
           <td>{scopeLabel[b.scope]}{b.scopeId && <> · {target(b)}</>}</td>
           <td>{b.period === "monthly" ? "This month" : "Total"}</td>
           <td>{money(b.spentMinor, b.currency)} · {b.spentTokens.toLocaleString()} tokens
             {/* When it was passed says nothing once the limit was raised above the spend again (P23-011). */}
             {b.breachedAt && overLimit(b) && <><br /><strong>Limit passed {formatDateTime(b.breachedAt)}</strong></>}</td>
-          <td>{editing === b.id
-            ? <Form className="inline-form" aria-label={`Limits of ${name}`} action={action} fieldset={false} submit={(fields) => {
-              const body = limits(fields);
-              if (noLimit(body)) { action.fail(noLimitText, "limitMinor"); return; }
-              action.run(async () => {
-                data(await api.PUT("/workspaces/{workspace}/budgets/{budget}", { params: { path: { workspace, budget: b.id }, header: { "If-Match": versionTag(b.version) } }, body }));
-                setEditing(undefined);
-                await refresh();
-              });
-            }}>
-              <LimitFields budget={b} />
-              <FormError />
-              <button type="submit" disabled={action.busy}>Save limits</button>
-              <button type="button" className="secondary" onClick={() => { setEditing(undefined); }}>Cancel</button>
-            </Form>
-            : <>{b.limitMinor !== undefined && money(b.limitMinor, b.currency)}{b.limitMinor !== undefined && b.limitTokens !== undefined && " · "}
-              {b.limitTokens !== undefined && `${b.limitTokens.toLocaleString()} tokens`}</>}</td>
-          <td className="actions">
-            {editing !== b.id && <button className="secondary" onClick={() => { setEditing(b.id); }}>Edit<span className="visually-hidden"> {name}</span></button>}
-            <button className="quiet danger" disabled={action.busy} onClick={() => {
-              ask({ title: `Delete the ${name} budget?`, action: "Delete" }, () => {
+          <td>{b.limitMinor !== undefined && money(b.limitMinor, b.currency)}{b.limitMinor !== undefined && b.limitTokens !== undefined && " · "}
+            {b.limitTokens !== undefined && `${b.limitTokens.toLocaleString()} tokens`}</td>
+          <td className="actions">{editing !== b.id && <>
+            <button id={`edit-budget-${b.id}`} className="secondary" onClick={() => { setEditing(b.id); focusSoon(`budget-limit-${b.id}`); }}>Edit<span className="visually-hidden"> {name}</span></button>
+            <button className="quiet danger" disabled={action.busy} onClick={(event) => {
+              const next = nextRow(event.currentTarget);
+              ask({ title: `Delete the ${name} budget?`, detail: "Requests are no longer checked against this limit. Usage records stay.", action: "Delete" }, () => {
                 action.run(async () => {
                   check(await api.DELETE("/workspaces/{workspace}/budgets/{budget}", { params: { path: { workspace, budget: b.id }, header: { "If-Match": versionTag(b.version) } } }));
                   await refresh();
+                  focusSoon(next()?.id ?? "budgets-title");
                 });
               });
             }}>Delete<span className="visually-hidden"> {name}</span></button>
-          </td>
-        </tr>;
+          </>}</td>
+        </tr>
+        {editing === b.id && <tr className="detail-row"><td colSpan={5}>
+          <Form className="budget-edit" aria-label={`Limits of ${name}`} action={action} onKeyDown={(event) => { if (event.key === "Escape" && !action.busy) { event.stopPropagation(); stopEditing(b.id); } }} submit={(fields) => {
+            const body = limits(fields);
+            if (noLimit(body)) { action.fail(noLimitText, "limitMinor"); return; }
+            action.run(async () => {
+              data(await api.PUT("/workspaces/{workspace}/budgets/{budget}", { params: { path: { workspace, budget: b.id }, header: { "If-Match": versionTag(b.version) } }, body }));
+              await refresh();
+              stopEditing(b.id);
+              announce(`Limits of the ${name} budget saved.`);
+            });
+          }}>
+            <LimitFields budget={b} />
+            <FormError />
+            <div className="actions">
+              <button type="submit">Save limits</button>
+              <button type="button" className="secondary" onClick={() => { stopEditing(b.id); }}>Cancel</button>
+            </div>
+          </Form>
+        </td></tr>}</Fragment>;
       })}</tbody>
     </table></TableScroll>}
-    {list.data?.length === 0 && <p className="muted">No budgets. AI requests are not limited.</p>}
-    <Form action={action} submit={(f, form) => {
+    {!loading && list.data?.length === 0 && <p className="muted">No budgets. AI requests are not limited.</p>}
+    {/* Out of view, not gone, while a budget is edited: the page has one form to finish, and what was typed here stays. */}
+    {!loading && list.data && <Form hidden={editing !== undefined} action={action} submit={(f, form) => {
       const scopeId = val(f, "scopeId");
       const body = { ...limits(f), scope, period: val(f, "period") as "monthly" | "total", ...(scope !== "workspace" && scopeId && { scopeId }) };
       if (noLimit(body)) { action.fail(noLimitText, "limitMinor"); return; }
@@ -273,11 +294,13 @@ export function Budgets() {
           form.reset();
           setScope("workspace");
           await refresh();
+          focusAfter("budgets-title");
+          announce("Budget created.");
         });
       };
       const clash = currencyClash(body, list.data ?? [], providers.data ?? []);
       if (clash.length === 0) { create(); return; }
-      ask({ title: `Create a budget in ${body.currency}?`, action: "Create budget", detail: `Spend in one currency cannot count against a budget in another. ${clash.join(" ")} Where both apply, agent runs and AI requests are refused until they agree.` }, create);
+      ask({ title: `Create a budget in ${body.currency}?`, action: "Create budget", tone: "primary", detail: `Spend in one currency cannot count against a budget in another. ${clash.join(" ")} Where both apply, agent runs and AI requests are refused until they agree.` }, create);
     }}>
       <legend>New budget</legend>
       <div className="row">
@@ -293,17 +316,22 @@ export function Budgets() {
           <select name="period" defaultValue="monthly"><option value="monthly">Monthly (UTC)</option><option value="total">Total</option></select>
         </label>
       </div>
-      <div className="row"><LimitFields /></div>
+      <LimitFields />
       <FormError />
       <button type="submit">Create budget</button>
-    </Form>
+    </Form>}
   </section>;
 }
 
+/** The limits of a new budget or of `budget`, whose first field has an id to focus. */
 function LimitFields({ budget }: { budget?: Budget }) {
+  const hint = `budget-limit-hint-${budget?.id ?? "new"}`;
   return <>
-    <label className="field"><span>Cost limit (minor units)</span><input name="limitMinor" type="number" min={0} step={1} defaultValue={budget?.limitMinor} /></label>
-    <label className="field"><span>Token limit</span><input name="limitTokens" type="number" min={0} step={1} defaultValue={budget?.limitTokens} /></label>
-    <label className="field"><span>Currency</span><input name="currency" required pattern="[A-Za-z]{3}" maxLength={3} defaultValue={budget?.currency ?? "USD"} readOnly={budget !== undefined} /></label>
+    <div className="row">
+      <label className="field"><span>Cost limit</span><input {...budget && { id: `budget-limit-${budget.id}` }} name="limitMinor" type="number" min={0} step={1} defaultValue={budget?.limitMinor} aria-describedby={hint} /></label>
+      <label className="field"><span>Token limit</span><input name="limitTokens" type="number" min={0} step={1} defaultValue={budget?.limitTokens} /></label>
+      <label className="field"><span>Currency</span><input name="currency" required pattern="[A-Za-z]{3}" maxLength={3} defaultValue={budget?.currency ?? "USD"} readOnly={budget !== undefined} /></label>
+    </div>
+    <p id={hint} className="hint">Cost limit in the currency’s smallest unit: 2500 = $25.00.</p>
   </>;
 }

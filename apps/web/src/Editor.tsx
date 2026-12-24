@@ -5,7 +5,7 @@ import type { RichTextDoc } from "@schoty/sdk";
 import type { JSONContent, Editor as Tiptap } from "@tiptap/core";
 import { BubbleMenu } from "@tiptap/extension-bubble-menu";
 import { Placeholder } from "@tiptap/extensions";
-import { Fragment, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import "./css/code.css";
 import "./css/editor.css";
@@ -17,7 +17,7 @@ import { AttachIcon, EmojiIcon, FormatLinkIcon, MentionIcon, MoreIcon, TableIcon
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { shortcutKey } from "./keyboard.ts";
 import { besideLine } from "./mentionPlace.ts";
-import { onResize, visibleArea } from "./overlay.ts";
+import { onResize, pageWidth, visibleArea } from "./overlay.ts";
 import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
 import { href, navigate, plainClick, type Route } from "./route.ts";
@@ -37,6 +37,13 @@ type Formula = { latex: string; apply: (latex: string) => void };
 
 /** Opens an address in a new tab without telling it where the reader came from. */
 const openTab = (address: string) => { window.open(address, "_blank", "noopener,noreferrer"); };
+
+/**
+ * Escape in the Formula dialog, and leaving the file chooser without a file, are `cancel` events that React passes up to
+ * the dialog an editor may stand in (Edit comment), which would close too: they end at the editor's root. Spread, as
+ * React's types know `onCancel` on a <dialog> only.
+ */
+const ownCancel = { onCancel: (event: SyntheticEvent) => { event.stopPropagation(); } };
 
 /**
  * Mounts the shared Tiptap schema (ADR 0085). Content is built from JSON nodes; no HTML is rendered.
@@ -265,9 +272,7 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
       dom.setAttribute("data-suggesting", "");
     } else for (const name of ["aria-controls", "aria-activedescendant", "data-suggesting"]) dom.removeAttribute(name);
   }, [editor, suggesting, current, listId]);
-  // Escape in the Formula dialog, and leaving the file chooser without a file, are `cancel` events that React passes up to
-  // the dialog this editor may stand in (New issue, Edit comment), which would close too.
-  return <div className="rich-editor" onCancel={(event) => { event.stopPropagation(); }}>
+  return <div className="rich-editor" {...ownCancel}>
     <div ref={element} className="editor" />
     {editor && createPortal(<FormatMenu editor={editor} menu={menuElement} linking={linking} />, menuElement)}
     {suggesting && <MentionSuggestions id={listId} suggesting={suggesting} current={current} />}
@@ -290,7 +295,7 @@ function MentionSuggestions({ id, suggesting, current }: { id: string; suggestin
     const rect = suggesting.rect;
     if (!rect) return;
     popover.style.inset = "auto";
-    popover.style.left = `${String(Math.max(8, Math.min(rect.left, innerWidth - popover.offsetWidth - 8)))}px`;
+    popover.style.left = `${String(Math.max(8, Math.min(rect.left, pageWidth() - popover.offsetWidth - 8)))}px`;
     // Beside the line being typed, never over it: a list taller than the room there scrolls.
     const list = popover.querySelector("ul");
     if (list) list.style.maxHeight = "";

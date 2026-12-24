@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 
@@ -29,14 +29,21 @@ export function Confirmer() {
 
 function Asking({ question }: { question: NonNullable<typeof open> }) {
   const [typed, setTyped] = useState("");
+  const note = useId();
+  const name = question.typed?.trim();
+  // What is typed so far may still become the name; anything else is told at once, since the button cannot say why it is off.
+  const wrong = name !== undefined && !name.startsWith(typed.trim());
   // The dialog leaves the page and focus goes back to the button that asked before any action runs, so the action knows it.
   const cancel = () => { flushSync(() => { show(undefined); }); };
   return <Dialog title={question.title} onClose={cancel}>
     {question.detail && <p>{question.detail}</p>}
-    {question.typed !== undefined && <label className="field"><span>Type <code>{question.typed}</code> to confirm</span>
-      <input value={typed} data-autofocus autoComplete="off" spellCheck={false} onChange={(event) => { setTyped(event.target.value); }} /></label>}
+    {name !== undefined && <>
+      <label className="field"><span>Type <code>{name}</code> to confirm</span>
+        <input value={typed} data-autofocus autoComplete="off" spellCheck={false} aria-describedby={note} onChange={(event) => { setTyped(event.target.value); }} /></label>
+      <p id={note} role="status" className="hint typed-note">{wrong ? "That does not match. Capital letters count." : "Type the whole name. Capital letters count."}</p>
+    </>}
     <DialogActions safe={question.typed === undefined} {...(question.dismiss && { cancel: question.dismiss })}>
-      <button type="button" {...(question.tone !== "primary" && { className: "danger-fill" })} disabled={question.typed !== undefined && typed.trim() !== question.typed.trim()}
+      <button type="button" {...(question.tone !== "primary" && { className: "danger-fill" })} disabled={name !== undefined && typed.trim() !== name}
         onClick={() => { cancel(); question.onConfirm(); }}>{question.action}</button>
     </DialogActions>
   </Dialog>;

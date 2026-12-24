@@ -1,11 +1,16 @@
+import "./css/tokens.css";
 import type { components } from "@schoty/sdk";
-import { useEffect, useId, useState } from "react";
-import { message } from "./api.ts";
-import { Alert, Form, FormError, val } from "./forms.tsx";
+import { useEffect, useId, useRef, useState } from "react";
+import { Alert, CopyButton, Form, FormError, val } from "./forms.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { ask } from "./confirm.tsx";
+import { focusSoon, nextRow } from "./focus.ts";
 import { formatDate, formatDateTime } from "./time.ts";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { PageLoading } from "./loading.tsx";
+import { ShownOnce } from "./ShownOnce.tsx";
+import { TableScroll } from "./Table.tsx";
+import { inUse, oldTokens } from "./tokenState.ts";
 
 type Token = components["schemas"]["APIToken"];
 type Scope = components["schemas"]["APITokenScope"];
@@ -27,15 +32,19 @@ const scopes: { id: Scope; label: string }[] = [
 const lifetimes = [30, 90, 365];
 const mcpURL = `${window.location.origin}/mcp`;
 
-function state(token: Token) {
-  if (token.revokedAt) return "Revoked";
-  if (token.expiresAt && new Date(token.expiresAt) <= new Date()) return "Expired";
-  return token.expiresAt ? `Expires ${formatDate(token.expiresAt)}` : "No expiry";
+const scopeLabels = (token: Token) => token.scopes.map((id) => scopes.find((scope) => scope.id === id)?.label ?? id).join(", ");
+const day = (at: string) => <time dateTime={at}>{formatDate(at)}</time>;
+
+function Expiry({ token }: { token: Token }) {
+  if (token.revokedAt) return <>Revoked {day(token.revokedAt)}</>;
+  if (!token.expiresAt) return <>Never</>;
+  return inUse(token) ? day(token.expiresAt) : <>Expired {day(token.expiresAt)}</>;
 }
 
 /**
  * API tokens of one owner: list, create (secret shown once) and revoke. load must keep its
- * identity while the owner stays the same.
+ * identity while the owner stays the same. Tokens that no longer work are out of the way until asked for: they can't be
+ * removed, and the audit log has them too.
  */
 export function Tokens({ owner, load, create, revoke }: {
   owner: string; load: () => Promise<Token[]>; create: (input: TokenInput) => Promise<TokenCreated>; revoke: (id: string) => Promise<void>;
@@ -43,58 +52,74 @@ export function Tokens({ owner, load, create, revoke }: {
   const action = useAdminAction();
   const id = useId();
   const [tokens, setTokens] = useState<Token[]>();
-  const [loadError, setLoadError] = useState("");
-  const [formError, setFormError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>();
+  const [attempt, setAttempt] = useState(0);
+  const [showOld, setShowOld] = useState(false);
   const [secret, setSecret] = useState<TokenCreated>();
-  const [copied, setCopied] = useState(false);
+  const scopesField = useRef<HTMLFieldSetElement>(null);
   useEffect(() => {
     let live = true;
-    load().then((items) => { if (live) setTokens(items); }, (error: unknown) => { if (live) setLoadError(message(error)); });
+    load().then((items) => { if (live) setTokens(items); }, (error: unknown) => { if (live) setLoadError(error); });
     return () => { live = false; };
-  }, [load]);
+  }, [load, attempt]);
   const refresh = async () => { setTokens(await load()); };
+  if (loadError !== undefined) return <LoadFailed inline what="The tokens" error={loadError} onRetry={() => { setLoadError(undefined); setAttempt((n) => n + 1); }} />;
+  if (!tokens) return <PageLoading>Loading tokens…</PageLoading>;
+  const old = oldTokens(tokens);
+  const shown = showOld ? tokens : tokens.filter((token) => inUse(token));
 
   return <div className="tokens">
     {action.dialog}
-    <Alert>{action.error || loadError || formError}</Alert>
-    {secret && <div className="notice" role="status">
-      <p>Copy the token “{secret.token.name}” now. It won’t be shown again.</p>
+    <Alert>{action.error}</Alert>
+    {tokens.length === 0 && <p className="muted">No tokens yet.</p>}
+    {tokens.length > 0 && shown.length === 0 && <p className="muted">No active tokens.</p>}
+    {shown.length > 0 && <TableScroll label="Token list" actions cards><table className="issues">
+      <caption className="visually-hidden">Tokens of {owner}</caption>
+      <thead><tr><th scope="col">Name</th><th scope="col">Token</th><th scope="col">Scopes</th><th scope="col">Expires</th><th scope="col">Last used</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>{shown.map((token) => <tr key={token.id} className={inUse(token) ? undefined : "off"}>
+        <td>{token.name}</td>
+        <td><code>{token.prefix}…</code></td>
+        <td>{scopeLabels(token)}</td>
+        <td><span><Expiry token={token} /></span></td>
+        <td>{token.lastUsedAt ? <time dateTime={token.lastUsedAt}>{formatDateTime(token.lastUsedAt)}</time> : "Never"}</td>
+        <td className="actions">{!token.revokedAt && <button id={`revoke-${token.id}`} className="quiet danger" disabled={action.busy} onClick={(event) => {
+          const next = nextRow(event.currentTarget);
+          ask({ title: `Revoke the token ${token.name}?`, detail: "Anything using it stops working.", action: "Revoke" }, () => {
+            action.run(async () => {
+              await revoke(token.id);
+              await refresh();
+              focusSoon(next()?.id ?? `${id}-old`);
+            });
+          });
+        }}>Revoke<span className="visually-hidden"> {token.name}</span></button>}</td>
+      </tr>)}</tbody>
+    </table></TableScroll>}
+    {old.count > 0 && <button id={`${id}-old`} type="button" className="quiet old-tokens" aria-expanded={showOld} onClick={() => { setShowOld(!showOld); }}>{showOld ? "Hide" : "Show"} {old.what} ({old.count})</button>}
+    {secret && <ShownOnce key={secret.token.id} says={<>Copy the token “{secret.token.name}” now. It won’t be shown again.</>}>
       <code className="one-time">{secret.secret}</code>
       <div className="actions">
-        <button type="button" className="secondary" onClick={() => {
-          void navigator.clipboard.writeText(secret.secret).then(() => { setCopied(true); }, () => { setFormError("Could not copy. Select the token and copy it."); });
-        }}>{copied ? "Copied" : "Copy token"}</button>
-        <button type="button" className="secondary" onClick={() => { setSecret(undefined); setCopied(false); }}>Done</button>
+        <CopyButton text={secret.secret}>Copy token</CopyButton>
+        <button type="button" className="secondary" onClick={() => { setSecret(undefined); focusSoon(`${id}-name`); }}>Done</button>
       </div>
-    </div>}
-    {tokens === undefined && !loadError && <PageLoading>Loading tokens…</PageLoading>}
-    {tokens?.length === 0 && <p className="muted">No tokens yet.</p>}
-    {tokens && tokens.length > 0 && <ul className="records" aria-label={`Tokens of ${owner}`}>{tokens.map((token) => <li key={token.id} className="trash-row">
-      <span><strong>{token.name}</strong> <code>{token.prefix}…</code> · {token.scopes.join(", ")} · {state(token)}
-        {token.lastUsedAt && <> · last used <time dateTime={token.lastUsedAt}>{formatDateTime(token.lastUsedAt)}</time></>}</span>
-      {!token.revokedAt && <button className="quiet danger" disabled={action.busy} onClick={() => {
-        ask({ title: `Revoke the token ${token.name}?`, detail: "Anything using it stops working.", action: "Revoke" }, () => {
-          action.run(async () => { await revoke(token.id); await refresh(); });
-        });
-      }}>Revoke<span className="visually-hidden"> {token.name}</span></button>}
-    </li>)}</ul>}
+    </ShownOnce>}
     <Form action={action} submit={(fields, form) => {
       const chosen = fields.getAll("scope").filter((s): s is Scope => scopes.some((x) => x.id === s));
-      if (chosen.length === 0) { setFormError("Choose at least one scope."); return; }
-      setFormError("");
+      if (chosen.length === 0) { action.fail("Choose at least one scope.", ...(scopesField.current ? [scopesField.current] : [])); return; }
       const days = Number(val(fields, "expires"));
       const input: TokenInput = { name: val(fields, "name").trim(), scopes: chosen,
         ...(days > 0 && { expiresAt: new Date(Date.now() + days * 86_400_000).toISOString() }) };
       action.run(async () => {
-        setSecret(await create(input));
-        setCopied(false);
+        const created = await create(input);
+        // The secret and the new row (the newest is first) come together, so the refreshed list moves nothing under the reader.
+        setSecret(created);
+        setTokens((now) => [created.token, ...(now ?? [])]);
         form.reset();
         await refresh();
       });
     }}>
       <legend>New token</legend>
-      <label className="field"><span>Token name</span><input name="name" required maxLength={100} /></label>
-      <fieldset aria-describedby={`${id}-scopes`}>
+      <label className="field"><span>Token name</span><input id={`${id}-name`} name="name" required maxLength={100} /></label>
+      <fieldset ref={scopesField} aria-describedby={`${id}-scopes`}>
         <legend>Scopes</legend>
         <p id={`${id}-scopes`} className="muted">A token can only use the operations its scopes allow.</p>
         <div className="check-row">{scopes.map((scope) => <label key={scope.id} className="check">

@@ -1,11 +1,12 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, data, message } from "../api.ts";
+import { api, data } from "../api.ts";
 import { Alert, Form, FormError } from "../forms.tsx";
 import { useKey } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { useChanges } from "./changes.ts";
 import { formatDateTime } from "../time.ts";
+import { LoadFailed } from "../LoadFailed.tsx";
 import { PageLoading } from "../loading.tsx";
 import { announce } from "../announce.tsx";
 import { TableScroll } from "../Table.tsx";
@@ -27,19 +28,28 @@ function size(bytes: number | undefined) {
   return `${n.toFixed(unit === 0 ? 0 : 1)} ${units[unit] ?? "B"}`;
 }
 
+/** The instance's backups; the import below them on the same page waits for them too (Export.tsx), so that it is never pushed down. */
+export function useBackups() {
+  return useQuery({
+    queryKey: useKey()("admin", "backups"),
+    queryFn: async ({ signal }) => data(await api.GET("/admin/backups", { signal })),
+    // Poll while a run is active so the result appears without a reload.
+    refetchInterval: (query) => query.state.data?.runs.some((r) => r.state === "queued" || r.state === "running") ? 5000 : false,
+  });
+}
+
 /** Instance backups: status, schedule, retention, and manual runs. Restore stays CLI-only. */
 export function Backups() {
   const key = useKey()("admin", "backups");
   const client = useQueryClient();
   const action = useAdminAction();
-  const status = useQuery({
-    queryKey: key,
-    queryFn: async ({ signal }) => data(await api.GET("/admin/backups", { signal })),
-    // Poll while a run is active so the result appears without a reload.
-    refetchInterval: (query) => query.state.data?.runs.some((r) => r.state === "queued" || r.state === "running") ? 5000 : false,
-  });
+  const status = useBackups();
   const st = status.data;
-  if (!st) return status.error ? <Alert>{message(status.error)}</Alert> : <PageLoading>Loading backups…</PageLoading>;
+  const failed = status.error && <LoadFailed inline what="The backups" error={status.error} busy={status.isFetching} onRetry={() => status.refetch()} />;
+  if (!st) return <section className="panel" aria-labelledby="backup-status-title">
+    <h2 id="backup-status-title">Backups</h2>
+    {failed ?? <PageLoading>Loading backups…</PageLoading>}
+  </section>;
   const active = st.runs.some((r) => r.state === "queued" || r.state === "running");
   // With nothing to run it, a schedule could be saved but not turned on (P24-009); one that is on can still be turned off.
   const locked = !st.available && !st.settings.enabled;
@@ -47,9 +57,9 @@ export function Backups() {
 
   return <>
     {action.dialog}
-    {status.error && <Alert>{message(status.error)}</Alert>}
     <section className="panel" aria-labelledby="backup-status-title">
       <h2 id="backup-status-title">Backups</h2>
+      {failed}
       <Alert>{action.error}</Alert>
       {!st.available && <p className="notice">{st.unavailableReason ?? "Backups are not configured on this server."} See <a href={guide} target="_blank" rel="noreferrer">Backups in the installation guide</a>.</p>}
       {lastFinished && lastFinished.state !== "succeeded" && <p className="notice error" role="alert">The last backup {lastFinished.state === "failed" ? "failed" : "was interrupted"}: {lastFinished.error}</p>}
@@ -59,7 +69,8 @@ export function Backups() {
         {st.target && <><dt>Target</dt><dd><code>{st.target}</code></dd></>}
         <dt>Encryption</dt><dd>{st.encrypted ? "Encrypted with age" : "Not encrypted"}</dd>
       </dl>
-      <button disabled={!st.available || active || action.busy} onClick={() => {
+      {/* The page's one filled button, and only where it can be pressed: a faded primary beside the notice reads as broken (R08-14). */}
+      <button className={st.available ? undefined : "secondary"} disabled={!st.available || active || action.busy} onClick={() => {
         action.run(async () => {
           data(await api.POST("/admin/backups/runs"));
           await client.invalidateQueries({ queryKey: key });
@@ -115,7 +126,7 @@ function Schedule({ stored, locked, action }: { stored: Stored; locked: boolean;
       <label className="field"><span>Daily backups to keep</span><input type="number" name="keepDaily" min={1} max={1000} required value={form.value.keepDaily} onChange={(event) => { form.set({ keepDaily: event.target.value }); }} /></label>
       <label className="field"><span>Weekly backups to keep</span><input type="number" name="keepWeekly" min={1} max={1000} required value={form.value.keepWeekly} onChange={(event) => { form.set({ keepWeekly: event.target.value }); }} /></label>
       <FormError />
-      <button>Save schedule</button>
+      <button className="secondary">Save schedule</button>
     </fieldset>
   </Form>;
 }

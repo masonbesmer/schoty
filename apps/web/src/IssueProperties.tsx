@@ -2,7 +2,7 @@ import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
 import { labelOptions } from "./labels.tsx";
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
 import { useQueryClient } from "@tanstack/react-query";
-import { Suspense, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { RichText } from "./Activity.tsx";
 import { api, APIError, data, isRefusal, keepaliveFits, message, versionTag } from "./api.ts";
 import { newer, untouched } from "./conflict.ts";
@@ -392,8 +392,8 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
   </div>;
 }
 
-function Row({ children, at }: { children: ReactNode; at?: RefObject<HTMLDivElement | null> }) {
-  return <div className="prop-row" ref={at}>{children}</div>;
+function Row({ children }: { children: ReactNode }) {
+  return <div className="prop-row">{children}</div>;
 }
 
 /** Custom field values typed and not saved, by issue, with the issue as it was at the first of them: someone may change the same field meanwhile. */
@@ -542,8 +542,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const shownStart = start.pending?.value ?? issue.startDate ?? "";
   const shownDue = due.pending?.value ?? issue.dueDate ?? "";
   // A date the server refused is changed in its own card: the row's button opens it again (R03c-9).
-  const startRow = useRef<HTMLDivElement>(null), dueRow = useRef<HTMLDivElement>(null);
-  const change = (row: RefObject<HTMLDivElement | null>) => ({ name: "Change date", open: () => { row.current?.querySelector<HTMLElement>(".prop-value")?.click(); } });
+  const change = (date: "Start date" | "Due date") => ({ name: "Change date", open: () => { document.querySelector<HTMLElement>(`#issue-aside [data-prop="${date}"]`)?.click(); } });
   // Select popups (ADR 0089): the same rows as the New issue dialog's chips.
   const priorityItems = priorityOrder.map((item) => ({ id: item, label: priorityLabel[item] ?? item, icon: item === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={item} /> }));
   const personItems = [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
@@ -592,16 +591,16 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     </>}
     <hr className="prop-divider" />
     <Static label="Type"><TypeLabel types={types} type={issue.type} /></Static>
-    <Row at={startRow}>
+    <Row>
       <Chip label="Start date" over text={shortDay(shownStart)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
         popup={(close) => <DuePopup key={shownStart} title="Start date" caption="Work starts on this date" value={shownStart} max={shownDue} close={close}
           onPick={(value) => { if (value !== shownStart) start.send(value); }} />} />
-      {start.trouble("start date", change(startRow))}
+      {start.trouble("start date", change("Start date"))}
     </Row>
-    <Row at={dueRow}>
+    <Row>
       <Chip label="Due date" over text={shortDay(shownDue)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
         popup={(close) => <DuePopup key={shownDue} value={shownDue} min={shownStart} close={close} onPick={(value) => { if (value !== shownDue) due.send(value); }} />} />
-      {due.trouble("due date", change(dueRow))}
+      {due.trouble("due date", change("Due date"))}
     </Row>
     <Fields issue={issue} save={save} editable={editable} />
     <hr className="prop-divider" />

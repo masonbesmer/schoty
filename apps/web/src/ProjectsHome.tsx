@@ -71,10 +71,10 @@ export function ProjectsHome() {
   const create = { workspace, settings: "projects" };
   const myWork = { workspace, page: "home" as const };
 
-  return <div className="projects-home">
+  return <div className="projects-home page-column">
     <header className="projects-head">
       <div className="projects-title"><h1>Projects</h1><span className="projects-count">{projects.length}</span></div>
-      {isWorkspaceAdmin(role) && <Link to={create} className="button"><NavIcon name="plus" />New project</Link>}
+      {isWorkspaceAdmin(role) && <Link to={create} className="button secondary"><NavIcon name="plus" />New project</Link>}
     </header>
     {dashboard.error && <LoadFailed what="Your assigned issues" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />}
     {!d && !dashboard.error ? <PageLoading>Loading your work…</PageLoading> : <>

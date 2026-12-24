@@ -177,6 +177,20 @@ export function chipsFromParam(param: string | undefined): Chip[] {
   }
 }
 
+/**
+ * A React key for each chip: its field and which one of that field it is, not its place in the bar. A new chip so keeps its
+ * open popover when its first value moves it into the URL, and an Epic chip, which the URL lists first, renames no other.
+ */
+export function chipKeys(chips: Pick<Chip, "field" | "id">[]): string[] {
+  const seen = new Map<string, number>();
+  return chips.map(({ field, id }) => {
+    const name = `${field}:${id ?? ""}`;
+    const nth = seen.get(name) ?? 0;
+    seen.set(name, nth + 1);
+    return `${name}:${String(nth)}`;
+  });
+}
+
 export function paramFromChips(chips: Chip[]): string | undefined {
   const filter = toFilter(chips);
   return filter && JSON.stringify(filter);

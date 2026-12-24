@@ -51,8 +51,26 @@ export function announce(text: string, { failure = false }: { failure?: boolean 
   });
 }
 
+let naming: ReturnType<typeof setTimeout> | undefined;
+/**
+ * Says the name of the page a person went to, to screen readers only: focus stays on the link they followed, so nothing else
+ * says that the page changed (R09b-7). It has a place of its own, so it never takes the place of a message ("Copied ATL-12.").
+ * A name that is replaced at once (a key, then the issue's title) is said once, when it is known.
+ */
+export function say(text: string) {
+  clearTimeout(naming);
+  naming = setTimeout(() => {
+    const region = document.getElementById("page-name");
+    if (!region) return;
+    region.textContent = text;
+    // Said once it is in the page; it does not stay there as a second copy of the heading.
+    naming = setTimeout(() => { region.textContent = ""; }, 1000);
+  }, 300);
+}
+
 export const Announcer = () => <>
   <p id="announcer" role="status" aria-live="polite" className="visually-hidden" />
+  <p id="page-name" aria-live="polite" className="visually-hidden" />
   <div id="toast" className="toast" popover="manual" aria-hidden="true" onPointerEnter={hold} onPointerLeave={wait} onFocus={hold} onBlur={wait}>
     <span id="toast-text" />
     <button type="button" className="quiet toast-close" aria-label="Dismiss" onClick={dismiss} />

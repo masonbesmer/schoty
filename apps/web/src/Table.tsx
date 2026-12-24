@@ -45,11 +45,28 @@ function nameCells(box: HTMLElement, actions: boolean) {
  * A table that never widens the page (ADR 0170). It scrolls in its own area, which shows a shaded edge while columns are out
  * of view and, only then, takes focus so the keyboard can scroll it. `actions`: the last column holds the row's buttons and
  * stays in view at the end. `cards`: in an area of 48rem or less (`wide`, for a table of many columns: 58rem) each row stacks as a
- * card of labelled values, its first cell the heading. `label` names the scroll area; it should not repeat the section's own name.
+ * card of labelled values, its first cell the heading. `label` names the scroll area while it scrolls and, always, the table
+ * itself when it has no name of its own; it should not repeat the section's own name.
  */
 export function TableScroll({ label, actions = false, cards = false, children }: { label: string; actions?: boolean; cards?: boolean | "wide"; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const scrolls = useScrollEdges(box);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const name = () => {
+      for (const table of element.querySelectorAll<HTMLTableElement>(":scope > table")) {
+        if (table.dataset.named === undefined && (table.caption || table.hasAttribute("aria-label") || table.hasAttribute("aria-labelledby"))) continue;
+        table.dataset.named = "";
+        table.setAttribute("aria-label", label);
+      }
+    };
+    name();
+    // The table may be drawn after its box (its rows are still loading).
+    const drawn = new MutationObserver(name);
+    drawn.observe(element, { childList: true });
+    return () => { drawn.disconnect(); };
+  }, [label]);
   useLayoutEffect(() => {
     const element = box.current;
     if (!element || !cards) return;

@@ -129,7 +129,7 @@ export function Dialog({ title, children, onClose, className, bare = false, retu
     };
   }, [opener]);
   return <dialog ref={ref} tabIndex={-1} className={className ? `dialog ${className}` : "dialog"} {...(bare ? { "aria-label": title } : { "aria-labelledby": heading })}
-    onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose(); }}>
     {!bare && <header className="dialog-head">
       <h2 id={heading}>{title}</h2>
       <button type="button" className="quiet dialog-close" onClick={onClose} aria-label="Close">×</button>

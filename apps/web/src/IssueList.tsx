@@ -14,7 +14,7 @@ import { focusAfter, focusSoon, nextRow } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedMessage, blockedText } from "./rules.ts";
-import { APIError, api, data, message, problemCode, problemText, requestKey, versionTag } from "./api.ts";
+import { APIError, api, data, problemCode, problemText, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { TransitionChoice } from "./Board.tsx";
 import { Alert, useAction } from "./forms.tsx";

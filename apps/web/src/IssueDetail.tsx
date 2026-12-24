@@ -320,9 +320,8 @@ export function IssueView({ reference }: { reference: string }) {
     </div> : <div className="issue-body" data-settling={current && !settled ? "" : undefined}>
       <div className="issue-main">
         {/* Loading is drawn inside the issue's own frame, the column and the empty properties panel beside it, so nothing
-            changes place when the issue lands (R03-1, ADR 0164 §8). It stays mounted: the stylesheet shows it once more
-            for the frames in which the issue is here but its description is not drawn yet, and hides it for good then. */}
-        <div className="issue-column issue-loading"><PageLoading>Loading issue…</PageLoading></div>
+            changes place when the issue lands (R03-1, ADR 0164 §8). */}
+        {!current && <div className="issue-column"><PageLoading>Loading issue…</PageLoading></div>}
         {current && <div className="issue-column">
           {/* The properties stand beside the title but come after the text and its comments in the Tab order (P12-017). */}
           {aside === "shown" && <a className="skip-to-properties" href="#issue-aside" onClick={(event) => { event.preventDefault(); focusOn("issue-aside"); }}>Skip to the properties</a>}

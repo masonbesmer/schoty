@@ -51,16 +51,6 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* The panel's rows wait, not the panel: its lane colour and its line are there from the first paint (R03-2), as they
    are while the issue itself loads (the empty panel beside "Loading issue…", R03-1). */
 .issue-body[data-settling] > .issue-aside > * { visibility: hidden; }
-/* "Loading issue…" (R03-1) stands in the issue's own column, with the empty panel beside it, and gives way to the issue
-   in one frame. The editor puts the description's text into its box a frame or more after it is mounted (Editor.tsx
-   creates it in an effect): for those frames the description had no height and everything under it, the stacked panel
-   above all, stood some 500px too high and then moved. So while that box is empty the loading column stays and the
-   issue's column and the panel's rows are not laid out. A box the editor never fills (its chunk failed) is not
-   `.editor:empty`, so nothing stays back. */
-.issue-view .issue-body:not(:has(.description-field .editor:empty)) > .issue-main > .issue-loading:not(:only-child) { display: none; }
-.issue-view .issue-body:has(.description-field .editor:empty) > .issue-main > .issue-column:not(.issue-loading),
-.issue-view .issue-body:has(.description-field .editor:empty) > .issue-aside > * { display: none; }
-
 /* Parent card: one 35px box (1px line, the control radius) of the parent (status icon, 8px, key, 8px, title) and the siblings,
    each 6px 12px with a 21px line; 24px under it. */
 .parent-card { display: inline-flex; justify-self: start; max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--text-base); line-height: calc(21 * var(--px)); }
@@ -274,7 +264,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .issue-view .issue-body > .issue-aside { order: 1; padding: calc(4 * var(--px)) calc(24 * var(--px)); border-block: 1px solid var(--divider); }
   .issue-view .issue-body > .issue-aside .prop-divider { margin-inline: calc(-24 * var(--px)); }
   /* While the issue loads there is nothing to reserve a band for. */
-  .issue-view .issue-body > .issue-aside:empty, .issue-view .issue-body:has(.description-field .editor:empty) > .issue-aside { display: none; }
+  .issue-view .issue-body > .issue-aside:empty { display: none; }
   /* Values take the whole width beside their labels (P12-013). */
   .issue-view .issue-aside .prop { grid-template-columns: calc(128 * var(--px)) minmax(0, 1fr); }
 }

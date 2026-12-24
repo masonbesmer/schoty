@@ -1,4 +1,23 @@
 import type { ReactNode } from "react";
+import { waitClock } from "./waitClock.ts";
+
+// index.html's loader started the first wait: its fade has run since then.
+const boot = typeof document === "undefined" ? undefined : document.querySelector(".boot > .loading")?.getAnimations()[0]?.currentTime;
+const clock = waitClock(typeof boot === "number" ? performance.now() - boot : undefined);
+
+/**
+ * The ref of a loader that stands for a whole page: it goes on with the wait of the loader it takes over from, so the wait
+ * reads as one loader and not as a row of blinks. styles.css reads `--loading-delay`; `Loading`, for a part of a page, has
+ * its own delay.
+ */
+function oneWait(element: HTMLElement | null) {
+  if (!element) return undefined;
+  element.style.setProperty("--loading-delay", `${String(clock.begin(performance.now()))}ms`);
+  return () => {
+    clock.end();
+    requestAnimationFrame(() => { clock.frame(); });
+  };
+}
 
 /**
  * A part of the page waiting for its data (ADR 0164): a spinner beside the text that names what is loading. It stays a
@@ -13,10 +32,10 @@ export function Loading({ children, className, inline = false }: { children: Rea
 
 /**
  * A whole page waiting for its data (ADR 0185): the status centred in the content area, which it fills, with a large
- * spinner over text at reading size. Pages whose shape is known before their data show `SkeletonRows` or `SkeletonBoard`.
+ * spinner over text at reading size. Page loaders that follow each other fade in once (`oneWait`). Pages whose shape is known before their data show `SkeletonRows` or `SkeletonBoard`.
  */
 export function PageLoading({ children }: { children: ReactNode }) {
-  return <div className="page-loading"><p role="status" className="loading"><span className="spinner" aria-hidden="true" />{children}</p></div>;
+  return <div ref={oneWait} className="page-loading"><p role="status" className="loading"><span className="spinner" aria-hidden="true" />{children}</p></div>;
 }
 
 const lines = (count: number) => Array.from({ length: count }, (_, i) => i);
@@ -37,7 +56,7 @@ export function SkeletonCards({ count = 3 }: { count?: number }) {
  * (board.css), with placeholder cards down the page, and the status for assistive technology.
  */
 export function SkeletonBoard({ label }: { label: string }) {
-  return <div className="skeleton-board skeleton-page">
+  return <div ref={oneWait} className="skeleton-board skeleton-page">
     <Loading className="visually-hidden">{label}</Loading>
     {[4, 2, 5, 3].map((cards, i) => <div key={i} className="skeleton-column" aria-hidden="true">
       <span className="skeleton-column-head">{bar("45%")}</span><SkeletonCards count={cards} />
@@ -70,7 +89,7 @@ export function SkeletonRows({ label, table = false, grouped = table }: { label:
     <div className="group-head">{table && <span className="row-check" />}{bar("7rem", "head")}</div>
     <ul className="issue-rows">{lines(count).map((i) => row(from + i))}</ul>
   </div>;
-  return <div className="skeleton-rows skeleton-page" data-layout={table ? "table" : undefined}>
+  return <div ref={oneWait} className="skeleton-rows skeleton-page" data-layout={table ? "table" : undefined}>
     <Loading className="visually-hidden">{label}</Loading>
     <div className="issue-list" data-layout={table ? "table" : undefined} aria-hidden="true">
       {table && <div className="issue-row row-table-head">
