@@ -1,10 +1,24 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { message } from "./api.ts";
 import { around, settle } from "./focus.ts";
 import { Alert } from "./forms.tsx";
 import { Loading } from "./loading.tsx";
 import { retryInPlace } from "./retry.ts";
+import type { Missing } from "./settled.ts";
+
+/** Focus that is on `button` when its block leaves the page goes to the heading of the part it stood in. */
+function usePassFocus(button: RefObject<HTMLButtonElement | null>) {
+  // Before the block leaves the page: afterwards nothing says that its button had the focus, or what it stood in.
+  useLayoutEffect(() => {
+    const control = button.current;
+    return () => {
+      if (!control || document.activeElement !== control) return;
+      const now = performance.now();
+      settle([], control, around(control), { since: now, began: now });
+    };
+  }, [button]);
+}
 
 /**
  * Data that did not arrive (P04-013): what is missing, why, and a way to ask again. Nothing else in its place may claim an
@@ -22,15 +36,7 @@ export function LoadFailed({ what, error, onRetry, busy = false, inline = false 
   // An alert is read when it is put in the page, not when it says the same again: each attempt that ends puts in a new one.
   const [attempt, setAttempt] = useState({ busy, ended: 0 });
   if (attempt.busy !== busy) setAttempt({ busy, ended: attempt.ended + (busy ? 0 : 1) });
-  // Before the block leaves the page: afterwards nothing says that its button had the focus, or what it stood in.
-  useLayoutEffect(() => {
-    const control = button.current;
-    return () => {
-      if (!control || document.activeElement !== control) return;
-      const now = performance.now();
-      settle([], control, around(control), { since: now, began: now });
-    };
-  }, []);
+  usePassFocus(button);
   return <div className={inline ? "load-failed inline" : "load-failed"}>
     <Alert key={attempt.ended}>{`${what} could not be loaded. ${message(error)}`}</Alert>
     <div className="load-failed-again">
@@ -38,4 +44,23 @@ export function LoadFailed({ what, error, onRetry, busy = false, inline = false 
       {busy && <Loading inline>Trying again…</Loading>}
     </div>
   </div>;
+}
+
+/**
+ * Names that could not be read (labels, people, milestones, issue types): the list or board is there and works, so this is one
+ * quiet line above it, not an alert. It stays while the names are asked for again, also by a refresh nobody pressed.
+ */
+export function NamesMissing({ missing }: { missing: Missing | undefined }) {
+  return missing && <MissingNote {...missing} />;
+}
+
+function MissingNote({ busy, retry }: Missing) {
+  const button = useRef<HTMLButtonElement>(null);
+  // "Trying again…" is the answer to a press, also of one while a refresh was asking already; a refresh alone says nothing.
+  const [asked, setAsked] = useState(false);
+  const [ran, setRan] = useState(busy);
+  if (ran !== busy) { setRan(busy); if (!busy) setAsked(false); }
+  usePassFocus(button);
+  return <p className="muted view-note" role="status">Some names could not be loaded. They are left out or shown in general words.{" "}
+    <button ref={button} type="button" className="link" aria-disabled={(asked && busy) || undefined} onClick={() => { setAsked(true); if (!busy) void retry(); }}>{asked && busy ? "Trying again…" : "Try again"}</button></p>;
 }

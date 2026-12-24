@@ -21,6 +21,7 @@ import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, statusesOf, statusName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
 import { isDay, shortDate } from "./dates.ts";
 import { follow, href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
+import { useOnce } from "./settled.ts";
 import { useLeaveGuard } from "./leave.ts";
 import { useRestore } from "./trash.ts";
 import { useMedia } from "./swipe.ts";
@@ -35,7 +36,7 @@ import { columnsParam, groupParam, parseColumns, parseFieldColumns, parseFieldSo
 import { issueCount } from "./naming.ts";
 import { childrenFirst, readPages } from "./lists.ts";
 import { PageLoading, SkeletonRows } from "./loading.tsx";
-import { LoadFailed } from "./LoadFailed.tsx";
+import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
 import { EmptyState, focusFilter } from "./EmptyState.tsx";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
@@ -599,16 +600,16 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       return next;
     });
   };
-  const typesQuery = useProjectTypes(project.id);
-  const types = typesQuery.data;
+  const types = useProjectTypes(project.id).data;
   // Rows are drawn once the names they are grouped and labelled by are known, so nothing is renamed or re-sorted after (R02-4).
-  const settled = useNamesSettled([project.id]);
+  const visit = JSON.stringify([project.id, mode, route.sort, route.group, filter]);
+  const { settled, missing } = useNamesSettled([project.id], visit);
   // Grouped by status, each status group pages on its own and has its own "Show more" at its foot, so a long Backlog never
   // hides the In progress issues behind one Load more at the bottom of the page. Statuses no active type's workflow names
   // (an issue left on a retired workflow) share one more query; their last group has its "Show more" (P18-017).
-  const perStatus = !backlogMode && grouping === "status";
+  const byStatus = !backlogMode && grouping === "status";
   const scope = combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter);
-  const modeStatuses = perStatus && types ? [...new Map(types.filter((type) => type.active).flatMap((type) => type.statuses ?? [])
+  const modeStatuses = byStatus && types ? [...new Map(types.filter((type) => type.active).flatMap((type) => type.statuses ?? [])
     .filter((status) => mode === "all" || status.category === "todo" || status.category === "active").map((status) => [status.id, status])).values()] : [];
   const buckets: { id: string; filter: IssueFilter }[] = modeStatuses.length === 0 ? [] : [
     ...modeStatuses.map((status) => ({ id: status.id, filter: { kind: "status" as const, value: status.id } })),
@@ -629,6 +630,14 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       })));
     },
   })) });
+  // Without the issue types there are no groups to ask for: the issues show as one list. When the types do come (a later try, a
+  // refresh), that list stays until every group has its issues, so nothing is taken away for a loader (REV1-3).
+  const grouped = types !== undefined && groupLists.every((group) => group.data);
+  const [asOne, setAsOne] = useState(false);
+  const typesMissing = settled && types === undefined;
+  if (typesMissing && !asOne) setAsOne(true);
+  if (asOne && grouped) setAsOne(false);
+  const perStatus = byStatus && !typesMissing && (!asOne || grouped);
   const [growing, setGrowing] = useState<string[]>([]);
   const bucketState = buckets.map((bucket, at) => {
     const pages = groupLists[at]?.data ?? [];
@@ -655,16 +664,13 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       })),
   });
   const list = perStatus ? {
-    ready: types !== undefined && groupLists.every((group) => group.data),
-    // The groups come from the issue types: when those fail there is nothing to wait for, and the failure is the list's (R10-9).
-    pending: !typesQuery.isError && (types === undefined || groupLists.some((group) => group.isPending)),
-    error: (types === undefined ? typesQuery.error : null) ?? groupLists.find((group) => group.error)?.error ?? null,
+    ready: grouped,
+    error: groupLists.find((group) => group.error)?.error ?? null,
     items: [...new Map(bucketState.flatMap((state) => state.pages.flatMap((page) => page.items)).map((issue) => [issue.id, issue])).values()],
     total: bucketState.reduce((sum, state) => sum + (state.total ?? 0), 0),
     more: bucketState.some((state) => state.next),
   } : {
     ready: issues.data !== undefined,
-    pending: issues.isPending,
     error: issues.error,
     items: issues.data?.pages.flatMap((page) => page.items) ?? [],
     total: issues.data?.pages[0]?.total ?? 0,
@@ -672,15 +678,15 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   };
   const { items, total } = list;
   // Under the header: the skeleton until the list and its names are known, then the rows. A failure takes the skeleton's place.
-  const waiting = !list.error && (list.pending || !settled);
-  const drawn = list.ready && settled;
+  // Once drawn it stays: a status added to the workflow brings a group that has yet to load, which must not take the others away.
+  const drawn = useOnce(list.ready && settled, visit);
+  const waiting = !list.error && !drawn;
   const retry = () => {
-    if (typesQuery.isError) void typesQuery.refetch();
     for (const group of groupLists) if (group.isError) void group.refetch();
     if (issues.isError) void issues.refetch();
   };
   const clearFilters = () => { setChips([]); focusFilter(); };
-  const retrying = typesQuery.isFetching || groupLists.some((group) => group.isFetching) || issues.isFetching;
+  const retrying = groupLists.some((group) => group.isFetching) || issues.isFetching;
   // The page's own Load more: every page of an ungrouped or otherwise grouped list.
   const other = bucketState.find((state) => state.bucket.id === "other");
   const retired = (other?.pages ?? []).flatMap((page) => page.items).map((issue) => `${project.id}:${issue.status}`);
@@ -783,6 +789,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       {/* Said for sighted readers too (R02b-11), where there is something to reorder and a mouse or keys to do it with (lists.css);
           the rows' titles are described by it. */}
       {backlog.reorder && !(drawn && listed.length === 0) && <p id="backlog-help" className="muted view-note">Drag a row to reorder the backlog, or press Alt+Up or Alt+Down on it.</p>}
+      {drawn && <NamesMissing missing={missing} />}
       {list.error && <LoadFailed what="The issues" error={list.error} onRetry={retry} busy={retrying} />}
       <Alert>{actions.error}</Alert>
       {waiting && <SkeletonRows label="Loading issues…" table grouped={backlogMode || grouping !== "none"} />}

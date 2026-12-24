@@ -16,7 +16,7 @@ import { IssueRows } from "./IssueRows.tsx";
 import { Menu, copy, useMenuButton } from "./IssueMenu.tsx";
 import { IssueTable, useNamesSettled } from "./IssueTable.tsx";
 import { EmptyState, focusFilter } from "./EmptyState.tsx";
-import { LoadFailed } from "./LoadFailed.tsx";
+import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
 import { cardFieldsOf, defaultColumns, rowColumns } from "./display.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter } from "./filters.ts";
@@ -120,7 +120,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
   const route = useRoute();
   const tabled = route.display === "table";
   // Rows wait for the names they are grouped and labelled by, so groups are not renamed and re-sorted after (R02-4).
-  const settled = useNamesSettled((results.data?.pages[0]?.items ?? []).map((issue) => issue.projectId));
+  const { settled, missing } = useNamesSettled(results.data?.pages[0]?.items.map((issue) => issue.projectId), JSON.stringify([view.id, filter]));
   const drawn = results.data !== undefined && settled;
   const clearFilters = () => { setChips([]); focusFilter(); };
   // ADR 0091's header (A06-7): View options beside the name, the view's actions on the right, the filter bar and count below.
@@ -144,6 +144,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
     </ViewHead>
     <h2 className="visually-hidden">Issue list</h2>
     {groupGone && <p className="muted view-note">Not grouped: this view groups by {groupGone}.</p>}
+    {drawn && <NamesMissing missing={missing} />}
     {results.error && <LoadFailed what="This view’s issues" error={results.error} onRetry={() => results.refetch()} busy={results.isFetching} />}
     {!results.error && !drawn && (tabled ? <div><SkeletonRows label="Loading view…" /></div> : <SkeletonRows label="Loading view…" grouped={view.display.grouping !== "none"} />)}
     {drawn && !results.error && items.length === 0 && (filter

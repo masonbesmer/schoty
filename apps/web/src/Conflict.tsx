@@ -1,3 +1,7 @@
+import type { ComponentProps } from "react";
+import { changedMeanwhile } from "./edits.ts";
+import { Alert } from "./forms.tsx";
+
 /**
  * The choice when someone changed what is being edited (docs/04: a conflict keeps the draft and never overwrites silently):
  * save over their version, or drop the edits and load it. `what` starts the sentence ("This view"). Neither choice is
@@ -12,4 +16,10 @@ export function Conflict({ what, busy = false, onOverwrite, onLoad }: { what: st
       <button type="button" className="secondary" disabled={busy} onClick={onLoad}>Discard my edits and load it</button>
     </div>
   </div>;
+}
+
+/** What a form over `useEdits` says when its thing changed meanwhile: one message, never the notice and an error with the same news. */
+export function Behind({ edits, ...choice }: { edits: { behind: boolean; missed: boolean } } & ComponentProps<typeof Conflict>) {
+  if (edits.behind) return <Conflict {...choice} />;
+  return edits.missed ? <Alert>{changedMeanwhile(choice.what)}</Alert> : null;
 }

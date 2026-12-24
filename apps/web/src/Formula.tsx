@@ -1,3 +1,4 @@
+import { drawFormula } from "@schoty/editor/formula";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type Katex = typeof import("katex")["default"];
@@ -13,10 +14,13 @@ const load = () => loading ??= Promise.all([import("katex"), import("katex/dist/
 /**
  * A stored formula as read (ADR 0085 item 5): its LaTeX text shows at once and stays if KaTeX cannot be loaded; once
  * it has, KaTeX draws it into the same markup the editor's node view uses (`data-type`), so one set of rules styles
- * both. KaTeX writes its own generated markup (errors included, `throwOnError: false`), never the text as HTML.
+ * both. KaTeX writes its own generated markup (errors included), never the text as HTML. A formula that is too long, too
+ * deep or that KaTeX fails on (`drawFormula`) stays its LaTeX text, so nobody can write one that breaks the page for others.
  */
 export function Formula({ latex, block = false }: { latex: string; block?: boolean }) {
   const [module, setModule] = useState(katex);
+  /** The formula that could not be drawn, if any. */
+  const [refused, setRefused] = useState<string>();
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     if (module) return;
@@ -25,9 +29,9 @@ export function Formula({ latex, block = false }: { latex: string; block?: boole
     return () => { live = false; };
   }, [module]);
   useLayoutEffect(() => {
-    if (module && box.current) module.render(latex, box.current, { throwOnError: false, displayMode: block });
+    if (module && box.current && !drawFormula(module, box.current, latex, block)) setRefused(latex);
   }, [module, latex, block]);
-  if (!module) return block ? <pre className="math-source"><code>{latex}</code></pre> : <code className="math-source">{latex}</code>;
+  if (!module || refused === latex) return block ? <pre className="math-source"><code>{latex}</code></pre> : <code className="math-source">{latex}</code>;
   const set = (element: HTMLElement | null) => { box.current = element; };
   return block ? <div ref={set} data-type="block-math" data-latex={latex} /> : <span ref={set} data-type="inline-math" data-latex={latex} />;
 }

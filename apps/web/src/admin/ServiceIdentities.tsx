@@ -75,7 +75,8 @@ export function ServiceIdentities() {
       {list.data?.length === 0 && <p className="muted">No service identities yet.</p>}
       {/* One thing to finish at a time (R07b-9): while an identity's tokens are open, its own form is the page's. */}
       {selected && <button type="button" className="secondary" onClick={() => { navigate({ workspace, settings: "service-identities" }); focusSoon("new-identity-name"); }}>New service identity</button>}
-      {list.data && !selected && <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
+      {/* Hidden, not gone: what was typed in it is still there afterwards (REV1-4). */}
+      {list.data && <Form hidden={Boolean(selected)} className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {
           const created = data(await api.POST("/workspaces/{workspace}/service-identities", {
             params: { path: { workspace } }, body: { name: val(fields, "name").trim(), description: val(fields, "description").trim() },

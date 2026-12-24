@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { Conflict } from "./Conflict.tsx";
 import { useLeaveGuard } from "./leave.ts";
 import { sameDoc } from "./richtext.ts";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { ScheduleFlags, markLabel } from "./Schedule.tsx";
@@ -22,6 +22,7 @@ import { issueCount } from "./naming.ts";
 import { agenda } from "./dates.ts";
 import { firstEntries, viewGroups, narrowerThan, inLayoutOrder } from "./dashboards.ts";
 import { EmptyState } from "./EmptyState.tsx";
+import { useLookups, useOnce } from "./settled.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { PageLoading } from "./loading.tsx";
 import { useScrollEdges } from "./Table.tsx";
@@ -45,13 +46,6 @@ const where = (w: Box) => `column ${String(w.x + 1)}, row ${String(w.y + 1)}, ${
 
 export function Dashboards({ id }: { id?: string | undefined }) {
   return id ? <DashboardPage key={id} id={id} /> : <DashboardList />;
-}
-
-/** True from the first render it is true in: a page waits for its names once, and a later refresh does not take it away. */
-function useOnce(ready: boolean): boolean {
-  const [once, setOnce] = useState(false);
-  if (ready && !once) setOnce(true);
-  return ready || once;
 }
 
 /** Scopes the caller may create or move a dashboard to, as for saved views. */
@@ -92,7 +86,7 @@ function DashboardList() {
     }))),
   });
   // With the names of their owners, so none reads "Former member" first.
-  const named = useOnce(!useDirectory().isPending);
+  const { settled: named } = useLookups([useDirectory()]);
   const shown = named ? list.data : undefined;
   return <>
     <ViewHead top title={<h1 className="view-project">Dashboards</h1>} />
@@ -127,6 +121,7 @@ function DashboardList() {
 
 function DashboardPage({ id }: { id: string }) {
   const { workspace } = useScope();
+  const client = useQueryClient();
   const key = useKey();
   const views = useViews();
   const [editing, setEditing] = useState(false);
@@ -155,20 +150,27 @@ function DashboardPage({ id }: { id: string }) {
   // waits for these too, so nothing in a widget moves once drawn; only at first, as on My work.
   const types = useTypesOf([...new Set(result.data?.widgets.flatMap((w) => w.list?.items ?? []).map((issue) => issue.projectId))]);
   const directory = useDirectory();
-  const named = useOnce(result.data !== undefined && !views.isPending && !directory.isPending && types.every((query) => !query.isPending));
+  const { settled: named } = useLookups([views, directory, ...types], result.data !== undefined);
   const ready = result.data !== undefined && named;
   const head = (name: string, actions?: ReactNode) => <ViewHead top actions={actions} title={<>
     <a className="view-project dash-crumb" href={href({ workspace, page: "dashboards" })} onClick={(event) => { follow(event, { workspace, page: "dashboards" }); }}>Dashboards</a>
     <span className="view-sep" aria-hidden="true">›</span><h1 id="dashboard-title" className="view-page-name" {...cut(name)}>{name}</h1></>} />;
+  const edit = () => { setEditing(true); focusSoon("dashboard-name"); };
+  const heading = (item: Dashboard) => head(item.name, item.canEdit && !editing && <button id="edit-dashboard" className="secondary" disabled={!d} onClick={edit}>Edit dashboard</button>);
+  const [listed] = useState(() => client.getQueryData<Dashboard[]>(key("dashboard", "list"))?.find((item) => item.id === id));
+  const drawn = useOnce(ready || Boolean(result.error) || d?.widgets.length === 0);
   // A failed refetch keeps the dashboard, and an edit of it, on screen; one that is gone goes.
   const gone = dashboard.error instanceof APIError && [400, 403, 404].includes(dashboard.error.status);
   const failed = dashboard.error && <LoadFailed what="This dashboard" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />;
   if (gone) return <>{head("Dashboard")}<Alert>This dashboard is not available.</Alert></>;
-  if (!d) return <>{head("Dashboard")}{failed ?? <PageLoading>Loading dashboard…</PageLoading>}</>;
+  // The page draws once, whole. Its header waits too, unless the list has already said its name: a name and an Edit button that
+  // arrive in a drawn header give it a second line on a phone and push the page down.
+  const waiting = <PageLoading>Loading dashboard…</PageLoading>;
+  if (!d) return failed ? <>{head("Dashboard")}{failed}</> : listed ? <>{heading(listed)}{waiting}</> : waiting;
+  if (!listed && !drawn) return waiting;
   const title = (w: Widget) => w.viewId ? `${kindLabel[w.kind]} · ${views.data?.find((v) => v.id === w.viewId)?.name ?? "Saved view"}` : kindLabel[w.kind];
-  const edit = () => { setEditing(true); focusSoon("dashboard-name"); };
   return <section aria-labelledby="dashboard-title">
-    {head(d.name, d.canEdit && !editing && <button id="edit-dashboard" className="secondary" onClick={edit}>Edit dashboard</button>)}
+    {heading(d)}
     {failed}
     {editing ? <DashboardEditor dashboard={d} title={title} onDone={() => { setEditing(false); focusSoon("edit-dashboard"); }} /> : <>
       {result.error && <LoadFailed what="This dashboard’s data" error={result.error} busy={result.isFetching} onRetry={result.refetch} />}
@@ -176,7 +178,7 @@ function DashboardPage({ id }: { id: string }) {
       {d.widgets.length === 0 ? <EmptyState icon="dashboards" title="This dashboard has no widgets yet."
         action={d.canEdit && <button type="button" className="secondary" onClick={edit}>Edit dashboard</button>}>Widgets show lists, counts and dates from saved views, and your own work.</EmptyState>
         // The frames come with their content: empty ones would grow one by one where the grid is a single column (ADR 0185).
-        : !ready ? !result.error && <PageLoading>Loading dashboard…</PageLoading>
+        : !ready ? !result.error && waiting
           : <div className="dash-grid" aria-busy={result.isFetching}>{inLayoutOrder(d.widgets).map(({ widget: w, at }) => {
             const widget = result.data.version === d.version ? result.data.widgets[at] : undefined;
             return <WidgetBox key={at} id={`widget-${String(at)}`} title={<WidgetTitle widget={w} name={w.viewId ? views.data?.find((v) => v.id === w.viewId)?.name : undefined} />} style={place(w)}>

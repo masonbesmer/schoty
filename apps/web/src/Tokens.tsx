@@ -54,16 +54,18 @@ export function Tokens({ owner, load, create, revoke }: {
   const [tokens, setTokens] = useState<Token[]>();
   const [loadError, setLoadError] = useState<unknown>();
   const [attempt, setAttempt] = useState(0);
+  // The attempt that failed: a later one is under way, and its error stays until that answers (LoadFailed keeps its place and focus).
+  const [failedAt, setFailedAt] = useState(-1);
   const [showOld, setShowOld] = useState(false);
   const [secret, setSecret] = useState<TokenCreated>();
   const scopesField = useRef<HTMLFieldSetElement>(null);
   useEffect(() => {
     let live = true;
-    load().then((items) => { if (live) setTokens(items); }, (error: unknown) => { if (live) setLoadError(error); });
+    load().then((items) => { if (live) { setTokens(items); setLoadError(undefined); } }, (error: unknown) => { if (live) { setLoadError(error); setFailedAt(attempt); } });
     return () => { live = false; };
   }, [load, attempt]);
   const refresh = async () => { setTokens(await load()); };
-  if (loadError !== undefined) return <LoadFailed inline what="The tokens" error={loadError} onRetry={() => { setLoadError(undefined); setAttempt((n) => n + 1); }} />;
+  if (loadError !== undefined) return <LoadFailed inline what="The tokens" error={loadError} busy={attempt !== failedAt} onRetry={() => { setAttempt((n) => n + 1); }} />;
   if (!tokens) return <PageLoading>Loading tokens…</PageLoading>;
   const old = oldTokens(tokens);
   const shown = showOld ? tokens : tokens.filter((token) => inUse(token));

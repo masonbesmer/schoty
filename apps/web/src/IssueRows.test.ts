@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { age, dropIndex } from "./IssueRows.tsx";
+import { age, dropIndex, inCategories } from "./IssueRows.tsx";
+import { groupsOf } from "./IssueTable.tsx";
+import { statusName, type Issue, type ProjectIssueType } from "./issues.ts";
 
 test("age names the largest whole unit", () => {
   const now = Date.parse("2026-12-23T12:00:00Z");
@@ -19,4 +21,18 @@ test("a dropped backlog row lands at the edge the drop line showed", () => {
   expect(dropIndex(2, 3, "before")).toBe(2);
   // A drag that did not start on this page lands at the row, as before.
   expect(dropIndex(undefined, 3, "after")).toBe(3);
+});
+
+test("issues whose workflow could not be read are not put under a status or category that is not theirs (REV1-3)", () => {
+  const issue = (id: string, projectId: string) => ({ id, projectId, type: "task", status: "s1" }) as Issue;
+  const issues = [issue("1", "known"), issue("2", "unread")];
+  const types = [{ type: { key: "task" }, statuses: [{ id: "s1", name: "Doing", category: "active" }] }] as unknown as ProjectIssueType[];
+  const typesOf = (project: string) => project === "known" ? types : undefined;
+  const names = { status: (item: Issue) => statusName(typesOf(item.projectId), item), typesOf } as Parameters<typeof groupsOf>[2];
+  expect(groupsOf(issues, "status", names).map((group) => [group.label, group.issues.map((item) => item.id)])).toEqual([["Doing", ["1"]], ["Status not loaded", ["2"]]]);
+  // None could be read: one list, without a group's head.
+  expect(groupsOf(issues.slice(1), "status", names)).toMatchObject([{ label: "", issues: [{ id: "2" }] }]);
+  const category = (item: Issue) => item.projectId === "known" ? "active" as const : undefined;
+  expect(inCategories(issues, category).map((group) => group.label)).toEqual(["In progress", "Status not loaded"]);
+  expect(inCategories(issues.slice(1), category).map((group) => group.label)).toEqual([""]);
 });

@@ -35,6 +35,9 @@ export async function accountMenu(page: Page) {
   return page.getByRole("menu", { name: /^Account: /u });
 }
 
+/** Waits until live updates are connected: the shell's status says so to screen readers and draws nothing (styles.css). */
+export const expectLive = (page: Page) => expect(page.getByRole("status").filter({ hasText: /^Live$/u })).toBeAttached();
+
 /** Confirms the password in the app's dialog when the change just asked for needs a recent sign-in, then waits for `done`. */
 export async function confirmIfAsked(page: Page, done: Locator, password = ownerPassword) {
   const dialog = page.getByRole("dialog", { name: "Confirm your password" });
@@ -84,6 +87,15 @@ export async function quickAdd(page: Page, title: string, group = "Backlog") {
   await field.press("Enter");
   await expect(field).toHaveCount(0);
 }
+
+/**
+ * Waits for the parts of an open issue: they are laid out but hidden until their reads are in (ADR 0188 §6). An audit
+ * before that finds the empty panel. Passes at once where no issue is open.
+ */
+export const issueSettled = (page: Page) => expect(page.locator(".issue-body[data-settling]")).toHaveCount(0);
+
+/** The key an issue row shows: a table row holds it twice, in its column and in the folded line that replaces the columns on a narrow list (ADR 0183). */
+export const rowKey = (row: Locator) => row.locator("code").filter({ visible: true });
 
 /**
  * Starts the Backlog groups of these projects' Issues pages expanded in this browser context (ADR 0084 collapses them in

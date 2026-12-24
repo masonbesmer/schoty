@@ -25,8 +25,8 @@ import { formatDateTime } from "../time.ts";
 import { ruleReasons } from "../rules.ts";
 import { announce } from "../announce.tsx";
 import { bindingTicks, shownFields, tick, typeInput } from "./bindings.ts";
-import { changedMeanwhile, useEdits } from "../edits.ts";
-import { Conflict } from "../Conflict.tsx";
+import { useEdits } from "../edits.ts";
+import { Behind } from "../Conflict.tsx";
 import { useLeaveGuard } from "../leave.ts";
 import { TableScroll } from "../Table.tsx";
 import { LoadFailed } from "../LoadFailed.tsx";
@@ -35,7 +35,7 @@ import { PageLoading } from "../loading.tsx";
 type ProjectType = components["schemas"]["ProjectIssueType"];
 type Grant = components["schemas"]["ProjectGrant"];
 
-function useAdminProjects() {
+export function useAdminProjects() {
   const { workspace } = useScope();
   const key = useKey();
   return useQuery({
@@ -68,7 +68,7 @@ function ProjectSettings({ project }: { project: Project }) {
         params: { path: { workspace, project: project.id }, header: { "If-Match": versionTag(version) } },
         body: { name: edits.value.name.trim(), visibility: edits.value.visibility },
       });
-      if (result.response.status === 412) { await refresh(); throw changedMeanwhile("This project"); }
+      if (result.response.status === 412) { await refresh(); edits.refused(version, "This project"); return; }
       const saved = data(result);
       edits.saved(saved.version, { name: saved.name, visibility: saved.visibility });
       await refresh();
@@ -85,7 +85,7 @@ function ProjectSettings({ project }: { project: Project }) {
           <VisibilityField value={edits.value.visibility} onChange={(visibility) => { edits.set({ ...edits.value, visibility }); }} />
         </div>
         <FormError />
-        {edits.behind && <Conflict what="This project" busy={action.busy} onOverwrite={() => { save(project.version); }} onLoad={edits.load} />}
+        <Behind edits={edits} what="This project" busy={action.busy} onOverwrite={() => { save(project.version); }} onLoad={edits.load} />
         <button type="submit" disabled={edits.behind}>Save project</button>
       </fieldset>
     </Form>
@@ -300,7 +300,7 @@ function TypeConfig({ project, config, version }: { project: Project; config: Pr
         params: { path: { workspace, project: project.id, typeId: config.type.key }, header: { "If-Match": versionTag(at) } },
         body: typeInput(edits.value, shown, config.fields),
       });
-      if (result.response.status === 412) { await refresh(); throw changedMeanwhile("This project"); }
+      if (result.response.status === 412) { await refresh(); edits.refused(at, `The ${name} settings`); return; }
       data(result);
       await refresh();
       announce(`${name} saved.`);
@@ -320,7 +320,7 @@ function TypeConfig({ project, config, version }: { project: Project; config: Pr
         </table></TableScroll>}
         {(!admin || fields.isError) && <p className="muted">{shown?.length ? "These are the fields this type uses." : "This type uses no custom fields."} Workspace owners and admins add other fields.</p>}
         <FormError />
-        {edits.behind && <Conflict what={`The ${name} settings`} busy={action.busy} onOverwrite={() => { save(version); }} onLoad={edits.load} />}
+        <Behind edits={edits} what={`The ${name} settings`} busy={action.busy} onOverwrite={() => { save(version); }} onLoad={edits.load} />
         {configure && <button type="submit" className="secondary" disabled={edits.behind}>Save {name}</button>}
       </fieldset>
     </Form>
@@ -467,6 +467,7 @@ export function Projects() {
   const route = useRoute();
   const projects = useAdminProjects();
   const action = useAdminAction();
+  const [created, setCreated] = useState(0);
   const manageable = (projects.data ?? []).filter((project) => project.capabilities.administer);
   const selected = manageable.find((project) => project.id === route.item);
   return <>
@@ -483,9 +484,11 @@ export function Projects() {
             <code>{project.key}</code> {project.name}{project.archivedAt && " (archived)"}
           </button>)}</nav>}
         {/* One thing to finish at a time (R07b-9): while a project is open, its own settings are the page's form. */}
-        {isWorkspaceAdmin(role) && (route.item
-          ? <button type="button" className="secondary" onClick={() => { navigate({ workspace, settings: "projects" }); focusSoon("new-project-name"); }}>New project</button>
-          : <NewProject action={action} />)}
+        {isWorkspaceAdmin(role) && <>
+          {route.item && <button type="button" className="secondary" onClick={() => { navigate({ workspace, settings: "projects" }); focusSoon("new-project-name"); }}>New project</button>}
+          {/* Hidden, not gone: what was typed in it is still there afterwards (REV1-4). */}
+          <NewProject key={created} hidden={Boolean(route.item)} action={action} onCreated={() => { setCreated(created + 1); }} />
+        </>}
       </>}
       <Alert>{action.error}</Alert>
       {action.dialog}
@@ -556,13 +559,13 @@ function Sections({ children }: { children: ReactNode }) {
  * Settings › Projects › New project: name, key and slug. Key and slug follow the name until edited (A17-14); the slug falls back
  * to the key for names without Latin letters, and must differ from every project's, deleted and purged ones included (A03-6).
  */
-function NewProject({ action }: { action: ReturnType<typeof useAdminAction> }) {
+function NewProject({ action, hidden, onCreated }: { action: ReturnType<typeof useAdminAction>; hidden: boolean; onCreated: () => void }) {
   const { workspace } = useScope();
   const refresh = useEverythingRefresh();
   const [name, setName] = useState("");
   const key = useSuggested(suggestKey(name));
   const slug = useSuggested(slugify(name) || slugify(key.value));
-  return <Form className="new-project" aria-labelledby="new-project-title" action={action} fieldset={false} submit={(fields) => {
+  return <Form hidden={hidden} className="new-project" aria-labelledby="new-project-title" action={action} fieldset={false} submit={(fields) => {
     action.run(async () => {
       const result = await api.POST("/workspaces/{workspace}/projects", {
         params: { path: { workspace } },
@@ -575,6 +578,7 @@ function NewProject({ action }: { action: ReturnType<typeof useAdminAction> }) {
       navigate({ workspace, settings: "projects", item: project.id });
       announce(`${project.name} created. These are its settings.`);
       focusSoon("project-title");
+      onCreated();
     });
   }}>
     <h3 id="new-project-title">New project</h3>

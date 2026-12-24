@@ -5,7 +5,7 @@ import type { RichTextDoc } from "@schoty/sdk";
 import type { JSONContent, Editor as Tiptap } from "@tiptap/core";
 import { BubbleMenu } from "@tiptap/extension-bubble-menu";
 import { Placeholder } from "@tiptap/extensions";
-import { Fragment, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type ReactNode, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import "./css/code.css";
 import "./css/editor.css";
@@ -20,6 +20,7 @@ import { besideLine } from "./mentionPlace.ts";
 import { onResize, pageWidth, visibleArea } from "./overlay.ts";
 import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
+import { RichBoundary } from "./RichView.tsx";
 import { href, navigate, plainClick, type Route } from "./route.ts";
 
 /** Why a paste was not applied: the text would be over a limit of the server's (ADR 0125, A05-22). */
@@ -53,8 +54,13 @@ const ownCancel = { onCancel: (event: SyntheticEvent) => { event.stopPropagation
  * edited issue's own images, the only attachment images pasted text keeps; without it (the New issue dialog) none is kept (A05-14).
  * While `busy` the text cannot be typed in, as what is typed then would be lost, but the rest stays in place.
  * Each new `revision` replaces the text with `doc` in place, keeping focus and the caret where they were (A17-1).
+ * A text the editor fails on shows as plain words (`RichBoundary`), so the page around it stays.
  */
-export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy = false, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
+export default function DescriptionEditor(props: ComponentProps<typeof TextEditor>) {
+  return <RichBoundary doc={props.doc}><TextEditor {...props} /></RichBoundary>;
+}
+
+function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy = false, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
   imageSource, ownsAttachment, resolveIssueKey, issueRoute }: {
   doc: RichTextDoc; revision?: number; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; busy?: boolean; label?: string; autoFocus?: boolean;
   placeholder?: string | undefined; insert?: boolean; people?: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined;
@@ -100,7 +106,7 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
       // Without a source no image is fetched: each shows as a placeholder (an https one as a link, ADR 0108).
       imageSource: imageSource ?? (() => undefined),
       ownsAttachment: (id) => owns.current?.(id) ?? false,
-      onPasteRefused: (limit) => { announce(pasteRefusal[limit]); },
+      onPasteRefused: (limit) => { announce(pasteRefusal[limit], { failure: true }); },
       mentionSuggestion: {
         items: ({ query }) => matching(known.current, query),
         render: () => ({ onStart: show, onUpdate: show, onExit: () => { suggestOpen.current = false; setSuggesting(undefined); }, onKeyDown: ({ event }) => suggestKey.current(event) }),

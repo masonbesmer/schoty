@@ -92,8 +92,11 @@ export function workflowStatus(types: ProjectIssueType[] | undefined, issue: Pic
 export const isLate = (issue: Pick<Issue, "dueDate">, status: WorkflowStatus | undefined) =>
   Boolean(issue.dueDate && issue.dueDate < today()) && status !== undefined && status.category !== "done" && status.category !== "canceled";
 
+/** Stands in for a status whose name has not been read; its id says nothing to a reader. */
+export const statusUnread = "Status not loaded";
+
 export function statusName(types: ProjectIssueType[] | undefined, issue: Pick<Issue, "type" | "status">): string {
-  return workflowStatus(types, issue)?.name ?? issue.status;
+  return workflowStatus(types, issue)?.name ?? (types ? issue.status : statusUnread);
 }
 
 export function typeName(types: ProjectIssueType[] | undefined, key: string): string {
@@ -234,16 +237,25 @@ export function useAssignable(project: string) {
   return useQuery(assignableQuery(workspace, useKey(), project));
 }
 
+/** The assignable people of several projects, sharing useAssignable's cache. */
+export function useAssignableOf(projects: string[]) {
+  const { workspace } = useScope();
+  const key = useKey();
+  return useQueries({ queries: projects.map((project) => assignableQuery(workspace, key, project)) });
+}
+
 /**
  * What to call a person whose name is not in the project's people list (A03-5): `meant` ("Former member", "Person
  * without access") for contributors and managers, who get the whole list (ADR 0059), so such a person has left or
- * lost access. Viewers and guests get at most themselves, so for them it only means the name is not shown to them.
+ * lost access. Viewers and guests get at most themselves, so for them it only means the name is not shown to them. While the
+ * people have not been read, or could not be, a missing name says nothing about who the person is.
  */
 export function useUnnamed(project: string): (meant: string) => string {
   const { projects, role } = useScope();
   // Members, admins and owners read every workspace member's name (ADR 0143), so a person still unnamed has left.
   const everyone = role !== "guest" || (projects.find((item) => item.id === project)?.capabilities.mutateIssues ?? false);
-  return (meant) => everyone ? meant : "Name not shown";
+  const read = useDirectory().data !== undefined;
+  return (meant) => !read ? "Name not loaded" : everyone ? meant : "Name not shown";
 }
 
 /** Shown after the name of a disabled account, whose assignments and field values stay (A12-2). */
@@ -269,10 +281,8 @@ export function useDirectory() {
 
 /** Display names of the workspace's people and the assignable people of several projects, by user id. */
 export function usePeople(projects: string[]): Map<string, string> {
-  const { workspace } = useScope();
-  const key = useKey();
   const directory = useDirectory().data ?? [];
-  const lists = useQueries({ queries: projects.map((project) => assignableQuery(workspace, key, project)) });
+  const lists = useAssignableOf(projects);
   return new Map([
     ...lists.flatMap((list) => list.data ?? []).map((person): [string, string] => [person.id, person.displayName]),
     ...directory.map((person): [string, string] => [person.id, personName(person)]),

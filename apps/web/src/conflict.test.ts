@@ -53,4 +53,8 @@ describe("edits over a refetch", () => {
   it("stays on its version when the same thing changed, so a save is refused and not an overwrite", () => {
     expect(rebase(edited, 4, { name: "theirs" })).toBe(edited);
   });
+  it("still knows that a save did nothing when it moves on, so the form can say so", () => {
+    expect(rebase({ ...edited, missed: true }, 4, { name: "A" })).toEqual({ version: 4, base: { name: "A" }, value: { name: "mine" }, missed: true });
+    expect(rebase({ version: 3, base: { name: "A" }, value: { name: "A" }, missed: true }, 4, { name: "B" })).toEqual({ version: 4, base: { name: "B" }, value: { name: "B" } });
+  });
 });

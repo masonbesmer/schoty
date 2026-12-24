@@ -1,7 +1,7 @@
 import type { RichTextDoc } from "@schoty/sdk";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { RichView } from "./RichView.tsx";
+import { plainText, RichBoundary, RichView } from "./RichView.tsx";
 
 const t = (text: string, ...marks: object[]) => ({ type: "text", text, ...(marks.length > 0 && { marks }) });
 const p = (...content: (string | object)[]) => ({ type: "paragraph", content: content.map((item) => typeof item === "string" ? t(item) : item) });
@@ -89,5 +89,34 @@ describe("RichView: formulas, dividers and the rest of the editor's schema", () 
   });
   it("names what it cannot draw instead of dropping it", () => {
     expect(html({ type: "somethingNew" })).toContain("[Unsupported content]");
+  });
+});
+
+describe("RichView: a text made to break the page (REV1-1)", () => {
+  const quotes = (levels: number) => { let node: object = p("deep"); for (let at = 0; at < levels; at++) node = { type: "blockquote", content: [node] }; return node; };
+  it("draws what the server stores (64 levels) and shows deeper text as its words", () => {
+    expect(html(quotes(63)).match(/<blockquote>/gu)).toHaveLength(63);
+    const deep = html(quotes(5000), p("after"));
+    expect(deep.match(/<blockquote>/gu)?.length).toBeLessThanOrEqual(100);
+    expect(deep).toContain("deep");
+    expect(deep).toContain("<p>after</p>");
+  });
+  it("lets the spans of one row ask for 200 columns at most", () => {
+    const row = html({ type: "table", content: [{ type: "tableRow", content: Array.from({ length: 50 }, () => cell("tableCell", "x", { colspan: 100, rowspan: 2 })) }] });
+    expect(row.match(/colSpan="100"/gu)).toHaveLength(2);
+    expect(row.match(/rowSpan="2"/gu)).toHaveLength(50);
+  });
+  it("keeps the words, one block a line, when the text could not be drawn", () => {
+    expect(plainText([p("One ", { type: "mention", attrs: { label: "Ava" } }, { type: "hardBreak" }, "two"), { type: "bulletList", content: [{ type: "listItem", content: [p("three")] }] },
+      { type: "blockMath", attrs: { latex: "a^2" } }])).toBe("One @Ava\ntwo\nthree\na^2");
+  });
+  it("an error in one text is that text's, until the text changes", () => {
+    const doc = { type: "doc", schemaVersion: 1, content: [p("words")] } as unknown as RichTextDoc;
+    const boundary = new RichBoundary({ doc, children: "drawn" });
+    expect(boundary.render()).toBe("drawn");
+    boundary.state = { ...boundary.state, ...RichBoundary.getDerivedStateFromError() };
+    expect(renderToStaticMarkup(boundary.render())).toContain("words");
+    expect(RichBoundary.getDerivedStateFromProps({ doc }, boundary.state)).toBeNull();
+    expect(RichBoundary.getDerivedStateFromProps({ doc: { ...doc } }, boundary.state)).toMatchObject({ failed: false });
   });
 });

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, post, viewAction, quickAdd, viewOptions, openBacklogGroups } from "./helpers.ts";
+import { base, login, post, viewAction, quickAdd, rowKey, viewOptions, openBacklogGroups } from "./helpers.ts";
 
 // v0.2 journeys (docs/14-v0.2.md). Runs after the visual baselines so its data does not change them.
 test.describe.configure({ mode: "serial" });
@@ -84,7 +84,7 @@ test("bulk edit selected issues (A03)", async ({ page }) => {
   }
   const keys: string[] = [];
   for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
-    keys.push((await page.getByRole("listitem", { name: new RegExp(title, "u") }).locator("code").innerText()).trim());
+    keys.push((await rowKey(page.getByRole("listitem", { name: new RegExp(title, "u") })).innerText()).trim());
   }
   for (const key of keys) await page.getByLabel(`Select ${key}`, { exact: true }).check();
   const bar = page.getByRole("region", { name: "Bulk edit" });

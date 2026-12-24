@@ -1,7 +1,7 @@
 import { BlockedIcon, defaultStatusColor, onColor, PriorityIcon, StatusIcon, TypeIcon } from "@schoty/design-tokens";
 import type { CSSProperties } from "react";
 import { shortDate } from "./dates.ts";
-import { priorityLabel, typeName, workflowStatus, type Issue, type ProjectIssueType, type WorkflowStatus } from "./issues.ts";
+import { priorityLabel, statusName, typeName, workflowStatus, type Issue, type ProjectIssueType, type WorkflowStatus } from "./issues.ts";
 import { PersonIcon } from "./icons/issue-chrome.tsx";
 import { tip } from "./tooltip.ts";
 import { initials } from "./initials.ts";
@@ -20,7 +20,7 @@ export function StatusLozenge({ status, children }: { status: WorkflowStatus | u
 
 export function IssueStatus({ types, issue }: { types: ProjectIssueType[] | undefined; issue: Pick<Issue, "type" | "status"> }) {
   const status = workflowStatus(types, issue);
-  return <StatusLozenge status={status}>{status?.name ?? issue.status}</StatusLozenge>;
+  return <StatusLozenge status={status}>{statusName(types, issue)}</StatusLozenge>;
 }
 
 export const PriorityLabel = ({ priority }: { priority: Issue["priority"] }) =>
@@ -39,7 +39,6 @@ export function DateText({ value, prefix = "", tooltip }: { value: string; prefi
   const { short, full } = shortDate(value);
   return <time dateTime={value} {...tip(tooltip ? `${tooltip} ${full}` : full)}>{prefix}{short}</time>;
 }
-
 
 /**
  * Assignee avatars (initials), at most `limit` circles, the last of them "+n" when there are more people. The avatars are decoration: the names are

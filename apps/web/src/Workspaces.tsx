@@ -76,7 +76,9 @@ const readMine = (signal?: AbortSignal) => pages(async (cursor) => data(await ap
 /** Account › Your workspaces: every role can leave from here; Settings › Members has the same for owners and admins (P20-012). */
 export function YourWorkspaces({ user, initial }: { user: string; /** Already read by the page (Account): drawn at once. */ initial?: Workspace[] | undefined }) {
   const action = useAdminAction();
-  const [mine, setMine] = useState(initial);
+  const [own, setMine] = useState(initial);
+  // The page's own read may arrive later, when its Try again succeeds.
+  const mine = own ?? initial;
   const [error, setError] = useState<unknown>();
   // The failure stays, with its button, until the next answer: `busy` says that it is being asked again.
   const [busy, setBusy] = useState(false);

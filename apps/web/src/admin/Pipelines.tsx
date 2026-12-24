@@ -9,8 +9,8 @@ import { useKey, useRefresh, useScope, type Project } from "../issues.ts";
 import { ask } from "../confirm.tsx";
 import { announce } from "../announce.tsx";
 import { may } from "../may.ts";
-import { Conflict } from "../Conflict.tsx";
-import { changedMeanwhile, useEdits } from "../edits.ts";
+import { Behind } from "../Conflict.tsx";
+import { useEdits } from "../edits.ts";
 import { useLeaveGuard } from "../leave.ts";
 import { useRoute } from "../route.ts";
 import { useAdminAction } from "./common.tsx";
@@ -109,15 +109,18 @@ function PipelineEditor({ project, pipeline, editable, onDirty }: { project: Pro
   const { dirty } = edits;
   // Publishing a draft that is already live would only make the same version again (P19-007).
   const unchanged = !dirty && pipeline.published !== undefined && JSON.stringify(pipeline.draft) === JSON.stringify(pipeline.published);
+  // The one filled button is what comes next: saving what was typed, then publishing what is saved.
+  const publish = !dirty && !unchanged && pipeline.draftProblems.length === 0;
   useEffect(() => { onDirty(dirty); return () => { onDirty(false); }; }, [dirty, onDirty]);
   const route = useRoute();
   useLeaveGuard(dirty, leaving, (to) => to.workspace === route.workspace && to.settings === route.settings && to.item === route.item);
   const setStage = (i: number, stage: Stage) => { setDef({ ...def, stages: changeStage(def.stages, i, stage) }); };
+  /** The saved pipeline; undefined when someone else saved first, which the notice then says. */
   const save = async (version = edits.version) => {
     const result = await api.PUT("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}", {
       params: { path, header: { "If-Match": versionTag(version) } }, body: { name: name.trim(), draft: def },
     });
-    if (result.response.status === 412) { await refresh(); throw changedMeanwhile("This pipeline"); }
+    if (result.response.status === 412) { await refresh(); edits.refused(version, "This pipeline"); return undefined; }
     const saved = data(result);
     edits.saved(saved.version, { name: saved.name, def: saved.draft });
     return saved;
@@ -137,15 +140,16 @@ function PipelineEditor({ project, pipeline, editable, onDirty }: { project: Pro
         <StageForm stage={stage} index={i} stages={def.stages} onChange={(s) => { setStage(i, s); }}
           onRemove={() => { setDef({ ...def, stages: removeStage(def.stages, i) }); }} />
       </li>)}</ol>
-      {edits.behind && <Conflict what="This pipeline" onOverwrite={() => { action.run(async () => { await save(pipeline.version); await refresh(); }); }} onLoad={edits.load} />}
+      <Behind edits={edits} what="This pipeline" onOverwrite={() => { action.run(async () => { await save(pipeline.version); await refresh(); }); }} onLoad={edits.load} />
       {editable && pipeline.published !== undefined && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(pipeline.publishedVersion)}, which runs use now.`
         : `This draft has changes that are not in version ${String(pipeline.publishedVersion)}, which runs use until you publish.`}</p>}
       {editable && <div className="actions">
         <button type="button" className="secondary" onClick={() => { setDef({ ...def, stages: [...def.stages, newStage(def.stages)] }); }}>Add stage</button>
-        <button type="button" className="secondary" disabled={!dirty || edits.behind} onClick={() => { action.run(async () => { await save(); await refresh(); announce(`Draft of ${name.trim()} saved.`); }); }}>Save draft</button>
-        <button type="button" className="secondary" disabled={edits.behind || unchanged} onClick={() => {
+        <button type="button" className={publish ? "secondary" : undefined} disabled={!dirty || edits.behind} onClick={() => { action.run(async () => { if (!await save()) return; await refresh(); announce(`Draft of ${name.trim()} saved.`); }); }}>Save draft</button>
+        <button type="button" className={publish ? undefined : "secondary"} disabled={edits.behind || unchanged} onClick={() => {
           action.run(async () => {
             const saved = dirty ? await save() : pipeline;
+            if (!saved) return;
             const live = data(await api.POST("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/publish", { params: { path, header: { "If-Match": versionTag(saved.version) } } }));
             await refresh();
             announce(`Version ${String(live.publishedVersion ?? "")} of ${live.name} published.`);

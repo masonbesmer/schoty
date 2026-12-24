@@ -1,11 +1,50 @@
 import type { RichTextDoc } from "@schoty/sdk";
 import { textColorName } from "@schoty/editor/colors";
-import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Component, Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { Formula } from "./Formula.tsx";
 
-type Node = { type?: string; text?: string; attrs?: Record<string, unknown>; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: Node[] };
+type RichNode = { type?: string; text?: string; attrs?: Record<string, unknown>; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: RichNode[] };
 const text = (value: unknown) => typeof value === "string" ? value : undefined;
+/** How deep a text may nest; the server stores 64 levels. What is deeper shows as its plain text. */
+const MAX_DEPTH = 100;
+/** How many columns the spans of one table row may ask for; a browser's table layout costs all of them. */
+const MAX_COLUMNS = 200;
+
+const INLINE = new Set(["text", "mention", "issueRef", "inlineMath"]);
+
+/** The words of a part of a text, one block a line. It does not recurse, so it holds for a text of any depth. */
+export function plainText(nodes: RichNode[]): string {
+  let out = "";
+  const left = [...nodes].reverse();
+  for (let node = left.pop(); node; node = left.pop()) {
+    if (out && !out.endsWith("\n") && !INLINE.has(node.type ?? "")) out += "\n";
+    out += text(node.text) ?? text(node.attrs?.latex) ?? (node.type === "mention" ? `@${text(node.attrs?.label) ?? "someone"}` : node.type === "issueRef" ? text(node.attrs?.key) ?? "" : "");
+    for (let at = (node.content?.length ?? 0) - 1; at >= 0; at--) { const child = node.content?.[at]; if (child) left.push(child); }
+  }
+  return out.trim();
+}
+/**
+ * Keeps a fault in one text (a description, a comment, the other version in a conflict) to itself (REV1-1): anyone who may
+ * comment writes texts that others open, and without this an error in drawing one takes the whole app away for all of them.
+ * The words are shown instead, without their formatting; another version of the text is tried anew.
+ */
+export class RichBoundary extends Component<{ doc: RichTextDoc | undefined; children: ReactNode }, { failed: boolean; doc: RichTextDoc | undefined }> {
+  override state = { failed: false, doc: this.props.doc };
+  static getDerivedStateFromError() { return { failed: true }; }
+  static getDerivedStateFromProps(props: { doc: RichTextDoc | undefined }, state: { doc: RichTextDoc | undefined }) {
+    return props.doc === state.doc ? null : { doc: props.doc, failed: false };
+  }
+  override render() {
+    if (!this.state.failed) return this.props.children;
+    const words = plainText((this.props.doc?.content ?? []) as RichNode[]);
+    return <div className="rich-text">
+      <p className="muted">This text could not be shown with its formatting.</p>
+      {words && <p style={{ whiteSpace: "pre-wrap" }}>{words}</p>}
+    </div>;
+  }
+}
+
 /** The editor's rule (isSafeHref), kept here so reading a comment does not load the editor. */
 const safeHref = (value: unknown) => {
   if (typeof value !== "string" || value.length > 2048) return undefined;
@@ -14,7 +53,7 @@ const safeHref = (value: unknown) => {
 const UNAVAILABLE = "Unavailable reference";
 
 /** ADR 0085 alignment; anything but center or right is the default. */
-const align = (node: Node) => {
+const align = (node: RichNode) => {
   const side = node.attrs?.textAlign;
   return side === "center" || side === "right" ? { textAlign: side } as const : undefined;
 };
@@ -48,6 +87,17 @@ function TableBox({ children }: { children: ReactNode }) {
 /** Where an issue reference leads: its address and what a plain click does instead of a page load. */
 export type IssueLink = (key: string) => { href: string; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void };
 
+/** Whether each cell of a row keeps its colspan: as long as the row stays within MAX_COLUMNS. */
+const spanned = (row: RichNode) => {
+  let columns = 0;
+  return (row.content ?? []).map((cell) => {
+    const wide = span(cell.attrs?.colspan) ?? 1;
+    const kept = columns + wide <= MAX_COLUMNS;
+    columns += kept ? wide : 1;
+    return kept;
+  });
+};
+
 /**
  * Renders stored rich text without an editor: every node and mark the editor's schema can store (packages/editor
  * schema.ts), drawn as the editor draws it; styles.css holds the rules both share. Mentions read "@Name" and issue
@@ -55,9 +105,17 @@ export type IssueLink = (key: string) => { href: string; onClick?: (event: Mouse
  * so it can be drawn anywhere (and in a unit test).
  * `image`: the address of an attachment image of the text's issue (ADR 0108); without it images show as placeholders.
  */
-export function RichView({ doc, image, issueLink }: { doc: RichTextDoc; image?: ((src: string) => string | undefined) | undefined; issueLink?: IssueLink | undefined }) {
-  const render = (node: Node, at: number, code = false): ReactNode => {
-    const children = node.content?.map((child, index) => render(child, index, code || node.type === "codeBlock"));
+export function RichView(props: RichViewProps) {
+  return <RichBoundary doc={props.doc}><RichBody {...props} /></RichBoundary>;
+}
+
+type RichViewProps = { doc: RichTextDoc; image?: ((src: string) => string | undefined) | undefined; issueLink?: IssueLink | undefined };
+
+function RichBody({ doc, image, issueLink }: RichViewProps) {
+  const render = (node: RichNode, at: number, depth: number, code = false, wide = true): ReactNode => {
+    if (depth > MAX_DEPTH) return <Fragment key={at}>{plainText([node])}</Fragment>;
+    const wides = node.type === "tableRow" ? spanned(node) : [];
+    const children = node.content?.map((child, index) => render(child, index, depth + 1, code || node.type === "codeBlock", wides[index]));
     switch (node.type) {
       case "text": if (!code && node.text === UNAVAILABLE && !node.marks?.length) return <span key={at} className="issue-ref unavailable">{UNAVAILABLE}</span>;
         return <Fragment key={at}>{(node.marks ?? []).reduce<ReactNode>((inner, mark) => {
@@ -93,8 +151,8 @@ export function RichView({ doc, image, issueLink }: { doc: RichTextDoc; image?: 
       case "horizontalRule": return <hr key={at} />;
       case "table": return <TableBox key={at}>{children}</TableBox>;
       case "tableRow": return <tr key={at}>{children}</tr>;
-      case "tableHeader": return <th key={at} colSpan={span(node.attrs?.colspan)} rowSpan={span(node.attrs?.rowspan)}>{children}</th>;
-      case "tableCell": return <td key={at} colSpan={span(node.attrs?.colspan)} rowSpan={span(node.attrs?.rowspan)}>{children}</td>;
+      case "tableHeader": return <th key={at} colSpan={wide ? span(node.attrs?.colspan) : undefined} rowSpan={span(node.attrs?.rowspan)}>{children}</th>;
+      case "tableCell": return <td key={at} colSpan={wide ? span(node.attrs?.colspan) : undefined} rowSpan={span(node.attrs?.rowspan)}>{children}</td>;
       case "mention": return <span key={at} className="mention">@{text(node.attrs?.label) ?? "someone"}</span>;
       case "issueRef": {
         const key = text(node.attrs?.key) ?? "";
@@ -116,5 +174,5 @@ export function RichView({ doc, image, issueLink }: { doc: RichTextDoc; image?: 
       default: return children ? <Fragment key={at}>{children}</Fragment> : <span key={at} className="muted">[Unsupported content]</span>;
     }
   };
-  return <div className="rich-text">{(doc.content as Node[]).map((node, at) => render(node, at))}</div>;
+  return <div className="rich-text">{(doc.content as RichNode[]).map((node, at) => render(node, at, 1))}</div>;
 }

@@ -15,7 +15,7 @@ import { Forbidden } from "./common.tsx";
 import { Export, Import, Storage } from "./Export.tsx";
 import { GitHub } from "./GitHub.tsx";
 import { TypesAndFields, useWorkflows } from "./Config.tsx";
-import { Projects } from "./Projects.tsx";
+import { Projects, useAdminProjects } from "./Projects.tsx";
 import { ServiceIdentities } from "./ServiceIdentities.tsx";
 import { Workflows } from "./Workflows.tsx";
 import { NotificationSettings } from "../Personal.tsx";
@@ -43,7 +43,7 @@ const sections = [
 const groups = [...new Set(sections.map((item) => item.group))];
 
 export function Settings({ section }: { section: string }) {
-  const { workspace, role, instanceAdmin, projects } = useScope();
+  const { workspace, role, instanceAdmin } = useScope();
   const route = useRoute();
   const nav = useRef<HTMLElement>(null);
   const visible = sections.filter((item) => !item.admin && !("instance" in item) || item.admin && isWorkspaceAdmin(role) || "instance" in item && instanceAdmin);
@@ -83,7 +83,7 @@ export function Settings({ section }: { section: string }) {
   }, [current]);
   return <section aria-label="Settings" className="settings">
     {current === "workflows" && !refused ? <WorkflowTitle label={label} item={route.item} />
-      : <Title label={label} name={current === "projects" ? projects.find((project) => project.id === route.item && project.capabilities.administer)?.name : undefined} />}
+      : current === "projects" ? <ProjectTitle label={label} item={route.item} /> : <Title label={label} />}
     <div className="settings-layout">
       <nav ref={nav} className="settings-nav" aria-label="Settings sections">{groups.map((group) => {
         const items = visible.filter((item) => item.group === group);
@@ -111,6 +111,13 @@ function Title({ label, name }: { label: string; name?: string | undefined }) {
 // Apart, so that only its own section asks for the list; the section reads the same query.
 function WorkflowTitle({ label, item }: { label: string; item: string | undefined }) {
   return <Title label={label} name={useWorkflows(true).data?.find((flow) => flow.id === item)?.name} />;
+}
+
+// The shell's projects leave out the archived ones, which this section lists too.
+function ProjectTitle({ label, item }: { label: string; item: string | undefined }) {
+  const { projects } = useScope();
+  const all = useAdminProjects().data ?? projects;
+  return <Title label={label} name={all.find((project) => project.id === item && project.capabilities.administer)?.name} />;
 }
 
 function WorkspaceDeletion() {

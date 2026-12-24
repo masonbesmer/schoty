@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { createHash } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, login, viewAction, viewOptions, openBacklogGroups } from "./helpers.ts";
+import { base, login, viewAction, viewOptions, openBacklogGroups, issueSettled } from "./helpers.ts";
 
 // v1.2 journeys (docs/26-v1.2.md). V12-2: the filter bar on the project list, saved list views and
 // boards. Names carry a per-run suffix so the file can run again on one stack.
@@ -11,6 +11,7 @@ const wcag = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const run = Date.now().toString(36).slice(-6);
 
 async function noViolations(page: Page, name: string) {
+  await issueSettled(page);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     const result = await new AxeBuilder({ page }).withTags(wcag).analyze();
@@ -38,6 +39,8 @@ let core = "";
 let ops = "";
 let coreLabel = "";
 let opsLabel = "";
+/** 2027-01-01 as the filter chips write dates. */
+const newYear = "Jan 1, 2027";
 const issues: Record<string, Issue> = {};
 /** React's warnings for a render loop, as the owner's console reports them. */
 const loops: string[] = [];
@@ -54,7 +57,7 @@ const createIssue = (projectId: string, title: string, extra: object = {}) =>
 async function queryKeys(page: Page, filter: Filter) {
   return (await api<{ items: Issue[] }>(page, "POST", `/workspaces/${workspace}/issues/query?limit=100`, { filter })).items.map((i) => i.key).sort();
 }
-const rowKeys = async (page: Page) => (await page.locator(".issue-row code").allTextContents()).sort();
+const rowKeys = async (page: Page) => (await page.locator(".issue-row code").filter({ visible: true }).allTextContents()).sort();
 const cardKeys = async (page: Page) => (await page.locator(".board .card .card-key").allTextContents()).sort();
 const urlFilter = (page: Page) => JSON.parse(new URL(page.url()).searchParams.get("filter") ?? "null") as Filter | null;
 
@@ -135,11 +138,11 @@ async function board(name: string) {
 
 test("project list: chips filter like issues/query, live in the URL and survive a reload", async () => {
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  await expect(owner.locator(".issue-row")).toHaveCount(4);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(4);
   await addChip(owner, "Priority", "High");
   const priority: Filter = { kind: "priority", value: "high" };
   expect(urlFilter(owner)).toEqual(priority);
-  await expect(owner.locator(".issue-row")).toHaveCount(2);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(2);
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, priority] }));
 
   // A second value in the same chip matches with OR; a second chip combines with AND.
@@ -154,24 +157,24 @@ test("project list: chips filter like issues/query, live in the URL and survive 
     { kind: "or", children: [priority, { kind: "priority", value: "urgent" }] }, { kind: "label", id: coreLabel },
   ] };
   expect(urlFilter(owner)).toEqual(both);
-  await expect(owner.locator(".issue-row")).toHaveCount(2);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(2);
   expect(await rowKeys(owner)).toEqual([issues.urgent?.key, issues.highLabelled?.key].sort());
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, ...both.children ?? []] }));
 
   await owner.reload();
   await expect(owner.getByRole("button", { name: "Priority: High, Urgent", exact: true })).toBeVisible();
   await expect(owner.getByRole("button", { name: `Label: frontend-${run}`, exact: true })).toBeVisible();
-  await expect(owner.locator(".issue-row")).toHaveCount(2);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(2);
 
   // Assignee "me" and "unassigned", and a due-date condition.
   await owner.getByRole("button", { name: "Clear filters" }).click();
-  await expect(owner.locator(".issue-row")).toHaveCount(4);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(4);
   await addChip(owner, "Assignee", "Me");
-  await expect(owner.locator(".issue-row")).toHaveCount(1);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(1);
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, { kind: "assigned-to-me" }] }));
   await owner.getByRole("button", { name: "Remove filter Assignee: Me" }).click();
   await addChip(owner, "Assignee", "Unassigned");
-  await expect(owner.locator(".issue-row")).toHaveCount(3);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(3);
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, { kind: "unassigned" }] }));
   await owner.getByRole("button", { name: "Clear filters" }).click();
   await owner.getByRole("button", { name: "Filter", exact: true }).click();
@@ -180,15 +183,15 @@ test("project list: chips filter like issues/query, live in the URL and survive 
   await due.getByLabel("Condition").selectOption({ label: "before" });
   await due.getByLabel("Due date").fill("2027-01-01");
   await due.getByRole("button", { name: "Apply" }).click();
-  await expect(owner.getByRole("button", { name: "Due date before 2027-01-01", exact: true })).toBeVisible();
-  await expect(owner.locator(".issue-row")).toHaveCount(1);
+  await expect(owner.getByRole("button", { name: `Due date before ${newYear}`, exact: true })).toBeVisible();
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(1);
   expect(await rowKeys(owner)).toEqual([issues.urgent?.key]);
   await noViolations(owner, "project list with filters");
-  await owner.getByRole("button", { name: "Due date before 2027-01-01", exact: true }).click();
+  await owner.getByRole("button", { name: `Due date before ${newYear}`, exact: true }).click();
   await expect(owner.getByRole("dialog", { name: "Filter by Due date" })).toBeVisible();
   await noViolations(owner, "filter popover");
   await owner.keyboard.press("Escape");
-  await expect(owner.getByRole("button", { name: "Due date before 2027-01-01", exact: true })).toBeFocused();
+  await expect(owner.getByRole("button", { name: `Due date before ${newYear}`, exact: true })).toBeFocused();
 });
 
 test("board: a filtered board shows the issues/query results, and Save to view needs edit rights", async () => {
@@ -236,7 +239,7 @@ test("view settings: the filter editor edits the view's chips and keeps its proj
     display: { layout: "list", grouping: "none", columns: [] },
   }, key(), 201);
   await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
-  await expect(owner.locator(".issue-row")).toHaveCount(1);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(1);
   await viewAction(owner, "View settings");
   const dialog = owner.getByRole("dialog", { name: "View settings" });
   await expect(dialog.getByRole("button", { name: "Priority: Low", exact: true })).toBeVisible();
@@ -247,7 +250,7 @@ test("view settings: the filter editor edits the view's chips and keeps its proj
   await expect(dialog).toBeHidden();
   const saved = await api<{ query: { filter: Filter } }>(owner, "GET", `/workspaces/${workspace}/views/${view.id}`);
   expect(saved.query.filter).toEqual({ kind: "and", children: [{ kind: "project", id: core }, { kind: "priority", value: "urgent" }] });
-  await expect(owner.locator(".issue-row")).toHaveCount(1);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(1);
   expect(await rowKeys(owner)).toEqual([issues.urgent?.key]);
 
   // A list view with URL chips equals issues/query with the view's filter and the chips.
@@ -255,9 +258,9 @@ test("view settings: the filter editor edits the view's chips and keeps its proj
   await owner.getByRole("dialog", { name: "View settings" }).getByRole("button", { name: "Remove filter Priority: Urgent" }).click();
   await owner.getByRole("dialog", { name: "View settings" }).getByRole("button", { name: "Save view" }).click();
   await expect(owner.getByRole("dialog", { name: "View settings" })).toBeHidden();
-  await expect(owner.locator(".issue-row")).toHaveCount(4);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(4);
   await addChip(owner, "Label", `frontend-${run}`);
-  await expect(owner.locator(".issue-row")).toHaveCount(2);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(2);
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, { kind: "label", id: coreLabel }] }));
 });
 
@@ -288,7 +291,7 @@ test("options and results never include an unreadable project", async () => {
   // On CORE's own list the viewer sees CORE's label and filters by it.
   await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await addChip(viewer, "Label", `frontend-${run}`);
-  await expect(viewer.locator(".issue-row")).toHaveCount(2);
+  await expect(viewer.locator(".issue-row[data-issue]")).toHaveCount(2);
   expect(await rowKeys(viewer)).toEqual(await queryKeys(viewer, { kind: "and", children: [{ kind: "project", id: core }, { kind: "label", id: coreLabel }] }));
   expect(await rowKeys(viewer)).not.toContain(issues.ops?.key);
 });
@@ -303,7 +306,7 @@ const properties = "key,title,status,priority,labels,due-date,assignees,start-da
 
 test("project list: grouping, display properties and sort live in the URL, survive a reload and never wrap at 1280px", async () => {
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  await expect(owner.locator(".issue-row")).toHaveCount(4);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(4);
   // Grouped by status without group= (ADR 0084), with the workflow's empty statuses; no header row.
   await expect(headings(owner)).toHaveText(["Backlog 4", "To do 0", "In progress 0", "Done 0", "Canceled 0"]);
   await expect(owner.getByRole("columnheader")).toHaveCount(0);
@@ -332,7 +335,7 @@ test("project list: grouping, display properties and sort live in the URL, survi
   await expect(menu.getByRole("checkbox", { name: "Updated", exact: true })).toBeChecked();
   await owner.keyboard.press("Escape");
   // Within a group the server's order holds: due 2027-02-01 before no due date.
-  expect(await owner.locator(".view-group").nth(1).locator(".issue-row code").allTextContents()).toEqual([issues.high?.key, issues.highLabelled?.key]);
+  expect(await owner.locator(".view-group").nth(1).locator(".issue-row code").filter({ visible: true }).allTextContents()).toEqual([issues.high?.key, issues.highLabelled?.key]);
   expect(await wrapped(owner)).toEqual([]);
   // Opening an issue keeps the list's grouping, properties and sort beside it.
   await owner.getByRole("link", { name: `Urgent mine ${run}` }).click();
@@ -347,7 +350,7 @@ test("project list: grouping, display properties and sort live in the URL, survi
   await owner.keyboard.press("Escape");
   await expect(headings(owner)).toHaveText([`frontend-${run} 2`, "No label 2"]);
   await addChip(owner, "Priority", "High");
-  await expect(owner.locator(".issue-row")).toHaveCount(2);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(2);
   await expect(headings(owner)).toHaveText([`frontend-${run} 1`, "No label 1"]);
   expect(param(owner, "group")).toBe("label");
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, { kind: "priority", value: "high" }] }));
@@ -360,7 +363,7 @@ test("project list: grouping, display properties and sort live in the URL, survi
   await owner.keyboard.press("Escape");
   expect(param(owner, "group")).toBe("none");
   await expect(headings(owner)).toHaveCount(0);
-  await expect(owner.locator(".issue-row")).toHaveCount(2);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(2);
 });
 
 test("board: a URL sort orders the cards like issues/query and survives a reload", async () => {
@@ -482,9 +485,12 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
 
   // Project list rows: avatars with names, label chips, short dates with the full date, the blocker mark beside the title.
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues&columns=key,title,type,assignees,labels,due-date`);
-  const row = owner.locator(".issue-row").filter({ hasText: `Urgent mine ${run}` });
-  await expect(row.locator(".avatars")).toContainText("You");
-  await expect(row.locator(".label-chip")).toHaveText([`frontend-${run}`]);
+  const row = owner.locator(".issue-row[data-issue]").filter({ hasText: `Urgent mine ${run}` });
+  await expect(row.locator(".avatars").filter({ visible: true })).toContainText("You");
+  // The Labels column gives way below 72rem of list width (ADR 0183, 0186), as at 1280px beside the navigator.
+  await owner.setViewportSize({ width: 1600, height: 900 });
+  await expect(row.locator(".label-chip").filter({ visible: true })).toHaveText([`frontend-${run}`]);
+  await owner.setViewportSize({ width: 1280, height: 900 });
   await expect(row.locator(".row-meta time")).toHaveAttribute("data-tooltip", "Overdue, due Thursday, December 10, 2026");
   await expect(row.locator(".blocked")).toBeVisible();
   expect(await wrapped(owner)).toEqual([]);
@@ -493,7 +499,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   expect(param(owner, "blocked")).toBe("hide");
   await expect(row.locator(".blocked")).toHaveCount(0);
   await owner.reload();
-  await expect(row.locator(".avatars")).toBeVisible();
+  await expect(row.locator(".avatars").filter({ visible: true })).toBeVisible();
   await expect(row.locator(".blocked")).toHaveCount(0);
 });
 
@@ -528,7 +534,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.keyboard.press("ArrowUp");
   await expect(menu.getByRole("menuitem", { name: "Move to trash…" })).toBeFocused();
   expect(await menu.getByRole("menuitem").allTextContents()).toEqual(["Open", "Open in new tab", "Change status…", "Priority…", "Assignees…", "Labels…",
-    "Milestone…", "Start date…", "Due date…", "Copy key", "Copy link", "Download as Markdown", "Set parent…", "Add relation…", "Attach files…", "Move to project…", "Move to trash…"]);
+    "Milestone…", "Start date…", "Due date…", "Select", "Copy key", "Copy link", "Download as Markdown", "Set parent…", "Add relation…", "Attach files…", "Move to project…", "Move to trash…"]);
   await noViolations(owner, "row action menu");
   await owner.keyboard.press("Escape");
   await expect(menu).toBeHidden();
@@ -698,7 +704,7 @@ test("issue view: opening replaces the list; Escape, × and back close it with s
   const list = `/?workspace=${workspace}&project=${proj}&tab=issues&filter=${filter}&sort=title&columns=key,title,priority`;
   await owner.goto(list);
   const link = owner.getByRole("link", { name: target.title, exact: true });
-  await expect(owner.locator(".issue-row")).toHaveCount(20);
+  await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(20);
   await link.scrollIntoViewIfNeeded();
   const scrolled = await owner.evaluate(() => scrollY);
   expect(scrolled).toBeGreaterThan(100);
@@ -715,7 +721,7 @@ test("issue view: opening replaces the list; Escape, × and back close it with s
     const url = new URL(owner.url());
     expect([url.searchParams.get("issue"), url.searchParams.get("filter"), url.searchParams.get("sort"), url.searchParams.get("columns")])
       .toEqual([null, JSON.stringify({ kind: "priority", value: "high" }), "title", "key,title,priority"]);
-    await expect(owner.locator(".issue-row")).toHaveCount(20);
+    await expect(owner.locator(".issue-row[data-issue]")).toHaveCount(20);
   };
 
   // Keyboard: Enter opens, focus moves into the view, Escape closes.

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, data, pages } from "./api.ts";
 import { EmptyState } from "./EmptyState.tsx";
-import { LoadFailed } from "./LoadFailed.tsx";
+import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
 import { Board } from "./Board.tsx";
 import { DateText, IssueStatus } from "./Badges.tsx";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
@@ -165,7 +165,7 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
   const board = { workspace, project: project.id, epic: id };
   const canCreate = item && project.capabilities.mutateIssues;
   // Drawn once, with its status and its rows' type and label names; a read of those that failed does not hold it back.
-  const named = useNamesSettled([project.id]);
+  const { settled: named, missing } = useNamesSettled([project.id], project.id);
   // The shell leaves the title to this page (R09b-6).
   useTitle(item ? `${item.key} ${item.title}` : epic.data ? "Epic not available" : epic.error ? "Epic" : undefined);
   // The rows are the header's siblings, as on the Issues page, so they share its column and bordered groups (lists.css).
@@ -177,6 +177,7 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
     {epic.error && !epic.data && <LoadFailed what="This epic" error={epic.error} busy={epic.isFetching} onRetry={() => epic.refetch()} />}
     {(epic.isPending || (item && !named)) && <PageLoading>Loading epic…</PageLoading>}
     {epic.data && !item && <p className="muted" role="status">This epic is not available. It was deleted, or it is no longer an epic.</p>}
+    {item && named && <NamesMissing missing={missing} />}
     {item && named && <div className="epic-head">
       <div className="epic-main">
         <h2 id="epic-title">{item.title}</h2>

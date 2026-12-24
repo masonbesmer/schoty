@@ -205,7 +205,7 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
     const running = flying(line);
     const last = running.length > 0 ? String(running.at(-1)) : from.title;
     // An emptied title is not saved; the saved one comes back, and the reason is said (A04-7).
-    if (!title) announce("An issue needs a title. The saved title is back.");
+    if (!title) announce("An issue needs a title. The saved title is back.", { failure: true });
     if (!title || (version === undefined && title === last && (running.length === 0 || now.current.sent === title))) {
       type(last);
       if (running.length === 0) setProblem(undefined);

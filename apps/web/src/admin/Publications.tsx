@@ -5,8 +5,8 @@ import { APIError, api, check, data, pages, problemCode, versionTag } from "../a
 import { focusSoon } from "../focus.ts";
 import { Alert, CopyButton, Form, FormError, val } from "../forms.tsx";
 import { issueCount } from "../naming.ts";
-import { changedMeanwhile, useEdits } from "../edits.ts";
-import { Conflict } from "../Conflict.tsx";
+import { useEdits } from "../edits.ts";
+import { Behind } from "../Conflict.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { StoredSelect, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
@@ -292,7 +292,7 @@ function WorkspaceForm({ current, publicBoards }: { current: components["schemas
         params: { path: { workspace }, header: { "If-Match": versionTag(version) } },
         body: { name: value.name.trim(), ...publicBoards && { publicBoards: value.publicBoards } },
       });
-      if (result.response.status === 412) { await refresh(); throw changedMeanwhile("The workspace"); }
+      if (result.response.status === 412) { await refresh(); edits.refused(version, "The workspace"); return; }
       const next = data(result);
       edits.saved(next.version, { name: next.name, publicBoards: next.publicBoards ?? "off" });
       await refresh();
@@ -312,7 +312,7 @@ function WorkspaceForm({ current, publicBoards }: { current: components["schemas
         <p className="muted">Public boards show chosen issues and fields to anyone with the link. Turning this off makes every existing public board unreachable.</p>
       </> : <p className="notice">Public boards are turned off on this server (<code>SCHOTY_PUBLIC_BOARDS</code>).
         Existing public boards stay unreachable; owners and admins can still revoke and delete them in each project’s settings.</p>}
-      {edits.behind && <Conflict what="The workspace" busy={action.busy} onOverwrite={() => { save(current.version); }} onLoad={() => { action.clear(); edits.load(); }} />}
+      <Behind edits={edits} what="The workspace" busy={action.busy} onOverwrite={() => { save(current.version); }} onLoad={() => { action.clear(); edits.load(); }} />
       <FormError />
       <div className="actions row-actions">
         <button type="submit" disabled={edits.behind}>Save workspace settings</button>

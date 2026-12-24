@@ -249,7 +249,8 @@ export function Plugins() {
       {/* One thing to finish at a time (R07b-9): an open plugin's settings are the page's forms, not the install. */}
       {selected && !pasted && !installed && <button type="button" className="secondary" onClick={() => { navigate({ workspace, settings: "plugins" }); focusSoon("plugin-manifest"); }}>Install a plugin</button>}
     </section>
-    {list.data && !selected && !pasted && !installed && <section className="panel" aria-labelledby="plugin-install-title">
+    {/* Hidden, not gone, so that a pasted manifest is still there after a look at a plugin or a cancelled review (REV1-4). */}
+    {list.data && !installed && <section hidden={Boolean(selected ?? pasted)} className="panel" aria-labelledby="plugin-install-title">
       <h3 id="plugin-install-title">Install a plugin</h3>
       <Form action={action} submit={(fields) => {
         const text = val(fields, "manifest");
@@ -273,7 +274,7 @@ export function Plugins() {
         <label className="field"><span>Plugin manifest (JSON)</span>
           <textarea id="plugin-manifest" name="manifest" rows={10} required spellCheck={false} aria-describedby="plugin-manifest-help"
             aria-invalid={pasteError.text ? true : undefined} /></label>
-        <p id="plugin-manifest-help" className="muted">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
+        <p id="plugin-manifest-help" className="hint">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
         {pasteError.text && <div className="notice error" role="alert"><p>{pasteError.text}</p>
           {pasteError.problems.length > 0 && <ul>{pasteError.problems.map((text) => <li key={text}>{text}</li>)}</ul>}</div>}
         <FormError />

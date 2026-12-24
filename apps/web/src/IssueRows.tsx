@@ -6,10 +6,10 @@ import { Checklist, Form, FormError, useAction } from "./forms.tsx";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, TypeLabel } from "./Badges.tsx";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { focusNext } from "./focus.ts";
-import { fieldValueText, shownFields, useNames, type Selection } from "./IssueTable.tsx";
-import { groupIssues, type FieldDefinition, type Grouping } from "./grouping.ts";
+import { fieldValueText, groupsOf, shownFields, useNames, type Selection } from "./IssueTable.tsx";
+import type { FieldDefinition, Grouping } from "./grouping.ts";
 import { rowColumns, type Column } from "./display.ts";
-import { categoryRank, docText, isLate, priorityLabel, useMilestonesOf, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
+import { categoryRank, docText, isLate, priorityLabel, statusUnread, useMilestonesOf, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { ruleReasons } from "./rules.ts";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, rowClick, useRoute, follow } from "./route.ts";
@@ -97,7 +97,7 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
     if (!backlog || !event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
     event.preventDefault();
     if (reorder) reorder(issue.id, index + (event.key === "ArrowUp" ? -1 : 1));
-    else if (move) announce("The backlog can’t be reordered while it is sorted or filtered.");
+    else if (move) announce("The backlog can’t be reordered while it is sorted or filtered.", { failure: true });
   };
   // While a row is dragged it is dimmed, and the row under the pointer shows a line at the edge the drop goes to: above
   // it over its upper half, below it over its lower half (R02b-11). The attributes are set on the elements, not kept in state.
@@ -265,7 +265,7 @@ function QuickAdd({ project, group, names, onClose, onCreated }: {
       onCreated?.(issue);
       await refresh();
       const where = names.status(issue);
-      announce(stopped ? `Created ${issue.key} in ${where}; ${stopped}` : `Created ${issue.key} in ${where}.`);
+      announce(stopped ? `Created ${issue.key} in ${where}; ${stopped}` : `Created ${issue.key} in ${where}.`, { failure: Boolean(stopped) });
       onClose();
     });
   }}>
@@ -332,6 +332,14 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
   </section>;
 }
 
+/** The issues by status category; those whose category could not be read come last, or stand in no group when that is all of them. */
+export function inCategories(issues: Issue[], categoryOf: (issue: Issue) => Category | undefined): RowGroup[] {
+  const groups: RowGroup[] = Object.entries(categoryLabel).map(([category, name], order) => ({ key: category, label: name, category: category as Category, order,
+    issues: issues.filter((issue) => categoryOf(issue) === category) })).filter((group) => group.issues.length > 0);
+  const unread = issues.filter((issue) => !categoryOf(issue));
+  return unread.length === 0 ? groups : [...groups, { key: "unread", label: groups.length > 0 ? statusUnread : "", order: 9999, issues: unread }];
+}
+
 /**
  * Issues as one-line rows (ADR 0084), shared by the project's Issues page, an epic's children, saved list views and
  * My work. Grouped client-side like the table; inside a status grouping a row draws no status (its header names it), with counted,
@@ -385,11 +393,11 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
     {backlog?.move && <span className="row-move-slot" />}<span className="t-menu" />
   </div>;
   const position = (status: WorkflowStatus | undefined) => status ? rank[status.category] * 1000 + Math.max(0, statuses?.findIndex((item) => item.id === status.id) ?? 0) : 9999;
-  const categoryOf = (issue: Issue) => workflowStatus(names.typesOf(issue.projectId), issue)?.category ?? "backlog";
+  // Without the project's workflows nothing says which category a status is in: such issues are not called backlog (REV1-3).
+  const categoryOf = (issue: Issue) => names.typesOf(issue.projectId) ? workflowStatus(names.typesOf(issue.projectId), issue)?.category ?? "backlog" : undefined;
   const groups: RowGroup[] = backlog ? [{ key: `backlog:${project?.id ?? ""}`, label: "Backlog", issues, status: backlog.status, category: "backlog", order: 0 }]
-    : categories ? Object.entries(categoryLabel).map(([category, name], order) => ({ key: category, label: name, category: category as Category, order,
-      issues: issues.filter((issue) => categoryOf(issue) === category) })).filter((group) => group.issues.length > 0)
-    : groupIssues(issues, grouping, names, names.fields.find((field) => field.id === groupFieldId)).map((group, at) => {
+    : categories ? inCategories(issues, categoryOf)
+    : groupsOf(issues, grouping, names, names.fields.find((field) => field.id === groupFieldId)).map((group, at) => {
       const first = group.issues[0];
       const status = grouping === "status" && first ? workflowStatus(names.typesOf(first.projectId), first) : undefined;
       return { ...group, status, category: status?.category, order: grouping === "status" ? position(status) : at };

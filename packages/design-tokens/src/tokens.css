@@ -1,8 +1,9 @@
 /*
  * Schoty design tokens (ADR 0133 supersedes the ADR 0072/0091 palettes; package from ADR 0073). Each colour is
  * light-dark(light, dark): the page follows the system scheme unless data-theme picks one. tokens.test.ts checks the status
- * pairs for WCAG AA and the input edge for 3:1 in both themes. One cool-neutral ramp and one accent; the web app's
- * stylesheets use these names directly, with no second palette or alias layer.
+ * pairs for WCAG AA and the input edge for 3:1 in both themes. One cool-neutral ramp and one accent. The web app's
+ * stylesheets use these names directly: there is no second palette. Two names stand for another token (--rail,
+ * --input-line).
  */
 :root {
   color-scheme: light dark;

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, emptyBoard, login, projectAction, quickAdd, sidebarView, openProject, moveCard } from "./helpers.ts";
+import { base, emptyBoard, login, projectAction, quickAdd, rowKey, sidebarView, openProject, moveCard } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -28,7 +28,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   const row = page.getByRole("listitem", { name: /Journey card/u });
   // Inside its status group the row draws no status; its accessible name reads it.
   await expect(row).toHaveAccessibleName(/Journey card, Backlog$/u);
-  const key = (await row.locator("code").innerText()).trim();
+  const key = (await rowKey(row).innerText()).trim();
 
   // Board with one column per workflow status.
   await emptyBoard(page, workspace, project, "Journey board");

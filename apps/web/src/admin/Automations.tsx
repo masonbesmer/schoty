@@ -16,8 +16,8 @@ import { ask } from "../confirm.tsx";
 import { announce } from "../announce.tsx";
 import { may } from "../may.ts";
 import { useMedia } from "../swipe.ts";
-import { Conflict } from "../Conflict.tsx";
-import { changedMeanwhile, useEdits } from "../edits.ts";
+import { Behind } from "../Conflict.tsx";
+import { useEdits } from "../edits.ts";
 import { sameDoc } from "../richtext.ts";
 import { useLeaveGuard } from "../leave.ts";
 import { follow, href, useRoute } from "../route.ts";
@@ -302,13 +302,16 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
   const empty = rule.draft.nodes.length === 0;
   const faults = rule.draftProblems.filter((p) => !empty || p.nodeId);
 
+  // The one filled button is what comes next: saving what was typed, then publishing what is saved.
+  const publish = !dirty && !unchanged && rule.draftProblems.length === 0;
+
   const save = (version: number) => {
     if (zone) { setSelected("trigger"); action.fail(zone); return; }
     action.run(async () => {
       const result = await api.PUT("/workspaces/{workspace}/projects/{project}/automations/{automation}", {
         params: { path, header: { "If-Match": versionTag(version) } }, body: { name: name.trim(), draft: def, ...(runAs && { runAs }) },
       });
-      if (result.response.status === 412) { await refresh(); throw changedMeanwhile("This rule"); }
+      if (result.response.status === 412) { await refresh(); edits.refused(version, "This rule"); return; }
       const saved = data(result);
       edits.saved(saved.version, { name: saved.name, runAs: saved.runAs ?? "", def: saved.draft });
       await refresh();
@@ -323,8 +326,8 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
       <label className="field"><span>Rule name</span><input value={name} maxLength={100} readOnly={!editable} onChange={(e) => { setName(e.target.value); }} /></label>
       {editable && <RunAs value={runAs} onChange={setRunAs} />}
       <div className="actions">
-        {editable && <><button className="secondary" disabled={action.busy || !dirty || edits.behind} onClick={() => { save(edits.version); }}>Save draft</button>
-        <button className="secondary" disabled={action.busy || dirty || rule.draftProblems.length > 0 || unchanged} onClick={() => {
+        {editable && <><button className={publish ? "secondary" : undefined} disabled={action.busy || !dirty || edits.behind} onClick={() => { save(edits.version); }}>Save draft</button>
+        <button className={publish ? undefined : "secondary"} disabled={action.busy || !publish} onClick={() => {
           action.run(async () => {
             const live = data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/publish", { params: { path, header } }));
             await refresh();
@@ -360,7 +363,7 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
       </div>
     </div>
     <Alert>{action.error}</Alert>
-    {edits.behind && <Conflict what="This rule" busy={action.busy} onOverwrite={() => { save(rule.version); }} onLoad={edits.load} />}
+    <Behind edits={edits} what="This rule" busy={action.busy} onOverwrite={() => { save(rule.version); }} onLoad={edits.load} />
     {dirty ? <p className="muted" role="status">Unsaved changes. Save the draft to check it; publishing uses the saved draft.</p>
       : rule.publishedVersion !== undefined && rule.publishedVersion > 0 && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(rule.publishedVersion)}, which is live.`
         : `The saved draft has changes that are not live yet; version ${String(rule.publishedVersion)} is live until you publish.`}</p>}

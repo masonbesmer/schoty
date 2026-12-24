@@ -229,7 +229,7 @@ test("P18-007 to P18-009: a field change keeps its form, warns about views, and 
   await go(page, `project=${id}&tab=issues&filter=${filter}&group=field:${flag}`);
   await expect(page.getByRole("status").filter({ hasText: `Not filtered by Flag ${run} (turned off).` })).toBeVisible();
   await expect(page.getByText(`Not grouped: this page groups by Flag ${run} (turned off).`)).toBeVisible();
-  await expect(page.locator(".issue-row").first()).toBeVisible();
+  await expect(page.locator(".issue-row[data-issue]").first()).toBeVisible();
 });
 
 test("P19-004, P19-011, P19-012, P19-014, P19-022: the rule editor scrolls with the page and says what to fix", async () => {
@@ -326,7 +326,7 @@ test("ws 15: a reader is offered nothing the server refuses", async () => {
   const refused: string[] = [];
   reader.on("response", (response) => { if (response.status() === 403) refused.push(response.url()); });
   await go(reader, `project=${id}&tab=issues`);
-  await expect(reader.locator(".issue-row").first()).toBeVisible();
+  await expect(reader.locator(".issue-row[data-issue]").first()).toBeVisible();
   await expect(reader.locator(".row-check")).toHaveCount(0);
   await expect(reader.getByRole("button", { name: `Actions for project ${name}` })).toHaveCount(0);
   await go(reader, `project=${id}&csv=1`);

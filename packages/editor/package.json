@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./code-block": "./src/code-block.ts",
     "./colors": "./src/colors.ts",
+    "./formula": "./src/formula.ts",
     "./highlight": "./src/highlight.ts",
     "./languages": "./src/languages.ts"
   },

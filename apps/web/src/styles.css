@@ -8,6 +8,8 @@
   font: .875rem/1.43 var(--body);
 }
 * { box-sizing: border-box; }
+/* Whatever layout a class gives an element, `hidden` hides it. */
+[hidden] { display: none !important; }
 body { margin: 0; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; font-synthesis-weight: none; }
 /* The document scrolls, so a page that grows past the window after its data lands would gain a scrollbar and move
    sideways: the bar's room is kept from the start. Behind the shell the root takes the canvas, so that strip (where the
@@ -516,8 +518,6 @@ section[aria-labelledby="grants-title"] .records { max-inline-size: 44rem; }
 .board-settings .column-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: end; gap: .25rem; }
 .board-settings .column-rows > li > .field { min-width: 0; }
 .board-settings .column-rows > li > button { min-inline-size: var(--target); }
-/* Remove changes only the draft until Save, and there is one on every row: red when pointed at, not at rest (R04-20). */
-.board-settings .column-rows > li > .danger:not(:hover, :focus-visible) { color: var(--muted); }
 /* On a narrow phone the name takes a line of its own and the three buttons the next, at its end (R04b-16). */
 @media (max-width: 480px) {
   .board-settings .column-rows > li { grid-template-columns: minmax(0, 1fr) auto auto auto; }
@@ -819,7 +819,7 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .approval-card .notice.warning > .icon { color: var(--warn); }
 /* Two opposite decisions, both final: more than a button row's gap between them. */
 .approval-actions { margin-block: 0; gap: 1rem; }
-@media (max-width: 40rem) { .approval-card { padding: .875rem 1rem; } }
+@media (max-width: 650px) { .approval-card { padding: .875rem 1rem; } }
 /* On a run's page the cards already sit in the accent-bordered "Waiting for a decision" box. */
 .run-attention .approval-card { background: transparent; border: 0; border-radius: 0; padding: 0; }
 .run-attention .approval-card + .approval-card { border-block-start: 1px solid var(--divider); padding-block-start: .75rem; }
@@ -1137,7 +1137,7 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 .public-card .card-meta > div { display: flex; gap: .3em; }
 .public-card .card-meta dd { margin: 0; }
 .public-foot { margin-block-start: 2rem; }
-.details { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
+.details { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); }
 /* Details get a readable width; long target ids break instead (A15-8). The table scrolls inside its region when narrow. */
 /* The audit filters fold on a phone, where they would fill the first screen (P20-018). */
 .audit-filter-toggle { display: none; }

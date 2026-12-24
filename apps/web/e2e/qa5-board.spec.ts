@@ -235,7 +235,7 @@ test("P07-006: Select all takes only the issues on the page, and a folded group 
   await row(page, cards[0]).getByRole("checkbox").check();
   const bar = page.getByRole("region", { name: "Bulk edit" });
   await bar.getByRole("button", { name: "Select all shown issues" }).click();
-  const rows = await page.locator(".issue-list .issue-row").count();
+  const rows = await page.locator(".issue-list .issue-row[data-issue]").count();
   await expect(bar).toContainText(`${String(rows)} selected`);
   await expect(bar).not.toContainText("collapsed");
   await bar.getByRole("button", { name: "Clear selection" }).click();
@@ -391,7 +391,7 @@ test("Review: an issue that comes into a group leaves none out between its loade
   for (let n = 0; n < 53; n++) await make(page, `Page ${String(n)} ${run}`, { projectId: own }, "todo");
   await page.goto(`/?workspace=${ws.split("/")[2] ?? ""}&project=${own}&tab=issues`);
   const group = page.getByRole("region", { name: "To do", exact: true });
-  const rows = group.locator(".issue-row");
+  const rows = group.locator(".issue-row[data-issue]");
   await expect(rows).toHaveCount(50);
   await group.getByRole("button", { name: "Show 3 more in To do" }).click();
   await expect(rows).toHaveCount(53);

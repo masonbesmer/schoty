@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, requiredEnv, sidebarView, viewAction, quickAdd, openProject, moveCard } from "./helpers.ts";
+import { base, login, requiredEnv, sidebarView, viewAction, quickAdd, rowKey, openProject, moveCard } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -64,7 +64,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
 
   await openProject(page, "Starter", "Issues");
   await quickAdd(page, "Config card");
-  const key = (await page.getByRole("listitem", { name: /Config card/u }).locator("code").innerText()).trim();
+  const key = (await rowKey(page.getByRole("listitem", { name: /Config card/u })).innerText()).trim();
   await sidebarView(page, "Starter", "Journey board");
   await moveCard(page, key);
   await page.getByRole("dialog").getByLabel("Column").selectOption({ label: "To do" });

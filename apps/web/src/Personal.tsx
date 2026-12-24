@@ -16,7 +16,7 @@ import { NavIcon } from "@schoty/design-tokens";
 import { counted, issueCount } from "./naming.ts";
 import { formatDateTime, formatDay, formatWhen, useTimeZone } from "./time.ts";
 import { Loading, PageLoading } from "./loading.tsx";
-import { LoadFailed } from "./LoadFailed.tsx";
+import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 import "./css/feeds.css";
 import { TableScroll } from "./Table.tsx";
@@ -69,11 +69,9 @@ export function Home() {
   const failed = dashboard.error && <LoadFailed what="Your work" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />;
   const d = dashboard.data;
   // The rows' types and labels are read per project: the page waits for them too, so no row's second line moves once drawn.
-  const settled = useNamesSettled(d ? [...d.overdue, ...d.dueToday, ...d.upcoming, ...d.later, ...d.createdByMe].map((issue) => issue.projectId) : []);
   // Only at first: a later refresh that brings another project's issue does not take the page away.
-  const [drawn, setDrawn] = useState(false);
-  if (d && settled && !drawn) setDrawn(true);
-  if (!d || !(settled || drawn)) return <div className="home page-column">{failed ?? <PageLoading>Loading your work…</PageLoading>}</div>;
+  const { settled, missing } = useNamesSettled(d && [...d.overdue, ...d.dueToday, ...d.upcoming, ...d.later, ...d.createdByMe].map((issue) => issue.projectId));
+  if (!d || !settled) return <div className="home page-column">{failed ?? <PageLoading>Loading your work…</PageLoading>}</div>;
   const assigned: { title: string; kind: BucketKind; issues: Issue[]; count: string }[] = [
     { title: "Overdue", kind: "overdue", issues: d.overdue, count: "overdue" },
     { title: "Due today", kind: "today", issues: d.dueToday, count: "due today" },
@@ -86,6 +84,7 @@ export function Home() {
   return <div className="home page-column">
     <h2 className="visually-hidden">Your work</h2>
     {failed}
+    <NamesMissing missing={missing} />
     <div className="home-summary">
       <div>
         <p className="home-today">{formatDay(d.today, { weekday: "long", month: "long", day: "numeric" })}</p>

@@ -4,7 +4,7 @@ import Highlight from "@tiptap/extension-highlight";
 import Image, { type ImageOptions } from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Mention, { type MentionOptions } from "@tiptap/extension-mention";
-import { Mathematics } from "@tiptap/extension-mathematics";
+import { BlockMath, InlineMath } from "@tiptap/extension-mathematics";
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import { TableCell, TableHeader, TableKit } from "@tiptap/extension-table";
@@ -13,6 +13,8 @@ import { Fragment, Slice, type Node as PMNode, type NodeType } from "@tiptap/pm/
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
+import katex from "katex";
+import { drawFormula } from "./formula.ts";
 import { IssueKeys, type ResolveIssueKey } from "./issue-keys.ts";
 import { normalizeLanguage } from "./languages.ts";
 import { MarkdownPaste } from "./markdown.ts";
@@ -427,6 +429,22 @@ const DocumentLimits = Extension.create<{ onRefused: ((limit: DocumentLimit) => 
   },
 });
 
+/** The formula nodes in the extension's own markup, drawn within the limits of `drawFormula` (REV1-1). */
+const formulaView = (kind: "inline-math" | "block-math") => () => ({ node }: { node: PMNode }) => {
+  const block = kind === "block-math";
+  const latex = String(node.attrs["latex"] ?? "");
+  const dom = document.createElement(block ? "div" : "span");
+  dom.className = "tiptap-mathematics-render";
+  dom.dataset["type"] = kind;
+  dom.dataset["latex"] = latex;
+  const box = block ? dom.appendChild(document.createElement("div")) : dom;
+  if (block) box.className = "block-math-inner";
+  if (!drawFormula(katex, box, latex, false)) dom.classList.add(`${kind}-error`);
+  return { dom };
+};
+const BoundedInlineMath = InlineMath.extend({ addNodeView: formulaView("inline-math") });
+const BoundedBlockMath = BlockMath.extend({ addNodeView: formulaView("block-math") });
+
 export function schotyExtensions(behaviour: SchotyBehaviour = {}): Extensions {
   return [
     StarterKit.configure({
@@ -454,7 +472,8 @@ export function schotyExtensions(behaviour: SchotyBehaviour = {}): Extensions {
     Subscript,
     Superscript,
     TextAlign.configure({ types: ["heading", "paragraph"], alignments: ["left", "center", "right"] }),
-    Mathematics.configure({ katexOptions: { throwOnError: false } }),
+    BoundedInlineMath,
+    BoundedBlockMath,
     IssueRef,
     IssueKeys.configure({ resolve: behaviour.resolveIssueKey }),
     MarkdownPaste,

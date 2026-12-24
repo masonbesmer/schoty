@@ -11,6 +11,7 @@ import { MAX_VALUES, ME, UNASSIGNED, chipKeys, chipsFromParam, combine, filterPr
 import { mergeLabels, pickedOptions, valuesOf } from "./labels.tsx";
 import { fieldGone } from "./grouping.ts";
 import { priorities, priorityLabel, statusesOf, useDirectory, useEpics, useLabelsOf, useMilestonesOf, usePeople, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
+import { answered } from "./settled.ts";
 import type { Option } from "./Picker.tsx";
 import { Picker } from "./Picker.tsx";
 import { currentRoute, navigate, useRoute } from "./route.ts";
@@ -43,14 +44,14 @@ function useSpecs(projects: string[], epics: string | undefined): { specs: Spec[
   const directory = useDirectory();
   const settled = (field?: ChipField) => {
     const waiting: Partial<Record<ChipField, boolean>> = {
-      label: labels.some((query) => query.isPending),
-      milestone: milestones.some((query) => query.isPending),
-      assignee: directory.isPending,
-      epic: epics !== undefined && epicQuery.isPending,
+      label: !answered(labels),
+      milestone: !answered(milestones),
+      assignee: !answered([directory]),
+      epic: epics !== undefined && !answered([epicQuery]),
     };
-    waiting.status = waiting.type = typeQueries.some((query) => query.isPending);
+    waiting.status = waiting.type = !answered(typeQueries);
     // A custom field may hold people.
-    waiting["custom-field"] = waiting.type || directory.isPending;
+    waiting["custom-field"] = waiting.type || !answered([directory]);
     return field ? !waiting[field] : !Object.values(waiting).some(Boolean);
   };
   const unique = (options: Option[]) => [...new Map(options.map((option) => [option.id, option])).values()];

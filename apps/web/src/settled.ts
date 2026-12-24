@@ -41,3 +41,42 @@ export function useSettled(issue: { id: string; projectId: string } | undefined)
   }, [client, id, project]);
   return id !== undefined && settled === id;
 }
+
+/** What the rule below reads of a query's result. */
+export type Lookup = { data: unknown; isFetched: boolean; isFetching: boolean; fetchStatus: "fetching" | "paused" | "idle"; refetch: () => unknown };
+
+/**
+ * Whether every lookup has had its first answer, or its first failure. `isPending` does not say so: a query that failed and
+ * has no data is pending again each time it is asked anew (after every save, live event or return to the window). One
+ * that is switched off has nothing to wait for.
+ */
+export const answered = (lookups: Pick<Lookup, "isFetched" | "fetchStatus">[]) => lookups.every((query) => query.isFetched || query.fetchStatus === "idle");
+
+/** The lookups that failed and left nothing to show, also while they are asked again. */
+export const unanswered = <Q extends Pick<Lookup, "data" | "isFetched">>(lookups: Q[]) => lookups.filter((query) => query.isFetched && query.data === undefined);
+
+/**
+ * True from the first render in which `ready` is, and then for as long as `visit` (the page and what its reader asked it for)
+ * stays the same: what has been shown is not taken away again for a loader.
+ */
+export function useOnce(ready: boolean, visit = ""): boolean {
+  const [shown, setShown] = useState<string>();
+  if (ready && shown !== visit) setShown(visit);
+  return ready || shown === visit;
+}
+
+/** Names a page shows without, and how to ask for them again. */
+export type Missing = { busy: boolean; retry: () => unknown };
+
+/**
+ * The wait for the names a page is drawn with (labels, people, milestones, issue types): it ends once, with the first answer
+ * or failure of each, and does not come back during the visit (ADR 0188). `known` is whether the page knows yet which
+ * lookups it needs. Names that could not be read are `missing`: the page shows without them and offers to try again
+ * (`NamesMissing`).
+ */
+export function useLookups(lookups: Lookup[], known = true, visit = ""): { settled: boolean; missing: Missing | undefined } {
+  const settled = useOnce(known && answered(lookups), visit);
+  const failed = unanswered(lookups);
+  return { settled, missing: failed.length === 0 ? undefined
+    : { busy: failed.some((query) => query.isFetching), retry: () => Promise.all(failed.map((query) => query.refetch())) } };
+}

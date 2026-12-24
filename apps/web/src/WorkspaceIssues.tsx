@@ -8,12 +8,13 @@ import { ModeSwitch, modeFilter, type Mode } from "./IssueList.tsx";
 import { IssueRows } from "./IssueRows.tsx";
 import { useNamesSettled } from "./IssueTable.tsx";
 import { EmptyState, focusFilter } from "./EmptyState.tsx";
-import { LoadFailed } from "./LoadFailed.tsx";
+import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
 import { may } from "./may.ts";
 import { NoProjects } from "./NoProjects.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
 import { ViewHead, ViewOptions } from "./ProjectHeader.tsx";
 import { follow, href, navigate, useRoute } from "./route.ts";
+import { useLookups } from "./settled.ts";
 import { tip } from "./tooltip.ts";
 import { parseSort, sortLabel, sorts } from "./display.ts";
 import "./css/board.css";
@@ -58,7 +59,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
   const title = mine ? "My issues" : "All issues";
   // The rows are grouped by status category, which the issue types of their projects name: the skeleton stays until those
   // of the first page have answered, so rows are not drawn under one placeholder group and then regrouped (R02-5).
-  const settled = useNamesSettled((issues.data?.pages[0]?.items ?? []).map((issue) => issue.projectId));
+  const { settled, missing } = useNamesSettled(issues.data?.pages[0]?.items.map((issue) => issue.projectId), JSON.stringify([mine, mode, sortKey, filter]));
   const drawn = issues.data !== undefined && settled;
   const clearFilters = () => { setChips([]); focusFilter(); };
   // `data-list` puts the header and the list in the page column from the first frame, whatever is under the header (lists.css).
@@ -77,6 +78,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
     </ViewHead>
     <h2 className="visually-hidden">Issue list</h2>
     {none && <NoProjects />}
+    {drawn && <NamesMissing missing={missing} />}
     {issues.error && <LoadFailed what="The issues" error={issues.error} onRetry={() => issues.refetch()} busy={issues.isFetching} />}
     {!none && !issues.error && !drawn && <SkeletonRows label="Loading issues…" grouped />}
     {drawn && !issues.error && items.length === 0 && (filter
@@ -118,8 +120,7 @@ export function Labels() {
   })) });
   // The page is drawn once every project has answered, so no group arrives above another (R11-6). Once: a project created
   // later adds a list that waits, which must not take the page and a half-typed name away.
-  const [settled, setSettled] = useState(false);
-  if (!settled && !lists.some((list) => list.isPending)) setSettled(true);
+  const { settled } = useLookups(lists);
   const failed = lists.filter((list) => list.isError);
   /** Labels that were never read: the page may then not say there are none, nor offer to add one that may exist (R10-10). */
   const missing = failed.some((list) => !list.data);

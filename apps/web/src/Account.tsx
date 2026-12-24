@@ -54,7 +54,8 @@ const sessionName = (session: components["schemas"]["SessionInfo"]) => session.k
 export function Account({ instance, user }: { instance: Instance; user: Me }) {
   useTitle("Account");
   const [security, setSecurity] = useState<Security>();
-  const [loadError, setLoadError] = useState<unknown>();
+  // The failure stays while it is asked again (`busy`), and with it the sections below, where someone may be typing (REV1-5).
+  const [loadError, setLoadError] = useState<{ error: unknown; busy: boolean }>();
   // Read with the security settings, so the page is drawn once, whole (R01-1). Without them Appearance reads its own.
   const [preferences, setPreferences] = useState<Preferences>();
   const [attempt, setAttempt] = useState(0);
@@ -117,7 +118,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
     const request = new AbortController();
     const appearance = api.GET("/me/preferences", { signal: request.signal }).then((result) => data(result)).catch(() => undefined);
     void Promise.all([loadSecurity(request.signal), appearance]).then(([loaded, prefs]) => { setPreferences(prefs); setSecurity(loaded); }, (error: unknown) => {
-      if (!request.signal.aborted) setLoadError(error);
+      if (!request.signal.aborted) setLoadError({ error, busy: false });
     });
     return () => { request.abort(); };
   }, [attempt]);
@@ -145,10 +146,10 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
     {notice && <p role="status" className="notice">{notice}</p>}
     {/* One loading state for the page, then every section at once (ADR 0185 §1, R01-1): a section that arrived late pushed the
         ones under it down. If the security settings cannot be read, the sections that do not need them still show. */}
-    {!security && (loadError !== undefined
-      ? <LoadFailed what="Your security settings" error={loadError} onRetry={() => { setLoadError(undefined); setAttempt((n) => n + 1); }} />
+    {!security && (loadError
+      ? <LoadFailed what="Your security settings" error={loadError.error} busy={loadError.busy} onRetry={() => { setLoadError({ ...loadError, busy: true }); setAttempt((n) => n + 1); }} />
       : <PageLoading>Loading your account…</PageLoading>)}
-    {(security || loadError !== undefined) && <Appearance initial={preferences} />}
+    {(security ?? loadError) && <Appearance initial={preferences} />}
     {security && <Password user={user} onChanged={refresh} />}
     {security && <>
       <section className="panel" aria-labelledby="two-step-title">
@@ -307,7 +308,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       </section>
       <APITokens workspaces={security.workspaces} />
     </>}
-    {(security || loadError !== undefined) && <>
+    {(security ?? loadError) && <>
       <YourWorkspaces user={user.id} initial={security?.workspaces} />
       <CreateWorkspace />
     </>}
@@ -326,15 +327,17 @@ function downloadCodes(codes: string[], email: string) {
 
 /** Account › Appearance: the accent color and display time zone, stored per account (ADRs 0059, 0095). */
 function Appearance({ initial }: { initial: Preferences | undefined }) {
-  const [prefs, setPrefs] = useState(initial);
-  const [loadError, setLoadError] = useState<unknown>();
+  const [own, setPrefs] = useState(initial);
+  // The page's own read may arrive later, when its Try again succeeds.
+  const prefs = own ?? initial;
+  const [loadError, setLoadError] = useState<{ error: unknown; busy: boolean }>();
   const [attempt, setAttempt] = useState(0);
   const action = useAction();
   useEffect(() => {
     if (initial) return;
     const request = new AbortController();
     void api.GET("/me/preferences", { signal: request.signal }).then((result) => { setPrefs(data(result)); })
-      .catch((reason: unknown) => { if (!request.signal.aborted) setLoadError(reason); });
+      .catch((error: unknown) => { if (!request.signal.aborted) setLoadError({ error, busy: false }); });
     return () => { request.abort(); };
   }, [initial, attempt]);
   // Shown at once; restored if the server refuses the change.
@@ -377,8 +380,8 @@ function Appearance({ initial }: { initial: Preferences | undefined }) {
         </label>)}
       </fieldset>
       <TimeZoneSetting value={prefs.timeZone ?? null} disabled={action.busy} onChange={(timeZone) => { save({ timeZone }); }} />
-    </> : loadError === undefined ? <PageLoading>Loading appearance…</PageLoading>
-      : <LoadFailed inline what="Your appearance settings" error={loadError} onRetry={() => { setLoadError(undefined); setAttempt((n) => n + 1); }} />}
+    </> : !loadError ? <PageLoading>Loading appearance…</PageLoading>
+      : <LoadFailed inline what="Your appearance settings" error={loadError.error} busy={loadError.busy} onRetry={() => { setLoadError({ ...loadError, busy: true }); setAttempt((n) => n + 1); }} />}
     <Alert>{action.error}</Alert>
   </section>;
 }

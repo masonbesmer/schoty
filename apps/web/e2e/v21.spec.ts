@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { base, expectSwitcher, login, projectAction, toDocumentEnd, viewOptions } from "./helpers.ts";
+import { base, expectSwitcher, login, projectAction, toDocumentEnd, viewOptions, issueSettled } from "./helpers.ts";
 
 // v2.1 journeys (docs/28-v2.1.md, ADR 0084). V21-3: the project toolbar and the moved actions (X01, X02).
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -15,6 +15,7 @@ async function call<T>(page: Page, method: "GET" | "POST" | "PUT", path: string,
 }
 const once = () => ({ "Idempotency-Key": crypto.randomUUID() });
 async function axe(page: Page, what: string) {
+  await issueSettled(page);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     const result = await new AxeBuilder({ page }).withTags(wcag).analyze();
@@ -167,7 +168,7 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   }
   const list = `/?workspace=${workspace}&project=${project}&tab=issues`;
   const headings = page.locator(".view-group h3");
-  const row = (item: { key: string }) => page.locator(".issue-row").filter({ has: page.locator("code", { hasText: item.key }) });
+  const row = (item: { key: string }) => page.locator(".issue-row[data-issue]").filter({ has: page.locator("code", { hasText: item.key }) });
 
   // Grouped by status without group=; Backlog (V21-5), Done and Canceled start collapsed; no header row and no quick-add form at rest.
   await page.goto(list);
@@ -186,7 +187,7 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   await expect(row(full).locator(".lozenge, .row-status")).toHaveCount(0);
   // Empty values draw nothing: no priority, due date, assignee or type text on the bare row.
   await expect(row(full).locator(".row-priority svg")).toHaveCount(1);
-  await expect(row(full).locator("time")).toHaveAttribute("datetime", "2026-12-24");
+  await expect(row(full).locator("time").filter({ visible: true })).toHaveAttribute("datetime", "2026-12-24");
   await expect(row(bare).locator(".row-priority > *")).toHaveCount(0);
   await expect(row(bare).locator(".row-meta")).toBeHidden();
   for (const text of ["No priority", "—", "Task", "No assignee"]) await expect(row(bare)).not.toContainText(text);
@@ -230,19 +231,19 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   await page.reload();
   expect(new URL(page.url()).searchParams.get("columns")).toBe("key,title,type,status,labels,due-date,assignees");
   await expect(row(full).locator(".row-priority svg")).toHaveCount(0);
-  await expect(row(full).locator("time")).toBeVisible();
+  await expect(row(full).locator("time").filter({ visible: true })).toBeVisible();
 
   // 2.0 links: group= and columns= render the same issues as the API; group=none is ungrouped with the lozenge.
-  const keys = async () => (await page.locator(".issue-row code").allTextContents()).sort();
+  const keys = async () => (await page.locator(".issue-row code").filter({ visible: true }).allTextContents()).sort();
   const all = (await call<{ items: Issue[] }>(page, "POST", `/workspaces/${workspace}/issues/query`, { filter: { kind: "project", id: project } })).items;
   await page.goto(`${list}&group=priority&columns=key,title,priority`);
   await expect(headings).toHaveText(["High 1", "No priority 4"]);
   expect(await keys()).toEqual(all.map((item) => item.key).sort());
   await page.goto(`${list}&group=none`);
-  await expect(page.locator(".issue-row")).toHaveCount(all.length);
+  await expect(page.locator(".issue-row[data-issue]")).toHaveCount(all.length);
   await expect(headings).toHaveCount(0);
   expect(await keys()).toEqual(all.map((item) => item.key).sort());
-  await expect(row(full).locator(".lozenge")).toHaveText("Backlog");
+  await expect(row(full).locator(".lozenge").filter({ visible: true })).toHaveText("Backlog");
   await axe(page, "ungrouped issue rows");
 
   // The checkbox shows on hover or focus, and stays once anything is selected.
@@ -286,7 +287,7 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   // Under a coarse pointer the checkbox and "…" are always shown, with 44px targets; 375px stays axe-clean.
   const touch = await (await browser.newContext({ baseURL: base, viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, storageState: await page.context().storageState() })).newPage();
   await touch.goto(list);
-  const touchRow = touch.locator(".issue-row").filter({ has: touch.locator("code", { hasText: full.key }) });
+  const touchRow = touch.locator(".issue-row[data-issue]").filter({ has: touch.locator("code", { hasText: full.key }) });
   await expect(touchRow.locator(".row-check")).toHaveCSS("opacity", "1");
   expect((await touchRow.locator(".row-check").boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   await expect(touchRow.getByRole("button", { name: `Actions for ${full.key}` })).toHaveCSS("opacity", "1");
@@ -310,7 +311,7 @@ test("V21-5: Backlog as an Issues mode, tab=backlog links, counts, reorder off w
   const backlogTotal = async () => (await call<{ total: number }>(page, "GET", `/workspaces/${workspace}/projects/${project}/backlog`)).total;
   expect(await backlogTotal()).toBe(4);
   const backlog = page.getByRole("region", { name: "Backlog", exact: true });
-  const row = (item: { key: string }) => page.locator(".issue-row").filter({ has: page.locator("code", { hasText: item.key }) });
+  const row = (item: { key: string }) => page.locator(".issue-row[data-issue]").filter({ has: page.locator("code", { hasText: item.key }) });
 
   // A 2.0 tab=backlog link lands on Issues in Backlog mode; Issues and Board in the header's switcher, four pages in the sidebar.
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=backlog`);
@@ -802,11 +803,11 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   // Each status group pages on its own: Backlog's "Show 5 more" sits at its foot, and focus moves to the first issue it loads.
   await page.getByRole("button", { name: "Backlog 55" }).click();
   const backlogGroup = page.getByRole("region", { name: "Backlog", exact: true });
-  await expect(backlogGroup.locator(".issue-row")).toHaveCount(50);
+  await expect(backlogGroup.locator(".issue-row[data-issue]")).toHaveCount(50);
   await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
   await backlogGroup.getByRole("button", { name: "Show 5 more in Backlog" }).click();
-  await expect(backlogGroup.locator(".issue-row")).toHaveCount(55);
-  await expect(backlogGroup.locator(".issue-row").nth(50).locator(".row-title > a")).toBeFocused();
+  await expect(backlogGroup.locator(".issue-row[data-issue]")).toHaveCount(55);
+  await expect(backlogGroup.locator(".issue-row[data-issue]").nth(50).locator(".row-title > a")).toBeFocused();
   await expect(page.getByText("55 issues", { exact: true })).toBeVisible();
   await page.getByRole("radio", { name: "Backlog" }).check();
   await expect(page.getByRole("region", { name: "Backlog", exact: true }).getByRole("button", { name: "Backlog 55" })).toBeVisible();

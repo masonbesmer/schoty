@@ -16,11 +16,12 @@ import { CardAssignee, CardButtons } from "./CardButtons.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { SubIssuesIcon } from "./icons/board.tsx";
 import { SaveAsView, copyColumns } from "./SaveView.tsx";
-import { categoryRank, isLate, projectOfView, useDirectory, useKey, useLabelsOf, useMilestonesOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, useUnnamed, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { categoryRank, isLate, projectOfView, useAssignableOf, useDirectory, useKey, useLabelsOf, useMilestonesOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, useUnnamed, statusName as nameOfStatus, workflowStatus, type Issue, type SavedView } from "./issues.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
 import { href, navigate, useRoute, follow } from "./route.ts";
+import { useLookups } from "./settled.ts";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
@@ -30,7 +31,7 @@ import { ColumnStrip, type ColumnHead } from "./ColumnStrip.tsx";
 import { withCard, withoutCard } from "./boardMoves.ts";
 import { useMedia } from "./swipe.ts";
 import { EmptyState } from "./EmptyState.tsx";
-import { LoadFailed } from "./LoadFailed.tsx";
+import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
 import { useScrollEdges } from "./Table.tsx";
 import { Loading, SkeletonBoard, SkeletonCards } from "./loading.tsx";
 
@@ -97,11 +98,11 @@ function Card({ issue, column, columns, order, manual, fields, mark, saving, onD
   const index = siblings.findIndex((item) => item.id === issue.id);
   const columnIndex = columns.findIndex((item) => item.id === column);
   const status = workflowStatus(types, issue);
-  const statusName = status?.name ?? issue.status;
+  const statusName = nameOfStatus(types, issue);
   // In a column of several statuses the icon alone does not tell them apart, so a card whose status is not the one the column
   // is named after says which it is in (P18-014).
   const own = columns.find((item) => item.id === column);
-  const named = statusName !== own?.name && new Set(own?.mappings.filter((item) => item.projectId === issue.projectId).map((item) => workflowStatus(types, item)?.name ?? item.status)).size > 1;
+  const named = types !== undefined && statusName !== own?.name && new Set(own?.mappings.filter((item) => item.projectId === issue.projectId).map((item) => workflowStatus(types, item)?.name ?? item.status)).size > 1;
   const parent = issue.parentId ? Object.values(order).flat().find((item) => item.id === issue.parentId) : undefined;
   const children = issue.childCounts;
   const assignees = issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : nameless));
@@ -113,7 +114,7 @@ function Card({ issue, column, columns, order, manual, fields, mark, saving, onD
     event.preventDefault();
     // A key that cannot move the card says why, instead of leaving the last move's words standing (P06-019).
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-      if (!manual) announce("Cards can’t be reordered while the board is sorted or filtered.");
+      if (!manual) announce("Cards can’t be reordered while the board is sorted or filtered.", { failure: true });
       else if (event.key === "ArrowUp" && index > 0) onMove({ issue, column, nextId: siblings[index - 1]?.id, previousId: siblings[index - 2]?.id, focus: true });
       else if (event.key === "ArrowDown" && index >= 0 && index < siblings.length - 1) onMove({ issue, column, previousId: siblings[index + 1]?.id, nextId: siblings[index + 2]?.id, focus: true });
       else announce(`${issue.key} is already the ${event.key === "ArrowUp" ? "first" : "last"} card in its column.`);
@@ -205,22 +206,18 @@ function MoveDialog({ issue, from, columns, order, manual, returnFocus, onClose,
 /**
  * Starts the reads a card's words come from (labels, milestones, people) and a column head's icon (issue types) for the
  * board's projects, together with the columns request and not when the first card is drawn, and says when they have
- * settled: `types` for the column heads, `names` for the cards. Settled is loaded or failed, so a failed read still shows
- * the board. Until then the board keeps its skeleton, so no card is drawn with placeholder words and redrawn (R04-2, R04-3).
+ * settled (`useLookups`): `types` for the column heads, `names` for the cards. Until then the board keeps its skeleton, so no
+ * card is drawn with placeholder words and redrawn (R04-2, R04-3); after a failed read it shows without those names.
  */
-function useBoardNames(projects: string[]) {
-  const key = useKey();
-  const client = useQueryClient();
-  const settled = (queries: { isPending: boolean }[]) => queries.every((query) => !query.isPending);
-  const types = settled(useTypesOf(projects));
-  const labels = settled(useLabelsOf(projects));
-  const milestones = settled(useMilestonesOf(projects));
-  // usePeople gives the names, not the state of its reads; it subscribes this component to them, so their state is read
-  // from the cache under the key issues.ts gives a project's assignable people.
-  usePeople(projects);
-  const directory = !useDirectory().isPending;
-  const people = projects.every((project) => client.getQueryState(key("assignable", project))?.status !== "pending");
-  return { types, names: types && labels && milestones && directory && people };
+function useBoardNames(board: string, projects: string[]) {
+  const types = useTypesOf(projects);
+  const directory = useDirectory();
+  const assignable = useAssignableOf(projects);
+  const words = [...types, ...useLabelsOf(projects), ...useMilestonesOf(projects), directory];
+  // The directory names everyone to all but guests (ADR 0143): then no name is missing for want of the assignable people.
+  const everyone = useScope().role !== "guest" && directory.data !== undefined;
+  return { types: useLookups(types, true, board).settled, names: useLookups([...words, ...assignable], true, board).settled,
+    missing: useLookups(everyone ? words : [...words, ...assignable], true, board).missing };
 }
 
 /** The status a column's header is coloured by: the one category all its mapped statuses share, if they do (ADR 0091). */
@@ -492,7 +489,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   const [moving, setMoving] = useState<string>();
   useEffect(() => { focusCard(); }, [order, focusCard]);
   const projects = useViewProjects(view);
-  const settled = useBoardNames(projects);
+  const settled = useBoardNames(view.id, projects);
   const { chips, usable, filter, setChips } = useURLFilter(projects, Boolean(project));
   const route = useRoute();
   const sortKey = parseSort(route.sort);
@@ -679,6 +676,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {/* A project viewer's cards do not move, nor an archived project's; this says why and what to ask for (A17-3). */}
     {projectPage && <ReadOnlyNote project={projectPage} />}
     {board && board.columns.length > 0 && !queried && board.unmappedCount === 0 && board.columns.every((column) => heads[column.id]?.total === 0) && emptyNote}
+    {board && settled.names && <NamesMissing missing={settled.missing} />}
     {(note ?? hidden) && <p className="muted view-note">{note && <span>{note}</span>} {hidden && <span>{hidden}</span>}</p>}
     {/* Over the columns, not above them: a refused move leaves the board where it was (P18-016). */}
     {action.error && <div className="board-alert"><div><Alert>{action.error}</Alert><button type="button" className="quiet icon-only" aria-label="Dismiss" onClick={action.clear}>×</button></div></div>}

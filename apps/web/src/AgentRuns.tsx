@@ -17,6 +17,7 @@ import { money } from "./admin/AI.tsx";
 import { useMay } from "./may.ts";
 import { useStreamStatus } from "./realtime.tsx";
 import { href, follow } from "./route.ts";
+import { useLookups } from "./settled.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
 import { formatDateTime } from "./time.ts";
 import { Loading, PageLoading } from "./loading.tsx";
@@ -168,10 +169,8 @@ export function Approvals() {
   const expired = requests.filter((a) => approvalExpiry(a.expiresAt, now).expired).length;
   const names = useTypesOf([...new Set(waiting.map((issue) => issue.projectId))]);
   // Only the first wait hides the page: a list that is asked for again later must not take away a half-written answer.
-  const waits = list.isPending || issues.isPending || names.some((query) => query.isPending);
-  const [drawn, setDrawn] = useState(!waits);
-  if (!waits && !drawn) setDrawn(true);
-  if (waits && !drawn) return <div className="feed-page"><PageLoading>Loading approvals…</PageLoading></div>;
+  const { settled } = useLookups([list, issues, ...names]);
+  if (!settled) return <div className="feed-page"><PageLoading>Loading approvals…</PageLoading></div>;
   const loaded = list.data && issues.data;
   return <div className="feed-page">
     {loaded && requests.length + waiting.length > 0 && <div className="feed-head"><p className="plan-summary">
