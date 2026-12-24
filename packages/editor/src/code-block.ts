@@ -83,6 +83,9 @@ class CodeBlockView implements NodeView {
     const caption = codeBlockCaption(language, this.node.textContent, this.view.editable);
     this.dom.dataset["language"] = value;
     this.contentDOM.className = value ? `language-${value}` : "";
+    // A reader cannot put the caret in the code, so the scrolling <pre> is a tab stop of its own: a long line can be
+    // scrolled with the keyboard (WCAG 2.1.1, R03-19), as in posted comments (CodeBlock.tsx). While editing the caret does it.
+    if (this.view.editable) this.pre.removeAttribute("tabindex"); else this.pre.tabIndex = 0;
     if (this.label) {
       this.label.textContent = caption;
       this.bar.hidden = !caption;

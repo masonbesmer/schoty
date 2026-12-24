@@ -365,10 +365,10 @@ test("grouping: a list view grouped by a select field", async () => {
   await dialog.getByRole("button", { name: "Save view" }).click();
   await expect(dialog).toHaveCount(0);
   const groups = owner.locator("section.view-group h3");
-  await expect(groups).toHaveText([/^Small\s*1$/u, /^Large\s*1$/u, /^None/u]);
+  await expect(groups).toHaveText([/^Small\s*1$/u, /^Large\s*1$/u, /^No size/u]);
   await expect(owner.getByRole("region", { name: "Small" })).toContainText("Grouped small");
   await expect(owner.getByRole("region", { name: "Large" })).toContainText("Grouped large");
-  await expect(owner.getByRole("region", { name: "None" })).toContainText("Grouped without size");
+  await expect(owner.getByRole("region", { name: `No size ${run}` })).toContainText("Grouped without size");
   const stored = await api<{ display: { grouping: string; groupFieldId?: string } }>(owner, "GET", `/workspaces/${workspace}/views/${view.id}`);
   expect(stored.display).toMatchObject({ grouping: "field", groupFieldId: field.id });
   await noViolations(owner, "list grouped by a field");

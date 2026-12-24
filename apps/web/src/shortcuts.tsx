@@ -92,6 +92,6 @@ export function ShortcutList({ onClose }: { onClose: () => void }) {
       </table>
     </div>
     <p className="hint">Single-key shortcuts do nothing while you type in a field or while a dialog or menu is open.</p>
-    <div className="actions"><button type="button" onClick={onClose}>Close</button></div>
+    <div className="actions"><button type="button" className="secondary" onClick={onClose}>Close</button></div>
   </Dialog>;
 }

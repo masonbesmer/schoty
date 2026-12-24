@@ -18,6 +18,7 @@ import { QrCode } from "./QrCode.tsx";
 import { describeClient, signInMethod } from "./sessions.ts";
 import { counted } from "./naming.ts";
 import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, timeZone, timeZones, zoneAliases, zoneLabel } from "./time.ts";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { PageLoading } from "./loading.tsx";
 import { useTitle } from "./title.ts";
 
@@ -29,7 +30,14 @@ type Security = {
   sso: components["schemas"]["SSOLink"];
   /** Workspaces that require two-step verification: removing the last factor locks the person out of them (A02-10). */
   requiring: string[];
+  /** The person's workspaces, for the sections that list them: read once, with the rest. */
+  workspaces: Workspace[];
 };
+
+type Workspace = components["schemas"]["Workspace"];
+
+/** Sessions shown before "Show all": this one and the five last active others (R01-11). */
+const sessionsShown = 5;
 
 async function loadSecurity(signal?: AbortSignal): Promise<Security> {
   const options = signal ? { signal } : {};
@@ -38,7 +46,7 @@ async function loadSecurity(signal?: AbortSignal): Promise<Security> {
     pages(async (cursor) => data(await api.GET("/workspaces", { ...options, params: { query: cursor ? { cursor } : {} } }))),
   ]);
   return { enabled: data(status).enabled, recoveryLeft: data(codes).remaining, sessions: data(sessions).items, passkeys: data(passkeys).items, sso: data(sso),
-    requiring: workspaces.filter((item) => item.requireTwoFactor === true).map((item) => item.name) };
+    requiring: workspaces.filter((item) => item.requireTwoFactor === true).map((item) => item.name), workspaces };
 }
 
 const sessionName = (session: components["schemas"]["SessionInfo"]) => session.kind === "native" ? session.clientLabel || "Schoty for iOS" : describeClient(session.clientLabel);
@@ -46,7 +54,11 @@ const sessionName = (session: components["schemas"]["SessionInfo"]) => session.k
 export function Account({ instance, user }: { instance: Instance; user: Me }) {
   useTitle("Account");
   const [security, setSecurity] = useState<Security>();
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>();
+  // Read with the security settings, so the page is drawn once, whole (R01-1). Without them Appearance reads its own.
+  const [preferences, setPreferences] = useState<Preferences>();
+  const [attempt, setAttempt] = useState(0);
+  const [allSessions, setAllSessions] = useState(false);
   const [enrollment, setEnrollment] = useState<{ secret: string; uri: string }>();
   const [recovery, setRecovery] = useState<string[]>([]);
   const [notice, setNotice] = useState(() =>
@@ -103,11 +115,14 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
   }, [enrollment, recovery, security, account.busy]);
   useEffect(() => {
     const request = new AbortController();
-    void loadSecurity(request.signal).then(setSecurity, (error: unknown) => {
-      if (!request.signal.aborted) setLoadError(message(error));
+    const appearance = api.GET("/me/preferences", { signal: request.signal }).then((result) => data(result)).catch(() => undefined);
+    void Promise.all([loadSecurity(request.signal), appearance]).then(([loaded, prefs]) => { setPreferences(prefs); setSecurity(loaded); }, (error: unknown) => {
+      if (!request.signal.aborted) setLoadError(error);
     });
     return () => { request.abort(); };
-  }, []);
+  }, [attempt]);
+
+  const others = security?.sessions.filter((session) => !session.current) ?? [];
 
   const signOut = () => {
     const leave = () => { action.run(async () => {
@@ -126,11 +141,15 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
     </div>
     <h1>Account</h1>
     <p>{user.displayName} · {user.email}{user.isInstanceAdmin && <> · <a href="/admin">Instance administration</a></>}</p>
-    <Alert>{action.error || loadError}</Alert>
+    <Alert>{action.error}</Alert>
     {notice && <p role="status" className="notice">{notice}</p>}
-    {!security && (loadError
-      ? <button onClick={() => { setLoadError(""); action.run(refresh); }}>Retry</button>
-      : <PageLoading>Loading account security…</PageLoading>)}
+    {/* One loading state for the page, then every section at once (ADR 0185 §1, R01-1): a section that arrived late pushed the
+        ones under it down. If the security settings cannot be read, the sections that do not need them still show. */}
+    {!security && (loadError !== undefined
+      ? <LoadFailed what="Your security settings" error={loadError} onRetry={() => { setLoadError(undefined); setAttempt((n) => n + 1); }} />
+      : <PageLoading>Loading your account…</PageLoading>)}
+    {(security || loadError !== undefined) && <Appearance initial={preferences} />}
+    {security && <Password user={user} onChanged={refresh} />}
     {security && <>
       <section className="panel" aria-labelledby="two-step-title">
         <h2 id="two-step-title">Two-step verification</h2>
@@ -257,11 +276,20 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         }); }}>Link {instance.oidcProvider}</button>}
       </section>}
       <section className="panel" aria-labelledby="sessions-title">
-        <h2 id="sessions-title" tabIndex={-1}>Sessions</h2>
+        {/* One call ends them all at once (A01-8, ADR 0102); it stands in the section's head, in reach however long the list is. */}
+        <div className="section-head">
+          <h2 id="sessions-title" tabIndex={-1}>Sessions</h2>
+          {others.length > 1 && <button className="secondary danger" disabled={action.busy} onClick={() => { action.run(async () => {
+            const { revoked } = data(await api.POST("/me/sessions/revoke-others"));
+            refocus.current = "sessions-title";
+            setNotice(`Signed out of ${counted(revoked, "other session")}.`);
+            await refresh();
+          }); }}>Sign out all other sessions</button>}
+        </div>
         <p className="muted">Times are shown in {timeZone()}.</p>
-        <ul className="records">
+        <ul className="records" id="sessions-list">
           {/* This session first, the others as the server lists them: last active first (P01-012). */}
-          {[...security.sessions].sort((a, b) => Number(b.current) - Number(a.current)).map((session) => <li key={session.id}>
+          {[...security.sessions.filter((session) => session.current), ...(allSessions ? others : others.slice(0, sessionsShown))].map((session) => <li key={session.id}>
             <div><strong>{sessionName(session)}</strong>
               {session.current && <> <span className="badge">This session</span></>}
               <p>Signed in {formatDateTime(session.createdAt)}{signInMethod[session.authMethod] && ` with ${signInMethod[session.authMethod] ?? ""}`}
@@ -274,20 +302,15 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             }); }}>Revoke session<span className="visually-hidden">: {sessionName(session)}, signed in {formatDateTime(session.createdAt)}</span></button>}
           </li>)}
         </ul>
-        {/* One call ends them all at once (A01-8, ADR 0102). */}
-        {security.sessions.filter((session) => !session.current).length > 1 && <button className="secondary danger" disabled={action.busy} onClick={() => { action.run(async () => {
-          const { revoked } = data(await api.POST("/me/sessions/revoke-others"));
-          refocus.current = "sessions-title";
-          setNotice(`Signed out of ${counted(revoked, "other session")}.`);
-          await refresh();
-        }); }}>Sign out all other sessions</button>}
+        {others.length > sessionsShown && <button type="button" className="secondary" aria-expanded={allSessions} aria-controls="sessions-list"
+          onClick={() => { setAllSessions(!allSessions); }}>{allSessions ? "Show fewer" : `Show all (${String(security.sessions.length)})`}</button>}
       </section>
-      <APITokens />
+      <APITokens initial={security.workspaces} />
     </>}
-    {security && <Password user={user} onChanged={refresh} />}
-    <YourWorkspaces user={user.id} />
-    <CreateWorkspace />
-    <Appearance />
+    {(security || loadError !== undefined) && <>
+      <YourWorkspaces user={user.id} initial={security?.workspaces} />
+      <CreateWorkspace />
+    </>}
   </main>;
 }
 
@@ -302,16 +325,17 @@ function downloadCodes(codes: string[], email: string) {
 }
 
 /** Account › Appearance: the accent color and display time zone, stored per account (ADRs 0059, 0095). */
-function Appearance() {
-  const [prefs, setPrefs] = useState<Preferences>();
+function Appearance({ initial }: { initial: Preferences | undefined }) {
+  const [prefs, setPrefs] = useState(initial);
   const [loadError, setLoadError] = useState("");
   const action = useAction();
   useEffect(() => {
+    if (initial) return;
     const request = new AbortController();
     void api.GET("/me/preferences", { signal: request.signal }).then((result) => { setPrefs(data(result)); })
       .catch((reason: unknown) => { if (!request.signal.aborted) setLoadError(message(reason)); });
     return () => { request.abort(); };
-  }, []);
+  }, [initial]);
   // Shown at once; restored if the server refuses the change.
   const save = (change: components["schemas"]["UserPreferencesPatch"], previous = prefs) => {
     if (!prefs || !previous) return;
@@ -385,18 +409,19 @@ function TimeZoneSetting({ value, disabled, onChange }: { value: string | null; 
 }
 
 /** Account › API tokens: personal tokens act as the account in one workspace. */
-function APITokens() {
-  const [workspaces, setWorkspaces] = useState<components["schemas"]["Workspace"][]>();
-  const [workspace, setWorkspace] = useState("");
+function APITokens({ initial }: { initial?: Workspace[] }) {
+  const [workspaces, setWorkspaces] = useState(initial);
+  const [workspace, setWorkspace] = useState(initial?.[0]?.id ?? "");
   const [error, setError] = useState("");
   useEffect(() => {
+    if (initial) return;
     const request = new AbortController();
     void pages(async (cursor) => data(await api.GET("/workspaces", { params: { query: cursor ? { cursor } : {} }, signal: request.signal }))).then((items) => {
       setWorkspaces(items);
       setWorkspace(items[0]?.id ?? "");
     }, (reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
     return () => { request.abort(); };
-  }, []);
+  }, [initial]);
   const load = useCallback(async () => data(await api.GET("/workspaces/{workspace}/me/api-tokens", { params: { path: { workspace } } })).items, [workspace]);
   const name = workspaces?.find((item) => item.id === workspace)?.name ?? "";
   return <section className="panel" aria-labelledby="api-tokens-title">

@@ -1,26 +1,44 @@
 /* The top bar's search: the suggestions under it, and the results page. */
-.suggestions { position: absolute; z-index: 4; inset: calc(100% + 4px) 0 auto; max-block-size: min(28rem, calc(100svh - 6rem)); overflow: auto; padding: .25rem 0; background: var(--panel); border-radius: var(--radius); box-shadow: var(--overlay); }
-.suggestions [role="listbox"] { list-style: none; margin: 0; padding: 0; }
-.suggestions [role="option"] { display: flex; align-items: baseline; gap: .5rem; min-block-size: var(--target); padding: .35rem .75rem; cursor: pointer; }
+/* The overlay surface (R03c-18). Only the list scrolls (R01-7): it is the combobox's popup; the note under it stays. */
+.suggestions { position: absolute; z-index: 4; inset: calc(100% + 4px) 0 auto; padding: .25rem 0; background: var(--overlay-bg); border-radius: var(--radius-md); box-shadow: var(--overlay); }
+.suggestions [role="listbox"] { list-style: none; margin: 0; padding: 0; max-block-size: min(28rem, calc(100svh - 6rem)); overflow: auto; }
+/* One option row (--row; R13-27): the kind, the key and the name each in a column, so names share an edge whatever the key's
+   length; a long name takes two lines at most. The current option has the rows' accent bar (--current-bar, styles.css). */
+.suggestions [role="option"] { display: grid; grid-template-columns: 3.25rem 5rem minmax(0, 1fr) auto; column-gap: .5rem; align-items: baseline; align-content: center;
+  min-block-size: var(--row); padding: calc(4 * var(--px)) .75rem; cursor: pointer; }
 .suggestions [role="option"]:hover { background: var(--hover); }
-.suggestions [role="option"][aria-selected="true"] { background: var(--accent-subtle); box-shadow: inset 2px 0 var(--accent); }
-@media (pointer: coarse) { .suggestions [role="option"] { padding-block: .75rem; } }
-.suggestions code { flex: none; }
-.suggestion-kind { flex: none; inline-size: 3.25rem; font-size: var(--text-xs); color: var(--muted); }
-.suggestion-name { min-inline-size: 0; overflow-wrap: anywhere; }
-.suggestions .muted { flex: none; max-inline-size: 40%; overflow-wrap: anywhere; font-size: var(--text-xs); }
+.suggestions [role="option"][aria-selected="true"] { background: var(--accent-subtle); }
+.suggestions code { grid-column: 2; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.suggestion-kind { grid-column: 1; font-size: var(--text-xs); color: var(--muted); }
+.suggestion-name { grid-column: 3; min-inline-size: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.suggestions .muted { grid-column: 4; max-inline-size: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
 .suggestions-note { margin: 0; padding: .35rem .75rem; }
+@media (forced-colors: active) { .suggestions { outline: 1px solid CanvasText; } .suggestions [role="option"][aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; } }
 /* The browser's own clear button in the muted ink, clear of the ⌘K hint (P03-024). */
 .search input[type="search"]::-webkit-search-cancel-button { appearance: none; inline-size: 24px; block-size: 24px; margin-inline: .25rem; cursor: pointer;
   background: linear-gradient(45deg, transparent 46%, var(--muted) 46% 54%, transparent 54%) center / 10px 10px no-repeat, linear-gradient(-45deg, transparent 46%, var(--muted) 46% 54%, transparent 54%) center / 10px 10px no-repeat; }
 
+/* The results page (R01-6): rows as the issue lists draw an issue: a muted key, the title in ink at weight 500 (underlined on
+   hover and focus only), then the status and the project in columns of their own, so they line up down the page. */
+.search-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .75rem; margin-block-end: .5rem; }
+.search-head :is(h2, p) { margin: 0; }
+.search-results { container-type: inline-size; }
+.search-results h3 { margin-block: 1rem 0; color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
 /* As text highlighted in an editor, in ink so it reads on it whatever the link colour. */
 .search-results mark { background: var(--mark); color: var(--ink); border-radius: 2px; }
 .search-results .records { margin: 0; }
-.search-results .records li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
-.search-results .records li a { gap: .5rem; align-items: baseline; min-inline-size: 0; overflow-wrap: anywhere; }
-.search-results .records li a code { flex: none; }
-.search-results .records li p { flex: 1 0 100%; margin: 0; max-inline-size: 75ch; overflow-wrap: anywhere; }
-.result-facts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; font-size: var(--text-sm); }
+.search-results .records li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); align-items: center; gap: .25rem .75rem; padding-block: .5rem; }
+.search-results .records li a { gap: .5rem; align-items: baseline; min-inline-size: 0; overflow-wrap: anywhere; color: var(--ink); text-decoration: none; }
+.search-results .records li a:is(:hover, :focus-visible) > span { text-decoration: underline; }
+.search-results .records li a code { flex: none; min-inline-size: 5rem; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.search-results .records li p { grid-column: 1 / -1; margin: 0; max-inline-size: 75ch; overflow-wrap: anywhere; }
+.result-facts { display: grid; grid-template-columns: 10rem minmax(0, 1fr); align-items: center; gap: .25rem .75rem; min-inline-size: 0; font-size: var(--text-sm); }
+.result-facts > .lozenge { justify-self: start; max-inline-size: 100%; }
+.result-facts > .muted { grid-column: 2; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A narrow page: the facts go under the title, in a line. */
+@container (max-width: 40rem) {
+  .search-results .records li { grid-template-columns: minmax(0, 1fr); }
+  .result-facts { display: flex; flex-wrap: wrap; }
+}
 /* The link's touch area takes the space under it instead of adding to it. */
 @media (pointer: coarse) { .search-results .records li > a { margin-block-end: -.625rem; } }

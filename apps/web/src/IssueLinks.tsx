@@ -8,6 +8,7 @@ import { api, data, message, pages, requestKey, versionTag } from "./api.ts";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { counted } from "./naming.ts";
 import { href, useRoute, follow } from "./route.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
@@ -143,10 +144,11 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
   const [removing, setRemoving] = useState<Attachment>();
   const files = useAttachmentList(issue.id);
   const items = files.data ?? [];
-  if (items.length === 0) return files.error ? <Alert>{message(files.error)}</Alert> : null;
+  const failure = files.error && <LoadFailed inline what="The attachments" error={files.error} onRetry={() => files.refetch()} busy={files.isFetching} />;
+  if (items.length === 0) return failure || null;
   return <section aria-labelledby={`${id}-title`} className="attachments">
     <h3 aria-level={2} id={`${id}-title`}>Attachments</h3>
-    {files.error && <Alert>{message(files.error)}</Alert>}
+    {failure}
     <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
       {/* A verified PNG, JPEG or GIF shows a thumbnail (A17-20) that opens it whole in a new tab; the name beside it downloads. */}
       {item.state === "ready" && inlineImage(item.mediaType) && <a className="attachment-open" href={`${attachmentPath(workspace, issue.id, item.id)}?inline=true`} target="_blank" rel="noopener"
@@ -231,7 +233,11 @@ export function useAttach(issue: Pick<Issue, "id" | "version">) {
         const done = await upload(file);
         links.push({ name: fileName(file.name), href: new URL(attachmentPath(workspace, issue.id, done.id), location.origin).href,
           image: inlineImage(done.mediaType) ? done.id : undefined });
-      } catch (problem) { failed.push(message(problem)); }
+      } catch (problem) {
+        // Every failure names its file (R03b-11): the size, empty and name refusals already do, a server or network one did not.
+        const text = message(problem), name = shortName(file.name);
+        failed.push(text.startsWith(name) ? text : `${name} was not attached: ${text}`);
+      }
     }
     await client.invalidateQueries({ queryKey: key("issue", issue.id) });
     if (links.length) announce(`Attached ${counted(links.length, "file")}.`);
@@ -349,9 +355,10 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
     announce(`Removed “${kindLabel(relation.kind)} ${relation.issue.key}”.`);
     (document.querySelector<HTMLElement>(`[data-relation="${neighbour ?? ""}"] button`) ?? opener("relation"))?.focus();
   });
-  if (items.length === 0) return relations.error ? <Alert>{message(relations.error)}</Alert> : null;
+  const failure = relations.error && <LoadFailed inline what="The relations" error={relations.error} onRetry={() => relations.refetch()} busy={relations.isFetching} />;
+  if (items.length === 0) return failure || null;
   return <div className="prop-row relations" role="group" aria-label="Relations">
-    {relations.error && <Alert>{message(relations.error)}</Alert>}
+    {failure}
     {kinds.filter((kind) => items.some((item) => item.kind === kind.id)).map((kind) => <div key={kind.id} className="prop relation-prop" data-kind={kind.id}>
       <span className="prop-label" id={`${id}-${kind.id}`}>{rowLabel(kind.id)}</span>
       <ul className="relation-list" aria-labelledby={`${id}-${kind.id}`}>{items.filter((item) => item.kind === kind.id).map((relation) => <li key={relation.id} data-relation={relation.id}>

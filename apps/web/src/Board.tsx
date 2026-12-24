@@ -16,7 +16,7 @@ import { CardAssignee, CardButtons } from "./CardButtons.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { SubIssuesIcon } from "./icons/board.tsx";
 import { SaveAsView, copyColumns } from "./SaveView.tsx";
-import { categoryRank, isLate, projectOfView, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, useUnnamed, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { categoryRank, isLate, projectOfView, useDirectory, useKey, useLabelsOf, useMilestonesOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, useUnnamed, workflowStatus, type Issue, type SavedView } from "./issues.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
@@ -27,6 +27,7 @@ import { combine, withFilter, type IssueFilter } from "./filters.ts";
 import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort, type SortKey } from "./display.ts";
 import { cut, tip } from "./tooltip.ts";
 import { ColumnStrip, type ColumnHead } from "./ColumnStrip.tsx";
+import { withCard, withoutCard } from "./boardMoves.ts";
 import { useMedia } from "./swipe.ts";
 import { Loading, SkeletonBoard, SkeletonCards } from "./loading.tsx";
 
@@ -69,8 +70,10 @@ type Order = Record<string, Issue[]>;
  * assignee avatar; the title; a row of property buttons that open popups; label chips; and a footer with the
  * checklist and, on hover or focus, the "…" menu (which holds Move…). The card's label reads key, title and status.
  */
-function Card({ issue, column, columns, order, manual, fields, mark, onDrag, onMove }: {
+function Card({ issue, column, columns, order, manual, fields, mark, saving, onDrag, onMove }: {
   issue: Issue; column: string; columns: Column[]; order: Order; manual: boolean; fields: CardField[]; onMove: (move: Move) => void;
+  /** Its move is being sent: it waits where it was, marked, until the answer puts it in its new place (R04-9). */
+  saving: boolean;
   /** While a card is dragged: this one is it, or the dragged card would land before or after this one. */
   mark: "dragging" | "drop-before" | "drop-after" | undefined; onDrag: (drag: Drag | undefined) => void;
 }) {
@@ -99,7 +102,8 @@ function Card({ issue, column, columns, order, manual, fields, mark, onDrag, onM
   const parent = issue.parentId ? Object.values(order).flat().find((item) => item.id === issue.parentId) : undefined;
   const children = issue.childCounts;
   const assignees = issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : nameless));
-  const labelNames = [...new Set(issue.labelIds.map((id) => labels?.find((item) => item.id === id)?.name ?? "Label"))];
+  // A label the list does not hold (deleted meanwhile, or the list failed to load) is left out: a chip that only says "Label" tells nothing.
+  const labelNames = [...new Set(issue.labelIds.flatMap((id) => labels?.find((item) => item.id === id)?.name ?? []))];
 
   function keyboard(event: KeyboardEvent) {
     if (!event.altKey || !movable || !/^Arrow(?:Up|Down|Left|Right)$/u.test(event.key)) return;
@@ -117,7 +121,7 @@ function Card({ issue, column, columns, order, manual, fields, mark, onDrag, onM
     else announce(`${issue.key} is already in the ${event.key === "ArrowLeft" ? "first" : "last"} column.`);
   }
 
-  return <li ref={self} className={`card${movable ? "" : " fixed"}${mark ? ` ${mark}` : ""}`} draggable={movable} onDragStart={(event) => {
+  return <li ref={self} className={`card${movable ? "" : " fixed"}${mark ? ` ${mark}` : ""}${saving ? " saving" : ""}`} draggable={movable} onDragStart={(event) => {
     // The portalled menu and dialogs bubble here through React; only the card itself drags.
     if (!event.currentTarget.contains(event.target as Node)) return;
     event.dataTransfer.setData("text/plain", issue.id);
@@ -194,6 +198,27 @@ function MoveDialog({ issue, from, columns, order, manual, returnFocus, onClose,
   </Dialog>;
 }
 
+/**
+ * Starts the reads a card's words come from (labels, milestones, people) and a column head's icon (issue types) for the
+ * board's projects, together with the columns request and not when the first card is drawn, and says when they have
+ * settled: `types` for the column heads, `names` for the cards. Settled is loaded or failed, so a failed read still shows
+ * the board. Until then the board keeps its skeleton, so no card is drawn with placeholder words and redrawn (R04-2, R04-3).
+ */
+function useBoardNames(projects: string[]) {
+  const key = useKey();
+  const client = useQueryClient();
+  const settled = (queries: { isPending: boolean }[]) => queries.every((query) => !query.isPending);
+  const types = settled(useTypesOf(projects));
+  const labels = settled(useLabelsOf(projects));
+  const milestones = settled(useMilestonesOf(projects));
+  // usePeople gives the names, not the state of its reads; it subscribes this component to them, so their state is read
+  // from the cache under the key issues.ts gives a project's assignable people.
+  usePeople(projects);
+  const directory = !useDirectory().isPending;
+  const people = projects.every((project) => client.getQueryState(key("assignable", project))?.status !== "pending");
+  return { types, names: types && labels && milestones && directory && people };
+}
+
 /** The status a column's header is coloured by: the one category all its mapped statuses share, if they do (ADR 0091). */
 function useColumnStatus(mappings: Column["mappings"]) {
   const projects = [...new Set(mappings.map((item) => item.projectId))];
@@ -214,6 +239,10 @@ function dropIndex(column: Element, y: number, moving: string) {
 }
 
 type ColumnProps = { column: string; columns: Column[]; name: string; order: Order; manual: boolean; fields: CardField[];
+  /** The names the cards show have settled (useBoardNames): until then the column keeps its placeholder cards. */
+  ready: boolean;
+  /** The card whose move is being sent, if any. */
+  moving: string | undefined;
   drag: Drag | undefined; onDrag: (drag: Drag | undefined) => void;
   onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void;
   /** Reports the column's count and category to the phone board's column strip (undefined once the column is gone). */
@@ -226,7 +255,7 @@ function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
     more: cards.hasNextPage ? () => void cards.fetchNextPage() : undefined }} />;
 }
 
-function BoardColumn({ column, columns, name, order, manual, fields, drag, onDrag, onLoaded, onMove, onHead, cards }: ColumnProps & { cards: Cards }) {
+function BoardColumn({ column, columns, name, order, manual, fields, ready, moving, drag, onDrag, onLoaded, onMove, onHead, cards }: ColumnProps & { cards: Cards }) {
   const { items, total } = cards;
   useEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
   // Where the dragged card would land, while it is over this column.
@@ -235,7 +264,8 @@ function BoardColumn({ column, columns, name, order, manual, fields, drag, onDra
   const droppable = column !== UNMAPPED && !(drag?.from === column && !manual);
   const status = useColumnStatus(columns.find((item) => item.id === column)?.mappings ?? []);
   const category = status?.category;
-  useEffect(() => { onHead(column, { total, category }); }, [column, total, category, onHead]);
+  // Before the paint, so the phone's strip is never drawn without its icons and then again with them (R04-3).
+  useLayoutEffect(() => { onHead(column, { total, category }); }, [column, total, category, onHead]);
   useEffect(() => () => { onHead(column, undefined); }, [column, onHead]);
 
   function hover(event: DragEvent) {
@@ -250,7 +280,7 @@ function BoardColumn({ column, columns, name, order, manual, fields, drag, onDra
     const id = event.dataTransfer.getData("text/plain");
     const issue = Object.values(order).flat().find((item) => item.id === id);
     // Someone else took it off the board while it was dragged: say so, since nothing moves.
-    if (!issue && id && id === drag?.id) { announce("The card was not moved: it is no longer on this board."); return; }
+    if (!issue && id && id === drag?.id) { announce("The card was not moved: it is no longer on this board.", { failure: true }); return; }
     if (!issue || !droppable) return;
     const others = items.filter((item) => item.id !== issue.id);
     const at = dropIndex(event.currentTarget, event.clientY, issue.id);
@@ -281,10 +311,10 @@ function BoardColumn({ column, columns, name, order, manual, fields, drag, onDra
     </h3>
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
     {cards.error ? <Alert>{message(cards.error)}</Alert> : null}
-    <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
-      manual={manual} fields={fields} mark={markOf(issue)} onDrag={onDrag} onMove={onMove} />)}</ol>
+    <ol className="cards">{ready && items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
+      manual={manual} fields={fields} mark={markOf(issue)} saving={issue.id === moving} onDrag={onDrag} onMove={onMove} />)}</ol>
     {/* An empty lane says so, so an empty board reads as "nothing here yet", not as a page that failed to load (IA-05). */}
-    {total === undefined && !cards.error && <SkeletonCards count={5} />}
+    {(total === undefined || (!ready && total > 0)) && !cards.error && <SkeletonCards count={5} />}
     {total === 0 && !cards.error && <p className="column-empty">No issues</p>}
     {cards.more && <button className="secondary" onClick={cards.more}>Load more</button>}
   </section>;
@@ -446,8 +476,11 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     return Boolean(link);
   }, []);
   const [drag, setDrag] = useState<Drag>();
+  // The card whose move is on its way to the server: it stays where it was, marked, and moves with the answer (R04-9).
+  const [moving, setMoving] = useState<string>();
   useEffect(() => { focusCard(); }, [order, focusCard]);
   const projects = useViewProjects(view);
+  const settled = useBoardNames(projects);
   const { chips, usable, filter, setChips } = useURLFilter(projects, Boolean(project));
   const route = useRoute();
   const sortKey = parseSort(route.sort);
@@ -489,8 +522,9 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     // without neighbours the server would put it last in the shared order (P06-001).
     if (from === next.column && !next.previousId && !next.nextId) return;
     // One move at a time: a second one says that it was not made, instead of dropping the card without a word.
-    if (action.busy) { announce(`${next.issue.key} was not moved: the last move is still being saved. Try again.`); return; }
+    if (action.busy) { announce(`${next.issue.key} was not moved: the last move is still being saved. Try again.`, { failure: true }); return; }
     void action.run(async () => {
+      setMoving(next.issue.id);
       // A transition or blocker prompt changed nothing, so it skips the refresh: the board stays busy (and ignores the
       // user's answer) until the refresh is done.
       let asked = false;
@@ -498,34 +532,40 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
       try {
         const headers = { "If-Match": versionTag(next.issue.version), "Idempotency-Key": requestKey() };
         const anchors = { ...(next.previousId && { previousId: next.previousId }), ...(next.nextId && { nextId: next.nextId }) };
-        if (from === next.column) {
-          data(await api.POST("/workspaces/{workspace}/views/{view}/reorder", {
+        const answer = from === next.column
+          ? data(await api.POST("/workspaces/{workspace}/views/{view}/reorder", {
             params: { path: { workspace, view: view.id }, header: headers }, body: { issueId: next.issue.id, ...anchors },
-          }));
-        } else {
-          const { issue } = data(await api.POST("/workspaces/{workspace}/views/{view}/move-card", {
+          }))
+          : data(await api.POST("/workspaces/{workspace}/views/{view}/move-card", {
             params: { path: { workspace, view: view.id }, header: headers },
             body: { issueId: next.issue.id, columnId: next.column, ...anchors, ...(next.transitionId && { transitionId: next.transitionId }),
               ...(acknowledged.current && { acknowledgedWarnings: ["blocked"] }) },
           }));
-          // A filtered or sorted board places its cards by status: the card moves with the answer, not with the refetch after it.
-          client.setQueriesData<InfiniteData<IssuePage>>({ queryKey: key("board", view.id, "filtered") }, (old) => old && {
-            ...old, pages: old.pages.map((page) => ({ ...page, items: page.items.map((item) => item.id === issue.id ? { ...item, ...issue } : item) })),
-          });
+        // The card as the answer gives it; what only the cards request reads (sub-issue counts) stays as it was drawn.
+        const card = { ...next.issue, ...answer.issue };
+        // A filtered or sorted board places its cards by status: the card moves with the answer, not with the refetch after it.
+        client.setQueriesData<InfiniteData<IssuePage>>({ queryKey: key("board", view.id, "filtered") }, (old) => old && {
+          ...old, pages: old.pages.map((page) => ({ ...page, items: page.items.map((item) => item.id === card.id ? { ...item, ...answer.issue } : item) })),
+        });
+        // The columns refetch independently, so the card leaves its old column and enters its new one here, in one pass: it
+        // never shows twice, is never missing from the board while the refetch runs (ADR 0176 §2, R04-9), and keyboard moves
+        // never act on a stale copy.
+        if (from && from !== answer.columnId) {
+          client.setQueryData<InfiniteData<CardPage>>(key("board", view.id, "cards", from), (old) => old && withoutCard(old, card.id));
+          setOrder((current) => ({ ...current, [from]: (current[from] ?? []).filter((item) => item.id !== card.id) }));
         }
+        client.setQueryData<InfiniteData<CardPage>>(key("board", view.id, "cards", answer.columnId), (old) => old && withCard(old, card, next));
+        setMoving(undefined);
         setPending(undefined);
         acknowledged.current = false;
-        setAnnouncement(`Moved ${next.issue.key} to ${target}.`);
+        // Within its column the card's new place is what changed, so that is what is said (R04-22).
+        const rest = (order[next.column] ?? []).filter((item) => item.id !== card.id);
+        const place = next.previousId ? rest.findIndex((item) => item.id === next.previousId) + 1 : next.nextId ? rest.findIndex((item) => item.id === next.nextId) : rest.length;
+        setAnnouncement(from === next.column ? `Moved ${next.issue.key} to position ${String(place + 1)} of ${String(heads[next.column]?.total ?? rest.length + 1)} in ${target}.`
+          : `Moved ${next.issue.key} to ${target}.`);
         moved = true;
-        // Columns refetch independently; drop the card from its old column now so it
-        // never shows twice (and keyboard moves never act on the stale copy).
-        if (from && from !== next.column) {
-          client.setQueryData<InfiniteData<CardPage>>(key("board", view.id, "cards", from), (old) => old && {
-            ...old, pages: old.pages.map((page) => ({ ...page, items: page.items.filter((item) => item.id !== next.issue.id) })),
-          });
-          setOrder((current) => ({ ...current, [from]: (current[from] ?? []).filter((item) => item.id !== next.issue.id) }));
-        }
       } catch (error) {
+        setMoving(undefined);
         const code = problemCode(error);
         if (code === "transition_choice_required" && error instanceof APIError) {
           asked = true;
@@ -545,7 +585,8 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
         if (code === "stale_board" || code === "stale_version" || code === "invalid_page") {
           throw new Error(`${next.issue.key} was not moved: the board changed meanwhile. It has been refreshed; try again.`, { cause: error });
         }
-        throw error;
+        // Any other failure names the card and the column too: "Internal error" alone says nothing about what was tried (R04-10).
+        throw new Error(`${next.issue.key} was not moved to ${target}: ${message(error)}`, { cause: error });
       } finally {
         if (!asked) {
           if (next.focus) refocus.current = { id: next.issue.id, column: moved ? next.column : from ?? next.column };
@@ -617,26 +658,26 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {notice}
     {/* A project viewer's cards do not move, nor an archived project's; this says why and what to ask for (A17-3). */}
     {projectPage && <ReadOnlyNote project={projectPage} />}
-    {board && board.columns.length > 0 && !queried && board.unmappedCount === 0 && board.columns.every((column) => order[column.id]?.length === 0) && emptyNote}
+    {board && board.columns.length > 0 && !queried && board.unmappedCount === 0 && board.columns.every((column) => heads[column.id]?.total === 0) && emptyNote}
     {(note ?? hidden) && <p className="muted view-note">{note && <span>{note}</span>} {hidden && <span>{hidden}</span>}</p>}
     {/* Over the columns, not above them: a refused move leaves the board where it was (P18-016). */}
     {action.error && <div className="board-alert"><div><Alert>{action.error}</Alert><button type="button" className="quiet icon-only" aria-label="Dismiss" onClick={action.clear}>×</button></div></div>}
     {columns.error && <Alert>{message(columns.error)}</Alert>}
-    {columns.isPending && <SkeletonBoard label="Loading board…" />}
+    {(columns.isPending || (board && board.columns.length > 0 && !settled.types)) && <SkeletonBoard label="Loading board…" />}
     {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
     {/* The columns scroll in their own area; it takes focus so the keyboard can scroll it too (WCAG 2.1.1, A00-1). */}
-    {board && board.columns.length > 0 && narrow && <ColumnStrip board={area} heads={[...board.columns, ...heads[UNMAPPED] ? [{ id: UNMAPPED, name: "Unmapped" }] : []]
+    {board && board.columns.length > 0 && settled.types && narrow && <ColumnStrip board={area} heads={[...board.columns, ...heads[UNMAPPED] ? [{ id: UNMAPPED, name: "Unmapped" }] : []]
       .map(({ id, name }) => ({ id, name, total: heads[id]?.total, category: heads[id]?.category }))} />}
-    {board && board.columns.length > 0 && <div ref={area} className="board" role="region" aria-label="Board columns" tabIndex={0}
+    {board && board.columns.length > 0 && settled.types && <div ref={area} className="board" role="region" aria-label="Board columns" tabIndex={0}
       onScroll={(event) => { if (!covered) scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
       style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(workspace, view)}")` } as CSSProperties : undefined}>
-      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} drag={drag} onDrag={setDrag} onMove={move} onLoaded={loaded} onHead={head} /> : <>
+      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} ready={settled.names} moving={moving} drag={drag} onDrag={setDrag} onMove={move} onLoaded={loaded} onHead={head} /> : <>
         {board.columns.map((column) => <LiveColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
-          order={order} manual={board.manualRank} fields={fields} drag={drag} onDrag={setDrag} onMove={move}
+          order={order} manual={board.manualRank} fields={fields} ready={settled.names} moving={moving} drag={drag} onDrag={setDrag} onMove={move}
           onLoaded={loaded} onHead={head} />)}
         {board.unmappedCount > 0 && <LiveColumn view={view.id} column={UNMAPPED} columns={board.columns} name="Unmapped" order={order}
-          manual={false} fields={fields} drag={drag} onDrag={setDrag} onMove={move}
+          manual={false} fields={fields} ready={settled.names} moving={moving} drag={drag} onDrag={setDrag} onMove={move}
           onLoaded={loaded} onHead={head} />}
       </>}
     </div>}

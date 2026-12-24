@@ -106,7 +106,7 @@ td > .check-target { margin: -.2rem 0 -.2rem calc((1rem - var(--hit)) / 2); vert
 .notice.warning { background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: var(--warn); }
 .upgrade-notice { display: grid; gap: .5rem; margin: .75rem 1rem; }
 .upgrade-notice :is(ul, p) { margin: 0; }
-.upgrade-notice .upgrade-title { font: 600 1rem/1.3 var(--display); }
+.upgrade-notice .upgrade-title { font: 600 var(--text-base)/1.3 var(--display); }
 .upgrade-notice summary { min-block-size: 24px; color: var(--muted); cursor: pointer; }
 @media (min-width: 651px) { .upgrade-notice summary { display: none; } }
 @media (max-width: 650px) { .upgrade-notice { margin-block: .25rem .5rem; padding-block: .5rem; } }
@@ -121,24 +121,32 @@ fieldset > .notice.error.at-field { margin-block-start: -.5rem; }
 .skip:focus { transform: translateY(0); }
 .auth-layout { min-height: 100svh; display: grid; justify-items: center; align-content: start; gap: 1.5rem; padding: clamp(1.5rem, 12vh, 7rem) 1rem; background: var(--canvas); }
 .auth-band { display: flex; justify-content: center; }
-.brand { display: inline-flex; gap: .5rem; align-items: center; font-weight: 700; font-size: 1.15rem; color: var(--ink); text-decoration: none; min-height: var(--target); }
+.brand { display: inline-flex; gap: .5rem; align-items: center; font-weight: 600; font-size: var(--text-lg); color: var(--ink); text-decoration: none; min-height: var(--target); }
 .brand:hover { text-decoration: none; }
-.mark { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; background: var(--ink); color: var(--bg); border-radius: var(--radius-md); font-weight: 700; font-size: 1rem; letter-spacing: -.02em; }
+.mark { display: grid; place-items: center; width: calc(24 * var(--px)); height: calc(24 * var(--px)); background: var(--ink); color: var(--bg); border-radius: var(--radius-md); font-weight: 600; font-size: var(--text-base); letter-spacing: -.02em; }
 .auth-card { width: min(100%, 25rem); padding: 2rem 2.25rem; background: var(--panel); border-radius: var(--radius-xl); box-shadow: var(--shadow-1); }
 .auth-card h1 { font-size: var(--text-xl); font-weight: 600; text-align: center; margin-block-end: 1.5rem; }
-.auth-card form button[type="submit"] { min-height: 2.5rem; }
+/* The card's one filled action is 2.5rem tall: the only exception to the two button heights (R13-8, R01-14). The buttons carry
+   no type attribute, so the rule names what they are not ("Show password" is type=button). */
+.auth-card form fieldset > button:not(.quiet, .secondary, [type="button"]) { min-height: 2.5rem; }
+.auth-card > :last-child { margin-block-end: 0; }
 .auth-card > p:not(.error), .instruction { color: var(--muted); }
 .auth-card form button[type="submit"], .auth-card form fieldset > button { justify-self: stretch; }
 .actions, .auth-links { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin-block: 1rem; }
 .auth-links { justify-content: center; }
 .auth-links a { display: inline-flex; align-items: center; min-height: max(2.25rem, var(--target)); }
 .alternate { border-block-start: 1px solid var(--divider); padding-top: 1rem; }
+/* The other ways to sign in span the card like the fields and Sign in do (R01-15). */
+.auth-card .alternate > button { flex: 1 1 auto; }
 /* The top bar's height: 3.5rem, or taller where the controls in it are 44px for touch. The panels under it that fill the
    window subtract this, so the page does not scroll by the difference on a touch screen. */
 :root { --toolbar-size: max(3.5rem, calc(var(--target) + 1rem)); }
+/* While the upgrade notice stands under the bar its height counts too (Shell.tsx measures it), so the layout still ends at
+   the window's bottom edge (R01-25). */
+.shell:has(> .upgrade-notice) { --toolbar-size: calc(max(3.5rem, var(--target) + 1rem) + var(--notice-size, 0px)); }
 /* ADR 0084: the shell is a grey page; the content area is the one white panel, inset from the sidebar and top bar. */
 .shell { min-height: 100svh; background: var(--canvas); }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-height: 3.5rem; padding: .5rem 1rem .5rem .875rem; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-height: 3.5rem; padding: .5rem 1rem .5rem calc(12 * var(--px)); }
 .toolbar-actions { display: flex; gap: .25rem; align-items: center; margin-inline-start: auto; }
 .toolbar-actions > a { padding: .25rem .5rem; border-radius: var(--radius); color: var(--ink); font-weight: 500; }
 .toolbar-actions > a:hover { background: var(--hover); text-decoration: none; }
@@ -190,7 +198,7 @@ textarea { resize: vertical; }
 .danger { color: var(--danger); }
 .search { position: relative; flex: 1 1 16rem; max-width: 30rem; }
 /* The top bar's search (ADR 0133): a quiet field on the canvas with a magnifier and the ⌘K hint; its edge shows on focus. */
-.search input[type="search"] { padding-inline: 2rem 4rem; border-color: var(--input-line); background: light-dark(rgb(15 23 42 / .05), rgb(226 232 240 / .07)); }
+.search input[type="search"] { padding-inline: 2rem 4rem; border-color: var(--input-line); background: var(--hover); }
 .search input[type="search"]:focus { background: var(--panel); }
 .search .search-icon { position: absolute; inset: 0 auto 0 .625rem; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
 /* The field is a tint on the canvas, where tertiary text misses 4.5:1. */
@@ -243,8 +251,9 @@ textarea { resize: vertical; }
 .column.unmapped { outline: 1px dashed var(--input-line); outline-offset: -1px; }
 .count { color: var(--muted); font-weight: 500; }
 .cards { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
-.card { position: relative; background: var(--panel); border-radius: var(--radius); padding: .75rem; box-shadow: var(--raised); cursor: grab; }
-@media (hover: hover) { .card:hover { background: light-dark(#f7f8f9, #282e33); } }
+/* --card-bg is the card's surface as it is now (a hair darker under the pointer), for what must paint the same colour over it. */
+.card { --card-rest: var(--panel); --card-bg: var(--card-rest); position: relative; background: var(--card-bg); border-radius: var(--radius); padding: .75rem; box-shadow: var(--raised); cursor: grab; }
+@media (hover: hover) { .card:hover { --card-bg: color-mix(in srgb, var(--card-rest), var(--ink) 3%); } }
 .card-title { font-weight: 400; overflow-wrap: anywhere; }
 .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; color: var(--muted); font-size: .857em; margin-top: .5rem; }
 .card-meta:empty { display: none; }
@@ -264,11 +273,21 @@ textarea { resize: vertical; }
 td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 @media (pointer: coarse) { td .menu-button { min-height: var(--target); } }
 .menu { position: fixed; z-index: 50; display: grid; width: max-content; min-width: 12rem; max-width: calc(100vw - 8px); max-height: calc(100svh - 8px - var(--safe-top) - var(--safe-bottom)); overflow-y: auto; padding: .25rem; background: var(--overlay-bg); border: 0; border-radius: var(--radius-md); box-shadow: var(--overlay); }
+/* A menu taller than the window scrolls: a shade at the edge it has more items under (the covers scroll with the items, the
+   shades do not; the navigator's rows do the same). On a touch screen it is at least 16rem wide, so its rows are easy to hit. */
+.menu { background: linear-gradient(var(--overlay-bg) 40%, transparent) top / 100% 1.5rem local, linear-gradient(transparent, var(--overlay-bg) 60%) bottom / 100% 1.5rem local,
+  linear-gradient(var(--scroll-edge), transparent) top / 100% .5rem, linear-gradient(transparent, var(--scroll-edge)) bottom / 100% .5rem, var(--overlay-bg); background-repeat: no-repeat; }
+@media (pointer: coarse) { .menu { min-width: min(16rem, calc(100vw - 16px)); } }
+@media (forced-colors: active) { .menu { background: Canvas; } }
+/* Radios and checkboxes of one group fill the menu's width like its other rows (R01-16). */
+.menu [role="group"] { display: grid; }
 /* One row of a list of choices is --row tall everywhere (menu, picker, select popup, suggestions, palette). */
 .menu [role^="menuitem"] { display: flex; align-items: center; gap: .5rem; min-block-size: var(--row); padding: 0 .625rem; border: 0; border-radius: var(--radius-sm); background: none;
   color: var(--ink); font-weight: 400; text-align: start; text-decoration: none; cursor: pointer; }
 .menu [role^="menuitem"]:is(:hover, :focus-visible) { background: var(--hover); }
 .menu [role^="menuitem"]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* An item that destroys or removes (Move to trash…): the danger ink, on the same row and hover as the others. */
+.menu [role^="menuitem"].danger { color: var(--danger); }
 .menu [role="menuitemradio"]::before { content: ""; flex: none; inline-size: 1.25em; }
 .menu [role="menuitemradio"][aria-checked="true"]::before { content: "\2713" / ""; }
 .menu-heading { padding: .5rem .625rem .25rem; color: var(--faint); font-size: var(--text-xs); font-weight: 600; }
@@ -307,6 +326,9 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 :is(.label-chip, .subissue-label)[data-tone="1"] { --label: var(--label-1); }
 :is(.label-chip, .subissue-label)[data-tone="2"] { --label: var(--label-2); }
 :is(.label-chip, .subissue-label)[data-tone="3"] { --label: var(--label-3); }
+/* On the rows of an issue list the dot stays neutral, as the Issues page was approved (ADRs 0183 to 0186): the label's colour
+   is for cards, chips, sub-issues and popups. (Here, beside the tones it overrides, not in lists.css.) */
+.issue-list .row-labels .label-chip { --label: var(--faint); }
 .blocked { display: inline-flex; align-items: center; gap: .25rem; color: var(--danger); font-weight: 600; font-size: var(--text-sm); white-space: nowrap; }
 /* Icons follow the reader's text size, like the text beside them; more specific rules size the smaller ones. */
 .icon { flex: none; inline-size: calc(16 * var(--px)); block-size: calc(16 * var(--px)); }
@@ -342,10 +364,10 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 /* Full-page issue view (V12-6, ADR 0073); its layout is css/issue-view.css (ADR 0089). */
 .issue-view { container-type: inline-size; }
 .issue-view:focus { outline: none; }
-.issue-view h3 { font-size: .857rem; color: var(--muted); margin-block: 0 .5rem; }
+.issue-view h3 { font-size: var(--text-sm); color: var(--muted); margin-block: 0 .5rem; }
 .title-field { display: grid; gap: .5rem; }
 /* The title reads as a heading; its field shows on hover and focus. */
-.title-input { font-size: 1.5rem; font-weight: 500; padding: .25rem .5rem; margin-inline: -.5rem; border-color: transparent; background: transparent; }
+.title-input { font-size: var(--text-xl); font-weight: 500; padding: .25rem .5rem; margin-inline: -.5rem; border-color: transparent; background: transparent; }
 .title-input:hover { border-color: var(--input-line); }
 .title-input:focus { border-color: var(--focus); }
 .prop-fields fieldset { display: grid; gap: .5rem; }
@@ -385,10 +407,19 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
      account button never stands alone on one (P28-013). */
   .toolbar .search { flex-basis: 10rem; }
   .toolbar input[type="search"] { text-overflow: ellipsis; }
+  /* "Reconnecting…" never adds a row to the bar (R01-13): it takes what the row has left and its words are cut. The account's
+     avatar ends on the edge the search field and the page share (R01-19); the button's touch area is unchanged. */
+  .toolbar-actions { min-inline-size: 0; }
+  .toolbar .stream { padding-inline: 0; }
+  .toolbar-account { flex: none; }
+  .toolbar-account .account-button { justify-content: end; padding-inline-end: 0; }
   /* Back on scrolling up (useRevealOnScrollUp), over what sticks to the top of the page. */
   .toolbar[data-reveal] { position: sticky; inset-block-start: 0; z-index: 5; background: var(--canvas); box-shadow: 0 1px var(--line), var(--shadow-1); animation: bar-in var(--fast) var(--ease); }
 }
-@media (max-width: 27.5em) { .toolbar .search { order: 1; flex-basis: 100%; max-width: none; } }
+/* 441px to 650px: one row that never wraps; the search and the indicator give way. Narrower: the search has the second row,
+   and the account's part of the first takes what Menu and the name leave. */
+@media (min-width: 441px) and (max-width: 650px) { .toolbar { flex-wrap: nowrap; } .toolbar .search { min-inline-size: 7rem; } .toolbar > :is(.menu-toggle, .brand) { flex: none; } }
+@media (max-width: 440px) { .toolbar .search { order: 1; flex-basis: 100%; max-width: none; } .toolbar-actions { flex: 1 1 0; justify-content: flex-end; } }
 @keyframes bar-in { from { transform: translateY(-50%); } }
 .inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; margin-block: .75rem; }
 .inline-form .field { flex: 1 1 12rem; max-inline-size: 100%; }
@@ -427,18 +458,27 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .board-settings .column-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: end; gap: .25rem; }
 .board-settings .column-rows > li > .field { min-width: 0; }
 .board-settings .column-rows > li > button { min-inline-size: var(--target); }
+/* On a narrow phone the name takes a line of its own and the three buttons the next, at its end (R04b-16). */
+@media (max-width: 480px) {
+  .board-settings .column-rows > li { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+  .board-settings .column-rows > li > .field { grid-column: 1 / -1; }
+  .board-settings .column-rows > li > button:first-of-type { grid-column: 2; }
+}
 .issues caption { text-align: start; font-weight: 600; padding-block: .4rem; }
 .issues td > input:not([type=checkbox]):not([type=radio]), .issues td > select { min-width: 9rem; }
 .dialog { max-height: calc(100svh - 2rem); overflow: auto; scroll-padding-block-end: 5rem; }
-.stream { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .857em; padding-inline: .5rem; }
+.stream { display: inline-flex; align-items: center; gap: .4rem; min-inline-size: 0; color: var(--muted); font-size: var(--text-sm); padding-inline: .5rem; }
+/* On a narrow bar the words are cut, never wrapped onto a row of their own (R01-13); the tip has them whole. */
+.stream .info-tip { min-inline-size: 0; }
+.stream .dot { flex: none; }
+.stream-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Connected (or connecting) draws nothing: only a problem with live updates is worth the reader's attention. */
 .stream:is(.stream-live, .stream-connecting) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; }
 .stream .dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted); }
-.stream-live .dot { background: light-dark(#22a06b, #4bce97); }
 .stream-offline .dot, .stream-revoked .dot { background: var(--danger); }
-.presence { margin: 0; color: var(--muted); font-size: .857em; }
+.presence { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .menu-toggle { display: none; }
-.toolbar .nav-collapse { display: grid; place-items: center; inline-size: max(32px, var(--target)); block-size: max(32px, var(--target)); min-height: 0; padding: 0; color: var(--muted); }
+.toolbar .nav-collapse { display: grid; place-items: center; inline-size: var(--target-lg); block-size: var(--target-lg); min-height: 0; padding: 0; color: var(--muted); }
 .toolbar .nav-collapse:hover { color: var(--ink); }
 @media (max-width: 650px) { .toolbar .nav-collapse { display: none; } }
 .resizer { width: 6px; cursor: col-resize; background: transparent; border-inline: 1px solid transparent; touch-action: none; }
@@ -447,10 +487,12 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 kbd { font: 500 var(--text-xs)/1.6 var(--mono); border: 1px solid var(--line); border-block-end-width: 2px; border-radius: var(--radius-sm); padding: 0 .3rem; margin-inline-start: .3rem; background: var(--panel); color: var(--muted); }
 .palette { display: grid; gap: .5rem; }
 /* The list takes what the window leaves beside the heading and the field, so only it scrolls, never the dialog too (P03-015). */
-.palette [role="listbox"] { max-height: min(22rem, calc(100svh - var(--palette-around))); overflow: auto; scroll-padding-block: .25rem; }
+/* The list keeps one height whatever it holds (R01-2): the dialog is centred, so a list that shrank with its matches moved
+   the field under the caret at every keystroke. */
+.palette [role="listbox"] { block-size: min(22rem, calc(100svh - var(--palette-around))); overflow: auto; scroll-padding-block: .25rem; }
 .palette-dialog { --palette-around: 13.5rem; }
-.palette [role="option"] { padding: .4rem .6rem; border-radius: var(--radius); cursor: pointer; min-height: var(--target); display: flex; gap: .5rem; align-items: center; justify-content: space-between; }
-.palette [role="option"][aria-selected="true"] { background: var(--accent-subtle); color: var(--ink); box-shadow: inset 2px 0 var(--accent); }
+.palette [role="option"] { padding: 0 .6rem; border-radius: var(--radius); cursor: pointer; min-block-size: var(--row); display: flex; gap: .5rem; align-items: center; justify-content: space-between; }
+.palette [role="option"][aria-selected="true"] { background: var(--accent-subtle); color: var(--ink); }
 /* No keyboard, no keys to show (P03-013). */
 @media (pointer: coarse) { .palette .instruction, .palette .keys, .menu kbd { display: none; } .palette-dialog { --palette-around: 10.5rem; } }
 @media (max-height: 500px) { .palette-dialog { padding-block: .75rem; --palette-around: 11rem; } .palette-dialog .instruction { display: none; } }
@@ -530,7 +572,7 @@ input[type="file"]::file-selector-button { min-height: max(2rem, var(--target));
 .table-scroll { overflow-x: auto; max-width: 100%; position: relative; }
 .table-scroll:focus-visible { outline-offset: -2px; }
 /* TableScroll (Table.tsx, ADR 0170): the table fades towards an edge that hides columns. */
-.table-scroll { --edge: linear-gradient(to left, light-dark(rgb(15 23 42 / .14), rgb(0 0 0 / .5)), transparent); }
+.table-scroll { --edge: linear-gradient(to left, var(--scroll-edge), transparent); }
 .table-scroll[data-more~="end"]:not(.with-actions, :focus-visible) { mask-image: linear-gradient(to left, transparent, #000 2.5rem); }
 .table-scroll[data-more~="start"][data-more~="end"]:not(.with-actions, :focus-visible) { mask-image: linear-gradient(to right, transparent, #000 2.5rem calc(100% - 2.5rem), transparent); }
 /* The row's buttons: the last column stays at the end of the area, on the panel, with a shaded edge while columns pass under it. */
@@ -928,6 +970,9 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 .table-scroll + form { margin-block-start: 1.75rem; }
 .table-scroll + button { margin-block-start: .75rem; }
 .account-page > .section-head { justify-content: space-between; align-items: center; margin-block-end: 1rem; }
+/* A section whose bulk action stands in its head (Sessions: Sign out all other sessions, R01-11). */
+.account-page .panel > .section-head { justify-content: space-between; align-items: center; }
+.account-page .panel > .section-head > h2 { margin: 0; }
 .audit:not([data-cards] > *) td:first-child { min-inline-size: 8.5rem; text-wrap: balance; }
 .audit:not([data-cards] > *) td:nth-child(2) { min-inline-size: 7rem; }
 .audit:not([data-cards] > *) td:nth-child(4) { min-inline-size: 10.5rem; }
@@ -952,6 +997,11 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 .picker-options li[aria-selected="true"]::before { content: "\2713"; margin-inline-end: .5em; }
 .picker-options li.picker-group { min-block-size: 0; padding-block: .5rem .125rem; color: var(--muted); font-size: var(--text-sm); font-weight: 500; cursor: default; }
 .picker-options li.active { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* `<Picker inline>`: the list is drawn in flow and is part of its popover or dialog, so it has no surface, edge or shadow of
+   its own and its rows start at the field's edge. The keyboard mark shows only while the field has focus. */
+.picker.inline .picker-options { position: static; max-height: calc(5.5 * var(--row)); /* half a row shows that it scrolls */ margin: 0; padding: 0; background: none; border-radius: 0; box-shadow: none; }
+.picker.inline:not(:focus-within) .picker-options li.active { outline: 0; }
+.picker.inline input, .popover .picker input { font-weight: 400; }
 .notes { list-style: none; margin: 0; padding: 0; }
 .import-form { max-width: 48rem; }
 /* Long unbroken cells (a title without spaces) wrap instead of widening the page. */
@@ -974,7 +1024,8 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 .board[data-image] .column > .column-empty { border-color: var(--control-line); }
 .board[data-image] .column > .secondary { background: light-dark(rgb(255 255 255 / .85), rgb(13 17 23 / .85)); }
 .background-image { display: grid; justify-items: start; gap: .5rem; }
-.background-preview { display: block; max-width: 100%; max-height: 8rem; border: 1px solid var(--line); border-radius: var(--radius); }
+/* The preview keeps its 8rem before the image arrives, so the dialog's buttons do not move when it does (R13-12). */
+.background-preview { display: block; box-sizing: content-box; inline-size: auto; max-width: 100%; block-size: 8rem; object-fit: contain; border: 1px solid var(--line); border-radius: var(--radius); }
 
 /* A disclosure is at least the least hit area too, its text centred in it. */
 summary { padding-block: max(0px, calc((var(--hit) - 1lh) / 2)); }
@@ -1031,14 +1082,40 @@ a.key-title { gap: .35em; }
 /* A05-8: a long unbroken word wraps instead of running out of the column (code blocks keep their own scroll). */
 .rich-text { overflow-wrap: anywhere; }
 .attachments .records a { overflow-wrap: anywhere; }
-.rich-text .task-list { list-style: none; padding-inline-start: .5rem; }
+.rich-text .task-list { list-style: none; padding-inline-start: .25rem; }
+/* R03b-2: a checklist item as read is its box and its text on one line, as the editor draws it. The editor's own rules
+   (css/editor.css) come with its lazy chunk; what posted text needs is here, so a comment never waits for the editor. */
+.rich-text .task-list li { display: flex; align-items: flex-start; gap: .5rem; }
+.rich-text .task-list li > input { flex: none; margin: .25em 0 0; }
+.rich-text .task-list li > div { flex: 1; min-width: 0; }
+.rich-text .task-list li > div > :is(p, ul, ol) { margin-block: 0; }
+/* R03b-2, R03b-22: lists read the same while typed and once posted. The activity list is itself a list, so a posted
+   list took the browser's nested look (hollow bullets, no margin); the level is counted inside the text here. Items
+   sit a quarter line apart, not a paragraph apart; an item of two paragraphs keeps the space between them. */
+:is(.ProseMirror, .rich-text) :is(ul, ol) { margin-block: 1em; }
+:is(.ProseMirror, .rich-text) ul { list-style-type: disc; }
+:is(.ProseMirror, .rich-text) ul ul { list-style-type: circle; }
+:is(.ProseMirror, .rich-text) ul ul ul { list-style-type: square; }
+:is(.ProseMirror, .rich-text) li > :first-child { margin-block-start: 0; }
+:is(.ProseMirror, .rich-text) li > :last-child { margin-block-end: 0; }
+:is(.ProseMirror, .rich-text) li > p:has(+ :is(ul, ol)) { margin-block-end: 0; }
+:is(.ProseMirror, .rich-text) li > :is(ul, ol) { margin-block: .25em 0; }
+:is(.ProseMirror, .rich-text) :is(ul:not([data-type="taskList"], .task-list), ol) > li + li { margin-block-start: .25em; }
+/* R03b-23: the divider is a hairline of the theme, not the browser's inset grey; a selected one shows it in the editor. */
+:is(.ProseMirror, .rich-text) hr { margin-block: 1em; border: 0; border-block-start: 1px solid var(--line); }
+.ProseMirror hr.ProseMirror-selectednode { border-block-start-color: var(--focus); outline: 2px solid var(--focus); outline-offset: 2px; }
 .rich-text blockquote { margin-inline: 0; padding-inline-start: .75rem; border-inline-start: 3px solid var(--line); color: var(--muted); }
 /* A05-1: headings in the text, in the editor and as posted, stand out above body text and never go under it; the issue
    view's own section headings (.issue-view h3) do not reach into the text. */
 .ProseMirror.ProseMirror :is(h1, h2, h3, h4, h5, h6), .rich-text .rich-heading { margin-block: 1em .5em; color: var(--ink); font: 600 var(--text-base) / 1.35 var(--display); letter-spacing: -.011em; }
-.ProseMirror.ProseMirror h1, .rich-text .rich-heading[data-level="1"] { font-size: var(--text-xl); }
-.ProseMirror.ProseMirror h2, .rich-text .rich-heading[data-level="2"] { font-size: var(--text-lg); }
-.ProseMirror.ProseMirror h3, .rich-text .rich-heading[data-level="3"] { font-size: 1.071rem; }
+.rich-text .rich-heading[data-level="1"] { font-size: var(--text-xl); }
+.rich-text .rich-heading[data-level="2"] { font-size: var(--text-lg); }
+/* R03-13: in the editor a heading is sized from the text it stands in (the type scale's steps as em: 20, 16 and 14px at
+   14px), so on a phone, where the description is 16px, no heading is smaller than the text under it. The third level
+   and below are the text's size at weight 600 (R13-13: 15px is not a step of the scale). */
+.ProseMirror.ProseMirror :is(h1, h2, h3, h4, h5, h6) { font-size: 1em; }
+.ProseMirror.ProseMirror h1 { font-size: 1.429em; }
+.ProseMirror.ProseMirror h2 { font-size: 1.143em; }
 .mention { color: var(--accent); font-weight: 600; }
 .activity-list .history time { display: inline-block; min-width: 12rem; text-align: end; }
 /* V21-7 (ADR 0084): the issue view reads first. The description is text until asked to edit; under it one quiet
@@ -1060,27 +1137,57 @@ a.key-title { gap: .35em; }
 [data-text-color="purple"] { color: var(--text-purple) !important; }
 [data-text-color="grey"] { color: var(--text-grey) !important; }
 .editor .ProseMirror [data-type="inline-math"], .editor .ProseMirror [data-type="block-math"] { cursor: pointer; }
-.editor .ProseMirror [data-type="block-math"] { margin-block: .5rem; text-align: center; }
-.editor .ProseMirror table { border-collapse: collapse; margin-block: .5rem; }
-.editor .ProseMirror :is(td, th) { min-width: 4rem; padding: .25rem .5rem; border: 1px solid var(--line); vertical-align: top; }
+/* Formulas as read (Formula.tsx) take the editor's markup; until KaTeX has loaded, or if it cannot, the LaTeX text shows. */
+:is(.editor .ProseMirror, .rich-text) [data-type="block-math"], .rich-text pre.math-source { margin-block: .5rem; text-align: center; }
+.rich-text pre.math-source { white-space: pre-wrap; }
+/* Tables in the text, typed and posted alike (R03b-1). The table scrolls sideways inside its own box (the editor's
+   .tableWrapper, RichView's .rich-table) and never widens the page (R03-6). A cell is one line of text with the
+   paddings of a data table; a header cell is told apart by its fill, not by centred bold (R03b-9). */
+.editor .ProseMirror .tableWrapper, .rich-text .rich-table { max-width: 100%; margin-block: .5rem; overflow-x: auto; }
+.rich-text .rich-table:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:is(.editor .ProseMirror, .rich-text) table { margin: 0; border-collapse: collapse; }
+:is(.editor .ProseMirror, .rich-text) :is(td, th) { min-width: 4rem; padding: .375rem .625rem; border: 1px solid var(--line); vertical-align: top; text-align: start; overflow-wrap: break-word; }
+:is(.editor .ProseMirror, .rich-text) th { background: var(--rail); font-weight: 600; }
+:is(.editor .ProseMirror, .rich-text) :is(td, th) > :first-child { margin-block-start: 0; }
+:is(.editor .ProseMirror, .rich-text) :is(td, th) > :last-child { margin-block-end: 0; }
+.rich-text :is(td, th) > p:empty::before { content: "\200b"; } /* an empty cell keeps its line, as in the editor */
+/* R03b-8: the cells of a cell selection are tinted (the class is there only while they are selected). */
+.editor .ProseMirror .selectedCell { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+@media (forced-colors: active) { .editor .ProseMirror .selectedCell { outline: 2px solid Highlight; outline-offset: -2px; } }
 .rich-editor .editor { position: relative; }
 /* Out of the flow from the start, and unseen until it has its place: Tiptap positions it a moment after it adds it, and until
    then it pushed what follows the text down, so a click there missed. */
 .format-menu:not([style*="left"]) { clip-path: inset(100%); pointer-events: none; }
-.format-menu { position: absolute; left: 0; top: 0; width: max-content; display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 1px; padding: 2px; border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--overlay); z-index: 20; }
-.format-button { justify-content: center; min-width: 1.75rem; height: 1.75rem; padding: 0 .25rem; border: 0; background: none; color: var(--muted); font: 600 .8125rem/1 var(--body); }
+.format-menu { position: absolute; left: 0; top: 0; width: max-content; display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 1px; padding: 2px; border: 0; border-radius: var(--radius-md); background: var(--overlay-bg); box-shadow: var(--overlay); z-index: 20; }
+.format-button { justify-content: center; min-width: 1.75rem; height: 1.75rem; padding: 0 .25rem; border: 0; background: none; color: var(--muted); font: 600 var(--text-sm)/1 var(--body); }
 .format-button:hover { background: var(--hover); color: var(--ink); }
-.format-button[aria-pressed="true"] { background: var(--pressed); color: var(--ink); }
+/* R03b-6: a format that is on is drawn as every current item (tint, accent ink and the 1px accent edge), not as a 1.2:1 wash. */
+.format-button[aria-pressed="true"] { background: var(--accent-subtle); color: var(--accent-text); box-shadow: var(--current-ring); }
+@media (forced-colors: active) { .format-menu { outline: 1px solid CanvasText; } .format-button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; } }
+/* R03b-5: on touch and on a phone-wide window the formats are one row that scrolls sideways (the buttons a full touch
+   target wide), not two or three rows over the text being formatted. A shade at an edge says more is there (the covers
+   scroll with the buttons and hide the shade at either end, as in a long menu). The link field takes the row's width. */
+@media (pointer: coarse), (max-width: 650px) {
+  .format-menu { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    background: linear-gradient(to right, var(--overlay-bg) 40%, transparent) left / 1.5rem 100% local, linear-gradient(to left, var(--overlay-bg) 40%, transparent) right / 1.5rem 100% local,
+      linear-gradient(to right, var(--scroll-edge), transparent) left / .5rem 100%, linear-gradient(to left, var(--scroll-edge), transparent) right / .5rem 100%, var(--overlay-bg);
+    background-repeat: no-repeat; }
+  .format-menu > :is(.format-button, .format-divider) { flex: none; }
+  .format-menu > .format-link { flex: 1 1 auto; min-width: 0; }
+}
+@media (pointer: coarse) { .format-button { min-width: var(--target); } }
 .glyph::before { content: attr(data-glyph); }
 .format-divider { align-self: stretch; width: 1px; margin: .25rem .125rem; background: var(--divider); }
-.format-link { display: flex; gap: .25rem; }
-.format-link input { width: 16rem; }
+/* The link field (A05-4, R03b-7): the address, Apply and Cancel stay on one line (the address gives way, down to 8rem); the reason a link was refused has the line under them. */
+.format-link { display: grid; grid-template-columns: minmax(8rem, 16rem) auto auto; align-items: center; gap: .25rem; padding: calc(3 * var(--px)); }
+.format-link input { width: auto; min-width: 0; }
+.format-link-error { grid-column: 1 / -1; margin: 0; color: var(--danger); font-size: var(--text-sm); }
 .swatch { width: .875rem; height: .875rem; border-radius: 50%; }
 .text-color { border-block-end: 2px solid currentColor; line-height: 1; }
 .align-glyph { display: inline-block; width: .875rem; height: .625rem; background: linear-gradient(currentColor 0 0) 0 0 / 100% 2px no-repeat, linear-gradient(currentColor 0 0) var(--x, 0) 50% / 60% 2px no-repeat, linear-gradient(currentColor 0 0) 0 100% / 100% 2px no-repeat; }
 .align-center { --x: 50%; }
 .align-right { --x: 100%; }
-.save-state { margin: 0; font-size: .75rem; }
+.save-state { margin: 0; font-size: var(--text-sm); }
 .relation-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; }
 .relation-form .field { flex: 1 1 10rem; }
 .relation-form .notice { flex-basis: 100%; }
@@ -1088,12 +1195,16 @@ a.key-title { gap: .35em; }
 .attach-form input[type="file"] { inline-size: auto; max-inline-size: 100%; }
 
 /* v1.2 (V12-9): key hints and the shortcut list. */
-.keys kbd, .shortcut-list kbd { display: inline-block; min-inline-size: 1.4em; padding: 0 .3em; border: 1px solid var(--line); border-radius: 4px; font: .8em ui-monospace, SFMono-Regular, Consolas, monospace; text-align: center; color: var(--ink); background: var(--panel); }
+.keys kbd, .shortcut-list kbd { display: inline-block; min-inline-size: 1.4em; padding: 0 .3em; border: 1px solid var(--line); border-radius: var(--radius-sm); font: .8em ui-monospace, SFMono-Regular, Consolas, monospace; text-align: center; color: var(--ink); background: var(--panel); }
 .shortcut-scroll { max-block-size: min(32rem, calc(100svh - 17rem)); margin-block-end: .75rem; overflow: auto; }
+/* The list takes focus so the arrow keys scroll it; its ring is drawn inside the box, in line with the title (R01-22). */
+.shortcut-scroll:focus-visible { outline-offset: -2px; }
+.shortcut-list :is(th, td):first-child { padding-inline-start: calc(4 * var(--px)); }
+.shortcut-list :is(th, td):last-child { padding-inline-end: calc(4 * var(--px)); }
+.shortcuts-dialog .actions { margin-block-end: 0; }
 .shortcut-list { border-collapse: collapse; inline-size: 100%; }
 .shortcut-list [scope="rowgroup"] { padding-block-start: 1.25rem; color: var(--ink); }
 .shortcut-list :is(th, td) { padding: .4rem .5rem; border-block-end: 1px solid var(--divider); text-align: start; }
-.create-people { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }
 
 /* 2.0 (V20-4): the Epics and epic pages (ADR 0083). */
 .epics li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
@@ -1117,6 +1228,8 @@ a.key-title { gap: .35em; }
 .issue-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; min-height: 2.75rem; padding: .25rem .5rem; border-block-end: 1px solid var(--divider); }
 /* --faint falls under 4.5:1 on the hover shade in light mode: a hovered row's faint text steps up to --muted (every kind of row). */
 @media (hover: hover) { .issue-row:hover { background: var(--hover); --faint: var(--muted); } }
+/* The row whose menu is open stays filled while the pointer is in the menu, so it is clear which row the menu is for (R02b-22). */
+.issue-row:has(.menu-button[aria-expanded="true"]) { background: var(--hover); --faint: var(--muted); }
 /* The checkbox's label is its target (--hit). */
 .row-check { flex: none; display: inline-grid; place-items: center; min-width: var(--hit); min-height: var(--hit); cursor: pointer; }
 .row-check input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
@@ -1184,7 +1297,12 @@ img.schoty-image { display: block; max-width: 100%; max-height: 32rem; height: a
 
 /* The bulk-edit bar (A15-12): on a wide, tall screen it stays at the top of the list and the page scrolls focus clear of it. */
 html:has(.bulk-bar:not(.bulk-dock)) { scroll-padding-block-start: calc(var(--bulk-bar-size, 0px) + .75rem); }
+/* Over a table of issues the stuck column and group headers come under the bar too (R02b-9; --table-head-size: lists.css). */
+html:has(.bulk-bar:not(.bulk-dock) ~ .issue-list[data-layout="table"] > .row-table-head) { scroll-padding-block-start: calc(var(--bulk-bar-size, 0px) + var(--table-head-size) + 2.75rem + .75rem); }
 .bulk-bar .bulk-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: 0 0 .5rem; }
+/* Clear selection ends the head row, apart from the fields and from Move to trash (R02-20). */
+.bulk-bar:not(.bulk-dock) > .bulk-head { max-inline-size: none; }
+.bulk-bar .bulk-head > button.secondary { margin-inline-start: auto; }
 /* A date and its Clear are one control. */
 .bulk-date { display: flex; align-items: end; gap: .25rem; }
 .bulk-bar:not(.bulk-dock) .bulk-date { grid-column: span 2; }

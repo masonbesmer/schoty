@@ -73,16 +73,17 @@ export function askToLeave(workspace: { id: string; name: string }, user: string
 const readMine = (signal?: AbortSignal) => pages(async (cursor) => data(await api.GET("/workspaces", { params: { query: cursor ? { cursor } : {} }, ...signal && { signal } })));
 
 /** Account › Your workspaces: every role can leave from here; Settings › Members has the same for owners and admins (P20-012). */
-export function YourWorkspaces({ user }: { user: string }) {
+export function YourWorkspaces({ user, initial }: { user: string; /** Already read by the page (Account): drawn at once. */ initial?: Workspace[] | undefined }) {
   const action = useAdminAction();
-  const [mine, setMine] = useState<Workspace[]>();
+  const [mine, setMine] = useState(initial);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   useEffect(() => {
+    if (initial) return;
     const request = new AbortController();
     void readMine(request.signal).then(setMine, (reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
     return () => { request.abort(); };
-  }, []);
+  }, [initial]);
   if (mine?.length === 0 && !notice) return null;
   return <section className="panel" aria-labelledby="your-workspaces-title">
     {action.dialog}

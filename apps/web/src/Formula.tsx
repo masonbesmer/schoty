@@ -1,0 +1,33 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+type Katex = typeof import("katex")["default"];
+
+/**
+ * KaTeX and its stylesheet are their own chunk, loaded the first time a formula is shown as read, as the highlighter is
+ * for code (CodeBlock.tsx): reading a comment loads neither the editor nor KaTeX unless the text holds a formula.
+ */
+let katex: Katex | undefined;
+let loading: Promise<Katex> | undefined;
+const load = () => loading ??= Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(([module]) => (katex = module.default));
+
+/**
+ * A stored formula as read (ADR 0085 item 5): its LaTeX text shows at once and stays if KaTeX cannot be loaded; once
+ * it has, KaTeX draws it into the same markup the editor's node view uses (`data-type`), so one set of rules styles
+ * both. KaTeX writes its own generated markup (errors included, `throwOnError: false`), never the text as HTML.
+ */
+export function Formula({ latex, block = false }: { latex: string; block?: boolean }) {
+  const [module, setModule] = useState(katex);
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (module) return;
+    let live = true;
+    load().then((loaded) => { if (live) setModule(() => loaded); }, () => undefined);
+    return () => { live = false; };
+  }, [module]);
+  useLayoutEffect(() => {
+    if (module && box.current) module.render(latex, box.current, { throwOnError: false, displayMode: block });
+  }, [module, latex, block]);
+  if (!module) return block ? <pre className="math-source"><code>{latex}</code></pre> : <code className="math-source">{latex}</code>;
+  const set = (element: HTMLElement | null) => { box.current = element; };
+  return block ? <div ref={set} data-type="block-math" data-latex={latex} /> : <span ref={set} data-type="inline-math" data-latex={latex} />;
+}

@@ -17,6 +17,13 @@ export function dateAfter(days: number): string {
  */
 export const isDay = (value: string) => /^(?:19|20|21)\d{2}-\d{2}-\d{2}$|^2200-\d{2}-\d{2}$/u.test(value) && !Number.isNaN(toDate(value).getTime()) && iso(toDate(value)) === value;
 
+/**
+ * Where a day lies when it is outside the days allowed, `min` to `max` (either may be "" or undefined for no bound):
+ * "before" the first, "after" the last, else undefined. An empty `day` is never outside.
+ */
+export const outside = (day: string, min?: string, max?: string): "before" | "after" | undefined =>
+  !day ? undefined : min && day < min ? "before" : max && day > max ? "after" : undefined;
+
 /** What to say when a typed date is not one. */
 export const notADay = "Type a date with a year from 1900 to 2200, or pick one.";
 

@@ -1,10 +1,10 @@
-/* ADR 0093: the properties panel's State history section: a 12px muted section label (no colon, BRD-11), then one 32px
-   row per status, its name on the left and the time spent in it on the right. */
+/* ADR 0093: the properties panel's Status history section: a muted label at the size and weight of the panel's other
+   labels (R03b-28; no colon, BRD-11), then one 32px row per status, its name on the left and the time spent in it on the
+   right. */
 .status-history { margin-block-start: .75rem; }
-.status-history-label { margin: 0 0 .25rem; color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
+.status-history-label { margin: 0 0 .25rem; color: var(--muted); font-size: var(--text-md); font-weight: 400; }
 .status-history ul { margin: 0; padding: 0; list-style: none; }
 .status-history li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2rem; font-size: var(--text-md); }
 .status-history-name { display: flex; align-items: center; gap: .5rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-history-time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
-.issue-view .issue-aside .status-history-label { font-size: var(--text-sm); }
 .issue-view .issue-aside .status-history li { min-height: calc(32 * var(--px)); font-size: var(--text-md); }

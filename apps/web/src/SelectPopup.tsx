@@ -1,4 +1,5 @@
-import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { typeAhead } from "./overlay.ts";
 import "./css/select-popup.css";
 
 /** One row of a select popup; rows with the same `group` are listed under that heading, groups split by a line. */
@@ -16,8 +17,9 @@ const CheckIcon = () => <svg className="icon select-check" width="16" height="16
 /**
  * The list inside a property chip's popover, laid out as a select popup (ADR 0088): an optional search field over
  * 36px rows of icon, name and a check on the chosen ones. It is a listbox driven from the search field (or the list
- * itself without one): arrows, Home and End move, Enter or a click picks. With `onQuery` the caller filters (a server
- * search); otherwise the rows are filtered by name here.
+ * itself without one): arrows, Home and End move, Enter or a click picks; in a list without a search field, typed letters
+ * go to the next row that starts with them (R03c-20). With `onQuery` the caller filters (a server search); otherwise the
+ * rows are filtered by name here. The row the keys are on is ringed (`data-keys`), the row under the pointer only tinted (R03c-1).
  */
 export function SelectPopup({ label, items, selected, onPick, search, multi = false, onQuery, empty = "No matches", wide = false, disabled = false }: {
   label: string; items: SelectItem[]; selected: string[]; onPick: (id: string) => void; search?: string | undefined; multi?: boolean;
@@ -28,17 +30,32 @@ export function SelectPopup({ label, items, selected, onPick, search, multi = fa
   const id = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(() => Math.max(0, items.findIndex((item) => selected.includes(item.id))));
+  // Whether the active row was last moved by a key (ringed) or by the pointer (tinted only).
+  const [byKeys, setByKeys] = useState(false);
+  // Letters typed in quick succession (within half a second of each other) are looked for together.
+  const typed = useRef({ text: "", at: 0 });
   const wanted = query.trim().toLowerCase();
   const shown = onQuery || !wanted ? items : items.filter((item) => `${item.label} ${item.detail ?? ""} ${item.via ?? ""}`.toLowerCase().includes(wanted));
   const at = Math.min(active, shown.length - 1);
   const current = shown[at];
   const keys = (event: KeyboardEvent) => {
     const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: shown.length - 1 }[event.key];
+    const go = (index: number) => {
+      setActive(index);
+      setByKeys(true);
+      document.getElementById(`${id}-${String(index)}`)?.scrollIntoView({ block: "nearest" });
+    };
     if (next !== undefined && shown.length > 0) {
       event.preventDefault();
-      const index = (next + shown.length) % shown.length;
-      setActive(index);
-      document.getElementById(`${id}-${String(index)}`)?.scrollIntoView({ block: "nearest" });
+      go((next + shown.length) % shown.length);
+    } else if (search === undefined && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key !== " " || typed.current.text !== "")) {
+      event.preventDefault();
+      const text = event.timeStamp - typed.current.at > 500 ? event.key : typed.current.text + event.key;
+      typed.current = { text, at: event.timeStamp };
+      // One letter, pressed again, goes on to the next row that starts with it; several letters stay on a row that matches them.
+      const same = [...text].every((letter) => letter === text[0]);
+      const found = typeAhead(shown.map((item) => item.label), same ? at : at - 1, same ? event.key : text);
+      if (found >= 0) go(found);
     } else if (event.key === "Enter") {
       // Enter never submits the surrounding form.
       event.preventDefault();
@@ -49,7 +66,7 @@ export function SelectPopup({ label, items, selected, onPick, search, multi = fa
     role: "listbox", id: `${id}-list`, "aria-label": label, "aria-multiselectable": multi || undefined,
     "aria-activedescendant": current ? `${id}-${String(at)}` : undefined,
   } as const;
-  return <div className={wide ? "select-popup wide" : "select-popup"}>
+  return <div className={wide ? "select-popup wide" : "select-popup"} data-keys={byKeys ? "" : undefined}>
     {search !== undefined && <div className="select-head">
       <label className="select-search"><SearchIcon />
         <input role="combobox" aria-label={label} aria-controls={`${id}-list`} aria-expanded="true" aria-autocomplete="list" autoComplete="off"
@@ -65,7 +82,7 @@ export function SelectPopup({ label, items, selected, onPick, search, multi = fa
           heading && index > 0 && <li key={`${item.group ?? ""}-line`} role="presentation" className="select-line" />,
           heading && <li key={`${item.group ?? ""}-head`} role="presentation" className="select-group">{item.group}</li>,
           <li key={item.id} id={`${id}-${String(index)}`} role="option" aria-selected={selected.includes(item.id)} aria-disabled={disabled || item.disabled || undefined} className={index === at ? "active" : undefined}
-            onMouseDown={(event) => { event.preventDefault(); }} onMouseMove={() => { if (index !== at) setActive(index); }} onClick={() => { if (!disabled && !item.disabled) onPick(item.id); }}>
+            onMouseDown={(event) => { event.preventDefault(); }} onMouseMove={() => { if (byKeys) setByKeys(false); if (index !== at) setActive(index); }} onClick={() => { if (!disabled && !item.disabled) onPick(item.id); }}>
             {item.icon && <span className="select-icon">{item.icon}</span>}
             {item.detail !== undefined && <span className="select-detail">{item.detail}</span>}
             <span className="select-text"><span className="select-label">{item.label}</span>

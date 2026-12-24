@@ -19,7 +19,7 @@ function useNow() {
 }
 
 /**
- * The properties panel's last section (ADR 0093): "State history" and one row per status the issue has been in, newest
+ * The properties panel's last section (ADR 0093): "Status history" (the word every other part uses, R03b-28) and one row per status the issue has been in, newest
  * first, each its category icon and name with the time spent there on the right; the current status counts up to now.
  */
 export function StatusHistory({ issue }: { issue: Issue }) {
@@ -29,13 +29,18 @@ export function StatusHistory({ issue }: { issue: Issue }) {
   const now = useNow();
   const history = useQuery({
     queryKey: key("issue", issue.id, "status-history", issue.version),
+    // A new version asks again; the rows it replaces stay meanwhile, so the section does not blink away on every edit.
+    placeholderData: (previous) => previous,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/status-history", {
       params: { path: { workspace, issue: issue.id } }, signal,
     })),
   });
+  // While the first read is on its way the section keeps its place with one row, which every issue has (its current
+  // status): stacked under the description, a section that came late pushed the sub-issues and the activity down (R03-1).
+  if (history.isPending) return <div className="status-history" aria-hidden="true"><p className="status-history-label">Status history</p><ul><li /></ul></div>;
   if (!history.data || history.data.items.length === 0) return null;
   return <section className="status-history" aria-labelledby={`${id}-label`}>
-    <h3 id={`${id}-label`} className="status-history-label">State history</h3>
+    <h3 id={`${id}-label`} className="status-history-label">Status history</h3>
     <ul>
       {history.data.items.map((period) => {
         const left = period.leftAt ? Date.parse(period.leftAt) : now;

@@ -606,8 +606,8 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   const labels = owner.getByRole("dialog", { name: `Labels: ${issue.key}` });
   await labels.getByRole("combobox", { name: "Labels" }).click();
   await labels.getByRole("option", { name: `frontend-${run}` }).click();
-  await owner.keyboard.press("Escape");
-  await expect(labels.getByRole("listbox")).toBeHidden();
+  // The list is part of the dialog (drawn in flow, R12-1): it stays shown and never covers Save.
+  await expect(labels.getByRole("listbox")).toBeVisible();
   await labels.getByRole("button", { name: "Save" }).click();
   await expect(labels).toBeHidden();
   await expect(card.locator(".card-label")).toHaveText([`frontend-${run}`]);
@@ -1047,7 +1047,9 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   expect(Math.abs(shown - Date.parse(audit[0]?.occurredAt ?? ""))).toBeLessThan(1000);
   // Every audited issue event of this issue is a change line, newest first.
   const events = (await api<{ items: Audit[] }>(owner, "GET", `/workspaces/${workspace}/audit-events?targetType=issue`)).items.filter((event) => event.targetId === issue.id);
-  const kinds = await mine.locator(".history").evaluateAll((lines) => lines.map((line) => line.getAttribute("data-kind")));
+  // A run of description saves is one line that stands for data-count events (R03b-15).
+  const kinds = await mine.locator(".history").evaluateAll((lines) => lines.flatMap((line) =>
+    Array.from({ length: Number(line.getAttribute("data-count") ?? 1) }, () => line.getAttribute("data-kind"))));
   expect(kinds.filter((kind) => kind?.startsWith("issue."))).toEqual(events.map((event) => event.action));
   expect(kinds).toEqual(expect.arrayContaining(["comment.created", "comment.updated", "comment.deleted"]));
   await noViolations(owner, "issue history");

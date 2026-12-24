@@ -58,9 +58,9 @@ function useCardSave(issue: Issue) {
           return heading;
         });
       }
-      if ("conflict" in outcome) { announce(`Someone else changed ${issue.key}, so its ${what} was not saved. The board has been refreshed.`); void refresh(); }
+      if ("conflict" in outcome) { announce(`Someone else changed ${issue.key}, so its ${what} was not saved. The board has been refreshed.`, { failure: true }); void refresh(); }
       else announce(`Saved the ${what} of ${issue.key}.`);
-    }, (error: unknown) => { announce(`Could not save the ${what} of ${issue.key}: ${message(error)}`); });
+    }, (error: unknown) => { announce(`Could not save the ${what} of ${issue.key}: ${message(error)}`, { failure: true }); });
   };
 }
 

@@ -1,11 +1,14 @@
 import { useInfiniteQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, data, message } from "./api.ts";
+import { api, data } from "./api.ts";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
 import { combine, paramFromChips, type IssueFilter } from "./filters.ts";
-import { fieldError, Alert, Form, FormError, useAction } from "./forms.tsx";
+import { fieldError, Form, FormError, useAction } from "./forms.tsx";
 import { ModeSwitch, modeFilter, type Mode } from "./IssueList.tsx";
 import { IssueRows } from "./IssueRows.tsx";
+import { useNamesSettled } from "./IssueTable.tsx";
+import { EmptyState, focusFilter } from "./EmptyState.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { may } from "./may.ts";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
 import { ViewHead, ViewOptions } from "./ProjectHeader.tsx";
@@ -14,7 +17,7 @@ import { tip } from "./tooltip.ts";
 import { parseSort, sortLabel, sorts } from "./display.ts";
 import "./css/board.css";
 import { issueCount } from "./naming.ts";
-import { Loading } from "./loading.tsx";
+import { Loading, SkeletonRows } from "./loading.tsx";
 import { announce } from "./announce.tsx";
 import { focusAfter } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
@@ -47,7 +50,13 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
   const items = issues.data?.pages.flatMap((page) => page.items) ?? [];
   const total = issues.data?.pages[0]?.total ?? items.length;
   const title = mine ? "My issues" : "All issues";
-  return <section aria-labelledby="workspace-issues-title">
+  // The rows are grouped by status category, which the issue types of their projects name: the skeleton stays until those
+  // of the first page have answered, so rows are not drawn under one placeholder group and then regrouped (R02-5).
+  const settled = useNamesSettled((issues.data?.pages[0]?.items ?? []).map((issue) => issue.projectId));
+  const drawn = issues.data !== undefined && settled;
+  const clearFilters = () => { setChips([]); focusFilter(); };
+  // `data-list` puts the header and the list in the page column from the first frame, whatever is under the header (lists.css).
+  return <section aria-labelledby="workspace-issues-title" data-list="rows">
     <ViewHead top title={<h1 id="workspace-issues-title" className="view-project">{title}</h1>}
       tools={<ViewOptions>
         <label className="field"><span>Sort</span>
@@ -60,10 +69,16 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
       {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
       <ModeSwitch mode={mode} />
     </ViewHead>
-    {issues.error && <Alert>{message(issues.error)}</Alert>}
-    {issues.isPending && <Loading>Loading issues…</Loading>}
-    {issues.data && items.length === 0 && <p className="muted">{filter || mode !== "all" ? "No issues match." : mine ? "Nothing is assigned to you." : "No issues yet."}</p>}
-    {items.length > 0 && <IssueRows issues={items} grouping="status" categories label={title} partial={issues.hasNextPage} />}
+    {issues.error && <LoadFailed what="The issues" error={issues.error} onRetry={() => issues.refetch()} busy={issues.isFetching} />}
+    {!issues.error && !drawn && <SkeletonRows label="Loading issues…" />}
+    {drawn && !issues.error && items.length === 0 && (filter
+      ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>
+        Change the filters, or clear them to see every issue.</EmptyState>
+      : mode === "active" ? <EmptyState icon="issues" title="No active issues.">Issues in a To do or In progress status show here.</EmptyState>
+      : mode === "backlog" ? <EmptyState icon="backlog" title="No issues in the backlog.">New issues wait in their project’s backlog until they are moved to its board.</EmptyState>
+      : mine ? <EmptyState icon="my-issues" title="Nothing is assigned to you.">Issues assigned to you in any project show here.</EmptyState>
+      : <EmptyState icon="all-issues" title="No issues yet.">The issues of every project you can open show here.</EmptyState>)}
+    {drawn && items.length > 0 && <IssueRows issues={items} grouping="status" categories label={title} partial={issues.hasNextPage} />}
     <LoadMore query={issues} rows=".issue-rows .row-title > a" />
   </section>;
 }

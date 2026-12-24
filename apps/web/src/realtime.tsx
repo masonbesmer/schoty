@@ -478,6 +478,6 @@ export function StreamIndicator() {
   // Shown only while something is wrong (styles.css); live and connecting stay announced but draw nothing.
   const explain = { connecting: undefined, live: undefined, offline: "Live updates paused: other people’s changes show up again once the connection is back.",
     revoked: "Live updates stopped because your access changed. Reload the page to start them again." }[status];
-  const mark = <><span aria-hidden="true" className="dot" />{label}</>;
+  const mark = <><span aria-hidden="true" className="dot" /><span className="stream-label">{label}</span></>;
   return <span className={`stream stream-${status}`} role="status" aria-live="polite">{explain ? <InfoTip text={explain}>{mark}</InfoTip> : mark}</span>;
 }

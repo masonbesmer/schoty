@@ -35,6 +35,25 @@ describe("round trip", () => {
     expect(changes).toEqual([]);
   });
 
+  it("reports no change for the empty line the editor adds after a list that ends the text (R09b-3)", () => {
+    const changes: RichTextDoc[] = [];
+    const list: RichTextDoc = { type: "doc", schemaVersion: 1, content: [
+      { type: "paragraph", content: [{ type: "text", text: "Steps" }] },
+      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "One" }] }] }] },
+    ] };
+    editor = createSchotyEditor({ doc: list, onChange: (doc) => changes.push(doc) });
+    // Taking the selection is enough for Tiptap's TrailingNode to add its paragraph.
+    editor.commands.setTextSelection(2);
+    expect(editor.state.doc.lastChild?.type.name).toBe("paragraph");
+    expect(editor.state.doc.childCount).toBe(3);
+    expect(changes).toEqual([]);
+    // What a person types is still a change, and so is a line they add at the end themselves.
+    editor.commands.insertContentAt(2, "x");
+    expect(changes).toHaveLength(1);
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: "paragraph" });
+    expect(changes).toHaveLength(2);
+  });
+
   it("round-trips through the bridge (setDocument → getDocument)", () => {
     editor = createSchotyEditor();
     expect(call(editor, { v: 1, id: "a", cmd: "setDocument", doc: rich }).ok).toBe(true);

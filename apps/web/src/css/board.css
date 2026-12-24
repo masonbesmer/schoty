@@ -119,8 +119,11 @@
   .board .column-head { position: sticky; inset-block-start: 0; z-index: 2; }
   /* Panel-coloured bands over the gaps above (the area's padding) and below (the head's margin), so no card shows there. */
   .board:not([data-image], [data-background]) .column-head { box-shadow: 0 calc(-12 * var(--px)) 0 0 var(--panel), 0 calc(4 * var(--px)) 0 0 var(--lane); }
-  /* Every column is a full-height lane, so a card dropped anywhere under a short or empty column lands in it (A06-1). */
-  .board > section.column { min-block-size: 100%; }
+  /* Every column is a lane as tall as the tallest one (and at least the area), so a card dropped anywhere under a short or
+     empty column lands in it, also once the board is scrolled down a long column (A06-1, R04-6). One grid row does it: its
+     track is the tallest lane's content or the area's height, whichever is more, and every lane stretches to it. (A flex
+     row's lanes, or a track with a fixed minimum, stop at the area's height.) */
+  .board { display: grid; grid-auto-flow: column; grid-auto-columns: max-content; grid-template-rows: minmax(max-content, 1fr); justify-content: start; align-items: stretch; }
   /* A plain board runs to the content card's sides, so its first lane lines up with the header's 16px inset and the lanes
      scroll out under the card's edge instead of stopping short of it; at the end of the page it runs to the bottom edge too,
      keeping the same 16px under the lanes. A board with its own background or image keeps its inset panel. */
@@ -143,7 +146,7 @@
 .board .column-head { --col-icon: var(--faint);
   display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(40 * var(--px)); margin: 0 0 calc(4 * var(--px)); padding: 0 calc(12 * var(--px));
   border: 0; border-block-start: 2px solid var(--col-icon); border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--lane);
-  color: var(--ink); font: 600 calc(13 * var(--px)) / 1.3 var(--body); text-transform: none; letter-spacing: 0; }
+  color: var(--ink); font: 600 var(--text-md) / 1.3 var(--body); text-transform: none; letter-spacing: 0; }
 .board .column-head[data-category="backlog"] { --col-icon: var(--cat-backlog); }
 .board .column-head[data-category="todo"] { --col-icon: var(--cat-todo); }
 .board .column-head[data-category="active"] { --col-icon: var(--cat-active); }
@@ -153,7 +156,7 @@
 .board .column-head .column-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Positioned, as every box that scrolls sideways or holds them is, so the hidden words stay inside the board. */
 .board .column-head .count { position: relative; display: inline-grid; place-items: center; min-inline-size: calc(20 * var(--px)); margin-inline-start: 0; padding: 0 calc(6 * var(--px));
-  border-radius: 999px; background: var(--hover); color: var(--muted); font-size: var(--text-xs); font-weight: 600; line-height: 1.6; }
+  border-radius: 999px; background: var(--hover); color: var(--muted); font-size: var(--text-sm); font-weight: 600; line-height: 1.5; }
 .board .column-empty { margin: calc(8 * var(--px)) calc(8 * var(--px)) 0; padding: calc(16 * var(--px)) 0; border: 1px dashed var(--line); border-radius: var(--radius);
   color: var(--faint); font-size: var(--text-sm); text-align: center; }
 .board .cards { display: grid; gap: calc(6 * var(--px)); padding: 0 calc(8 * var(--px)); }
@@ -163,15 +166,17 @@
 
 /* ── Card: a raised surface on the lane. Hover lifts it a little; only keyboard focus draws the accent ring (ADR 0133). ── */
 .board .card { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 0 calc(10 * var(--px)); border: 1px solid var(--line);
-  border-radius: var(--radius-md); background: var(--raised-bg); box-shadow: 0 1px 1px light-dark(rgb(15 23 42 / .03), rgb(0 0 0 / .2)); color: var(--ink); cursor: grab;
+  border-radius: var(--radius-md); --card-rest: var(--raised-bg); background: var(--card-bg); box-shadow: 0 1px 1px light-dark(rgb(15 23 42 / .03), rgb(0 0 0 / .2)); color: var(--ink); cursor: grab;
   transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
 /* A card the reader cannot move (a read-only viewer's, or an Unmapped one) does not look draggable; a click still opens it. */
 .board .card.fixed { cursor: pointer; }
 /* On a background image cards keep an opaque surface (ADR 0061). */
-.board[data-image] .card:not(:hover, :focus-within) { background: var(--raised-bg); border-color: var(--line); }
+.board[data-image] .card:not(:hover, :focus-within) { background: var(--card-bg); border-color: var(--line); }
 .board .card:is(:hover, :focus-within) { border-color: var(--line-hover); box-shadow: var(--shadow-1); }
 .board .card:has(.card-link:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .board .card.dragging { opacity: .45; }
+/* Dropped, its move on the way to the server: it waits where it was, dimmed, and moves when the answer is in (R04-9). */
+.board .card.saving { opacity: .6; cursor: progress; }
 /* Where the dragged card will land: a line in the gap before a card, or after the last one (P06-012). */
 .board .card.drop-before::before, .board .card.drop-after::after { content: ""; position: absolute; inset-inline: 0; block-size: 2px; border-radius: 1px; background: var(--accent); }
 /* Above the sticky column head, which the line before the first card touches. */
@@ -211,7 +216,7 @@
   border: 0; background: transparent; color: var(--faint); font-size: var(--text-xs); cursor: pointer; }
 /* Under a coarse pointer the avatar button is a full touch target (docs/06) without making the card's head taller. */
 @media (pointer: coarse) { .board .card-assignee { min-inline-size: var(--target); min-height: var(--target); margin-block: calc((20px - var(--target)) / 2); } }
-.board .card-assignee .select-avatar { inline-size: calc(20 * var(--px)); block-size: calc(20 * var(--px)); border-radius: 50%; font-size: calc(9 * var(--px)); }
+.board .card-assignee .select-avatar { --avatar-size: var(--avatar-sm); font-size: var(--avatar-initials); }
 /* An unassigned card's outline person is quiet until the card is pointed at or focused. */
 .board .card-assignee > .icon { box-sizing: border-box; inline-size: calc(20 * var(--px)); block-size: calc(20 * var(--px)); padding: calc(2 * var(--px));
   border: 1px dashed var(--input-line); border-radius: 50%; background: transparent; }
@@ -225,7 +230,8 @@
 
 /* Property buttons: 24px ghost buttons (no edge at rest), so set values read as text and the title stays the strongest line.
    Empty ones (no priority, no milestone) show only their icon, and on a mouse only while the card is pointed at or focused:
-   they keep their names and stay in the tab order. */
+   they keep their names and stay in the tab order. They are not part of the row: they stand in the card's bottom corner,
+   before the "…" (see "Unset properties" below). */
 .board .card-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--px)); margin: calc(6 * var(--px)) calc(8 * var(--px)) 0 calc(8 * var(--px)); }
 .board .card-buttons:empty { display: none; }
 .board .card-button { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: calc(5 * var(--px)); max-inline-size: 100%; min-height: 0; block-size: calc(24 * var(--px));
@@ -235,35 +241,62 @@
 button.card-button:hover { filter: none; background: var(--hover); color: var(--ink); }
 .board .card-button.read-only { cursor: inherit; }
 /* Under a coarse pointer the buttons keep their 24px look; an invisible box around each, and room between them, make the
-   touch target (docs/06, P06-017). */
+   touch target (docs/06, P06-017). The boxes do not overlap: rows that wrap stand a whole target apart, and the gap between
+   two buttons is as wide as their boxes reach into it (R09a-4: a lower row's box used to cover 3px of the button above). */
 @media (pointer: coarse) {
-  .board .card-buttons { gap: calc(8 * var(--px)) calc(6 * var(--px)); }
+  .board .card-buttons { gap: calc(var(--target) - 24 * var(--px)) calc(10 * var(--px)); }
   .board button.card-button::after { content: ""; position: absolute; inset-block: calc((24 * var(--px) - var(--target)) / 2 - 1px); inset-inline: calc(-3 * var(--px)); }
-  .board button.card-button.empty { margin-inline: calc(8 * var(--px)); }
-  .board button.card-button:is(.icon-only, .empty)::after { inset-inline: calc((24 * var(--px) - var(--target)) * .7 - 1px) calc((24 * var(--px) - var(--target)) * .3 - 1px); }
+  .board button.card-button.icon-only::after { inset-inline: calc((24 * var(--px) - var(--target)) * .7 - 1px) calc((24 * var(--px) - var(--target)) * .3 - 1px); }
 }
 .board .card-button.icon-only { justify-content: center; inline-size: calc(24 * var(--px)); padding: 0; }
 .board .card-button.empty { color: var(--faint); }
 .board .card-button.empty .card-button-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .board .card-button.empty { inline-size: calc(24 * var(--px)); justify-content: center; padding: 0; }
-/* Unset properties go to the end of the row, so set values line up at its start whether or not the empty ones show. */
-.board .card-buttons > :is(.card-button.empty, .card-button.priority-none) { order: 1; }
+/* Unset properties (no priority, no milestone) stand in the card's bottom corner, in the order priority, milestone, "…".
+   They are out of the flow in every state, so showing them never adds a row, re-wraps one or moves the cards below
+   (R04-5: back in the row on hover, a full row wrapped and the card grew by 26px). Where they stand: --unset-end from the
+   card's end edge and --unset-block from its foot, centred on the "…", which is at the end of the last row (6px in, one
+   target wide) or, on a card with a checklist, in the footer (8px in, in a 31px line 10px up). */
+.board .card { --unset-end: calc(8 * var(--px) + var(--target)); --unset-block: calc(6 * var(--px) + (var(--target) - 24 * var(--px)) / 2); --unset-step: calc(26 * var(--px)); }
+.board .card:has(> .card-foot .checklist) { --unset-end: calc(10 * var(--px) + var(--target)); --unset-block: calc(13.5 * var(--px)); }
+.board .card-buttons > :is(.card-button.empty, .card-button.priority-none) { position: absolute; inset-block-end: var(--unset-block); inset-inline-end: var(--unset-end); background: var(--card-bg); }
+.board .card-buttons:has(> .card-button.empty) > .card-button.priority-none { inset-inline-end: calc(var(--unset-end) + var(--unset-step)); }
+.board .card-buttons > button:is(.card-button.empty, .card-button.priority-none):hover { background: linear-gradient(var(--hover), var(--hover)) var(--card-bg); }
+/* A row with no set value holds nothing in the flow: it takes no room, except as the card's last row, where it is the line
+   the corner buttons stand on (so a card with nothing set is as tall at rest as when they show). */
+.board .card-buttons:not(:has(> :is(.card-button, .blocked):not(.empty, .priority-none))) { margin-block-start: 0; }
+.board .card:not(:has(> .card-foot .checklist)) > .card-buttons:has(+ .card-foot) { min-block-size: calc(24 * var(--px)); margin-block-start: calc(6 * var(--px)); }
 @media (hover: hover) and (pointer: fine) {
-  /* At rest they also leave the row (kept for assistive tech, like .visually-hidden): an invisible one that wrapped would
-     otherwise hold a blank line open under the values. */
-  .board .card:not(:hover, :focus-within) :is(.card-button.empty, .card-button.priority-none):not([aria-expanded="true"]) { position: absolute;
-    inline-size: 1px; block-size: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); opacity: 0; }
+  /* On a mouse they show only while the card is pointed at or focused, or their popup is open (ADR 0133); meanwhile they lie
+     over the end of the last row, on the card's surface. */
+  .board .card:not(:hover, :focus-within) :is(.card-button.empty, .card-button.priority-none):not([aria-expanded="true"]) { opacity: 0; }
+}
+/* Where nothing hovers they always show (ADR 0133), so the last row keeps their room as it keeps the "…"'s; each stands in
+   a target of its own beside the "…"'s (R04-13: in the row they often took a line of their own). */
+@media (pointer: coarse) {
+  .board .card { --unset-end: calc(6 * var(--px) + var(--target)); --unset-block: calc(6 * var(--px)); --unset-step: var(--target); }
+  .board .card:has(> .card-foot .checklist) { --unset-end: calc(8 * var(--px) + var(--target) + (var(--target) - 24 * var(--px)) / 2); --unset-block: calc(10 * var(--px) + (var(--target) - 24 * var(--px)) / 2); }
+  .board .card-buttons > button:is(.card-button.empty, .card-button.priority-none)::after { inset-inline: calc((24 * var(--px) - var(--target)) / 2 - 1px); }
+}
+@media (hover: none), (pointer: coarse) {
+  .board .card:not(:has(> .card-foot .checklist)):has(> .card-buttons > :is(.card-button.empty, .card-button.priority-none)) > :has(+ .card-foot) { padding-inline-end: calc(var(--unset-end) + 18 * var(--px)); }
+  .board .card:not(:has(> .card-foot .checklist)):has(> .card-buttons > .card-button.empty):has(> .card-buttons > .card-button.priority-none) > :has(+ .card-foot) { padding-inline-end: calc(var(--unset-end) + var(--unset-step) + 18 * var(--px)); }
+}
+/* Touch targets beside and above the corner: a last row of buttons ends where the corner's targets begin (10px further out
+   than its glyphs), and a row of buttons above a row of labels that holds unset buttons stands a whole target above them. */
+@media (pointer: coarse) {
+  .board .card:not(:has(> .card-foot .checklist)) > .card-buttons:has(+ .card-foot) { padding-inline-end: calc(var(--target) - 8 * var(--px)); }
+  .board .card:not(:has(> .card-foot .checklist)):has(> .card-buttons > :is(.card-button.empty, .card-button.priority-none)) > .card-buttons:has(+ .card-foot) { padding-inline-end: calc(var(--unset-end) + 28 * var(--px)); }
+  .board .card:not(:has(> .card-foot .checklist)):has(> .card-buttons > .card-button.empty):has(> .card-buttons > .card-button.priority-none) > .card-buttons:has(+ .card-foot) { padding-inline-end: calc(var(--unset-end) + var(--unset-step) + 28 * var(--px)); }
+  .board .card:not(:has(> .card-foot .checklist)) > .card-buttons:has(> :is(.card-button.empty, .card-button.priority-none)):has(> :is(.card-button, .blocked):not(.empty, .priority-none)) + .card-labels { margin-block-start: calc(var(--target) - 24 * var(--px)); }
 }
 .board .card-button-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .board .card-button.card-priority:not(.priority-urgent, .priority-high, .priority-medium) { color: var(--faint); }
 .board .card-button.card-date.overdue { color: var(--danger); }
 .board .card-buttons .blocked { position: relative; z-index: 1; block-size: calc(24 * var(--px)); padding-inline: calc(4 * var(--px)); font-size: var(--text-sm); font-weight: 500; }
 
-/* Labels: small tags with a colour dot. */
+/* Labels: the shared label chip (.card-label, styles.css), with the dot in the label's colour. */
 .board .card-labels { display: flex; flex-wrap: wrap; gap: calc(4 * var(--px)); margin: calc(6 * var(--px)) calc(12 * var(--px)) 0; }
-.board .card-label { display: inline-flex; align-items: center; gap: calc(5 * var(--px)); max-inline-size: 100%; block-size: calc(20 * var(--px)); padding: 0 calc(7 * var(--px));
-  border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: var(--text-xs); font-weight: 500; white-space: nowrap; }
-.board .card-label .select-dot { inline-size: calc(7 * var(--px)); block-size: calc(7 * var(--px)); }
 
 /* Footer: the checklist on the left, the "…" menu on hover or focus on the right. */
 .board .card-foot { position: static; display: flex; align-items: center; gap: calc(8 * var(--px)); max-width: none; min-height: calc(36 * var(--px)); margin-block-start: auto;
@@ -277,12 +310,13 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .board .card > .card-foot:not(:has(.checklist)) { position: absolute; inset: auto calc(6 * var(--px)) calc(6 * var(--px)) auto; min-height: 0; margin: 0; padding: 0; border: 0; background: transparent; }
 .board .card:not(:has(> .card-foot .checklist)) > :has(+ .card-foot) { padding-inline-end: calc(28 * var(--px)); }
 /* A touch screen's "…" stays a 24px glyph at the end of the last row, with no band under it (A15-9); its 44px touch area
-   (docs/06) is an invisible box around the glyph, so the card does not grow to hold it. */
+   (docs/06) is an invisible box around the glyph, so the card does not grow to hold it. The box sits 4px low (over the
+   card's foot and the gap under it), clear of a button that ends the row above. */
 @media (pointer: coarse) {
   .board .card > .card-foot:not(:has(.checklist)) .card-actions .menu-button { position: relative; inline-size: calc(24 * var(--px)); min-inline-size: 0;
     block-size: calc(24 * var(--px)); }
   .board .card > .card-foot:not(:has(.checklist)) .card-actions .menu-button::after { content: ""; position: absolute; inset-block-start: 50%; inset-inline-start: 50%;
-    inline-size: var(--target); block-size: var(--target); translate: -50% -50%; }
+    inline-size: var(--target); block-size: var(--target); translate: -50% calc(4 * var(--px) - 50%); }
 }
 .board .card-actions { position: relative; inset: auto; z-index: 1; display: flex; margin-inline-start: auto; }
 .board .card-actions .menu-button { display: grid; place-items: center; inline-size: max(calc(24 * var(--px)), var(--target)); block-size: max(calc(24 * var(--px)), var(--target));
@@ -327,9 +361,9 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   .column-strip { --px: calc(1rem / 14); position: sticky; inset-block-start: 0; z-index: 3; display: flex; gap: calc(4 * var(--px)); margin-inline: -1rem;
     padding: calc(6 * var(--px)) 1rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; border-block-end: 1px solid var(--divider); background: var(--panel); }
   .column-strip button { --col-icon: var(--faint); display: inline-flex; align-items: center; gap: calc(6 * var(--px)); flex: none; min-height: max(calc(32 * var(--px)), var(--target));
-    padding: 0 calc(10 * var(--px)); border: 0; border-radius: calc(6 * var(--px)); background: transparent; color: var(--muted); font: 500 calc(13 * var(--px)) / 1.3 var(--body); white-space: nowrap; }
+    padding: 0 calc(10 * var(--px)); border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); font: 500 var(--text-md) / 1.3 var(--body); white-space: nowrap; }
   .column-strip button:hover { filter: none; background: var(--hover); color: var(--ink); }
-  .column-strip button[aria-current] { background: var(--accent-subtle); color: var(--accent-text); }
+  .column-strip button[aria-current] { background: var(--accent-subtle); color: var(--accent-text); box-shadow: var(--current-ring); }
   .column-strip button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .column-strip [data-category="backlog"] { --col-icon: var(--cat-backlog); }
   .column-strip [data-category="todo"] { --col-icon: var(--cat-todo); }
@@ -338,7 +372,7 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   .column-strip [data-category="canceled"] { --col-icon: var(--cat-canceled); }
   .column-strip .icon { flex: none; color: var(--col-icon); }
   .column-strip .count { display: inline-grid; place-items: center; min-inline-size: calc(20 * var(--px)); padding: 0 calc(6 * var(--px)); border-radius: 999px;
-    background: var(--hover); color: var(--muted); font-size: var(--text-xs); font-weight: 600; line-height: 1.6; }
+    background: var(--hover); color: var(--muted); font-size: var(--text-sm); font-weight: 600; line-height: 1.5; }
 }
 
 /* A short, wide window (a phone on its side, an unfolded foldable): height is what runs out, so the header's two rows share
@@ -375,13 +409,12 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 
 /* Labels page (ADR 0091). */
 .labels-new { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; margin-block-end: 1rem; }
-.labels-group h2 { display: flex; gap: .4rem; align-items: baseline; margin: 1rem 0 .5rem; color: var(--ink); font-size: calc(14 * var(--px)); font-weight: 600; }
+.labels-group h2 { display: flex; gap: .4rem; align-items: baseline; margin: 1rem 0 .5rem; color: var(--ink); font-size: var(--text-base); font-weight: 600; }
 .labels-list { display: flex; flex-wrap: wrap; gap: calc(6 * var(--px)); margin: 0; padding: 0; list-style: none; }
-.labels-list .card-label { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); max-inline-size: 100%; min-block-size: calc(24 * var(--px)); padding: calc(2 * var(--px)) calc(6 * var(--px));
-  border: 1px solid var(--line); border-radius: calc(4 * var(--px)); background: transparent; color: var(--ink); font-size: calc(12 * var(--px)); overflow-wrap: anywhere; }
-.labels-list a.card-label { min-block-size: max(calc(24 * var(--px)), var(--target)); border-color: var(--control-line); }
-.labels-list a.card-label:hover { background: var(--hover); text-decoration: none; }
-@media (forced-colors: active) { .view-switch a[aria-current], .view-head .mode-switch label:has(:checked) { outline: 2px solid Highlight; outline-offset: -2px; } }
+/* Its chips are the shared label chip (styles.css) at the size of one that is pressed: each is a link to its issues. */
+.labels-list a.card-label { min-block-size: max(calc(24 * var(--px)), var(--hit)); border-color: var(--control-line); text-decoration: none; white-space: normal; overflow-wrap: anywhere; }
+.labels-list a.card-label:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
+@media (forced-colors: active) { .view-switch a[aria-current], .view-head .mode-switch label:has(:checked), .column-strip button[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; } }
 /* The status by name, on a card in a column that holds several (P18-014). */
 .board .card-status { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); min-width: 0; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
 /* A long status name ends in … rather than running under the type icon. */

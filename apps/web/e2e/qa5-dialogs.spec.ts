@@ -201,7 +201,9 @@ test("P07-012, P10-003, P09-015, P02-005: focus moves on when an action takes it
   await expect(page.locator("#announcer")).toHaveText(`Restored ${key}.`);
   await expect(restore).toBeFocused();
   await restore.click();
-  await expect(page.getByText("Trash is empty.")).toBeFocused();
+  // The empty state is one block (icon, the line, a sentence): focus goes to the block.
+  await expect(page.locator("#trash-empty")).toBeFocused();
+  await expect(page.locator("#trash-empty")).toContainText("Trash is empty.");
 
   await call(page, "POST", `/workspaces/${workspace}/projects/${project}/milestones`, { name: `Out ${run}` }, 201);
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=milestones`);

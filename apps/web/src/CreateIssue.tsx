@@ -83,7 +83,9 @@ export function CreateIssue({ project: fixed, parent, type, returnFocus, onClose
   const [own, setOwn] = useState<Partial<Values>>({});
   const [staged, setStaged] = useState<File[]>([]);
   // Another project remounts the form and with it this chip; focus goes to the new chip, not the page (A04-6).
-  const projectChip = <span className="new-issue-project" ref={chipBox}><Chip label="Project" small text={choices.find((item) => item.id === project?.id)?.label ?? ""} placeholder="Project" icon={<NavIcon name="boards" />}
+  const projectChip = <span className="new-issue-project" ref={chipBox}><Chip label="Project" small text={choices.find((item) => item.id === project?.id)?.label ?? ""} placeholder="Project"
+    // On a phone the chip shows the key alone (R03c-14); the name stays in the chip's accessible name and in its popup.
+    icon={<><NavIcon name="boards" />{project && <span className="new-issue-project-key" aria-hidden="true">{project.key}</span>}</>}
     fixed={fixed && "The project of the page you opened this from"} popup={(close) => <SelectPopup label="Project" search="Search…" items={choices} selected={project ? [project.id] : []}
       onPick={(value) => {
         close();
@@ -204,7 +206,7 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
         } catch (error) { failed.push(message(error)); }
       }
       await refresh();
-      if (failed.length > 0) announce(`Created ${issue.key}, but not every file was attached. ${failed.join(" ")}`);
+      if (failed.length > 0) announce(`Created ${issue.key}, but not every file was attached. ${failed.join(" ")}`, { failure: true });
       done(issue);
     });
   };

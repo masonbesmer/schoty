@@ -8,13 +8,13 @@
 .select-popup { display: flex; flex-direction: column; width: calc(234 * var(--px)); max-width: 100%; max-height: inherit; }
 .select-popup.wide { width: calc(638 * var(--px)); }
 /* Inside a dialog (Set parent…) the list takes the dialog's width, so nothing is clipped or scrolled sideways (A04-2). */
-.dialog fieldset > .select-popup.wide { width: auto; max-width: 100%; }
+.dialog fieldset > .select-popup.wide { width: auto; max-width: 100%; min-width: 0; /* a grid item: one long title must not widen the fieldset (R03c-6) */ }
 /* Search: 8px around a 36px field (the touch target on a phone) with a 16px icon, a line under it, 8px before the rows. */
 .select-head { padding: calc(8 * var(--px)); margin-block-end: calc(8 * var(--px)); border-block-end: 1px solid var(--line); }
 .select-search { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: max(calc(36 * var(--px)), var(--target)); padding: 0 calc(4 * var(--px)) 0 calc(8 * var(--px));
   color: var(--faint); background: transparent; border-radius: var(--radius-sm); }
 .select-popup .select-search input { flex: 1; min-width: 0; min-height: 0; padding: 1px 2px; font-size: var(--text-base); color: var(--ink); background: transparent; border: 0; }
-.select-popup .select-search input:focus { border: 0; outline: 0; }
+.select-popup .select-search input:focus { border: 0; outline: 0; box-shadow: none; }
 /* Rows: --row (32px, 44px for touch) like every list of choices, 8px in from the sides, 4px radius, 8px inside; 16px
    icon, 8px, the name, the check on the right. A row with a note under its name is taller and keeps 4px above and below. */
 .select-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: 0 0 calc(8 * var(--px)); list-style: none; outline: 0; }
@@ -23,7 +23,10 @@
   padding: 0 calc(8 * var(--px)); font-size: var(--text-base); color: var(--ink); border-radius: var(--radius-sm); cursor: pointer; }
 .select-list [role="option"]:has(.select-note) { padding-block: calc(4 * var(--px)); }
 .select-list [role="option"].active { background: var(--hover); }
-.select-list:focus-visible [role="option"].active, .select-search:focus-within ~ * [role="option"].active { outline: 0; }
+/* The row the keyboard is on is ringed like a menu item or a picker option: after an arrow key, Home, End or a typed letter
+   (data-keys, SelectPopup.tsx), and in a list without a search field that the keyboard opened. The row under the pointer
+   has the tint alone; the search field shows its caret, no ring of its own (R03c-1, R03c-2). */
+.select-popup[data-keys] [role="option"].active, .select-list:focus-visible [role="option"].active { outline: 2px solid var(--focus); outline-offset: -2px; }
 .select-icon { display: inline-grid; place-items: center; flex: none; color: var(--muted); }
 /* The name, then quieter what leads there; a note takes a line of its own under them (P18-002). */
 .select-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(8 * var(--px)); }
@@ -52,26 +55,40 @@
 
 /* Due date: a 584px card over the dialog; 24px padding, a 16px/500 title and a 16px close; a 20px typed date; two
    252px months 32px apart (16px/500 names, 16px muted weekday heads, 32px days with a 4px radius, today outlined). */
-.popover.select-pop:has(.due-popup) { max-height: calc(100svh - 16px); overflow-y: auto; scroll-padding-block-end: calc(72 * var(--px)); }
+.popover.select-pop:has(.due-popup) { max-height: calc(100svh - 16px); overflow-y: auto; scroll-padding-block: calc(72 * var(--px)); }
 .due-popup { width: calc(582 * var(--px)); max-width: 100%; color: var(--ink); }
-.due-head { display: flex; align-items: center; justify-content: space-between; padding: calc(24 * var(--px)); }
+/* The title and × stay in sight while the card scrolls (a phone held sideways), like Save at its foot. */
+.due-head { position: sticky; inset-block-start: 0; z-index: 1; background: var(--overlay-bg); display: flex; align-items: center; justify-content: space-between; padding: calc(24 * var(--px)); }
 .due-head strong { font-size: var(--text-lg); font-weight: 500; }
 .due-popup .due-close { display: inline-grid; place-items: center; width: calc(24 * var(--px)); min-height: calc(24 * var(--px)); padding: 0; color: var(--muted); background: transparent; }
 .due-body { padding: 0 calc(24 * var(--px)) calc(24 * var(--px)); }
 .due-label { display: grid; gap: calc(4 * var(--px)); color: var(--muted); font-size: var(--text-base); }
 .due-popup .due-label .due-input { width: auto; justify-self: start; min-height: calc(48 * var(--px)); padding: calc(8 * var(--px)) 0; font-size: var(--text-xl); color: var(--ink);
   background: transparent; border: 0; }
-.due-popup .due-label .due-input:focus { border: 0; outline: 0; }
+.due-popup .due-label .due-input:focus { border: 0; outline: 0; box-shadow: none; }
+.due-popup .due-label .due-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+/* The card's own calendar does the picking: the browser's calendar button on the typed date would open a second one. */
+.due-popup .due-input::-webkit-calendar-picker-indicator { display: none; }
+/* The other end of the issue's dates (min / max, R03c-9): one line under the typed date, there from the start so it moves
+   nothing; a date that is refused turns it to the danger ink. Days outside cannot be picked: fainter and struck through. */
+.due-reason { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.due-reason.refused { color: var(--danger); }
+/* (td in the selector: it must outweigh the shared rule that draws a class-less aria-disabled button as a muted primary.) */
+.due-popup .due-grid td button[aria-disabled="true"] { opacity: 1; color: var(--faint); background: transparent; text-decoration: line-through; cursor: default; }
 .due-months { display: flex; flex-wrap: wrap; justify-content: space-between; gap: calc(24 * var(--px)); margin-block-start: calc(24 * var(--px)); }
 .due-month { width: calc(252 * var(--px)); }
 .due-month-head { display: flex; align-items: center; justify-content: space-between; min-height: calc(36 * var(--px)); margin-block-end: calc(4 * var(--px)); }
 .due-month-head strong { font-size: var(--text-lg); font-weight: 500; }
 .due-arrows { display: flex; gap: calc(4 * var(--px)); }
 .due-popup .due-arrows button { width: calc(32 * var(--px)); min-height: calc(32 * var(--px)); padding: 0; font-size: var(--text-lg); color: var(--ink); background: transparent; border-radius: var(--radius-sm); }
-.due-grid { width: 100%; border-collapse: collapse; }
-.due-grid th { height: calc(36 * var(--px)); padding-block-end: calc(8 * var(--px)); font-size: var(--text-lg); font-weight: 400; color: var(--muted); border-block-end: 1px solid var(--line); }
-.due-grid td { padding: calc(2 * var(--px)) 0; text-align: center; }
-.due-popup .due-grid button { width: calc(32 * var(--px)); min-height: calc(32 * var(--px)); padding: 0; font-size: var(--text-lg); font-weight: 400; color: var(--ink);
+/* The grid shares the month's edges: the first and last day columns end where the month name and the arrows do (R03c-11). */
+.due-grid { width: calc(100% + 4 * var(--px)); margin-inline: calc(-2 * var(--px)); border-collapse: collapse; table-layout: fixed; }
+/* The line under the weekdays is drawn on the row, as wide as the month (the grid is 2px wider on each side). */
+.due-grid thead tr { background: linear-gradient(var(--line), var(--line)) center bottom / calc(100% - 4 * var(--px)) 1px no-repeat; }
+.due-grid th { height: calc(36 * var(--px)); padding: 0 0 calc(8 * var(--px)); font-size: var(--text-lg); font-weight: 400; color: var(--muted); }
+@media (forced-colors: active) { .due-grid th { border-block-end: 1px solid CanvasText; } }
+.due-grid td { padding: calc(2 * var(--px)); text-align: center; }
+.due-popup .due-grid button { width: 100%; min-height: calc(32 * var(--px)); padding: 0; font-size: var(--text-lg); font-weight: 400; color: var(--ink);
   background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); }
 /* Other months in muted ink, not faded below contrast, so they keep AA. */
 .due-popup .due-grid button.other-month { color: var(--muted); }
@@ -90,14 +107,15 @@
 @media (max-height: 34rem) and (min-width: 36rem) {
   .due-popup[data-single] { width: calc(540 * var(--px)); }
   .due-popup[data-single] .due-body { display: grid; grid-template-columns: minmax(0, 1fr) calc(290 * var(--px)); gap: calc(16 * var(--px)); }
-  .due-popup[data-single] .due-label { align-content: start; }
+  .due-popup[data-single] .due-entry { align-self: start; }
   .due-popup[data-single] .due-months { margin-block-start: 0; }
 }
 @media (hover: hover) {
-  .due-popup :is(.due-close, .due-arrows button, .due-grid button):not([aria-pressed="true"]):hover { background: var(--hover); filter: none; }
+  .due-popup :is(.due-close, .due-arrows button, .due-grid button):not([aria-pressed="true"], [aria-disabled="true"]):hover { background: var(--hover); filter: none; }
 }
 @media (pointer: coarse) {
   .due-popup :is(.due-close, .due-arrows button, .due-grid button) { min-height: var(--target); }
+  .due-popup :is(.due-close, .due-arrows button) { min-width: var(--target); }
 }
 
 /* The same issue search inside a dialog (Set parent…, Add relation…; A17-6): a bordered list of bounded height. */

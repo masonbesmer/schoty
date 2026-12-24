@@ -15,17 +15,21 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 
 /* Header: 56px, 0 16px, a faint line under it; close (32px), a 1×32 divider with 8px either side, the breadcrumb. */
 .issue-view .issue-head { min-height: calc(56 * var(--px)); padding: 0 calc(16 * var(--px)); gap: 0; box-shadow: inset 0 -1px var(--divider); }
-.issue-view .issue-head .crumbs { gap: calc(8 * var(--px)); font-size: calc(14 * var(--px)); }
+.issue-view .issue-head .crumbs { gap: calc(8 * var(--px)); font-size: var(--text-base); }
 .issue-view .issue-head .crumbs::before { margin-inline: calc(4 * var(--px)) calc(8 * var(--px)); block-size: calc(32 * var(--px)); }
 .issue-view .issue-head .crumbs ol { gap: 0; color: var(--ink); }
-.issue-view .issue-head .crumbs li { display: inline-flex; align-items: center; }
+/* Every part of the path has the link's height from the first paint (44px on touch), and the path waits for the
+   parent's key, so it is drawn once and does not move (R03-1). */
+.issue-view .issue-head .crumbs li { display: inline-flex; align-items: center; min-block-size: var(--hit); }
+.issue-view .issue-head .crumbs { min-block-size: var(--hit); }
+.issue-view .issue-head .crumbs ol:has(> .crumb-parent[data-pending]) { visibility: hidden; }
 .issue-view .issue-head .crumbs li + li::before { content: "/"; margin-inline: calc(4 * var(--px)); color: var(--muted); }
 .issue-view .issue-head .crumbs li:nth-child(2)::before { content: "›"; margin-inline: calc(8 * var(--px)); color: var(--ink); }
 .issue-view .issue-head .crumbs a { gap: calc(6 * var(--px)); color: var(--ink); }
 .issue-view .issue-head .crumbs a .icon { color: var(--muted); }
 .issue-view .crumb-type { white-space: pre; color: var(--muted); }
 .issue-view .issue-tools { gap: calc(8 * var(--px)); }
-.issue-view .issue-head :is(.icon-button, .menu-button) { inline-size: max(calc(32 * var(--px)), var(--target)); min-width: 0; min-height: max(calc(32 * var(--px)), var(--target)); }
+.issue-view .issue-head :is(.icon-button, .menu-button) { inline-size: var(--target-lg); min-width: 0; min-height: var(--target-lg); }
 
 .issue-view .issue-body { display: grid; grid-template-columns: minmax(0, 1fr) calc(400 * var(--px)); grid-template-areas: none; gap: 0; min-height: 0; align-items: stretch; }
 .issue-view[data-aside="hidden"] .issue-body { grid-template-columns: minmax(0, 1fr); }
@@ -44,17 +48,28 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
    together, so none pushes another down. They are mounted, and so read, meanwhile. !important: the short sections' own
    display rule below names their contents, which outranks any plain selector. */
 .issue-body[data-settling] .description-field ~ :not(.issue-settling) { display: none !important; }
-.issue-body[data-settling] > .issue-aside { visibility: hidden; }
+/* The panel's rows wait, not the panel: its lane colour and its line are there from the first paint (R03-2), as they
+   are while the issue itself loads (the empty panel beside "Loading issue…", R03-1). */
+.issue-body[data-settling] > .issue-aside > * { visibility: hidden; }
+/* "Loading issue…" (R03-1) stands in the issue's own column, with the empty panel beside it, and gives way to the issue
+   in one frame. The editor puts the description's text into its box a frame or more after it is mounted (Editor.tsx
+   creates it in an effect): for those frames the description had no height and everything under it, the stacked panel
+   above all, stood some 500px too high and then moved. So while that box is empty the loading column stays and the
+   issue's column and the panel's rows are not laid out. A box the editor never fills (its chunk failed) is not
+   `.editor:empty`, so nothing stays back. */
+.issue-view .issue-body:not(:has(.description-field .editor:empty)) > .issue-main > .issue-loading:not(:only-child) { display: none; }
+.issue-view .issue-body:has(.description-field .editor:empty) > .issue-main > .issue-column:not(.issue-loading),
+.issue-view .issue-body:has(.description-field .editor:empty) > .issue-aside > * { display: none; }
 
-/* Parent card: one 35px box (1px line, 4px radius) of the parent (status icon, 8px, key, 8px, title) and the siblings,
+/* Parent card: one 35px box (1px line, the control radius) of the parent (status icon, 8px, key, 8px, title) and the siblings,
    each 6px 12px with a 21px line; 24px under it. */
-.parent-card { display: inline-flex; justify-self: start; max-width: 100%; border: 1px solid var(--line); border-radius: calc(4 * var(--px)); font-size: calc(14 * var(--px)); line-height: calc(21 * var(--px)); }
+.parent-card { display: inline-flex; justify-self: start; max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--text-base); line-height: calc(21 * var(--px)); }
 .parent-card-issue { display: flex; align-items: center; gap: calc(8 * var(--px)); flex: 1 1 auto; min-width: 0; min-block-size: var(--hit); padding: calc(6 * var(--px)) calc(12 * var(--px)); color: var(--ink); text-decoration: none; }
 @media (hover: hover) { .parent-card-issue:hover { background: var(--hover); text-decoration: none; } }
 .parent-card-key { flex: none; color: var(--muted); }
 .parent-card-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .parent-card .siblings { flex: none; display: flex; align-items: center; gap: calc(2 * var(--px)); padding: 0 calc(6 * var(--px)); border-inline-start: 1px solid var(--line); color: var(--ink); }
-.parent-card .siblings button { display: inline-grid; place-items: center; inline-size: calc(24 * var(--px)); min-width: 0; min-height: calc(24 * var(--px)); padding: 0; border-radius: calc(4 * var(--px)); }
+.parent-card .siblings button { display: inline-grid; place-items: center; inline-size: calc(24 * var(--px)); min-width: 0; min-height: calc(24 * var(--px)); padding: 0; border-radius: var(--radius-sm); }
 
 /* Title: a borderless field that reads as the page's heading, 24px/600 on a 32px line (BRD-11); a focus ring only for
    the keyboard. A long title wraps onto more lines (A17-18): the field grows with its text. */
@@ -63,9 +78,9 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   field-sizing: content; overflow-wrap: anywhere; }
 .issue-view .title-field .title-input:focus { outline: 0; }
 .issue-view .title-field .title-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
-/* Description: 14px with a 21px line, 12px under the title (the column's 24px rhythm is for its other parts); its first
+/* Description: 14px on a 1.5 line (21px; unitless, so the 16px text of a touch screen gets its 24px, R03-13), 12px under the title (the column's 24px rhythm is for its other parts); its first
    block starts at the top so no dead band opens between title and text (BRD-11). */
-.issue-view .description-field .editor .ProseMirror { font-size: var(--text-base); line-height: calc(21 * var(--px)); }
+.issue-view .description-field .editor .ProseMirror { font-size: var(--text-base); line-height: 1.5; }
 .issue-view .description-field .editor .ProseMirror > :first-child { margin-block-start: 0; }
 .issue-column > .title-field + .description-field { margin-block-start: calc(-12 * var(--px)); }
 /* The title in the strongest text colour, the description in the body colour: weight, not colour, makes the heading. */
@@ -74,7 +89,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 
 /* "+ Add sub-issue": a 32px quiet button, 13px, the 16px icon 6px from the text. */
 .add-subissue { display: flex; }
-.add-subissue > button { display: inline-flex; align-items: center; gap: calc(6 * var(--px)); min-height: calc(32 * var(--px)); padding: 0 calc(12 * var(--px));
+.add-subissue > button { display: inline-flex; align-items: center; gap: calc(6 * var(--px)); min-height: var(--target-lg); padding: 0 calc(12 * var(--px));
   font-size: var(--text-md); font-weight: 400; color: var(--muted); border-radius: var(--radius); }
 .add-subissue > button:is(:hover, :focus-visible) { color: var(--ink); }
 
@@ -96,10 +111,17 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > :is(.actions, .records) { flex: 1 1 16rem; min-width: 0; gap: calc(8 * var(--px)); }
 .issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > .records > li { padding: 0; border: 0; }
 
+/* Where the row has no room for a body of two buttons beside the 128px heading (a phone), every one-row section stacks
+   the same way, heading over body: before, "AI assist" wrapped its buttons under the heading while "Agent runs" beside it
+   kept its one button on the heading's line (R03-15). */
+@container (max-width: 30rem) {
+  .issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > h3 { flex-basis: 100%; }
+}
+
 /* Wide (the panel beside the column): the column reads as three bands, not an even list. The header (parent card,
    title, description and its insert row) is one tight group (16px, 10px); 36px separates the parts below it; Activity
    starts a further 16px down (52px). 920px wide, 40px above and 64px below. Narrow keeps the 24px stack. */
-@container (min-width: 51.5rem) {
+@container (min-width: 60rem) {
   .issue-column { width: min(calc(920 * var(--px)), 100% - calc(48 * var(--px))); gap: calc(36 * var(--px)); padding-block: calc(40 * var(--px)) calc(64 * var(--px)); }
   .issue-column > .parent-card { margin-block-end: calc(-20 * var(--px)); }
   .issue-column > .title-field + .description-field { margin-block-start: calc(-26 * var(--px)); }
@@ -115,11 +137,25 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-view .issue-aside { grid-auto-rows: max-content; grid-area: auto; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(2 * var(--px)) calc(32 * var(--px)) calc(32 * var(--px));
   border-inline-start: 1px solid var(--divider); }
 .issue-view .issue-aside .prop { grid-template-columns: calc(128 * var(--px)) minmax(0, calc(192 * var(--px))); column-gap: calc(16 * var(--px)); min-height: calc(36 * var(--px)); }
-/* A value taller than one line (a long text field, many labels) keeps its label level with its first line. */
-.issue-view .issue-aside .prop { align-items: start; padding-block: calc(2 * var(--px)); }
-.issue-view .issue-aside .prop > .prop-label { padding-block-start: calc(7 * var(--px)); }
-.issue-view .issue-aside .prop-label { font-size: var(--text-md); color: var(--muted); }
-.issue-view .issue-aside :is(.prop-value, .prop-static) { min-height: calc(32 * var(--px)); padding: 0 calc(12 * var(--px)); font-size: calc(13 * var(--px)); border-radius: calc(6 * var(--px)); }
+/* A value taller than one line (a long text field, many labels) keeps its label level with its first line (R03-3): label
+   and value share one line height (--value-line) and each pads to centre one such line in the value's box (--value, 32px;
+   40px on touch), so their first lines stand on the same pixel however many lines follow. */
+.issue-view .issue-aside .prop { --value: calc(32 * var(--px)); --value-line: calc(20 * var(--px)); align-items: start; padding-block: calc(2 * var(--px)); }
+.issue-view .issue-aside .prop > .prop-label { padding-block-start: calc((var(--value) - var(--value-line)) / 2); }
+.issue-view .issue-aside .prop-label { font-size: var(--text-md); line-height: var(--value-line); color: var(--muted); }
+/* The value's box starts at the top and pads to centre one line in its height, so a value of several lines grows
+   downwards from its label's line instead of centring on it; its icon (16px) or avatar (28px) is centred on the first
+   line by its margins. Status (a lozenge) and the "Add label" pill are one line by construction and stay centred. */
+.issue-view .issue-aside :is(.prop-value, .prop-static) { align-items: flex-start; min-height: var(--value); padding: calc((var(--value) - 2px - var(--value-line)) / 2) calc(12 * var(--px)); font-size: var(--text-md); line-height: var(--value-line); border-radius: var(--radius); }
+.issue-view .issue-aside :is(.prop-value, .prop-static) > .icon { margin-block: calc((var(--value-line) - 16 * var(--px)) / 2); }
+.issue-view .issue-aside :is(.prop-value, .prop-static) > .select-avatar { margin-block: calc((var(--value-line) - var(--avatar-lg)) / 2); }
+.issue-view .issue-aside .prop-value:has(> .lozenge), .issue-view .issue-aside .prop.pill .prop-value { align-items: center; padding-block: 0; }
+/* A read-only value has the edge a button has, unseen, so every value starts on the same pixel (R03-4); links and
+   relations, whose boxes are sized by what is in them, take the pixel in their padding. */
+.issue-view .issue-aside .prop-static { border: 1px solid transparent; }
+/* The focus ring is drawn inside the value: the row's hover shade is clipped to the row, and a ring outside the value
+   was cut off above and below with it (R03c-12). */
+.issue-view .issue-aside .prop > .prop-value:focus-visible { outline-offset: -2px; }
 .issue-view .issue-aside .prop-divider { margin: calc(12 * var(--px)) calc(-32 * var(--px)); }
 .issue-view .issue-aside .prop-row > .blocked { margin-inline-start: calc(156 * var(--px)); }
 /* The panel sits one step back from the page on the lane colour, so the view has two planes: the work in the main
@@ -128,7 +164,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-view .issue-aside .prop-value .placeholder, .issue-view .issue-aside .prop-value:has(.placeholder) .icon { color: var(--faint); }
 /* Status, the first row, is the panel's one mark: its category lozenge (icon and name), not plain text. */
 .issue-view .issue-aside .lozenge { gap: calc(6 * var(--px)); padding: calc(2 * var(--px)) calc(8 * var(--px)) calc(2 * var(--px)) calc(6 * var(--px));
-  font-size: calc(13 * var(--px)); line-height: calc(20 * var(--px)); }
+  font-size: var(--text-md); line-height: calc(20 * var(--px)); }
 .issue-view .issue-aside .lozenge .status-icon { color: inherit; }
 .issue-view .issue-aside .prop-value:has(> .lozenge) { padding-inline: calc(6 * var(--px)); }
 /* The whole row is the control: an editable value's hit area reaches over its label (12px past the row either side),
@@ -148,9 +184,15 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-view .issue-aside :is(.prop > .prop-static, .prop > .prop-value:disabled) { color: var(--muted); }
 
 /* A web address field: the link on one line, and Edit at the row's end (P13-007). */
-.issue-view .prop-link { display: flex; align-items: center; min-width: 0; min-height: calc(32 * var(--px)); padding-inline-start: calc(12 * var(--px)); font-size: calc(13 * var(--px)); }
+.issue-view .prop-link { display: flex; align-items: center; min-width: 0; min-height: calc(32 * var(--px)); padding-inline-start: calc(12 * var(--px) + 1px); font-size: var(--text-md); }
 .prop-link a { position: relative; flex: 1; min-width: 0; min-height: var(--hit); align-content: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .issue-view .prop-link .icon-button { flex: none; color: var(--muted); }
+/* In place of an issue that went away (R03b-29): one column of one width and one rhythm for the message, Restore, the
+   other workspaces and the unsent texts. It takes focus when the issue disappears under the reader; the message is the
+   focus mark, so the box draws no ring of its own. */
+.issue-gone { display: grid; gap: 1rem; max-inline-size: 40rem; }
+.issue-gone > * { margin: 0; }
+.issue-gone:focus { outline: 0; }
 /* Drawn only while it has focus: a keyboard's way from the title to the panel beside it (P12-017). */
 .skip-to-properties:not(:focus) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip-to-properties { justify-self: start; }
@@ -158,12 +200,12 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* Relations as rows (Blocked by, Related…): each related issue a 32px line of icon and key, × at the row's end. */
 .relation-prop { align-items: start; }
 .relation-list { display: grid; gap: calc(4 * var(--px)); margin: 0; padding: 0; list-style: none; }
-.relation-list li { display: flex; align-items: center; min-height: calc(32 * var(--px)); padding-inline-start: calc(12 * var(--px));
-  border-radius: calc(4 * var(--px)); }
+.relation-list li { display: flex; align-items: center; min-height: calc(32 * var(--px)); padding-inline-start: calc(12 * var(--px) + 1px);
+  border-radius: var(--radius-sm); }
 /* A relation tag: one 192px box of icon, key and × (4px radius), shaded on hover. */
 @media (hover: hover) { .relation-list li:hover { background: var(--hover); } }
-.relation-list a { display: inline-flex; flex: 1; align-items: center; gap: calc(8 * var(--px)); min-width: 0; min-height: calc(32 * var(--px));
-  font-size: calc(13 * var(--px)); color: var(--ink); text-decoration: none; }
+.relation-list a { display: inline-flex; flex: 1; align-items: center; gap: .5rem; min-width: 0; min-height: calc(32 * var(--px));
+  font-size: var(--text-md); color: var(--ink); text-decoration: none; }
 .relation-list a .icon { flex: none; color: var(--muted); }
 .relation-list a:hover { text-decoration: none; }
 .relation-remove { display: inline-grid; place-items: center; flex: none; inline-size: calc(24 * var(--px)); min-width: 0; min-height: calc(24 * var(--px)); padding: 0; color: var(--muted); }
@@ -177,16 +219,17 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .dialog .fill-fields { width: auto; padding: 0; }
 .fill-fields .actions { margin-block: 0; }
 .issue-aside .status-popup:has(.status-blockers) .select-popup { width: auto; }
-.status-blockers { inline-size: calc(280 * var(--px)); max-inline-size: 100%; padding: calc(12 * var(--px)) calc(16 * var(--px)) 0; font-size: calc(13 * var(--px)); }
+.status-blockers { inline-size: calc(280 * var(--px)); max-inline-size: 100%; padding: calc(12 * var(--px)) calc(16 * var(--px)) 0; font-size: var(--text-md); }
 .status-popup > .notice { margin: 0 calc(8 * var(--px)) calc(8 * var(--px)); }
-/* Labels with none set: a rounded "Add label" button (13px as the other values, 16px radius, sized to its text). */
-.issue-view .issue-aside .prop.pill .prop-value { justify-self: start; padding: 0 calc(10 * var(--px)) 0 calc(8 * var(--px)); font-size: calc(13 * var(--px)); border-radius: calc(16 * var(--px)); }
+/* Labels with none set: a rounded "Add label" button (13px as the other values, a pill, sized to its text). */
+.issue-view .issue-aside .prop.pill .prop-value { justify-self: start; padding: 0 calc(10 * var(--px)) 0 calc(8 * var(--px)); font-size: var(--text-md); border-radius: 999px; }
 
 /* Narrow: the panel stacks under the main column and the page scrolls as one. A narrow view in a wide window (the
    navigator open at 1024px) has one scroll area too, the body, not a strip each for the column and the panel (A17-2). The
-   widths are 720px at the default text size, in rem here and em for the window, so larger text stacks the panel sooner
-   instead of squeezing the column (P16-002). */
-@container (max-width: 51.49rem) {
+   threshold is 840px of view at the default text size (R03-5: below it the 400px panel was as wide as the text beside it, or
+   wider), in rem here and em for the window, so larger text stacks the panel sooner instead of squeezing the column
+   (P16-002). */
+@container (max-width: 59.99rem) {
   .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
   .issue-main, .issue-view .issue-aside { overflow: visible; }
   .issue-view .issue-aside { border-inline-start: 0; border-block-start: 1px solid var(--divider); }
@@ -202,6 +245,8 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .issue-main > .issue-column > :is(.presence, .parent-card, .title-field, .description-field) { order: 0; }
   .issue-view .issue-body > .issue-aside { order: 1; padding: calc(4 * var(--px)) calc(24 * var(--px)); border-block: 1px solid var(--divider); }
   .issue-view .issue-body > .issue-aside .prop-divider { margin-inline: calc(-24 * var(--px)); }
+  /* While the issue loads there is nothing to reserve a band for. */
+  .issue-view .issue-body > .issue-aside:empty, .issue-view .issue-body:has(.description-field .editor:empty) > .issue-aside { display: none; }
   /* Values take the whole width beside their labels (P12-013). */
   .issue-view .issue-aside .prop { grid-template-columns: calc(128 * var(--px)) minmax(0, 1fr); }
 }
@@ -248,6 +293,8 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .parent-card .siblings button, .relation-remove { min-height: var(--target); inline-size: var(--target); }
   .issue-view .title-field .title-input { min-height: var(--target); padding-block: calc((var(--target) - 32 * var(--px)) / 2); }
   .issue-view .issue-aside :is(.prop, .relation-list li) { min-height: var(--target); }
-  .issue-view .issue-aside .prop > .prop-label { padding-block-start: calc((var(--target) - 1.4em) / 2 - 2 * var(--px)); }
-  .issue-view .issue-aside :is(.prop-value, .prop-static), .relation-list a, .add-subissue > button { min-height: calc(var(--target) - 4 * var(--px)); }
+  .issue-view .issue-aside .prop { --value: calc(var(--target) - 4 * var(--px)); }
+  /* A relation and a web address are a full 44px target, so their labels centre on that. */
+  .issue-view .issue-aside .prop:is(.relation-prop, :has(> .prop-link)) { --value: var(--target); }
+  .relation-list a, .add-subissue > button { min-height: calc(var(--target) - 4 * var(--px)); }
 }

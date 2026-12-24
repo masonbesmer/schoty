@@ -25,6 +25,7 @@ import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import "./css/issue-chrome.css";
 import "./css/issue-view.css";
 import { Loading, PageLoading } from "./loading.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { focusAfter, focusOn } from "./focus.ts";
 import { useRestore, useTrash } from "./trash.ts";
 import { UnsentTexts } from "./UnsentTexts.tsx";
@@ -116,7 +117,8 @@ function ParentCrumb({ issue }: { issue: Issue }) {
   const route = useRoute();
   const parent = useParent(issue);
   if (!issue.parentId) return null;
-  return <li className="crumb-parent"><a className="parent-chip" href={href({ ...route, issue: parent.data?.key ?? issue.parentId })} data-tooltip={parent.data?.title}
+  // Until the parent's key is known the path stays back (CSS), so the issue's own key does not move when it lands (R03-1).
+  return <li className="crumb-parent" data-pending={parent.isPending ? "" : undefined}><a className="parent-chip" href={href({ ...route, issue: parent.data?.key ?? issue.parentId })} data-tooltip={parent.data?.title}
     onClick={(event) => { follow(event, { ...route, issue: parent.data?.key ?? issue.parentId ?? "" }); }}>{parent.data?.key ?? "Parent"}</a></li>;
 }
 
@@ -181,7 +183,12 @@ function Gone({ reference, last }: { reference: string; last: Pick<Issue, "id" |
   const trashed = trash?.find((item) => item.id === last?.id);
   const restore = useRestore();
   const action = useAction();
-  return <>
+  // The issue went away under the reader: focus moves to what replaced it, so a keyboard or a screen reader is not left
+  // on the page behind (R03b-29). A link to an issue that was never open here (no `last`) leaves focus alone.
+  const box = useRef<HTMLDivElement>(null);
+  const was = last?.id;
+  useEffect(() => { if (was) box.current?.focus({ preventScroll: true }); }, [was]);
+  return <div className="issue-gone" ref={box} tabIndex={-1}>
     <Alert>{trashed ? `${trashed.key} was moved to the trash.` : "This issue is not available. It was moved to the trash or deleted, or you can no longer see it."}</Alert>
     {trashed && <p><button type="button" disabled={action.busy} onClick={() => void action.run(async () => {
       await restore(trashed, trash?.find((item) => item.id === trashed.parentId));
@@ -190,7 +197,29 @@ function Gone({ reference, last }: { reference: string; last: Pick<Issue, "id" |
     <Alert>{action.error}</Alert>
     <Elsewhere issue={reference} />
     <UnsentTexts texts={unsentTexts().filter((item) => item.issue !== undefined && item.issue === last?.id)} />
-  </>;
+  </div>;
+}
+
+/** Whether the editor's chunk has been asked for and has answered, in this tab. */
+let editorLoaded = false;
+
+/**
+ * Whether the description can be drawn: it is always the editor (ADR 0085), a chunk of its own that the shell warms. An
+ * issue that lands before it was drawn with a one-line "Loading editor…" in the description's place and everything under
+ * it moved when the editor came (R03-1), so the view waits for both. A chunk that fails counts as here: the description
+ * then says so in its own place (chunk.tsx).
+ */
+function useEditorHere() {
+  const [here, setHere] = useState(editorLoaded);
+  useEffect(() => {
+    if (editorLoaded) return;
+    let mounted = true;
+    const done = () => { editorLoaded = true; if (mounted) setHere(true); };
+    // The same module the description asks for (chunk.tsx), so this is one download, not two.
+    void import("./Editor.tsx").then(done, done);
+    return () => { mounted = false; };
+  }, []);
+  return here;
 }
 
 /**
@@ -212,7 +241,11 @@ export function IssueView({ reference }: { reference: string }) {
   // An issue someone trashed while it was open: its last data is not shown as if it could still be edited, with an
   // alert on every panel; the view says once that it is gone (A09-2).
   const gone = problemCode(issue.error) === "not_found";
-  const current = gone ? undefined : issue.data;
+  const editorHere = useEditorHere();
+  // Drawn once the issue and the editor for its description are both here; until then the view says it is loading.
+  const current = gone || !editorHere ? undefined : issue.data;
+  // A read that failed with nothing to show; a failed refresh keeps the issue on screen.
+  const failed = !gone && issue.error !== null && issue.data === undefined;
   // Which issue it was, and no more of it: its data is dropped with the reader's access (realtime.tsx).
   const [last, setLast] = useState<Pick<Issue, "id" | "projectId">>();
   if (issue.data && (last?.id !== issue.data.id || last.projectId !== issue.data.projectId)) setLast({ id: issue.data.id, projectId: issue.data.projectId });
@@ -262,11 +295,12 @@ export function IssueView({ reference }: { reference: string }) {
   return <section ref={ref} className="issue-view" tabIndex={-1} aria-labelledby="issue-heading" data-aside={aside}>
     <header className="issue-head" {...menu.contextProps}>
       <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" data-tooltip="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
+      {/* The path is drawn once the issue is known: its key alone, drawn first, moved when the project and parent came (R03-1). */}
       <nav className="crumbs" aria-label="Issue path"><ol>
         {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>
           <NavIcon name="boards" /><span className="crumb-project" {...cut(project.name)}>{project.name}</span></a></li>}
         {current && <ParentCrumb issue={current} />}
-        <li aria-current="page"><span className="crumb-key">{name}</span>{current && <CrumbType issue={current} />}</li>
+        {(current !== undefined || gone || failed) && <li aria-current="page"><span className="crumb-key">{name}</span>{current && <CrumbType issue={current} />}</li>}
       </ol></nav>
       <span className="issue-tools">
         {menu.trigger}
@@ -280,9 +314,16 @@ export function IssueView({ reference }: { reference: string }) {
       {menu.element}
     </header>
     <h1 id="issue-heading" className="visually-hidden">{current ? `${current.key} ${current.title}` : gone ? "Issue not available" : "Issue"}</h1>
-    {current ? <div className="issue-body" data-settling={settled ? undefined : ""}>
+    {gone || failed ? <div className="issue-column">
+      {gone ? <Gone reference={reference} last={last} />
+        : <LoadFailed what="This issue" error={issue.error} onRetry={() => issue.refetch()} busy={issue.isFetching} />}
+    </div> : <div className="issue-body" data-settling={current && !settled ? "" : undefined}>
       <div className="issue-main">
-        <div className="issue-column">
+        {/* Loading is drawn inside the issue's own frame, the column and the empty properties panel beside it, so nothing
+            changes place when the issue lands (R03-1, ADR 0164 §8). It stays mounted: the stylesheet shows it once more
+            for the frames in which the issue is here but its description is not drawn yet, and hides it for good then. */}
+        <div className="issue-column issue-loading"><PageLoading>Loading issue…</PageLoading></div>
+        {current && <div className="issue-column">
           {/* The properties stand beside the title but come after the text and its comments in the Tab order (P12-017). */}
           {aside === "shown" && <a className="skip-to-properties" href="#issue-aside" onClick={(event) => { event.preventDefault(); focusOn("issue-aside"); }}>Skip to the properties</a>}
           {viewers.length > 0 && <p className="presence" role="status">Also viewing: {viewers.map((viewer) => viewer.displayName).join(", ")}</p>}
@@ -301,12 +342,11 @@ export function IssueView({ reference }: { reference: string }) {
           <PluginLinks issue={current} />
           <Activity issue={current} can={{ comment: !archived && (project?.capabilities.comment ?? false), administer: !archived && (project?.capabilities.administer ?? false), attach: editable }} />
           <Alert>{action.error}</Alert>
-        </div>
+        </div>}
       </div>
-      {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />}
-    </div> : <div className="issue-column">
-      {gone ? <Gone reference={reference} last={last} /> : issue.error && <Alert>{message(issue.error)}</Alert>}
-      {issue.isPending && <PageLoading>Loading issue…</PageLoading>}
+      {aside === "shown" && (current
+        ? <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />
+        : <div className="issue-aside" />)}
     </div>}
   </section>;
 }

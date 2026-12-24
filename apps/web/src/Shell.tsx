@@ -629,9 +629,26 @@ function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout })
 function UpgradeNotice({ notices, workspace }: { notices: UseQueryResult<Notice[]>; workspace: string | undefined }) {
   const action = useAction();
   const notice = notices.data?.find((item) => item.key === "workspaces-2.0");
+  // The room the notice takes above the layout, for the panels that fill the window under the top bar (the navigator, the
+  // board, an open issue): they subtract it with the bar's height (--toolbar-size, styles.css), so the page is no taller
+  // than the window and the navigator's foot stays in view (R01-25).
+  const box = useRef<HTMLElement>(null);
+  const shown = Boolean(notice);
+  useLayoutEffect(() => {
+    const section = box.current, shell = section?.parentElement;
+    if (!section || !shell) return;
+    const measure = () => {
+      const { marginBlockStart, marginBlockEnd } = getComputedStyle(section);
+      shell.style.setProperty("--notice-size", `${String(section.getBoundingClientRect().height + parseFloat(marginBlockStart) + parseFloat(marginBlockEnd))}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(section);
+    return () => { observer.disconnect(); shell.style.removeProperty("--notice-size"); };
+  }, [shown]);
   if (!notice) return null;
   const settings = workspace && { workspace, settings: "projects" } as const;
-  return <section className="notice upgrade-notice" aria-labelledby="upgrade-notice-title">
+  return <section ref={box} className="notice upgrade-notice" aria-labelledby="upgrade-notice-title">
     {/* Not a heading: it stands above the page's own (P02-020). */}
     <p id="upgrade-notice-title" className="upgrade-title">Schoty 2.0</p>
     <details open={!matchMedia("(max-width: 650px)").matches}><summary>What changed</summary><ul>

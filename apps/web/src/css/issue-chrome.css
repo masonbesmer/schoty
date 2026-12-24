@@ -2,7 +2,7 @@
 
 /* Header: a 56px bar with close, a divider, the breadcrumb and 32px icon buttons on the right. */
 .issue-head { display: flex; align-items: center; gap: .5rem; min-height: 3.5rem; box-shadow: inset 0 -1px var(--divider); }
-.issue-head .crumbs { display: flex; align-items: center; gap: .75rem; min-width: 0; flex: 1; font-size: .875rem; }
+.issue-head .crumbs { display: flex; align-items: center; gap: .75rem; min-width: 0; flex: 1; font-size: var(--text-md); }
 .issue-head .crumbs::before { content: ""; flex: none; inline-size: 1px; block-size: 2rem; margin-inline-start: .25rem; background: var(--divider); }
 .issue-head .crumbs ol { margin: 0; align-items: center; }
 .issue-head .crumbs li:first-child a { color: var(--ink); }
@@ -12,16 +12,16 @@
 .issue-tools [aria-pressed="true"] { background: var(--pressed); color: var(--ink); }
 
 /* The "…" menu's Watch issue checkbox. */
-.menu [role="menuitemcheckbox"]::before { content: ""; box-sizing: border-box; flex: none; inline-size: 1.15em; block-size: 1.15em; border: 1px solid var(--control-line); border-radius: 3px;
-  font-size: .9em; line-height: 1; text-align: center; }
+.menu [role="menuitemcheckbox"]::before { content: ""; box-sizing: border-box; flex: none; inline-size: 1.15em; block-size: 1.15em; border: 1px solid var(--control-line); border-radius: var(--radius-sm);
+  font-size: var(--text-sm); line-height: 1; text-align: center; }
 .menu [role="menuitemcheckbox"][aria-checked="true"]::before { content: "\2713" / ""; }
 
 /* Properties: no card; 36px rows of a 128px label and a 192px value button; faint full-width dividers between groups. */
 .issue-aside { grid-area: aside; display: grid; align-content: start; }
 .prop-row { display: grid; }
 .prop { display: grid; grid-template-columns: 8rem minmax(0, 12rem); align-items: center; column-gap: 1rem; min-height: 2.25rem; }
-.prop-label { color: var(--muted); font-size: .875rem; }
-.prop-value, .prop-static { display: flex; align-items: center; gap: .5rem; min-height: 2rem; padding: 0 .75rem; font-size: .8125rem; }
+.prop-label { color: var(--muted); font-size: var(--text-sm); }
+.prop-value, .prop-static { display: flex; align-items: center; gap: .5rem; min-height: 2rem; padding: 0 .75rem; font-size: var(--text-sm); }
 .prop-value { justify-content: start; text-align: start; font-weight: 400; color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: var(--radius); }
 /* A long unbroken value (a URL, a long word in a text field or label) breaks inside its row instead of
    pushing the row, and with it the whole page, wider than a phone screen. */
@@ -33,10 +33,10 @@
 .prop-value .placeholder { color: var(--muted); }
 .prop-value:has(.placeholder) .icon { color: var(--muted); }
 .prop-divider { margin: .75rem 0; border: 0; border-block-start: 1px solid var(--divider); }
-.prop-row > .blocked { margin-inline-start: 9.75rem; font-size: .8125rem; }
-.prop-row .picker > label { color: var(--muted); font-size: .857em; font-weight: 600; }
+.prop-row > .blocked { margin-inline-start: 9.75rem; font-size: var(--text-sm); }
+.prop-row .picker > label { color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
 /* An edited custom field that is not saved yet (F4): said in words, not by color. */
-.prop-unsaved { margin-inline-start: .25rem; font-size: .85em; color: var(--muted); }
+.prop-unsaved { margin-inline-start: .25rem; font-size: var(--text-sm); color: var(--muted); }
 .prop-list { display: flex; flex-wrap: wrap; gap: 0 .5rem; margin: 0; padding: 0; list-style: none; }
 .status-icon { display: inline-grid; place-items: center; color: var(--status-fg); }
 .choices button:has(.status-icon) { display: flex; align-items: center; gap: .5rem; }

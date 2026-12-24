@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ViewSharing } from "./BoardSettings.tsx";
-import { api, check, data, message, requestKey, versionTag } from "./api.ts";
+import { api, check, data, requestKey, versionTag } from "./api.ts";
 import { ask } from "./confirm.tsx";
 import { usePageCommands } from "./CommandPalette.tsx";
 import { Alert, useAction } from "./forms.tsx";
@@ -14,13 +14,16 @@ import { href, navigate, useRoute } from "./route.ts";
 import { ViewHead, ViewOptions, type ViewChrome } from "./ProjectHeader.tsx";
 import { IssueRows } from "./IssueRows.tsx";
 import { Menu, copy, useMenuButton } from "./IssueMenu.tsx";
-import { IssueTable } from "./IssueTable.tsx";
+import { IssueTable, useNamesSettled } from "./IssueTable.tsx";
+import { EmptyState, focusFilter } from "./EmptyState.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { cardFieldsOf, defaultColumns, rowColumns } from "./display.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter } from "./filters.ts";
 import { SkeletonRows } from "./loading.tsx";
 import { focusAfter, pageHeading } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
+import { announce } from "./announce.tsx";
 
 type Page = components["schemas"]["IssueQueryPage"];
 
@@ -53,6 +56,9 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
       }
       await refresh();
       navigate({ workspace, view: copied.id });
+      // The menu that held focus goes with the old page: the copy's heading takes it, and the toast says what happened (R02b-25).
+      focusAfter(pageHeading);
+      announce(`Duplicated as ${copied.name}.`);
     }) },
     { label: board ? "Copy link to this board" : "Copy link to this view",
       run: () => { copy(new URL(href({ workspace, view: view.id }), location.origin).href, `Copied the link to ${view.name}.`); } },
@@ -61,8 +67,10 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
         () => void action.run(async () => {
           check(await api.DELETE("/workspaces/{workspace}/views/{view}", { params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } } }));
           const project = projectOfView(view);
-          navigate(project ? { workspace, project } : { workspace });
+          // A list view's reader lands on the project's list, a board's on its board (R02b-34).
+          navigate(project ? { workspace, project, ...(!board && { tab: "issues" as const }) } : { workspace });
           await refresh();
+          announce(`Deleted ${view.name}.`);
           // The menu that asked is gone with the view: focus goes to the heading of the page shown next (A06-3).
           focusAfter(pageHeading);
         }));
@@ -110,8 +118,15 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
   const blocked = cardFieldsOf(view.display).includes("blocked");
   // Rows by default; `display=table` keeps the 2.0 table (ADR 0084). It is a URL choice, since the view's stored display has no such field.
   const route = useRoute();
+  const tabled = route.display === "table";
+  // Rows wait for the names they are grouped and labelled by, so groups are not renamed and re-sorted after (R02-4).
+  const settled = useNamesSettled((results.data?.pages[0]?.items ?? []).map((issue) => issue.projectId));
+  const drawn = results.data !== undefined && settled;
+  const clearFilters = () => { setChips([]); focusFilter(); };
   // ADR 0091's header (A06-7): View options beside the name, the view's actions on the right, the filter bar and count below.
-  return <section aria-labelledby="view-title">
+  // As rows the page is the list column from the first frame (`data-list`, lists.css); as a table it is the full width, and so
+  // is its skeleton, which a wrapper keeps out of the column rule (R02-6).
+  return <section aria-labelledby="view-title" data-list={tabled ? undefined : "rows"}>
     <ViewHead top nav={chrome?.modes} title={<h1 id="view-title" className="view-page-name">{view.name}</h1>}
       tools={<ViewOptions>
         <fieldset className="choices"><legend>Display</legend>
@@ -128,10 +143,13 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
       {results.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
     </ViewHead>
     {groupGone && <p className="muted view-note">Not grouped: this view groups by {groupGone}.</p>}
-    {results.error && <Alert>{message(results.error)}</Alert>}
-    {results.isPending && <SkeletonRows label="Loading view…" />}
-    {results.data && items.length === 0 && <p>{filter ? "No issues match these filters." : "No issues match this view."}</p>}
-    {items.length > 0 && (route.display === "table"
+    {results.error && <LoadFailed what="This view’s issues" error={results.error} onRetry={() => results.refetch()} busy={results.isFetching} />}
+    {!results.error && !drawn && (tabled ? <div><SkeletonRows label="Loading view…" /></div> : <SkeletonRows label="Loading view…" />)}
+    {drawn && !results.error && items.length === 0 && (filter
+      ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>
+        Change the filters, or clear them to see everything this view finds.</EmptyState>
+      : <EmptyState icon="issues" title="No issues match this view.">Its filter finds nothing right now. Issues show here as soon as they match.</EmptyState>)}
+    {drawn && items.length > 0 && (tabled
       ? <IssueTable issues={items} columns={columns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} partial={results.hasNextPage} />
       : <IssueRows issues={items} properties={view.display.columns.length > 0 ? view.display.columns : rowColumns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping}
         groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} partial={results.hasNextPage} />)}

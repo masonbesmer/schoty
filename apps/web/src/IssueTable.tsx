@@ -31,6 +31,19 @@ export function useNames(issues: Issue[]) {
 
 type TableNames = ReturnType<typeof useNames>;
 
+/**
+ * Whether the names a list of these projects' issues is drawn with have settled: the issue types (statuses, their
+ * categories, custom fields) and the labels. Until then a list would be grouped and named by placeholders and rearrange
+ * when the names arrive (R02-4, R02-5), so its page keeps the skeleton up. A lookup that failed counts as settled: the
+ * list then shows with the fallback names. The queries are the ones `useNames` reads, so nothing is asked twice.
+ */
+export function useNamesSettled(projects: string[]): boolean {
+  const ids = [...new Set(projects)];
+  const types = useTypesOf(ids);
+  const labels = useLabelsOf(ids);
+  return [...types, ...labels].every((query) => !query.isPending);
+}
+
 /** An issue's value of a custom field as text, "" when it has none (list columns, QA A17-4). */
 export function fieldValueText(issue: Issue, fieldId: string, names: TableNames): string {
   const field = names.typesOf(issue.projectId)?.flatMap((type) => type.definitions).find((item) => item.id === fieldId);

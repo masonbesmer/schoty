@@ -1,4 +1,5 @@
 import { Editor, Extension, type Command, type Extensions } from "@tiptap/core";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { BridgeError, parseRequest, type Event, type Format, type Response } from "./bridge.ts";
 import { DocumentError, fromEditorContent, toEditorContent, type RichTextDoc } from "./document.ts";
@@ -20,9 +21,22 @@ export function createSchotyEditor(opts: SchotyEditorOptions = {}): Editor {
     extensions: [...schotyExtensions({ imageSource: opts.imageSource, ownsAttachment: opts.ownsAttachment, mentionSuggestion: opts.mentionSuggestion, resolveIssueKey: opts.resolveIssueKey, onPasteRefused: opts.onPasteRefused }), ...(opts.extensions ?? [])],
     content: opts.doc ? toEditorContent(opts.doc) : { type: "doc", content: [{ type: "paragraph" }] },
     editable: opts.editable ?? true,
-    onUpdate: ({ editor: e }) => opts.onChange?.(fromEditorContent(e.getJSON())),
+    onUpdate: ({ editor: e, transaction }) => {
+      // The empty line Tiptap's TrailingNode puts after a list, code block or table that ends the text arrives with the
+      // first selection the editor takes: nobody typed it, so it is no change. Telling the host of it saved a
+      // description that was only clicked into and made a form that was only tabbed through ask to discard (R09b-3).
+      if (!transaction.docChanged && onlyTrailingLine(transaction.before, e.state.doc)) return;
+      opts.onChange?.(fromEditorContent(e.getJSON()));
+    },
   });
   return editor;
+}
+
+/** Whether `after` is `before` with one empty paragraph added at its end. */
+function onlyTrailingLine(before: PMNode, after: PMNode): boolean {
+  const last = after.lastChild;
+  return last !== null && last.type.name === "paragraph" && last.content.size === 0 && after.childCount === before.childCount + 1
+    && after.content.cut(0, after.content.size - last.nodeSize).eq(before.content);
 }
 
 export function applyFormat(editor: Editor, format: Format): void {

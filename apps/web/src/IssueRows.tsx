@@ -27,10 +27,25 @@ export type BacklogRows = { status: WorkflowStatus | undefined; reorder?: ((id: 
 
 const rank = categoryRank;
 
+/** The backlog row being dragged, from its dragstart to its dragend: where it started says which way a drop moves it. */
+let dragged: { id: string; index: number } | undefined;
+/** Removes the drop line from every row. */
+const clearDrop = () => { for (const row of document.querySelectorAll(".issue-row[data-drop]")) row.removeAttribute("data-drop"); };
+
 /** The property columns of the table layout (ADR 0183) besides the fixed ones: a column no listed issue has a value for is left out. */
 type TableColumn = "type" | "status" | "parent" | "labels" | "milestone";
 const tableLabel: Record<TableColumn, string> = { type: "Type", status: "Status", parent: "Parent", labels: "Labels", milestone: "Milestone" };
 type Table = { columns: TableColumn[]; milestone: (id: string | undefined) => string | undefined };
+
+/**
+ * Where a backlog row dragged from position `from` lands when dropped on the row at `over`, before or after it: its
+ * position in the list once it is taken out. Without `from` (a drag this page did not start) it lands as it always did:
+ * at the row's position.
+ */
+export function dropIndex(from: number | undefined, over: number, edge: "before" | "after"): number {
+  if (from === undefined) return over;
+  return (from < over ? over - 1 : over) + (edge === "after" ? 1 : 0);
+}
 
 /** How long ago, in the largest whole unit: "today", "3d", "5w", "4mo", "2y". */
 export function age(value: string, now = Date.now()): string {
@@ -75,6 +90,7 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
   const excerpt = table ? excerptOf(issue) : "";
   const milestone = table?.milestone(issue.milestoneId);
   const creator = table && issue.creatorId ? names.person(issue.creatorId) : undefined;
+  const fieldTexts = table ? fields.flatMap((field): [FieldDefinition, string][] => { const text = fieldValueText(issue, field.id, names); return text ? [[field, text]] : []; }) : [];
   const priority = priorityLabel[issue.priority] ?? issue.priority;
   const late = isLate(issue, status);
   const keyboard = (event: KeyboardEvent) => {
@@ -83,6 +99,9 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
     if (reorder) reorder(issue.id, index + (event.key === "ArrowUp" ? -1 : 1));
     else if (move) announce("The backlog can’t be reordered while it is sorted or filtered.");
   };
+  // While a row is dragged it is dimmed, and the row under the pointer shows a line at the edge the drop goes to: above
+  // it over its upper half, below it over its lower half (R02b-11). The attributes are set on the elements, not kept in state.
+  const half = (event: DragEvent) => { const box = event.currentTarget.getBoundingClientRect(); return event.clientY < box.top + box.height / 2 ? "before" : "after"; };
   const drag = reorder && {
     draggable: true,
     onDragStart: (event: DragEvent) => {
@@ -90,12 +109,26 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
       if (!event.currentTarget.contains(event.target as Node)) return;
       event.dataTransfer.setData("text/plain", issue.id);
       event.dataTransfer.effectAllowed = "move";
+      dragged = { id: issue.id, index };
+      event.currentTarget.setAttribute("data-dragging", "");
     },
-    onDragOver: (event: DragEvent) => { event.preventDefault(); },
+    onDragOver: (event: DragEvent) => {
+      event.preventDefault();
+      if (!dragged || dragged.id === issue.id) return;
+      const edge = half(event);
+      if (event.currentTarget.getAttribute("data-drop") === edge) return;
+      clearDrop();
+      event.currentTarget.setAttribute("data-drop", edge);
+    },
+    onDragLeave: (event: DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.removeAttribute("data-drop"); },
+    onDragEnd: (event: DragEvent) => { dragged = undefined; event.currentTarget.removeAttribute("data-dragging"); clearDrop(); },
     onDrop: (event: DragEvent) => {
       event.preventDefault();
+      clearDrop();
       const id = event.dataTransfer.getData("text/plain");
-      if (id && id !== issue.id) reorder(id, index);
+      if (!id || id === issue.id) return;
+      const to = dropIndex(dragged?.id === id ? dragged.index : undefined, index, half(event));
+      if (to !== dragged?.index) reorder(id, to);
     },
   };
   return <li className="issue-row" data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${names.status(issue)}`} {...menu.contextProps} {...drag}
@@ -133,6 +166,10 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
           {has("assignees") && issue.assigneeIds.length > 0 && <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} limit={2} />}
         </span>
       </span>
+      {/* Custom fields shown as properties have columns only on a wide list (lists.css): where those are dropped, the ones
+          this issue has a value for take the description's line, each with its name (R02b-10). */}
+      {fieldTexts.length > 0 && <span className="row-fields">{fieldTexts.map(([field, text]) =>
+        <span key={field.id} className="row-field"><span className="row-field-name">{field.definition.name}: </span>{text}</span>)}</span>}
       {excerpt && <span className="row-excerpt">{excerpt}</span>}
     </span>}
     {table && shows("type") && <span className="t-cell t-type">{issue.type !== "task" && <TypeLabel types={types} type={issue.type} />}</span>}
@@ -141,7 +178,7 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
     {table && shows("labels") && <span className="t-cell t-labels row-labels">{issue.labelIds.length > 0 && <LabelChips names={issue.labelIds.map(names.label)} limit={2} />}</span>}
     {table && shows("milestone") && <span className="t-cell t-milestone" {...(milestone ? cut(milestone) : {})}>{milestone && <><span className="visually-hidden">Milestone: </span>{milestone}</>}</span>}
     {table && fields.map((field) => {
-      const text = fieldValueText(issue, field.id, names);
+      const text = fieldTexts.find(([item]) => item.id === field.id)?.[1];
       return <span key={field.id} className="t-cell t-field" {...(text ? cut(text) : {})}>{text && <><span className="visually-hidden">{field.definition.name}: </span>{text}</>}</span>;
     })}
     {/* Two lines (ADR 0165): the title leads; under it, quieter, the key, status, type, the title's context, labels and fields. */}
@@ -272,7 +309,8 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
       {/* An empty group keeps the checkbox's slot, so every group's name starts at the same place (A17-10). */}
       {selection && group.issues.length === 0 && <span className="row-check" aria-hidden="true" />}
       <h3 aria-level={2}><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
-        <NavIcon name="expand" />{category && <span className={`row-status status-${category}`}><StatusIcon category={category} /></span>}
+        {/* A group without a status icon keeps the icon's slot, so every grouping's names start at one edge (R02b-30). */}
+        <NavIcon name="expand" />{category ? <span className={`row-status status-${category}`}><StatusIcon category={category} /></span> : <span className="row-status group-mark" aria-hidden="true" />}
         <span>{group.label}</span> {loadedOnly
           // Groups of a list still loading count only what has loaded: the header says so (A06-7).
           ? <span className="count" {...tip("Counts the loaded issues only. Load more to count the rest.")}>{count} loaded</span>
@@ -329,7 +367,8 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
     status: properties.includes("status") && !byStatus,
     parent: issues.some((issue) => issue.parentId && parents.has(issue.parentId)),
     labels: properties.includes("labels") && issues.some((issue) => issue.labelIds.length > 0),
-    milestone: issues.some((issue) => issue.milestoneId && milestoneNames.has(issue.milestoneId)),
+    // From the issues alone: the names come later, and a column that appeared with them would push the others aside (R02-8).
+    milestone: issues.some((issue) => issue.milestoneId),
   };
   const table: Table | undefined = tabled ? { columns: (Object.keys(tableLabel) as TableColumn[]).filter((column) => used[column]), milestone: (id) => id ? milestoneNames.get(id) : undefined } : undefined;
   const showing = (column: Column) => properties.includes(column);
@@ -368,17 +407,18 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
   // Lists with more than one date fold their dates under the title much earlier (lists.css, P07-001).
   const dates = properties.includes("start-date") || properties.includes("updated-at") ? "" : undefined;
   const moves = backlog?.move ? "" : undefined;
+  // The table's Updated age gives way to the Updated date while that property is shown (R02-19).
+  const updated = table && properties.includes("updated-at") ? "" : undefined;
   const keyOf = (group: RowGroup) => backlog ? group.key : `${grouping}:${group.key}`;
   const folded = (group: RowGroup) => toggled[keyOf(group)] ?? (!backlog && group.category !== undefined && closed.includes(group.category));
   const flat = groups.length === 1 && !groups[0]?.label;
   const shown = [...new Set(groups.filter((group) => flat || !folded(group)).flatMap((group) => group.issues.map((issue) => issue.id)))].join(" ");
   useEffect(() => { onShown?.(shown ? shown.split(" ") : []); }, [shown, onShown]);
   if (flat) {
-    return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves}>{head}<ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
+    return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves} data-updated={updated}>{head}<ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
   }
-  return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves}>
+  return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves} data-updated={updated}>
     {head}
-    {backlog?.reorder && <p id="backlog-help" className="visually-hidden">Press Alt with the up or down arrow key to move the focused issue in the backlog.</p>}
     {groups.map((group) => {
       const collapsed = folded(group);
       return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} names={names} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated} more={more?.[group.key]} note={notes?.[group.key]}

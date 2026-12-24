@@ -87,6 +87,8 @@
   --raised: var(--shadow-1);
   --overlay: var(--shadow-2);
   --backdrop: light-dark(rgb(15 23 42 / .32), rgb(0 0 0 / .6));
+  /* The shade at an edge that more content scrolls under (navigator, a wide table, a menu taller than the window). */
+  --scroll-edge: light-dark(rgb(15 23 42 / .14), rgb(0 0 0 / .55));
   /* The canvas as it looks under the backdrop (the same wash, opaque): for the part of the window a backdrop cannot
      cover, the scrollbar's reserved strip (styles.css). Keep the two in step. */
   --backdrop-canvas: light-dark(color-mix(in srgb, rgb(15 23 42) 32%, var(--canvas)), color-mix(in srgb, rgb(0 0 0) 60%, var(--canvas)));

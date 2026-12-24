@@ -5,7 +5,7 @@ import type { RichTextDoc } from "@schoty/sdk";
 import type { JSONContent, Editor as Tiptap } from "@tiptap/core";
 import { BubbleMenu } from "@tiptap/extension-bubble-menu";
 import { Placeholder } from "@tiptap/extensions";
-import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import "./css/code.css";
 import "./css/editor.css";
@@ -348,6 +348,9 @@ function Button({ name, active, onPress, children }: { name: string; active?: bo
 }
 
 /** The toolbar's order (ADR 0085): headings, marks, link, lists, alignment, quote, code and math. */
+/** A text colour by the name people know it by ("Red"), not its stored hex (R03b-4); a colour without a name keeps the hex. */
+const colorLabel = (color: string) => { const name = textColorName(color); return name ? name.charAt(0).toUpperCase() + name.slice(1) : color; };
+
 function FormatMenu({ editor, menu, linking }: { editor: Tiptap; menu: HTMLElement; linking: number }) {
   const [mode, setMode] = useState<Mode>("format");
   const [href, setHref] = useState("");
@@ -357,6 +360,22 @@ function FormatMenu({ editor, menu, linking }: { editor: Tiptap; menu: HTMLEleme
   const [linked, setLinked] = useState(linking);
   if (linked !== linking) { setLinked(linking); editLink(); }
   useEffect(() => { oneStop(menu); });
+  // The menu is one element for the editor's life, shown and hidden by Tiptap, so a mode left open would meet the next
+  // selection (R03b-3): it goes back to the formats on Escape, on a new selection, and when the text loses focus to
+  // anything but the menu. Opening a mode changes no selection (Text color cancels its mousedown, the link field and
+  // Ctrl/⌘+K keep it), so the modes still open.
+  useEffect(() => {
+    const reset = () => { setMode("format"); setRefused(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") reset(); };
+    const left = ({ event }: { event: FocusEvent }) => { if (!menu.contains(event.relatedTarget as Node | null)) reset(); };
+    editor.on("selectionUpdate", reset);
+    editor.on("blur", left);
+    menu.addEventListener("keydown", escape);
+    return () => { editor.off("selectionUpdate", reset); editor.off("blur", left); menu.removeEventListener("keydown", escape); };
+  }, [editor, menu]);
+  // The menu is placed when the selection changes, not when it changes its own size: the link field and the line saying
+  // why a link was refused are placed anew, so they do not cover the selected text (R03b-7).
+  useLayoutEffect(() => { if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta("bubbleMenu", "updatePosition")); }, [editor, mode, refused]);
   const run = (command: (c: ReturnType<Tiptap["chain"]>) => ReturnType<Tiptap["chain"]>) => { command(editor.chain().focus()).run(); };
   const math = (block: boolean) => {
     const { from, to } = editor.state.selection;
@@ -380,7 +399,7 @@ function FormatMenu({ editor, menu, linking }: { editor: Tiptap; menu: HTMLEleme
     {refused && <p id={errorId} className="format-link-error" role="alert">Links can be https, http or mailto addresses.</p>}
   </form>;
   if (mode === "color") return <>
-    {TEXT_COLORS.map((color) => <Button key={color} name={`Text color ${color}`} active={editor.isActive("textStyle", { color })}
+    {TEXT_COLORS.map((color) => <Button key={color} name={`Text color: ${colorLabel(color)}`} active={editor.isActive("textStyle", { color })}
       onPress={() => { run((c) => c.setColor(color)); setMode("format"); }}><span className="swatch" style={{ background: `var(--text-${textColorName(color) ?? "grey"})` }} /></Button>)}
     <Button name="Default color" onPress={() => { run((c) => c.unsetColor()); setMode("format"); }}><span className="swatch swatch-default" /></Button>
   </>;

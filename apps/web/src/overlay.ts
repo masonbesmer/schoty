@@ -22,6 +22,35 @@ export function visibleArea(): Area {
 /** `start` moved so that `size` fits between `from` and `to`; what is larger than the room starts at `from`. */
 export const fit = (start: number, size: number, from: number, to: number) => Math.max(from, Math.min(start, to - size));
 
+/**
+ * Where a menu goes that was opened under its own button (`button`, in window coordinates) and does not fit below it inside
+ * `area`: above the button when it fits there, else beside it, towards the start first, so the button and the pointer on it
+ * stay uncovered (R02b-22). `left` is undefined where the menu keeps its column. Undefined when neither fits: the
+ * caller then keeps the menu on screen with `fit`, as before.
+ */
+export function clearOf(button: Area, width: number, height: number, area: Area, gap = 4): { left?: number; top: number } | undefined {
+  if (button.top - gap - height >= area.top + gap) return { top: button.top - gap - height };
+  if (button.left - gap - width >= area.left + gap) return { left: button.left - gap - width, top: button.top };
+  if (button.right + gap + width <= area.right - gap) return { left: button.right + gap, top: button.top };
+  return undefined;
+}
+
+/** The item a typed letter goes to in a menu or list: the next one after `current` whose text starts with it, wrapping around; -1 for none. */
+export function typeAhead(labels: readonly string[], current: number, typed: string): number {
+  const wanted = typed.toLocaleLowerCase();
+  for (let step = 1; step <= labels.length; step++) {
+    const index = (Math.max(current, -1) + step) % labels.length;
+    if (labels[index]?.trim().toLocaleLowerCase().startsWith(wanted)) return index;
+  }
+  return -1;
+}
+
+/**
+ * Where a dialog's top is held: where it opened (`top`), moved up only by what it takes to keep `height` in a window `room`
+ * high with `edge` free under it, and never above `edge` unless it opened there.
+ */
+export const pinnedTop = (top: number, height: number, room: number, edge: number) => Math.max(Math.min(top, room - edge - height), Math.min(top, edge));
+
 /** Runs `place` when the window or its visible part changes size, and once more after the page has laid itself out again. */
 export function onResize(place: () => void): () => void {
   let frame = 0;

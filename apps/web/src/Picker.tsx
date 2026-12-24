@@ -19,19 +19,33 @@ export function searchOptions(options: Option[], query: string): Option[] {
  * Keyboard-accessible combobox (ARIA 1.2, list autocomplete) for picking people or labels.
  * Arrow keys move through the matches, Enter toggles one, Escape closes the list; chosen
  * items are listed with a remove button each. With `single`, picking replaces the choice.
+ *
+ * `inline` draws the list in flow under the field and keeps it shown, for a popover or a one-field dialog whose whole
+ * content is this choice (R02b-2, R12-1): nothing has to be focused or tapped to see the options, the surface has its
+ * final height from the start, and Escape is left to the popover or dialog.
  */
-export function Picker({ label, options, selected, onChange, single = false, nameOf, invalid = false }: {
+export function Picker({ label, options, selected, onChange, single = false, nameOf, invalid = false, inline = false }: {
   label: string; options: Option[]; selected: string[]; onChange: (ids: string[]) => void; single?: boolean; nameOf?: (id: string) => string; invalid?: boolean;
+  inline?: boolean;
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
+  const [opened, setOpen] = useState(false);
+  const open = opened || inline;
   const [active, setActive] = useState(0);
   const picked = useRef(false);
   // An opened list is scrolled into view, so one under the last control of a page is not cut off (A02-4).
-  useEffect(() => { if (open) document.getElementById(`${id}-list`)?.scrollIntoView({ block: "nearest" }); }, [open, id]);
+  useEffect(() => { if (opened && !inline) document.getElementById(`${id}-list`)?.scrollIntoView({ block: "nearest" }); }, [opened, inline, id]);
   const matches = searchOptions(options, query);
   const current = matches[Math.min(active, matches.length - 1)];
+  // The option the arrow keys are on stays in view in a list that scrolls.
+  const byKey = useRef(false);
+  const currentId = current?.id;
+  useEffect(() => {
+    if (!byKey.current || currentId === undefined) return;
+    byKey.current = false;
+    document.getElementById(`${id}-${currentId}`)?.scrollIntoView({ block: "nearest" });
+  }, [currentId, id]);
   const name = (value: string) => options.find((option) => option.id === value)?.label ?? nameOf?.(value) ?? "Unknown";
   const toggle = (value: string) => {
     if (single) onChange(selected.includes(value) ? [] : [value]);
@@ -41,15 +55,15 @@ export function Picker({ label, options, selected, onChange, single = false, nam
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     switch (event.key) {
-      case "ArrowDown": event.preventDefault(); if (open) setActive(Math.min(active + 1, matches.length - 1)); else { setOpen(true); setActive(0); } break;
-      case "ArrowUp": event.preventDefault(); setActive(Math.max(active - 1, 0)); break;
+      case "ArrowDown": event.preventDefault(); byKey.current = true; if (open) setActive(Math.min(active + 1, matches.length - 1)); else { setOpen(true); setActive(0); } break;
+      case "ArrowUp": event.preventDefault(); byKey.current = true; setActive(Math.max(active - 1, 0)); break;
       // Enter never submits the surrounding form; it picks only an active match.
       case "Enter": event.preventDefault(); if (open && current) toggle(current.id); break;
-      case "Escape": if (open) { event.preventDefault(); event.stopPropagation(); setOpen(false); } break;
+      case "Escape": if (opened && !inline) { event.preventDefault(); event.stopPropagation(); setOpen(false); } break;
       default:
     }
   };
-  return <div className="picker">
+  return <div className={inline ? "picker inline" : "picker"}>
     <label htmlFor={`${id}-input`}>{label}</label>
     {selected.length > 0 && <ul className="picked" aria-label={`Chosen ${label.toLowerCase()}`}>{selected.map((value) => <li key={value}>
       {name(value)}<button type="button" className="quiet" aria-label={`Remove ${name(value)}`} onClick={(event) => {
@@ -60,7 +74,7 @@ export function Picker({ label, options, selected, onChange, single = false, nam
       }}>×</button>
     </li>)}</ul>}
     <input id={`${id}-input`} role="combobox" autoComplete="off" aria-invalid={invalid || undefined} aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-list`}
-      aria-activedescendant={open && current ? `${id}-${current.id}` : undefined} value={query} placeholder={single ? "Choose…" : "Add…"}
+      aria-activedescendant={open && current ? `${id}-${current.id}` : undefined} value={query} placeholder={inline ? "Search…" : single ? "Choose…" : "Add…"}
       onChange={(event) => { setQuery(event.target.value); setOpen(true); setActive(0); }} onKeyDown={onKeyDown}
       // A dialog that opens on this field keeps the list closed until it is used (Dialog). Focus coming back after a single pick (a save re-enables the form) does not reopen the list; a click does (A02-4).
       onFocus={(event) => { if (picked.current) picked.current = false; else if (!event.currentTarget.closest("[data-opening]")) setOpen(true); }} onClick={() => { setOpen(true); }} onBlur={() => { setOpen(false); }} />

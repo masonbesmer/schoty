@@ -3,7 +3,7 @@ import { formatDateTime } from "./time.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { api, data, message } from "./api.ts";
-import { Avatars, DateText, TypeLabel } from "./Badges.tsx";
+import { Avatars, DateText, labelTone, TypeLabel } from "./Badges.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { shortDate } from "./dates.ts";
 import { Alert } from "./forms.tsx";
@@ -30,7 +30,7 @@ function ToolPopover({ label, tooltip, icon, wide = false, children }: { label: 
   const button = useRef<HTMLButtonElement>(null);
   return <>
     <button ref={button} type="button" className="quiet subissues-tool" aria-label={label} {...tip(tooltip)} popoverTarget={`${id}-pop`}>{icon}</button>
-    <Popover id={`${id}-pop`} anchor={button} label={label} className={`head-pop${wide ? " wide" : ""}`}>{children}</Popover>
+    <Popover id={`${id}-pop`} anchor={button} label={label} className={`head-pop${wide ? " wide" : ""}`} align="end">{children}</Popover>
   </>;
 }
 
@@ -52,7 +52,7 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
     {props.has("type") && child.type !== "task" && <TypeLabel types={types} type={child.type} iconOnly />}
     <a className="subissue-title" href={href(target)} {...tip(child.title)} onClick={(event) => { follow(event, target); }}>{child.title}</a>
     <span className="subissue-props">
-      {props.has("labels") && child.labelIds.slice(0, 2).map((label) => <span key={label} className="subissue-pill subissue-label" {...tip(names.label(label))}>
+      {props.has("labels") && child.labelIds.slice(0, 2).map((label) => <span key={label} className="subissue-pill subissue-label" data-tone={labelTone(names.label(label))} {...tip(names.label(label))}>
         <span className="visually-hidden">Label: </span><span className="subissue-pill-text">{names.label(label)}</span></span>)}
       {props.has("labels") && extraLabels && <span className="subissue-pill subissue-label-more" {...tip(extraLabels)}>
         +{child.labelIds.length - 2}<span className="visually-hidden"> more labels: {extraLabels}</span></span>}
