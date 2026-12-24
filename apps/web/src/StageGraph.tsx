@@ -33,7 +33,8 @@ export function StageGraph({ stages, caption, stateLabel }: { stages: GraphStage
     <TableScroll label="Stage graph"><div className="stage-canvas" style={{ inlineSize: 2 * edge + box.width + (columns - 1) * step.x, blockSize: 2 * edge + box.height + (tallest - 1) * step.y }}>
       <ReactFlow nodes={nodes} edges={edges} nodesDraggable={false} nodesConnectable={false} nodesFocusable={false} edgesFocusable={false}
         elementsSelectable={false} panOnDrag={false} zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} preventScrolling={false}
-        proOptions={{ hideAttribution: true }} />
+        // No colour of its own on an arrowhead, so it takes the line's (styles.css .react-flow).
+        defaultMarkerColor={null} proOptions={{ hideAttribution: true }} />
     </div></TableScroll>
     <figcaption className="muted">{caption}</figcaption>
   </figure>;

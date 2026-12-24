@@ -136,7 +136,7 @@ test("P05-013, P05-016, P01-005, P06-009: an error is at its field, takes focus 
   const label = page.getByLabel("New label");
   for (const attempt of ["added", "refused"]) {
     await label.fill(`Focus ${run}`);
-    await page.getByRole("button", { name: "Add label" }).click();
+    await page.getByRole("button", { name: "Create label" }).click();
     if (attempt === "added") {
       await expect(page.locator("#announcer")).toContainText(`Added label Focus ${run}`);
       await expect(label).toBeFocused();

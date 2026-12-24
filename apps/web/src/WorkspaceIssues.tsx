@@ -10,6 +10,7 @@ import { useNamesSettled } from "./IssueTable.tsx";
 import { EmptyState, focusFilter } from "./EmptyState.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { may } from "./may.ts";
+import { NoProjects } from "./NoProjects.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
 import { ViewHead, ViewOptions } from "./ProjectHeader.tsx";
 import { follow, href, navigate, useRoute } from "./route.ts";
@@ -17,7 +18,7 @@ import { tip } from "./tooltip.ts";
 import { parseSort, sortLabel, sorts } from "./display.ts";
 import "./css/board.css";
 import { issueCount } from "./naming.ts";
-import { Loading, SkeletonRows } from "./loading.tsx";
+import { PageLoading, SkeletonRows } from "./loading.tsx";
 import { announce } from "./announce.tsx";
 import { focusAfter } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
@@ -40,7 +41,10 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
   const { chips, filter, setChips } = useURLFilter(projects.map((item) => item.id));
   const base: IssueFilter | undefined = mine ? { kind: "assigned-to-me" } : undefined;
   const query = combine(combine(base, modeFilter[mode]), filter);
+  // Without a project nothing can be listed, filtered or sorted: the page says so and offers the first step (R08b-3).
+  const none = projects.length === 0;
   const issues = useInfiniteQuery({
+    enabled: !none,
     queryKey: key("issues", "workspace", mine ? "mine" : "all", mode, sortKey, filter),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
@@ -60,19 +64,21 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
   // `data-list` puts the header and the list in the page column from the first frame, whatever is under the header (lists.css).
   return <section aria-labelledby="workspace-issues-title" data-list="rows">
     <ViewHead top title={<h1 id="workspace-issues-title" className="view-project">{title}</h1>}
-      tools={<ViewOptions>
+      tools={!none && <ViewOptions>
         <label className="field"><span>Sort</span>
           <select value={sortKey} onChange={(event) => { navigate({ ...route, sort: event.target.value === "newest" ? undefined : event.target.value }, true); }}>
             {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
       </ViewOptions>}>
-      <FilterBar chips={chips} onChange={setChips} base={base} projects={projects.map((item) => item.id)} />
+      {!none && <><FilterBar chips={chips} onChange={setChips} base={base} projects={projects.map((item) => item.id)} />
       {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
-      <ModeSwitch mode={mode} />
+      <ModeSwitch mode={mode} /></>}
     </ViewHead>
+    <h2 className="visually-hidden">Issue list</h2>
+    {none && <NoProjects />}
     {issues.error && <LoadFailed what="The issues" error={issues.error} onRetry={() => issues.refetch()} busy={issues.isFetching} />}
-    {!issues.error && !drawn && <SkeletonRows label="Loading issues…" grouped />}
+    {!none && !issues.error && !drawn && <SkeletonRows label="Loading issues…" grouped />}
     {drawn && !issues.error && items.length === 0 && (filter
       ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>
         Change the filters, or clear them to see every issue.</EmptyState>
@@ -110,6 +116,13 @@ export function Labels() {
     },
     staleTime: 60_000,
   })) });
+  // The page is drawn once every project has answered, so no group arrives above another (R11-6). Once: a project created
+  // later adds a list that waits, which must not take the page and a half-typed name away.
+  const [settled, setSettled] = useState(false);
+  if (!settled && !lists.some((list) => list.isPending)) setSettled(true);
+  const failed = lists.filter((list) => list.isError);
+  /** Labels that were never read: the page may then not say there are none, nor offer to add one that may exist (R10-10). */
+  const missing = failed.some((list) => !list.data);
   const loaded = lists.flatMap((list) => list.data ?? []);
   const shared = [...new Map(loaded.filter((label) => !label.projectId).map((label) => [label.id, label])).values()];
   const groups = [{ id: "", name: "Workspace", labels: shared },
@@ -119,7 +132,9 @@ export function Labels() {
   const action = useAction();
   return <section aria-labelledby="labels-title">
     <ViewHead top title={<h1 id="labels-title" className="view-project">Labels</h1>} />
-    {scopes.length === 0 ? <p className="notice">Managers add labels to their projects, and workspace owners and admins add labels for every project. You don’t manage a project here.</p> : <>
+    {!settled ? <PageLoading>Loading labels…</PageLoading> : <>
+    {failed.length > 0 && <LoadFailed what="The labels" error={failed[0]?.error} onRetry={() => Promise.all(failed.map((list) => list.refetch()))} busy={failed.some((list) => list.isFetching)} />}
+    {missing ? null : scopes.length === 0 ? <p className="notice">Managers add labels to their projects, and workspace owners and admins add labels for every project. You don’t manage a project here.</p> : <>
     <Form className="labels-new" action={action} fieldset={false} submit={() => {
       void action.run(async () => {
         if (!name.trim()) throw fieldError("Enter a name for the label.", "name");
@@ -137,11 +152,10 @@ export function Labels() {
         {scopes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
       <FormError />
-      <button type="submit" disabled={action.busy}>Add label</button>
+      <button type="submit" className="secondary" disabled={action.busy}>Create label</button>
     </Form>
     <p className="muted">{scope ? "A project’s label is offered only in that project." : "A workspace label is offered in every project, also to CSV imports."}</p>
     </>}
-    {lists.some((list) => list.isPending) && <Loading>Loading labels…</Loading>}
     {groups.filter((group) => group.labels.length > 0).map((group) => <section key={group.id || "workspace"} className="labels-group" aria-label={group.name}>
       <h2>{group.name} <span className="count">{group.labels.length}</span></h2>
       <ul className="labels-list">{group.labels.map((label) => {
@@ -149,6 +163,7 @@ export function Labels() {
         return <li key={label.id}><a className="card-label control" data-tone={labelTone(label.name)} href={href(to)} {...tip("Show its issues")} onClick={(event) => { follow(event, to); }}><Dot name={label.name} />{label.name}</a></li>;
       })}</ul>
     </section>)}
-    {!lists.some((list) => list.isPending) && groups.every((group) => group.labels.length === 0) && <p className="muted">No labels yet.</p>}
+    {!missing && groups.every((group) => group.labels.length === 0) && <EmptyState icon="labels" title="No labels yet.">Labels mark issues that belong together across types and statuses.</EmptyState>}
+    </>}
   </section>;
 }

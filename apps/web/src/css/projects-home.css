@@ -35,6 +35,8 @@
 .projects-issues { border-block-start: 1px solid var(--divider); padding-block: .25rem; }
 .projects-issues a { display: grid; grid-template-columns: 5rem minmax(0, 1fr) auto; align-items: center; gap: .75rem; min-block-size: 2.25rem;
   padding-inline: var(--space-4); color: var(--ink); font-size: var(--text-base); }
+/* Inside the row: the panel cuts off what reaches past it. */
+.projects-issues a:focus-visible { outline-offset: -2px; }
 .projects-issue-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .projects-due { display: inline-flex; align-items: center; gap: .25rem; color: var(--muted); font-size: var(--text-base); white-space: nowrap; }
 .projects-more { margin: 0; padding: 0 var(--space-4) .25rem; font-size: var(--text-base); }
@@ -64,6 +66,8 @@
   .projects-go { display: none; }
   /* The key stays: it alone tells two issues of the same title apart (P04-001). */
   .projects-issues a { grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem; }
+  /* One project to a line, so the column has a straight end edge. */
+  .projects-rest { flex-direction: column; }
 }
 
 /* Archived projects: folded at the end, the same links once open. */

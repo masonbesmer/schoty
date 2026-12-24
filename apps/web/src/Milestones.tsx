@@ -19,7 +19,9 @@ import { ProjectHeader, ReadOnlyNote } from "./ProjectHeader.tsx";
 import { tip } from "./tooltip.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 import { href, navigate, type Route } from "./route.ts";
-import { Loading } from "./loading.tsx";
+import { Loading, PageLoading } from "./loading.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
+import { EmptyState } from "./EmptyState.tsx";
 import "./css/lists.css";
 
 type Milestone = components["schemas"]["Milestone"];
@@ -172,10 +174,10 @@ function Notes({ project, milestone, onClose }: { project: Project; milestone: M
       params: { path: { workspace, project: project.id, milestone: milestone.id }, query: { timeZone: timeZone() } }, signal })).markdown,
   });
   return <Dialog title={`Release notes: ${fullName(milestone)}`} onClose={onClose}>
-    {notes.data === undefined ? <Loading>Loading…</Loading> : <>
+    {notes.data === undefined ? notes.error ? <LoadFailed inline what="The release notes" error={notes.error} busy={notes.isFetching} onRetry={() => notes.refetch()} />
+      : <Loading>Loading release notes…</Loading> : <>
       <pre className="release-notes" tabIndex={0} aria-label="Release notes in Markdown">{notes.data}</pre>
       <DialogActions cancel="Close">
-        <CopyButton text={notes.data}>Copy Markdown</CopyButton>
         <button type="button" onClick={() => {
           const url = URL.createObjectURL(new Blob([notes.data], { type: "text/markdown" }));
           const a = document.createElement("a");
@@ -184,6 +186,7 @@ function Notes({ project, milestone, onClose }: { project: Project; milestone: M
           a.click();
           URL.revokeObjectURL(url);
         }}>Download Markdown</button>
+        <CopyButton text={notes.data}>Copy Markdown</CopyButton>
       </DialogActions>
     </>}
   </Dialog>;
@@ -250,8 +253,10 @@ export function Milestones({ project, page = false }: { project: Project; page?:
       </div>
       <div className="milestone-progress">
         <div className="milestone-track" aria-hidden="true">
-          <span className="milestone-done" style={{ inlineSize: share(done) }} />
-          <span className="milestone-canceled" style={{ inlineSize: share(canceled) }} />
+          <span className="milestone-parts">
+            <span className="milestone-done" style={{ inlineSize: share(done) }} />
+            <span className="milestone-canceled" style={{ inlineSize: share(canceled) }} />
+          </span>
           {when?.at !== undefined && <span className="milestone-today" style={{ insetInlineStart: `${String(Math.min(100, Math.max(0, when.at)))}%` }} />}
         </div>
         <p><span>{total === 0 ? "No issues" : `${String(done)} of ${String(total)} done`}{canceled > 0 && `, ${String(canceled)} canceled`}</span>
@@ -289,19 +294,22 @@ export function Milestones({ project, page = false }: { project: Project; page?:
       </div>
     </li>;
   };
-  // On the project page the header sits inside the section, as on the Issues page, so both share one centred column (lists.css).
-  return <section className={page ? "milestones-page plan-page" : "panel"} aria-labelledby="milestones-title">
+  // On the project page the header sits inside the section, as on the Issues page, so both share one column, and `data-list` makes it
+  // the Issues page's own, so the header stays in place from tab to tab (R05-11, lists.css).
+  return <section className={page ? "milestones-page plan-page" : "panel"} data-list={page ? "table" : undefined} aria-labelledby="milestones-title">
     {page && <ProjectHeader project={project} current="milestones" actions={manage && <button type="button" className="head-primary" onClick={create}>New milestone</button>} />}
     {page && project.archivedAt && <ReadOnlyNote project={project} />}
     {action.dialog}
     {/* On the project's Milestones page the header names it: the heading stays for screen readers, one level under the project. */}
     {page ? <h2 id="milestones-title" className="visually-hidden">Milestones</h2> : <h3 id="milestones-title">Milestones</h3>}
     <Alert>{action.error}</Alert>
-    {milestones.isPending && <Loading>Loading milestones…</Loading>}
-    {milestones.data?.length === 0 && <div className="plan-empty">
-      <span className="plan-empty-icon"><NavIcon name="milestones" /></span>
-      <p><strong>No milestones yet.</strong> A milestone is a date the work aims for, such as a release or a sprint; it tracks how much of its work is done.</p>
-    </div>}
+    {milestones.isPending && (page ? <PageLoading>Loading milestones…</PageLoading> : <Loading>Loading milestones…</Loading>)}
+    {milestones.error && !milestones.data && <LoadFailed inline={!page} what="The milestones" error={milestones.error} busy={milestones.isFetching} onRetry={() => milestones.refetch()} />}
+    {/* In Settings the panel has its own New milestone button, right under this. */}
+    {milestones.data?.length === 0 && <EmptyState icon="milestones" title="No milestones yet."
+      action={page && manage && <button type="button" className="secondary" onClick={create}>Create the first milestone</button>}>
+      A milestone is a date the work aims for, such as a release or a sprint; it tracks how much of its work is done.
+    </EmptyState>}
     {all.length > 0 && <p className="plan-summary">
       <span><strong>{open.length}</strong> open</span>
       {late > 0 && <span className="late"><NavIcon name="clock" /><strong>{late}</strong> overdue</span>}
@@ -315,7 +323,7 @@ export function Milestones({ project, page = false }: { project: Project; page?:
       <Head className="plan-group-head">Released and closed <span className="count">{finished.length}</span></Head>
       <ul className="records milestone-list" aria-label="Released and closed milestones">{finished.map(row)}</ul>
     </div>}
-    {manage && !page && <button className="secondary" onClick={create}>New milestone</button>}
+    {manage && !page && milestones.data && <button type="button" className="secondary" onClick={create}>New milestone</button>}
     {editing !== undefined && <MilestoneForm project={project} milestone={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
     {releasingNow && <ReleaseForm project={project} milestone={releasingNow} onClose={() => { setReleasing(undefined); }} />}
     {notes && <Notes project={project} milestone={notes} onClose={() => { setNotes(undefined); }} />}

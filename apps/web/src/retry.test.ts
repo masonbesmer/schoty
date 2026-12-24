@@ -2,11 +2,14 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import { retryInPlace } from "./retry.ts";
 
-/** A query that failed, and what its page is told from then on. */
+/** A query that failed, and what its page draws from then on: React reads the current result when it is told of a change. */
 async function failed(client: QueryClient, key: string, answer: () => Promise<string>) {
   const observer = new QueryObserver(client, { queryKey: [key], queryFn: answer, retry: false });
   const states: string[] = [];
-  observer.subscribe((result) => { states.push(`${result.status}${result.isFetching ? " asking" : ""}`); });
+  observer.subscribe(() => {
+    const result = observer.getCurrentResult();
+    states.push(`${result.status}${result.isFetching ? " asking" : ""}`);
+  });
   await vi.waitFor(() => { expect(observer.getCurrentResult().status).toBe("error"); });
   states.length = 0;
   return { observer, states };

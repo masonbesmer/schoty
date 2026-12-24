@@ -15,6 +15,12 @@ export const runStateLabel: Record<components["schemas"]["AgentRunState"], strin
 
 export const approvalKindLabel: Record<Approval["kind"], string> = { start: "Start", stage: "Stage", merge: "Merge", custom: "Other", question: "Question", plan: "Plan", permission: "Tool outside the plan" };
 
+/** What became of a request, for the run page's Decisions; a question is answered rather than approved. */
+export function decisionLabel({ kind, state }: Pick<Approval, "kind" | "state">): string {
+  return kind === "question" && state === "approved" ? "Answered" : approvalStateLabel[state];
+}
+const approvalStateLabel: Record<Approval["state"], string> = { pending: "Pending", approved: "Approved", rejected: "Rejected", expired: "Expired", canceled: "Canceled" };
+
 /** Agent profiles of the workspace: every member may read them, a guest may not (P12-014). */
 export function useAgentProfiles(enabled = true) {
   const { workspace } = useScope();
@@ -52,6 +58,10 @@ export const runTone: Record<AgentRun["state"], RunTone> = {
 };
 export const stageTone: Record<keyof typeof stageStateLabel, RunTone> = {
   pending: "todo", running: "active", succeeded: "done", failed: "failed", canceled: "canceled",
+};
+
+export const decisionTone: Record<Approval["state"], RunTone> = {
+  pending: "todo", approved: "done", rejected: "failed", expired: "canceled", canceled: "canceled",
 };
 
 /** A run's length in words: "45s", "12 min", "2 h 5 min". */
@@ -104,7 +114,8 @@ export function runOutcome(run: AgentRun, waits: "answer" | "decide" | "wait" = 
   switch (run.state) {
     case "succeeded": return took ? `Finished in ${took}.` : "Finished.";
     case "failed": return `Stopped${took ? ` after ${took}` : ""}${run.error ? `: ${run.error}` : " with an error."}`;
-    case "canceled": return took ? `Stopped after ${took}.` : "Stopped before it started.";
+    // A cancelled run always has an end; only one whose work began has a length.
+    case "canceled": return took && (run.stages ?? []).some((s) => s.startedAt) ? `Stopped after ${took}.` : "Stopped before it started.";
     case "queued": return "It starts once someone approves it.";
     case "ready": return "Waiting for an agent to pick it up.";
     case "leased": return "An agent picked it up and is getting started.";
@@ -191,9 +202,13 @@ export function useIssuesAwaitingApproval() {
   });
 }
 
-/** What the Approvals page lists, for its count in the navigator (P04-004): `more` when issues beyond the first page wait too. */
+/**
+ * What the Approvals page lists, for its count in the navigator (P04-004): `more` when issues beyond the first page wait too.
+ * Nothing until both lists have answered or failed, so the first number shown is the whole one.
+ */
 export function useApprovalCount(): { count: number; more: boolean } {
-  const requests = usePendingApprovals().data?.length ?? 0;
+  const requests = usePendingApprovals();
   const issues = useIssuesAwaitingApproval();
-  return { count: requests + (issues.data?.pages.flatMap((page) => page.items).length ?? 0), more: issues.hasNextPage };
+  if (requests.isPending || issues.isPending) return { count: 0, more: false };
+  return { count: (requests.data?.length ?? 0) + (issues.data?.pages.flatMap((page) => page.items).length ?? 0), more: issues.hasNextPage };
 }

@@ -131,7 +131,7 @@ function usePreferences() {
  * Which notifications reach the person where: folded under the Inbox, or (`page`) a section of Settings › Notifications. Its
  * frame is drawn at once; what it waits for, or could not read, shows inside it.
  */
-export function Preferences({ page = false }: { page?: boolean }) {
+function Preferences({ page = false }: { page?: boolean }) {
   const { workspace } = useScope();
   const key = useKey();
   const { read, query: prefs } = usePreferences();
@@ -202,7 +202,7 @@ function useRules() {
 }
 
 /** Per-project notification levels (ADR 0056). Participating is the default and stores nothing. */
-export function ProjectLevels() {
+function ProjectLevels() {
   const { workspace, projects } = useScope();
   const key = useKey();
   const { read, query: rules } = useRules();

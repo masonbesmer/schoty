@@ -308,7 +308,7 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
         }} /></label>}
       {/* An empty group keeps the checkbox's slot, so every group's name starts at the same place (A17-10). */}
       {selection && group.issues.length === 0 && <span className="row-check" aria-hidden="true" />}
-      <h3 aria-level={2}><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
+      <h3><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
         {/* A group without a status icon keeps the icon's slot, so every grouping's names start at one edge (R02b-30). */}
         <NavIcon name="expand" />{category ? <span className={`row-status status-${category}`}><StatusIcon category={category} /></span> : <span className="row-status group-mark" aria-hidden="true" />}
         <span>{group.label}</span> {loadedOnly

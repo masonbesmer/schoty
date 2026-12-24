@@ -102,6 +102,10 @@ test("admin configuration changes the board and is denied to members", async ({ 
   // A member sees no admin sections and the server rejects admin calls.
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Members" }).click();
+  await expect(page).toHaveTitle("Members · Settings · Schoty");
+  // The form stands under the member table; the link at its top goes there.
+  await page.getByRole("link", { name: "Invite people" }).click();
+  await expect(page.getByLabel("Email")).toBeFocused();
   await page.getByLabel("Email").fill("member@example.test");
   await page.getByRole("button", { name: "Invite" }).click();
   const token = (await page.locator("code.one-time").innerText()).trim();

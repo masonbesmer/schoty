@@ -17,6 +17,16 @@
 .view-head .view-page-name { color: var(--muted); font: 600 var(--text-lg) / calc(28 * var(--px)) var(--display); letter-spacing: -.011em; white-space: nowrap; }
 .view-head :is(h1, h2).view-page-name { padding-inline-start: calc(8 * var(--px)); color: var(--ink); }
 .view-head-actions { display: flex; align-items: center; gap: calc(8 * var(--px)); margin-inline-start: auto; }
+/* A page's crumb in the title's place (Dashboards ›): a whole target on touch, in the row's own padding (R09a-4). On a narrow
+   screen the name goes under it, on two lines when it is long, instead of being cut beside it (R09b-8). */
+@media (pointer: coarse) {
+  .view-head a.view-project { position: relative; }
+  .view-head a.view-project::after { content: ""; position: absolute; inset-inline: 0; inset-block: calc((28 * var(--px) - var(--target)) / 2); }
+}
+@media (max-width: 650px) {
+  .view-head-title:has(> .dash-crumb) { flex-wrap: wrap; }
+  .view-head-title:has(> .dash-crumb) > h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: calc(20 * var(--px)); }
+}
 
 /* The view switcher: a 68×32 group, items 32px, the current one tinted with an edge (--current-ring, styles.css). */
 .view-switch { display: flex; gap: calc(4 * var(--px)); border-radius: var(--radius); }
@@ -461,6 +471,8 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 
 /* Labels page (ADR 0091). */
 .labels-new { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; margin-block-end: 1rem; }
+/* No wider than a project's name needs: the field for the new label leads. */
+.labels-new select { max-inline-size: 16rem; }
 .labels-group h2 { display: flex; gap: .4rem; align-items: baseline; margin: 1rem 0 .5rem; color: var(--ink); font-size: var(--text-base); font-weight: 600; }
 .labels-list { display: flex; flex-wrap: wrap; gap: calc(6 * var(--px)); margin: 0; padding: 0; list-style: none; }
 /* Its chips are the shared label chip (styles.css) at the size of one that is pressed: each is a link to its issues. */

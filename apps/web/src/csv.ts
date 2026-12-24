@@ -213,3 +213,11 @@ export function assignField(mapping: CsvFieldMapping, header: string, field: str
   if (field) next[header] = field;
   return next;
 }
+
+/** What a preview found, in one line above its table: how many rows are ready, or how many have errors. */
+export function previewSummary(rows: { outcome: string }[]): string {
+  const failed = rows.filter((row) => row.outcome !== "valid").length;
+  const total = rows.length;
+  if (failed === 0) return total === 1 ? "1 row is ready to import." : `${String(total)} rows are ready to import.`;
+  return total === 1 ? "The row has errors." : `${String(failed)} of ${String(total)} rows ${failed === 1 ? "has" : "have"} errors.`;
+}

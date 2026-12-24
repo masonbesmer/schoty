@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assign, csvHeaders, csvRecords, distinctHeaders, downloadName, guessMapping, mappingProblem, nameColumns, repeatedColumn, rowError, separatorHint, unreadable } from "./csv.ts";
+import { assign, csvHeaders, csvRecords, distinctHeaders, downloadName, guessMapping, mappingProblem, nameColumns, previewSummary, repeatedColumn, rowError, separatorHint, unreadable } from "./csv.ts";
 
 describe("csvHeaders", () => {
   it("reads the first record only", () => {
@@ -161,5 +161,16 @@ describe("separatorHint (QA A08-5)", () => {
     expect(separatorHint(["Title\tStatus"])).toMatch(/separated by tabs/u);
     expect(separatorHint(["Title", "Status;x"])).toBeUndefined();
     expect(separatorHint(["Title"])).toBeUndefined();
+  });
+});
+
+describe("previewSummary (R05-26)", () => {
+  const rows = (...outcomes: string[]) => outcomes.map((outcome) => ({ outcome }));
+  it("counts the rows that are ready, or those with errors", () => {
+    expect(previewSummary(rows("valid"))).toBe("1 row is ready to import.");
+    expect(previewSummary(rows("valid", "valid"))).toBe("2 rows are ready to import.");
+    expect(previewSummary(rows("valid", "failed"))).toBe("1 of 2 rows has errors.");
+    expect(previewSummary(rows("failed", "valid", "failed"))).toBe("2 of 3 rows have errors.");
+    expect(previewSummary(rows("failed"))).toBe("The row has errors.");
   });
 });

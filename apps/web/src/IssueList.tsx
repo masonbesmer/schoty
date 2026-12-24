@@ -773,8 +773,10 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
         {!perStatus && items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
       <ModeSwitch mode={mode} />
     </ProjectHeader>}
-    {csv ? editable ? <CsvImport project={project} /> : <><h2 id="import-title">Import CSV</h2><ReadOnlyNote project={project} /></>
+    {csv ? editable ? <CsvImport project={project} /> : <><h2 id="import-title" className="visually-hidden">Import CSV</h2><ReadOnlyNote project={project} /></>
       : trash ? <><h2 id="trash-title" className="visually-hidden">Trash</h2>{editable ? <Trash project={project} /> : <p className="notice">Only people who can change issues in {project.name} see its trash and restore from it.{project.archivedAt && " An archived project has to be restored first."}</p>}</> : <>
+      {/* The group heads are its h3. Not "Issues": the header's page name says that already (R10-2). */}
+      <h2 className="visually-hidden">Issue list</h2>
       <ReadOnlyNote project={project} />
       {reorderOff && <p className="muted view-note">{reorderOff}</p>}
       {groupGone && <p className="muted view-note">Not grouped: this page groups by {groupGone}.</p>}

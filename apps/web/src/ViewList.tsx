@@ -142,6 +142,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
       </FilterBar>
       {results.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
     </ViewHead>
+    <h2 className="visually-hidden">Issue list</h2>
     {groupGone && <p className="muted view-note">Not grouped: this view groups by {groupGone}.</p>}
     {results.error && <LoadFailed what="This view’s issues" error={results.error} onRetry={() => results.refetch()} busy={results.isFetching} />}
     {!results.error && !drawn && (tabled ? <div><SkeletonRows label="Loading view…" /></div> : <SkeletonRows label="Loading view…" grouped={view.display.grouping !== "none"} />)}

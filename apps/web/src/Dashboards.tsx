@@ -178,9 +178,9 @@ function DashboardPage({ id }: { id: string }) {
         // The frames come with their content: empty ones would grow one by one where the grid is a single column (ADR 0185).
         : !ready ? !result.error && <PageLoading>Loading dashboard…</PageLoading>
           : <div className="dash-grid" aria-busy={result.isFetching}>{inLayoutOrder(d.widgets).map(({ widget: w, at }) => {
-            const widget = result.data?.version === d.version ? result.data.widgets[at] : undefined;
+            const widget = result.data.version === d.version ? result.data.widgets[at] : undefined;
             return <WidgetBox key={at} id={`widget-${String(at)}`} title={<WidgetTitle widget={w} name={w.viewId ? views.data?.find((v) => v.id === w.viewId)?.name : undefined} />} style={place(w)}>
-              {widget ? <WidgetBody widget={w} result={widget} today={result.data?.today ?? ""} /> : !result.error && <p role="status">This dashboard changed; updating…</p>}
+              {widget ? <WidgetBody widget={w} result={widget} today={result.data.today} /> : !result.error && <p role="status">This dashboard changed; updating…</p>}
             </WidgetBox>;
           })}</div>}
     </>}

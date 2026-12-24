@@ -336,14 +336,14 @@ test("ws 15: a reader is offered nothing the server refuses", async () => {
   await expect(reader.getByText(`Only people who can change issues in ${name} see its trash`)).toBeVisible();
   await go(reader, "page=labels");
   await expect(reader.getByText("You don’t manage a project here.")).toBeVisible();
-  await expect(reader.getByRole("button", { name: "Add label" })).toHaveCount(0);
+  await expect(reader.getByRole("button", { name: "Create label" })).toHaveCount(0);
   await go(reader, `settings=projects&item=${id}`);
   await expect(reader.getByText("You don’t manage this project, so its settings are not shown.")).toBeVisible();
   const own = await call<Row>(reader, "POST", `${ws}/views`, { name: `Mine ${run}`, scope: "personal", query: { filter: { kind: "project", id } }, display: { layout: "list", grouping: "none", columns: [] } });
   await go(reader, `view=${own.id}`);
   await reader.getByRole("button", { name: "View actions" }).click();
   await reader.getByRole("menuitem", { name: "View settings" }).click();
-  await expect(reader.getByLabel("Visible to").locator("option")).toHaveText(["Only the owner"]);
+  await expect(reader.getByLabel("Visible to").locator("option")).toHaveText(["Only me"]);
   expect(refused).toEqual([]);
 });
 

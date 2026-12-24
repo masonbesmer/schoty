@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chipKeys, chipsFromParam, combine, filterProjects, fits, fromFilter, invalidValue, joinFilter, paramFromChips, ruleText, savedFilter, splitFilter, toFilter, type Chip, type IssueFilter } from "./filters.ts";
+import { summary } from "./FilterBar.tsx";
+import { formatDay } from "./time.ts";
 
 const project: IssueFilter = { kind: "project", id: "p1" };
 
@@ -135,5 +137,14 @@ describe("savedFilter (A17-14 e)", () => {
     expect(savedFilter(filter)).toEqual({ chips: [{ field: "type", values: ["bug"] }, { field: "milestone", values: ["m1"] }], other: [{ kind: "not", children: [{ kind: "label", id: "l1" }] }] });
     expect(savedFilter({ kind: "or", children: [project, { kind: "project", id: "p2" }] })).toEqual({ chips: [], other: [] });
     expect(savedFilter(undefined)).toEqual({ chips: [], other: [] });
+  });
+});
+
+describe("a chip's text", () => {
+  it("writes dates as the rest of the app does, not as they are stored", () => {
+    const due = { field: "due-date" as const, label: "Due date", input: "date" as const, operators: ["lte" as const] };
+    expect(summary(due, { field: "due-date", operator: "lte", values: ["2027-06-30"] })).toBe(`Due date on or before ${formatDay("2027-06-30")}`);
+    const points = { field: "custom-field" as const, id: "p", label: "Points", input: "number" as const, operators: ["eq" as const] };
+    expect(summary(points, { field: "custom-field", id: "p", operator: "eq", values: ["3"] })).toBe("Points = 3");
   });
 });

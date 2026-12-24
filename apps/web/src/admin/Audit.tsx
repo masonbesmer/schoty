@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { api, data, pages } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
@@ -22,6 +22,9 @@ const commonTargetTypes = ["issue", "project", "workspace", "workspace_membershi
 
 /** A datetime-local value (in the display time zone, ADR 0095) as an RFC 3339 instant. */
 const instant = (local: string) => local ? fromZonedInput(local) : undefined;
+
+/** A stored name ("project.recurrence_deleted") that takes a new line between its words, not inside one. */
+const Name = ({ text }: { text: string }) => text.split(/(?<=[._])/u).map((part, at) => <Fragment key={at}>{at > 0 && <wbr />}{part}</Fragment>);
 
 /** The end of a long id; the whole of it on hover. */
 const Id = ({ id }: { id: string }) => <code title={id}>{shortId(id)}</code>;
@@ -143,11 +146,11 @@ export function AuditLog() {
             setFilters({ ...filters, actor: id });
           }}>Only this actor<span className="visually-hidden">: {item.actorDisplayName ?? item.actorId}</span></button></>}
           {item.clientIp && <><br /><span className="muted">{item.clientIp}</span></>}</div></td>
-        <td><code>{item.action}</code></td>
+        <td><code><Name text={item.action} /></code></td>
         {/* One line for most events: the name, then its type. An id without a name is cut as an actor's is. */}
         <td><div>{item.targetName ?? (item.targetId && (item.targetType === "workspace_membership" || item.targetType === "user"
           ? <>{unnamedActor({ actorId: item.targetId }, scope)} <Id id={item.targetId} /></> : <Id id={item.targetId} />))}{item.targetType
-          && <span className="muted">{(item.targetName ?? item.targetId) && " ·\u00a0"}{item.targetType}</span>}</div></td>
+          && <span className="muted">{(item.targetName ?? item.targetId) && " ·\u00a0"}<Name text={item.targetType} /></span>}</div></td>
         <td>{Object.keys(item.details).length > 0 && <pre className="details">{detailLines(item.details, names)}</pre>}</td>
       </tr>)}</tbody>
     </table></TableScroll>}

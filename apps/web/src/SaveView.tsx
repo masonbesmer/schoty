@@ -1,5 +1,5 @@
 import type { components } from "@schoty/sdk";
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, versionTag } from "./api.ts";
@@ -29,7 +29,6 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
   const share = useMay(project).configure;
   const refresh = useRefresh();
   const action = useAction();
-  const id = useId();
   const [open, setOpen] = useState(false);
   // The dialog replaces the View options popover, so closing it returns focus to the View options button. It renders in
   // the body: inside the hidden popover it would not be drawn.
@@ -51,11 +50,12 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
           navigate({ workspace, view: view.id });
         });
       }}>
-        <label className="field"><span>Name</span><input name="name" required maxLength={200} data-autofocus /></label>
-        <label className="field"><span>Visible to</span><select name="visibility" defaultValue="personal" aria-describedby={share ? undefined : `${id}-share`}>
-          <option value="personal">Only me</option>{share && <option value="project">Everyone in the project</option>}
+        <label className="field"><span>View name</span><input name="name" required maxLength={200} data-autofocus /></label>
+        {share ? <label className="field"><span>Visible to</span><select name="visibility" defaultValue="personal">
+          <option value="personal">Only me</option><option value="project">Everyone in the project</option>
         </select></label>
-        {!share && <p className="muted" id={`${id}-share`}>Only managers of a project can share a view with everyone in it.</p>}
+          // Nothing to choose: said in words, not as a list of one (R02b-33).
+          : <p className="muted">Only you will see this view. Only managers of a project can share a view with everyone in it.</p>}
         <p className="muted">The saved view opens next; its page has Export CSV.</p>
         <FormError />
         <DialogActions><button type="submit">Save view</button></DialogActions>

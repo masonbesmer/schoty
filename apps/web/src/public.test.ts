@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { publicSource } from "./Public.tsx";
+import { publicSource, publicTitle } from "./Public.tsx";
 
 describe("publicSource", () => {
   it("maps public pages to the public API only", () => {
@@ -11,5 +11,13 @@ describe("publicSource", () => {
     for (const path of ["/p/", "/p/s/", "/p/s/AB", "/p/s/ab", "/p/a/b", "/p/..%2Fme", "/p/s/../../me", "/p/x?y", `/p/${"a".repeat(101)}`]) {
       expect(publicSource(path), path).toBeUndefined();
     }
+  });
+});
+
+describe("publicTitle", () => {
+  it("names the board, or what came of the link", () => {
+    expect(publicTitle({ kind: "ok", board: { name: "Roadmap" } })).toBe("Roadmap · Schoty");
+    expect(publicTitle({ kind: "not-found" })).toBe("Board not found · Schoty");
+    expect(publicTitle({ kind: "error" })).toBe("Public board · Schoty");
   });
 });

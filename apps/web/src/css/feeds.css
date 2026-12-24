@@ -13,18 +13,21 @@
 /* Tools: compact labelled selects and a two-way switch, on one line where they fit. */
 .feed-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0; }
 .feed-tools label { display: inline-flex; align-items: center; gap: .5rem; color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
-.feed-tools select { min-inline-size: 7rem; color: var(--ink); }
+/* A long name in a list is cut in the closed field, so the row of tools does not grow with it. */
+.feed-tools select { min-inline-size: 7rem; max-inline-size: 12rem; color: var(--ink); }
+/* The count keeps its usual room before it is known, so the tools do not move to another line when it arrives. */
+.feed-head > .plan-summary:empty { min-inline-size: min(21rem, 100%); min-block-size: 1lh; }
 /* Narrow: the selects share one row, each under its label, instead of a ragged row each (P28-017). */
 @container (max-width: 45rem) {
   form.feed-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; inline-size: 100%; }
   form.feed-tools label { display: grid; gap: .25rem; }
-  form.feed-tools select { min-inline-size: 0; inline-size: 100%; }
+  form.feed-tools select { min-inline-size: 0; max-inline-size: none; inline-size: 100%; }
 }
 .segmented { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--lane); }
 .segmented button { min-block-size: calc(var(--target) - 6px); min-inline-size: var(--hit); padding: 0 .75rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font-weight: 500; }
 .segmented button:not(:disabled):hover { filter: none; color: var(--ink); }
-/* The one shown is tinted like every current item, inside an accent edge that carries the 3:1 the tint cannot. */
-.segmented button[aria-pressed="true"] { background: var(--accent-subtle); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
+/* The one shown is tinted like every current item (its edge: styles.css, --current-ring). */
+.segmented button[aria-pressed="true"] { background: var(--accent-subtle); color: var(--accent-text); }
 @media (pointer: coarse) { .segmented { padding: 0; } .segmented button { min-block-size: var(--target); } }
 @media (forced-colors: active) { .segmented button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; } }
 
@@ -53,16 +56,14 @@ a.feed-title:hover { text-decoration: underline; text-underline-offset: .2em; }
 a.feed-title:focus-visible { outline: none; }
 a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -2px; }
 .feed-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .875rem; max-block-size: 1.25rem; margin: 0; overflow: hidden; max-inline-size: none;
-  color: var(--faint); font-size: var(--text-sm); line-height: 1.25rem; white-space: nowrap; }
+  color: var(--muted); font-size: var(--text-sm); line-height: 1.25rem; white-space: nowrap; }
 .feed-sub > * { flex: none; }
-.feed-sub strong { color: var(--muted); font-weight: 600; }
+.feed-sub strong { color: var(--muted); font-weight: 500; }
 .feed-key { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 /* Links, buttons and what explains itself on hover (a cut message, a time) sit above the title's row-wide link. */
 .feed-sub :is(a, .info-tip), .feed-aside :is(a, button, time) { position: relative; z-index: 1; }
 .feed-sub a { color: var(--muted); text-decoration: none; }
 .feed-sub a:hover { color: var(--ink); text-decoration: underline; }
-.feed-sub:has(> .info-tip) { max-block-size: calc(24 * var(--px)); }
-.feed-sub .info-tip { min-block-size: calc(24 * var(--px)); }
 /* What is wrong with a run, as words in its colour: in a row here, on the run page and in an issue's Agent runs. */
 .flag, .info-tip.flag { color: var(--muted); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; }
 .flag.warn { color: var(--warn); }
@@ -81,6 +82,10 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 }
 
 /* Agents: state, pull request and update time in fixed slots, so they line up down every group. */
+/* What a run is about gives way when its line is full, with an ellipsis; what is wrong and who asked stay. Nothing is cut above and
+   below, so an explained word's hit area and focus ring reach past the line without making the row taller. */
+.run-row .feed-sub { flex-wrap: nowrap; overflow-x: clip; overflow-y: visible; }
+.run-row .feed-context { position: relative; z-index: 1; flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .run-row-state { min-inline-size: 11.5rem; }
 .run-row-pr { min-inline-size: 4.5rem; }
 .run-row-pr a { display: inline-flex; align-items: center; min-block-size: 24px; color: var(--muted); }
@@ -93,7 +98,8 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 @container (max-width: 56rem) {
   .run-row { flex-wrap: wrap; row-gap: .25rem; }
   .run-row .feed-main { flex-basis: 100%; }
-  .run-row .feed-sub { max-block-size: none; white-space: normal; }
+  .run-row .feed-sub { flex-wrap: wrap; max-block-size: none; overflow: visible; white-space: normal; }
+  .run-row .feed-context { overflow: visible; }
   .run-row .feed-aside { flex-basis: 100%; gap: .75rem; }
   .run-row .feed-aside > :last-child { margin-inline-start: auto; }
   .run-row :is(.run-row-state, .run-row-pr, .feed-time) { min-inline-size: 0; }
@@ -102,7 +108,6 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 
 /* Inbox: unread rows carry a dot and a heavier title; read rows step back. A bulk run opens to its issues. */
 .unread-dot { inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--accent); }
-@media (forced-colors: active) { .unread-dot { forced-color-adjust: none; background: Highlight; } }
 .inbox .feed-row.unread .feed-title { font-weight: 600; }
 .inbox .feed-row.read .feed-title { color: var(--muted); font-weight: 400; }
 .inbox .feed-sub { flex-wrap: nowrap; }
@@ -167,4 +172,4 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 @container (max-width: 48rem) { .inbox .feed-head > .plan-summary { flex: 0 0 100%; min-block-size: 1lh; } }
 @container (min-width: 40.01rem) { .inbox .feed-sub > .feed-time { display: none; } }
 /* The page's title starts where its centred column does, as on Epics and Milestones (P28-016). */
-.page-title:has(+ .feed-page) { inline-size: 100%; max-inline-size: 72rem; margin-inline: auto; }
+.page-title.feed { inline-size: 100%; max-inline-size: 72rem; margin-inline: auto; }

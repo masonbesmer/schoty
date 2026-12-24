@@ -279,6 +279,10 @@ table.issues td.title-cell > a > code { color: var(--muted); }
 .trash-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
 .trash-issue { display: grid; gap: .125rem; flex: 1 1 12rem; min-inline-size: 0; }
 .trash-issue .muted { font-size: var(--text-sm); }
+/* An issue in a list: its title in ink, its key muted, as in every other list (accent is for links in sentences). */
+.trash-issue a.key-title { color: var(--ink); }
+.trash-issue a.key-title:not(:hover) { text-decoration: none; }
+.trash-issue a.key-title > code { color: var(--muted); font-variant-numeric: tabular-nums; }
 .public-page .column { background: var(--sunken); border-radius: var(--radius-lg); padding: .5rem; min-height: 8rem; }
 .column.drop { outline: 2px dashed var(--focus); outline-offset: -2px; }
 .column.unmapped { outline: 1px dashed var(--input-line); outline-offset: -1px; }
@@ -713,7 +717,7 @@ table.events th { font-size: var(--text-sm); font-weight: 500; color: var(--mute
 table.events td.message { min-inline-size: 14rem; white-space: pre-wrap; overflow-wrap: break-word; }
 table.events td.when, table.events td.event-stage { white-space: nowrap; color: var(--muted); }
 /* Narrow: when and which stage on one line, what happened under it at full width (P23-019). */
-@media (max-width: 40rem) {
+@media (max-width: 650px) {
   table.events, table.events tbody { display: block; }
   table.events thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   table.events tr { display: flex; flex-wrap: wrap; gap: 0 .75rem; padding-block: .5rem; border-block-end: 1px solid var(--divider); }
@@ -726,6 +730,7 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .event-links { display: inline-flex; flex-wrap: wrap; gap: .25rem .75rem; }
 .run-facts { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
 .run-facts dt { font-weight: 600; }
+.run-facts dd { margin: 0; }
 /* Run status: a lozenge in the status category pair, a failure in danger (Mark, Not Slab). */
 .tone-backlog { --status-bg: var(--status-backlog-bg); --status-fg: var(--status-backlog-fg); --mark: var(--cat-backlog); }
 .tone-todo { --status-bg: var(--status-todo-bg); --status-fg: var(--status-todo-fg); --mark: var(--cat-todo); }
@@ -737,15 +742,14 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .lozenge .run-state { font-weight: inherit; }
 /* Run page: outcome and next action first; the work in the main column, reference facts beside it (as the issue view). */
 .run-detail { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
-.run-back { margin: -.75rem 0 0; font-size: var(--text-sm); }
+.run-back { margin: 0; font-size: var(--text-sm); }
 .run-back a { display: inline-flex; align-items: center; gap: .125rem; color: var(--muted); text-decoration: none; }
 .run-back a:hover { color: var(--ink); text-decoration: underline; }
 .run-back .icon { transform: scaleX(-1); }
 .run-head { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 1rem 2rem; padding-block-end: 1.25rem; border-block-end: 1px solid var(--divider); }
 .run-title { display: grid; gap: .5rem; min-width: 0; }
-.run-head h2, .run-head p { margin: 0; }
-.run-head h2 { font-size: var(--text-xl); }
-.run-head h2:focus { outline: none; } /* focus lands here for screen readers only (tabindex -1); it is not a control */
+.run-title :is(h1, p) { margin: 0; }
+.run-title h1:focus { outline: none; } /* focus lands here for screen readers only (tabindex -1); it is not a control */
 .run-outcome { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .run-outcome .lozenge { font-size: var(--text-base); padding: .125rem .5rem; }
 .run-actions { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
@@ -756,18 +760,18 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
   .run-aside { padding-inline-start: 1.5rem; border-inline-start: 1px solid var(--divider); }
 }
 .run-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-content: start; min-width: 0; }
-.run-main h3, .run-aside h3 { font-size: var(--text-lg); margin: 0 0 .75rem; }
-.run-main h4 { font-size: var(--text-base); margin: 1.5rem 0 .5rem; }
+.run-main h2 { font-size: var(--text-lg); margin: 0 0 .75rem; }
+.run-main h3 { font-size: var(--text-base); margin: 1.5rem 0 .5rem; }
 .run-aside { align-content: start; }
 .run-aside > section { margin-block-start: 1.75rem; }
-.run-aside h3 { font-size: var(--text-base); }
+.run-aside :is(h2, h3) { font-size: var(--text-base); margin: 0 0 .75rem; }
 .run-aside .run-facts { grid-template-columns: 1fr; gap: 0; }
 .run-aside .run-facts dt { font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
 .run-aside .run-facts dd { margin: 0 0 .75rem; overflow-wrap: anywhere; }
 .run-aside .run-facts dd:last-child { margin-block-end: 0; }
 .run-warn { color: var(--danger); }
 .run-attention { border: 1px solid var(--accent); border-radius: var(--radius-lg); padding: 1rem 1.25rem; }
-.run-attention h3 { margin-block-start: 0; }
+.run-attention .approval-list { margin: 0; }
 /* Pending approvals (R6): one card per decision, on the raised surface like a project card, so each reads as one
    thing to decide rather than a bulleted debug dump. The payload and its hash sit behind "Technical details". */
 /* Capped like a reading column: a card stretched across a 1440px screen puts Approve far from what it approves. */
@@ -820,10 +824,16 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .stage-steps { list-style: none; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .stage-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .6rem .75rem; }
 .stage-steps li + li { border-block-start: 1px solid var(--divider); }
-.stage-steps li > .icon { color: var(--mark); }
+.stage-steps li > strong { font-weight: 600; }
+.stage-steps li > .icon, .run-decision > .icon { color: var(--mark); }
 .stage-state { color: var(--status-fg); font-weight: 500; }
 .stage-meta { min-inline-size: 0; margin-inline-start: auto; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; display: inline-flex; flex-wrap: wrap; gap: 0 .75rem; }
-.run-decisions { padding-inline-start: 1.25rem; display: grid; gap: .75rem; }
+/* Decisions: what was asked and what became of it on one line, the words and the request under it. */
+.run-decisions { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.run-decisions > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.run-decisions > li > p { margin: 0; }
+.run-decision { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .5rem; }
+@container (max-width: 40rem) { .run-decisions .run-facts { grid-template-columns: minmax(0, 1fr); } }
 /* A disclosure drawn with the app's chevron, not the browser's triangle. */
 details.folded > summary { display: flex; align-items: center; gap: .375rem; list-style: none; }
 details.folded > summary::-webkit-details-marker { display: none; }
@@ -846,11 +856,16 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 .grants th:last-child { inline-size: 45%; }
 .stage-graph { margin: 0 0 1rem; }
 .stage-canvas .react-flow { background: transparent; }
-.stage-graph .table-scroll { border: 1px solid var(--divider); border-radius: 6px; }
-.stage-node.react-flow__node { display: grid; place-items: center; padding: .25rem .5rem; overflow-wrap: anywhere; line-height: 1.25; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font-size: .85rem; }
-.stage-node.stage-running { border: 2px solid var(--accent); }
-.stage-node.stage-succeeded { border: 2px solid var(--accent); font-weight: 600; }
-.stage-node.stage-failed, .stage-node.stage-canceled { border: 2px dashed var(--danger); }
+.stage-graph .table-scroll { border: 1px solid var(--divider); border-radius: var(--radius); }
+.stage-node.react-flow__node { display: grid; place-items: center; padding: .25rem .5rem; overflow-wrap: anywhere; line-height: 1.25; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--text-sm); }
+/* A stage's edge has the colour of its mark in the list below; the state is in its words. */
+.stage-node.stage-running { border: 2px solid var(--cat-active); }
+.stage-node.stage-succeeded { border: 2px solid var(--cat-done); }
+.stage-node.stage-failed { border: 2px dashed var(--danger); }
+.stage-node.stage-canceled { border: 2px dashed var(--cat-canceled); }
+/* Nothing can be connected here, so the points for it are not drawn. */
+.stage-canvas .react-flow__handle { opacity: 0; }
+@media (forced-colors: active) { .stage-canvas .react-flow__arrowhead polyline { stroke: CanvasText; fill: CanvasText; } }
 
 /* Calendar and timeline (V5-4) */
 /* One toolbar row under the page header (which already names the view and the mode): the step buttons, the period, then
@@ -1149,6 +1164,7 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 .row-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 /* Beside each other in a table; in a card there is no room for that. */
 .table-scroll:not([data-cards]) td > .row-actions { flex-wrap: nowrap; white-space: nowrap; }
+.as-cards[data-cards] td > .row-actions > .quiet:first-child { margin-inline-start: -.5rem; }
 .issues.members select { inline-size: auto; }
 /* A row without a control is as high as one with a select. */
 .table-scroll:not([data-cards]) > :is(.members, .levels) > tbody > tr > :is(th, td) { block-size: calc(var(--target) + 12 * var(--px)); }
@@ -1164,8 +1180,12 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 /* The panel that opens under a person's row. */
 .table-scroll .detail-row.detail-row > td { position: static; display: table-cell; padding: 0 0 1rem; background: none; box-shadow: none; white-space: normal; font-weight: 400; }
 .table-scroll .detail-row.detail-row > td::before { content: none; }
+/* In cards that cell is the row's first and last at once: neither the card's heading nor its row of buttons. */
+.as-cards[data-cards].with-actions > table > tbody > .detail-row > td:last-child { display: block; padding-block: 0 1rem; font-weight: 400; }
 .person-panel { padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--sunken); }
 .person-panel h3 { margin: 0; }
+.person-panel > .section-head { justify-content: space-between; }
+.account-page.wide .person-panel form { max-width: 36rem; }
 .person-panel > :is(form, .actions, .token-notice) { margin-block-start: 1.25rem; }
 .token-notice > button { margin-block-start: .75rem; }
 .setup-key { inline-size: fit-content; max-inline-size: 100%; }
@@ -1194,9 +1214,11 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 @container settings (min-width: 72rem) {
   .audit th:first-child { inline-size: 12.5rem; }
   .audit th:nth-child(2) { inline-size: 8rem; }
-  .audit th:nth-child(3) { inline-size: 10rem; }
+  .audit th:nth-child(3) { inline-size: 12.25rem; }
+  .audit th:last-child { inline-size: 26%; }
 }
 .audit td:first-child { text-wrap: balance; }
+.audit td > code { white-space: normal; }
 .audit .details { overflow-wrap: anywhere; }
 .publication-issues { max-height: 20rem; overflow-y: auto; }
 .plugin-facts { grid-template-columns: minmax(0, 1fr); margin-block: 1rem; }
@@ -1224,9 +1246,20 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 .picker.inline:not(:focus-within) .picker-options li.active { outline: 0; }
 .picker.inline input, .popover .picker input { font-weight: 400; }
 .notes { list-style: none; margin: 0; padding: 0; }
-.import-form { max-width: 48rem; }
+.notes li + li { margin-block-start: .25rem; }
+/* One column for what the page says and asks; only the preview may be wider. */
+.import-page > :not(.table-scroll) { max-inline-size: 48rem; }
+.import-page p { max-width: none; }
+.import-form > .actions { scroll-margin-block-start: 1rem; }
+.import-summary { font-weight: 600; }
+.import-failed { display: inline-flex; align-items: center; vertical-align: top; gap: calc(4 * var(--px)); color: var(--danger); }
+.import-failed .icon { flex: none; inline-size: calc(14 * var(--px)); block-size: calc(14 * var(--px)); }
+/* The short cells of the preview stay on one line and the notes keep a readable width; the title has the rest. */
+.table-scroll:not([data-cards]) > .import-preview :is(th, td):not(.text) { white-space: nowrap; }
+.table-scroll:not([data-cards]) > .import-preview td.text:last-child { min-inline-size: 16rem; }
+.as-cards[data-cards] > .import-preview > tbody > tr > td:first-child::before { content: "Row "; }
 /* Long unbroken cells (a title without spaces) wrap instead of widening the page. */
-.import-table th[scope=row], .import-table td.text { overflow-wrap: anywhere; }
+.import-table th[scope=row], .import-table td.text { overflow-wrap: anywhere; white-space: normal; }
 
 /* v0.8 (V8-4): checklist progress, reference chips, board background images (ADR 0060, 0061). */
 .checklist { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
@@ -1325,7 +1358,11 @@ a.key-title { gap: .35em; }
 .filter-value { display: grid; gap: .75rem; }
 .filter-value .field-error { max-inline-size: 18rem; margin: 0; color: var(--danger); font-size: var(--text-sm); }
 .filter-editor legend { font-weight: 600; font-size: var(--text-sm); color: var(--muted); padding: 0; }
-.saved-chip .info-tip { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* The button is the whole chip, so all of it can be pressed and its focus ring, drawn inside, follows the chip's edge. */
+.chip.saved-chip:has(> .info-tip) { padding: 0; }
+.saved-chip > .info-tip { display: block; align-self: stretch; max-width: 100%; padding: 0 .75rem; border-radius: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-chip > .info-tip:focus-visible { outline-offset: -2px; }
+@media (pointer: coarse) { .saved-chip > .info-tip { margin-block: -1px; } }
 .filter-editor .filter-bar { margin-block: .25rem 0; }
 
 /* The issue's Activity is in css/activity.css (ADR 0086); comment text as read: */
@@ -1470,9 +1507,6 @@ a.key-title { gap: .35em; }
 .shortcut-list [scope="rowgroup"] { padding-block-start: 1.25rem; color: var(--ink); }
 .shortcut-list :is(th, td) { padding: .4rem .5rem; border-block-end: 1px solid var(--divider); text-align: start; }
 
-/* 2.0 (V20-4): the Epics and epic pages (ADR 0083). */
-.epics li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
-.epics li > a { flex: 1 1 16rem; }
 .progress { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
 .progress progress { width: 6rem; height: .5rem; accent-color: var(--accent); }
 

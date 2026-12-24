@@ -316,7 +316,7 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
     // Passing onto a card inside the column is not leaving it.
     onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(undefined); }} onDrop={drop}>
     {/* The 40px header (ADR 0091; drawn as a quiet lane header by ADR 0133): icon, name, count. */}
-    <h3 aria-level={2} id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
+    <h3 id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
       {status && <StatusIcon category={status.category} />}<span className="column-name">{name}</span>
       {total === undefined && failed ? <span className="visually-hidden"> not loaded</span>
         : <span className="count"><span className="visually-hidden">{" "}</span>{total ?? "…"}{total !== undefined && <span className="visually-hidden"> {total === 1 ? "card" : "cards"}</span>}</span>}
@@ -642,8 +642,10 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
             {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
-        {/* A new board with this board's display and columns and the filter, Epic chip and sort shown now (V21-9). */}
-        {project && view.query && <SaveAsView project={project} save={async (target) => {
+        {view.canEdit && view.query && <HideClosed view={view} />}
+        {/* A new board with this board's display and columns and the filter, Epic chip and sort shown now (V21-9). In the
+            popover's foot, which stays in view (R02b-27). */}
+        {project && view.query && <div className="view-options-foot"><SaveAsView project={project} save={async (target) => {
           const query = view.query ?? {};
           // The background image belongs to this view; another view may not name it.
           const display = { ...view.display };
@@ -654,17 +656,17 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
           }));
           if (board) await copyColumns(workspace, board.columns, made);
           return made;
-        }} />}
-        {view.canEdit && view.query && <HideClosed view={view} />}
+        }} /></div>}
       </ViewOptions>
       {view.canEdit && view.query && <CardProperties view={view} />}
   </>;
   const actions = <>
+    {/* Before New issue, so every project page's header ends with its primary button, at one place (R10-3). */}
+    <ViewMenu view={view} editColumns={board?.canEdit} onEdit={setEditing} />
     {/* The page's primary action, on every board and at every width (ADR 0133, RSP-01). On a project's default board a new
         issue starts in the backlog, which the board leaves out; the "Created … in …" note then offers Move to board (A17-17). */}
     {/* Only where the reader may create issues: a project viewer or guest commenter gets none (A03-1). */}
     {canAdd && <button type="button" className="head-primary" onClick={() => { setEditing("issue"); }}>New issue</button>}
-    <ViewMenu view={view} editColumns={board?.canEdit} onEdit={setEditing} />
   </>;
   const projectPage = readable.find((item) => item.id === project);
   return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap">
@@ -684,6 +686,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {queried && filtered.error && <LoadFailed what="The matching issues" error={filtered.error} onRetry={() => filtered.refetch()} busy={filtered.isFetching} />}
     {(columns.isPending || (board && board.columns.length > 0 && !settled.types)) && <SkeletonBoard label="Loading board…" />}
     {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
+    {board && board.columns.length > 0 && <h2 className="visually-hidden">Columns</h2>}
     {/* The columns scroll in their own area; it takes focus so the keyboard can scroll it too (WCAG 2.1.1, A00-1). */}
     {board && board.columns.length > 0 && settled.types && !unanswered && narrow && <ColumnStrip board={area} heads={[...board.columns, ...heads[UNMAPPED] ? [{ id: UNMAPPED, name: "Unmapped" }] : []]
       .map(({ id, name }) => ({ id, name, total: heads[id]?.total, category: heads[id]?.category, failed: heads[id]?.failed }))} />}

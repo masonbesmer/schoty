@@ -104,13 +104,15 @@ const named = (spec: Spec | undefined, chip: Chip) => spec !== undefined
 /** The text of a chip whose names are still loading: its field, where that is known, and a bar where the values go. */
 const Waiting = ({ label }: { label?: string | undefined }) => <><span className={label ? undefined : "visually-hidden"}>{label ? `${label}:` : "Filter"}</span><span className="skeleton-line" aria-hidden="true" /></>;
 
-function summary(spec: Spec | undefined, chip: Chip) {
+/** What a chip says: its field, how it compares and its values, dates as everywhere else ("Due date on or before Jun 30, 2027"). */
+export function summary(spec: Spec | undefined, chip: Chip) {
   const label = spec?.label ?? (chip.field === "custom-field" ? "Field" : chip.field);
   if (!spec || spec.input === "values") {
     const names = pickedOptions(spec?.options ?? [], chip.values).map((value) => spec?.options?.find((option) => option.id === value)?.label ?? "Unknown");
     return `${label}: ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${String(names.length - 2)}` : ""}`;
   }
-  const value = spec.input === "datetime" ? formatDateTime(chip.values[0] ?? "") : chip.values[0] ?? "";
+  const stored = chip.values[0] ?? "";
+  const value = spec.input === "datetime" ? formatDateTime(stored) : spec.input === "date" && stored ? formatDay(stored) : stored;
   const words = spec.input === "date" || spec.input === "datetime" ? dateWords : numberWords;
   return `${label} ${words[chip.operator ?? "eq"] ?? ""} ${spec.input === "text" || spec.input === "url" ? `“${value}”` : value}`;
 }

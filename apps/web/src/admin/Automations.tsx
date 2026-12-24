@@ -206,8 +206,9 @@ export function Automations({ project }: { project: Project }) {
   </section>;
 }
 
+const px = (length: number) => `${String(length)}px` as `${number}px`;
 /** What the button for the whole graph shows: small rules at their own size, long ones down to a fifth (A10-2, P19-015). */
-const fit = { padding: { top: `${room.top}px`, right: `${room.right}px`, bottom: `${room.bottom}px`, left: `${room.left}px` }, minZoom: 0.2, maxZoom: 1 } as const;
+const fit = { padding: { top: px(room.top), right: px(room.right), bottom: px(room.bottom), left: px(room.left) }, minZoom: 0.2, maxZoom: 1 } as const;
 
 function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Project; rule: Rule; editable: boolean; onDirty: (dirty: boolean) => void; onClose: () => void }) {
   const { workspace } = useScope();
