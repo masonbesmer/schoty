@@ -1,5 +1,6 @@
 import type { RichTextDoc } from "@schoty/sdk";
 import { textColorName } from "@schoty/editor/colors";
+import { formulaBudget } from "@schoty/editor/formula";
 import { Component, Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { Formula } from "./Formula.tsx";
@@ -37,7 +38,7 @@ export class RichBoundary extends Component<{ doc: RichTextDoc | undefined; chil
   }
   override render() {
     if (!this.state.failed) return this.props.children;
-    const words = plainText((this.props.doc?.content ?? []) as RichNode[]);
+    const words = plainText(this.props.doc?.content ?? []);
     return <div className="rich-text">
       <p className="muted">This text could not be shown with its formatting.</p>
       {words && <p style={{ whiteSpace: "pre-wrap" }}>{words}</p>}
@@ -112,6 +113,7 @@ export function RichView(props: RichViewProps) {
 type RichViewProps = { doc: RichTextDoc; image?: ((src: string) => string | undefined) | undefined; issueLink?: IssueLink | undefined };
 
 function RichBody({ doc, image, issueLink }: RichViewProps) {
+  const formulas = formulaBudget();
   const render = (node: RichNode, at: number, depth: number, code = false, wide = true): ReactNode => {
     if (depth > MAX_DEPTH) return <Fragment key={at}>{plainText([node])}</Fragment>;
     const wides = node.type === "tableRow" ? spanned(node) : [];
@@ -135,8 +137,8 @@ function RichBody({ doc, image, issueLink }: RichViewProps) {
       case "paragraph": return <p key={at} style={align(node)}>{children}</p>;
       // A heading reads as one in the comment box and once posted, without entering the page's outline (A05-1).
       case "heading": return <p key={at} style={align(node)} className="rich-heading" data-level={typeof node.attrs?.level === "number" ? node.attrs.level : 1}>{children}</p>;
-      case "inlineMath": return <Formula key={at} latex={text(node.attrs?.latex) ?? ""} />;
-      case "blockMath": return <Formula key={at} block latex={text(node.attrs?.latex) ?? ""} />;
+      case "inlineMath": return <Formula key={at} latex={text(node.attrs?.latex) ?? ""} plain={!formulas.next(text(node.attrs?.latex) ?? "")} />;
+      case "blockMath": return <Formula key={at} block latex={text(node.attrs?.latex) ?? ""} plain={!formulas.next(text(node.attrs?.latex) ?? "")} />;
       case "bulletList": return <ul key={at}>{children}</ul>;
       case "orderedList": return <ol key={at} start={listStart(node.attrs?.start)} type={listType(node.attrs?.type)}>{children}</ol>;
       case "taskList": return <ul key={at} className="task-list">{children}</ul>;

@@ -1,4 +1,4 @@
-import { Extension, Mark, Node, textblockTypeInputRule, type Editor, type Extensions, type JSONContent } from "@tiptap/core";
+import { Extension, Mark, Node, textblockTypeInputRule, type Editor, type Extensions, type JSONContent, type NodeViewRendererProps } from "@tiptap/core";
 import CodeBlock from "@tiptap/extension-code-block";
 import Highlight from "@tiptap/extension-highlight";
 import Image, { type ImageOptions } from "@tiptap/extension-image";
@@ -14,7 +14,7 @@ import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 import katex from "katex";
-import { drawFormula } from "./formula.ts";
+import { drawFormula, formulaBudget } from "./formula.ts";
 import { IssueKeys, type ResolveIssueKey } from "./issue-keys.ts";
 import { normalizeLanguage } from "./languages.ts";
 import { MarkdownPaste } from "./markdown.ts";
@@ -429,8 +429,21 @@ const DocumentLimits = Extension.create<{ onRefused: ((limit: DocumentLimit) => 
   },
 });
 
-/** The formula nodes in the extension's own markup, drawn within the limits of `drawFormula` (REV1-1). */
-const formulaView = (kind: "inline-math" | "block-math") => () => ({ node }: { node: PMNode }) => {
+/** Where the formulas stand that a document draws, within what one text may cost (`formulaBudget`). */
+const drawnFormulas = new WeakMap<PMNode, Set<number>>();
+function drawsFormula(doc: PMNode, at: number): boolean {
+  let drawn = drawnFormulas.get(doc);
+  if (!drawn) {
+    const found = new Set<number>();
+    const budget = formulaBudget();
+    doc.descendants((node, pos) => { if ((node.type.name === "inlineMath" || node.type.name === "blockMath") && budget.next(String(node.attrs["latex"] ?? ""))) found.add(pos); });
+    drawnFormulas.set(doc, drawn = found);
+  }
+  return drawn.has(at);
+}
+
+/** The formula nodes in the extension's own markup, drawn within the limits of formula.ts (REV1-1). */
+const formulaView = (kind: "inline-math" | "block-math") => () => ({ node, view, getPos }: Pick<NodeViewRendererProps, "node" | "view" | "getPos">) => {
   const block = kind === "block-math";
   const latex = String(node.attrs["latex"] ?? "");
   const dom = document.createElement(block ? "div" : "span");
@@ -439,7 +452,8 @@ const formulaView = (kind: "inline-math" | "block-math") => () => ({ node }: { n
   dom.dataset["latex"] = latex;
   const box = block ? dom.appendChild(document.createElement("div")) : dom;
   if (block) box.className = "block-math-inner";
-  if (!drawFormula(katex, box, latex, false)) dom.classList.add(`${kind}-error`);
+  if (!drawsFormula(view.state.doc, getPos() ?? -1)) box.textContent = latex;
+  if (box.textContent || !drawFormula(katex, box, latex, false)) dom.classList.add(`${kind}-error`);
   return { dom };
 };
 const BoundedInlineMath = InlineMath.extend({ addNodeView: formulaView("inline-math") });

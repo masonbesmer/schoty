@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import katex from "katex";
 import type { Editor } from "@tiptap/core";
-import { drawFormula, MAX_FORMULA } from "../src/formula.ts";
+import { drawFormula, formulaBudget, formulaCost, MAX_FORMULAS } from "../src/formula.ts";
 import { createSchotyEditor } from "../src/index.ts";
 
 const nested = (levels: number) => "{".repeat(levels) + "x" + "}".repeat(levels);
@@ -11,8 +11,8 @@ const draw = (latex: string) => {
 };
 
 describe("formulas anyone may write and everyone opens (REV1-1)", () => {
-  it("draws an ordinary formula, also one that is wrong or defines a macro", () => {
-    for (const latex of ["a^2 + b^2", "\\frac{1}{2}", "\\foo{", "\\newcommand{\\R}{\\mathbb{R}} x \\in \\R", "\\begin{aligned}a&=b\\\\c&=d\\end{aligned}"]) {
+  it("draws an ordinary formula, also one that is wrong", () => {
+    for (const latex of ["a^2 + b^2", "\\frac{1}{2}", "\\foo{", "\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}", "\\begin{aligned}a&=b\\\\c&=d\\end{aligned}"]) {
       const { drawn, box } = draw(latex);
       expect(drawn, latex).toBe(true);
       expect(box.querySelector(".katex, .katex-error"), latex).not.toBeNull();
@@ -33,17 +33,43 @@ describe("formulas anyone may write and everyone opens (REV1-1)", () => {
     expect(box.innerHTML).toBe("x");
   });
 
-  it("shows the source of one too long, or nested deeper than a browser lays out", () => {
-    expect(draw("x+".repeat(MAX_FORMULA / 2)).drawn).toBe(true);
-    expect(draw("x+".repeat(MAX_FORMULA / 2) + "x").drawn).toBe(false);
-    expect(draw("x^{".repeat(20) + "x" + "}".repeat(20)).drawn).toBe(true);
-    expect(draw("\\frac{".repeat(300) + "x" + "}{y}".repeat(300)).drawn).toBe(false);
+  it("shows the source of one too long, or nested too deep, without asking KaTeX", () => {
+    const render = vi.fn();
+    const refused = (latex: string) => !drawFormula({ render }, document.createElement("span"), latex, false) && render.mock.calls.length === 0;
+    expect(refused("x+".repeat(2000))).toBe(true);
+    expect(refused("x".repeat(10_000))).toBe(true);
+    expect(refused("\\frac{".repeat(25) + "x" + "}{y}".repeat(25))).toBe(true);
+    expect(refused("\\begin{matrix}" + "&".repeat(400) + "\\end{matrix}")).toBe(true);
   });
 
-  it("does not hang on macros that write a lot", () => {
-    const started = performance.now();
-    for (const define of ["\\def\\a", "\\gdef\\a", "\\newcommand{\\a}"]) draw(`${define}{${"x".repeat(1500)}}${"\\a".repeat(900)}`);
-    expect(performance.now() - started).toBeLessThan(5000);
+  it("shows the source of one that comes out nested too deep for a browser's layout", () => {
+    expect(draw("\\displaystyle ".repeat(20) + "x").drawn).toBe(true);
+    expect(draw("\\displaystyle ".repeat(100) + "x").drawn).toBe(false);
+  });
+
+  it("does not run macros a formula defines: 900 uses of a long one hang the page", () => {
+    for (const define of ["\\def\\a", "\\gdef\\a", "\\edef\\a", "\\newcommand{\\a}", "\\renewcommand{\\a}", "\\providecommand{\\a}"]) expect(draw(`${define}{xx}\\a`).drawn, define).toBe(false);
+    expect(draw("\\let\\a=x \\a").drawn).toBe(false);
+    // Commands that only start alike are not definitions.
+    expect(draw("a \\leq b \\left( x \\right)").drawn).toBe(true);
+  });
+
+  it("counts about as many elements as KaTeX makes, never far too few", () => {
+    for (const latex of ["x", "x+x", "\\frac12", "x^2_3", "\\sum_i^n", "\\vec x", "\\sqrt x", "\\TeX", "\\pmod3", "\\begin{matrix}&&&&\\end{matrix}", "\\begin{matrix}\\\\\\\\\\\\\\end{matrix}", "\\text{ééé}", "\\left(x\\right)"]) {
+      const { box } = draw(latex.repeat(5));
+      expect(formulaCost(latex.repeat(5)) * 1.5, latex).toBeGreaterThan(box.querySelectorAll("*").length);
+    }
+  });
+
+  it("draws the formulas of a text in order until it has drawn as much as one text may", () => {
+    const cost = formulaCost("x^2");
+    const budget = formulaBudget();
+    const drawn = Array.from({ length: 1000 }, () => budget.next("x^2"));
+    expect(drawn.filter(Boolean)).toHaveLength(Math.floor(MAX_FORMULAS / cost));
+    expect(drawn.lastIndexOf(true)).toBeLessThan(drawn.indexOf(false));
+    // Nothing is free: a text of empty formulas ends too.
+    const empty = formulaBudget();
+    expect(Array.from({ length: 1000 }, () => empty.next("")).includes(false)).toBe(true);
   });
 
   it("does not follow links or load images a formula names, and caps its sizes", () => {
@@ -58,7 +84,6 @@ describe("the editor's formula nodes", () => {
   afterEach(() => { editor?.destroy(); editor = undefined; });
 
   it("open with a formula KaTeX fails on, keep its source and draw the others", () => {
-    const quiet = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const element = document.createElement("div");
     const latex = nested(2000);
     editor = createSchotyEditor({ element, doc: { type: "doc", schemaVersion: 1, content: [
@@ -70,6 +95,14 @@ describe("the editor's formula nodes", () => {
     expect(inline.map((node) => [node.dataset["latex"] === latex, node.querySelector(".katex") !== null])).toEqual([[false, true], [true, false]]);
     expect(block.map((node) => [node.dataset["latex"] === latex, node.querySelector(".katex") !== null])).toEqual([[true, false], [false, true]]);
     expect(block[0]?.textContent).toBe(latex);
-    quiet.mockRestore();
+  });
+
+  it("draw as much as one text may cost, and show the rest as source", () => {
+    const element = document.createElement("div");
+    const latex = "x+".repeat(200);
+    editor = createSchotyEditor({ element, doc: { type: "doc", schemaVersion: 1, content: Array.from({ length: 5 }, () => ({ type: "blockMath", attrs: { latex } })) } });
+    const drawn = () => [...(editor?.view.dom.querySelectorAll('[data-type="block-math"]') ?? [])].map((node) => node.querySelector(".katex") !== null);
+    expect(drawn()).toEqual([true, true, false, false, false]);
+    expect(editor.view.dom.querySelectorAll('[data-type="block-math"]')[4]?.textContent).toBe(latex);
   });
 });

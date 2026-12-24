@@ -284,14 +284,22 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   await page.getByRole("button", { name: "idea 1", exact: true }).click();
   await expect(page.getByRole("region", { name: "idea", exact: true }).getByRole("listitem", { name: new RegExp(`Unreachable ${run}, idea$`, "u") })).toBeVisible();
 
-  // Under a coarse pointer the checkbox and "…" are always shown, with 44px targets; 375px stays axe-clean.
+  // Under a coarse pointer "…" is always shown. The narrow list keeps no checkbox gutter (ADR 0183): Select in the row's menu
+  // starts a selection, and the checkboxes stand while one is on, with 44px targets. 375px stays axe-clean in both states.
   const touch = await (await browser.newContext({ baseURL: base, viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, storageState: await page.context().storageState() })).newPage();
   await touch.goto(list);
   const touchRow = touch.locator(".issue-row[data-issue]").filter({ has: touch.locator("code", { hasText: full.key }) });
-  await expect(touchRow.locator(".row-check")).toHaveCSS("opacity", "1");
-  expect((await touchRow.locator(".row-check").boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-  await expect(touchRow.getByRole("button", { name: `Actions for ${full.key}` })).toHaveCSS("opacity", "1");
+  const touchCheck = touchRow.locator(".row-check");
+  const touchActions = touchRow.getByRole("button", { name: `Actions for ${full.key}` });
+  await expect(touchActions).toHaveCSS("opacity", "1");
+  await expect(touchCheck).toBeHidden();
   await axe(touch, "issue rows at 375px, coarse pointer");
+  await touchActions.tap();
+  await touch.getByRole("menuitem", { name: "Select", exact: true }).tap();
+  await expect(touchCheck.getByRole("checkbox")).toBeChecked();
+  await expect(touchCheck).toHaveCSS("opacity", "1");
+  expect((await touchCheck.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await axe(touch, "issue rows at 375px with a selection, coarse pointer");
   await touch.context().close();
 });
 
@@ -854,7 +862,7 @@ test("V21-9: Save as view from Issues makes a list view listed under its project
 test("Issues page: a failed issue-types request says so and can be tried again; an empty filter result offers Clear filters", async ({ page }) => {
   const workspace = await setup(page);
   const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
-    { slug: `failed-${run}`, key: `X${run.toUpperCase()}`, name: `Failed ${run}`, visibility: "private" }, {}, 201)).id;
+    { slug: `failed-${run}`, key: `J${run.toUpperCase()}`, name: `Failed ${run}`, visibility: "private" }, {}, 201)).id;
   await call(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Shown ${run}` }, once(), 201);
   const types = `**/api/v4/workspaces/*/projects/${project}/issue-types*`;
   await page.route(types, (route) => route.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Internal error.", status: 500 }) }));

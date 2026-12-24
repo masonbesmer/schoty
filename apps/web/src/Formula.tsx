@@ -17,21 +17,21 @@ const load = () => loading ??= Promise.all([import("katex"), import("katex/dist/
  * both. KaTeX writes its own generated markup (errors included), never the text as HTML. A formula that is too long, too
  * deep or that KaTeX fails on (`drawFormula`) stays its LaTeX text, so nobody can write one that breaks the page for others.
  */
-export function Formula({ latex, block = false }: { latex: string; block?: boolean }) {
+export function Formula({ latex, block = false, plain = false }: { latex: string; block?: boolean; /** Its text has drawn as many formulas as it may (`formulaBudget`): this one stays its source. */ plain?: boolean }) {
   const [module, setModule] = useState(katex);
   /** The formula that could not be drawn, if any. */
   const [refused, setRefused] = useState<string>();
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (module) return;
+    if (module || plain) return;
     let live = true;
     load().then((loaded) => { if (live) setModule(() => loaded); }, () => undefined);
     return () => { live = false; };
-  }, [module]);
+  }, [module, plain]);
   useLayoutEffect(() => {
-    if (module && box.current && !drawFormula(module, box.current, latex, block)) setRefused(latex);
-  }, [module, latex, block]);
-  if (!module || refused === latex) return block ? <pre className="math-source"><code>{latex}</code></pre> : <code className="math-source">{latex}</code>;
+    if (module && !plain && box.current && !drawFormula(module, box.current, latex, block)) setRefused(latex);
+  }, [module, latex, block, plain]);
+  if (!module || plain || refused === latex) return block ? <pre className="math-source"><code>{latex}</code></pre> : <code className="math-source">{latex}</code>;
   const set = (element: HTMLElement | null) => { box.current = element; };
   return block ? <div ref={set} data-type="block-math" data-latex={latex} /> : <span ref={set} data-type="inline-math" data-latex={latex} />;
 }

@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { Conflict } from "./Conflict.tsx";
 import { useLeaveGuard } from "./leave.ts";
 import { sameDoc } from "./richtext.ts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { ScheduleFlags, markLabel } from "./Schedule.tsx";
@@ -136,6 +136,8 @@ function DashboardPage({ id }: { id: string }) {
   const result = useQuery({
     queryKey: key("dashboard", id, "data", d?.version, zone),
     enabled: Boolean(d),
+    // Someone else's change makes a new version: the frames stay while its data is read, and each says that it is updating.
+    placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/dashboards/{dashboard}/data", {
       params: { path: { workspace, dashboard: id }, query: { timeZone: zone } }, signal,
     })),
