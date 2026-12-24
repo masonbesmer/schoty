@@ -42,6 +42,22 @@ export function useSettled(issue: { id: string; projectId: string } | undefined)
   return id !== undefined && settled === id;
 }
 
+/** How long a page waits for names when one of its lookups does not answer at all: neither with them nor with a failure. */
+export const LOOKUP_LIMIT_MS = 8000;
+
+/** Calls `end` once a wait has lasted as long as a page waits; returns how to call it off. */
+export function limitWait(end: () => void): () => void {
+  const timer = setTimeout(end, LOOKUP_LIMIT_MS);
+  return () => { clearTimeout(timer); };
+}
+
+/** Whether `waiting` has lasted LOOKUP_LIMIT_MS without a break in this `visit`. It stays so for the visit. */
+export function useOverdue(waiting: boolean, visit = ""): boolean {
+  const [over, setOver] = useState<string>();
+  useEffect(() => waiting ? limitWait(() => { setOver(visit); }) : undefined, [waiting, visit]);
+  return over === visit;
+}
+
 /** What the rule below reads of a query's result. */
 export type Lookup = { data: unknown; isFetched: boolean; isFetching: boolean; fetchStatus: "fetching" | "paused" | "idle"; refetch: () => unknown };
 
@@ -70,12 +86,14 @@ export type Missing = { busy: boolean; retry: () => unknown };
 
 /**
  * The wait for the names a page is drawn with (labels, people, milestones, issue types): it ends once, with the first answer
- * or failure of each, and does not come back during the visit (ADR 0188). `known` is whether the page knows yet which
- * lookups it needs. Names that could not be read are `missing`: the page shows without them and offers to try again
- * (`NamesMissing`).
+ * or failure of each, or after LOOKUP_LIMIT_MS when one does not answer at all, and does not come back during the visit (ADR
+ * 0188). `known` is whether the page knows yet which lookups it needs. Names that could not be read are `missing`: the page
+ * shows without them and offers to try again (`NamesMissing`). Those still on their way are neutral words until they come.
  */
 export function useLookups(lookups: Lookup[], known = true, visit = ""): { settled: boolean; missing: Missing | undefined } {
-  const settled = useOnce(known && answered(lookups), visit);
+  const waiting = known && !answered(lookups);
+  const overdue = useOverdue(waiting, visit);
+  const settled = useOnce(known && (!waiting || overdue), visit);
   const failed = unanswered(lookups);
   return { settled, missing: failed.length === 0 ? undefined
     : { busy: failed.some((query) => query.isFetching), retry: () => Promise.all(failed.map((query) => query.refetch())) } };

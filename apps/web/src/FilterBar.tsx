@@ -384,7 +384,7 @@ export function SaveToView({ view, chips }: { view: SavedView; chips: Chip[] }) 
   if (!view.canEdit || !view.query || chips.length === 0) return null;
   const query = view.query;
   return <>
-    <button type="button" disabled={action.busy} onClick={() => void action.run(async () => {
+    <button type="button" className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
       data(await api.PUT("/workspaces/{workspace}/views/{view}", {
         params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } },
         body: { name: view.name, scope: view.scope, ...(view.scopeId && { scopeId: view.scopeId }), display: view.display,

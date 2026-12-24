@@ -9,7 +9,7 @@ import { focusNext } from "./focus.ts";
 import { fieldValueText, groupsOf, shownFields, useNames, type Selection } from "./IssueTable.tsx";
 import type { FieldDefinition, Grouping } from "./grouping.ts";
 import { rowColumns, type Column } from "./display.ts";
-import { categoryRank, docText, isLate, priorityLabel, statusUnread, useMilestonesOf, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
+import { categoryRank, docText, isLate, priorityLabel, statusName, statusUnread, useMilestonesOf, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { ruleReasons } from "./rules.ts";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, rowClick, useRoute, follow } from "./route.ts";
@@ -163,7 +163,7 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
         <span className="row-fold-meta">
           {has("start-date") && issue.startDate && <span><span className="row-date-name">Start </span><DateText value={issue.startDate} /></span>}
           {has("due-date") && issue.dueDate && <span className={late ? "row-due overdue" : undefined}>{late && <NavIcon name="clock" />}<span className="visually-hidden">{late ? "Overdue, due: " : "Due: "}</span><DateText value={issue.dueDate} tooltip={late ? "Overdue, due" : undefined} /></span>}
-          {has("assignees") && issue.assigneeIds.length > 0 && <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} limit={2} />}
+          {has("assignees") && issue.assigneeIds.length > 0 && <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} limit={2} beside />}
         </span>
       </span>
       {/* Custom fields shown as properties have columns only on a wide list (lists.css): where those are dropped, the ones
@@ -197,7 +197,7 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
         {children && children.total > 0 && <span className="row-children" {...tip("Sub-issues done")}>
           {children.done}/{children.total}<span className="visually-hidden"> sub-issues done</span></span>}
         <Checklist checklist={issue.checklist} />
-        {has("labels") && issue.labelIds.length > 0 && <span className="row-labels"><LabelChips names={issue.labelIds.map(names.label)} limit={3} /></span>}
+        {has("labels") && issue.labelIds.length > 0 && <span className="row-labels"><LabelChips names={issue.labelIds.map(names.label)} limit={3} fit /></span>}
         {fields.map((field) => {
           const text = fieldValueText(issue, field.id, names);
           return text && <span key={field.id} className="row-field" {...tip(field.definition.name)}><span className="visually-hidden">{field.definition.name}: </span>{text}</span>;
@@ -252,19 +252,21 @@ async function createIn(workspace: string, project: Project, title: string, targ
 }
 
 /** The inline title field of a group's "+" (ADR 0084): Enter creates the issue in the group's status, Escape closes. */
-function QuickAdd({ project, group, names, onClose, onCreated }: {
-  project: Project; group: RowGroup & { status: WorkflowStatus }; names: Names; onClose: () => void; onCreated?: ((issue: Issue) => void) | undefined;
+function QuickAdd({ project, group, onClose, onCreated }: {
+  project: Project; group: RowGroup & { status: WorkflowStatus }; onClose: () => void; onCreated?: ((issue: Issue) => void) | undefined;
 }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const [title, setTitle] = useState("");
+  // The project's own, not the names of the issues shown: there are none in a new project.
+  const types = useProjectTypes(project.id).data;
   return <Form className="row-add" action={action} fieldset={false} submit={() => {
     void action.run(async () => {
       const { issue, stopped } = await createIn(workspace, project, title.trim(), group.status);
       onCreated?.(issue);
       await refresh();
-      const where = names.status(issue);
+      const where = statusName(types, issue);
       announce(stopped ? `Created ${issue.key} in ${where}; ${stopped}` : `Created ${issue.key} in ${where}.`, { failure: Boolean(stopped) });
       onClose();
     });
@@ -279,8 +281,8 @@ function QuickAdd({ project, group, names, onClose, onCreated }: {
 /** A status group's own next page (the Issues page): how many issues it has not loaded yet, and how to load them. */
 export type GroupMore = { remaining: number; page: number; busy: boolean; load: () => void };
 
-function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, project, children, selection, onCreated, more, note }: {
-  group: RowGroup; count: number; loadedOnly?: boolean | undefined; names: Names; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
+function Group({ group, grouping, count, loadedOnly = false, collapsed, onToggle, project, children, selection, onCreated, more, note }: {
+  group: RowGroup; grouping: Grouping; count: number; loadedOnly?: boolean | undefined; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
   onCreated?: ((issue: Issue) => void) | undefined; more?: GroupMore | undefined; note?: string | undefined;
 }) {
   const id = useId();
@@ -298,6 +300,8 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
   const all = selection !== undefined && group.issues.length > 0 && group.issues.every((issue) => selection.selected.has(issue.id));
   const status = group.status;
   const category = group.category;
+  const byStatus = grouping === "status";
+  const priority = grouping === "priority" ? group.key as Issue["priority"] : undefined;
   return <section className="view-group issue-group" aria-label={group.label}>
     <div className="group-head">
       {selection && group.issues.length > 0 && <label className="row-check"><input type="checkbox" aria-label={`Select all in ${group.label}`} checked={all}
@@ -309,8 +313,11 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
       {/* An empty group keeps the checkbox's slot, so every group's name starts at the same place (A17-10). */}
       {selection && group.issues.length === 0 && <span className="row-check" aria-hidden="true" />}
       <h3><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
-        {/* A group without a status icon keeps the icon's slot, so every grouping's names start at one edge (R02b-30). */}
-        <NavIcon name="expand" />{category ? <span className={`row-status status-${category}`}><StatusIcon category={category} /></span> : <span className="row-status group-mark" aria-hidden="true" />}
+        {/* The mark of what the group is: its status or its priority. A status group without one keeps the slot, so the names of a
+            list's groups start at one edge; the groups of a grouping that has no marks have no slot either (REV2-3). */}
+        <NavIcon name="expand" />{category ? <span className={`row-status status-${category}`}><StatusIcon category={category} /></span>
+          : priority ? <span className={`group-mark priority-${priority}`}><PriorityIcon priority={priority} /></span>
+          : byStatus && <span className="group-mark" />}
         <span>{group.label}</span> {loadedOnly
           // Groups of a list still loading count only what has loaded: the header says so (A06-7).
           ? <span className="count" {...tip("Counts the loaded issues only. Load more to count the rest.")}>{count} loaded</span>
@@ -320,7 +327,7 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
       {project && status && !note && <button ref={add} type="button" className="quiet group-add" {...tip(`New issue in ${group.label}`)} aria-expanded={adding}
         onClick={() => { if (!adding && collapsed) onToggle(); setAdding(!adding); }}><NavIcon name="plus" /><span className="visually-hidden">New issue in {group.label}</span></button>}
     </div>
-    {adding && project && status && <QuickAdd project={project} group={{ ...group, status }} names={names} onCreated={onCreated}
+    {adding && project && status && <QuickAdd project={project} group={{ ...group, status }} onCreated={onCreated}
       onClose={() => { setAdding(false); add.current?.focus(); }} />}
     {!collapsed && <ul ref={rows} id={id} className="issue-rows">{children}</ul>}
     {!collapsed && more && more.remaining > 0 && <button type="button" className="quiet group-more" disabled={more.busy}
@@ -429,7 +436,7 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
     {head}
     {groups.map((group) => {
       const collapsed = folded(group);
-      return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} names={names} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated} more={more?.[group.key]} note={notes?.[group.key]}
+      return <Group key={group.key} group={group} grouping={backlog ? "status" : grouping} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated} more={more?.[group.key]} note={notes?.[group.key]}
         onToggle={() => { setStored(JSON.stringify({ ...toggled, [keyOf(group)]: !collapsed })); }}>{group.issues.map(row)}</Group>;
     })}
   </div>;

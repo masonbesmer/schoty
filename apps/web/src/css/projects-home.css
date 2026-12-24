@@ -65,7 +65,9 @@
 @media (max-width: 650px) {
   .projects-go { display: none; }
   /* The key stays: it alone tells two issues of the same title apart (P04-001). */
-  .projects-issues a { grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem; }
+  .projects-issues a { grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem; padding-block: .375rem; }
+  /* At this width most titles are longer than their line: they take a second one before the ellipsis. */
+  .projects-issue-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
   /* One project to a line, so the column has a straight end edge. */
   .projects-rest { flex-direction: column; }
 }

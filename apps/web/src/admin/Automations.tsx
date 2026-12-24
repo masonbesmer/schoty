@@ -161,10 +161,10 @@ export function Automations({ project }: { project: Project }) {
     {rules.error && <LoadFailed what="The automation rules" error={rules.error} busy={rules.isFetching} onRetry={() => rules.refetch()} />}
     {rules.isPending && <PageLoading>Loading automation rules…</PageLoading>}
     {rules.data && <>
-    {rules.data.length > 0 && <ul className="records">{rules.data.map((r) => <li key={r.id} aria-label={r.name} className="trash-row">
+    {rules.data.length > 0 && <ul className="records">{rules.data.map((r) => <li key={r.id} aria-label={r.name} className="trash-row opens">
       <span><strong>{r.name}</strong> · {r.enabled ? "Enabled" : r.disabledReason === "owner_lost_access" ? "Disabled: its owner lost access" : r.disabledReason === "run_as_lost_access" ? "Disabled: its service identity lost access"
         : r.disabledReason === "owner_two_factor" ? "Disabled: its owner must turn on two-step verification" : "Disabled"}
-        {r.publishedVersion ? ` · version ${String(r.publishedVersion)}` : " · not published"}
+        {r.publishedVersion ? <> · <span className="nowrap">version {String(r.publishedVersion)}</span></> : " · not published"}
         {r.skippedRuns > 0 && <span className="danger"> · {String(r.skippedRuns)} triggers skipped ({r.lastSkipReason === "depth_limit" ? "loop limit" : "run limit"})</span>}</span>
       <button className="quiet" onClick={() => { show(open === r.id ? undefined : r.id); }} aria-expanded={open === r.id}>{open === r.id ? "Close" : "Open"}<span className="visually-hidden"> {r.name}</span></button>
     </li>)}</ul>}

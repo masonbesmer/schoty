@@ -129,7 +129,7 @@ export function Members() {
     <section className="panel" aria-labelledby="members-title">
       {/* The form stands under a table that can be screens long: a way to it from the top, as a link, since it only goes there (R07b-2). */}
       <div className="section-head"><h2 id="members-title" tabIndex={-1}>Members</h2>
-        {!waits && invites.data && <a className="button secondary" href="#invite-email" onClick={(event) => {
+        {!waits && <a className="button secondary" href="#invite-email" onClick={(event) => {
           event.preventDefault();
           const field = document.getElementById("invite-email");
           field?.focus({ preventScroll: true });
@@ -170,9 +170,7 @@ export function Members() {
     </section>
     {!waits && <section className="panel" aria-labelledby="invites-title">
       <h2 id="invites-title">Invitations</h2>
-      {invites.error && <LoadFailed what="The open invitations" error={invites.error} busy={invites.isFetching} onRetry={() => invites.refetch()} />}
-      {invites.isPending && <PageLoading>Loading invitations…</PageLoading>}
-      {invites.data && <>
+      {/* Inviting needs nothing of the list under it, so a list that fails to load does not take it away. */}
       <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {
           const created = data(await api.POST("/workspaces/{workspace}/invites", {
@@ -195,6 +193,9 @@ export function Members() {
         both={`Join the workspace at ${inviteLink(workspace)}\nInvitation token: ${token.token}`} onDone={() => { setToken(undefined); focusSoon("invite-email"); }}>
         Send {token.email} this link and the one-time invitation token below, privately. The token won’t be shown again.</TokenNotice>}
       <h3 id="open-invites-title" tabIndex={-1}>Open invitations</h3>
+      {invites.error && <LoadFailed inline what="The open invitations" error={invites.error} busy={invites.isFetching} onRetry={() => invites.refetch()} />}
+      {invites.isPending && <PageLoading>Loading invitations…</PageLoading>}
+      {invites.data && <>
       {invites.data.length === 0 && <p className="muted">No open invitations.</p>}
       {invites.data.length > 0 && <TableScroll label="Invitations nobody accepted yet" actions cards><table className="issues">
         <thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Sent</th><th scope="col">Expires</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>

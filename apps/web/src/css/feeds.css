@@ -4,7 +4,9 @@
  * under it; state, time and the row's one action line up at the right.
  */
 .feed-page { container-type: inline-size; display: grid; gap: 1.25rem; inline-size: 100%; max-inline-size: 72rem; margin-inline: auto; }
-.feed-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; min-block-size: var(--target); }
+.feed-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; }
+/* As tall as its tools before they are there too; a head that has none is its line of text. */
+.feed-head:has(select, button, a) { min-block-size: var(--target); }
 .feed-groups { display: grid; gap: 1rem; }
 .feed-page > .plan-summary .attention, .feed-page > .feed-head .plan-summary .attention { color: var(--warn); }
 .feed-page .plan-summary { max-inline-size: none; }

@@ -27,7 +27,7 @@ import { commandsKey, SearchBox, SearchResults } from "./Search.tsx";
 import { ExportCsv } from "./CsvImport.tsx";
 import { RealtimeProvider, StreamIndicator, trackFetchStarts, useStreamStatus } from "./realtime.tsx";
 import { CommandPalette, usePaletteShortcut } from "./CommandPalette.tsx";
-import { CreateIssue } from "./CreateIssue.tsx";
+import { CreateIssue, useNewIssueAhead } from "./CreateIssue.tsx";
 import { ariaKeys, ShortcutList, useShortcuts, type ShortcutAction } from "./shortcuts.tsx";
 import { Resizer } from "./Resizer.tsx";
 import { DRAWER_QUERY } from "./drawer.ts";
@@ -230,6 +230,7 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
 }) {
   const { workspace, role, projects } = useScope();
   const route = useRoute();
+  const ahead = useNewIssueAhead();
   const views = useViews();
   // In the phone menu the projects start folded, except on a project's page: unfolded, a dozen of them put the rest of the
   // menu a screen away, and All projects lists them (P02-022).
@@ -262,7 +263,7 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
     <div className="nav-panel" id="nav-panel">
       <div className="nav-head">{badge}</div>
       {creates && <div className="new-issue-split">
-        <button type="button" className="new-issue" aria-keyshortcuts={ariaKeys("new-issue")} title="New issue (C)" onClick={onNewIssue}>
+        <button type="button" className="new-issue" aria-keyshortcuts={ariaKeys("new-issue")} title="New issue (C)" onPointerEnter={ahead} onFocus={ahead} onClick={onNewIssue}>
           <NavIcon name="plus" />New issue</button>
         {newProject && <CreateMenu to={newProject} />}
       </div>}

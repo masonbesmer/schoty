@@ -57,10 +57,11 @@ export function ReadOnlyNote({ project }: { project: Project }) {
  * page's icon `tools` and its `actions`; the second row, when given, holds `children` (the filter bar and the page's switches).
  * The tools come after the title because each page has its own: before it they moved the project's name from tab to tab (R05-11). On a
  * phone, or a small one on its side, the first row is the title and the actions, and the switcher and tools lead the second,
- * which scrolls sideways (P15-002).
+ * which scrolls sideways (P15-002). `place` names the page after the title ("› Epics"); on a phone a page without a second row
+ * of its own says it there, after the switcher, so its actions stand beside the title as on every other page (REV2-16).
  */
-export function ViewHead({ nav, tools, title, actions, children, top = false }: {
-  nav?: ReactNode; tools?: ReactNode; title: ReactNode; actions?: ReactNode; children?: ReactNode;
+export function ViewHead({ nav, tools, title, place, actions, children, top = false }: {
+  nav?: ReactNode; tools?: ReactNode; title: ReactNode; place?: ReactNode; actions?: ReactNode; children?: ReactNode;
   /** The header opens the page (a project page), so it spans the content card's top edge too. */
   top?: boolean;
 }) {
@@ -68,14 +69,16 @@ export function ViewHead({ nav, tools, title, actions, children, top = false }: 
   const second = useRef<HTMLDivElement>(null);
   useScrollEdges(second);
   const switches = (shown: ReactNode) => shown && <div className="view-head-tools">{shown}</div>;
-  const below = phone && Boolean(children);
-  return <header className={`view-head${children ? " two-rows" : ""}${below ? " stacked" : ""}${top ? " top" : ""}`}>
+  const placed = phone && !children && Boolean(nav && place);
+  const below = phone && Boolean(children) || placed;
+  // A header that is only a name shares its edges with the page under it (board.css).
+  return <header className={`view-head${children || placed ? " two-rows" : ""}${below ? " stacked" : ""}${nav || children ? "" : " name-only"}${top ? " top" : ""}`}>
     <div className="view-head-row">
       {!below && switches(nav)}
-      <div className="view-head-title">{title}</div>
+      <div className="view-head-title">{title}{place && !placed && <><span className="view-sep" aria-hidden="true">›</span>{place}</>}</div>
       {(actions || (!below && tools)) && <div className="view-head-actions">{!below && switches(tools)}{actions}</div>}
     </div>
-    {children && <div ref={second} className="view-head-row second">{below && switches((nav ?? tools) && <>{nav}{tools}</>)}{children}</div>}
+    {(children || placed) && <div ref={second} className="view-head-row second">{below && switches((nav ?? tools) && <>{nav}{tools}</>)}{placed && place}{children}</div>}
   </header>;
 }
 
@@ -106,9 +109,8 @@ export function ProjectHeader({ project, current, tools, actions, children }: {
     title={<>
       <h1 className="view-project">{project.name}</h1>
       <ProjectMenu project={project} />
-      <span className="view-sep" aria-hidden="true">›</span>
-      <span className="view-page-name" id={`tab-${current}`}>{pageLabel[current]}</span>
-    </>}>{children}</ViewHead>;
+    </>}
+    place={<span className="view-page-name" id={`tab-${current}`}>{pageLabel[current]}</span>}>{children}</ViewHead>;
 }
 
 /** A 32px icon button at the header's right that opens a popover, which ends at the button's end edge. */

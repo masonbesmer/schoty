@@ -568,21 +568,23 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   // The bulk bar comes and goes above the list on a wide, tall window (R02-3): the row the person is on is held where it
   // is by scrolling the page as far as the list moved. Its place is noted before the selection changes and compared after
   // the bar is laid out, and once more a frame later, in case the browser's own scroll anchoring has already made up for it. At the top of a list too
-  // short to scroll, and where the bar is docked to the bottom, nothing can or need be done.
+  // short to scroll, and where the bar is docked to the bottom, nothing can or need be done. Once focus has gone elsewhere
+  // since the note, the page has scrolled to what has it, which is no move to make up for (E1-2).
   const compact = useCompact();
-  const hold = useRef<{ row: Element; top: number }>(undefined);
+  const hold = useRef<{ row: Element; top: number; focus: Element | null }>(undefined);
   const keepPlace = () => {
     const floor = document.querySelector(".bulk-bar:not(.bulk-dock)")?.getBoundingClientRect().bottom ?? 0;
     const row = document.activeElement?.closest(".issue-list .issue-row, .issue-list .group-head")
       ?? [...document.querySelectorAll(".issue-list .issue-row[data-issue]")].find((item) => item.getBoundingClientRect().top >= floor);
-    hold.current = row ? { row, top: row.getBoundingClientRect().top } : undefined;
+    hold.current = row ? { row, top: row.getBoundingClientRect().top, focus: document.activeElement } : undefined;
   };
   const barShown = selected.size > 0;
   useLayoutEffect(() => {
     const held = hold.current;
     if (!held || compact) return undefined;
     const settle = () => {
-      if (!held.row.isConnected) return;
+      const focus = document.activeElement;
+      if (!held.row.isConnected || (focus !== held.focus && focus !== document.body)) return;
       const moved = held.row.getBoundingClientRect().top - held.top;
       if (Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: "instant" });
     };
@@ -742,7 +744,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const keys = new Map(items.map((issue) => [issue.id, issue.key]));
   // The tab names the page; the project name is the page heading (V12-10). Trash and Import CSV have their own heading.
   // `data-list` puts the header and the list in the table's page column from the first frame, whatever is under the header (lists.css).
-  return <section aria-labelledby={trash ? "trash-title" : csv ? "import-title" : "tab-issues"} data-list={trash || csv ? undefined : "table"}>
+  return <section aria-labelledby={trash ? "trash-title" : csv ? "import-title" : "tab-issues"} data-list="table">
     {trash || csv ? <ProjectTabs project={project} current={trash ? "trash" : "csv"} /> : <ProjectHeader project={project} current="issues"
       tools={<>
         <ViewOptions>

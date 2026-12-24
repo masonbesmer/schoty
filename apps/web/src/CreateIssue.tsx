@@ -13,7 +13,7 @@ import { Alert, useAction } from "./forms.tsx";
 import { CalendarIcon, CloseIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
 import { ChevronIcon, FieldsIcon, PaperclipIcon, ParentIcon, TemplateIcon } from "./icons/new-issue.tsx";
 import { useIssueKeys, useUpload } from "./IssueLinks.tsx";
-import { dateAfter, priorityLabel, textDoc, useAssignable, useMentionable, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
+import { dateAfter, priorityLabel, textDoc, useAssignable, useMentionable, useNewIssueReads, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { DuePopup, ParentPopup } from "./NewIssuePopups.tsx";
 import { readPreference, writePreference } from "./prefs.ts";
@@ -41,16 +41,28 @@ export const useCreated = () => useSyncExternalStore((listener) => { createdList
 /** True when a document has no text or other content: the editor's empty state is one empty paragraph. */
 const isEmpty = (doc: RichTextDoc | undefined) => !doc || doc.content.every((node) => node.type === "paragraph" && !node.content?.length);
 
+const draftKey = (user: string, workspace: string, parent?: Issue) => `draft:new-issue:${user}:${workspace}${parent ? `:${parent.id}` : ""}`;
+const storedDraft = (key: string): Draft => { try { return JSON.parse(readPreference(key) ?? "{}") as Draft; } catch { return {}; } };
+
+/** The project the dialog opens in when none is given: that of the unsent draft, else the page's, else the first the person may create issues in. */
+const opensIn = (writable: Project[], draft: Draft, page: string | undefined) => [draft.project, page].find((id) => writable.some((item) => item.id === id)) ?? writable[0]?.id;
+
+/** Asks ahead for what the New issue dialog shows, for the pointer or focus coming to its button. */
+export function useNewIssueAhead(): () => void {
+  const { user, workspace, projects } = useScope();
+  const route = useRoute();
+  const read = useNewIssueReads();
+  return () => { read(opensIn(projects.filter((item) => item.capabilities.mutateIssues), storedDraft(draftKey(user, workspace)), route.project)); };
+}
+
 /**
  * The unsent title and description of a New issue dialog (V12-9). It is kept on this device only, per user and
  * workspace (and per parent for a sub-issue), survives closing the dialog, and is cleared once the issue exists.
  */
 function useDraft(parent: Issue | undefined) {
   const { user, workspace } = useScope();
-  const key = `draft:new-issue:${user}:${workspace}${parent ? `:${parent.id}` : ""}`;
-  const [draft, setDraft] = useState<Draft>(() => {
-    try { return JSON.parse(readPreference(key) ?? "{}") as Draft; } catch { return {}; }
-  });
+  const key = draftKey(user, workspace, parent);
+  const [draft, setDraft] = useState(() => storedDraft(key));
   const update = (next: Partial<Draft>) => {
     setDraft((current) => {
       const merged = { ...current, ...next };
@@ -74,7 +86,7 @@ export function CreateIssue({ project: fixed, parent, type, returnFocus, onClose
   const writable = projects.filter((item) => item.capabilities.mutateIssues);
   const { draft, update, clear } = useDraft(parent);
   const chipBox = useRef<HTMLSpanElement>(null);
-  const [chosen, setChosen] = useState(() => fixed?.id ?? [draft.project, route.project].find((id) => writable.some((item) => item.id === id)) ?? writable[0]?.id);
+  const [chosen, setChosen] = useState(() => fixed?.id ?? opensIn(writable, draft, route.project));
   // A project the person lost while the dialog was open gives way to another they may create issues in; the text is kept.
   const project = fixed ?? writable.find((item) => item.id === chosen) ?? writable[0];
   const name = parent ? `New sub-issue of ${parent.key}` : fixed ? `New issue in ${fixed.name}` : "New issue";

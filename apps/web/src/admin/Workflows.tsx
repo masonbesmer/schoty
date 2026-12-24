@@ -556,7 +556,10 @@ export function Workflows() {
   if (!isWorkspaceAdmin(role)) return <Forbidden />;
   return <>
     <section className="panel" aria-labelledby="workflows-title">
-      <h2 id="workflows-title">Workflows</h2>
+      {/* One thing to finish at a time, and the way to a new one at the heading's end, as in Settings › Projects (R07b-9, REV2-13). */}
+      <div className="section-head"><h2 id="workflows-title">Workflows</h2>
+        {workflows.data && route.item && <button type="button" className="secondary with-icon"
+          onClick={() => { navigate({ workspace, settings: "workflows" }); focusSoon("new-workflow-name"); }}><NavIcon name="plus" />New workflow</button>}</div>
       <p className="instruction">Issue types without a workflow of their own use the built-in workflow (Backlog, To do, In progress, Done,
         Canceled), where issues can move between any statuses; it cannot be restricted. To restrict moves, create and publish a
         workflow here, choose it for each issue type in <ProjectsLink />, and turn off its open transitions.</p>
@@ -566,8 +569,6 @@ export function Workflows() {
       {workflows.data && workflows.data.length > 0 && <nav className="chips" aria-label="Workflows">{workflows.data.map((flow) =>
         <button key={flow.id} className="secondary" aria-current={flow.id === route.item ? "true" : undefined}
           onClick={() => { navigate({ workspace, settings: "workflows", item: flow.id }); }}>{flow.name}</button>)}</nav>}
-      {/* One thing to finish at a time, as in Settings › Projects (R07b-9). */}
-      {workflows.data && route.item && <button type="button" className="secondary" onClick={() => { navigate({ workspace, settings: "workflows" }); focusSoon("new-workflow-name"); }}>New workflow</button>}
       {/* Hidden, not gone: what was typed in it is still there afterwards (REV1-4). */}
       {workflows.data && <Form hidden={Boolean(route.item)} className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {

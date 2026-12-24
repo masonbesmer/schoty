@@ -10,7 +10,7 @@
 /* A link in a section's heading row takes no height from it: the heading stands where every section's does, before and after the link is there. */
 .settings-content > .panel > .section-head { justify-content: space-between; align-items: center; margin-block-end: var(--space-3); }
 .settings-content > .panel > .section-head > h2 { margin: 0; }
-.settings-content > .panel > .section-head > .button { margin-block: calc((1lh - var(--target)) / 2); }
+.settings-content > .panel > .section-head > :is(.button, button) { margin-block: calc((1lh - var(--target)) / 2); }
 /* A table's first column starts on the section's edge: its rows have no fill of their own. */
 .settings-content .issues :is(th, td):first-child { padding-inline-start: 0; }
 /* Where there is room a date stays whole; who, and a state before it, may take a line of their own. */

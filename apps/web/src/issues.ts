@@ -165,17 +165,18 @@ export function useViews() {
 
 export type IssueTemplate = components["schemas"]["IssueTemplate"];
 
+const templatesQuery = (workspace: string, key: Key, project: string | undefined) => ({
+  queryKey: key("templates", project),
+  queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/templates", {
+    params: { path: { workspace, project: project ?? "" }, query: cursor ? { cursor } : {} }, signal,
+  }))),
+});
+
 /** Templates of a project. Only people who can create issues there may list them. */
 export function useTemplates(project: string | undefined) {
   const { workspace } = useScope();
   const key = useKey();
-  return useQuery({
-    queryKey: key("templates", project),
-    enabled: Boolean(project),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/templates", {
-      params: { path: { workspace, project: project ?? "" }, query: cursor ? { cursor } : {} }, signal,
-    }))),
-  });
+  return useQuery({ ...templatesQuery(workspace, key, project), enabled: Boolean(project) });
 }
 
 export { dateAfter } from "./dates.ts";
@@ -214,6 +215,23 @@ const milestonesQuery = (workspace: string, key: Key, project: string) => ({
 export function useMilestones(project: string) {
   const { workspace } = useScope();
   return useQuery(milestonesQuery(workspace, useKey(), project));
+}
+
+/**
+ * Reads what decides which chips the New issue dialog has in a project (types with their fields, templates, milestones), for
+ * when its button is pointed at or focused: a dialog that opens knowing them does not grow a row a moment later (REV2-18).
+ */
+export function useNewIssueReads() {
+  const { workspace } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  return (project: string | undefined) => {
+    if (!project) return;
+    const staleTime = 60_000;
+    client.query({ ...typesQuery(workspace, key, project), staleTime }).catch(() => undefined);
+    client.query({ ...templatesQuery(workspace, key, project), staleTime }).catch(() => undefined);
+    client.query({ ...milestonesQuery(workspace, key, project), staleTime }).catch(() => undefined);
+  };
 }
 
 /** Milestones of several projects, sharing useMilestones' cache. */

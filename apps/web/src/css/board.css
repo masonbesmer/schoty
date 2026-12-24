@@ -4,6 +4,12 @@
 /* ── Header: two 56px rows across the content card, a faint line under each. ── */
 .view-head { --px: calc(1rem / 14); margin: 0 -2.5rem 1rem; padding: 0 calc(16 * var(--px)); border-block-end: 1px solid var(--divider); }
 .view-head.top { margin-block-start: -1.5rem; }
+/* A page that waits together with its header: the box reaches over the page's padding as the header will, the loader does not. */
+.page-to-come { margin: -1.5rem -2.5rem 0; padding: 1.5rem 2.5rem 0; }
+@media (max-width: 650px) { .page-to-come { margin: -1rem -1rem 0; padding: 1rem 1rem 0; } }
+/* Only a name (Dashboards, Labels): the header's contents and the page under it share one edge, the page's. */
+.view-head.name-only { padding-inline: 2.5rem; }
+@media (max-width: 650px) { .view-head.name-only { padding-inline: 1rem; } }
 /* Positioned, so what is visually hidden in a row is clipped by a row that scrolls sideways instead of widening the page (R02b-1). */
 .view-head-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-height: calc(56 * var(--px)); padding: calc(12 * var(--px)) 0; }
 .view-head.two-rows .view-head-row:first-child { border-block-end: 1px solid var(--divider); }
@@ -16,6 +22,8 @@
 .view-head .view-sep { margin-inline: calc(4 * var(--px)); color: var(--faint); }
 .view-head .view-page-name { color: var(--muted); font: 600 var(--text-lg) / calc(28 * var(--px)) var(--display); letter-spacing: -.011em; white-space: nowrap; }
 .view-head :is(h1, h2).view-page-name { padding-inline-start: calc(8 * var(--px)); color: var(--ink); }
+/* A name with nothing before it starts on the page's edge: the 8px set it apart from a switcher or a crumb. */
+.view-head-title:first-child > :is(:is(h1, h2):only-child, .dash-crumb) { padding-inline-start: 0; }
 .view-head-actions { display: flex; align-items: center; gap: calc(8 * var(--px)); margin-inline-start: auto; }
 /* A page's crumb in the title's place (Dashboards ›): a whole target on touch, in the row's own padding (R09a-4). On a narrow
    screen the name goes under it, on two lines when it is long, instead of being cut beside it (R09b-8). */
@@ -58,7 +66,7 @@
 .filter-bar .filter-add:is(:active, :popover-open) { background: var(--pressed); }
 /* One height and one text size for all that stands in the row: Filter, the chips, the saved view's own chips and the text buttons (R04b-8). */
 /* Children only: a chip's popover is inside it and keeps the general size. */
-.view-head .filter-bar > :is(button.quiet, button:not([class])), .view-head .chip { min-height: var(--target-lg); }
+.view-head .filter-bar > :is(button.quiet, button.secondary, button:not([class])), .view-head .chip { min-height: var(--target-lg); }
 .view-head .filter-bar > button, .view-head .chip > button, .view-head .saved-chip { font-size: var(--text-md); }
 .view-head .chip > button { min-height: calc(var(--target-lg) - 2px); }
 /* On touch the chip's two halves reach over its 1px edge, so each is a whole target. */
@@ -80,6 +88,8 @@
 .view-head.stacked .view-head-row.second { flex-wrap: nowrap; margin-inline: calc(-16 * var(--px)); padding: calc(6 * var(--px)) calc(16 * var(--px)); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .view-head.stacked .view-head-row.second > *, .view-head.stacked .view-head-row.second :is(.view-head-tools, .filter-bar, .chips) { flex: none; flex-wrap: nowrap; }
 .view-head.stacked .view-head-row.second .view-count { white-space: nowrap; }
+/* A page without a bar of its own is named here (REV2-16), on the switcher's line. */
+.view-head.stacked .view-head-row.second > .view-page-name { align-self: center; }
 /* What changes the list comes before its count. */
 .view-head.stacked .view-head-row.second .view-count { order: 1; margin-inline-start: auto; }
 .view-head.stacked .view-head-row.second .mode-switch { margin-inline-start: 0; }
@@ -321,6 +331,10 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   /* On a mouse they show only while the card is pointed at or focused, or their popup is open (ADR 0133); meanwhile they lie
      over the end of the last row, on the card's surface. */
   .board .card:not(:hover, :focus-within) :is(.card-button.empty, .card-button.priority-none):not([aria-expanded="true"]) { opacity: 0; }
+  /* So a card with nothing set needs no row for them (REV2-14): they stand over the end of its title's last line, as they do
+     over any last row, and the card is as tall when they show. */
+  .board .card:not(:has(> .card-foot .checklist)) > .card-buttons:not(:has(> :is(.card-button, .blocked):not(.empty, .priority-none))):has(+ .card-foot) { min-block-size: 0; margin-block-start: 0; }
+  .board .card:not(:has(> .card-foot .checklist)):has(> .card-buttons:not(:has(> :is(.card-button, .blocked):not(.empty, .priority-none))) + .card-foot) .card-actions .menu-button:not(:hover) { background: var(--card-bg); }
 }
 /* Where nothing hovers they always show (ADR 0133), so the last row keeps their room as it keeps the "…"'s; each stands in
    a target of its own beside the "…"'s (R04-13: in the row they often took a line of their own). */
@@ -332,6 +346,12 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 @media (hover: none), (pointer: coarse) {
   .board .card:not(:has(> .card-foot .checklist)):has(> .card-buttons > :is(.card-button.empty, .card-button.priority-none)) > :has(+ .card-foot) { padding-inline-end: calc(var(--unset-end) + 18 * var(--px)); }
   .board .card:not(:has(> .card-foot .checklist)):has(> .card-buttons > .card-button.empty):has(> .card-buttons > .card-button.priority-none) > :has(+ .card-foot) { padding-inline-end: calc(var(--unset-end) + var(--unset-step) + 18 * var(--px)); }
+}
+/* On touch a last row with nothing set has the whole line to itself: they stand at its start, under the title, not beside the
+   "…", which "no priority" resembles (REV2-15). */
+@media (pointer: coarse) {
+  .board .card:not(:has(> .card-foot .checklist)) > .card-buttons:not(:has(> :is(.card-button, .blocked):not(.empty, .priority-none))):has(+ .card-foot) > :is(.card-button.empty, .card-button.priority-none) { inset-inline: calc(7 * var(--px)) auto; }
+  .board .card:not(:has(> .card-foot .checklist)) > .card-buttons:not(:has(> :is(.card-button, .blocked):not(.empty, .priority-none))):has(+ .card-foot) > .card-button.priority-none ~ .card-button.empty { inset-inline-start: calc(7 * var(--px) + var(--unset-step)); }
 }
 /* Touch targets beside and above the corner: a last row of buttons ends where the corner's targets begin (10px further out
    than its glyphs), and a row of buttons above a row of labels that holds unset buttons stands a whole target above them. */

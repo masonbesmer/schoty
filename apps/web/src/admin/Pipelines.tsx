@@ -63,7 +63,7 @@ export function Pipelines({ project }: { project: Project }) {
     {pipelines.error && <LoadFailed what="The pipelines" error={pipelines.error} busy={pipelines.isFetching} onRetry={() => pipelines.refetch()} />}
     {pipelines.isPending && <PageLoading>Loading pipelines…</PageLoading>}
     {pipelines.data && <>
-    {pipelines.data.length > 0 && <ul className="records">{pipelines.data.map((p) => <li key={p.id} className="trash-row">
+    {pipelines.data.length > 0 && <ul className="records">{pipelines.data.map((p) => <li key={p.id} className="trash-row opens">
       <span>{p.name} <span className="muted">{p.publishedVersion ? `version ${String(p.publishedVersion)}` : "not published"}</span></span>
       <button className="quiet" aria-current={p.id === selected ? "true" : undefined} onClick={() => { show(p.id); }}>
         {configure ? "Edit" : "View"}<span className="visually-hidden"> {p.name}</span></button>

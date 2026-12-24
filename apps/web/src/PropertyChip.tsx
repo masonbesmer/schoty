@@ -1,4 +1,4 @@
-import { Fragment, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { labelTone } from "./Badges.tsx";
 import { Value } from "./DatePicker.tsx";
 import { CaretIcon } from "./icons/new-issue.tsx";
@@ -22,7 +22,7 @@ export const Dot = ({ name }: { name: string }) => <span className="select-dot" 
 /** The hover text on the property buttons (ADR 0092; measured in the issue view's side panel and the New issue dialog's chips). */
 const chipTooltip: Record<string, string> = { Status: "Set status…", Priority: "Set priority…", Assignees: "Assign to…", Milestone: "Add to milestone" };
 
-export function Chip({ label, text, placeholder, icon, popup, fixed, disabled = Boolean(fixed), small = false, caret = false, over = false, pill = false, tone }: {
+export function Chip({ label, text, placeholder, icon, popup, fixed, disabled = Boolean(fixed), small = false, caret = false, over = false, pill = false, tone, fill }: {
   label: string; text: string; placeholder: string; icon: ReactNode; popup: (close: () => void) => ReactNode; disabled?: boolean;
   /** Why the value cannot be changed here: the chip is a plain tag with this as its tooltip. */
   fixed?: string | undefined;
@@ -31,6 +31,8 @@ export function Chip({ label, text, placeholder, icon, popup, fixed, disabled = 
   pill?: boolean;
   /** A status category class (`status-active`…): the icon and value are drawn as that category's lozenge. */
   tone?: string | undefined;
+  /** The status's own colour over its category's (`statusFill`). */
+  fill?: CSSProperties | undefined;
 }) {
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
@@ -43,7 +45,7 @@ export function Chip({ label, text, placeholder, icon, popup, fixed, disabled = 
     <span className="prop-label" id={`${id}-label`}>{label}</span>
     <button ref={anchor} id={`${id}-chip`} type="button" className="prop-value" data-prop={label} disabled={disabled} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`} {...tip(disabled ? undefined : chipTooltip[label])}
       onClick={() => { setRound(round + 1); }}>
-      {tone ? <span className={`lozenge ${tone}`}>{icon}<Value id={`${id}-value`} text={text} placeholder={placeholder} /></span>
+      {tone ? <span className={`lozenge ${tone}`} style={fill}>{icon}<Value id={`${id}-value`} text={text} placeholder={placeholder} /></span>
         : <>{icon}<Value id={`${id}-value`} text={text} placeholder={placeholder} /></>}{caret && !fixed && <CaretIcon />}
     </button>
     {fixed && <span className="visually-hidden">{fixed}</span>}

@@ -859,7 +859,7 @@ test("V21-9: Save as view from Issues makes a list view listed under its project
   expect(views.find((view) => view.name === `Hot ${run}`)).toMatchObject({ scope: "project", scopeId: project, display: { layout: "list", grouping: "none" } });
 });
 
-test("Issues page: a failed issue-types request says so and can be tried again; an empty filter result offers Clear filters", async ({ page }) => {
+test("Issues page: a failed issue-types request leaves the issues in one list, says so and can be tried again; an empty filter result offers Clear filters", async ({ page }) => {
   const workspace = await setup(page);
   const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
     { slug: `failed-${run}`, key: `J${run.toUpperCase()}`, name: `Failed ${run}`, visibility: "private" }, {}, 201)).id;
@@ -868,12 +868,16 @@ test("Issues page: a failed issue-types request says so and can be tried again; 
   await page.route(types, (route) => route.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Internal error.", status: 500 }) }));
   const list = page.locator("#main-content");
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
-  await expect(list.getByRole("alert")).toContainText("The issues could not be loaded.");
+  // The issues themselves are here: they stand in one list, and a line above it says that names are missing (REV1-3).
+  const missing = list.getByRole("status").filter({ hasText: "Some names could not be loaded." });
+  await expect(missing).toBeVisible();
+  await expect(list.locator(".issue-row[data-issue]")).toHaveCount(1);
+  await expect(list.locator(".issue-group")).toHaveCount(0);
   await expect(list.locator(".skeleton-rows")).toHaveCount(0);
   await page.unroute(types);
-  await list.getByRole("button", { name: "Try again" }).click();
+  await missing.getByRole("button", { name: "Try again" }).click();
   await expect(list.locator(".issue-group").first()).toBeVisible();
-  await expect(list.locator(".load-failed")).toHaveCount(0);
+  await expect(missing).toHaveCount(0);
 
   const urgent = encodeURIComponent(JSON.stringify({ kind: "priority", value: "urgent" }));
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&group=none&filter=${urgent}`);

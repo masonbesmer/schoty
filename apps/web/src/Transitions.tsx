@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
+import { statusFill } from "./Badges.tsx";
 import { newer } from "./conflict.ts";
 import { focusAfter, nextRow, type Target } from "./focus.ts";
 import { DialogActions } from "./Dialog.tsx";
@@ -184,9 +185,11 @@ export function StatusProperty({ issue, editable, onChanged }: { issue: Issue; e
   const status = workflowStatus(useProjectTypes(issue.projectId).data, issue);
   const icon = status ? <Category category={status.category} /> : null;
   const tone = status ? `status-${status.category}` : undefined;
+  // The colour its workflow gives it, as in every list (REV2-21).
+  const fill = status && statusFill(status);
   if (!editable) return <div className="prop"><span className="prop-label">Status</span><span className="prop-static">
-    <span className={`lozenge ${tone ?? ""}`}>{icon}<span id={`${id}-value`}>{status?.name ?? issue.status}</span></span></span></div>;
-  return <div className="status-property" aria-busy={moving || undefined}><Chip label="Status" text={status?.name ?? issue.status} placeholder="" icon={icon} tone={tone}
+    <span className={`lozenge ${tone ?? ""}`} style={fill}>{icon}<span id={`${id}-value`}>{status?.name ?? issue.status}</span></span></span></div>;
+  return <div className="status-property" aria-busy={moving || undefined}><Chip label="Status" text={status?.name ?? issue.status} placeholder="" icon={icon} tone={tone} fill={fill}
     popup={(close) => <StatusChoices issue={issue} onClose={close} onPick={async (move, warned, fields) => {
       setMoving(true);
       try { await run(move, warned, fields); } finally { setMoving(false); }

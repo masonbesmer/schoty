@@ -150,7 +150,6 @@ function Preferences({ page = false }: { page?: boolean }) {
     {prefs.data && <>
       {!prefs.data.emailAvailable && <p className="muted">This server does not send email; email settings take effect once an administrator configures it.</p>}
       {push && <p className="muted">Push goes to the Schoty iOS app on devices where you allowed notifications. A kind is pushed only while “In Schoty” is also on for it.</p>}
-      <Alert>{saves.error}</Alert>
       <TableScroll label="Notification kinds"><table className="issues levels"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
         <tbody>{prefs.data.items.map((p) => <tr key={p.kind}>
           <th scope="row">{kindLabel[p.kind]}</th>
@@ -167,27 +166,26 @@ function Preferences({ page = false }: { page?: boolean }) {
 /**
  * Settings saved one by one as they are picked (P22-008): a choice shows at once and nothing is disabled, so focus stays where
  * it is. Requests go out in order; when the last is done the server's own state replaces what was shown and "Saved." is said,
- * or the refused choice goes back and the reason is said in the place of an earlier "Saved.", and stays above the table.
+ * or the refused choice goes back and the reason is said in the place of an earlier "Saved." and stays until it is dismissed.
+ * Only there: a message above the table would push it down under the pointer (REV2-23).
  */
 function useInstantSaves<T>(queryKey: readonly unknown[], read: () => Promise<T>) {
   const client = useQueryClient();
-  const [error, setError] = useState("");
   const queue = useRef({ waiting: 0, failed: false, last: Promise.resolve() });
   const save = (apply: (now: T) => T, send: () => Promise<void>) => {
     const own = queue.current;
     if (own.waiting === 0) own.failed = false;
     own.waiting++;
-    setError("");
     void client.cancelQueries({ queryKey });
     client.setQueryData<T>(queryKey, (now) => now && apply(now));
-    own.last = own.last.then(send).catch((reason: unknown) => { own.failed = true; setError(message(reason)); announce(`Not saved: ${message(reason)}`, { failure: true }); }).then(async () => {
+    own.last = own.last.then(send).catch((reason: unknown) => { own.failed = true; announce(`Not saved: ${message(reason)}`, { failure: true }); }).then(async () => {
       own.waiting--;
       if (own.waiting > 0) return;
       await read().then((now) => { if (own.waiting === 0) client.setQueryData<T>(queryKey, now); }, () => client.invalidateQueries({ queryKey }));
       if (!own.failed) announce("Saved.");
     });
   };
-  return { error, save };
+  return { save };
 }
 
 type Level = components["schemas"]["NotificationLevel"];
@@ -219,7 +217,6 @@ function ProjectLevels() {
       in the project. Mute: only mentions, assignments and agent approval requests.</p>
     {rules.error && <LoadFailed inline what="Project notifications" error={rules.error} busy={rules.isFetching} onRetry={rules.refetch} />}
     {rules.isPending && <PageLoading>Loading project notifications…</PageLoading>}
-    <Alert>{saves.error}</Alert>
     {rules.data && (projects.length === 0 ? <p>No projects are available to this account.</p> :
       <TableScroll label="Projects and levels"><table className="issues levels"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
         <tbody>{projects.map((project) => <tr key={project.id}>

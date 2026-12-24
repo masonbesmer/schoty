@@ -134,9 +134,10 @@ function DashboardPage({ id }: { id: string }) {
   // Relative date filters ("due this week") resolve in the display time zone (ADR 0095).
   const zone = useTimeZone();
   const result = useQuery({
-    queryKey: key("dashboard", id, "data", d?.version, zone),
-    enabled: Boolean(d),
-    // Someone else's change makes a new version: the frames stay while its data is read, and each says that it is updating.
+    // Asked for together with the dashboard itself, so not by its version: the answer says which version it is for, and
+    // `behind` asks again when that is not the one shown (REV2-10). The frames stay while it is read, and each says that it is updating.
+    queryKey: key("dashboard", id, "data", zone),
+    enabled: !dashboard.error || Boolean(d),
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/dashboards/{dashboard}/data", {
       params: { path: { workspace, dashboard: id }, query: { timeZone: zone } }, signal,
@@ -148,11 +149,11 @@ function DashboardPage({ id }: { id: string }) {
     if (behind === "dashboard") void dashboard.refetch();
     else if (behind === "data") void result.refetch();
   }, [behind]); // eslint-disable-line react-hooks/exhaustive-deps
-  // What the widgets draw besides their data: the views' names, people, and the statuses that mark an issue as late. The page
-  // waits for these too, so nothing in a widget moves once drawn; only at first, as on My work.
-  const types = useTypesOf([...new Set(result.data?.widgets.flatMap((w) => w.list?.items ?? []).map((issue) => issue.projectId))]);
+  // What the widgets draw besides their data: the views' names and people. The page waits for these too, so nothing in a widget
+  // moves once drawn; only at first, as on My work. The statuses that mark an issue as late are a round of their own, known
+  // only from the issues: they are not waited for, since the mark comes at the row's end and moves nothing (REV2-10).
   const directory = useDirectory();
-  const { settled: named } = useLookups([views, directory, ...types], result.data !== undefined);
+  const { settled: named } = useLookups([views, directory], result.data !== undefined);
   const ready = result.data !== undefined && named;
   const head = (name: string, actions?: ReactNode) => <ViewHead top actions={actions} title={<>
     <a className="view-project dash-crumb" href={href({ workspace, page: "dashboards" })} onClick={(event) => { follow(event, { workspace, page: "dashboards" }); }}>Dashboards</a>
@@ -168,8 +169,10 @@ function DashboardPage({ id }: { id: string }) {
   // The page draws once, whole. Its header waits too, unless the list has already said its name: a name and an Edit button that
   // arrive in a drawn header give it a second line on a phone and push the page down.
   const waiting = <PageLoading>Loading dashboard…</PageLoading>;
-  if (!d) return failed ? <>{head("Dashboard")}{failed}</> : listed ? <>{heading(listed)}{waiting}</> : waiting;
-  if (!listed && !drawn) return waiting;
+  // In a box as large as the page with its header, so that the page does not start higher than its loader did.
+  const alone = <div className="page-to-come">{waiting}</div>;
+  if (!d) return failed ? <>{head("Dashboard")}{failed}</> : listed ? <>{heading(listed)}{waiting}</> : alone;
+  if (!listed && !drawn) return alone;
   const title = (w: Widget) => w.viewId ? `${kindLabel[w.kind]} · ${views.data?.find((v) => v.id === w.viewId)?.name ?? "Saved view"}` : kindLabel[w.kind];
   return <section aria-labelledby="dashboard-title">
     {heading(d)}
