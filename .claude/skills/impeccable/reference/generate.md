@@ -42,7 +42,7 @@ Reuse the running dev server and existing browser tab rather than spawning a sec
    - **No browser tool** (Codex, others): run with `--open --wait-for-browser 120000`. On `browser_open_failed`, print `url` in one line and rerun with `--wait-for-browser 120000`.
 
 ```bash
-"<skill-base-dir>/scripts/impeccable" live-generate --target src/App.jsx --dev-url http://127.0.0.1:5173/ --selector ".pricing-grid" --action bolder --count 3 --boot --wait-for-browser 60000
+.claude/skills/impeccable/scripts/impeccable live-generate --target src/App.jsx --dev-url http://127.0.0.1:5173/ --selector ".pricing-grid" --action bolder --count 3 --boot --wait-for-browser 60000
 ```
 
 Run in the foreground on Grok Build and Claude Code, and in a yielded foreground exec on Codex. Flags: `--target` (obvious rendering file, optional), `--dev-url` (origin from step 1), `--selector` (prefer a unique class, then landmark + class, id last since variants duplicate the element; for plural repeated items like "the pricing cards", target their container; one source read or `--dry-run` is allowed if unsure), `--boot` (loads docs, tolerates missing files, hides bottom bar, reuses running helper), plus optional `--prompt`, `--text`, and 1-based `--index`.
@@ -52,7 +52,7 @@ Read `boot` first, then `event`. Every verdict's `_instructions` win over this f
 - `dev_server_gone`: restart the dev server as instructed, then rerun with `--dev-url <url>`.
 - `no_match`: navigate to the route rendering the element, or refine `--selector` / `--text`.
 - `config_missing` / `config_invalid` (`bootError`): follow [live-setup.md](live-setup.md) first, then rerun.
-- `event: null` with `ok: true`: run `"<skill-base-dir>/scripts/impeccable" live-poll` once to collect it.
+- `event: null` with `ok: true`: run `.claude/skills/impeccable/scripts/impeccable live-poll` once to collect it.
 
 Done when output has `ok: true`, `sessionId`, and `event`, with at most one server started and one tab opened.
 
@@ -63,7 +63,7 @@ Handle `event` strictly per [live.md](live.md)'s **Handle generate** (action ref
 Reply and wait for the user's choice in one call:
 
 ```bash
-"<skill-base-dir>/scripts/impeccable" live-poll --reply EVENT_ID done --file src/App.jsx --then-poll
+.claude/skills/impeccable/scripts/impeccable live-poll --reply EVENT_ID done --file src/App.jsx --then-poll
 ```
 
 Wait per harness (no short `--timeout=`, never sleep or poll on a timer): **Claude Code** foreground with 600000 ms timeout; **Codex** yielded foreground exec; **Grok Build** background terminal notifying on `"type":"(accept|discard|variant_mount_failed|exit)"`. On `{"type":"timeout"}`, re-poll at most twice (~30 minutes total); after the third timeout, tell the user the variants stay live on the page to Accept or Discard and message you, then end your turn (one `live-poll` resumes into Step 4). On edit failure after GENERATING, run `--reply EVENT_ID error 'Short reason'` without `--then-poll`.
@@ -72,12 +72,12 @@ Tell the user in one line where their variants are: *"Three [bolder] variants ar
 
 ## Step 4: Accept and close
 
-Step 3 returns `discard` (nothing to do) or `accept`. When `_acceptResult.carbonize` is true, complete [live.md](live.md)'s **Required after accept** synchronously and verify `"<skill-base-dir>/scripts/impeccable" live-complete --id SESSION_ID` returns `phase: "completed"` (`baked: true` from `--bake` needs no `live-complete`).
+Step 3 returns `discard` (nothing to do) or `accept`. When `_acceptResult.carbonize` is true, complete [live.md](live.md)'s **Required after accept** synchronously and verify `.claude/skills/impeccable/scripts/impeccable live-complete --id SESSION_ID` returns `phase: "completed"` (`baked: true` from `--bake` needs no `live-complete`).
 
 Close immediately without being asked:
 
 ```bash
-"<skill-base-dir>/scripts/impeccable" live-server stop
+.claude/skills/impeccable/scripts/impeccable live-server stop
 ```
 
-Stopping strips the injected script and reloads once into the accepted design. **Never kill or restart the dev server**, even if Step 2 started it. If the user asks for more variants before you close, skip stopping and run Step 2 for the next element (reusing the helper). If interrupted or unsure of state, run `"<skill-base-dir>/scripts/impeccable" live-status` and `live-resume` (`.impeccable/live/sessions/` is canonical).
+Stopping strips the injected script and reloads once into the accepted design. **Never kill or restart the dev server**, even if Step 2 started it. If the user asks for more variants before you close, skip stopping and run Step 2 for the next element (reusing the helper). If interrupted or unsure of state, run `.claude/skills/impeccable/scripts/impeccable live-status` and `live-resume` (`.impeccable/live/sessions/` is canonical).
