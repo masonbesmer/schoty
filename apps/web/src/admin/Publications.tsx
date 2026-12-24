@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
-import { APIError, api, check, data, message, pages, problemCode, versionTag } from "../api.ts";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { APIError, api, check, data, pages, problemCode, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
 import { Alert, CopyButton, Form, FormError, val } from "../forms.tsx";
 import { issueCount } from "../naming.ts";
@@ -10,7 +10,8 @@ import { Conflict } from "../Conflict.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { StoredSelect, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
-import { Loading } from "../loading.tsx";
+import { Loading, PageLoading } from "../loading.tsx";
+import { LoadFailed } from "../LoadFailed.tsx";
 import { TableScroll } from "../Table.tsx";
 
 type Publication = components["schemas"]["Publication"];
@@ -78,6 +79,9 @@ export function Publications({ project }: { project: Project }) {
   const refresh = () => client.invalidateQueries({ queryKey: key });
   // Without the publish right the section is not for this person.
   if (problemCode(list.error) === "forbidden") return null;
+  // Whether the server and the workspace allow public boards says what this section offers, so it needs all three answers.
+  const reads = [list, instance, workspaceQuery];
+  const failed = reads.find((read) => read.error && problemCode(read.error) !== "public_boards_disabled");
   const enabled = instance.data?.publicBoardsEnabled === true;
   const setting = workspaceQuery.data?.publicBoards ?? "off";
   const canPublish = enabled && setting !== "off" && Boolean(list.data) && !project.archivedAt;
@@ -93,7 +97,9 @@ export function Publications({ project }: { project: Project }) {
       {isWorkspaceAdmin(role) && " You can still revoke and delete existing public boards."}</p>}
     {enabled && workspaceQuery.data && setting === "off" && <p className="notice">Public boards are turned off for this workspace.
       {isWorkspaceAdmin(role) && " Turn them on in Settings › Workspace."}</p>}
-    {list.error && problemCode(list.error) !== "public_boards_disabled" && <Alert>{message(list.error)}</Alert>}
+    {failed && <LoadFailed what="The published boards" error={failed.error} busy={reads.some((read) => read.isFetching)}
+      onRetry={() => Promise.all(reads.filter((read) => read.error).map((read) => read.refetch()))} />}
+    {!failed && reads.some((read) => read.isPending && !read.error) && <PageLoading>Loading public boards…</PageLoading>}
     {url && <OnceURL url={url} onDone={() => { setURL(undefined); focusSoon("publications-title"); }} />}
     <Alert>{action.error}</Alert>
     {list.data?.length === 0 && <p className="muted">No public boards yet.</p>}
@@ -217,7 +223,7 @@ function PublicationForm({ project, existing, onSaved, onCancel }: {
     </fieldset>
     <fieldset aria-describedby={errors.issues.length > 0 ? `${id}-issues` : undefined}>
       <legend>Issues to publish</legend>
-      {issues.error && <Alert>{message(issues.error)}</Alert>}
+      {issues.error && <LoadFailed inline what="The issues" error={issues.error} busy={issues.isFetching} onRetry={() => issues.refetch()} />}
       {issues.isPending && <Loading>Loading issues…</Loading>}
       {issues.data?.length === 0 && <p className="muted">This project has no issues.</p>}
       <div className="publication-issues">{(issues.data ?? []).map((issue) => <label key={issue.id} className="check">
@@ -235,8 +241,8 @@ function PublicationForm({ project, existing, onSaved, onCancel }: {
     <Alert>{errors.form || action.error}</Alert>
     <FormError />
     <div className="actions">
-      <button type="submit">{existing ? "Save public board" : "Publish"}</button>
-      {onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}
+      <button type="submit" className="secondary">{existing ? "Save public board" : "Publish"}</button>
+      {onCancel && <button type="button" className="quiet" onClick={onCancel}>Cancel</button>}
     </div>
   </Form>;
 }
@@ -245,19 +251,28 @@ const settingLabel: Record<components["schemas"]["PublicBoardsSetting"], string>
   off: "Nobody (off)", admins: "Workspace owners and admins", managers: "Owners, admins and project managers",
 };
 
-/** Settings › Workspace: its name, and who may publish public boards while the server allows them. */
-export function WorkspaceSettings() {
+/**
+ * Settings › Workspace: its name, and who may publish public boards while the server allows them. `children` are the parts
+ * under it: they come with the form, so that it does not push them down (ADR 0185).
+ */
+export function WorkspaceSettings({ children }: { children?: ReactNode }) {
   const { workspace, role } = useScope();
   const instance = useInstance();
   const workspaceQuery = useWorkspace();
   if (!isWorkspaceAdmin(role)) return <p className="notice">Only workspace owners and admins manage workspace settings.</p>;
-  const error = instance.error ?? workspaceQuery.error;
-  return <section className="panel" aria-labelledby="workspace-title">
+  const reads = [workspaceQuery, instance];
+  const error = workspaceQuery.error ?? instance.error;
+  const loaded = workspaceQuery.data && instance.data;
+  return <><section className="panel" aria-labelledby="workspace-title">
     <h2 id="workspace-title">Workspace</h2>
-    {error && <Alert>{message(error)}</Alert>}
-    {workspaceQuery.data && instance.data && <WorkspaceForm key={workspace} current={workspaceQuery.data} publicBoards={instance.data.publicBoardsEnabled === true} />}
-    <p className="muted">Workspace ID <code>{workspace}</code> <CopyButton text={workspace} quiet>Copy ID</CopyButton></p>
-  </section>;
+    {error && <LoadFailed what="The workspace settings" error={error} busy={reads.some((read) => read.isFetching)}
+      onRetry={() => Promise.all(reads.filter((read) => read.error).map((read) => read.refetch()))} />}
+    {!loaded && !error && <PageLoading>Loading workspace settings…</PageLoading>}
+    {workspaceQuery.data && instance.data && <>
+      <WorkspaceForm key={workspace} current={workspaceQuery.data} publicBoards={instance.data.publicBoardsEnabled === true} />
+      <p className="muted">Workspace ID <code>{workspace}</code> <CopyButton text={workspace} quiet>Copy ID</CopyButton></p>
+    </>}
+  </section>{loaded && children}</>;
 }
 
 /** The workspace's name and who may publish. Its address stays: links and exports name the workspace by it (P20-011). */
@@ -299,8 +314,11 @@ function WorkspaceForm({ current, publicBoards }: { current: components["schemas
         Existing public boards stay unreachable; owners and admins can still revoke and delete them in each project’s settings.</p>}
       {edits.behind && <Conflict what="The workspace" busy={action.busy} onOverwrite={() => { save(current.version); }} onLoad={() => { action.clear(); edits.load(); }} />}
       <FormError />
-      {saved && <p role="status">Saved.</p>}
-      <button type="submit" disabled={edits.behind}>Save workspace settings</button>
+      <div className="actions row-actions">
+        <button type="submit" disabled={edits.behind}>Save workspace settings</button>
+        {/* Beside the button, so that saying it moves nothing (R08b-9). */}
+        {saved && <span role="status" className="muted">Saved.</span>}
+      </div>
     </Form>
   </>;
 }

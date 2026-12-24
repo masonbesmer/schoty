@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog, DialogActions } from "../Dialog.tsx";
-import { api, data, message, pages, versionTag } from "../api.ts";
+import { api, data, pages, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
 import { Alert, fieldError, Form, FormError, val } from "../forms.tsx";
 import { announce } from "../announce.tsx";
@@ -13,6 +13,10 @@ import { counted } from "../naming.ts";
 import { fromZonedInput, toZonedInput } from "../time.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { TableScroll } from "../Table.tsx";
+import { LoadFailed } from "../LoadFailed.tsx";
+import { PageLoading } from "../loading.tsx";
+import { DownIcon, UpIcon } from "../icons/settings.tsx";
+import { useFirstLoad } from "./firstLoad.ts";
 
 type Field = components["schemas"]["FieldDefinition"];
 type FieldInput = components["schemas"]["FieldDefinitionInput"];
@@ -54,6 +58,18 @@ export function useWorkflows(enabled = true) {
   });
 }
 
+/** The issue types of the workspace, used in a project or not. */
+export function useIssueTypes() {
+  const { workspace } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("admin", "issue-types"),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/issue-types", {
+      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
+}
+
 function useConfigRefresh() {
   const client = useQueryClient();
   const { user, workspace } = useScope();
@@ -62,20 +78,16 @@ function useConfigRefresh() {
 
 function IssueTypes() {
   const { workspace } = useScope();
-  const key = useKey();
   const refresh = useConfigRefresh();
   const action = useAdminAction();
-  const types = useQuery({
-    queryKey: key("admin", "issue-types"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/issue-types", {
-      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
-    }))),
-  });
+  const types = useIssueTypes();
   return <section className="panel" aria-labelledby="types-admin">
     {action.dialog}
     <h2 id="types-admin">Issue types</h2>
-    {types.error && <Alert>{message(types.error)}</Alert>}
-    <ul className="records">{[...types.data ?? []].sort((a, b) => a.settings.name.localeCompare(b.settings.name)).map((type) =>
+    {types.error && <LoadFailed what="The issue types" error={types.error} busy={types.isFetching} onRetry={() => types.refetch()} />}
+    {types.isPending && <PageLoading>Loading issue types…</PageLoading>}
+    {types.data && <>
+    <ul className="records">{[...types.data].sort((a, b) => a.settings.name.localeCompare(b.settings.name)).map((type) =>
       <TypeName key={`${type.key}:${String(type.version)}`} type={type} action={action} />)}</ul>
     <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
       action.run(async () => {
@@ -84,14 +96,15 @@ function IssueTypes() {
         data(await api.POST("/workspaces/{workspace}/issue-types", { params: { path: { workspace } }, body: { key: typeKey, settings: { name, icon: typeKey } } }));
         form.reset();
         await refresh();
-        announce(`${name} added. Turn it on per project in Settings › Projects.`);
+        announce(`${name} created. Turn it on per project in Settings › Projects.`);
       });
     }}>
       <label className="field"><span>New type name</span><input name="name" required maxLength={100} /></label>
       <label className="field"><span>Key (permanent)</span><input name="key" required pattern="[a-z][a-z0-9\-]{0,39}" title="Lowercase letters, digits and hyphens" /></label>
       <FormError />
-      <button type="submit" className="secondary" disabled={action.busy}>Add type</button>
+      <button type="submit" className="secondary" disabled={action.busy}>Create type</button>
     </Form>
+    </>}
     <Alert>{action.error}</Alert>
   </section>;
 }
@@ -130,6 +143,8 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
     const next = [...options], [moved] = next.splice(at, 1);
     if (moved) next.splice(at + by, 0, moved);
     setOptions(next);
+    // The browser drops the focus of a row that is moved in the page.
+    if (moved) focusSoon(`choice-${by < 0 ? "up" : "down"}-${moved.id}`);
   };
   const [pending, setPending] = useState<{ input: FieldInput; preview: Preview; keys: string[] }>();
 
@@ -197,7 +212,7 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
         if (using.length > 0) {
           ask({ title: `Turn off ${field?.definition.name ?? "this field"}?`,
             detail: using.join(" "),
-            action: "Turn off" }, () => { action.run(() => apply(input)); });
+            action: "Turn off", tone: "primary" }, () => { action.run(() => apply(input)); });
           return;
         }
         await apply(input);
@@ -222,8 +237,10 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
           <label className="check"><input type="checkbox" checked={option.active}
             onChange={(event) => { setOptions(options.map((item) => item.id === option.id ? { ...item, active: event.target.checked } : item)); }} /> Available</label>
           <span className="option-actions">
-            {at > 0 && <button type="button" className="quiet icon-only" aria-label={`Move ${option.name.trim() || `choice ${String(at + 1)}`} up`} onClick={() => { moveOption(at, -1); }}>↑</button>}
-            {at < options.length - 1 && <button type="button" className="quiet icon-only" aria-label={`Move ${option.name.trim() || `choice ${String(at + 1)}`} down`} onClick={() => { moveOption(at, 1); }}>↓</button>}
+            {/* Both on every row, so the rows line up; one that has nowhere to go keeps the focus it has (R07-17). */}
+            {([[-1, "up", UpIcon], [1, "down", DownIcon]] as const).map(([by, way, Icon]) =>
+              <button key={way} type="button" id={`choice-${way}-${option.id}`} className="quiet icon-only" aria-label={`Move ${option.name.trim() || `choice ${String(at + 1)}`} ${way}`}
+                aria-disabled={!options[at + by] || undefined} onClick={() => { if (options[at + by]) moveOption(at, by); }}><Icon /></button>)}
             {!stored.has(option.id) && <button type="button" className="quiet danger" onClick={() => {
               setOptions(options.filter((item) => item.id !== option.id));
               focusSoon(options[at + 1] ? `choice-${options[at + 1]?.id ?? ""}` : "add-choice");
@@ -293,23 +310,27 @@ function Fields() {
     <p className="instruction">A new field shows on issues once a project uses it: in{" "}
       <a href={href({ workspace, settings: "projects" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "projects" }); }}>Settings › Projects</a>,
       open the project and tick Used for each issue type.</p>
-    {fields.error && <Alert>{message(fields.error)}</Alert>}
-    <TableScroll label="Field list" actions cards><table className="issues">
+    {fields.error && <LoadFailed what="The fields" error={fields.error} busy={fields.isFetching} onRetry={() => fields.refetch()} />}
+    {fields.isPending && <PageLoading>Loading fields…</PageLoading>}
+    {fields.data && fields.data.length > 0 && <TableScroll label="Field list" actions cards><table className="issues">
       <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">State</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-      <tbody>{(fields.data ?? []).map((field) => <tr key={field.id}>
+      <tbody>{fields.data.map((field) => <tr key={field.id}>
         <td>{field.definition.name}</td><td>{kindLabel(field.definition.kind)}</td>
         <td>{field.definition.active ? "Active" : "Inactive"}</td>
         <td><button id={`edit-field-${field.id}`} className="secondary" onClick={() => { setEditing(field); }}>Edit<span className="visually-hidden"> {field.definition.name}</span></button></td>
       </tr>)}</tbody>
-    </table></TableScroll>
+    </table></TableScroll>}
     {fields.data?.length === 0 && <p className="muted">No custom fields yet.</p>}
-    <button id="new-field" className="secondary" onClick={() => { setEditing("new"); }}>New field</button>
+    {fields.data && <button id="new-field" className="secondary" onClick={() => { setEditing("new"); }}>New field</button>}
     {editing && <FieldForm key={editing === "new" ? "new" : editing.id} field={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
   </section>;
 }
 
 export function TypesAndFields() {
   const { role } = useScope();
-  if (!isWorkspaceAdmin(role)) return <Forbidden />;
-  return <><IssueTypes /><Fields /></>;
+  const admin = isWorkspaceAdmin(role);
+  // One loader for the page: a list that arrives after the other would push it down (ADR 0185, R07-3).
+  const waits = useFirstLoad(useIssueTypes(), useFields(admin));
+  if (!admin) return <Forbidden />;
+  return waits ? <PageLoading>Loading types and fields…</PageLoading> : <><IssueTypes /><Fields /></>;
 }

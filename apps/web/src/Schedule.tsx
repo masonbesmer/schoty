@@ -415,7 +415,7 @@ export function Calendar({ view }: { view: SavedView }) {
           onDrop={(event) => {
             event.preventDefault();
             const [id, from] = event.dataTransfer.getData("text/plain").split("|");
-            const item = s?.issues.find((i) => i.id === id);
+            const item = s.issues.find((i) => i.id === id);
             if (item && from && from !== day) reschedule.start(item, shift(item, daysBetween(from, day)));
           }}>
           <button type="button" className="day" data-day={day} tabIndex={day === selected ? 0 : -1} aria-pressed={day === selected}

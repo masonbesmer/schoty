@@ -45,7 +45,10 @@ test("A03-6, A03-11, A17-14: the new project form suggests key and slug, and wor
   await form.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByRole("heading", { name: `${key} Проект` })).toBeVisible();
 
-  // The same slug again names the slug field in the message.
+  // The same slug again names the slug field in the message. The open project's page leads back to the form.
+  await expect(form).toHaveCount(0);
+  await page.getByRole("region", { name: "Projects you manage" }).getByRole("button", { name: "New project" }).click();
+  await expect(form.getByLabel("New project name")).toBeFocused();
   await form.getByLabel("New project name").fill(`Again ${run}`);
   await form.getByLabel("Key").fill(`S${run.toUpperCase()}`);
   await form.getByLabel("Slug").fill(key.toLowerCase());

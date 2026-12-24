@@ -350,14 +350,14 @@ test("ws 15: a reader is offered nothing the server refuses", async () => {
 test("P19-003, P19-016: an archived project's settings are read-only, and erasing one asks for its name", async () => {
   await call(page, "POST", `${ws}/projects/${id}/archive`, undefined, await projectTag());
   await settings();
-  await expect(page.getByText(`${name} is archived. Restore it under Settings`)).toBeVisible();
+  await expect(page.getByText(`${name} is archived. Restore it under General`)).toBeVisible();
   for (const button of ["New template", "Create rule", "Create pipeline", "New milestone", "Save Task"]) await expect(page.getByRole("button", { name: button, exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: `View Pipe ${run}` }).click();
   await expect(page.getByLabel("Pipeline name", { exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Delete project" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("button", { name: `Delete permanently ${name}` }).click();
-  const purge = page.getByRole("dialog", { name: `Permanently delete ${name}?` });
+  const purge = page.getByRole("dialog", { name: "Permanently delete this project?" });
   await expect(purge.getByRole("button", { name: "Delete permanently" })).toBeDisabled();
   await purge.getByLabel(`Type ${name} to confirm`).fill(name);
   await purge.getByRole("button", { name: "Delete permanently" }).click();

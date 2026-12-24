@@ -67,5 +67,6 @@
 }
 
 /* Archived projects: folded at the end, the same links once open. */
-.projects-archived > summary { inline-size: fit-content; min-block-size: var(--target); display: list-item; align-content: center; color: var(--muted); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.projects-archived > summary { inline-size: fit-content; min-block-size: var(--target); display: list-item; align-content: center; color: var(--muted); font-size: var(--text-md); font-weight: 600; cursor: pointer; }
+.projects-archived .projects-count { font-size: inherit; }
 .projects-archived > ul { margin-block-start: .5rem; }

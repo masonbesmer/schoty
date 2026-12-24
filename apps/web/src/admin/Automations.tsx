@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Background, Controls, Handle, Position, ReactFlow, type Connection, type Edge as FlowEdge, type Node as FlowNode, type NodeChangeset, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, check, data, message, problemCode, versionTag } from "../api.ts";
+import { api, check, data, problemCode, versionTag } from "../api.ts";
 import { Alert, CopyButton, fieldError, Form, FormError, val } from "../forms.tsx";
 import { useMilestones } from "../Milestones.tsx";
 import { isWorkspaceAdmin, priorities, priorityLabel, statusesOf, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
@@ -24,6 +24,11 @@ import { follow, href, useRoute } from "../route.ts";
 import { categoryLabel } from "../IssueRows.tsx";
 import { formatDateTime, timeZone, today } from "../time.ts";
 import { TableScroll } from "../Table.tsx";
+import { LoadFailed } from "../LoadFailed.tsx";
+import { Loading, PageLoading } from "../loading.tsx";
+import { Picker } from "../Picker.tsx";
+import { focusSoon } from "../focus.ts";
+import { openingView, reveal, room } from "./graphView.ts";
 
 type Rule = components["schemas"]["AutomationRule"];
 type Definition = components["schemas"]["AutomationDefinition"];
@@ -134,7 +139,9 @@ export function Automations({ project }: { project: Project }) {
   const unsaved = useRef(false);
   const onDirty = useCallback((dirty: boolean) => { unsaved.current = dirty; }, []);
   const show = (id: string | undefined) => {
-    if (unsaved.current) ask({ ...leaving, action: "Discard" }, () => { unsaved.current = false; setOpen(id); }); else setOpen(id);
+    // The editor opens under the list, from its heading (R07-13).
+    const go = () => { setOpen(id); if (id) focusSoon("rule-title"); };
+    if (unsaved.current) ask({ ...leaving, action: "Discard" }, () => { unsaved.current = false; go(); }); else go();
   };
   const [imported, setImported] = useState("");
   const { manage, configure } = may(project);
@@ -151,15 +158,18 @@ export function Automations({ project }: { project: Project }) {
     <h3 id="automations-title">Automations</h3>
     <Alert>{action.error}</Alert>
     {imported && <p className="notice" role="status">{imported}</p>}
-    {rules.error && <Alert>{message(rules.error)}</Alert>}
-    <ul className="records">{rules.data?.map((r) => <li key={r.id} aria-label={r.name}>
-      <p><strong>{r.name}</strong> · {r.enabled ? "Enabled" : r.disabledReason === "owner_lost_access" ? "Disabled: its owner lost access" : r.disabledReason === "run_as_lost_access" ? "Disabled: its service identity lost access"
+    {rules.error && <LoadFailed what="The automation rules" error={rules.error} busy={rules.isFetching} onRetry={() => rules.refetch()} />}
+    {rules.isPending && <PageLoading>Loading automation rules…</PageLoading>}
+    {rules.data && <>
+    {rules.data.length > 0 && <ul className="records">{rules.data.map((r) => <li key={r.id} aria-label={r.name} className="trash-row">
+      <span><strong>{r.name}</strong> · {r.enabled ? "Enabled" : r.disabledReason === "owner_lost_access" ? "Disabled: its owner lost access" : r.disabledReason === "run_as_lost_access" ? "Disabled: its service identity lost access"
         : r.disabledReason === "owner_two_factor" ? "Disabled: its owner must turn on two-step verification" : "Disabled"}
         {r.publishedVersion ? ` · version ${String(r.publishedVersion)}` : " · not published"}
-        {r.skippedRuns > 0 && <span className="danger"> · {String(r.skippedRuns)} triggers skipped ({r.lastSkipReason === "depth_limit" ? "loop limit" : "run limit"})</span>}</p>
+        {r.skippedRuns > 0 && <span className="danger"> · {String(r.skippedRuns)} triggers skipped ({r.lastSkipReason === "depth_limit" ? "loop limit" : "run limit"})</span>}</span>
       <button className="quiet" onClick={() => { show(open === r.id ? undefined : r.id); }} aria-expanded={open === r.id}>{open === r.id ? "Close" : "Open"}<span className="visually-hidden"> {r.name}</span></button>
-    </li>)}</ul>
-    {rules.data?.length === 0 && <p className="muted">No rules yet. A rule runs steps, such as moving an issue or sending a message, when something happens in this project.</p>}
+    </li>)}</ul>}
+    {rules.data.length === 0 && <p className="muted">No rules yet. A rule runs steps, such as moving an issue or sending a message, when something happens in this project.</p>}
+    {current && <RuleEditor key={current.id} project={project} rule={current} editable={configure} onDirty={onDirty} onClose={() => { setOpen(undefined); }} />}
     {configure && <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
       const name = val(fields, "name").trim();
       action.run(async () => {
@@ -192,12 +202,12 @@ export function Automations({ project }: { project: Project }) {
         event.target.value = "";
       }} /></label>
     </Form>}
-    {current && <RuleEditor key={current.id} project={project} rule={current} editable={configure} onDirty={onDirty} onClose={() => { setOpen(undefined); }} />}
+    </>}
   </section>;
 }
 
-/** How the graph is placed: beside the zoom buttons, small rules at their own size, long ones down to a fifth (A10-2, P19-015). */
-const fit = { padding: { top: "16px", right: "16px", bottom: "16px", left: "72px" }, minZoom: 0.2, maxZoom: 1 } as const;
+/** What the button for the whole graph shows: small rules at their own size, long ones down to a fifth (A10-2, P19-015). */
+const fit = { padding: { top: `${room.top}px`, right: `${room.right}px`, bottom: `${room.bottom}px`, left: `${room.left}px` }, minZoom: 0.2, maxZoom: 1 } as const;
 
 function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Project; rule: Rule; editable: boolean; onDirty: (dirty: boolean) => void; onClose: () => void }) {
   const { workspace } = useScope();
@@ -233,11 +243,37 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
     return () => { document.removeEventListener("pointerdown", leave); };
   }, [held]);
   const [flow, setFlow] = useState<ReactFlowInstance>();
+  // The graph shows once it is placed, so that it does not jump there from the corner.
+  const [placed, setPlaced] = useState(false);
   const steps = def.nodes.length;
-  // A step added or removed changes what fits.
-  useEffect(() => { void flow?.fitView(fit); }, [flow, steps]);
   const problems = useMemo(() => new Map(rule.draftProblems.filter((p) => p.nodeId).map((p) => [p.nodeId ?? "", p.message])), [rule.draftProblems]);
   const pos = positions(def);
+  /** The steps where they are drawn. One that is not drawn yet counts at its usual size. */
+  const boxes = () => new Map(["trigger", ...def.nodes.map((n) => n.id)].map((id) => {
+    const drawn = canvas.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
+    return [id, { ...(pos[id] ?? { x: 0, y: 0 }), width: drawn?.offsetWidth || 150, height: drawn?.offsetHeight || 64 }];
+  }));
+  const place = useRef<() => void>(undefined);
+  useEffect(() => {
+    place.current = () => {
+      if (!flow || !canvas.current) return;
+      const all = boxes();
+      void flow.setViewport(openingView([...all.values()], { width: canvas.current.clientWidth, height: canvas.current.clientHeight }, all.get(selected)));
+      setPlaced(true);
+    };
+  });
+  // A step added or removed changes what fits; the frame later it is drawn and has its size.
+  useEffect(() => {
+    if (!flow) return undefined;
+    const frame = requestAnimationFrame(() => place.current?.());
+    return () => { cancelAnimationFrame(frame); };
+  }, [flow, steps]);
+  /** Selects a step by name: a long rule does not show all of them, so the graph goes to it. */
+  const choose = (id: string) => {
+    setSelected(id);
+    const step = boxes().get(id);
+    if (flow && canvas.current && step) void flow.setViewport(reveal(flow.getViewport(), { width: canvas.current.clientWidth, height: canvas.current.clientHeight }, step));
+  };
   const nodes: FlowNode[] = [
     { id: "trigger", type: "step", position: pos.trigger ?? { x: 0, y: 0 }, data: { trigger: def.trigger, problem: problems.get("trigger") }, deletable: false },
     ...def.nodes.map((n) => ({ id: n.id, type: "step", position: pos[n.id] ?? { x: 0, y: 0 }, data: { node: n, problem: problems.get(n.id) }, selected: n.id === selected })),
@@ -279,13 +315,14 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
     });
   };
 
-  return <div className="automation-editor">
+  return <div className="automation-editor editor-frame">
     {action.dialog}
+    <h4 id="rule-title">{rule.name}</h4>
     <div className="section-head">
       <label className="field"><span>Rule name</span><input value={name} maxLength={100} readOnly={!editable} onChange={(e) => { setName(e.target.value); }} /></label>
       {editable && <RunAs value={runAs} onChange={setRunAs} />}
       <div className="actions">
-        {editable && <><button disabled={action.busy || !dirty || edits.behind} onClick={() => { save(edits.version); }}>Save draft</button>
+        {editable && <><button className="secondary" disabled={action.busy || !dirty || edits.behind} onClick={() => { save(edits.version); }}>Save draft</button>
         <button className="secondary" disabled={action.busy || dirty || rule.draftProblems.length > 0 || unchanged} onClick={() => {
           action.run(async () => {
             const live = data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/publish", { params: { path, header } }));
@@ -330,10 +367,10 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
     {!dirty && faults.length > 0 && <div className="notice error" role="alert"><p>Fix these before publishing:</p>
       <ul>{faults.map((p, i) => <li key={i}>{p.nodeId && <strong>{stepName(rule.draft, p.nodeId)}: </strong>}{p.message}</li>)}</ul></div>}
     <div className="automation-layout">
-      <div ref={canvas} className="automation-canvas" aria-label="Rule graph" data-live={live || undefined} onClick={() => { if (touch) setHeld(true); }}>
-        <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView onInit={setFlow}
+      <div ref={canvas} className="automation-canvas" aria-label="Rule graph" data-live={live || undefined} data-placed={placed || undefined} onClick={() => { if (touch) setHeld(true); }}>
+        <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onInit={setFlow}
           // A long rule fits the canvas: the default minimum zoom (0.5) cut off rules of eight steps (A10-2).
-          minZoom={fit.minZoom} fitViewOptions={fit} proOptions={{ hideAttribution: true }}
+          minZoom={fit.minZoom} proOptions={{ hideAttribution: true }}
           zoomOnScroll={false} preventScrolling={false} panOnDrag={live} zoomOnPinch={live} zoomOnDoubleClick={!touch}
           nodesDraggable={editable && live} nodesConnectable={editable} deleteKeyCode={editable ? "Backspace" : null}
           onNodeClick={() => { if (matchMedia(stacked).matches) panel.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }}
@@ -359,13 +396,13 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
         </ReactFlow>
         {touch && !held && <p className="canvas-hint">Tap to move and zoom</p>}
       </div>
-      <aside ref={panel} className="automation-panel" aria-label="Step settings">
+      <section ref={panel} className="automation-panel" aria-label="Step settings">
         {editable && <div className="actions" role="group" aria-label="Add a step after the selected one">
           <button className="secondary" onClick={() => { add("condition"); }}>Add condition</button>
           <button className="secondary" onClick={() => { add("action"); }}>Add action</button>
           <button className="secondary" onClick={() => { add("delay"); }}>Add delay</button>
         </div>}
-        <label className="field"><span>Selected step</span><select value={selected} onChange={(e) => { setSelected(e.target.value); }}>
+        <label className="field"><span>Selected step</span><select value={selected} onChange={(e) => { choose(e.target.value); }}>
           <option value="trigger">Trigger</option>{def.nodes.map((n) => <option key={n.id} value={n.id}>{stepName(def, n.id)}</option>)}
         </select></label>
         <fieldset className="plain-fieldset" disabled={!editable}>
@@ -381,7 +418,7 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
           }} />)}
         <Connections def={def} from={selected} onConnect={connect} onRemove={(e) => { update({ edges: def.edges.filter((x) => x !== e) }); }} />
         </fieldset>
-      </aside>
+      </section>
     </div>
     {editable && <DryRun project={project} rule={rule} />}
     <Runs project={project} rule={rule} editable={editable} />
@@ -412,8 +449,8 @@ function Connections({ def, from, onConnect, onRemove }: { def: Definition; from
   const out = def.edges.filter((e) => e.from === from);
   return <fieldset>
     <legend>Next steps</legend>
-    <ul>{out.map((e) => <li key={e.to}>{e.when && <strong>{whenLabel[e.when]}: </strong>}{stepName(def, e.to)}
-      <button className="quiet danger" onClick={() => { onRemove(e); }} aria-label={`Remove connection to ${stepName(def, e.to)}`}>Remove</button></li>)}</ul>
+    {out.length > 0 && <ul className="plain">{out.map((e) => <li key={e.to} className="trash-row"><span>{e.when && <strong>{whenLabel[e.when]}: </strong>}{stepName(def, e.to)}</span>
+      <button className="quiet danger" onClick={() => { onRemove(e); }} aria-label={`Remove connection to ${stepName(def, e.to)}`}>Remove</button></li>)}</ul>}
     <div className="row">
       <label className="field"><span>Connect to</span><select value={to} onChange={(e) => { setTo(e.target.value); }}>
         <option value="">Choose…</option>{def.nodes.filter((n) => n.id !== from).map((n) => <option key={n.id} value={n.id}>{stepName(def, n.id)}</option>)}
@@ -563,9 +600,9 @@ function TestForm({ project, test, onChange, onRemove }: { project: Project; tes
     <label className="field"><span>Test</span><select value={op} onChange={(e) => { onChange({ ...test, op: e.target.value as NonNullable<Condition["op"]> }); }}>
       {opsFor[field].map((o) => <option key={o} value={o}>{opLabel[o]}</option>)}</select></label>
     {op !== "isEmpty" && op !== "isNotEmpty" && (choices
-      ? <label className="field"><span>Values</span><select multiple value={test.values ?? []} onChange={(e) => { onChange({ ...test, values: [...e.target.selectedOptions].map((o) => o.value) }); }}>
-        {choices.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
-      : <label className="field"><span>{field === "title" ? "Text" : "Values (comma-separated ids)"}</span><input value={field !== "title" && ids(typed).join() === values.join() ? typed : values.join(",")}
+      ? <div data-field="values"><Picker label="Values" options={choices.map(([id, label]) => ({ id, label }))} selected={values}
+        onChange={(next) => { onChange({ ...test, values: next }); }} /></div>
+      : <label className="field" data-field="values"><span>{field === "title" ? "Text" : "Values (comma-separated ids)"}</span><input value={field !== "title" && ids(typed).join() === values.join() ? typed : values.join(",")}
         onChange={(e) => { setTyped(e.target.value); onChange({ ...test, values: field === "title" ? [e.target.value] : ids(e.target.value) }); }} /></label>)}
     {onRemove && <button className="quiet danger" onClick={onRemove}>Remove test</button>}
   </div>;
@@ -641,7 +678,7 @@ function DryRun({ project, rule }: { project: Project; rule: Rule }) {
   const action = useAdminAction();
   const [result, setResult] = useState<components["schemas"]["AutomationDryRun"]>();
   return <section aria-labelledby="dry-run-title">
-    <h4 id="dry-run-title">Dry run</h4>
+    <h5 id="dry-run-title">Dry run</h5>
     <Form className="row" action={action} fieldset={false} submit={(fields) => {
       const issueKey = val(fields, "issueKey").trim().toUpperCase();
       // Only the latest run's outcome is shown, so a failed run never sits beside an older result (A10-4).
@@ -696,8 +733,10 @@ function Runs({ project, rule, editable }: { project: Project; rule: Rule; edita
     document.getElementById(`run-status-${run}`)?.focus();
   };
   return <section aria-labelledby="runs-title">
-    <h4 id="runs-title">Runs</h4>
+    <h5 id="runs-title">Runs</h5>
     <Alert>{action.error}</Alert>
+    {runs.error && !runs.data && <LoadFailed inline what="The runs" error={runs.error} busy={runs.isFetching} onRetry={() => runs.refetch()} />}
+    {runs.isPending && <Loading>Loading runs…</Loading>}
     {runs.data?.length === 0 && <p className="muted">No runs yet.</p>}
     {(runs.data?.length ?? 0) > 0 && <TableScroll label="Runs" cards><table className="issues">
       <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Issue</th><th scope="col">Status</th><th scope="col">Steps</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
@@ -710,7 +749,7 @@ function Runs({ project, rule, editable }: { project: Project; rule: Rule; edita
         <td>
           {editable && r.status === "failed" && <button className="quiet" aria-disabled={action.busy} onClick={() => {
             action.run(async () => { data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/retry", { params: { path: { ...path, run: r.id } } })); await changed(r.id); });
-          }}>Retry</button>}
+          }}>Try again</button>}
           {editable && (r.status === "queued" || r.status === "running" || r.status === "waiting") && <button className="quiet danger" aria-disabled={action.busy} onClick={() => {
             action.run(async () => { data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/cancel", { params: { path: { ...path, run: r.id } } })); await changed(r.id); });
           }}>Cancel</button>}

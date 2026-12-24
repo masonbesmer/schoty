@@ -212,9 +212,13 @@ function ChipItem({ spec, gone, pending = false, chip, open, fallback, onChange,
     <button type="button" className="quiet chip-remove" aria-label={`Remove filter ${text}`} onClick={onRemove}>×</button>
     {spec && <Popover id={`${id}-pop`} anchor={anchor} label={`Filter by ${spec.label}`} open={open === "popover"} onClosed={() => {
       onClosed();
-      // A popover opened by the app (a new chip's) has no invoker to hand focus back to: keep the keyboard on this chip
-      // instead of losing it to the page (INT-01).
-      setTimeout(() => { if (document.activeElement === document.body) (anchor.current ?? fallback.current)?.focus(); }, 0);
+      // A popover opened by the app (a new chip's) has no invoker of its own to hand focus back to: the keyboard goes to this
+      // chip, not to the page or the Filter button that began it (INT-01, D-10).
+      const began = open === "popover" ? fallback.current : null;
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (active === document.body || active === began) (anchor.current ?? fallback.current)?.focus();
+      }, 0);
     }}>
       <ChipEditor spec={spec} chip={chip} onChange={onChange} />
     </Popover>}

@@ -10,18 +10,20 @@ import { DateText } from "./Badges.tsx";
 import { ViewHead } from "./ProjectHeader.tsx";
 import { NavIcon } from "@schoty/design-tokens";
 import "./css/board.css";
-import { APIError, api, check, data, message, pages, problemCode, versionTag } from "./api.ts";
+import { APIError, api, check, data, pages, problemCode, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { focusAfter, focusSoon, pageHeading } from "./focus.ts";
-import { adjust, freeSpot, type Box } from "./grid.ts";
+import { adjust, freeSpot, landing, type Box } from "./grid.ts";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
-import { isWorkspaceAdmin, priorityLabel, useKey, usePeople, useRefresh, useScope, useTypesOf, useUnnamed, useViews, workflowStatus, type Issue } from "./issues.ts";
+import { isWorkspaceAdmin, priorityLabel, useDirectory, useKey, usePeople, useRefresh, useScope, useTypesOf, useUnnamed, useViews, workflowStatus, type Issue } from "./issues.ts";
 import { href, navigate, useRoute, follow } from "./route.ts";
 import { formatDay, useTimeZone } from "./time.ts";
 import { issueCount } from "./naming.ts";
 import { agenda } from "./dates.ts";
 import { firstEntries, viewGroups, narrowerThan, inLayoutOrder } from "./dashboards.ts";
-import { Loading } from "./loading.tsx";
+import { EmptyState } from "./EmptyState.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
+import { PageLoading } from "./loading.tsx";
 import { useScrollEdges } from "./Table.tsx";
 import { cut } from "./tooltip.ts";
 import { useTitle } from "./title.ts";
@@ -42,7 +44,14 @@ const place = (w: Box): CSSProperties => ({ "--x": w.x + 1, "--y": w.y + 1, "--w
 const where = (w: Box) => `column ${String(w.x + 1)}, row ${String(w.y + 1)}, ${String(w.w)} wide, ${String(w.h)} tall`;
 
 export function Dashboards({ id }: { id?: string | undefined }) {
-  return id ? <DashboardPage id={id} /> : <DashboardList />;
+  return id ? <DashboardPage key={id} id={id} /> : <DashboardList />;
+}
+
+/** True from the first render it is true in: a page waits for its names once, and a later refresh does not take it away. */
+function useOnce(ready: boolean): boolean {
+  const [once, setOnce] = useState(false);
+  if (ready && !once) setOnce(true);
+  return ready || once;
 }
 
 /** Scopes the caller may create or move a dashboard to, as for saved views. */
@@ -82,17 +91,20 @@ function DashboardList() {
       params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
+  // With the names of their owners, so none reads "Former member" first.
+  const named = useOnce(!useDirectory().isPending);
+  const shown = named ? list.data : undefined;
   return <>
     <ViewHead top title={<h1 className="view-project">Dashboards</h1>} />
-    {list.error && <Alert>{message(list.error)}</Alert>}
-    {list.isPending && <Loading>Loading dashboards…</Loading>}
-    {list.data?.length === 0 && <p>No dashboards yet.</p>}
-    {list.data && list.data.length > 0 && <ul className="records" aria-label="Dashboards">{list.data.map((d) => <li key={d.id}>
+    {list.error && <LoadFailed what="The dashboards" error={list.error} busy={list.isFetching} onRetry={list.refetch} />}
+    {!shown && !list.error && <PageLoading>Loading dashboards…</PageLoading>}
+    {shown?.length === 0 && <EmptyState icon="dashboards" title="No dashboards yet.">A dashboard shows lists, counts and dates from your saved views on one page.</EmptyState>}
+    {shown && shown.length > 0 && <ul className="records" aria-label="Dashboards">{shown.map((d) => <li key={d.id}>
       <a href={href({ workspace, page: "dashboards", item: d.id })} onClick={(event) => { follow(event, { workspace, page: "dashboards", item: d.id }); }}>{d.name}</a>
       <span className="muted"> · {d.scope === "project" ? `Everyone in ${projects.find((item) => item.id === d.scopeId)?.name ?? "a project"}` : scopeLabel[d.scope]}
         {d.ownerId !== user && ` · by ${people.get(d.ownerId) ?? unnamed("Former member")}`}</span>
     </li>)}</ul>}
-    <section className="panel" aria-labelledby="new-dashboard">
+    {shown && <section className="panel" aria-labelledby="new-dashboard">
       <h2 id="new-dashboard">New dashboard</h2>
       <Form action={action} submit={(fields) => {
         void action.run(async () => {
@@ -107,9 +119,9 @@ function DashboardList() {
         <label className="field"><span>Dashboard name</span><input name="name" required maxLength={200} /></label>
         <ScopeFields scope={scope} project={project} onScope={setScope} onProject={setProject} />
         <FormError />
-        <button type="submit">Create dashboard</button>
+        <button type="submit" className="secondary">Create dashboard</button>
       </Form>
-    </section>
+    </section>}
   </>;
 }
 
@@ -118,7 +130,6 @@ function DashboardPage({ id }: { id: string }) {
   const key = useKey();
   const views = useViews();
   const [editing, setEditing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const dashboard = useQuery({
     queryKey: key("dashboard", id),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/dashboards/{dashboard}", { params: { path: { workspace, dashboard: id } }, signal })),
@@ -140,34 +151,39 @@ function DashboardPage({ id }: { id: string }) {
     if (behind === "dashboard") void dashboard.refetch();
     else if (behind === "data") void result.refetch();
   }, [behind]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What the widgets draw besides their data: the views' names, people, and the statuses that mark an issue as late. The page
+  // waits for these too, so nothing in a widget moves once drawn; only at first, as on My work.
+  const types = useTypesOf([...new Set(result.data?.widgets.flatMap((w) => w.list?.items ?? []).map((issue) => issue.projectId))]);
+  const directory = useDirectory();
+  const named = useOnce(result.data !== undefined && !views.isPending && !directory.isPending && types.every((query) => !query.isPending));
+  const ready = result.data !== undefined && named;
   const head = (name: string, actions?: ReactNode) => <ViewHead top actions={actions} title={<>
     <a className="view-project dash-crumb" href={href({ workspace, page: "dashboards" })} onClick={(event) => { follow(event, { workspace, page: "dashboards" }); }}>Dashboards</a>
     <span className="view-sep" aria-hidden="true">›</span><h1 id="dashboard-title" className="view-page-name" {...cut(name)}>{name}</h1></>} />;
   // A failed refetch keeps the dashboard, and an edit of it, on screen; one that is gone goes.
-  const gone = dashboard.error instanceof APIError && (dashboard.error.status === 404 || dashboard.error.status === 403);
-  if (dashboard.error && (!d || gone)) {
-    return <>{head("Dashboard")}<Alert>{dashboard.error instanceof APIError && (dashboard.error.status === 404 || dashboard.error.status === 400) ? "This dashboard is not available." : message(dashboard.error)}</Alert></>;
-  }
-  if (!d) return <>{head("Dashboard")}<Loading>Loading dashboard…</Loading></>;
+  const gone = dashboard.error instanceof APIError && [400, 403, 404].includes(dashboard.error.status);
+  const failed = dashboard.error && <LoadFailed what="This dashboard" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />;
+  if (gone) return <>{head("Dashboard")}<Alert>This dashboard is not available.</Alert></>;
+  if (!d) return <>{head("Dashboard")}{failed ?? <PageLoading>Loading dashboard…</PageLoading>}</>;
   const title = (w: Widget) => w.viewId ? `${kindLabel[w.kind]} · ${views.data?.find((v) => v.id === w.viewId)?.name ?? "Saved view"}` : kindLabel[w.kind];
+  const edit = () => { setEditing(true); focusSoon("dashboard-name"); };
   return <section aria-labelledby="dashboard-title">
-    {head(d.name, d.canEdit && !editing && <>
-      <button className="quiet danger" onClick={() => { setDeleting(true); }}>Delete dashboard</button>
-      <button id="edit-dashboard" className="secondary" onClick={() => { setEditing(true); focusSoon("dashboard-name"); }}>Edit dashboard</button>
-    </>)}
-    {dashboard.error && <Alert>{message(dashboard.error)}</Alert>}
+    {head(d.name, d.canEdit && !editing && <button id="edit-dashboard" className="secondary" onClick={edit}>Edit dashboard</button>)}
+    {failed}
     {editing ? <DashboardEditor dashboard={d} title={title} onDone={() => { setEditing(false); focusSoon("edit-dashboard"); }} /> : <>
-      {result.error && <Alert>{message(result.error)}</Alert>}
-      {views.error && <Alert>{`Saved view names could not be loaded: ${message(views.error)}`}</Alert>}
-      {d.widgets.length === 0 && <p>This dashboard has no widgets yet.</p>}
-      <div className="dash-grid" aria-busy={result.isFetching}>{inLayoutOrder(d.widgets).map(({ widget: w, at }) => {
-        const widget = result.data?.version === d.version ? result.data.widgets[at] : undefined;
-        return <WidgetBox key={at} id={`widget-${String(at)}`} title={<WidgetTitle widget={w} name={w.viewId ? views.data?.find((v) => v.id === w.viewId)?.name : undefined} />} style={place(w)}>
-          {widget ? <WidgetBody widget={w} result={widget} today={result.data?.today ?? ""} /> : !result.error && <p role="status">{result.data ? "This dashboard changed; updating…" : "Loading…"}</p>}
-        </WidgetBox>;
-      })}</div>
+      {result.error && <LoadFailed what="This dashboard’s data" error={result.error} busy={result.isFetching} onRetry={result.refetch} />}
+      {ready && views.error && <LoadFailed what="Saved view names" error={views.error} busy={views.isFetching} onRetry={views.refetch} />}
+      {d.widgets.length === 0 ? <EmptyState icon="dashboards" title="This dashboard has no widgets yet."
+        action={d.canEdit && <button type="button" className="secondary" onClick={edit}>Edit dashboard</button>}>Widgets show lists, counts and dates from saved views, and your own work.</EmptyState>
+        // The frames come with their content: empty ones would grow one by one where the grid is a single column (ADR 0185).
+        : !ready ? !result.error && <PageLoading>Loading dashboard…</PageLoading>
+          : <div className="dash-grid" aria-busy={result.isFetching}>{inLayoutOrder(d.widgets).map(({ widget: w, at }) => {
+            const widget = result.data?.version === d.version ? result.data.widgets[at] : undefined;
+            return <WidgetBox key={at} id={`widget-${String(at)}`} title={<WidgetTitle widget={w} name={w.viewId ? views.data?.find((v) => v.id === w.viewId)?.name : undefined} />} style={place(w)}>
+              {widget ? <WidgetBody widget={w} result={widget} today={result.data?.today ?? ""} /> : !result.error && <p role="status">This dashboard changed; updating…</p>}
+            </WidgetBox>;
+          })}</div>}
     </>}
-    {deleting && <DeleteDashboard dashboard={d} onClose={() => { setDeleting(false); }} />}
   </section>;
 }
 
@@ -187,10 +203,10 @@ function WidgetTitle({ widget: w, name }: { widget: Widget; name: string | undef
 function WidgetBox({ id, title, style, children }: { id: string; title: ReactNode; style: CSSProperties; children: ReactNode }) {
   const box = useRef<HTMLElement>(null);
   useScrollEdges(box);
-  return <section ref={box} className="widget" style={style} tabIndex={0} aria-labelledby={id}><h3 id={id}>{title}</h3>{children}</section>;
+  return <section ref={box} className="widget" style={style} tabIndex={0} aria-labelledby={id}><h3 id={id} aria-level={2}>{title}</h3>{children}</section>;
 }
 
-function DeleteDashboard({ dashboard, onClose }: { dashboard: Dashboard; onClose: () => void }) {
+function DeleteDashboard({ dashboard, onClose, onDeleted }: { dashboard: Dashboard; onClose: () => void; onDeleted: () => void }) {
   const { workspace } = useScope();
   // The version the person confirmed, not whatever a refetch brings in while the dialog is open.
   const [version] = useState(dashboard.version);
@@ -207,6 +223,7 @@ function DeleteDashboard({ dashboard, onClose }: { dashboard: Dashboard; onClose
           if (problemCode(error) === "stale_version") { await refresh(); throw new Error("Someone changed this dashboard after you opened it. Review it and try again.", { cause: error }); }
           throw error;
         }
+        onDeleted();
         navigate({ workspace, page: "dashboards" });
         await refresh();
         announce(`Deleted ${dashboard.name}.`);
@@ -292,8 +309,9 @@ function WidgetBody({ widget, result, today }: { widget: Widget; result: WidgetD
     </>;
   }
   if (myWork) {
-    const fact = (name: string, count: number, page: "home" | "inbox" = "home") => <><dt>{name}</dt><dd>
-      <a href={href({ workspace, page })} aria-label={`${name}: ${String(count)}`} onClick={(event) => { follow(event, { workspace, page }); }}>{count}</a></dd></>;
+    // The link is the count; its hit area is the whole row (styles.css).
+    const fact = (name: string, count: number, page: "home" | "inbox" = "home") => <div className="fact"><dt>{name}</dt><dd>
+      <a href={href({ workspace, page })} aria-label={`${name}: ${String(count)}`} onClick={(event) => { follow(event, { workspace, page }); }}>{count}</a></dd></div>;
     return <dl className="facts">
       {fact("Overdue", myWork.overdue.length)}
       {fact("Due today", myWork.dueToday.length)}
@@ -305,16 +323,17 @@ function WidgetBody({ widget, result, today }: { widget: Widget; result: WidgetD
   return <p className="notice error">This widget can’t be shown: the server returned no data for it.</p>;
 }
 
-type Drag = { index: number; edge: "move" | "resize"; x: number; y: number; dx: number; dy: number };
+/** `dc` and `dr` are the pointer's way in whole columns and rows. */
+type Drag = { index: number; edge: "move" | "resize"; x: number; y: number; dx: number; dy: number; dc: number; dr: number };
 
 /** Edits name, scope and the widget layout. Every pointer operation has a button or field alternative. */
 function DashboardEditor({ dashboard: live, title, onDone }: { dashboard: Dashboard; title: (w: Widget) => string; onDone: () => void }) {
   // Edits apply to the version the editor opened; a newer one on the server is a conflict (412).
   const [from, setFrom] = useState(live);
-  return <DashboardForm key={from.version} dashboard={from} title={title} onLoad={setFrom} onDone={onDone} />;
+  return <DashboardForm key={from.version} dashboard={from} live={live} title={title} onLoad={setFrom} onDone={onDone} />;
 }
 
-function DashboardForm({ dashboard, title, onLoad, onDone }: { dashboard: Dashboard; title: (w: Widget) => string; onLoad: (latest: Dashboard) => void; onDone: () => void }) {
+function DashboardForm({ dashboard, live, title, onLoad, onDone }: { dashboard: Dashboard; live: Dashboard; title: (w: Widget) => string; onLoad: (latest: Dashboard) => void; onDone: () => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const views = useViews();
@@ -328,11 +347,13 @@ function DashboardForm({ dashboard, title, onLoad, onDone }: { dashboard: Dashbo
   const [theirs, setTheirs] = useState<Dashboard>();
   const [announcement, setAnnouncement] = useState("");
   const [drag, setDrag] = useState<Drag>();
+  const [deleting, setDeleting] = useState(false);
+  const deleted = useRef(false);
   const grid = useRef<HTMLDivElement>(null);
 
   const dirty = !sameDoc([name, scope, project, widgets], [dashboard.name, dashboard.scope, dashboard.scopeId ?? "", dashboard.widgets]);
   useLeaveGuard(dirty, { title: "Leave without saving?", detail: `Your changes to the dashboard ${dashboard.name} are not saved.` },
-    (to) => to.workspace === workspace && to.page === "dashboards" && to.item === dashboard.id);
+    (to) => deleted.current || to.workspace === workspace && to.page === "dashboards" && to.item === dashboard.id);
 
   const add = () => {
     const size = sizes[kind];
@@ -361,21 +382,27 @@ function DashboardForm({ dashboard, title, onLoad, onDone }: { dashboard: Dashbo
     setWidgets(widgets.filter((_, i) => i !== at));
     setAnnouncement(`Removed widget ${String(at + 1)}.`);
   };
+  const delta = ({ edge, dc, dr }: Drag): Partial<Box> => edge === "move" ? { x: dc, y: dr } : { w: dc, h: dr };
   const drop = () => {
-    if (!drag || !grid.current) return;
+    if (!drag) return;
     setDrag(undefined);
+    if (drag.dc !== 0 || drag.dr !== 0) change(drag.index, delta(drag));
+  };
+  const drags = (event: PointerEvent<HTMLElement>, index: number) => {
+    if (drag?.index !== index || !grid.current) return;
     const style = getComputedStyle(grid.current);
     const column = (grid.current.getBoundingClientRect().width + parseFloat(style.columnGap)) / 12;
     const row = parseFloat(style.gridAutoRows) + parseFloat(style.rowGap);
-    const dc = Math.round(drag.dx / column);
-    const dr = Math.round(drag.dy / row);
-    if (dc !== 0 || dr !== 0) change(drag.index, drag.edge === "move" ? { x: dc, y: dr } : { w: dc, h: dr });
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    setDrag({ ...drag, dx, dy, dc: Math.round(dx / column), dr: Math.round(dy / row) });
   };
+  const target = drag && landing(widgets, drag.index, delta(drag));
   const down = (event: PointerEvent<HTMLElement>, index: number) => {
     // Narrow screens show one column, so pointer positions do not map to the grid; the buttons still work.
     if (event.button !== 0 || matchMedia("(max-width: 650px)").matches) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    setDrag({ index, edge: (event.target as HTMLElement).dataset.edge === "resize" ? "resize" : "move", x: event.clientX, y: event.clientY, dx: 0, dy: 0 });
+    setDrag({ index, edge: (event.target as HTMLElement).dataset.edge === "resize" ? "resize" : "move", x: event.clientX, y: event.clientY, dx: 0, dy: 0, dc: 0, dr: 0 });
   };
 
   const save = (version: number) => {
@@ -391,7 +418,7 @@ function DashboardForm({ dashboard, title, onLoad, onDone }: { dashboard: Dashbo
       onDone();
     });
   };
-  return <Form className="dashboard-editor" action={action} submit={() => { save(dashboard.version); }}>
+  return <><Form className="dashboard-editor" action={action} submit={() => { save(dashboard.version); }}>
     <label className="field"><span>Dashboard name</span><input id="dashboard-name" name="name" value={name} onChange={(event) => { setName(event.target.value); }} required maxLength={200} /></label>
     <ScopeFields scope={scope} project={project} onScope={setScope} onProject={setProject} />
     <div className="inline-form">
@@ -401,16 +428,17 @@ function DashboardForm({ dashboard, title, onLoad, onDone }: { dashboard: Dashbo
       <button type="button" className="secondary" onClick={add} aria-disabled={widgets.length >= 24}>Add widget</button>
     </div>
     <p role="status" className="instruction">{announcement}</p>
-    {views.error && <Alert>{`Saved views could not be loaded: ${message(views.error)}`}</Alert>}
+    {views.error && <LoadFailed inline what="Saved views" error={views.error} busy={views.isFetching} onRetry={views.refetch} />}
     <p className="instruction dash-wide">Drag a widget to move it or its corner to resize it, or use the buttons for each widget below.</p>
     <p className="instruction dash-narrow">The layout on a wide screen. Use the buttons for each widget below to move and resize it.</p>
     <div className="dash-grid editing" ref={grid} aria-label="Layout preview">{widgets.map((w, at) =>
-      <div key={at} className="tile" style={{ ...place(w), ...(drag?.index === at && drag.edge === "move" && { transform: `translate(${String(drag.dx)}px, ${String(drag.dy)}px)` }) }}
+      <div key={at} className={drag?.index === at ? drag.edge === "move" ? "tile dragging" : "tile resizing" : "tile"} style={{ ...place(w), ...(drag?.index === at && drag.edge === "move" && { transform: `translate(${String(drag.dx)}px, ${String(drag.dy)}px)` }) }}
         onPointerDown={(event) => { down(event, at); }} onPointerUp={drop} onPointerCancel={() => { setDrag(undefined); }}
-        onPointerMove={(event) => { if (drag?.index === at) setDrag({ ...drag, dx: event.clientX - drag.x, dy: event.clientY - drag.y }); }}>
+        onPointerMove={(event) => { drags(event, at); }}>
         <span>{at + 1}<span className="tile-title">. {title(w)}</span></span>
         <span className="resize" data-edge="resize" aria-hidden="true" />
-      </div>)}</div>
+      </div>)}
+      {target && <div className={target.free ? "tile-target" : "tile-target refused"} style={place(target.box)} aria-hidden="true" />}</div>
     {widgets.map((w, at) => {
       const n = String(at + 1);
       const can = (delta: Partial<Box>) => adjust(widgets, at, delta) !== undefined;
@@ -453,6 +481,8 @@ function DashboardForm({ dashboard, title, onLoad, onDone }: { dashboard: Dashbo
     <div className="actions">
       <button type="submit" disabled={theirs !== undefined}>Save dashboard</button>
       <button type="button" className="secondary" onClick={onDone}>Cancel</button>
+      <button type="button" className="quiet danger" onClick={() => { setDeleting(true); }}>Delete dashboard</button>
     </div>
-  </Form>;
+  </Form>
+    {deleting && <DeleteDashboard dashboard={live} onClose={() => { setDeleting(false); }} onDeleted={() => { deleted.current = true; }} />}</>;
 }

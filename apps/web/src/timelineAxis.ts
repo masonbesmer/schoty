@@ -29,27 +29,29 @@ export function axisTicks(range: Range, px: number, today: string): Tick[] {
   const every = px >= EVERY_DAY;
   const byMonth = !every && px * 7 < (months ? MONTH_AND_DAY : 20);
   const named = new Set<string>();
-  const ticks: (Tick & { names: boolean })[] = [];
+  const ticks: Tick[] = [];
+  const names = new Set<Tick>();
   days.forEach((day, at) => {
     if (!every && (byMonth ? !day.endsWith("-01") : day !== weekStart(day))) return;
     const month = day.slice(0, 7);
-    const names = byMonth || (months && !named.has(month));
+    const first = byMonth || (months && !named.has(month));
     named.add(month);
-    const text = byMonth ? formatDay(day, { month: "short" }) : names ? formatDay(day, { month: "short", day: "numeric" }) : String(Number(day.slice(8)));
-    ticks.push({ day, text, left: at * px, ...(every && { width: px }), centred: every, today: day === today, names });
+    const text = byMonth ? formatDay(day, { month: "short" }) : first ? formatDay(day, { month: "short", day: "numeric" }) : String(Number(day.slice(8)));
+    const tick: Tick = { day, text, left: at * px, ...(every && { width: px }), centred: every, today: day === today };
+    if (first) names.add(tick);
+    ticks.push(tick);
   });
   const at = days.indexOf(today);
-  if (every || at < 0) return ticks.map(({ names: _, ...tick }) => tick);
+  if (every || at < 0) return ticks;
 
   const width = days.length * px;
-  const place = (names: boolean) => {
-    const text = names ? formatDay(today, { month: "short", day: "numeric" }) : String(Number(today.slice(8)));
+  const place = (month: boolean) => {
+    const text = month ? formatDay(today, { month: "short", day: "numeric" }) : String(Number(today.slice(8)));
     const size = room(text);
     return { text, width: size, left: Math.max(0, Math.min(width - size, (at + .5) * px - size / 2)) };
   };
   const clear = (box: { left: number; width: number }, tick: Tick) => tick.left + room(tick.text) <= box.left || tick.left >= box.left + box.width;
   let own = place(false);
-  if (ticks.some((tick) => tick.names && !clear(own, tick))) own = place(true);
-  const kept = ticks.filter((tick) => clear(own, tick)).map(({ names: _, ...tick }) => tick);
-  return [...kept, { day: today, ...own, centred: true, today: true }].sort((a, b) => a.day.localeCompare(b.day));
+  if (ticks.some((tick) => names.has(tick) && !clear(own, tick))) own = place(true);
+  return [...ticks.filter((tick) => clear(own, tick)), { day: today, ...own, centred: true, today: true }].sort((a, b) => a.day.localeCompare(b.day));
 }

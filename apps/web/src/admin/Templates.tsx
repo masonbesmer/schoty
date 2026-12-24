@@ -4,7 +4,7 @@ import { Suspense, useRef, useState } from "react";
 import { LazyEditor as DescriptionEditor } from "../chunk.tsx";
 import { FieldInputs, type FieldValues } from "../CustomFields.tsx";
 import { Dialog, DialogActions } from "../Dialog.tsx";
-import { api, check, data, versionTag } from "../api.ts";
+import { api, APIError, check, data, versionTag } from "../api.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { priorities, priorityLabel, textDoc, useAssignable, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type IssueTemplate, type Project } from "../issues.ts";
 import { templateFieldValues } from "./templateValues.ts";
@@ -12,7 +12,9 @@ import { Picker } from "../Picker.tsx";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { may } from "../may.ts";
-import { Loading } from "../loading.tsx";
+import { Loading, PageLoading } from "../loading.tsx";
+import { LoadFailed } from "../LoadFailed.tsx";
+import { sameText, trimmed } from "../richtext.ts";
 
 type RichTextDoc = components["schemas"]["RichTextDoc"];
 
@@ -44,13 +46,18 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
     if (touched.current) ask({ title: "Discard your changes?", detail: "What you entered in this template is not saved.", action: "Discard" }, onClose); else onClose();
   };
   const touch = <T,>(set: (value: T) => void) => (value: T) => { touched.current = true; set(value); };
+  // The empty line the editor keeps at the end is nobody's change, and is not stored (R09b-3).
+  const describe = (doc: RichTextDoc) => {
+    setDescription(doc);
+    if (!sameText(trimmed(doc), trimmed(template?.description ?? textDoc("")))) touched.current = true;
+  };
   return <Dialog title={template ? `Edit ${template.name}` : "New template"} onClose={close}>
     <div onInput={(event) => { if (!(event.target instanceof HTMLElement && event.target.role === "combobox")) touched.current = true; }}>
     {action.dialog}
     <Form action={action} submit={(fields) => {
       action.run(async () => {
         const start = offset(val(fields, "startOffsetDays")), due = offset(val(fields, "dueOffsetDays"));
-        const doc = description ?? template?.description;
+        const doc = description ? trimmed(description) : template?.description;
         const customFields = templateFieldValues(template?.customFields ?? [], fieldEdits, config && new Set(config.fields.map((item) => item.fieldId)));
         const body = {
           name: val(fields, "name").trim(), type, title: val(fields, "title").trim(),
@@ -94,7 +101,7 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
       </div>
       <div className="field"><span>Description</span>
         <Suspense fallback={<Loading>Loading editor…</Loading>}>
-          <DescriptionEditor doc={template?.description ?? textDoc("")} label="Description" onChange={touch(setDescription)} />
+          <DescriptionEditor doc={template?.description ?? textDoc("")} label="Description" onChange={describe} />
         </Suspense>
       </div>
       <FieldInputs project={project.id} config={config} current={stored} edits={fieldEdits} onChange={touch(setFieldEdits)} optional />
@@ -115,12 +122,14 @@ export function Templates({ project }: { project: Project }) {
   return <section className="panel" aria-labelledby="templates-title">
     {action.dialog}
     <h3 id="templates-title">Issue templates</h3>
-    {templates.isError && <p className="notice">You can’t see this project’s templates.</p>}
-    {templates.data?.length === 0 && <p>No templates yet. Templates prefill new issues and drive recurring issues.</p>}
-    <ul className="plain">{(templates.data ?? []).map((t) => <li key={t.id} className="trash-row">
+    {templates.error && (templates.error instanceof APIError && templates.error.status === 403 ? <p className="notice">You can’t see this project’s templates.</p>
+      : <LoadFailed what="The templates" error={templates.error} busy={templates.isFetching} onRetry={() => templates.refetch()} />)}
+    {templates.isPending && <PageLoading>Loading templates…</PageLoading>}
+    {templates.data?.length === 0 && <p className="muted">No templates yet. Templates prefill new issues and drive recurring issues.</p>}
+    {templates.data && templates.data.length > 0 && <ul className="records">{templates.data.map((t) => <li key={t.id} className="trash-row">
       <span>{t.name}</span>
-      {configure && <span className="actions row-actions"><button className="secondary" onClick={() => { setEditing(t); }}>Edit<span className="visually-hidden"> {t.name}</span></button>
-      <button className="secondary danger" disabled={action.busy} onClick={() => {
+      {configure && <span className="actions row-actions"><button className="quiet" onClick={() => { setEditing(t); }}>Edit<span className="visually-hidden"> {t.name}</span></button>
+      <button className="quiet danger" disabled={action.busy} onClick={() => {
         ask({ title: `Delete the template ${t.name}?`, action: "Delete" }, () => {
           action.run(async () => {
             check(await api.DELETE("/workspaces/{workspace}/projects/{project}/templates/{template}", {
@@ -130,9 +139,9 @@ export function Templates({ project }: { project: Project }) {
           });
         });
       }}>Delete<span className="visually-hidden"> {t.name}</span></button></span>}
-    </li>)}</ul>
+    </li>)}</ul>}
     <Alert>{action.error}</Alert>
-    {configure && <button className="secondary" onClick={() => { setEditing("new"); }}>New template</button>}
+    {configure && templates.data && <button className="secondary" onClick={() => { setEditing("new"); }}>New template</button>}
     {editing && <TemplateForm project={project} template={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
   </section>;
 }

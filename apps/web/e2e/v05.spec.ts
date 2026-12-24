@@ -276,7 +276,9 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   const dashboardId = new URL(page.url()).searchParams.get("item") ?? "";
 
   const press = async (name: string) => { await page.getByRole("button", { name, exact: true }).focus(); await page.keyboard.press("Enter"); };
-  await press("Edit dashboard");
+  await expect(page.getByText("This dashboard has no widgets yet.")).toBeVisible();
+  await page.locator("#edit-dashboard").focus(); // The empty state has a button of the same name.
+  await page.keyboard.press("Enter");
   await page.getByRole("combobox", { name: "New widget" }).selectOption("view_list");
   await press("Add widget");
   const first = page.getByRole("group", { name: "Widget 1: Issue list" });

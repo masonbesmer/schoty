@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { api, check, data, message, pages, versionTag } from "../api.ts";
+import { api, check, data, pages, versionTag } from "../api.ts";
 import { focusOn, focusSoon } from "../focus.ts";
 import { Alert, fieldError, Form, FormError, useSuggested, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useProjectTypes, useScope, useViews, type Project } from "../issues.ts";
@@ -12,7 +12,8 @@ import { useMembers } from "./Access.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { grantRoles, roleLabel, useAdminAction, withArticle } from "./common.tsx";
 import { slugify, slugPattern, slugRule, suggestKey } from "../naming.ts";
-import { useFields, useWorkflows } from "./Config.tsx";
+import { useFields, useIssueTypes, useWorkflows } from "./Config.tsx";
+import { useFirstLoad } from "./firstLoad.ts";
 import { Recurrences } from "./Recurrences.tsx";
 import { Milestones } from "../Milestones.tsx";
 import { Automations } from "./Automations.tsx";
@@ -28,6 +29,8 @@ import { changedMeanwhile, useEdits } from "../edits.ts";
 import { Conflict } from "../Conflict.tsx";
 import { useLeaveGuard } from "../leave.ts";
 import { TableScroll } from "../Table.tsx";
+import { LoadFailed } from "../LoadFailed.tsx";
+import { PageLoading } from "../loading.tsx";
 
 type ProjectType = components["schemas"]["ProjectIssueType"];
 type Grant = components["schemas"]["ProjectGrant"];
@@ -56,6 +59,9 @@ function ProjectSettings({ project }: { project: Project }) {
   const action = useAdminAction();
   const tag = versionTag(project.version);
   const edits = useEdits(project.version, { name: project.name, visibility: project.visibility });
+  const route = useRoute();
+  useLeaveGuard(edits.dirty, { title: "Leave without saving?", detail: `Your changes to ${project.name} are not saved.` },
+    (to) => to.workspace === route.workspace && to.settings === route.settings && to.item === route.item);
   const save = (version: number) => {
     action.run(async () => {
       const result = await api.PATCH("/workspaces/{workspace}/projects/{project}", {
@@ -66,11 +72,12 @@ function ProjectSettings({ project }: { project: Project }) {
       const saved = data(result);
       edits.saved(saved.version, { name: saved.name, visibility: saved.visibility });
       await refresh();
+      announce(`${saved.name} saved.`);
     });
   };
   return <section className="panel" aria-labelledby="project-settings">
     {action.dialog}
-    <h3 id="project-settings">Settings</h3>
+    <h3 id="project-settings">General</h3>
     <Form action={action} fieldset={false} submit={() => { save(edits.version); }}>
       <fieldset disabled={action.busy || Boolean(project.archivedAt)}>
         <div className="row">
@@ -107,6 +114,8 @@ function ProjectSettings({ project }: { project: Project }) {
         ask({ title: `Delete ${project.name}?`, detail: "It disappears for everyone at once. Owners and admins can restore it under Deleted projects.", action: "Delete" }, () => {
           action.run(async () => {
             check(await api.DELETE("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: project.id } } }));
+            // Nothing is left to save, so leaving the page asks nothing.
+            edits.load();
             await refresh();
             navigate({ workspace, settings: "projects" });
           });
@@ -124,28 +133,42 @@ function VisibilityField({ value, onChange }: { value?: Project["visibility"]; o
   </select></label>;
 }
 
-function Grants({ project }: { project: Project }) {
-  const { workspace, role, user } = useScope();
+/** The people a project manager may grant, by name and workspace role (A03-1, ADR 0103). */
+function useGrantable(project: Project, enabled: boolean) {
+  const { workspace } = useScope();
   const key = useKey();
-  const admin = isWorkspaceAdmin(role);
-  // The member directory (with emails) is for owners and admins (ADR 0010); a project manager gets the people they may
-  // grant, by name and workspace role, from grantable-users (A03-1, ADR 0103).
-  const members = useMembers(admin);
-  const grantable = useQuery({
+  return useQuery({
     queryKey: key("admin", "grantable", project.id, project.version), placeholderData: keepPreviousData,
-    enabled: !admin,
+    enabled,
     queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/grantable-users", {
       params: { path: { workspace, project: project.id }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
-  const refresh = useEverythingRefresh();
-  const action = useAdminAction();
-  const grants = useQuery({
+}
+
+function useGrants(project: Project) {
+  const { workspace } = useScope();
+  const key = useKey();
+  return useQuery({
     queryKey: key("admin", "grants", project.id, project.version), placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/grants", {
       params: { path: { workspace, project: project.id }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
+}
+
+function Grants({ project }: { project: Project }) {
+  const { workspace, role, user } = useScope();
+  const admin = isWorkspaceAdmin(role);
+  // The member directory (with emails) is for owners and admins (ADR 0010); a project manager gets the people they may grant.
+  const members = useMembers(admin);
+  const grantable = useGrantable(project, !admin);
+  const directory = admin ? members : grantable;
+  const refresh = useEverythingRefresh();
+  const action = useAdminAction();
+  const grants = useGrants(project);
+  // Without the people a grant has no name, and "no longer active" would be wrong of everyone (R07-5).
+  const error = grants.error ?? directory.error;
   const tag = versionTag(project.version);
   // A plugin's identity gets projects from its install, never a grant made here (ADR 0053, A03-4, A10-6).
   const identities = useServiceIdentities(admin);
@@ -171,6 +194,7 @@ function Grants({ project }: { project: Project }) {
           params: { path: { workspace, project: project.id, grant: grant.id }, header: { "If-Match": tag } }, body: { role: next },
         }));
         await refresh();
+        announce(`Access of ${name} changed.`);
       });
     };
     if ((grantRank[next] ?? 0) >= (grantRank[grant.role] ?? 0)) { apply(); return; }
@@ -183,11 +207,14 @@ function Grants({ project }: { project: Project }) {
   return <section className="panel" aria-labelledby="grants-title">
     {action.dialog}
     <h3 id="grants-title">Access grants</h3>
-    {grants.error && <Alert>{message(grants.error)}</Alert>}
-    <ul className="records">{(grants.data ?? []).map((grant) => {
+    {error && <LoadFailed what="The access grants" error={error} busy={grants.isFetching || directory.isFetching}
+      onRetry={() => Promise.all([grants, directory].filter((query) => query.error).map((query) => query.refetch()))} />}
+    {!error && !(grants.data && directory.data) && <PageLoading>Loading access grants…</PageLoading>}
+    {grants.data && directory.data && <>
+    <ul className="records">{grants.data.map((grant) => {
       if (grant.pluginName) return <li key={grant.id} className="trash-row">
         {/* A plugin's grant belongs to its install (ADR 0053): named and shown, not edited here (A03-3, A10-6). */}
-        <span>{grant.pluginName} <span className="badge">Plugin</span></span>
+        <span>{grant.pluginName} <span className="badge kind">Plugin</span></span>
         <span className="muted">{roleLabel[grant.role]} · change its projects under {admin
           ? <a href={href({ workspace, settings: "plugins" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "plugins" }); }}>Settings › Plugins</a>
           : "Settings › Plugins (workspace owners and admins)"}</span>
@@ -212,12 +239,13 @@ function Grants({ project }: { project: Project }) {
                 params: { path: { workspace, project: project.id, grant: grant.id }, header: { "If-Match": tag } },
               }));
               await refresh();
+              announce(own ? `You gave up your access to ${project.name}.` : `Access of ${name ?? "this person"} revoked.`);
             });
           });
         }}>Revoke<span className="visually-hidden"> {name ?? "grant"}</span></button>
       </li>;
     })}</ul>
-    {grants.data?.length === 0 && <p className="muted">Only workspace owners and admins have access{project.visibility === "workspace" && ", and everyone in the workspace can view it"}.</p>}
+    {grants.data.length === 0 && <p className="muted">Only workspace owners and admins have access{project.visibility === "workspace" && ", and everyone in the workspace can view it"}.</p>}
     {choices.length > 0 ? <Form className="inline-form" action={action} fieldset={false} submit={(fields) => {
       action.run(async () => {
         data(await api.POST("/workspaces/{workspace}/projects/{project}/grants", {
@@ -225,6 +253,7 @@ function Grants({ project }: { project: Project }) {
           body: { userId: val(fields, "target"), role: val(fields, "role") as (typeof grantRoles)[number] },
         }));
         await refresh();
+        announce(`${chosen?.name ?? "This person"} has access.`);
       });
     }}>
       <label className="field"><span>Grant access to</span><select name="target" required value={chosen?.id ?? ""} onChange={(event) => { setTarget(event.target.value); }}>
@@ -235,7 +264,8 @@ function Grants({ project }: { project: Project }) {
       </select></label>
       <FormError />
       <button type="submit" className="secondary" disabled={action.busy}>Grant</button>
-    </Form> : (admin ? members.data : grantable.data) && <p className="muted">Everyone in the workspace who could get a grant already has one.</p>}
+    </Form> : <p className="muted">Everyone in the workspace who could get a grant already has one.</p>}
+    </>}
     <Alert>{action.error}</Alert>
   </section>;
 }
@@ -297,7 +327,7 @@ function TypeConfig({ project, config, version }: { project: Project; config: Pr
     {!admin ? <p className="muted">Workflow for {name}: {config.workflow ? `a published workflow (version ${String(config.workflow.version)})` : "the built-in default"}. Workspace owners and admins choose workflows.</p>
     : <div className="inline-form">
       <label className="field"><span>Workflow for {name}</span>
-        <select value={current} disabled={action.busy || !configure || !workflows.data} onChange={(event) => {
+        <select value={current} aria-describedby={`workflow-hint-${config.type.key}`} disabled={action.busy || !configure || !workflows.data} onChange={(event) => {
           const [workflowId, version] = event.target.value.split(":");
           if (!workflowId || !version) return;
           action.run(async () => {
@@ -323,6 +353,7 @@ function TypeConfig({ project, config, version }: { project: Project; config: Pr
             <option key={flow.id} value={`${flow.id}:${String(flow.latestVersion)}`}>{flow.name} (version {flow.latestVersion})</option>)}
         </select>
       </label>
+      <p className="hint" id={`workflow-hint-${config.type.key}`}>Applies at once.</p>
     </div>}
     {bound && <NewColumns project={project} type={config.type.key} name={name} onDone={() => { setBound(false); }} />}
     <Alert>{action.error}</Alert>
@@ -368,25 +399,30 @@ function NewColumns({ project, type, name, onDone }: { project: Project; type: s
   </div>;
 }
 
-function ProjectTypes({ project }: { project: Project }) {
-  const { workspace, role } = useScope();
+/** The issue types of a project with their settings. */
+function useConfiguredTypes(project: Project) {
+  const { workspace } = useScope();
   const key = useKey();
-  const refresh = useEverythingRefresh();
-  const action = useAdminAction();
-  const types = useQuery({
+  return useQuery({
     // The forms below stay while the list for a new version loads, with what is ticked in them.
     queryKey: key("project-types", project.id, "admin", project.version), placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", {
       params: { path: { workspace, project: project.id } }, signal,
     })).items,
   });
+}
+
+function ProjectTypes({ project }: { project: Project }) {
+  const { workspace, role } = useScope();
+  const admin = isWorkspaceAdmin(role);
+  const refresh = useEverythingRefresh();
+  const action = useAdminAction();
+  const types = useConfiguredTypes(project);
   // Types added under Types and fields after the project was made have no project setting yet (A07-3).
-  const all = useQuery({
-    queryKey: key("admin", "issue-types"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/issue-types", {
-      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
-    }))),
-  });
+  const all = useIssueTypes();
+  // What the type forms choose from. Without it they still show and keep what is set, so only this part says what is missing.
+  const fields = useFields(admin), workflows = useWorkflows(admin);
+  const missing = [all, fields, workflows].filter((query) => query.error);
   // The version the list was read at: while a newer one loads, the forms still show the old one's settings.
   const [version, setVersion] = useState(project.version);
   if (!types.isPlaceholderData && types.data && version !== project.version) setVersion(project.version);
@@ -400,7 +436,10 @@ function ProjectTypes({ project }: { project: Project }) {
       workflow for the type and turn off its open transitions in {isWorkspaceAdmin(role)
         ? <a href={href({ workspace, settings: "workflows" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "workflows" }); }}>Settings › Workflows</a>
         : "Settings › Workflows"}.</p>
-    {types.error && <Alert>{message(types.error)}</Alert>}
+    {types.error && <LoadFailed what="The issue types" error={types.error} busy={types.isFetching} onRetry={() => types.refetch()} />}
+    {types.isPending && <PageLoading>Loading issue types…</PageLoading>}
+    {types.data && missing[0] && <LoadFailed inline what="The types, fields and workflows to choose from" error={missing[0].error} busy={missing.some((query) => query.isFetching)}
+      onRetry={() => Promise.all(missing.map((query) => query.refetch()))} />}
     <ul className="records">{(types.data ?? []).map((config) =>
       <TypeConfig key={config.type.key} project={project} config={config} version={version} />)}</ul>
     {unused.length > 0 && <>
@@ -433,43 +472,60 @@ export function Projects() {
   return <>
     <section className="panel" aria-labelledby="projects-title">
       <h2 id="projects-title">Projects you manage</h2>
-      {projects.error && <Alert>{message(projects.error)}</Alert>}
-      {projects.data && manageable.length === 0 && <p className="muted">You don’t manage any projects.</p>}
-      {projects.data && route.item && !selected && <p className="notice" role="status">You don’t manage this project, so its settings are not shown. One of its managers or a workspace admin can change them.</p>}
-      <nav className="chips" aria-label="Managed projects">{manageable.map((project) =>
-        <button key={project.id} className="secondary" aria-current={project.id === route.item ? "true" : undefined}
-          onClick={() => { navigate({ workspace, settings: "projects", item: project.id }); focusSoon("project-title"); }}>
-          <code>{project.key}</code> {project.name}{project.archivedAt && " (archived)"}
-        </button>)}</nav>
-      {isWorkspaceAdmin(role) && <NewProject action={action} />}
+      {projects.error && <LoadFailed what="The projects" error={projects.error} busy={projects.isFetching} onRetry={() => projects.refetch()} />}
+      {projects.isPending && <PageLoading>Loading projects…</PageLoading>}
+      {projects.data && <>
+        {manageable.length === 0 && <p className="muted">You don’t manage any projects.</p>}
+        {route.item && !selected && <p className="notice" role="status">You don’t manage this project, so its settings are not shown. One of its managers or a workspace admin can change them.</p>}
+        {manageable.length > 0 && <nav className="chips" aria-label="Managed projects">{manageable.map((project) =>
+          <button key={project.id} className="secondary" aria-current={project.id === route.item ? "true" : undefined}
+            onClick={() => { navigate({ workspace, settings: "projects", item: project.id }); focusSoon("project-title"); }}>
+            <code>{project.key}</code> {project.name}{project.archivedAt && " (archived)"}
+          </button>)}</nav>}
+        {/* One thing to finish at a time (R07b-9): while a project is open, its own settings are the page's form. */}
+        {isWorkspaceAdmin(role) && (route.item
+          ? <button type="button" className="secondary" onClick={() => { navigate({ workspace, settings: "projects" }); focusSoon("new-project-name"); }}>New project</button>
+          : <NewProject action={action} />)}
+      </>}
       <Alert>{action.error}</Alert>
       {action.dialog}
     </section>
-    {(isWorkspaceAdmin(role) || instanceAdmin) && <DeletedProjects />}
+    {/* Part of the list, like the form: not above an open project's settings. */}
+    {projects.data && !route.item && (isWorkspaceAdmin(role) || instanceAdmin) && <DeletedProjects />}
     {/* Keyed by project only: every grant or rename makes a new version, and a refetch must not drop what someone is typing in an
         editor or dialog below (P19-001), nor a public URL shown once. */}
-    {selected && <div key={selected.id}>
-      <h2 id="project-title"><code>{selected.key}</code> {selected.name}</h2>
-      {/* From the project's settings to the project itself, e.g. right after creating it (A17-14 b). */}
-      <p><a href={href({ workspace, project: selected.id })} onClick={(event) => { follow(event, { workspace, project: selected.id }); }}>Open the project</a></p>
-      {selected.archivedAt && <p className="notice">{selected.name} is archived. Restore it under Settings to change its types, templates, rules, milestones or pipelines; access can still be changed.</p>}
-      <Sections>
-      <ProjectSettings project={selected} />
-      <Grants project={selected} />
-      <ProjectTypes project={selected} />
-      <Templates project={selected} />
-      <Recurrences project={selected} />
-      <Milestones project={selected} />
-      <Automations project={selected} />
-      <Pipelines project={selected} />
-      <Publications project={selected} />
-      </Sections>
-    </div>}
+    {selected && <OpenProject key={selected.id} project={selected} />}
   </>;
 }
 
+/** The settings of the open project, under its name. */
+function OpenProject({ project }: { project: Project }) {
+  const { workspace, role } = useScope();
+  const admin = isWorkspaceAdmin(role);
+  // The first parts wait for each other, behind one loader, so that none pushes the next one down (ADR 0185, R07-2).
+  const waits = useFirstLoad(useGrants(project), useMembers(admin), useServiceIdentities(admin), useGrantable(project, !admin),
+    useConfiguredTypes(project), useIssueTypes(), useFields(admin), useWorkflows(admin));
+  return <div>
+    <h2 id="project-title"><code>{project.key}</code> {project.name}</h2>
+    {/* From the project's settings to the project itself, e.g. right after creating it (A17-14 b). */}
+    <p className="link-line"><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>Open the project</a></p>
+    {project.archivedAt && <p className="notice">{project.name} is archived. Restore it under General to change its types, templates, rules, milestones or pipelines; access can still be changed.</p>}
+    {waits ? <PageLoading>Loading project…</PageLoading> : <Sections>
+      <ProjectSettings project={project} />
+      <Grants project={project} />
+      <ProjectTypes project={project} />
+      <Templates project={project} />
+      <Recurrences project={project} />
+      <Milestones project={project} />
+      <Automations project={project} />
+      <Pipelines project={project} />
+      <Publications project={project} />
+    </Sections>}
+  </div>;
+}
+
 /** The parts of a project's settings, by the id of their heading. */
-const sections = [["project-settings", "Settings"], ["grants-title", "Access"], ["types-title", "Issue types"], ["templates-title", "Templates"], ["recurrences-title", "Recurring issues"],
+const sections = [["project-settings", "General"], ["grants-title", "Access"], ["types-title", "Issue types"], ["templates-title", "Templates"], ["recurrences-title", "Recurring issues"],
   ["milestones-title", "Milestones"], ["automations-title", "Automations"], ["pipelines-title", "Pipelines"], ["publications-title", "Public boards"]] as const;
 
 /** A project's settings under links to their parts, since the page is several screens long (P19-018). A part the reader does not get has no link. */
@@ -516,9 +572,6 @@ function NewProject({ action }: { action: ReturnType<typeof useAdminAction> }) {
       if (result.error?.code === "project_key_taken") throw fieldError("Another project uses this key, or used it before it was deleted. Choose another key.", "key");
       const project = data(result);
       await refresh();
-      setName("");
-      key.onChange({ target: { value: "" } });
-      slug.onChange({ target: { value: "" } });
       navigate({ workspace, settings: "projects", item: project.id });
       announce(`${project.name} created. These are its settings.`);
       focusSoon("project-title");
@@ -526,7 +579,7 @@ function NewProject({ action }: { action: ReturnType<typeof useAdminAction> }) {
   }}>
     <h3 id="new-project-title">New project</h3>
     <div className="row">
-    <label className="field"><span>New project name</span><input name="name" required maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} /></label>
+    <label className="field"><span>New project name</span><input id="new-project-name" name="name" required maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} /></label>
     <label className="field"><span>Key</span><input name="key" required pattern="[A-Za-z][A-Za-z0-9]{1,9}" maxLength={10} title="2 to 10 letters or digits, starting with a letter" {...key} /></label>
     </div>
     <div className="row">
@@ -551,11 +604,12 @@ function DeletedProjects() {
     queryKey: key("admin", "deleted-projects"),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/deleted-projects", { params: { path: { workspace } }, signal })).items,
   });
-  if (!deleted.data?.length) return null;
+  if (!deleted.error && !deleted.data?.length) return null;
   return <section className="panel" aria-labelledby="deleted-projects-title">
     {action.dialog}
     <h2 id="deleted-projects-title">Deleted projects</h2>
-    <ul>{deleted.data.map((p) => <li key={p.id}><code>{p.key}</code> {p.name} <span className="muted">deleted {formatDateTime(p.deletedAt)}</span>{" "}
+    {deleted.error && <LoadFailed what="The deleted projects" error={deleted.error} busy={deleted.isFetching} onRetry={() => deleted.refetch()} />}
+    {deleted.data && <ul>{deleted.data.map((p) => <li key={p.id}><code>{p.key}</code> {p.name} <span className="muted">deleted {formatDateTime(p.deletedAt)}</span>{" "}
       <button className="secondary" disabled={action.busy} onClick={() => {
         action.run(async () => {
           check(await api.POST("/workspaces/{workspace}/projects/{project}/undelete", { params: { path: { workspace, project: p.id } } }));
@@ -564,13 +618,13 @@ function DeletedProjects() {
         });
       }}>Restore<span className="visually-hidden"> {p.name}</span></button>
       {(role === "owner" || instanceAdmin) && <>{" "}<button className="secondary danger" disabled={action.busy} onClick={() => {
-        ask({ title: `Permanently delete ${p.name}?`, detail: "Its issues, comments and files are erased and cannot be restored. The key stays reserved.", action: "Delete permanently", typed: p.name }, () => {
+        ask({ title: "Permanently delete this project?", detail: "Its issues, comments and files are erased and cannot be restored. The key stays reserved.", action: "Delete permanently", typed: p.name }, () => {
           action.run(async () => {
             check(await api.POST("/workspaces/{workspace}/projects/{project}/purge", { params: { path: { workspace, project: p.id } } }));
             await client.invalidateQueries({ queryKey: key("admin", "deleted-projects") });
           });
         });
-      }}>Delete permanently<span className="visually-hidden"> {p.name}</span></button></>}</li>)}</ul>
+      }}>Delete permanently<span className="visually-hidden"> {p.name}</span></button></>}</li>)}</ul>}
     <Alert>{action.error}</Alert>
   </section>;
 }

@@ -297,8 +297,34 @@ test("P09-009, P09-016: a saved rule reads in words; an empty date chip says wha
   await expect(page.getByRole("alert").filter({ hasText: "Choose a date." })).toBeVisible();
 });
 
+test("R05-11, R02b-4: the project's name stays put between its tabs; a new filter's popover stays open through its first value", async ({ page }) => {
+  const at: number[] = [];
+  for (const tab of ["board", "issues"]) {
+    await go(page, `tab=${tab}`);
+    at.push((await box(page.locator(".view-head .view-project"))).x);
+  }
+  expect(Math.abs((at[0] ?? 0) - (at[1] ?? 99))).toBeLessThan(1);
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Priority", exact: true }).click();
+  const popover = page.getByRole("dialog", { name: "Filter by Priority" });
+  await popover.evaluate((element) => { element.dataset.first = ""; });
+  await popover.getByRole("option", { name: "Low", exact: true }).click();
+  await expect(page.locator(".filter-bar .chip-edit")).toHaveText("Priority: Low");
+  await expect(popover).toHaveAttribute("data-first");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".filter-bar .chip-edit")).toBeFocused();
+});
+
 test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+
+  test("R02b-1: filter chips do not widen the page on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const filter = JSON.stringify({ kind: "and", children: [{ kind: "priority", value: "low" }, { kind: "due-date", operator: "lte", value: "2099-06-30" }, { kind: "start-date", operator: "gte", value: "2000-01-01" }] });
+    await go(page, `tab=issues&filter=${encodeURIComponent(filter)}`);
+    await expect(page.locator(".filter-bar .chip")).toHaveCount(3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  });
 
   test("P15-002, P06-006, P06-016, P06-017: two header rows on a phone, one on its side, and 44px card buttons", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

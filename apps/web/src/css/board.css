@@ -49,6 +49,8 @@
 /* One height and one text size for all that stands in the row: Filter, the chips, the saved view's own chips and the text buttons (R04b-8). */
 .view-head .filter-bar :is(.chip, button.quiet:not(.chip-remove), button:not([class])) { min-height: var(--target-lg); font-size: var(--text-md); }
 .view-head .chip > button { min-height: calc(var(--target-lg) - 2px); font-size: inherit; }
+/* On touch the chip's two halves reach over its 1px edge, so each is a whole target. */
+@media (pointer: coarse) { .view-head .chip > button { min-height: var(--target); margin-block: -1px; } }
 .view-head .view-count { display: inline-flex; align-items: center; min-block-size: var(--target-lg); font-size: var(--text-md); }
 .view-head .mode-switch { gap: calc(4 * var(--px)); margin-inline-start: auto; padding: 0; border-radius: var(--radius); background: none; }
 .view-head .mode-switch label { min-height: var(--target-lg); padding-inline: calc(12 * var(--px)); border-radius: var(--radius); color: var(--muted);
@@ -81,6 +83,7 @@
 /* The header's popovers: View options (280px) and Card properties (200px, switches). */
 .popover.head-pop { --px: calc(1rem / 14); min-width: calc(200 * var(--px)); padding: calc(12 * var(--px)) calc(16 * var(--px)); }
 /* Export CSV: its words where the header has room, its icon where it has not (P08-004). */
+.view-head .export-csv { min-height: var(--target-lg); }
 .export-csv .icon { display: none; }
 @media (max-width: 650px) {
   .view-head .export-csv { display: grid; place-items: center; flex: none; inline-size: max(calc(32 * var(--px)), var(--target)); min-block-size: max(calc(32 * var(--px)), var(--target)); padding: 0; }
@@ -449,7 +452,7 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   background-color: transparent; color: var(--ink); font-size: var(--text-md); }
 .head-pop .view-options > :is(.field, fieldset) + :is(button, .secondary) { margin-block-start: calc(4 * var(--px)); border-block-start: 1px solid var(--divider); }
 /* "Save as view…" stays in view under a long list of properties (R02b-27); a focused property scrolls clear of it. */
-.popover.head-pop:has(.view-options-foot) { scroll-padding-block-end: calc(var(--target) + 24 * var(--px)); }
+.popover.head-pop:has(.view-options-foot) { scroll-padding-block-end: calc(var(--target) + 40 * var(--px)); }
 .head-pop .view-options-foot { position: sticky; inset-block-end: calc(-12 * var(--px)); z-index: 1; display: grid; justify-items: start; margin: 0 calc(-16 * var(--px)) calc(-12 * var(--px));
   padding: calc(10 * var(--px)) calc(16 * var(--px)) calc(12 * var(--px)); border-block-start: 1px solid var(--divider); background: var(--overlay-bg); }
 .board .pop-marks { display: contents; }

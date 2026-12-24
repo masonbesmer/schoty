@@ -298,7 +298,7 @@ export function Budgets() {
           announce("Budget created.");
         });
       };
-      const clash = currencyClash(body, list.data ?? [], providers.data ?? []);
+      const clash = currencyClash(body, list.data, providers.data ?? []);
       if (clash.length === 0) { create(); return; }
       ask({ title: `Create a budget in ${body.currency}?`, action: "Create budget", tone: "primary", detail: `Spend in one currency cannot count against a budget in another. ${clash.join(" ")} Where both apply, agent runs and AI requests are refused until they agree.` }, create);
     }}>

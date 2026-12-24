@@ -201,7 +201,7 @@ test("changed access keeps what the person is doing, and takes away what they ma
   const board = (await call<Item>("POST", `/workspaces/${workspace}/dashboards`, { name: `Access ${run}`, scope: "personal", widgets: [] }, 201)).id;
   await open(`&page=dashboards&item=${board}`);
   await live(page);
-  await page.getByRole("button", { name: "Edit dashboard" }).click();
+  await page.locator("#edit-dashboard").click(); // The empty state has a button of the same name.
   await page.locator("#dashboard-name").fill("Renamed, not saved");
   await create("b");
   await expect(page.locator("#dashboard-name")).toHaveValue("Renamed, not saved");

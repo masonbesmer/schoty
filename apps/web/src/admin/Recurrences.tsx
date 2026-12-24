@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog, DialogActions } from "../Dialog.tsx";
-import { api, check, data, message, pages, versionTag } from "../api.ts";
+import { api, check, data, pages, versionTag } from "../api.ts";
 import { Alert, fieldError, Form, FormError, val } from "../forms.tsx";
 import { useKey, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
@@ -10,10 +10,12 @@ import { days, describeRule, ZoneInput, zoneProblem } from "./schedule.tsx";
 import { ask } from "../confirm.tsx";
 import { announce } from "../announce.tsx";
 import { may } from "../may.ts";
-import { formatDateTimeIn, timeZone, today } from "../time.ts";
+import { formatDateTimeIn, formatDay, timeZone, today } from "../time.ts";
 import { MAX_DAY, withFieldErrors } from "../fieldErrors.ts";
 import { follow, href } from "../route.ts";
-import { Loading } from "../loading.tsx";
+import { Loading, PageLoading } from "../loading.tsx";
+import { LoadFailed } from "../LoadFailed.tsx";
+import { NavIcon } from "@schoty/design-tokens";
 
 type Recurrence = components["schemas"]["Recurrence"];
 type Weekday = components["schemas"]["Weekday"];
@@ -93,11 +95,14 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
         </select></label>
         <label className="field"><span>Every</span><input name="interval" type="number" min={1} max={365} defaultValue={rule?.interval ?? 1} /></label>
       </div>
+      {/* The room of the taller of the two stays, also empty: the fields under it keep their place when Repeats changes (R05-31). */}
+      <div className="repeat-on">
       {frequency === "weekly" && <fieldset className="choices"><legend>On</legend>{days.map(([key, label]) =>
         <label key={key}><input type="checkbox" name="byDay" value={key} defaultChecked={rule?.byDay.includes(key)} /> {label}</label>)}
       </fieldset>}
       {frequency === "monthly" && <label className="field"><span>Days of the month (comma-separated, -1 is the last day)</span>
         <input name="byMonthDay" pattern="\s*-?\d+(\s*,\s*-?\d+)*\s*" defaultValue={rule?.byMonthDay.join(", ")} /></label>}
+      </div>
       <div className="row">
         <label className="field"><span>Starts</span><input name="startDate" type="date" required min="2000-01-01" max={MAX_DAY} defaultValue={rule?.startDate ?? startDay} /></label>
         <label className="field"><span>Time</span><input name="time" type="time" required defaultValue={rule?.time ?? "09:00"} /></label>
@@ -128,16 +133,16 @@ function History({ project, rule }: { project: Project; rule: Recurrence }) {
     })),
   });
   const items = occurrences.data?.items;
-  return <details className="occurrences" onToggle={(event) => { setOpen(event.currentTarget.open); }}>
-    <summary>History</summary>
-    {occurrences.error ? <Alert>{message(occurrences.error)}</Alert>
+  return <details className="occurrences folded" onToggle={(event) => { setOpen(event.currentTarget.open); }}>
+    <summary><NavIcon name="expand" />History</summary>
+    {occurrences.error ? <LoadFailed inline what="The history" error={occurrences.error} busy={occurrences.isFetching} onRetry={() => occurrences.refetch()} />
       : !items ? open && <Loading>Loading…</Loading>
       : items.length === 0 ? <p className="muted">No occurrences yet.</p>
       : <>
         <ul className="plain" aria-label="Occurrences">{items.map((o) => {
           const target = o.issueId && { workspace, project: project.id, issue: o.issueId };
-          return <li key={o.occursAt}>{o.date}: {o.state === "created" ? "created" : "skipped"}
-            {target && <> · <a href={href(target)} onClick={(event) => { follow(event, target); }}>Open issue<span className="visually-hidden"> of {o.date}</span></a></>}</li>;
+          return <li key={o.occursAt}>{formatDay(o.date)}: {o.state === "created" ? "created" : "skipped"}
+            {target && <> · <a href={href(target)} onClick={(event) => { follow(event, target); }}>Open issue<span className="visually-hidden"> of {formatDay(o.date)}</span></a></>}</li>;
         })}</ul>
         {occurrences.data?.nextCursor && <p className="muted">The latest {historyLimit} occurrences.</p>}
       </>}
@@ -147,7 +152,10 @@ function History({ project, rule }: { project: Project; rule: Recurrence }) {
 export function Recurrences({ project }: { project: Project }) {
   const { workspace } = useScope();
   const rules = useRecurrences(project.id);
-  const templates = useTemplates(project.id).data;
+  // A rule is known by its template's name.
+  const named = useTemplates(project.id);
+  const templates = named.data;
+  const failed = rules.error ?? named.error;
   const refresh = useRefresh();
   const action = useAdminAction();
   const [editing, setEditing] = useState<Recurrence | "new">();
@@ -156,17 +164,17 @@ export function Recurrences({ project }: { project: Project }) {
   return <section className="panel" aria-labelledby="recurrences-title">
     {action.dialog}
     <h3 id="recurrences-title">Recurring issues</h3>
-    {rules.data?.length === 0 && <p>No recurring issues. Each rule creates an issue from a template on a schedule.</p>}
-    <ul className="plain">{(rules.data ?? []).map((r) => ({ r, name: templates?.find((t) => t.id === r.templateId)?.name })).map(({ r, name }) => <li key={r.id} aria-label={name ?? "Recurring issue"}>
-      <p><strong>{name}</strong> — {describeRule(r)}</p>
-      <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${formatDateTimeIn(r.nextOccurrenceAt, r.timeZone)}` : reasons[r.pauseReason ?? "manual"]}
-        {r.lastOccurrenceDate && ` · Last: ${r.lastOccurrenceDate}`}{(r.skippedCount ?? 0) > 0 && ` · ${String(r.skippedCount)} skipped`}</p>
-      {/* A pause leaves nothing to catch up on (ADR 0035): the next issue is the first one due after Resume (P19-010). */}
-      {r.state !== "active" && configure && <p className="hint">Resume starts with the next date after today. Issues that were due while the rule was paused are not created, and there is nothing to catch up on.</p>}
-      <History project={project} rule={r} />
-      {configure && <div className="actions">
-        <button className="secondary" onClick={() => { setEditing(r); }}>Edit<span className="visually-hidden"> {name}</span></button>
-        <button className="secondary" disabled={action.busy} onClick={() => {
+    {failed && <LoadFailed what="The recurring issues" error={failed} busy={rules.isFetching || named.isFetching}
+      onRetry={() => Promise.all([rules, named].filter((query) => query.error).map((query) => query.refetch()))} />}
+    {!failed && !(rules.data && templates) && <PageLoading>Loading recurring issues…</PageLoading>}
+    {rules.data && templates && <>
+    {rules.data.length === 0 && <p className="muted">No recurring issues. Each rule creates an issue from a template on a schedule.{configure && templates.length === 0 && " Add a template first."}</p>}
+    {rules.data.length > 0 && <ul className="records recurrences">{rules.data.map((r) => ({ r, name: templates.find((t) => t.id === r.templateId)?.name })).map(({ r, name }) => <li key={r.id} aria-label={name ?? "Recurring issue"}>
+      <div className="trash-row">
+      <span><strong>{name}</strong> · {describeRule(r)}</span>
+      {configure && <div className="actions row-actions">
+        <button className="quiet" onClick={() => { setEditing(r); }}>Edit<span className="visually-hidden"> {name}</span></button>
+        <button className="quiet" disabled={action.busy} onClick={() => {
           action.run(async () => {
             const now = data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/state", { params: path(r), body: { state: r.state === "active" ? "paused" : "active" } }));
             await refresh();
@@ -174,13 +182,13 @@ export function Recurrences({ project }: { project: Project }) {
               : `${name ?? "The rule"} is active again.${now.nextOccurrenceAt ? ` The next issue is created on ${formatDateTimeIn(now.nextOccurrenceAt, now.timeZone)}.` : ""}`);
           });
         }}>{r.state === "active" ? "Pause" : "Resume"}<span className="visually-hidden"> {name}</span></button>
-        {(r.skippedCount ?? 0) > 0 && <button className="secondary" disabled={action.busy} onClick={() => {
+        {(r.skippedCount ?? 0) > 0 && <button className="quiet" disabled={action.busy} onClick={() => {
           action.run(async () => {
             data(await api.POST("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/catch-up", { params: path(r), body: { limit: Math.min(20, r.skippedCount ?? 1) } }));
             await refresh();
           });
         }}>Catch up {String(Math.min(20, r.skippedCount ?? 0))}</button>}
-        <button className="secondary danger" disabled={action.busy} onClick={() => {
+        <button className="quiet danger" disabled={action.busy} onClick={() => {
           ask({ title: `Delete the recurring issue ${name ?? ""}?`, detail: `${describeRule(r)}. Issues it created are kept.`, action: "Delete" }, () => {
             action.run(async () => {
               check(await api.DELETE("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}", { params: path(r) }));
@@ -189,9 +197,16 @@ export function Recurrences({ project }: { project: Project }) {
           });
         }}>Delete<span className="visually-hidden"> {name}</span></button>
       </div>}
-    </li>)}</ul>
+      </div>
+      <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${formatDateTimeIn(r.nextOccurrenceAt, r.timeZone)}` : reasons[r.pauseReason ?? "manual"]}
+        {r.lastOccurrenceDate && ` · Last: ${formatDay(r.lastOccurrenceDate)}`}{(r.skippedCount ?? 0) > 0 && ` · ${String(r.skippedCount)} skipped`}</p>
+      {/* A pause leaves nothing to catch up on (ADR 0035): the next issue is the first one due after Resume (P19-010). */}
+      {r.state !== "active" && configure && <p className="hint">Resume starts with the next date after today. Issues that were due while the rule was paused are not created, and there is nothing to catch up on.</p>}
+      <History project={project} rule={r} />
+    </li>)}</ul>}
+    </>}
     <Alert>{action.error}</Alert>
-    {configure && (templates?.length ?? 0) > 0 && <button className="secondary" onClick={() => { setEditing("new"); }}>New recurring issue</button>}
+    {configure && rules.data && (templates?.length ?? 0) > 0 && <button className="secondary" onClick={() => { setEditing("new"); }}>New recurring issue</button>}
     {editing && <RuleForm project={project} rule={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
   </section>;
 }

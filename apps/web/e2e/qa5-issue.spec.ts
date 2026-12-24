@@ -245,7 +245,7 @@ test("P05-010, P10-008: a dashboard asks before its edits are left, and a milest
   await signIn(page, browser);
   const board = await call<{ id: string }>(page, "POST", `${ws}/dashboards`, { name: `Dash ${run}`, scope: "personal", widgets: [] });
   await go(page, `page=dashboards&item=${board.id}`);
-  await page.getByRole("button", { name: "Edit dashboard" }).click();
+  await page.locator(".empty-state").getByRole("button", { name: "Edit dashboard" }).click();
   await page.getByLabel("Dashboard name").fill(`Dash changed ${run}`);
   await page.getByRole("link", { name: "Inbox" }).first().click();
   const ask = page.locator("dialog[open]");

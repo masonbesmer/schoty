@@ -1,8 +1,8 @@
-import { defaultStatusColor } from "@schoty/design-tokens";
+import { defaultStatusColor, NavIcon } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { api, data, message, requestKey, versionTag } from "../api.ts";
+import { api, data, requestKey, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { byCategory, isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
@@ -14,9 +14,11 @@ import { useLeaveGuard } from "../leave.ts";
 import { draftProblems, newStatusId } from "./workflowDraft.ts";
 import { Forbidden, roleLabel, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
+import { stillLoading, useFirstLoad } from "./firstLoad.ts";
 import { counted, issueCount } from "../naming.ts";
 import { Loading, PageLoading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
+import { LoadFailed } from "../LoadFailed.tsx";
 
 type Workflow = components["schemas"]["Workflow"];
 type Definition = components["schemas"]["WorkflowDefinition"];
@@ -149,8 +151,8 @@ function PublishedVersion({ id, latest }: { id: string; latest: number }) {
       {Array.from({ length: latest }, (_, index) => latest - index).map((number) =>
         <option key={number} value={number}>Version {number}{number === latest ? " (in use)" : ""}</option>)}
     </select></label>}
-    {version.error && <Alert>{message(version.error)}</Alert>}
-    {!def ? <Loading>Loading version…</Loading> : <>
+    {version.error && <LoadFailed inline what={`Version ${String(shown)}`} error={version.error} busy={version.isFetching} onRetry={() => version.refetch()} />}
+    {!def ? !version.error && <Loading>Loading version…</Loading> : <>
       <TableScroll label="Statuses of this version"><table className="issues">
         <thead><tr><th scope="col">Status</th><th scope="col">Category</th></tr></thead>
         <tbody>{def.statuses.map((status) => <tr key={status.id}>
@@ -198,8 +200,8 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
         {statuses.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
       </select></label>
     </div>
-    <details>
-      <summary><span>Rules for {edge.name || "this transition"}<span className="muted">: {ruleText(edge, fieldName) || "none"}</span></span></summary>
+    <details className="folded">
+      <summary><NavIcon name="expand" /><span>Rules for {edge.name || "this transition"}<span className="muted">: {ruleText(edge, fieldName) || "none"}</span></span></summary>
       {roles ? <fieldset className="checks"><legend>Who may use it</legend>
         <p className="hint">With none ticked, everyone who can edit the issue may.</p>
         {ruleRoles.map((role) => <label key={role} className="check"><input type="checkbox" checked={roles.includes(role)}
@@ -274,6 +276,7 @@ function DraftEditor({ workflow, draft, onSaved, onDirty }: { workflow: Workflow
       setBase({ revision: saved.revision, name: name.trim(), def });
       setName(name.trim());
       await onSaved();
+      announce(`Draft of ${name.trim()} saved.`);
     });
   }}>
     <fieldset disabled={action.busy}>
@@ -409,7 +412,7 @@ function Publication({ workflow, statuses, live, dirty, onPublished }: { workflo
       </div>}
       {preview.changedRequiredFields.length > 0 && <p className="muted">Required-field rules change for {fieldNames(preview.changedRequiredFields)}.</p>}
       {stale && <p className="muted" role="status">Your choices changed. Refresh the preview to check them before publishing.</p>}
-      <button disabled={action.busy || dirty || blocked || stale} onClick={() => {
+      <button className="secondary" disabled={action.busy || dirty || blocked || stale} onClick={() => {
         action.run(async () => {
           const published = data(await api.POST("/workspaces/{workspace}/workflows/{workflow}/publish", {
             params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } },
@@ -418,11 +421,24 @@ function Publication({ workflow, statuses, live, dirty, onPublished }: { workflo
           setPreview(undefined);
           onPublished(published);
           await client.invalidateQueries({ queryKey: ["schoty", user, workspace] });
+          // The draft and this button are gone: the page goes on from the workflow's name (R07b-1).
+          announce(`Version ${String(published.latestVersion)} of ${published.name} published.`);
+          focusSoon("workflow-title");
         });
       }}>Publish version {workflow.latestVersion + 1}</button>
     </div>}
     <Alert>{action.error}</Alert>
   </section>;
+}
+
+function useWorkflow(id: string | undefined, enabled: boolean) {
+  const { workspace } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("admin", "workflow", id ?? ""),
+    enabled: enabled && Boolean(id),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/workflows/{workflow}", { params: { path: { workspace, workflow: id ?? "" } }, signal })),
+  });
 }
 
 function WorkflowDetail({ id }: { id: string }) {
@@ -433,10 +449,7 @@ function WorkflowDetail({ id }: { id: string }) {
   const [closedByPublication, setClosedByPublication] = useState(false);
   const [dirty, setDirty] = useState(false);
   const onDirty = useCallback((now: boolean) => { setDirty(now); }, []);
-  const workflow = useQuery({
-    queryKey: key("admin", "workflow", id),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/workflows/{workflow}", { params: { path: { workspace, workflow: id } }, signal })),
-  });
+  const workflow = useWorkflow(id, true);
   const latest = workflow.data?.latestVersion ?? 0;
   const published = useQuery({
     queryKey: key("admin", "workflow", id, "version", latest),
@@ -447,8 +460,11 @@ function WorkflowDetail({ id }: { id: string }) {
   });
   const refresh = () => client.invalidateQueries({ queryKey: key("admin") });
   const current = workflow.data;
+  // The version in use and the fields decide which notes and rules stand above and inside the draft: all of it comes at once.
+  const waits = useFirstLoad(workflow, published, useFields());
   // A failed refetch keeps what is on screen, and what is typed in it.
-  if (!current) return workflow.error ? <Alert>{message(workflow.error)}</Alert> : <PageLoading>Loading workflow…</PageLoading>;
+  const failed = workflow.error && <LoadFailed what="This workflow" error={workflow.error} busy={workflow.isFetching} onRetry={() => workflow.refetch()} />;
+  if (!current || waits) return failed ?? <PageLoading>Loading workflow…</PageLoading>;
   const publishedRules = hasRules(published.data);
   /** Says what the switch changes and where before it is thrown: it works in every project at once. */
   const toggleOpen = (openTransitions: boolean) => {
@@ -470,13 +486,13 @@ function WorkflowDetail({ id }: { id: string }) {
       if (uses.length === 0) { apply(); return; }
       ask({ title: `Turn open transitions ${openTransitions ? "on" : "off"}?`,
         detail: `${openTransitions ? "Issues can then move between any statuses." : "Issues can then move only along the workflow’s transitions."} This applies at once to ${uses.map((use) => `${use.types.join(", ")} in ${use.project}`).join("; ")}.`,
-        action: openTransitions ? "Turn on" : "Turn off" }, apply);
+        action: openTransitions ? "Turn on" : "Turn off", tone: "primary" }, apply);
     });
   };
   return <section aria-labelledby="workflow-title">
     {action.dialog}
     <h2 id="workflow-title">{current.name}</h2>
-    {workflow.error && <Alert>{message(workflow.error)}</Alert>}
+    {failed}
     <p className="muted">Published version {current.latestVersion || "none"} · draft revision {current.revision}</p>
     {/* ADR 0093: applies at once to every project and type bound to any version, so it stands apart from the draft (P18-012). */}
     <section className="live-settings" aria-labelledby="live-title">
@@ -510,7 +526,7 @@ function WorkflowDetail({ id }: { id: string }) {
         });
       }}>Edit a new draft</button>}
     {current.latestVersion > 0 && (current.draft
-      ? <details className="compare-version"><summary>Compare with version {current.latestVersion}, which is in use</summary><PublishedVersion key={current.latestVersion} id={current.id} latest={current.latestVersion} /></details>
+      ? <details className="compare-version folded"><summary><NavIcon name="expand" />Compare with version {current.latestVersion}, which is in use</summary><PublishedVersion key={current.latestVersion} id={current.id} latest={current.latestVersion} /></details>
       : <PublishedVersion key={current.latestVersion} id={current.id} latest={current.latestVersion} />)}
     <Alert>{action.error}</Alert>
   </section>;
@@ -523,6 +539,8 @@ export function Workflows() {
   const client = useQueryClient();
   const key = useKey();
   const action = useAdminAction();
+  // Asked for along with the list, though shown under it: the open workflow comes once nothing above it moves any more (ADR 0185).
+  useWorkflow(route.item, isWorkspaceAdmin(role));
   if (!isWorkspaceAdmin(role)) return <Forbidden />;
   return <>
     <section className="panel" aria-labelledby="workflows-title">
@@ -530,29 +548,33 @@ export function Workflows() {
       <p className="instruction">Issue types without a workflow of their own use the built-in workflow (Backlog, To do, In progress, Done,
         Canceled), where issues can move between any statuses; it cannot be restricted. To restrict moves, create and publish a
         workflow here, choose it for each issue type in <ProjectsLink />, and turn off its open transitions.</p>
-      {workflows.error && <Alert>{message(workflows.error)}</Alert>}
-      <nav className="chips" aria-label="Workflows">{(workflows.data ?? []).map((flow) =>
+      {workflows.error && <LoadFailed what="The workflows" error={workflows.error} busy={workflows.isFetching} onRetry={() => workflows.refetch()} />}
+      {workflows.isPending && <PageLoading>Loading workflows…</PageLoading>}
+      {workflows.data?.length === 0 && <p className="muted">No workflows yet.</p>}
+      {workflows.data && workflows.data.length > 0 && <nav className="chips" aria-label="Workflows">{workflows.data.map((flow) =>
         <button key={flow.id} className="secondary" aria-current={flow.id === route.item ? "true" : undefined}
-          onClick={() => { navigate({ workspace, settings: "workflows", item: flow.id }); }}>{flow.name}</button>)}</nav>
-      <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
+          onClick={() => { navigate({ workspace, settings: "workflows", item: flow.id }); }}>{flow.name}</button>)}</nav>}
+      {/* One thing to finish at a time, as in Settings › Projects (R07b-9). */}
+      {workflows.data && (route.item
+      ? <button type="button" className="secondary" onClick={() => { navigate({ workspace, settings: "workflows" }); focusSoon("new-workflow-name"); }}>New workflow</button>
+      : <Form className="inline-form" action={action} fieldset={false} submit={(fields) => {
         action.run(async () => {
           const flow = data(await api.POST("/workspaces/{workspace}/workflows", {
             params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } }, body: { name: val(fields, "name").trim(), definition: starter() },
           }));
-          form.reset();
           await client.invalidateQueries({ queryKey: key("admin") });
           navigate({ workspace, settings: "workflows", item: flow.id });
           focusSoon("workflow-title");
         });
       }}>
-        <label className="field"><span>New workflow name</span><input name="name" required maxLength={100} /></label>
+        <label className="field"><span>New workflow name</span><input id="new-workflow-name" name="name" required maxLength={100} /></label>
         <FormError />
         <button type="submit" disabled={action.busy}>Create workflow</button>
-      </Form>
+      </Form>)}
       <Alert>{action.error}</Alert>
       {action.dialog}
     </section>
-    {route.item && <WorkflowDetail key={route.item} id={route.item} />}
+    {route.item && !stillLoading([workflows]) && <WorkflowDetail key={route.item} id={route.item} />}
   </>;
 }
 

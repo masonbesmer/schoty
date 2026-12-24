@@ -22,10 +22,12 @@ describe("axisTicks (the timeline's axis, R05-7)", () => {
     expect(texts("quarter", "2026-12-24", 2.6)).toEqual(["Oct", "Nov", "Dec"]);
   });
   it("always labels today, over its own day, in place of a label it would touch", () => {
-    const ticks = axisTicks(timelineRange("month", "2026-12-24"), 7.8, "2026-12-24");
+    const ticks = axisTicks(timelineRange("month", "2026-12-24"), 6.5, "2026-12-24");
     expect(ticks.map((tick) => tick.text)).toEqual(["7", "14", "24", "28"]);
+    // A little wider and the 21st clears it.
+    expect(texts("month", "2026-12-24", 7.8, "2026-12-24")).toEqual(["7", "14", "21", "24", "28"]);
     const today = ticks.find((tick) => tick.today);
-    expect((today?.left ?? 0) + (today?.width ?? 0) / 2).toBeCloseTo(23.5 * 7.8);
+    expect((today?.left ?? 0) + (today?.width ?? 0) / 2).toBeCloseTo(23.5 * 6.5);
   });
   it("gives today the month's name when it takes that label's place", () => {
     expect(texts("quarter", "2026-12-03", 2.6, "2026-12-03")).toEqual(["Oct", "Nov", "Dec 3"]);
