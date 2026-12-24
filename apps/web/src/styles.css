@@ -172,8 +172,9 @@ html:has(.auth-layout) { background: var(--canvas); }
 .toolbar-actions { display: flex; gap: .25rem; align-items: center; margin-inline-start: auto; }
 .toolbar-actions > a { padding: .25rem .5rem; border-radius: var(--radius); color: var(--ink); font-weight: 500; }
 .toolbar-actions > a:hover { background: var(--hover); text-decoration: none; }
-.switcher { display: flex; gap: .5rem; align-items: center; color: var(--muted); }
-.switcher select { width: auto; max-width: 100%; border-color: transparent; background-color: var(--hover); font-weight: 500; }
+/* The select is as wide as its longest name asks for, up to a limit: a long one is cut and never widens the page (R08b-7). */
+.switcher { display: flex; flex: 0 1 auto; gap: .5rem; align-items: center; min-inline-size: 0; color: var(--muted); }
+.switcher select { width: auto; min-inline-size: 0; max-inline-size: min(100%, 16rem); text-overflow: ellipsis; border-color: transparent; background-color: var(--hover); font-weight: 500; }
 .workspace-layout { display: grid; grid-template-columns: var(--navigator-width, 0px) auto minmax(0, 1fr); min-height: calc(100svh - var(--toolbar-size)); }
 /* Mid-width screens: the navigator opens over the content (navigator.css), so it takes no column. */
 @media (min-width: 651px) and (max-width: 1100px) { .workspace-layout { grid-template-columns: 0 auto minmax(0, 1fr); } }
@@ -191,6 +192,9 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
 .project-facts dt { color: var(--muted); }
 .project-facts dd { margin: 0; }
 .account-page { width: min(100%, 52rem); padding: clamp(1.25rem, 5vw, 2.5rem); margin-inline: auto; }
+/* Instance administration: room for its tables to be tables; prose and forms keep a readable measure (R08-7). */
+.account-page.wide { width: min(100%, 72rem); }
+.account-page.wide :is(p, form) { max-width: 48rem; }
 .back { display: inline-flex; align-items: center; min-height: var(--target); margin-bottom: 1rem; }
 .section-head .back { margin: 0; }
 .panel { border-block-start: 1px solid var(--divider); padding-block: 1.5rem; }
@@ -376,6 +380,8 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .priority-urgent, .priority-high { color: var(--danger); }
 .priority-medium { color: var(--warn); }
 .hint { margin-block: 0; color: var(--muted); font-size: var(--text-sm); }
+/* Under the field of a typed confirmation (confirm.tsx), clear of its focus halo. */
+.typed-note { margin-block: .375rem 1rem; }
 .dialog-head { display: flex; justify-content: space-between; align-items: start; gap: 1rem; margin-block-end: .75rem; }
 .dialog-actions { margin-block: .5rem 0; }
 /* Status changes to choose from: a list of equal rows, each with why it is not available under it. The way out is set apart
@@ -575,7 +581,8 @@ details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 .automation-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 /* The open rule or pipeline stands under its list in a frame with its name, apart from the form that creates another (R07-13). */
 .editor-frame { margin-block: 1rem 1.5rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius-md); }
-.editor-frame > h4 { margin: 0; overflow-wrap: anywhere; }
+/* The links to the settings' parts, up to two lines of them, stay clear of the heading it opens at. */
+.editor-frame > h4[id] { margin: 0; overflow-wrap: anywhere; scroll-margin-block-start: 5.5rem; }
 .editor-frame > .records { margin-block: 0; }
 .editor-frame .stage > .danger { margin-block-start: .5rem; }
 .editor-frame h5 { margin: 1rem 0 .5rem; font: 600 var(--text-base)/1.3 var(--display); }
@@ -589,7 +596,7 @@ details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 /* The page scrolls over the graph, which never fills a short window (P19-004); a tap on a touch screen lets it be moved. */
 .automation-canvas { position: relative; height: min(28rem, 60svh); min-height: 12rem; border: 1px solid var(--divider); border-radius: var(--radius-lg); }
 /* It stays beside a step form that is longer than the window, under the links to the settings' parts (R07b-5). */
-@media (min-width: 901px) { .automation-canvas { position: sticky; inset-block-start: 3.5rem; align-self: start; } }
+@media (min-width: 901px) { .automation-canvas { position: sticky; inset-block-start: 5.25rem; align-self: start; } }
 /* The canvas controls are icon buttons in the panel colours, not accent-filled text buttons: the app's button padding left
    their icons 3 px wide (A10-2, A15-12). */
 .react-flow__controls { box-shadow: var(--shadow-1); border-radius: var(--radius); overflow: hidden; }
@@ -606,7 +613,7 @@ details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 .automation-panel { display: grid; gap: .75rem; align-content: start; }
 /* A recurring issue: what and when with its actions, then the next and last date, then its history. */
 .recurrences > li { display: grid; gap: .25rem; }
-.recurrences p { margin: 0; }
+.recurrences li p { margin: 0; }
 .recurrences summary { min-height: var(--target); inline-size: fit-content; color: var(--muted); font-size: var(--text-sm); cursor: pointer; }
 .recurrences .occurrences li { padding-block: .25rem; border: 0; }
 .repeat-on { min-block-size: 3.75rem; }
@@ -649,12 +656,24 @@ input[type="file"]::file-selector-button { min-height: max(2rem, var(--target));
 /* Agents (V4-3) */
 .avatar-dot { display: inline-block; width: .75rem; height: .75rem; border-radius: 50%; vertical-align: middle; flex: none; }
 .agent-run { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .35rem 0; }
-.agent-run > .avatar-dot { align-self: start; margin-block-start: .3rem; }
-.agent-run > :nth-child(2) { flex: 1 1 14rem; min-inline-size: 0; }
+/* The agent's colour stands on the first line of the text, whatever the row's height. */
+.agent-run .avatar-dot { margin-inline-end: .5rem; vertical-align: baseline; }
+.agent-run > :first-child { flex: 1 1 14rem; min-inline-size: 0; }
+.agent-run > .actions { margin: 0; }
+section[aria-labelledby="agent-runs-title"] > :is(ul, .load-failed) { margin-block-end: .5rem; }
+:is(.agent-run, .run-outcome) :is(.lozenge, .flag):has(+ .flag) { margin-inline-end: .375rem; }
+/* Cancel ends the run: a little further from Requeue than the row's gap. */
+.secondary + .run-cancel { margin-inline-start: .5rem; }
 .stages { list-style: none; padding: 0; display: grid; gap: 1rem; }
 .stage { border: 1px solid var(--divider); border-radius: var(--radius); padding: .75rem 1rem; }
-.badge.warn { margin-inline-start: 0; background: var(--danger); color: var(--panel); white-space: nowrap; }
 .run-state { font-weight: 600; }
+/* AI assist: the answer stands between the choices and the buttons; brought into view it clears the dialog's sticky head. */
+.assist-result { scroll-margin-block-start: 4rem; }
+.assist-result > :first-child { margin-block-start: 0; }
+.assist-result > :last-child { margin-block-end: 0; }
+/* A suggestion's Create stays at the end of its first line, however long the title is. */
+.assist-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .75rem; }
+.assist-row > span:first-child { padding-block: calc((var(--target) - 1lh) / 2); overflow-wrap: anywhere; }
 /* relative: a visually hidden header label inside is clipped with the table instead of widening the page (A15-20). */
 .table-scroll { overflow-x: auto; max-width: 100%; position: relative; }
 .table-scroll:focus-visible { outline-offset: -2px; }
@@ -714,6 +733,7 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .tone-done { --status-bg: var(--status-done-bg); --status-fg: var(--status-done-fg); --mark: var(--cat-done); }
 .tone-canceled { --status-bg: var(--status-canceled-bg); --status-fg: var(--status-canceled-fg); --mark: var(--cat-canceled); }
 .tone-failed { --status-bg: var(--danger-subtle); --status-fg: var(--danger); --mark: var(--danger); }
+.tone-warn { --status-bg: color-mix(in srgb, var(--warn) 12%, var(--panel)); --status-fg: var(--warn); --mark: var(--warn); }
 .lozenge .run-state { font-weight: inherit; }
 /* Run page: outcome and next action first; the work in the main column, reference facts beside it (as the issue view). */
 .run-detail { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
@@ -785,10 +805,14 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .approval-details summary::before { content: ""; inline-size: .4rem; block-size: .4rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
 .approval-details[open] summary::before { transform: translateY(-25%) rotate(45deg); }
 .approval-details > :not(summary) { margin-block: .5rem 0; }
-.approval-details :is(pre, code) { font-family: var(--mono); font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-details :is(pre, code) { font-family: var(--mono); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 .approval-details pre { max-height: 16rem; overflow: auto; padding: .5rem .75rem; background: var(--sunken); border-radius: var(--radius); color: var(--ink); }
 .approval-card .field { max-width: 32rem; }
-.approval-actions { margin-block: 0; gap: .5rem; }
+/* The warning triangle before a warning's words, on their line. */
+.approval-card :is(.notice.warning, .badge.broad) > .icon { vertical-align: calc(-3 * var(--px)); }
+.approval-card .notice.warning > .icon { color: var(--warn); }
+/* Two opposite decisions, both final: more than a button row's gap between them. */
+.approval-actions { margin-block: 0; gap: 1rem; }
 @media (max-width: 40rem) { .approval-card { padding: .875rem 1rem; } }
 /* On a run's page the cards already sit in the accent-bordered "Waiting for a decision" box. */
 .run-attention .approval-card { background: transparent; border: 0; border-radius: 0; padding: 0; }
@@ -807,11 +831,15 @@ details.folded > summary > .icon { inline-size: 14px; block-size: 14px; color: v
 details.folded[open] > summary > .icon { rotate: 90deg; }
 .load-failed { display: grid; justify-items: start; gap: .5rem; }
 .load-failed > * { margin: 0; }
+/* "Trying again…" stands beside the button, so the block keeps its height while it asks. */
+.load-failed-again { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 /* In a part of a page (a lane, a panel section, a dialog): the message and its button on one line where they fit. */
 .load-failed.inline { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 .load-failed.inline > .notice { flex: 1 1 14rem; min-inline-size: 0; padding-block: .375rem; }
-/* The grants of a plan: the mark for a broad one keeps its shape and takes a line of its own (P23-020). */
-.grants .badge.broad { display: block; inline-size: fit-content; margin: .25rem 0 0; padding: .125rem .5rem; border-radius: var(--radius-sm); text-align: start; white-space: normal; }
+/* Room for "Trying again…" from the start: the button does not move when it appears. */
+.load-failed.inline > .load-failed-again { flex: 0 1 15rem; }
+/* The grants of a plan: the mark for a broad one is a danger, in words, colour and icon, on a line of its own (P23-020). */
+.grants .badge.broad { display: block; inline-size: fit-content; margin: .25rem 0 0; padding: .125rem .5rem; border-radius: var(--radius-sm); background: var(--danger-subtle); color: var(--danger); font-size: var(--text-sm); font-weight: 600; text-align: start; white-space: normal; }
 /* Fixed columns: a long command under Only must not squeeze Why to a sliver. */
 .grants { table-layout: fixed; }
 .issues.grants td, .issues.grants td > code { white-space: normal; overflow-wrap: anywhere; }
@@ -1119,13 +1147,24 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 .chip-note { background: var(--accent-subtle); color: var(--accent-text); }
 .issues tr.off > td:not(:last-child) { color: var(--muted); }
 .row-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+/* Beside each other in a table; in a card there is no room for that. */
+.table-scroll:not([data-cards]) td > .row-actions { flex-wrap: nowrap; white-space: nowrap; }
 .issues.members select { inline-size: auto; }
-.issues.levels th[scope=row] { color: var(--ink); font-size: inherit; font-weight: 500; }
-.issues.levels select { inline-size: auto; min-inline-size: 12rem; }
+/* A row without a control is as high as one with a select. */
+.table-scroll:not([data-cards]) > :is(.members, .levels) > tbody > tr > :is(th, td) { block-size: calc(var(--target) + 12 * var(--px)); }
+/* As in Settings: the first column starts on the section's edge. */
+.account-page.wide .issues :is(th, td):first-child { padding-inline-start: 0; }
+/* The sections of /admin until all of them are known: not shown, but as wide as they will be, so that each table has settled as a table or as cards. */
+.admin-parts[data-waits] { visibility: hidden; block-size: 0; overflow: hidden; }
+.issues.levels th[scope=row] { border-bottom-color: var(--divider); color: var(--ink); font-size: inherit; font-weight: 500; }
+.issues.levels select { inline-size: auto; min-inline-size: min(12rem, 40vw); }
+/* The notification tables are as wide as they need: names take lines, so that the choices beside them stay on a phone's screen (R06-29). */
+.issues.levels { inline-size: auto; max-inline-size: 100%; }
+.issues.levels :is(th, td):first-child { min-inline-size: min(18rem, 40vw); white-space: normal; overflow-wrap: anywhere; }
 /* The panel that opens under a person's row. */
 .table-scroll .detail-row.detail-row > td { position: static; display: table-cell; padding: 0 0 1rem; background: none; box-shadow: none; white-space: normal; font-weight: 400; }
 .table-scroll .detail-row.detail-row > td::before { content: none; }
-.person-panel { max-inline-size: 40rem; padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--sunken); }
+.person-panel { padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--sunken); }
 .person-panel h3 { margin: 0; }
 .person-panel > :is(form, .actions, .token-notice) { margin-block-start: 1.25rem; }
 .token-notice > button { margin-block-start: .75rem; }
@@ -1145,10 +1184,20 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 /* The browser indents a legend by 2px and a radio by 5px: here they start on the headings' edge. */
 .account-page legend { padding-inline: 0; }
 .account-page input[type="radio"] { margin-inline-start: 0; }
-.audit:not([data-cards] > *) td:first-child { min-inline-size: 8.5rem; text-wrap: balance; }
-.audit:not([data-cards] > *) td:nth-child(2) { min-inline-size: 7rem; }
-.audit:not([data-cards] > *) td:nth-child(4) { min-inline-size: 10.5rem; }
-.audit .details { min-width: 10rem; overflow-wrap: break-word; }
+/* Widths of their own, so that rows loaded later do not move the ones being read. */
+.audit:not([data-cards] > *) { table-layout: fixed; overflow-wrap: anywhere; }
+.audit th:first-child { inline-size: 9.5rem; }
+.audit th:nth-child(2) { inline-size: 7.5rem; }
+.audit th:nth-child(3) { inline-size: 9.5rem; }
+.audit th:last-child { inline-size: 28%; }
+/* Room for the time on one line, and with it for the row. */
+@container settings (min-width: 72rem) {
+  .audit th:first-child { inline-size: 12.5rem; }
+  .audit th:nth-child(2) { inline-size: 8rem; }
+  .audit th:nth-child(3) { inline-size: 10rem; }
+}
+.audit td:first-child { text-wrap: balance; }
+.audit .details { overflow-wrap: anywhere; }
 .publication-issues { max-height: 20rem; overflow-y: auto; }
 .plugin-facts { grid-template-columns: minmax(0, 1fr); margin-block: 1rem; }
 .plugin-facts ul { margin: 0; padding-inline-start: 1.1rem; }

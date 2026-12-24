@@ -48,7 +48,7 @@ export function CreateWorkspace() {
     }}>
       <Field id="new-workspace" label="Workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
       <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
-      <p id="workspace-slug-rule" className="muted">Use {slugRule}.</p>
+      <p id="workspace-slug-rule" className="hint">Use {slugRule}.</p>
       <FormError />
       <button type="submit">{action.busy ? "Working…" : "Create workspace"}</button>
     </Form>
@@ -78,12 +78,14 @@ export function YourWorkspaces({ user, initial }: { user: string; /** Already re
   const action = useAdminAction();
   const [mine, setMine] = useState(initial);
   const [error, setError] = useState<unknown>();
+  // The failure stays, with its button, until the next answer: `busy` says that it is being asked again.
+  const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState("");
   useEffect(() => {
     if (initial) return;
     const request = new AbortController();
-    void readMine(request.signal).then(setMine, (reason: unknown) => { if (!request.signal.aborted) setError(reason); });
+    void readMine(request.signal).then(setMine, (reason: unknown) => { if (!request.signal.aborted) { setError(reason); setBusy(false); } });
     return () => { request.abort(); };
   }, [initial, attempt]);
   if (mine?.length === 0 && !notice) return null;
@@ -93,7 +95,7 @@ export function YourWorkspaces({ user, initial }: { user: string; /** Already re
     {notice && <p role="status" className="notice">{notice}</p>}
     <Alert>{action.error}</Alert>
     {!mine ? error === undefined ? <PageLoading>Loading workspaces…</PageLoading>
-      : <LoadFailed inline what="Your workspaces" error={error} onRetry={() => { setError(undefined); setAttempt((n) => n + 1); }} /> : <ul className="records">{mine.map((item) => <li key={item.id} className="trash-row">
+      : <LoadFailed inline what="Your workspaces" error={error} busy={busy} onRetry={() => { setBusy(true); setAttempt((n) => n + 1); }} /> : <ul className="records">{mine.map((item) => <li key={item.id} className="trash-row">
       <span><a href={`/?workspace=${item.id}`}>{item.name}</a> <span className="muted">({roleLabel[item.role]})</span></span>
       <button type="button" className="quiet danger" disabled={action.busy} onClick={() => {
         setNotice("");
@@ -104,19 +106,25 @@ export function YourWorkspaces({ user, initial }: { user: string; /** Already re
 }
 
 /** /admin › Workspaces: instance administrators see every workspace and can join, delete or restore any (ADR 0081). */
-export function AllWorkspaces() {
+export function AllWorkspaces({ onReady }: {
+  /** Called once the workspaces are read, or could not be: the page can keep its sections back until all of them are there (R08-6). */
+  onReady?: (() => void) | undefined;
+}) {
   const action = useAdminAction();
   const [all, setAll] = useState<Row[]>();
   const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [version, setVersion] = useState(0);
   const load = useCallback(() => { setVersion((v) => v + 1); return Promise.resolve(); }, []);
   useEffect(() => {
     const request = new AbortController();
     void pages(async (cursor) => data(await api.GET("/admin/workspaces", { params: { query: cursor ? { cursor } : {} }, signal: request.signal })))
-      .then((rows) => { setError(undefined); setAll(rows); }, (reason: unknown) => { if (!request.signal.aborted) setError(reason); });
+      .then((rows) => { setError(undefined); setAll(rows); setBusy(false); }, (reason: unknown) => { if (!request.signal.aborted) { setError(reason); setBusy(false); } });
     return () => { request.abort(); };
   }, [version]);
+  const ready = all !== undefined || error !== undefined;
+  useEffect(() => { if (ready) onReady?.(); }, [ready, onReady]);
   const path = (workspace: string) => ({ params: { path: { workspace } } });
   // Each says what came of it, and the row or button that is gone passes focus to the heading (P21-017).
   const act = (task: () => Promise<void>, done: string) => {
@@ -131,8 +139,8 @@ export function AllWorkspaces() {
       To start a new one, <a href="/account?next=%2Fadmin#new-workspace">create a workspace</a> on your account page.</p>
     {notice && <p role="status" className="notice">{notice}</p>}
     <Alert>{action.error}</Alert>
-    {error !== undefined && <LoadFailed inline what="The workspaces" error={error} onRetry={() => { setError(undefined); void load(); }} />}
-    {!all ? error === undefined && <PageLoading>Loading workspaces…</PageLoading> : all.length === 0 ? <p className="muted">There are no workspaces on this instance.</p>
+    {error !== undefined ? <LoadFailed inline what="The workspaces" error={error} busy={busy} onRetry={() => { setBusy(true); void load(); }} />
+    : !all ? <PageLoading>Loading workspaces…</PageLoading> : all.length === 0 ? <p className="muted">There are no workspaces on this instance.</p>
     : <TableScroll label="All workspaces" actions cards><table className="issues">
       <thead><tr><th scope="col">Workspace</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{all.map((row) => <tr key={row.id} className={row.deletedAt ? "off" : undefined}>
@@ -146,17 +154,17 @@ export function AllWorkspaces() {
           }}>Restore<span className="visually-hidden"> {row.name}</span></button>
           <button type="button" className="quiet danger" disabled={action.busy} onClick={() => {
             // Typing the name guards the one step that cannot be undone (A03-13, ADR 0104).
-            ask({ title: `Permanently delete ${row.name}?`, detail: "All of its data, files and audit log are erased and cannot be restored.", action: "Delete permanently", typed: row.name }, () => {
+            ask({ title: "Permanently delete this workspace?", detail: "All of its data, files and audit log are erased and cannot be restored.", action: "Delete permanently", typed: row.name }, () => {
               act(async () => { check(await api.POST("/admin/workspaces/{workspace}/purge", path(row.id))); }, `${row.name} is permanently deleted.`);
             });
           }}>Delete permanently<span className="visually-hidden"> {row.name}</span></button></> : <>
           {!row.isMember && <button type="button" className="secondary" disabled={action.busy} onClick={() => {
-            ask({ title: `Join ${row.name} as an owner?`, detail: "You can read and change everything in it. Its members see you in the member list, and its audit log records that you joined.", action: "Join as owner" }, () => {
+            ask({ title: `Join ${row.name} as an owner?`, detail: "You can read and change everything in it. Its members see you in the member list, and its audit log records that you joined.", action: "Join as owner", tone: "primary" }, () => {
               action.run(async () => { check(await api.POST("/admin/workspaces/{workspace}/join", path(row.id))); location.assign(`/?workspace=${row.id}`); });
             });
           }}>Join as owner<span className="visually-hidden"> of {row.name}</span></button>}
           <button type="button" className="quiet danger" disabled={action.busy} onClick={() => {
-            ask({ title: `Delete ${row.name}?`, detail: "It disappears for every member at once. You can restore it here.", action: "Delete" }, () => {
+            ask({ title: `Delete ${row.name}?`, detail: "It disappears for every member at once. You can restore it here.", action: "Delete workspace" }, () => {
               act(async () => { check(await api.DELETE("/workspaces/{workspace}", path(row.id))); }, `${row.name} is deleted. Restore it here if that was a mistake.`);
             });
           }}>Delete<span className="visually-hidden"> {row.name}</span></button>
@@ -174,7 +182,7 @@ export function DeleteWorkspace({ workspace, name }: { workspace: string; name: 
     <h2 id="delete-workspace-title">Delete workspace</h2>
     <p>Deleting {name} removes it and its projects for every member at once. An instance administrator can restore it.</p>
     <button className="secondary danger" disabled={action.busy} onClick={() => {
-      ask({ title: `Delete ${name}?`, detail: "Everyone loses access at once.", action: "Delete workspace" }, () => {
+      ask({ title: `Delete ${name}?`, detail: "Everyone loses access at once. An instance administrator can restore it.", action: "Delete workspace" }, () => {
         action.run(async () => { check(await api.DELETE("/workspaces/{workspace}", { params: { path: { workspace } } })); location.assign("/"); });
       });
     }}>Delete workspace</button>

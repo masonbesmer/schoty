@@ -64,7 +64,7 @@ test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
   await dialog.getByLabel("Time zone").fill("Europe/Berlin");
   await dialog.getByRole("button", { name: "Create rule" }).click();
   const rule = panel.getByRole("listitem", { name: "Bug report" });
-  await expect(rule).toContainText("Every 2 weeks on Mon, Thu at 08:30 (Europe/Berlin)");
+  await expect(rule).toContainText(/Every 2 weeks on Mon, Thu at 8:30\sAM \(Europe\/Berlin\)/u);
   await expect(rule).toContainText("Next:");
   await rule.getByRole("button", { name: "Pause" }).click();
   await expect(rule).toContainText("Paused");

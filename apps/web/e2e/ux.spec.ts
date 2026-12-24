@@ -95,7 +95,7 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   // Mouse: the menu holds the account link, the three themes, Commands and Sign out; axe is clean with it open.
   for (const [theme, name] of [["dark", "Dark"], ["light", "Light"]] as const) {
     await account.click();
-    await expect(menu.getByRole("menuitem")).toHaveText(["Account and security", /^Commands/u, "Sign out"]);
+    await expect(menu.getByRole("menuitem")).toHaveText(["Account and security", /^Commands/u, "Instance administration", "Sign out"]);
     await expect(menu.getByRole("group", { name: "Theme" }).getByRole("menuitemradio")).toHaveText(["Match system", "Light", "Dark"]);
     await menu.getByRole("menuitemradio", { name }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);

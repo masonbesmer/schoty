@@ -52,12 +52,15 @@ export function useAdminAction() {
 }
 
 /**
- * A link and the one-time token that goes with it, shown once: the token is never in the link (A03-2). It takes focus when it
- * appears; Done puts it away, and the caller moves focus on.
+ * A link and the one-time token that goes with it, shown once: the token is never in the link (A03-2). It takes focus and
+ * the middle of the window when it appears, as `ShownOnce` does; Done puts it away, and the caller moves focus on.
  */
 export function TokenNotice({ link, token, both, onDone, children }: { link: string; token: string; both: string; onDone: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { ref.current?.focus(); }, []);
+  useEffect(() => {
+    ref.current?.focus({ preventScroll: true });
+    ref.current?.scrollIntoView({ block: "center" });
+  }, []);
   return <div ref={ref} className="notice token-notice" role="status" tabIndex={-1}>
     <p>{children}</p>
     <code className="command">{link}</code>
@@ -67,7 +70,7 @@ export function TokenNotice({ link, token, both, onDone, children }: { link: str
       <CopyButton text={token}>Copy token</CopyButton>
       <CopyButton text={both}>Copy link and token</CopyButton>
     </div>
-    <button type="button" onClick={onDone}>Done</button>
+    <button type="button" className="secondary" onClick={onDone}>Done</button>
   </div>;
 }
 

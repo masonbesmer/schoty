@@ -260,7 +260,7 @@ test("P19-004, P19-011, P19-012, P19-014, P19-022: the rule editor scrolls with 
   await page.getByLabel("Selected step").selectOption("trigger");
   await editor.getByLabel(/^When/u).selectOption({ label: "Schedule" });
   await editor.getByLabel(/^Repeats/u).selectOption({ label: "Weekly" });
-  await expect(editor.getByText(/^Every week on \w{3} at 09:00 \(/u)).toBeVisible();
+  await expect(editor.getByText(/^Every week on \w{3} at 9:00\sAM \(/u)).toBeVisible();
   await editor.getByLabel("Time zone").fill("Europe/Nowhere");
   await expect(editor.getByText("Choose a time zone from the list, such as Europe/Berlin or UTC.")).toBeVisible();
   await page.getByLabel("Issue key").fill("NOPE-999");

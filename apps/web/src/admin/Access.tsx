@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, check, data, message, pages, versionTag } from "../api.ts";
+import { api, check, data, pages, versionTag } from "../api.ts";
 import { focusAfter, focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
@@ -10,7 +10,10 @@ import { ask } from "../confirm.tsx";
 import { counted } from "../naming.ts";
 import { formatDateTime } from "../time.ts";
 import { inviteLink } from "../Auth.tsx";
+import { LoadFailed } from "../LoadFailed.tsx";
+import { PageLoading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
+import { useFirstLoad } from "./firstLoad.ts";
 import { askToLeave } from "../Workspaces.tsx";
 
 const rank: Record<string, number> = { owner: 3, admin: 2, member: 1, guest: 0 };
@@ -62,6 +65,8 @@ export function Members() {
       params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
+  // Both lists stand at once: a part that comes later would push the one under it down (ADR 0185).
+  const waits = useFirstLoad(members, invites);
   if (!isWorkspaceAdmin(role)) return <Forbidden />;
   const tag = workspaceQuery.data ? versionTag(workspaceQuery.data.version) : undefined;
 
@@ -122,17 +127,26 @@ export function Members() {
   return <>
     {action.dialog}
     <section className="panel" aria-labelledby="members-title">
-      <h2 id="members-title" tabIndex={-1}>Members</h2>
+      {/* The form stands under a table that can be screens long: a way to it from the top, as a link, since it only goes there (R07b-2). */}
+      <div className="section-head"><h2 id="members-title" tabIndex={-1}>Members</h2>
+        {!waits && invites.data && <a className="button secondary" href="#invite-email" onClick={(event) => {
+          event.preventDefault();
+          const field = document.getElementById("invite-email");
+          field?.focus({ preventScroll: true });
+          field?.scrollIntoView({ block: "center" });
+        }}>Invite people</a>}</div>
       <Alert>{action.error}</Alert>
-      {members.error && <Alert>{message(members.error)}</Alert>}
-      <TableScroll label="People and roles" actions cards><table className="issues members">
+      {(waits || members.isPending) && <PageLoading>Loading members…</PageLoading>}
+      {!waits && members.error && <LoadFailed what="The members" error={members.error} busy={members.isFetching} onRetry={() => members.refetch()} />}
+      {!waits && members.data && <><TableScroll label="People and roles" actions cards><table className="issues members">
         <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-        <tbody>{(members.data ?? []).map((member) => {
+        <tbody>{members.data.map((member) => {
           const own = member.userId === user;
           const fixed = member.kind === "service" || !manageable(member);
           return <tr key={member.userId}>
             <td>{member.displayName}{own && <span className="muted"> (you)</span>}{member.kind === "service" && <span className="muted"> (service identity)</span>}{!member.active && <span className="muted"> (inactive)</span>}</td>
-            <td>{member.email}</td>
+            {/* A service identity has no address: the stored one is made up (R08-10). */}
+            <td>{member.kind !== "service" && member.email}</td>
             {/* A role that cannot be changed here is text, not a select that looks as if it could (P20-021). */}
             <td>{fixed ? roleLabel[member.role] : <select aria-label={`Role for ${member.displayName}`} value={member.role} disabled={action.busy}
               onChange={(event) => { changeRole(member, event.target.value); }}>
@@ -152,10 +166,13 @@ export function Members() {
           </tr>;
         })}</tbody>
       </table></TableScroll>
-      {!owner && <p className="muted">Only owners change or remove owners and admins, and invite or appoint admins.</p>}
+      {!owner && <p className="muted">Only owners change or remove owners and admins, and invite or appoint admins.</p>}</>}
     </section>
-    <section className="panel" aria-labelledby="invites-title">
+    {!waits && <section className="panel" aria-labelledby="invites-title">
       <h2 id="invites-title">Invitations</h2>
+      {invites.error && <LoadFailed what="The open invitations" error={invites.error} busy={invites.isFetching} onRetry={() => invites.refetch()} />}
+      {invites.isPending && <PageLoading>Loading invitations…</PageLoading>}
+      {invites.data && <>
       <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {
           const created = data(await api.POST("/workspaces/{workspace}/invites", {
@@ -178,9 +195,8 @@ export function Members() {
         both={`Join the workspace at ${inviteLink(workspace)}\nInvitation token: ${token.token}`} onDone={() => { setToken(undefined); focusSoon("invite-email"); }}>
         Send {token.email} this link and the one-time invitation token below, privately. The token won’t be shown again.</TokenNotice>}
       <h3 id="open-invites-title" tabIndex={-1}>Open invitations</h3>
-      {invites.error && <Alert>{message(invites.error)}</Alert>}
-      {invites.data?.length === 0 && <p className="muted">No open invitations.</p>}
-      {invites.data && invites.data.length > 0 && <TableScroll label="Invitations nobody accepted yet" actions cards><table className="issues">
+      {invites.data.length === 0 && <p className="muted">No open invitations.</p>}
+      {invites.data.length > 0 && <TableScroll label="Invitations nobody accepted yet" actions cards><table className="issues">
         <thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Sent</th><th scope="col">Expires</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{invites.data.map((invite) => {
           const expired = isExpired(invite);
@@ -205,7 +221,7 @@ export function Members() {
             </div>}</td>
           </tr>;
         })}</tbody>
-      </table></TableScroll>}
-    </section>
+      </table></TableScroll>}</>}
+    </section>}
   </>;
 }

@@ -2,11 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { AgentCall, hasRedacted } from "./AgentCall.tsx";
 import { ask } from "./confirm.tsx";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
+import { EmptyState } from "./EmptyState.tsx";
 import { useEffect, useState } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
-import { approvalExpiry, approvalKindLabel, isHttps, planOf, questionOf, repeatsCall, runStateLabel, runTone, visibleText, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type Plan, type PlanGrant, type RunTone } from "./agents.ts";
+import { approvalExpiry, approvalKindLabel, byExpiry, cancelEffect, isHttps, planOf, questionOf, repeatsCall, runStateLabel, runTone, visibleText, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type Plan, type PlanGrant, type RunTone } from "./agents.ts";
 import { announce } from "./announce.tsx";
-import { api, data, message, versionTag } from "./api.ts";
+import { api, data, versionTag } from "./api.ts";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
 import { focusAfter, nextRow } from "./focus.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
@@ -18,10 +19,11 @@ import { useStreamStatus } from "./realtime.tsx";
 import { href, follow } from "./route.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
 import { formatDateTime } from "./time.ts";
-import { Loading } from "./loading.tsx";
+import { Loading, PageLoading } from "./loading.tsx";
 import "./css/lists.css";
 import "./css/feeds.css";
 import { TableScroll } from "./Table.tsx";
+import { InfoTip } from "./Tip.tsx";
 
 const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" || s === "waiting_approval";
 
@@ -40,10 +42,9 @@ export function IssueAgentRuns({ issue }: { issue: Issue }) {
   if (!canRun && (runs.data?.length ?? 0) === 0) return null; // like AI assist: nothing to show without agents
   return <section aria-labelledby="agent-runs-title">
     <h3 aria-level={2} id="agent-runs-title">Agent runs</h3>
-    {runs.error && <Alert>{message(runs.error)}</Alert>}
+    {runs.error && <LoadFailed inline what="Agent runs" error={runs.error} busy={runs.isFetching} onRetry={runs.refetch} />}
     {(runs.data?.length ?? 0) > 0 && <ul className="plain" aria-label="Agent runs">{runs.data?.map((run) => <li key={run.id} className="agent-run">
-      <span className="avatar-dot" style={{ background: run.avatarColor }} aria-hidden="true" />
-      <span><strong>{run.agentName}</strong> · {run.pipelineName} v{run.pipelineVersion}: <RunState run={run} />
+      <span><span className="avatar-dot" style={{ background: run.avatarColor }} aria-hidden="true" /><strong>{run.agentName}</strong> · {run.pipelineName} v{run.pipelineVersion}: <RunState run={run} />
         {isHttps(run.pullRequestUrl) && <> · <a href={run.pullRequestUrl} target="_blank" rel="noreferrer">Pull request #{run.pullRequestNumber}</a></>}
         {run.error && <span className="muted"> — {run.error}</span>}
         {" · "}<a href={href({ workspace, page: "agents", item: run.id })} onClick={(e) => { follow(e, { workspace, page: "agents", item: run.id }); }}>
@@ -60,22 +61,22 @@ export function usePoll(): number | false {
   return useStreamStatus() === "live" ? false : 10_000;
 }
 
-/** State badge with the stale and budget flags; text, not color, carries the meaning. */
-/** The status category icon for a run or stage tone; a failure takes the canceled mark in the danger colour. */
+/** The status category icon for a run or stage tone; a failure takes the canceled mark in the danger colour, a lost run the warning triangle. */
 export function ToneIcon({ tone }: { tone: RunTone }) {
-  return <StatusIcon category={tone === "failed" ? "canceled" : tone} />;
+  return tone === "warn" ? <WarningIcon /> : <StatusIcon category={tone === "failed" ? "canceled" : tone} />;
 }
 
+/** State lozenge with the stale, budget and cost flags, worded and drawn as in the Agents list; text, not color, carries the meaning. */
 export function RunState({ run, cost = true }: { run: AgentRun; cost?: boolean }) {
   return <>
     <span className={`lozenge tone-${runTone[run.state]}`}><ToneIcon tone={runTone[run.state]} /><span className={`run-state run-${run.state}`}>{runStateLabel[run.state]}</span></span>
-    {run.stale && <> <span className="badge warn">No heartbeat</span></>}
-    {run.budgetBreached && <> <span className="badge warn">Budget exceeded</span></>}
-    {cost && run.costUnknown && !run.budgetBreached && <> <span className="badge" title="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</span></>}
+    {run.stale && <> <span className="flag warn">No heartbeat</span></>}
+    {run.budgetBreached && <> <span className="flag danger">Budget exceeded</span></>}
+    {cost && run.costUnknown && !run.budgetBreached && <> <InfoTip className="flag" text="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</InfoTip></>}
   </>;
 }
 
-/** Cancel and requeue for people who can edit issues in the run's project. */
+/** Requeue, what a failed or lost run needs, and then Cancel, a little apart, for people who can edit issues in the run's project. */
 export function RunControls({ run }: { run: AgentRun }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
@@ -92,11 +93,11 @@ export function RunControls({ run }: { run: AgentRun }) {
   const requeueable = run.state === "failed" || run.state === "unknown";
   if (!cancelable && !requeueable) return null;
   return <span className="actions">
-    {cancelable && <button className="quiet danger" disabled={action.busy} onClick={() => {
+    {requeueable && <button className="secondary" disabled={action.busy} onClick={() => { control("requeue"); }}>Requeue<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
+    {cancelable && <button className="quiet danger run-cancel" disabled={action.busy} onClick={() => {
       ask({ title: `Cancel the run of ${run.pipelineName} on ${run.issueKey}?`, action: "Cancel run", dismiss: "Keep it",
-        detail: holdsLease(run.state) ? "The agent is asked to stop. Work it has not reported or pushed is lost." : "It ends without starting." }, () => { control("cancel"); });
+        detail: cancelEffect(run.state) }, () => { control("cancel"); });
     }}>Cancel<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
-    {requeueable && <button className="quiet" disabled={action.busy} onClick={() => { control("requeue"); }}>Requeue<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
     <Alert>{action.error}</Alert>
   </span>;
 }
@@ -120,8 +121,10 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
   const [refusedBy, setRefusedBy] = useState<string>();
   const refresh = useRefresh();
   const action = useAction();
-  const profiles = (useAgentProfiles().data ?? []).filter((p) => p.enabled && p.serviceIdentityActive);
-  const pipelines = (usePipelines(issue.projectId).data ?? []).filter((p) => p.publishedVersion !== undefined);
+  const agents = useAgentProfiles();
+  const published = usePipelines(issue.projectId);
+  const profiles = (agents.data ?? []).filter((p) => p.enabled && p.serviceIdentityActive);
+  const pipelines = (published.data ?? []).filter((p) => p.publishedVersion !== undefined);
   return <Dialog title="Run agent" onClose={onClose}>
     <Form action={action} submit={(f) => {
       void action.run(async () => {
@@ -133,8 +136,10 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
         onClose();
       });
     }}>
-      {profiles.length === 0 && <p className="notice">No enabled agent profiles. A workspace admin adds them in settings.</p>}
-      {pipelines.length === 0 && <p className="notice">This project has no published pipelines. A project manager publishes them in project settings.</p>}
+      {agents.error && <LoadFailed inline what="The agents" error={agents.error} busy={agents.isFetching} onRetry={agents.refetch} />}
+      {published.error && <LoadFailed inline what="The pipelines" error={published.error} busy={published.isFetching} onRetry={published.refetch} />}
+      {agents.data && profiles.length === 0 && <p className="notice">No enabled agent profiles. A workspace admin adds them in settings.</p>}
+      {published.data && pipelines.length === 0 && <p className="notice">This project has no published pipelines. A project manager publishes them in project settings.</p>}
       <label className="field"><span>Agent</span><select name="profile" required data-autofocus>
         {profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.startApproval ? " (needs start approval)" : ""}</option>)}</select></label>
       <label className="field"><span>Pipeline</span><select name="pipeline" required>
@@ -149,35 +154,42 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
 
 /**
  * Approvals (ADR 0167): a count of what waits, then two bordered groups: agent requests first (they expire and hold a run),
- * then issues waiting for the person's workflow approval.
+ * then issues waiting for the person's workflow approval. The page waits as one (ADR 0185): the summary and the groups come
+ * together once both lists, and the names of the issues' statuses, have answered or failed, so nothing on it moves.
  */
 export function Approvals() {
   const list = usePendingApprovals();
   const issues = useIssuesAwaitingApproval();
   const now = useNow();
-  const requests = list.data ?? [];
+  // In the order they run out, as of when the list came: a request that expires while someone reads the page keeps its place.
+  const requests = byExpiry(list.data ?? [], list.dataUpdatedAt);
   const waiting = issues.data?.pages.flatMap((page) => page.items) ?? [];
   const soon = requests.filter((a) => approvalExpiry(a.expiresAt, now).soon).length;
   const expired = requests.filter((a) => approvalExpiry(a.expiresAt, now).expired).length;
+  const names = useTypesOf([...new Set(waiting.map((issue) => issue.projectId))]);
+  // Only the first wait hides the page: a list that is asked for again later must not take away a half-written answer.
+  const waits = list.isPending || issues.isPending || names.some((query) => query.isPending);
+  const [drawn, setDrawn] = useState(!waits);
+  if (!waits && !drawn) setDrawn(true);
+  if (waits && !drawn) return <div className="feed-page"><PageLoading>Loading approvals…</PageLoading></div>;
   const loaded = list.data && issues.data;
   return <div className="feed-page">
-    {loaded && requests.length + waiting.length > 0 && <p className="plan-summary">
+    {loaded && requests.length + waiting.length > 0 && <div className="feed-head"><p className="plan-summary">
         <span><strong>{requests.length}</strong> agent {requests.length === 1 ? "request" : "requests"}</span>
         {soon > 0 && <span className="attention"><WarningIcon /><strong>{soon}</strong> {soon === 1 ? "expires" : "expire"} within the hour</span>}
         {expired > 0 && <span><strong>{expired}</strong> expired</span>}
         <span><strong>{waiting.length}{issues.hasNextPage ? "+" : ""}</strong> {waiting.length === 1 ? "issue" : "issues"} to approve</span>
-    </p>}
+    </p></div>}
     {/* One sentence when there is nothing at all, not one per group (P04-014). */}
-    {loaded && requests.length + waiting.length === 0 ? <div className="plan-empty">
-      <span className="plan-empty-icon"><NavIcon name="approvals" /></span>
-      <p><strong>Nothing waits for your approval.</strong> Requests from agents, and issues whose next step needs an approval you can give, show here.</p>
-    </div> : <>
+    {loaded && requests.length + waiting.length === 0 ? <EmptyState icon="approvals" title="Nothing waits for your approval.">
+      Requests from agents, and issues whose next step needs an approval you can give, show here.
+    </EmptyState> : <>
     <section aria-labelledby="approvals-title" className="plan-group feed-group">
       <h2 id="approvals-title" className="plan-group-head"><NavIcon name="agents" /><span>Agent requests</span> {list.data && <span className="count">{requests.length}</span>}</h2>
       {list.error && <LoadFailed what="Agent requests" error={list.error} busy={list.isFetching} onRetry={list.refetch} />}
       {list.isPending && <Loading>Loading agent requests…</Loading>}
       {list.data?.length === 0 && <p className="feed-empty">No agent waits for your approval.</p>}
-      <ul className="approval-list" aria-label="Pending approvals">{requests.map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>
+      {requests.length > 0 && <ul className="approval-list" aria-label="Pending approvals">{requests.map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>}
     </section>
     <IssuesAwaitingApproval list={issues} />
     </>}
@@ -294,7 +306,7 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
         <p className="approval-label">In the agent’s own words (not checked)</p>
         <blockquote>{visibleText(words)}</blockquote>
       </div>}
-      {plan && a.mergePolicy === "auto" && <p className="notice" role="note">This agent’s pull requests merge automatically once the repository’s checks and branch protection allow: approving the plan may let its code land without anyone reading the diff.</p>}
+      {plan && a.mergePolicy === "auto" && <p className="notice warning" role="note"><WarningIcon /> This agent’s pull requests merge automatically once the repository’s checks and branch protection allow: approving the plan may let its code land without anyone reading the diff.</p>}
       {permission && <p className="muted">The agent asks to make this one call outside its approved plan. Rejecting denies only this call; the stage goes on.</p>}
       <details className="approval-details"><summary>Technical details<span className="visually-hidden"> of {label}</span></summary>
         {a.kind === "start" && <pre tabIndex={0} aria-label={`Payload of ${label}`}>{JSON.stringify(a.payload, null, 2)}</pre>}
@@ -349,7 +361,7 @@ export function PlanView({ plan, label }: { plan: Plan; label: string }) {
       : <TableScroll label="Granted tools" cards><table className="issues grants" aria-label={`Tools granted by the plan for ${label}`}>
         <thead><tr><th scope="col">Tool</th><th scope="col">Only</th><th scope="col">Why</th></tr></thead>
         <tbody>{plan.grants.map((g, i) => <tr key={i}>
-          <td><code>{visibleText(g.tool)}</code>{broadGrant(g) && <> <strong className="badge danger broad">Broad: full autonomy for this tool</strong></>}</td>
+          <td><code>{visibleText(g.tool)}</code>{broadGrant(g) && <> <strong className="badge danger broad"><WarningIcon /> Broad: full autonomy for this tool</strong></>}</td>
           <td>{g.pattern ? <code>{visibleText(g.pattern)}</code> : "any use"}</td>
           <td>{visibleText(g.why)}</td>
         </tr>)}</tbody>

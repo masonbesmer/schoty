@@ -1,5 +1,6 @@
 import type { Approval } from "./agents.ts";
 import { unreadable, visibleText } from "./agents.ts";
+import { WarningIcon } from "./icons/approvals.tsx";
 
 const text = (value: unknown) => value === undefined ? "none" : visibleText(typeof value === "string" ? value : JSON.stringify(value, null, 2));
 
@@ -21,7 +22,7 @@ export function AgentCall({ approval: a, label }: { approval: Approval; label: s
   // The input is an object by contract; anything else an agent sent is shown as it is.
   const inputs = input !== null && typeof input === "object" && !Array.isArray(input) ? Object.entries(input as Record<string, unknown>) : undefined;
   return <div className="approval-call" role="group" aria-label={`${permission ? "What will run" : "What the agent sent"} for ${label}`}>
-    {unreadable(a) && <p className="notice warning" role="note"><strong>Schoty can’t read this request.</strong> It is not in the form a {a.kind === "permission" ? "tool request" : a.kind} has, so everything
+    {unreadable(a) && <p className="notice warning" role="note"><WarningIcon /> <strong>Schoty can’t read this request.</strong> It is not in the form a {a.kind === "permission" ? "tool request" : a.kind} has, so everything
       the agent sent is shown as it is. Reject it unless you know what it allows.</p>}
     <p className="approval-label">{permission ? "What will run" : "What the agent sent"}</p>
     {permission || fields.length > 0 ? <dl>

@@ -22,16 +22,16 @@ function along(from: number, size: number, lead: number, end: number, zoom: numb
 /**
  * How a rule is shown when it opens and after a step was added or removed: whole and centred where that leaves its text
  * readable, else at the smallest readable zoom from its trigger, or as far on as the selected step needs. The rest is
- * panned to; the button for the whole graph still zooms out.
+ * panned to; the button for the whole graph still zooms out. `top` is the room above the steps where a hint stands there.
  */
-export function openingView(steps: Box[], canvas: Size, selected?: Box): View {
+export function openingView(steps: Box[], canvas: Size, selected?: Box, top = room.top): View {
   const x = Math.min(...steps.map((s) => s.x)), y = Math.min(...steps.map((s) => s.y));
   const width = Math.max(...steps.map((s) => s.x + s.width)) - x, height = Math.max(...steps.map((s) => s.y + s.height)) - y;
   const end = { x: canvas.width - room.right, y: canvas.height - room.bottom };
-  const zoom = Math.min(1, Math.max(readable, Math.min((end.x - room.left) / width, (end.y - room.top) / height)));
+  const zoom = Math.min(1, Math.max(readable, Math.min((end.x - room.left) / width, (end.y - top) / height)));
   return {
     x: along(x, width, room.left, end.x, zoom, selected && { from: selected.x, size: selected.width }),
-    y: along(y, height, room.top, end.y, zoom, selected && { from: selected.y, size: selected.height }), zoom,
+    y: along(y, height, top, end.y, zoom, selected && { from: selected.y, size: selected.height }), zoom,
   };
 }
 

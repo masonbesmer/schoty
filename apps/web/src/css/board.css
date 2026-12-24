@@ -47,8 +47,10 @@
 .filter-bar .filter-add:not(:disabled):hover { filter: none; background: var(--hover); }
 .filter-bar .filter-add:is(:active, :popover-open) { background: var(--pressed); }
 /* One height and one text size for all that stands in the row: Filter, the chips, the saved view's own chips and the text buttons (R04b-8). */
-.view-head .filter-bar :is(.chip, button.quiet:not(.chip-remove), button:not([class])) { min-height: var(--target-lg); font-size: var(--text-md); }
-.view-head .chip > button { min-height: calc(var(--target-lg) - 2px); font-size: inherit; }
+/* Children only: a chip's popover is inside it and keeps the general size. */
+.view-head .filter-bar > :is(button.quiet, button:not([class])), .view-head .chip { min-height: var(--target-lg); }
+.view-head .filter-bar > button, .view-head .chip > button, .view-head .saved-chip { font-size: var(--text-md); }
+.view-head .chip > button { min-height: calc(var(--target-lg) - 2px); }
 /* On touch the chip's two halves reach over its 1px edge, so each is a whole target. */
 @media (pointer: coarse) { .view-head .chip > button { min-height: var(--target); margin-block: -1px; } }
 .view-head .view-count { display: inline-flex; align-items: center; min-block-size: var(--target-lg); font-size: var(--text-md); }

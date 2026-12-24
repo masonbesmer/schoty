@@ -15,6 +15,20 @@ const Account = lazyComponent(() => import("./Account.tsx").then((m) => m.Accoun
 const InstanceAdmin = lazyComponent(() => import("./InstanceAdmin.tsx").then((m) => m.InstanceAdmin));
 const Seed = lazyComponent(() => import("./Seed.tsx").then((m) => m.Seed));
 
+/** The signed-in pages in a page column of their own: their title and column stand from the first frame (R11-7). */
+const columnPages: Partial<Record<string, { title: string; preload: () => void; className: string }>> = {
+  "/account": { title: "Account", preload: Account.preload, className: "account-page" },
+  "/admin": { title: "Instance administration", preload: InstanceAdmin.preload, className: "account-page wide" },
+};
+
+/** What an address other than the workspace shows until its page is here: that page's own frame, or the signed-out card. */
+function Waiting({ path }: { path: string }) {
+  const page = columnPages[path];
+  const wait = <PageLoading>{booting}</PageLoading>;
+  return page ? <main className={page.className} id="main-content"><a href={safeNext(new URLSearchParams(location.search).get("next"))} className="back">← Workspace</a><h1>{page.title}</h1>{wait}</main>
+    : <AuthFrame title="Schoty">{wait}</AuthFrame>;
+}
+
 type Context = { instance: Instance; user?: Me | undefined; mfaPending: boolean };
 
 export function App() {
@@ -45,6 +59,8 @@ export function App() {
     return () => { request.abort(); };
   }, [retry]);
 
+  // Its code is asked for beside the session, not after it (R11-7).
+  useEffect(() => { columnPages[path]?.preload(); }, [path]);
   const redirect = context ? routeRedirect(context, path) : undefined;
   useEffect(() => { if (redirect) location.replace(redirect); }, [redirect]);
   useEffect(() => {
@@ -55,13 +71,13 @@ export function App() {
   let view;
   if (error) view = <AuthFrame title="Schoty unavailable"><Alert>{error}</Alert>
     <button type="button" className="secondary" onClick={() => { setError(""); setRetry(retry + 1); }}>Try again</button></AuthFrame>;
-  // The workspace page (the usual first page) keeps its shape from the first paint (ADR 0164); other pages are cards.
+  // The workspace page (the usual first page) keeps its shape from the first paint (ADR 0164); Account and administration keep theirs, other pages are cards (Waiting).
   // A data request answered "sign in required": the whole tab says so, whatever page it shows (P01-004), with its data and event
   // stream gone, instead of an alert on every panel under a "Live" badge (A01-1, A09-3).
   else if (ended && context?.user && signedInPaths.has(path)) view = <SessionEnded />;
   // Every stage before the page itself says what index.html already says, so the words do not change under the spinner (R01-4).
   else if (!context && path === "/") view = <ShellOutline />;
-  else if (!context || redirect) view = <AuthFrame title="Schoty"><PageLoading>{booting}</PageLoading></AuthFrame>;
+  else if (!context || redirect) view = <Waiting path={path} />;
   else {
     const { instance, user, mfaPending } = context;
     switch (path) {
@@ -79,7 +95,7 @@ export function App() {
     }
   }
   return <><a className="skip" href="#main-content">Skip to content</a>
-    <Suspense fallback={<AuthFrame title="Schoty"><PageLoading>{booting}</PageLoading></AuthFrame>}>{view}</Suspense><Confirmer /></>;
+    <Suspense fallback={<Waiting path={path} />}>{view}</Suspense><Confirmer /></>;
 }
 
 const signedInPaths = new Set(["/", "/account", "/admin", "/authorize", "/seed"]);

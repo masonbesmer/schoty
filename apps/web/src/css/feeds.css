@@ -34,9 +34,11 @@ h2.plan-group-head { margin: 0; border-block-end: 1px solid var(--line); font-si
 .feed-group.attention > .plan-group-head > svg:not(:first-child) { color: var(--warn); }
 .feed-group.finished:not([open]) > .plan-group-head { color: var(--muted); }
 .feed-note { margin: 0; padding: .625rem .75rem; border-block-end: 1px solid var(--divider); color: var(--muted); font-size: var(--text-sm); max-inline-size: none; }
+/* The band and its line reach across the group; its text stops at a readable measure. */
+.feed-note { padding-inline-end: max(.75rem, calc(100% - 75ch)); }
 .feed-empty { margin: 0; padding: 1rem .75rem; color: var(--muted); }
 .feed-group > .feed-more { margin: .5rem .75rem .75rem; }
-.feed-group > [role="alert"], .feed-group > .alert { margin: .75rem; }
+.feed-group > :is([role="alert"], .alert, .load-failed) { margin: .75rem; }
 
 /* Rows: the title is the row's link and its hit area; links and buttons inside the row sit above it. */
 .feed-rows { list-style: none; margin: 0; padding: 0; }
@@ -61,9 +63,10 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 .feed-sub a:hover { color: var(--ink); text-decoration: underline; }
 .feed-sub:has(> .info-tip) { max-block-size: calc(24 * var(--px)); }
 .feed-sub .info-tip { min-block-size: calc(24 * var(--px)); }
-.feed-sub .flag { color: var(--muted); font-weight: 500; }
-.feed-sub .flag.warn { color: var(--warn); }
-.feed-sub .flag.danger { color: var(--danger); }
+/* What is wrong with a run, as words in its colour: in a row here, on the run page and in an issue's Agent runs. */
+.flag, .info-tip.flag { color: var(--muted); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; }
+.flag.warn { color: var(--warn); }
+.flag.danger { color: var(--danger); }
 .feed-aside { flex: none; display: flex; align-items: center; gap: 1rem; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .feed-time { min-inline-size: 4.5rem; text-align: end; white-space: nowrap; }
 /* An opened run is tall: its dot, time and action stay on the line of its heading (P28-015). */

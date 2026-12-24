@@ -258,7 +258,7 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
     place.current = () => {
       if (!flow || !canvas.current) return;
       const all = boxes();
-      void flow.setViewport(openingView([...all.values()], { width: canvas.current.clientWidth, height: canvas.current.clientHeight }, all.get(selected)));
+      void flow.setViewport(openingView([...all.values()], { width: canvas.current.clientWidth, height: canvas.current.clientHeight }, all.get(selected), touch ? 40 : room.top));
       setPlaced(true);
     };
   });
@@ -315,7 +315,7 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
     });
   };
 
-  return <div className="automation-editor editor-frame">
+  return <section className="automation-editor editor-frame" aria-labelledby="rule-title">
     {action.dialog}
     <h4 id="rule-title">{rule.name}</h4>
     <div className="section-head">
@@ -422,7 +422,7 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
     </div>
     {editable && <DryRun project={project} rule={rule} />}
     <Runs project={project} rule={rule} editable={editable} />
-  </div>;
+  </section>;
 }
 
 /**

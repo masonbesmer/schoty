@@ -150,7 +150,7 @@ test("build, publish and dry run an automation, see it run, and export it (B06, 
   const panel = page.getByRole("region", { name: "Automations" });
   await panel.getByLabel("New rule name").fill("Escalate urgent");
   await panel.getByRole("button", { name: "Create rule" }).click();
-  const settings = panel.getByRole("complementary", { name: "Step settings" });
+  const settings = panel.getByRole("region", { name: "Step settings" });
   // Built entirely from the side panel: trigger is selected, add a condition after it,
   // then an action after the condition (its true branch).
   await settings.getByRole("button", { name: "Add condition" }).click();

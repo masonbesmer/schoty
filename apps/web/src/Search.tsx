@@ -7,6 +7,7 @@ import { Alert } from "./forms.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { counted } from "./naming.ts";
 import { chord } from "./keyboard.ts";
+import { EmptyState } from "./EmptyState.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { Loading, PageLoading } from "./loading.tsx";
 import { follow, href, navigate, useRoute } from "./route.ts";
@@ -142,10 +143,11 @@ export function SearchResults({ q: asked }: { q: string }) {
       {results.data && items.length > 0 && <p className="muted" role="status">
         {items.length < total ? `Showing ${String(items.length)} of ${String(total)} results` : counted(total, "result")}</p>}
     </div>
-    {results.error && !results.data && <LoadFailed what="The results" error={results.error} onRetry={() => void results.refetch()} busy={results.isFetching} />}
+    {results.error && !results.data && <LoadFailed what="The search results" error={results.error} onRetry={() => void results.refetch()} busy={results.isFetching} />}
     {results.error && results.data && <Alert>{message(results.error)}</Alert>}
     {results.isPending && <PageLoading>Searching…</PageLoading>}
-    {results.data && items.length === 0 && <p>Nothing matches. Search looks at issue keys and numbers, titles, descriptions and comments, and at project, label and people names.</p>}
+    {results.data && items.length === 0 && <EmptyState icon="search" title="Nothing matches.">
+      Search looks at issue keys and numbers, titles, descriptions and comments, and at project, label and people names.</EmptyState>}
     <div ref={list}>
       {groups.map(({ kind, title }) => {
         const found = items.filter((item) => item.kind === kind);

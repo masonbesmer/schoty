@@ -4,7 +4,17 @@
 .settings-layout { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); gap: 2.5rem; align-items: start; }
 .settings-content { min-width: 0; max-width: 72rem; }
 /* Forms and prose keep a readable measure; tables and editors may use the full column. */
-.settings-content :is(p, .instruction, .notice) { max-width: 48rem; }
+.settings-content :is(p, .instruction, .notice) { max-width: 62ch; }
+.settings-content .facts { max-width: 48rem; }
+.panel form.inline-form:has(input[type=email]) { max-width: 36rem; }
+/* A link in a section's heading row takes no height from it: the heading stands where every section's does, before and after the link is there. */
+.settings-content > .panel > .section-head { justify-content: space-between; align-items: center; margin-block-end: var(--space-3); }
+.settings-content > .panel > .section-head > h2 { margin: 0; }
+.settings-content > .panel > .section-head > .button { margin-block: calc((1lh - var(--target)) / 2); }
+/* A table's first column starts on the section's edge: its rows have no fill of their own. */
+.settings-content .issues :is(th, td):first-child { padding-inline-start: 0; }
+/* Where there is room a date stays whole; who, and a state before it, may take a line of their own. */
+@container settings (min-width: 72rem) { .settings-content .issues td > span > time { white-space: nowrap; } }
 .settings-content > .panel:first-child, .settings-content > :first-child > .panel:first-child { padding-block-start: .25rem; }
 
 .settings-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 1rem; padding-block: .25rem; }
@@ -15,7 +25,7 @@
   color: var(--ink); font-size: var(--text-sm); font-weight: 400; text-decoration: none;
 }
 .settings-nav a:hover { background: var(--hover); text-decoration: none; }
-.settings-nav a[aria-current="page"] { background: var(--accent-subtle); color: var(--accent-text); font-weight: 500; }
+.settings-nav a[aria-current="page"] { background: var(--accent-subtle); font-weight: 500; }
 @media (forced-colors: active) { .settings-nav a[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; } }
 .settings-nav a:focus-visible { outline-offset: -2px; }
 
@@ -47,14 +57,15 @@
     position: relative; flex-direction: row; gap: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
     /* The strip scrolls sideways: a shaded edge on the side, or sides, where more sections are out of view (P15-009). The covers
        scroll with the sections and hide the shade at each end; the shades stay. */
-    --edge: light-dark(rgb(15 23 42 / .16), rgb(0 0 0 / .6));
     margin-inline: -1rem; padding: 0 1rem .5rem; box-shadow: inset 0 -1px var(--line);
     background: linear-gradient(to right, var(--panel) 40%, transparent) left / 2.5rem 100% local, linear-gradient(to left, var(--panel) 40%, transparent) right / 2.5rem 100% local,
-      linear-gradient(to right, var(--edge), transparent) left / .75rem 100%, linear-gradient(to left, var(--edge), transparent) right / .75rem 100%; background-repeat: no-repeat;
+      linear-gradient(to right, var(--scroll-edge), transparent) left / .75rem 100%, linear-gradient(to left, var(--scroll-edge), transparent) right / .75rem 100%; background-repeat: no-repeat;
   }
   .settings-group { display: flex; flex: none; }
   .settings-group + .settings-group { margin-inline-start: .5rem; padding-inline-start: .5rem; border-inline-start: 1px solid var(--divider); }
   .settings-group-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .settings-group ul { flex-direction: row; gap: .125rem; }
   .settings-nav a { white-space: nowrap; min-height: max(2.25rem, var(--target)); }
+  /* In a row an item is a compact one: an edge all round, as in the board's column strip. */
+  .settings-nav a[aria-current="page"] { color: var(--accent-text); box-shadow: var(--current-ring); }
 }

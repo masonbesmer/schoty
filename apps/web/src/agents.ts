@@ -40,11 +40,15 @@ export const stageStateLabel: Record<NonNullable<AgentRun["stages"]>[number]["st
   pending: "Pending", running: "Running", succeeded: "Succeeded", failed: "Failed", canceled: "Canceled",
 };
 
-/** How a run or stage state reads at a glance: a status category's lozenge pair and icon, or danger for a failure. */
-export type RunTone = "backlog" | "todo" | "active" | "done" | "canceled" | "failed";
+/**
+ * How a run or stage state reads at a glance: a status category's lozenge pair and icon, danger for a failure, or a warning
+ * for a run nobody hears from any more. Runs that wait for someone keep the to-do tone: their names say who is waited for,
+ * and a warning on every row would be no signal.
+ */
+export type RunTone = "backlog" | "todo" | "active" | "done" | "canceled" | "failed" | "warn";
 export const runTone: Record<AgentRun["state"], RunTone> = {
   queued: "todo", ready: "todo", waiting_approval: "todo", leased: "active", running: "active", cancel_requested: "active",
-  succeeded: "done", failed: "failed", canceled: "canceled", unknown: "backlog",
+  succeeded: "done", failed: "failed", canceled: "canceled", unknown: "warn",
 };
 export const stageTone: Record<keyof typeof stageStateLabel, RunTone> = {
   pending: "todo", running: "active", succeeded: "done", failed: "failed", canceled: "canceled",
@@ -74,6 +78,19 @@ export function approvalExpiry(expiresAt: string, now: number = Date.now()): { t
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return { text: `Expires in ${String(hours)} h`, soon: false };
   return { text: `Expires in ${String(Math.floor(hours / 24))} days`, soon: false };
+}
+
+/** Requests in the order they run out, soonest first; those already expired at `now`, which nobody can decide, come last. */
+export function byExpiry<T extends Pick<Approval, "expiresAt">>(requests: readonly T[], now: number): T[] {
+  const at = (request: T) => Date.parse(request.expiresAt);
+  return [...requests].sort((a, b) => Number(at(a) <= now) - Number(at(b) <= now) || at(a) - at(b));
+}
+
+/** What cancelling a run in this state does, for the question before it. */
+export function cancelEffect(state: AgentRun["state"]): string {
+  if (state === "queued" || state === "ready") return "It ends without starting.";
+  if (state === "unknown") return "The agent stopped reporting. Cancelling ends the run; work it already pushed stays.";
+  return "The agent is asked to stop. Work it has not reported or pushed is lost.";
 }
 
 /** When the run's work began: its first stage start, else when it was requested. */

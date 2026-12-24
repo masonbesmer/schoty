@@ -75,7 +75,8 @@
 /* The Ctrl/⌘ Enter hint beside Create issue (ADR 0133); hidden where there is no keyboard. */
 .new-issue .new-issue-shortcut { margin-inline-start: auto; margin-inline-end: calc(-8 * var(--px)); color: var(--faint); }
 @media (pointer: coarse) { .new-issue .new-issue-shortcut { display: none; } }
-.new-issue .new-issue-create { min-height: var(--target-lg); padding: 0 calc(12 * var(--px)); font-size: var(--text-md); font-weight: 500; border-radius: var(--radius); }
+/* As wide as "Create issue", so "Creating…" does not move it or the shortcut beside it (R12-4). */
+.new-issue .new-issue-create { min-inline-size: calc(99 * var(--px)); min-height: var(--target-lg); padding: 0 calc(12 * var(--px)); font-size: var(--text-md); font-weight: 500; border-radius: var(--radius); }
 /* Disabled until there is a title: still the primary (accent) button, as a paler fill with an ink label that stays
    readable (the shared "unavailable" look, R13-6), so it reads as the action to come. */
 .new-issue .new-issue-create:disabled { opacity: 1; color: var(--ink); background: color-mix(in srgb, var(--accent) 45%, var(--overlay-bg)); cursor: not-allowed; }

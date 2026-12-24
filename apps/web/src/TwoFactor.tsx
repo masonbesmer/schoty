@@ -1,12 +1,13 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, check, data, message, versionTag } from "./api.ts";
+import { api, check, data, versionTag } from "./api.ts";
 import { Alert, Form, FormError } from "./forms.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { useWorkspace } from "./admin/Publications.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { navigate } from "./route.ts";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { askToLeave } from "./Workspaces.tsx";
 
 type Workspace = components["schemas"]["Workspace"];
@@ -20,7 +21,8 @@ export function TwoFactorPolicy() {
   const action = useAdminAction();
   const [saved, setSaved] = useState(false);
   const current = workspaceQuery.data;
-  if (!current) return workspaceQuery.error ? <Alert>{message(workspaceQuery.error)}</Alert> : null;
+  // The form above it on this page says when the workspace could not be read, and asks again.
+  if (!current) return null;
   const required = current.requireTwoFactor === true;
   return <section className="panel" aria-labelledby="security-title">
     {action.dialog}
@@ -43,8 +45,11 @@ export function TwoFactorPolicy() {
       });
     }}>
       <FormError />
-      {saved && <p role="status">Saved.</p>}
-      <button type="submit" className={required ? "secondary danger" : undefined}>{required ? "Stop requiring two-step verification" : "Require two-step verification"}</button>
+      {/* After the button, on its line: above it, it moved the button just pressed (R08b-9). */}
+      <div className="actions">
+        <button type="submit" className={required ? "secondary danger" : "secondary"}>{required ? "Stop requiring two-step verification" : "Require two-step verification"}</button>
+        {saved && <span role="status" className="muted">Saved.</span>}
+      </div>
     </Form> : <p className="muted">Only workspace owners change this setting.</p>}
   </section>;
 }
@@ -84,7 +89,7 @@ export function TwoFactorRequired({ user, workspace, recheck }: { user: string; 
     </section>
     <section className="panel" aria-labelledby="refused-tokens-title">
       <h2 id="refused-tokens-title">Your API tokens here</h2>
-      {tokens.error && <Alert>{message(tokens.error)}</Alert>}
+      {tokens.error && !tokens.data && <LoadFailed inline what="Your API tokens" error={tokens.error} onRetry={() => tokens.refetch()} busy={tokens.isFetching} />}
       {tokens.data && (live.length === 0 ? <p className="muted">You have no active API tokens in this workspace.</p> :
         <ul className="records">{live.map((token) => <li key={token.id} className="trash-row">
           <span><strong>{token.name}</strong> <code>{token.prefix}…</code></span>

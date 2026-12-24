@@ -146,6 +146,8 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* The focus ring is drawn inside the value: the row's hover shade is clipped to the row, and a ring outside the value
    was cut off above and below with it (R03c-12). */
 .issue-view .issue-aside .prop > .prop-value:focus-visible { outline-offset: -2px; }
+/* The panel is a Tab stop only where it scrolls and has no control (IssueProperties.tsx); it is cut at its own edge. */
+.issue-view .issue-aside:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .issue-view .issue-aside .prop-divider { margin: calc(12 * var(--px)) calc(-32 * var(--px)); }
 .issue-view .issue-aside .prop-row > .blocked { margin-inline-start: calc(156 * var(--px)); }
 /* The panel sits one step back from the page on the lane colour, so the view has two planes: the work in the main
@@ -298,6 +300,9 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .issue-view .issue-head .crumbs li:nth-child(2)::before { margin-inline: calc(4 * var(--px)); }
   /* Beside a parent there is no room for the project's name: its icon stays the link, and keeps the name for assistive tech. */
   .issue-view .crumbs ol:has(> .crumb-parent) .crumb-project { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); }
+  /* The icon alone is 16px wide: a tap beside it, up to the divider and the parent's key, is on it too (R09a-4). */
+  .issue-view .crumbs ol:has(> .crumb-parent) li:first-child a { position: relative; }
+  .issue-view .crumbs ol:has(> .crumb-parent) li:first-child a::after { content: ""; position: absolute; inset-block: 0; inset-inline: calc(-9 * var(--px)) calc(-17 * var(--px)); }
 }
 @media (max-width: 24rem) { .issue-view .issue-head { padding-inline: calc(8 * var(--px)); } }
 /* The narrowest phones: the project is its icon in the path, and the properties' names give way to their values. There the
@@ -314,5 +319,8 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .issue-view .issue-aside .prop { --value: calc(var(--target) - 4 * var(--px)); }
   /* A relation and a web address are a full 44px target, so their labels centre on that. */
   .issue-view .issue-aside .prop:is(.relation-prop, :has(> .prop-link)) { --value: var(--target); }
-  .relation-list a, .add-subissue > button { min-height: calc(var(--target) - 4 * var(--px)); }
+  .relation-list a { position: relative; min-height: calc(var(--target) - 4 * var(--px)); }
+  /* The link's own box leaves 2px of its row above and below; a tap there is on it too (R09a-4). */
+  .relation-list a::after { content: ""; position: absolute; inset: calc(-2 * var(--px)) 0; }
+  .add-subissue > button { min-height: var(--target); }
 }

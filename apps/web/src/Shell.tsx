@@ -32,7 +32,7 @@ import { ariaKeys, ShortcutList, useShortcuts, type ShortcutAction } from "./sho
 import { Resizer } from "./Resizer.tsx";
 import { DRAWER_QUERY } from "./drawer.ts";
 import { applyTheme, readPreference, usePreference, writePreference, type Theme } from "./prefs.ts";
-import { APIError, api, check, data, message, pages, safeNext } from "./api.ts";
+import { APIError, api, check, data, pages, safeNext } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useProject, useScope, useViews, viewsQuery, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
@@ -40,6 +40,7 @@ import { href, navigate, useRoute, type Route, follow } from "./route.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
 import "./css/navigator.css";
 import { focusAfter, pageHeading } from "./focus.ts";
+import { initials } from "./initials.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { PageLoading } from "./loading.tsx";
 import { LazyEditor, lazyComponent } from "./chunk.tsx";
@@ -53,6 +54,13 @@ const Calendar = lazyComponent(() => import("./Schedule.tsx").then((m) => m.Cale
 const Timeline = lazyComponent(() => import("./Schedule.tsx").then((m) => m.Timeline));
 const Dashboards = lazyComponent(() => import("./Dashboards.tsx").then((m) => m.Dashboards));
 const Settings = lazyComponent(() => import("./admin/Settings.tsx").then((m) => m.Settings));
+
+/** Fetches the code of the page an address opens beside the workspace's data, not after it: one wait less on a first load (R11-2). */
+function preloadPage(route: Route) {
+  const page = route.settings ? Settings : route.page === "dashboards" ? Dashboards : route.page === "agents" ? Agents
+    : route.view && route.as === "calendar" ? Calendar : route.view && route.as === "timeline" ? Timeline : undefined;
+  page?.preload();
+}
 
 type Workspace = components["schemas"]["Workspace"];
 type Notice = components["schemas"]["UpgradeNotice"];
@@ -71,8 +79,6 @@ function Link({ to, current, icon, label, children }: {
 const NavCount = ({ count, more = false, what }: { count: number; more?: boolean; what: string }) => count > 0 && <>
   <span className="visually-hidden"> {count}{more && "+"} {what}</span><span className="nav-count" aria-hidden="true">{count}{more && "+"}</span></>;
 
-const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
-
 /** The workspace select in the top bar, shown when no navigator is (no workspace open, or two-step verification refused). */
 function WorkspaceSwitcher({ workspaces, current }: { workspaces: Workspace[]; current: Workspace | undefined }) {
   return <label className="switcher"><span>Workspace</span>
@@ -90,7 +96,7 @@ function WorkspaceNotAvailable({ workspaces }: { workspaces: Workspace[] }) {
   const [only, more] = workspaces;
   return <div className="not-available">
     <h1>Workspace not available</h1>
-    <Alert>This workspace is not available. It was deleted, or you are not a member of it.</Alert>
+    <p className="muted" role="status">This workspace is not available. It was deleted, or you are not a member of it.</p>
     {only && !more ? <p>{link(only, `Open ${only.name}`, "button")}</p> : <>
       <p>Your workspaces:</p>
       <ul>{workspaces.map((item) => <li key={item.id}>{link(item, item.name)}</li>)}</ul>
@@ -105,9 +111,10 @@ function WorkspaceBadge({ workspaces, current }: { workspaces: Workspace[]; curr
     <button {...menu.props} className="workspace-badge" title={current.name}>
       <span className="workspace-tile" aria-hidden="true">{initials(current.name)}</span>
       <span className="workspace-name"><span className="visually-hidden">Workspace: </span>{current.name}</span><NavIcon name="expand" /></button>
-    {menu.at && <Menu label="Workspaces" at={menu.at} trigger={menu.button} onClose={menu.close}>
+    {menu.at && <Menu label="Workspaces" at={menu.at} trigger={menu.button} onClose={menu.close} className="workspace-menu">
       {workspaces.map((item) => <button key={item.id} type="button" role="menuitemradio" tabIndex={-1} aria-checked={item.id === current.id}
         onClick={() => { menu.close(true); if (item.id !== current.id) navigate({ workspace: item.id }); }}>{item.name}</button>)}
+      <hr />
       {/* Any active person can create a workspace (ADR 0081); the form is on the Account page (A03-6). */}
       <a role="menuitem" tabIndex={-1} href={"/account?" + new URLSearchParams({ next: location.pathname + location.search }).toString() + "#new-workspace"}>Create workspace…</a>
     </Menu>}
@@ -117,7 +124,8 @@ function WorkspaceBadge({ workspaces, current }: { workspaces: Workspace[]; curr
 const themes = [["system", "Match system"], ["light", "Light"], ["dark", "Dark"]] as const;
 
 /**
- * The account menu on the person's initials (ADR 0084): Account page, Theme, Commands and Sign out. It sits at the bottom of the
+ * The account menu on the person's initials (ADR 0084): Account page, Theme, Commands, Instance administration for those who
+ * have it (R08-15) and Sign out. It sits at the bottom of the
  * navigator (ADR 0168), and in the top bar on narrow screens, with the navigator hidden, and where there is no navigator.
  */
 function AccountMenu({ user, theme, setTheme, openPalette, signOut, busy, beside }: {
@@ -137,6 +145,7 @@ function AccountMenu({ user, theme, setTheme, openPalette, signOut, busy, beside
       </div>
       {openPalette && <button type="button" role="menuitem" tabIndex={-1} aria-keyshortcuts="Control+K Meta+K" onClick={() => { menu.close(true); openPalette(); }}>
         Commands <kbd>{commandsKey}</kbd></button>}
+      {user.isInstanceAdmin && <a role="menuitem" tabIndex={-1} href="/admin">Instance administration</a>}
       <button type="button" role="menuitem" tabIndex={-1} disabled={busy} onClick={() => { menu.close(false); signOut(); }}>Sign out</button>
     </Menu>}
   </>;
@@ -286,9 +295,10 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
             {byName(projects).map((item) => <ProjectLink key={item.id} project={item} views={saved.filter((view) => owner(view) === item.id)} />)}
           </div>}
         </nav>
-        {views.error && <Alert>{message(views.error)}</Alert>}
+        {views.error && <LoadFailed inline what="Saved views" error={views.error} onRetry={() => views.refetch()} busy={views.isFetching} />}
         {loose.length > 0 && <nav aria-labelledby="nav-views">
-          <h2 id="nav-views" className="nav-group-label">Views</h2>
+          {/* A caption like Your projects, not a heading: it stands before the page's own h1 (R09b-10). */}
+          <div id="nav-views" className="nav-group-label">Views</div>
           {loose.map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon={item.display.layout === "list" ? "issues" : "boards"} label={item.name} />)}
         </nav>}
       </div>
@@ -412,7 +422,8 @@ function ViewPage({ id }: { id: string }) {
   const view = useView(id);
   if (view.error) {
     return view.error instanceof APIError && view.error.status === 404
-      ? <NotAvailable title="View not available"><Alert>This view is not available. It was deleted, or you can no longer see it.</Alert></NotAvailable> : <Alert>{message(view.error)}</Alert>;
+      ? <NotAvailable title="View not available"><p className="muted" role="status">This view is not available. It was deleted, or you can no longer see it.</p></NotAvailable>
+      : <LoadFailed what="This view" error={view.error} onRetry={() => view.refetch()} busy={view.isFetching} />;
   }
   if (!view.data) return <PageLoading>Loading view…</PageLoading>;
   const modes = [{ as: undefined, label: view.data.display.layout === "list" ? "List" : "Board" }, { as: "calendar", label: "Calendar" }, { as: "timeline", label: "Timeline" }] as const;
@@ -467,12 +478,16 @@ function Behind({ issue, children }: { issue: string | undefined; children: Reac
 }
 
 const pageTitles = { home: "My work", inbox: "Inbox", approvals: "Approvals", agents: "Agents", dashboards: "Dashboards", "my-issues": "My issues", issues: "All issues", labels: "Labels" };
+// The pages drawn in the feeds' centred column (feeds.css): their title stands in it from the first frame, whatever is under it (R06-7).
+const feedPages = new Set(["inbox", "approvals", "agents"]);
 const tabTitles = { board: "Board", issues: "Issues", epics: "Epics", milestones: "Milestones" };
 
 function Main({ workspace }: { workspace: Workspace }) {
   const scope = useScope();
   const { projects } = scope;
   const route = useRoute();
+  const client = useQueryClient();
+  const key = useKey();
   // The address names a project by id; an archived one is not in the workspace's list and is read on its own (P19-002).
   const named = useProject(route.project);
   const { project } = named;
@@ -506,9 +521,9 @@ function Main({ workspace }: { workspace: Workspace }) {
   else if (project && route.tab === "milestones") content = <ProjectMilestones key={project.id} project={project} />;
   else if (project) content = <ProjectBoard key={project.id} project={project} />;
   else if (route.project && named.pending) content = <PageLoading>Loading project…</PageLoading>;
-  else if (route.project && named.error && !(named.error instanceof APIError && named.error.status === 404)) content = <Alert>{message(named.error)}</Alert>;
+  else if (route.project && named.error && !(named.error instanceof APIError && named.error.status === 404)) content = <LoadFailed what="This project" error={named.error} onRetry={() => client.refetchQueries({ queryKey: key("project", route.project ?? "") })} />;
   else if (route.project) content = <NotAvailable title="Project not available">
-    <Alert>This project is not available. It was deleted, it is in another workspace, or you have no access to it.</Alert>
+    <p className="muted" role="status">This project is not available. It was deleted, it is in another workspace, or you have no access to it.</p>
     <Elsewhere project={route.project} />
   </NotAvailable>;
   // The workspace's landing page names itself (ADR 0163).
@@ -524,9 +539,9 @@ function Main({ workspace }: { workspace: Workspace }) {
   </>; }
   const heading = route.settings ? "Settings" : route.q ? "Search" : route.page ? pageTitles[route.page] : titled?.name ?? workspace.name;
   // The tab's name says what the heading leaves to its place on the page: the project's tab, the words searched for.
-  // An open issue, a dashboard and an agent run name the tab themselves.
-  useTitle(route.issue || (route.item && (route.page === "dashboards" || route.page === "agents")) ? undefined
-    : route.settings ? "Settings" : route.q ? `Search: ${route.q}` : route.page ? pageTitles[route.page] : route.view ? view?.name ?? (viewed.error ? "View not available" : "View")
+  // An open issue, a dashboard, an agent run, an epic and a settings section name the tab themselves (R09b-5, R09b-6).
+  useTitle(route.issue || route.settings || (route.item && (route.page === "dashboards" || route.page === "agents" || (project && route.tab === "epics"))) ? undefined
+    : route.q ? `Search: ${route.q}` : route.page ? pageTitles[route.page] : route.view ? view ? `${view.name}${route.as === "calendar" ? " · Calendar" : route.as === "timeline" ? " · Timeline" : ""}` : (viewed.error ? "View not available" : "View")
     : project ? `${route.trash ? "Trash" : route.csv ? "Import CSV" : tabTitles[route.tab ?? "board"]} · ${project.name}` : route.project ? named.error ? "Project not available" : "Project" : "Projects");
   const page = <div className="content">
     <main className="workspace-main" id="main-content">
@@ -537,7 +552,9 @@ function Main({ workspace }: { workspace: Workspace }) {
         <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ workspace: workspace.id, project: titled.id })}
           onClick={(event) => { follow(event, { workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
       </ol></nav>}
-      {!projectPage && !landing && route.page !== "dashboards" && <div className="page-title"><h1>{heading}</h1></div>}
+      {/* A dashboard and an agent run are headed by their own name (R09b-6). */}
+      {!projectPage && !landing && route.page !== "dashboards" && !(route.page === "agents" && route.item)
+        && <div className={route.page && feedPages.has(route.page) ? "page-title feed" : "page-title"}><h1>{heading}</h1></div>}
       {/* A page loaded on first use (ADR 0164) shows its loading state here, under the page title. */}
       <Suspense fallback={<PageLoading>Loading page…</PageLoading>}>{content}</Suspense>
       </Behind>
@@ -575,7 +592,10 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
   // Only the first answer is waited for, whatever it is: a view that is gone shows as gone (P02-001).
   const [answered, setAnswered] = useState(firstView === undefined);
   if (!answered && !opened.isPending) setAnswered(true);
-  const waiting = !projects.data || views.isPending || !answered;
+  // The same for the list of views: a failed read that is asked again is pending again, and must not take the page away.
+  const [listed, setListed] = useState(false);
+  if (!listed && !views.isPending) setListed(true);
+  const waiting = !projects.data || !listed || !answered;
   // The editor is the chunk most visits need next (an issue's description): fetched once the workspace shows, an issue
   // opened later draws its description at once instead of a loading line that grows into the editor.
   useEffect(() => { if (!waiting) LazyEditor.preload(); }, [waiting]);
@@ -710,6 +730,8 @@ export function Shell({ user, version }: { user: Me; version: string }) {
   const pending = (!workspaces && !workspaceList.error) || notices.isPending;
   const action = useAction();
   const route = useRoute();
+  const [first] = useState(route);
+  useEffect(() => { preloadPage(first); }, [first]);
   const workspace = route.workspace ? workspaces?.find((item) => item.id === route.workspace) : workspaces?.[0];
   const refused = workspace?.requireTwoFactor === true && workspace.callerCompliant === false;
   // The event stream ended because access did (P02-007): the workspace's page then has no navigator, as for a refused person.

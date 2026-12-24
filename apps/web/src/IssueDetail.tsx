@@ -178,6 +178,7 @@ function ParentCard({ issue }: { issue: Issue }) {
  * shown for copying, and someone who may restore it from the trash can do so (P14-004).
  */
 function Gone({ reference, last }: { reference: string; last: Pick<Issue, "id" | "projectId"> | undefined }) {
+  const { workspace } = useScope();
   const { project } = useProject(last?.projectId);
   const trash = useTrash(project?.capabilities.mutateIssues && !project.archivedAt ? project.id : undefined).data;
   const trashed = trash?.find((item) => item.id === last?.id);
@@ -189,13 +190,15 @@ function Gone({ reference, last }: { reference: string; last: Pick<Issue, "id" |
   const was = last?.id;
   useEffect(() => { if (was) box.current?.focus({ preventScroll: true }); }, [was]);
   return <div className="issue-gone" ref={box} tabIndex={-1}>
-    <Alert>{trashed ? `${trashed.key} was moved to the trash.` : "This issue is not available. It was moved to the trash or deleted, or you can no longer see it."}</Alert>
+    {/* What NotAvailable says and offers for a project or a view: nothing failed, so no red box (R08b-4). */}
+    <p className="muted" role="status">{trashed ? `${trashed.key} was moved to the trash.` : "This issue is not available. It was moved to the trash or deleted, or you can no longer see it."}</p>
     {trashed && <p><button type="button" disabled={action.busy} onClick={() => void action.run(async () => {
       await restore(trashed, trash?.find((item) => item.id === trashed.parentId));
       focusAfter(() => document.querySelector(".issue-view .title-input"));
     })}>Restore {trashed.key}</button></p>}
     <Alert>{action.error}</Alert>
     <Elsewhere issue={reference} />
+    {!trashed && <p><a className="button" href={href({ workspace })} onClick={(event) => { follow(event, { workspace }); }}>All projects</a></p>}
     <UnsentTexts texts={unsentTexts().filter((item) => item.issue !== undefined && item.issue === last?.id)} />
   </div>;
 }

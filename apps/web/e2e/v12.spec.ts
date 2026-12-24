@@ -1215,7 +1215,7 @@ test("attachments, relations and children: each works for permitted users only, 
   }
   expect((await owner.request.get(`/api/v4${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(200);
   await viewer.goto(`/?workspace=${workspace}&issue=${issues.ops?.key ?? ""}`);
-  await expect(viewer.getByRole("alert").filter({ hasText: "This issue is not available." })).toBeVisible();
+  await expect(viewer.getByRole("status").filter({ hasText: "This issue is not available." })).toBeVisible();
   await expect(viewer.getByRole("link", { name: "secret.txt" })).toHaveCount(0);
   await open(viewer, issue);
   const read = view(viewer, issue);

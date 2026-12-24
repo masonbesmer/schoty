@@ -313,8 +313,8 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
       </div>
       {/* The shortcut, shown where there is a keyboard; the button names it to assistive tech (aria-keyshortcuts). */}
       <kbd className="new-issue-shortcut" aria-hidden="true">{shortcut}</kbd>
-      <button type="submit" className="new-issue-create" disabled={!ready || action.busy} aria-keyshortcuts="Control+Enter Meta+Enter"
-        data-tooltip={shortcut}>Create issue</button>
+      <button type="submit" className="new-issue-create" disabled={!ready || action.busy} aria-busy={action.busy || undefined} aria-keyshortcuts="Control+Enter Meta+Enter"
+        data-tooltip={shortcut}>{action.busy ? "Creating…" : "Create issue"}</button>
     </footer>
   </form>;
 }

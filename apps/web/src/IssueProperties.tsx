@@ -2,7 +2,7 @@ import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
 import { labelOptions } from "./labels.tsx";
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
 import { useQueryClient } from "@tanstack/react-query";
-import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { RichText } from "./Activity.tsx";
 import { api, APIError, data, isRefusal, keepaliveFits, message, versionTag } from "./api.ts";
 import { newer, untouched } from "./conflict.ts";
@@ -11,6 +11,7 @@ import { FieldInputs, fieldChanges, fieldText, namedFields, refusedValues, type 
 import { Value } from "./DatePicker.tsx";
 import { Alert } from "./forms.tsx";
 import { announce } from "./announce.tsx";
+import { CONTROLS } from "./focus.ts";
 import { LazyEditor as DescriptionEditor } from "./chunk.tsx";
 import { imageSource, NotAttached, Relations, trackSave, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
 import { priorityLabel, useAssignable, useKey, useMentionable, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
@@ -468,7 +469,7 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
         </button>
       </div>;
     })}
-    <Popover id={`${id}-pop`} anchor={anchor} label="Fields" className="fields-pop" placement={{ gap: 16 }}
+    {editable && <Popover id={`${id}-pop`} anchor={anchor} label="Fields" className="fields-pop" placement={{ gap: 16 }}
       onClosed={() => {
         // The control that opened it may have been replaced (a web address turns from a link into a button).
         if (!document.activeElement || document.activeElement === document.body) anchor.current?.querySelector("button")?.focus();
@@ -492,7 +493,7 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
           </div>
         </fieldset>
       </form>
-    </Popover>
+    </Popover>}
   </>;
 }
 
@@ -512,6 +513,29 @@ function ApprovalsRow({ issue }: { issue: Issue }) {
   if (!list.data?.length) return null;
   return <Static label="Approvals"><ul className="prop-list" aria-label="Approved by">{list.data.map((item) =>
     <li key={item.userId} title={formatDateTime(item.approvedAt)}>{item.userId === user ? "You" : item.displayName}</li>)}</ul></Static>;
+}
+
+/**
+ * Whether the panel is itself a Tab stop: when it scrolls and holds nothing else a keyboard can reach (a guest's read-only
+ * rows), so its last rows could not be brought into view without a pointer (WCAG 2.1.1).
+ */
+function useScrollStop(panel: RefObject<HTMLElement | null>) {
+  const [stop, setStop] = useState(false);
+  useEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    const check = () => {
+      setStop(element.scrollHeight > element.clientHeight + 1 && /auto|scroll/u.test(getComputedStyle(element).overflowY)
+        && ![...element.querySelectorAll<HTMLElement>(CONTROLS)].some((item) => !item.matches(":disabled") && item.checkVisibility()));
+    };
+    // Its own size, and the rows that come and go or turn read-only in it.
+    const sized = new ResizeObserver(check), changed = new MutationObserver(check);
+    sized.observe(element);
+    changed.observe(element, { childList: true, subtree: true, attributeFilter: ["disabled"] });
+    check();
+    return () => { sized.disconnect(); changed.disconnect(); };
+  }, [panel]);
+  return stop;
 }
 
 /**
@@ -550,7 +574,9 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.name} /> }));
   const milestoneItems = [{ id: "", label: "No milestone", icon: <NavIcon name="milestones" /> },
     ...milestones.map((m) => ({ id: m.id, label: m.state === "closed" ? `${m.name} (closed)` : m.name, icon: <NavIcon name="milestones" /> }))];
-  return <aside id="issue-aside" className="issue-aside" aria-label="Properties">
+  const panel = useRef<HTMLElement>(null);
+  const stop = useScrollStop(panel);
+  return <aside id="issue-aside" ref={panel} className="issue-aside" aria-label="Properties" tabIndex={stop ? 0 : undefined}>
     <Row>
       <StatusProperty issue={issue} editable={editable} onChanged={refresh} />
       {issue.blocked && <BlockedBadge />}

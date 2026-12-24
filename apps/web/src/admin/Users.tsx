@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
-import { Fragment, useCallback, useEffect, useState } from "react";
-import { api, check, data, message, pages } from "../api.ts";
+import { Fragment, useState } from "react";
+import { api, check, data, pages } from "../api.ts";
 import { focusAfter, focusSoon } from "../focus.ts";
 import { Alert, Field, Form, FormError, val } from "../forms.tsx";
 import { ask } from "../confirm.tsx";
@@ -8,8 +8,9 @@ import { counted } from "../naming.ts";
 import { formatDateTime } from "../time.ts";
 import { TokenNotice, useAdminAction } from "./common.tsx";
 import { useChanges } from "./changes.ts";
-import { PageLoading } from "../loading.tsx";
+import { LoadFailed } from "../LoadFailed.tsx";
 import { TableScroll } from "../Table.tsx";
+import { useAdminList } from "./adminList.ts";
 
 type User = components["schemas"]["AdminUser"];
 
@@ -29,23 +30,16 @@ export function findPeople(users: User[], query: string, show: Show, sort: Sort)
 
 const signIns = (u: User) => [u.hasPassword && "password", u.ssoLinked && "single sign-on", u.totp && "authenticator", u.passkeys > 0 && counted(u.passkeys, "passkey")].filter(Boolean).join(", ") || "none";
 
-/** Every person's account and security settings, for instance administrators (ADR 0081). */
-export function Users({ self }: { self: string }) {
-  const [users, setUsers] = useState<User[]>();
-  const [error, setError] = useState("");
+const readUsers = (signal: AbortSignal) => pages(async (cursor) => data(await api.GET("/admin/users", { params: { query: cursor ? { cursor } : {} }, signal })));
+
+/** Every person's account and security settings, for instance administrators (ADR 0081). The page waits for the first answer (`onReady`). */
+export function Users({ self, onReady }: { self: string; onReady: () => void }) {
+  const { rows: users, error, busy, load } = useAdminList(readUsers, onReady);
   const [open, setOpen] = useState<string>();
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<Sort>("name");
   const [limit, setLimit] = useState(PAGE);
-  const [version, setVersion] = useState(0);
-  const load = useCallback(() => { setVersion((v) => v + 1); return Promise.resolve(); }, []);
-  useEffect(() => {
-    const request = new AbortController();
-    void pages(async (cursor) => data(await api.GET("/admin/users", { params: { query: cursor ? { cursor } : {} }, signal: request.signal })))
-      .then(setUsers, (reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
-    return () => { request.abort(); };
-  }, [version]);
   const found = findPeople(users ?? [], query, show, sort);
   // The one being managed stays, also when a change just made takes them out of the filter.
   const rows = found.slice(0, limit);
@@ -55,8 +49,8 @@ export function Users({ self }: { self: string }) {
   return <section className="panel" aria-labelledby="users-title">
     <h2 id="users-title">People</h2>
     <p className="muted">Every change is recorded in the instance audit log.</p>
-    <Alert>{error}</Alert>
-    {!users ? !error && <PageLoading>Loading people…</PageLoading> : <>
+    {error !== undefined && <LoadFailed inline what="The people" error={error} busy={busy} onRetry={load} />}
+    {users && <>
       <div className="inline-form people-filters" role="search" aria-label="Find people">
         <label className="field"><span>Name or email</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }} /></label>
         <label className="field"><span>Show</span><select value={show} onChange={(event) => { setShow(event.target.value as Show); setLimit(PAGE); }}>
@@ -89,7 +83,7 @@ export function Users({ self }: { self: string }) {
 type Spot = "details" | "password" | "access";
 
 /** Managing one account. It is mounted for as long as it is open, so what it showed (a one-time token, a notice) goes with it. */
-function Person({ user: u, self, load, onClose }: { user: User; self: boolean; load: () => Promise<void>; onClose: () => void }) {
+function Person({ user: u, self, load, onClose }: { user: User; self: boolean; load: () => void; onClose: () => void }) {
   const action = useAdminAction();
   // What came of the last change, said next to the control that made it (P21-001).
   const [notice, setNotice] = useState<{ at: Spot; text: string }>();
@@ -99,7 +93,7 @@ function Person({ user: u, self, load, onClose }: { user: User; self: boolean; l
   const act = (at: Spot, text: string, task: () => Promise<void>) => {
     setNotice(undefined);
     setReset(undefined);
-    action.run(async () => { await task(); await load(); if (text) setNotice({ at, text }); });
+    action.run(async () => { await task(); load(); if (text) setNotice({ at, text }); });
   };
   const path = { params: { path: { user: u.id } } };
   // An account has no version to check, so a save sends only what was changed here: what another administrator did to the
@@ -110,12 +104,12 @@ function Person({ user: u, self, load, onClose }: { user: User; self: boolean; l
   const issueReset = () => {
     const issue = async () => { setReset(data(await api.POST("/admin/users/{user}/password-reset", path))); };
     if (!disabled) {
-      ask({ title: `Issue a reset link for ${u.displayName}?`, detail: "They choose a new password with a one-time token that works for 24 hours. Setting it signs them out everywhere.", action: "Issue reset link" },
+      ask({ title: `Issue a reset link for ${u.displayName}?`, detail: "They choose a new password with a one-time token that works for 24 hours. Setting it signs them out everywhere.", action: "Issue reset link", tone: "primary" },
         () => { act("access", "", issue); });
       return;
     }
     // A disabled account could not use the token: enabling comes first, and is said (P21-006).
-    ask({ title: `Enable ${u.displayName} and issue a reset link?`, detail: "The account is disabled, so nobody can sign in to it or set its password. Enabling it lets whoever has the one-time token choose a password and sign in, with the access the account still has.", action: "Enable and issue link" }, () => {
+    ask({ title: `Enable ${u.displayName} and issue a reset link?`, detail: "The account is disabled, so nobody can sign in to it or set its password. Enabling it lets whoever has the one-time token choose a password and sign in, with the access the account still has.", action: "Enable and issue link", tone: "primary" }, () => {
       act("access", "The account is enabled.", async () => {
         check(await api.PATCH("/admin/users/{user}", { ...path, body: { status: "active" } }));
         await issue();
@@ -143,7 +137,7 @@ function Person({ user: u, self, load, onClose }: { user: User; self: boolean; l
       if (!disables && !promotes) { save(); return; }
       ask(disables
         ? { title: `Disable ${u.displayName}?`, detail: `They are signed out everywhere at once, their API tokens are revoked, and they can’t sign in until you enable the account.${promotes ? " You also make them an instance administrator." : ""}`, action: "Disable" }
-        : { title: `Make ${u.displayName} an instance administrator?`, detail: "They can manage every account and every workspace on this instance, reset passwords and make other administrators.", action: "Make administrator" }, save);
+        : { title: `Make ${u.displayName} an instance administrator?`, detail: "They can manage every account and every workspace on this instance, reset passwords and make other administrators.", action: "Make administrator", tone: "primary" }, save);
     }}>
       <label className="field"><span>Display name</span><input name="name" value={form.value.displayName} onChange={(event) => { form.set({ displayName: event.target.value }); }} required maxLength={200} /></label>
       <label className="field"><span>Email</span><input name="email" type="email" value={form.value.email} onChange={(event) => { form.set({ email: event.target.value }); }} required maxLength={320} /></label>

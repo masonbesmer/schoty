@@ -156,8 +156,9 @@ export function settle(targets: Target[], from: HTMLElement | undefined, path: E
     // What took it is watched too: a page that is still loading may draw its heading again.
     if (move()) { at = active(); return false; }
     lostAt ??= now;
-    // An action is running (one a dialog asked about, say): its end decides where focus goes, by name or back to its control.
-    if (running.size > 0) return false;
+    // An action is running (one a dialog asked about, say): its end decides where focus goes, by name or back to its control,
+    // which it enables a moment later.
+    if (running.size > 0) { lostAt = now; return false; }
     if (now - lostAt <= (seeking ? LOST_MS : 150)) return false;
     fallBack(path);
     return true;

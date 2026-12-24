@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { passwordProblem } from "../forms.tsx";
 import { searchOptions } from "../Picker.tsx";
 import { zoneAliases, zoneLabel } from "../time.ts";
-import { detailLines, unnamedActor } from "./auditText.ts";
+import { detailLines, shortId, unnamedActor } from "./auditText.ts";
 import { deliveryReason, manifestPlace, manifestProblems } from "./Plugins.tsx";
 import { findPeople } from "./Users.tsx";
 
@@ -16,6 +16,10 @@ describe("passwordProblem", () => {
 });
 
 describe("audit events", () => {
+  it("cuts long ids to their end and keeps names that serve as ids (R08-9)", () => {
+    expect(shortId("01a2a6a7-7038-7c87-a8ef-873766fa1cad")).toBe("66fa1cad");
+    expect(shortId("hello.example.com")).toBe("hello.example.com");
+  });
   const names = new Map([["01a2-ben", "Ben Okafor"]]);
   it("shows details as lines, changes as old and new value, and people by name", () => {
     expect(detailLines({ userId: "01a2-ben", role: "viewer" }, names)).toBe("userId: Ben Okafor\nrole: viewer");
