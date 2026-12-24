@@ -1,4 +1,5 @@
 import { Fragment, useId, useRef, useState, type ReactNode } from "react";
+import { labelTone } from "./Badges.tsx";
 import { Value } from "./DatePicker.tsx";
 import { CaretIcon } from "./icons/new-issue.tsx";
 import { Popover, type Placement } from "./Popover.tsx";
@@ -8,15 +9,13 @@ import { tip } from "./tooltip.ts";
 const letters = new Intl.Segmenter();
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2)
   .map((word) => letters.segment(word)[Symbol.iterator]().next().value?.segment ?? "").join("").toUpperCase() || "?";
-/** One of four tones, from the name, so a person or label keeps its colour. */
-const tone = (name: string) => { let sum = 0; for (let at = 0; at < name.length; at++) sum += name.charCodeAt(at); return sum % 4; };
-/** A person's initials tile. Decoration only. */
-export const Avatar = ({ name }: { name: string }) => <span className="select-avatar" data-tone={tone(name)} aria-hidden="true">{initials(name)}</span>;
+/** A person's initials tile (the 28px avatar, neutral like every avatar). Decoration only. */
+export const Avatar = ({ name }: { name: string }) => <span className="select-avatar" aria-hidden="true">{initials(name)}</span>;
 /** A label's dot (labels have no colour of their own). Decoration only. */
 /** The order of the priority list. */
 export const priorityOrder = ["none", "low", "medium", "high", "urgent"] as const;
 
-export const Dot = ({ name }: { name: string }) => <span className="select-dot" data-tone={tone(name)} aria-hidden="true" />;
+export const Dot = ({ name }: { name: string }) => <span className="select-dot" data-tone={labelTone(name)} aria-hidden="true" />;
 
 /**
  * A property chip: a button named by its (visually hidden) label and value, opening `popup` in a popover 16px below it,

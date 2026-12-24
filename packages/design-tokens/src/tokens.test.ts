@@ -79,6 +79,32 @@ describe("text on surfaces and tints", () => {
   });
 });
 
+describe("status category marks", () => {
+  // Icons and the column rule are non-text: 3:1 (WCAG 1.4.11) wherever a status icon is drawn, and on a hovered row there.
+  const grounds = ["panel", "lane", "canvas", "raised-bg", "overlay-bg"];
+  modes.forEach((mode, at) => {
+    it.each(categories)(`--cat-%s keeps 3:1 on the panel, the lane and the canvas, plain and hovered, in ${mode} mode`, (category) => {
+      const mark = pair(`cat-${category}`)[at] ?? "";
+      const [colour, alpha] = wash("hover")[at] ?? ["", 0];
+      for (const ground of grounds) {
+        const base = pair(ground)[at] ?? "";
+        expect(contrast(mark, base), ground).toBeGreaterThanOrEqual(3);
+        if (ground === "panel" || ground === "lane") expect(contrast(mark, tint(colour, alpha, base)), `hover on ${ground}`).toBeGreaterThanOrEqual(3);
+      }
+    });
+  });
+});
+
+describe("sizes other tokens are built from", () => {
+  it.each(["target-lg", "row", "avatar-sm", "avatar-md", "avatar-lg", "avatar-initials", "current-ring", "current-bar"])("--%s is defined", (name) => {
+    expect(css).toMatch(new RegExp(`\\n  --${name}: [^;]+;`));
+  });
+  it("the larger control and the option row are 32px, and never under the touch target", () => {
+    expect(css).toContain("--target-lg: max(calc(32 * var(--px)), var(--target));");
+    expect(css).toContain("--row: max(calc(32 * var(--px)), var(--target));");
+  });
+});
+
 describe("custom workflow colours", () => {
   it("get black or white text with AA contrast", () => {
     for (let value = 0; value < 0x1000000; value += 0x0f0f0f) {

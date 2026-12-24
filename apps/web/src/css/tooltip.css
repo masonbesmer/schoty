@@ -1,7 +1,7 @@
 /* The tooltip (ADR 0092): a small dark bubble in both themes, 12px text, 8px padding, 4px radius, a 1px popup border and
    a soft shadow, 8px under the element and centred on it. One element serves the app (tooltip.ts). */
 .tooltip[popover] { position: fixed; inset: auto; margin: 0; max-inline-size: min(calc(320 * var(--px)), 100vw - 16px); padding: calc(8 * var(--px));
-  overflow: visible; border: 1px solid var(--line); border-radius: calc(4 * var(--px)); background: light-dark(#1b1f27, #2f333b); color: light-dark(#ffffff, #e6e8ec);
-  box-shadow: var(--shadow-2); font: 400 calc(12 * var(--px)) / 1.25 var(--body); text-align: center; overflow-wrap: break-word; white-space: pre-line;
+  overflow: visible; border: 1px solid var(--line); border-radius: var(--radius-sm); background: light-dark(#1b1f27, #2f333b); color: light-dark(#ffffff, #e6e8ec);
+  box-shadow: var(--shadow-2); font: 400 var(--text-sm) / 1.25 var(--body); text-align: center; overflow-wrap: break-word; white-space: pre-line;
   pointer-events: none; user-select: none; }
 @media (forced-colors: active) { .tooltip[popover] { border-color: CanvasText; } }

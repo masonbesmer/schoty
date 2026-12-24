@@ -9,6 +9,14 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; font-synthesis-weight: none; }
+/* The document scrolls, so a page that grows past the window after its data lands would gain a scrollbar and move
+   sideways: the bar's room is kept from the start. Behind the shell the root takes the canvas, so that strip (where the
+   system draws classic scrollbars) is the shell's colour; signed-out and public pages keep body's own. */
+html { scrollbar-gutter: stable; }
+html:has(.shell) { background: var(--canvas); }
+/* A modal dialog's backdrop covers the page but not that strip: it is dimmed with the same wash, so no bright stripe
+   stands beside the dimmed page. */
+html:has(.shell):has(dialog:modal) { background-color: var(--backdrop-canvas); }
 /* index.html sets viewport-fit=cover so the bulk bar can clear the home indicator (R4); the page keeps its sides clear of a
    landscape notch itself. The insets are 0 everywhere else. */
 body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
@@ -25,32 +33,40 @@ a { color: var(--accent); text-decoration: none; }
 a:hover, p a, .muted a, .records a:not(.button), .auth-card > a, .back, .workspace-rows a { text-decoration: underline; text-underline-offset: .2em; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Around an accent-filled control the blue ring reads as a halo of the fill, whatever the accent: there it takes the ink. */
-:is(button:not([class]), a.button, .new-issue, .new-issue-more, .head-primary, .new-issue-create):focus-visible { outline-color: var(--ink); }
+:is(button:not([class]), a.button:not(.secondary, .quiet), .new-issue, .new-issue-more, .head-primary, .new-issue-create):focus-visible { outline-color: var(--ink); }
 /* A heading that focus moves to keeps some room above it. */
 :is(h1, h2, h3, h4)[tabindex="-1"] { scroll-margin-block-start: 1rem; }
 /* Tabular figures for keys, counts and dates, so columns of them line up. */
 .count, .issue-key, .row-key, .card-key, .date, time { font-variant-numeric: tabular-nums; }
 button, input, select, textarea { font: inherit; }
 button, select { min-height: var(--target); }
-button {
-  cursor: pointer; border: 1px solid transparent; border-radius: var(--radius); padding: .25rem .75rem;
+/* Two button heights: --target (28px, 44px for touch) and --target-lg (32px: the view header, the navigator's New issue,
+   a dialog's footer; .button-lg where no rule of the place gives it). The block padding is 3px so a one-line button is
+   exactly --target tall. A link drawn as a button (a.button) is the same box; :where keeps it as light as a class, so
+   .secondary and .quiet restyle it as they do a button. The one exception is the signed-out card's submit (2.5rem). */
+button, .button:where(a) {
+  cursor: pointer; border: 1px solid transparent; border-radius: var(--radius); padding: calc(3 * var(--px)) .75rem;
   background: var(--accent); color: var(--on-accent); font-weight: 500; touch-action: manipulation;
   /* No colour transitions: a theme switch must repaint at once (axe and people read the settled colours). */
 }
+.button:where(a) { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target); }
+a.button, a.button:hover { text-decoration: none; }
+.button-lg, .dialog-actions :is(button, a.button) { min-height: var(--target-lg); }
 /* A disabled control is unavailable, not busy (a busy one says so in its label, "Saving…"). */
 button:disabled { opacity: .5; cursor: not-allowed; }
 button[aria-busy="true"] { cursor: progress; }
 .secondary { color: var(--ink); background: var(--panel); border-color: var(--control-line); }
 .quiet { color: var(--muted); background: transparent; padding-inline: .5rem; }
 @media (hover: hover) {
-  button:not(:disabled):hover { filter: brightness(.9); }
+  button:not(:disabled):hover, a.button:hover { filter: brightness(.9); }
   .quiet:not(:disabled):hover, .secondary:not(:disabled):hover { filter: none; background: var(--pressed); color: var(--ink); }
 }
 .secondary:active, .quiet:active { background: var(--pressed); }
 input:not([type=checkbox], [type=radio]), select, textarea {
-  width: 100%; min-height: var(--target); padding: .25rem .625rem; border: 1px solid var(--input-line);
+  width: 100%; min-height: var(--target); padding: calc(3 * var(--px)) .625rem; border: 1px solid var(--input-line);
   border-radius: var(--radius); color: var(--ink); background: var(--panel);
-  transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+  /* The focus halo grows in; the edge colour changes at once (no colour transitions). */
+  transition: box-shadow var(--fast) var(--ease);
 }
 input:not([type=checkbox], [type=radio]):focus, select:focus, textarea:focus { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent); }
 ::placeholder { color: var(--faint); opacity: 1; }
@@ -72,7 +88,7 @@ form button { justify-self: start; }
 .password-input > button { position: absolute; inset-block-start: 1px; inset-inline-end: 1px; min-block-size: calc(var(--target) - 2px); font-size: var(--text-sm); }
 .password-input > [aria-live] { display: block; font-size: var(--text-sm); color: var(--warn); }
 .password-input > [aria-live]:not(:empty) { margin-block-start: .375rem; }
-.token-input { font-family: var(--mono); font-size: .9rem; }
+.token-input { font-family: var(--mono); font-size: var(--text-md); }
 /* A select is as wide as its longest option unless told otherwise (an account's name and email, a view's name). */
 .field { min-inline-size: 0; }
 select { max-inline-size: 100%; }
@@ -83,6 +99,9 @@ select { max-inline-size: 100%; }
 .check-target > input { margin: 0; cursor: inherit; }
 td > .check-target { margin: -.2rem 0 -.2rem calc((1rem - var(--hit)) / 2); vertical-align: middle; }
 .notice { background: var(--notice); border-radius: var(--radius-md); padding: .75rem 1rem; overflow-wrap: anywhere; border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent); }
+/* What a notice holds starts and ends at its padding: a paragraph's or a list's own outer margins do not add to it. */
+.notice > :first-child { margin-block-start: 0; }
+.notice > :last-child { margin-block-end: 0; }
 /* A warning before something that may be a mistake: louder than a note, not yet an error. */
 .notice.warning { background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: var(--warn); }
 .upgrade-notice { display: grid; gap: .5rem; margin: .75rem 1rem; }
@@ -211,6 +230,10 @@ textarea { resize: vertical; }
 .view-options .choices legend { font-weight: 600; font-size: .857em; color: var(--muted); padding: 0; }
 .page-title { display: flex; align-items: center; gap: .25rem; margin-block-end: 1rem; }
 .page-title h1 { margin: 0; }
+/* A plain page (My work, Projects, Search results, Inbox, Agents) reads in one centred column of 72rem, and its title row
+   starts at the column's edge, so a title does not move sideways between neighbouring pages (F0: the class goes on the
+   page's root element, after the title). */
+.page-column, .page-title:has(+ .page-column) { inline-size: 100%; max-inline-size: 72rem; margin-inline: auto; }
 .issues tbody tr:hover { background: var(--hover); }
 .trash-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
 .trash-issue { display: grid; gap: .125rem; flex: 1 1 12rem; min-inline-size: 0; }
@@ -229,7 +252,7 @@ textarea { resize: vertical; }
 .card-priority.priority-urgent, .card-priority.priority-high { color: var(--danger); }
 .card-priority.priority-medium { color: var(--warn); }
 /* V12-5: the actions menu ("…" on cards, rows and the issue header; also right-click and Shift+F10). */
-.menu-button { min-width: var(--target); padding-inline: .25rem; font-weight: 700; line-height: 1; }
+.menu-button { min-width: var(--target); padding-inline: .25rem; font-weight: 600; line-height: 1; }
 /* Every "…" actions button draws the same three dots (ADR 0133): an icon, not a text ellipsis that reads as a cut-off
    breadcrumb (IA-07). The button keeps its text and accessible name; only the glyph is replaced. */
 .menu-button { font-size: 0; display: inline-grid; place-items: center; }
@@ -240,8 +263,9 @@ textarea { resize: vertical; }
 @media (forced-colors: active) { .menu-button::before { forced-color-adjust: none; background: ButtonText; } }
 td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 @media (pointer: coarse) { td .menu-button { min-height: var(--target); } }
-.menu { position: fixed; z-index: 50; display: grid; width: max-content; min-width: 12rem; max-width: calc(100vw - 8px); max-height: calc(100svh - 8px - var(--safe-top) - var(--safe-bottom)); overflow-y: auto; padding: .25rem; background: var(--overlay-bg); border-radius: var(--radius-md); box-shadow: var(--shadow-2); }
-.menu [role^="menuitem"] { display: flex; align-items: center; gap: .5rem; min-height: var(--target); padding: .25rem .625rem; border: 0; border-radius: var(--radius-sm); background: none;
+.menu { position: fixed; z-index: 50; display: grid; width: max-content; min-width: 12rem; max-width: calc(100vw - 8px); max-height: calc(100svh - 8px - var(--safe-top) - var(--safe-bottom)); overflow-y: auto; padding: .25rem; background: var(--overlay-bg); border: 0; border-radius: var(--radius-md); box-shadow: var(--overlay); }
+/* One row of a list of choices is --row tall everywhere (menu, picker, select popup, suggestions, palette). */
+.menu [role^="menuitem"] { display: flex; align-items: center; gap: .5rem; min-block-size: var(--row); padding: 0 .625rem; border: 0; border-radius: var(--radius-sm); background: none;
   color: var(--ink); font-weight: 400; text-align: start; text-decoration: none; cursor: pointer; }
 .menu [role^="menuitem"]:is(:hover, :focus-visible) { background: var(--hover); }
 .menu [role^="menuitem"]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -255,14 +279,35 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .account-button .avatar { box-shadow: none; }
 .card-meta .avatars { margin-inline-start: auto; }
 .avatars { display: inline-flex; align-items: center; gap: .35rem; }
-.avatars .avatar + .avatar { margin-inline-start: -.6rem; }
-.avatar { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; font: 600 .65rem/1 var(--body); letter-spacing: .02em;
-  background: color-mix(in srgb, var(--accent) 16%, var(--panel)); color: color-mix(in srgb, var(--accent) 75%, var(--ink)); /* ≥ 4.5:1 on its tint */ outline: 1px solid transparent; /* drawn in forced colours */ outline-offset: -1px; box-shadow: 0 0 0 2px var(--panel); flex: none; }
+/* Avatars: a neutral circle with initials, in three sizes. .avatar is 24px (list rows, the navigator), .avatar.sm 20px
+   (cards, sub-issues, chips), .avatar.lg 28px (activity, select popups, the issue view; .select-avatar is that size).
+   Colour is kept for status and the accent, so a person's tile takes neither. In a stack each overlaps the one before by
+   about a third. .avatar.unknown is a person nobody may name here (hidden or deleted): a glyph, not made-up initials. */
+.avatars .avatar + .avatar { margin-inline-start: calc(var(--avatar-size) * -.35); }
+.avatar, .select-avatar { --avatar-size: var(--avatar-md); display: inline-grid; place-items: center; flex: none; inline-size: var(--avatar-size); block-size: var(--avatar-size); border-radius: 50%;
+  font: 600 var(--avatar-initials)/1 var(--body); letter-spacing: .02em; background: var(--status-backlog-bg); color: var(--status-backlog-fg);
+  outline: 1px solid transparent; /* drawn in forced colours */ outline-offset: -1px; }
+.avatar { box-shadow: 0 0 0 2px var(--panel); }
+.avatar.sm { --avatar-size: var(--avatar-sm); }
+.avatar.lg, .select-avatar { --avatar-size: var(--avatar-lg); font-size: var(--text-xs); }
+.avatar.unknown > .icon { inline-size: 60%; block-size: 60%; }
 .label-chips { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
-.label-chip { display: inline-flex; align-items: center; gap: .3rem; padding: 0 .4rem; border: 1px solid var(--line); border-radius: 999px; color: var(--muted);
-  font-size: var(--text-sm); line-height: 1.5; white-space: nowrap; }
-.label-chip::before { content: ""; inline-size: .45rem; block-size: .45rem; border-radius: 50%; background: var(--label, var(--faint)); flex: none; }
-.blocked { display: inline-flex; align-items: center; gap: .25rem; color: var(--danger); font-weight: 600; font-size: .857rem; white-space: nowrap; }
+/* One label chip, whoever draws it (a row's .label-chip, a card's .card-label, a sub-issue's .subissue-label): 12px muted
+   text after a 6px dot in the label's colour, 4px apart, in a 20px pill with a hairline edge; .control makes it 24px
+   where the chip itself is pressed. The dot is the chip's ::before, or a .select-dot inside it; its colour is one of four
+   hues by the label's name (data-tone, labelTone() in Badges.tsx), as in the Labels popup; a chip without one is grey. */
+:root { --label-0: light-dark(#6f5bd6, #a594f5); --label-1: light-dark(#0f8b8d, #4cc9c0); --label-2: light-dark(#c2410c, #fb923c); --label-3: light-dark(#be3b77, #f472b6); }
+.label-chip, .card-label, .subissue-label { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); max-inline-size: 100%; min-block-size: calc(20 * var(--px)); padding: 0 calc(6 * var(--px));
+  border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: var(--text-sm); font-weight: 400; line-height: calc(18 * var(--px)); white-space: nowrap; }
+:is(.label-chip, .card-label, .subissue-label).control { min-block-size: max(calc(24 * var(--px)), var(--hit)); }
+:is(.label-chip, .subissue-label)::before { content: ""; flex: none; inline-size: calc(6 * var(--px)); block-size: calc(6 * var(--px)); border-radius: 50%; background: var(--label, var(--faint)); }
+:is(.label-chip, .card-label, .subissue-label) > .select-dot { flex: none; inline-size: calc(6 * var(--px)); block-size: calc(6 * var(--px)); }
+:is(.label-chip, .card-label, .subissue-label):has(> .select-dot)::before, .label-chip.more::before { content: none; }
+:is(.label-chip, .subissue-label)[data-tone="0"] { --label: var(--label-0); }
+:is(.label-chip, .subissue-label)[data-tone="1"] { --label: var(--label-1); }
+:is(.label-chip, .subissue-label)[data-tone="2"] { --label: var(--label-2); }
+:is(.label-chip, .subissue-label)[data-tone="3"] { --label: var(--label-3); }
+.blocked { display: inline-flex; align-items: center; gap: .25rem; color: var(--danger); font-weight: 600; font-size: var(--text-sm); white-space: nowrap; }
 /* Icons follow the reader's text size, like the text beside them; more specific rules size the smaller ones. */
 .icon { flex: none; inline-size: calc(16 * var(--px)); block-size: calc(16 * var(--px)); }
 /* Status lozenges (ADR 0133): sentence case at 500 weight; the category colours are unchanged (and match the iOS app). */
@@ -279,7 +324,7 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .priority { font-weight: 600; }
 .priority-urgent, .priority-high { color: var(--danger); }
 .priority-medium { color: var(--warn); }
-.hint { margin-block: 0; color: var(--muted); font-size: .857em; }
+.hint { margin-block: 0; color: var(--muted); font-size: var(--text-sm); }
 .dialog-head { display: flex; justify-content: space-between; align-items: start; gap: 1rem; margin-block-end: .75rem; }
 .dialog-actions { margin-block: .5rem 0; }
 /* Status changes to choose from, each with why it is not available beside it. */
@@ -288,9 +333,12 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .transitions > ul .hint { flex: 1 1 12rem; }
 /* A form longer than the window keeps its buttons in view (P18-019). */
 .dialog > form .dialog-actions:last-child, .dialog > div > form .dialog-actions:last-child { position: sticky; inset-block-end: -1.5rem; z-index: 2; margin-block-end: -1.5rem; padding-block: .5rem 1.5rem; background: var(--overlay-bg); }
-.dialog-head h2 { margin: 0; font-size: 1.25rem; font-weight: 500; }
-/* A full-size target, centred on the title's first line (1.3 × 1.25rem); its extra size overlaps the space around the row. */
-.dialog-head .dialog-close { flex: none; display: grid; place-items: center; inline-size: var(--target); block-size: var(--target); padding: 0; margin-block: calc((1.625rem - var(--target)) / 2); margin-inline-end: -.5rem; font-size: 1.25rem; line-height: 1; }
+/* The title is the section heading (16px/600, h2 above). The head stays in view while a long dialog scrolls: it sticks to
+   the dialog's top over its padding, on the dialog's own surface. */
+.dialog-head h2 { margin: 0; }
+.dialog > .dialog-head { position: sticky; inset-block-start: -1.5rem; /* the sticky edge is the dialog's content box, inside its padding */ z-index: 3; margin: -1.5rem -1.5rem 0; padding: 1.5rem 1.5rem .75rem; background: var(--overlay-bg); border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
+/* A full-size target, centred on the title's first line (1.3 × 16px); its extra size overlaps the space around the row. */
+.dialog-head .dialog-close { flex: none; display: grid; place-items: center; inline-size: var(--target); block-size: var(--target); padding: 0; margin-block: calc((1.3 * var(--text-lg) - var(--target)) / 2); margin-inline-end: -.5rem; font-size: var(--text-xl); line-height: 1; }
 /* Full-page issue view (V12-6, ADR 0073); its layout is css/issue-view.css (ADR 0089). */
 .issue-view { container-type: inline-size; }
 .issue-view:focus { outline: none; }
@@ -306,13 +354,13 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .choices button[aria-pressed="true"], .date-grid button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .date-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-block-end: .25rem; }
 .date-grid { border-collapse: collapse; width: 100%; }
-.date-grid th { font-size: .75rem; color: var(--muted); font-weight: 600; }
+.date-grid th { font-size: var(--text-xs); color: var(--muted); font-weight: 600; }
 .date-grid td { padding: 1px; text-align: center; }
 .date-grid button { justify-content: center; width: 100%; min-width: var(--target); padding: 0; }
 .date-grid button.other-month { color: var(--muted); }
-.date-grid button[aria-current="date"] { font-weight: 700; text-decoration: underline; }
+.date-grid button[aria-current="date"] { font-weight: 600; text-decoration: underline; }
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; margin: 0; padding: 1rem; border: 1px solid var(--divider); border-radius: var(--radius); }
-.facts dt { color: var(--muted); font-size: .857em; font-weight: 600; }
+.facts dt { color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
 .facts dd { margin: 0; }
 .facts + button { margin-block-start: 1rem; }
 .preview > button { justify-self: start; }
@@ -320,10 +368,10 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .editor .ProseMirror:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
 .dialog { width: min(36rem, calc(100vw - 2rem)); border: 0; border-radius: var(--radius-xl); padding: 1.5rem; color: var(--ink); background: var(--overlay-bg); box-shadow: var(--shadow-3); }
 .dialog::backdrop { background: var(--backdrop); }
-.dialog[open] { animation: dialog-in 160ms var(--ease); }
+.dialog[open] { animation: dialog-in var(--fast) var(--ease); }
 /* Transform only: colours are final from the first frame (a fade would read as low contrast while it runs). */
 @keyframes dialog-in { from { transform: translateY(4px) scale(.985); } }
-@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
 @media (max-width: 650px) {
   .workspace-layout { display: block; }
   .workspace-layout > .resizer { display: none; }
@@ -350,7 +398,14 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 /* What the select says is long: it takes a line of its own before it is cut. */
 .row:has(> .field > select[name="visibility"]) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
-.chips [aria-current] { background: var(--accent-subtle); color: var(--accent-text); outline: 1px solid var(--accent); }
+.chips [aria-current] { background: var(--accent-subtle); color: var(--accent-text); box-shadow: var(--current-ring); }
+@media (forced-colors: active) { .chips [aria-current] { outline: 2px solid Highlight; outline-offset: -2px; } }
+/* The current item of a set, the same mark everywhere (tokens.css): a compact item (a switch segment, a strip tab, a
+   pressed toolbar button) takes an inset accent edge on the accent tint; a row (navigator, settings nav, a suggestion)
+   takes an accent bar at its start edge under ink text at weight 500. A tint alone is about 1.1:1 against the surface, and
+   weight alone is no mark. Each surface's own file sets the fill, the text colour and the forced-colours outline. */
+.view-switch a[aria-current], .view-head .mode-switch label:has(:checked), .column-strip button[aria-current], .segmented button[aria-pressed="true"] { box-shadow: var(--current-ring); }
+.navigator .nav-row[aria-current], .settings-nav a[aria-current="page"], .palette [role="option"][aria-selected="true"], .suggestions [role="option"][aria-selected="true"] { box-shadow: var(--current-bar); }
 .checks { border: 1px solid var(--divider); border-radius: var(--radius); padding: .5rem .8rem; margin-block: .5rem; gap: .2rem; }
 .checks legend, .custom-fields legend, .options legend { font-weight: 600; padding-inline: .3rem; }
 .custom-field { min-width: 0; }
@@ -408,7 +463,7 @@ kbd { font: 500 var(--text-xs)/1.6 var(--mono); border: 1px solid var(--line); b
 .not-available { display: grid; justify-items: start; gap: .75rem; }
 .not-available > * { margin: 0; }
 .archived-note { margin: .75rem 0; max-inline-size: none; }
-.badge { margin-inline-start: auto; min-width: 1.4rem; padding: 0 .4rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: .75rem; font-weight: 700; text-align: center; }
+.badge { margin-inline-start: auto; min-width: 1.4rem; padding: 0 .4rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: var(--text-xs); font-weight: 600; text-align: center; }
 /* A17-14 (d): text in descriptions and comments uses the column's width like the title and code above it. */
 :is(.ProseMirror, .rich-text) p { max-width: none; }
 button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: none; cursor: pointer; font: inherit; }
@@ -623,6 +678,9 @@ details.folded > summary > .icon { inline-size: 14px; block-size: 14px; color: v
 details.folded[open] > summary > .icon { rotate: 90deg; }
 .load-failed { display: grid; justify-items: start; gap: .5rem; }
 .load-failed > * { margin: 0; }
+/* In a part of a page (a lane, a panel section, a dialog): the message and its button on one line where they fit. */
+.load-failed.inline { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.load-failed.inline > .notice { flex: 1 1 14rem; min-inline-size: 0; padding-block: .375rem; }
 /* The grants of a plan: the mark for a broad one keeps its shape and takes a line of its own (P23-020). */
 .grants .badge.broad { display: block; inline-size: fit-content; margin: .25rem 0 0; padding: .125rem .5rem; border-radius: var(--radius-sm); text-align: start; white-space: normal; }
 /* Fixed columns: a long command under Only must not squeeze Why to a sliver. */
@@ -811,7 +869,11 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
   .dash-grid.editing .tile { padding: .125rem .375rem; border-radius: var(--radius-sm); cursor: default; touch-action: auto; }
   .tile-title, .resize, .dash-wide { display: none; }
   .dash-narrow { display: block; } }
-button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
+/* Unavailable but still focusable (its reason is said when pressed or in a tooltip): readable, so only slightly faded;
+   a filled primary swaps its fill for a mix with the surface under an ink label, which keeps AA. :disabled stays at 50%. */
+button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
+:is(button:not([class]), a.button:not(.secondary, .quiet))[aria-disabled="true"] { opacity: 1; background: color-mix(in srgb, var(--accent) 45%, var(--overlay-bg)); color: var(--ink); }
+:is(button:not([class]), a.button)[aria-disabled="true"]:hover { filter: none; }
 .public-page { --edge: clamp(1rem, 4vw, 3rem); max-width: 80rem; margin-inline: auto; padding: var(--edge); }
 /* The lanes start under the title and scroll out under the page's own edge, never past it. */
 @media (min-width: 651px) {
@@ -885,19 +947,18 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .picked li { display: inline-flex; align-items: center; gap: .2rem; padding-inline-start: .6rem; border: 1px solid var(--control-line); border-radius: 999px; background: var(--panel); }
 .picked button { min-height: max(32px, var(--target)); min-inline-size: var(--hit); padding: 0 .55rem; }
 .picker-options { position: absolute; z-index: 4; inset: 100% 0 auto; max-height: 16rem; overflow-y: auto; list-style: none; margin: 4px 0 0; padding: .3rem;
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / .14); font-weight: 500; }
-.picker-options li { padding: .5rem .6rem; border-radius: 6px; cursor: pointer; }
-.picker-options li[aria-selected="true"]::before { content: "\2713  "; }
-.picker-options li.picker-group { padding-block: .5rem .125rem; color: var(--muted); font-size: var(--text-sm); font-weight: 500; cursor: default; }
+  background: var(--overlay-bg); border: 0; border-radius: var(--radius-md); box-shadow: var(--overlay); font-weight: 500; }
+.picker-options li { display: flex; align-items: center; min-block-size: var(--row); padding: 0 .6rem; border-radius: var(--radius-sm); cursor: pointer; }
+.picker-options li[aria-selected="true"]::before { content: "\2713"; margin-inline-end: .5em; }
+.picker-options li.picker-group { min-block-size: 0; padding-block: .5rem .125rem; color: var(--muted); font-size: var(--text-sm); font-weight: 500; cursor: default; }
 .picker-options li.active { outline: 2px solid var(--focus); outline-offset: -2px; }
-a.button { display: inline-flex; align-items: center; min-height: var(--target); padding: .6rem 1rem; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-weight: 620; text-decoration: none; }
 .notes { list-style: none; margin: 0; padding: 0; }
 .import-form { max-width: 48rem; }
 /* Long unbroken cells (a title without spaces) wrap instead of widening the page. */
 .import-table th[scope=row], .import-table td.text { overflow-wrap: anywhere; }
 
 /* v0.8 (V8-4): checklist progress, reference chips, board background images (ADR 0060, 0061). */
-.checklist { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.checklist { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
 .checklist progress { width: 3.5rem; height: .45rem; accent-color: var(--accent); }
 /* Part of the line it is in: a long title wraps with the sentence instead of making a box of its own (P13-015). */
 .issue-ref { padding: 0 .4rem; box-decoration-break: clone; -webkit-box-decoration-break: clone; border: 1px solid var(--line); border-radius: 6px; background: var(--rail); }
@@ -924,15 +985,24 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 a.key-title { gap: .35em; }
 .key-title code { flex: none; white-space: nowrap; }
 /* Issue keys in lists read as tracker keys, not code. */
-.issues td > code { font: 500 .857rem var(--body); color: var(--muted); letter-spacing: .02em; white-space: nowrap; }
+.issues td > code { font: 500 var(--text-sm) var(--body); color: var(--muted); letter-spacing: .02em; white-space: nowrap; }
 .view-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-block-end: 1rem; box-shadow: inset 0 -2px var(--divider); }
 .view-bar .tabs { margin-block-end: 0; box-shadow: none; }
 #board-title, #view-title { font-size: 1.15rem; }
 /* What is read out stays at the window's corner, so it never makes the page taller. */
 #announcer { position: fixed; inset: 0 auto auto 0; }
-/* Announcements (copy, move, trash) also show briefly as a toast, in the top layer. */
-.toast { inset: auto 1rem 1rem auto; max-width: min(28rem, calc(100vw - 2rem)); margin: 0; padding: .5rem .75rem;
-  background: var(--panel); color: var(--ink); border: 0; border-radius: var(--radius-lg); box-shadow: var(--overlay); }
+/* Announcements (copy, move, trash) also show as a toast, in the top layer (announce.tsx). A confirmation leaves by
+   itself; a failure ([data-failure]) stays, with a danger edge (not colour alone: its words say what failed) and a close
+   button. It slides in and out a few pixels; its colours are final from the first frame. */
+.toast { inset: auto 1rem 1rem auto; max-width: min(28rem, calc(100vw - 2rem)); margin: 0; padding: .5rem .75rem; overflow-wrap: anywhere;
+  background: var(--overlay-bg); color: var(--ink); border: 0; border-radius: var(--radius-md); box-shadow: var(--overlay);
+  translate: 0 .5rem; transition: translate var(--fast) var(--ease), display var(--fast) allow-discrete, overlay var(--fast) allow-discrete; }
+.toast:popover-open { display: flex; align-items: start; gap: .5rem; translate: 0 0; }
+@starting-style { .toast:popover-open { translate: 0 .5rem; } }
+.toast[data-failure] { border-inline-start: 3px solid var(--danger); }
+.toast-close { display: none; flex: none; place-items: center; min-inline-size: var(--hit); min-block-size: var(--hit); margin: calc((1.43em - var(--hit)) / 2) -.25rem; padding: 0; color: var(--muted); }
+.toast[data-failure] > .toast-close { display: grid; }
+.toast-close::before { content: "\00d7" / ""; font-size: var(--text-lg); line-height: 1; }
 /* Filter bar (V12-2): chips combine with AND; each opens a popover editor in the top layer. */
 .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .75rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; margin: 0; padding: 0; }
@@ -943,7 +1013,10 @@ a.key-title { gap: .35em; }
 /* A saved view's own filter (A17-14 e): fixed chips, dashed and muted so they read apart from the reader's removable ones. */
 .chip.saved-chip { border-style: dashed; padding: .2rem .75rem; color: var(--muted); max-width: 24rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .popover { margin: 0; padding: .75rem; width: min(22rem, calc(100vw - 16px)); max-height: 70svh; overflow: auto;
-  border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); color: var(--ink); box-shadow: var(--overlay); }
+  border: 0; border-radius: var(--radius-md); background: var(--overlay-bg); color: var(--ink); box-shadow: var(--overlay); }
+/* Everything that floats is the same surface: --overlay-bg, no border, --radius-md, the --overlay shadow (dialogs:
+   --radius-xl and the dialog shadow). A shadow is not drawn in forced colours, so there the surface gets an edge. */
+@media (forced-colors: active) { :is(.popover, .menu, .picker-options, .toast):not(:focus-visible) { outline: 1px solid CanvasText; outline-offset: -1px; } }
 .popover .picker-options { position: static; margin-top: .25rem; }
 .filter-fields { display: grid; }
 .filter-fields button { justify-content: start; text-align: start; color: var(--ink); }
@@ -1025,7 +1098,7 @@ a.key-title { gap: .35em; }
 /* 2.0 (V20-4): the Epics and epic pages (ADR 0083). */
 .epics li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
 .epics li > a { flex: 1 1 16rem; }
-.progress { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.progress { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
 .progress progress { width: 6rem; height: .5rem; accent-color: var(--accent); }
 
 /* v2.1 (V21-4, ADR 0084): one-line issue rows, grouped by status with counted, collapsible headers. */

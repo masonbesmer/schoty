@@ -2,6 +2,7 @@ import { BlockedIcon, defaultStatusColor, onColor, PriorityIcon, StatusIcon, Typ
 import type { CSSProperties } from "react";
 import { shortDate } from "./dates.ts";
 import { priorityLabel, typeName, workflowStatus, type Issue, type ProjectIssueType, type WorkflowStatus } from "./issues.ts";
+import { PersonIcon } from "./icons/issue-chrome.tsx";
 import { tip } from "./tooltip.ts";
 
 /**
@@ -58,14 +59,25 @@ export function Avatars({ names, full = names, limit = 3, named = false }: { nam
   </span>;
 }
 
+/**
+ * Someone who may not be named here (hidden from this reader, or deleted): the neutral avatar with a person glyph, never
+ * initials made from "Name not shown" or a "?". `size` as for any avatar: "sm" 20px, none 24px, "lg" 28px. Decoration only:
+ * the text beside it says who it is not.
+ */
+export const UnknownAvatar = ({ size, className }: { size?: "sm" | "lg"; className?: string }) =>
+  <span className={["avatar", "unknown", size, className].filter(Boolean).join(" ")} aria-hidden="true"><PersonIcon /></span>;
+
+/** One of four tones, from the name, so a label keeps its colour wherever it is drawn (labels have no colour of their own): `data-tone` on a chip or a dot. */
+export const labelTone = (name: string) => { let sum = 0; for (let at = 0; at < name.length; at++) sum += name.charCodeAt(at); return sum % 4; };
+
 /** Label chips, each name once (a project's and the workspace's may share one), at most `limit` and then "+n" with the others in its tooltip. */
 export function LabelChips({ names: all, limit = Infinity }: { names: string[]; limit?: number }) {
   const names = [...new Set(all)];
   if (names.length === 0) return null;
   const rest = names.slice(limit);
   return <span className="label-chips"><span className="visually-hidden">Labels: </span>
-    {names.slice(0, limit).map((name, at) => <span key={at} className="label-chip">{name}</span>)}
-    {rest.length > 0 && <span className="label-chip" {...tip(rest.join(", "))}>+{rest.length}<span className="visually-hidden"> more: {rest.join(", ")}</span></span>}
+    {names.slice(0, limit).map((name, at) => <span key={at} className="label-chip" data-tone={labelTone(name)}>{name}</span>)}
+    {rest.length > 0 && <span className="label-chip more" {...tip(rest.join(", "))}>+{rest.length}<span className="visually-hidden"> more: {rest.join(", ")}</span></span>}
   </span>;
 }
 

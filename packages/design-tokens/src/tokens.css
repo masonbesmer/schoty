@@ -39,6 +39,12 @@
   --accent-tint: color-mix(in srgb, var(--accent) 14%, var(--panel));
   --selection: color-mix(in srgb, var(--accent) 24%, var(--panel));
   --accent-text: color-mix(in srgb, var(--accent) 80%, var(--ink));
+  /* The current item of a set (the view shown, the page open): an inset accent edge around a compact item (a switch
+     segment, a strip tab, a pressed toolbar button) with --accent-text on --accent-subtle, or an accent bar at the start
+     edge of a row (navigator, settings nav, a suggestion) with ink text at weight 500. Both are box-shadows, so neither
+     changes the box; never a weight change alone. */
+  --current-ring: inset 0 0 0 1px var(--accent);
+  --current-bar: inset 2px 0 0 0 var(--accent);
   --focus: light-dark(#2f7cf6, #85b8ff);
   --danger: light-dark(#b42318, #fd9891);
   --danger-subtle: light-dark(#fef3f2, #3a1c1a);
@@ -66,12 +72,13 @@
   --status-done-fg: light-dark(#216e4e, #7ee2b8);
   --status-canceled-bg: light-dark(#f1f2f4, #2c333a);
   --status-canceled-fg: light-dark(#44546f, #9fadbc);
-  /* Status category marks (icons, column rules): one colour per category, the same in every view. */
-  --cat-backlog: light-dark(#8a909b, #7d8491);
+  /* Status category marks (icons, column rules): one colour per category, the same in every view; each keeps 3:1 on the
+     panel, the lane and the canvas, and on a hovered row of the panel or the lane (tokens.test.ts). */
+  --cat-backlog: light-dark(#7d8490, #7d8491);
   --cat-todo: light-dark(#697080, #a3a9b5);
   --cat-active: light-dark(#2f6fde, #6ea4ff);
   --cat-done: light-dark(#1f8a5b, #4cc38a);
-  --cat-canceled: light-dark(#8a909b, #7d8491);
+  --cat-canceled: light-dark(#7d8490, #7d8491);
   /* Elevation, three steps, each with a hairline so it holds in dark mode: cards being dragged or hovered, popovers and
      menus, dialogs. --raised and --overlay are the older names. */
   --shadow-1: 0 1px 2px light-dark(rgb(15 23 42 / .08), rgb(0 0 0 / .4)), 0 0 0 1px light-dark(rgb(15 23 42 / .06), rgb(255 255 255 / .05));
@@ -80,6 +87,9 @@
   --raised: var(--shadow-1);
   --overlay: var(--shadow-2);
   --backdrop: light-dark(rgb(15 23 42 / .32), rgb(0 0 0 / .6));
+  /* The canvas as it looks under the backdrop (the same wash, opaque): for the part of the window a backdrop cannot
+     cover, the scrollbar's reserved strip (styles.css). Keep the two in step. */
+  --backdrop-canvas: light-dark(color-mix(in srgb, rgb(15 23 42) 32%, var(--canvas)), color-mix(in srgb, rgb(0 0 0) 60%, var(--canvas)));
   /* Radius: controls and chips, cards and panels, dialogs. --radius and --radius-lg are the older names. */
   --radius-sm: 4px;
   --radius: 6px;
@@ -102,8 +112,20 @@
   --text-xl: 1.429rem;
   --text-2xl: 1.714rem;
   /* 28px controls for a mouse (2rem of the 14px root), 44px for touch (docs/06 responsive touch targets). Header, navigator
-     and view-switch controls use max(32px, var(--target)). */
+     and view-switch controls use --target-lg. */
   --target: 2rem;
+  /* One CSS pixel at the default 14px text size (styles.css uses the same name): sizes below are multiples of it. */
+  --px: calc(1rem / 14);
+  /* The larger control, 32px: the view header, the navigator's New issue and a dialog's footer buttons. */
+  --target-lg: max(calc(32 * var(--px)), var(--target));
+  /* One row of a list of choices (menu, picker, select popup, suggestions, palette): 32px, 44px for touch. */
+  --row: max(calc(32 * var(--px)), var(--target));
+  /* Avatars: cards, sub-issues and chips; list rows and the navigator; activity, select popups and the issue view. The
+     initials of the two smaller ones are the one text size under --text-xs (ADR 0186); the largest uses --text-xs. */
+  --avatar-sm: calc(20 * var(--px));
+  --avatar-md: calc(24 * var(--px));
+  --avatar-lg: calc(28 * var(--px));
+  --avatar-initials: calc(10 * var(--px));
   /* The least hit area of something drawn smaller or without a box of its own: a standalone link, a checkbox, an icon in a
      row. 24px (WCAG 2.5.8), 44px for touch. */
   --hit: 24px;

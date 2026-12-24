@@ -106,8 +106,8 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
 
 /** Copies text and announces `done`; the clipboard API exists only on secure origins (https or localhost). */
 export function copy(text: string, done: string) {
-  if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${text}`); return; }
-  navigator.clipboard.writeText(text).then(() => { announce(done); }, () => { announce(`Could not copy. ${text}`); });
+  if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${text}`, { failure: true }); return; }
+  navigator.clipboard.writeText(text).then(() => { announce(done); }, () => { announce(`Could not copy. ${text}`, { failure: true }); });
 }
 
 /** Who approved the issue's current status (ADR 0055). */
@@ -139,7 +139,7 @@ export function useFollowItems(issue: Issue | undefined, canApprove: boolean): I
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/watch", { params: { path: { workspace, issue: id } }, signal })).watching,
   });
   if (!issue) return [];
-  const fail = (error: unknown) => { announce(message(error)); };
+  const fail = (error: unknown) => { announce(message(error), { failure: true }); };
   const approve = async (yes: boolean) => {
     const params = { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } };
     const result = yes ? await api.POST("/workspaces/{workspace}/issues/{issue}/approvals", { params }) : await api.DELETE("/workspaces/{workspace}/issues/{issue}/approvals/mine", { params });
@@ -164,15 +164,23 @@ export function useFollowItems(issue: Issue | undefined, canApprove: boolean): I
   ];
 }
 
+/** Where a Menu opens: its top left corner, or with `end` its top right corner (the menu then extends towards the start). */
+export type MenuPoint = { x: number; y: number; end?: boolean };
+
 /** A button that opens a Menu under itself; closing with focus returns it to the button (account, workspace, project and board menus). */
-/** `beside` opens the menu to the right of the button, bottom-aligned (the rail's account menu, ADR 0086), instead of below it. */
-export function useMenuButton(beside = false) {
+/**
+ * `beside` (or `true`) opens the menu to the right of the button, bottom-aligned (the rail's account menu, ADR 0086), instead
+ * of below it. `end` opens it below the button ending at the button's end edge, for a button at the right end of a column,
+ * whose menu would otherwise hang over what is beside the column. The default starts at the button's start edge.
+ */
+export function useMenuButton(how: boolean | { beside?: boolean; end?: boolean } = false) {
+  const { beside = false, end = false } = typeof how === "boolean" ? { beside: how } : how;
   const button = useRef<HTMLButtonElement>(null);
-  const [at, setAt] = useState<{ x: number; y: number }>();
+  const [at, setAt] = useState<MenuPoint>();
   const close = (focus: boolean) => { setAt(undefined); if (focus) button.current?.focus(); };
   const toggle = () => {
     const rect = button.current?.getBoundingClientRect();
-    setAt(at || !rect ? undefined : beside ? { x: rect.right + 8, y: rect.bottom } : { x: rect.left, y: rect.bottom + 4 });
+    setAt(at || !rect ? undefined : beside ? { x: rect.right + 8, y: rect.bottom } : end ? { x: rect.right, y: rect.bottom + 4, end: true } : { x: rect.left, y: rect.bottom + 4 });
   };
   return { button, at, close, toggle, props: { ref: button, type: "button", "aria-haspopup": "menu", "aria-expanded": Boolean(at), onClick: toggle } as const };
 }
@@ -187,7 +195,7 @@ async function download(workspace: string, issue: Issue) {
     anchor.download = `${issue.key}.md`;
     anchor.click();
     URL.revokeObjectURL(url);
-  } catch (error) { announce(`Could not download ${issue.key}: ${message(error)}`); }
+  } catch (error) { announce(`Could not download ${issue.key}: ${message(error)}`, { failure: true }); }
 }
 
 function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
@@ -237,7 +245,7 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
  * (the caller gives focus back) and a press outside it with `onClose(false)`. A press on `trigger` is left to the trigger.
  */
 export function Menu({ label, at, trigger, onClose, children }: {
-  label: string; at: { x: number; y: number }; trigger: RefObject<HTMLElement | null>; onClose: (focus: boolean) => void; children: ReactNode;
+  label: string; at: MenuPoint; trigger: RefObject<HTMLElement | null>; onClose: (focus: boolean) => void; children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: at.x, top: at.y });
@@ -253,7 +261,7 @@ export function Menu({ label, at, trigger, onClose, children }: {
       const now = button?.getBoundingClientRect();
       const area = visibleArea();
       setPlace({
-        left: fit(at.x + (now && from ? now.left - from.left : 0), menu.offsetWidth, area.left + 4, area.right - 4),
+        left: fit(at.x - (at.end ? menu.offsetWidth : 0) + (now && from ? now.left - from.left : 0), menu.offsetWidth, area.left + 4, area.right - 4),
         top: fit(at.y + (now && from ? now.top - from.top : 0), menu.offsetHeight, area.top + 4, area.bottom - 4),
       });
     };
