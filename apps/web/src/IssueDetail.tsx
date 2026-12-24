@@ -24,7 +24,7 @@ import { AsideIcon, CloseIcon, LinkIcon } from "./icons/issue-chrome.tsx";
 import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import "./css/issue-chrome.css";
 import "./css/issue-view.css";
-import { Loading } from "./loading.tsx";
+import { Loading, PageLoading } from "./loading.tsx";
 import { focusAfter, focusOn } from "./focus.ts";
 import { useRestore, useTrash } from "./trash.ts";
 import { UnsentTexts } from "./UnsentTexts.tsx";
@@ -306,7 +306,7 @@ export function IssueView({ reference }: { reference: string }) {
       {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />}
     </div> : <div className="issue-column">
       {gone ? <Gone reference={reference} last={last} /> : issue.error && <Alert>{message(issue.error)}</Alert>}
-      {issue.isPending && <Loading>Loading issue…</Loading>}
+      {issue.isPending && <PageLoading>Loading issue…</PageLoading>}
     </div>}
   </section>;
 }

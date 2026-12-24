@@ -6,7 +6,7 @@ import { useKey } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { useChanges } from "./changes.ts";
 import { formatDateTime } from "../time.ts";
-import { Loading } from "../loading.tsx";
+import { PageLoading } from "../loading.tsx";
 import { announce } from "../announce.tsx";
 import { TableScroll } from "../Table.tsx";
 
@@ -39,7 +39,7 @@ export function Backups() {
     refetchInterval: (query) => query.state.data?.runs.some((r) => r.state === "queued" || r.state === "running") ? 5000 : false,
   });
   const st = status.data;
-  if (!st) return status.error ? <Alert>{message(status.error)}</Alert> : <Loading>Loading backups…</Loading>;
+  if (!st) return status.error ? <Alert>{message(status.error)}</Alert> : <PageLoading>Loading backups…</PageLoading>;
   const active = st.runs.some((r) => r.state === "queued" || r.state === "running");
   // With nothing to run it, a schedule could be saved but not turned on (P24-009); one that is on can still be turned off.
   const locked = !st.available && !st.settings.enabled;

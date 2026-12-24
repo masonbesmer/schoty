@@ -8,7 +8,7 @@ import { counted } from "../naming.ts";
 import { formatDateTime } from "../time.ts";
 import { TokenNotice, useAdminAction } from "./common.tsx";
 import { useChanges } from "./changes.ts";
-import { Loading } from "../loading.tsx";
+import { PageLoading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
 
 type User = components["schemas"]["AdminUser"];
@@ -56,7 +56,7 @@ export function Users({ self }: { self: string }) {
     <h2 id="users-title">People</h2>
     <p className="muted">Every change is recorded in the instance audit log.</p>
     <Alert>{error}</Alert>
-    {!users ? !error && <Loading>Loading people…</Loading> : <>
+    {!users ? !error && <PageLoading>Loading people…</PageLoading> : <>
       <div className="inline-form people-filters" role="search" aria-label="Find people">
         <label className="field"><span>Name or email</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }} /></label>
         <label className="field"><span>Show</span><select value={show} onChange={(event) => { setShow(event.target.value as Show); setLimit(PAGE); }}>

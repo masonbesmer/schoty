@@ -3255,3 +3255,25 @@ The operator asked in chat on 2026-12-23: "merge it and run the release". #80 wa
 ## Issues page table rows (2026-12-23, Claude Code)
 
 Branch `design/backlog-row-density`: the project's Issues page draws table rows with the description's first words under the title (ADR 0183); other lists keep ADR 0165's rows. Evidence: web typecheck and `eslint src` clean; unit tests 309 of 316 pass on Windows, the 7 failures being the time-zone tests in `dates`, `layout` and `time` that fail there without this change too (Git Bash does not give Node `TZ=Europe/Berlin`); checked by hand at 1900, 1280 and 820px against a local 4.0.0 instance seeded with `qa/seed`. Not run: Playwright (its Issues page baselines need refreshing). Next: refresh the baselines and run the E2E suite.
+
+## Issues page readable text, and full-page loading states (2026-12-24, Claude Code)
+
+Branch `claude/keen-goldberg-hrl4k3`, after two operator reviews of the nightly build on 2026-12-24.
+
+- **ADR 0184.** On the project's Issues page nothing is under 13px or in `--faint`; the description is 14px, at most
+  75ch; the title is 600; columns are sized for 13px; the page column is 84rem with fewer than two property columns and
+  112rem with more. Fixed on the way: the Created column name stayed when its column dropped (52–68rem).
+- **ADR 0185.** A page that waits fills the content area: `PageLoading` (a centred 2.5rem spinner over 16px text) or a
+  skeleton of the page (`SkeletonRows`, `SkeletonBoard`). `Loading` stays for parts of a page.
+
+Evidence, on claudebox: web typecheck and `eslint src` clean; unit tests 316 of 316. Checked by hand with a local Vite
+preview against the dev instance's data (a 3.1.0 build, through a proxy that maps `/api/v4` to `/api/v2`): the Issues
+page at 2000, 1440, 1280, 1000, 820 and 390px in light and dark, All and Backlog, with hover, focus and a selection;
+loading states (API reads held back) for the Issues page, a board's columns, an issue, the projects page, the inbox
+and the sign-in card. Computed sizes on the Issues page: title and description 14px, everything else 13px, avatar
+initials 11px.
+
+Not run: Playwright (its Issues page and loading baselines need refreshing); Safari, Firefox, a screen reader, a real
+phone. Not changed: other lists' 12px second line (ADR 0165) and the app's 12px form labels, which the bulk bar uses.
+
+Next: refresh the visual baselines; decide whether My work, saved lists and the other lists take ADR 0184's sizes.

@@ -18,7 +18,7 @@ import { IssueTable } from "./IssueTable.tsx";
 import { cardFieldsOf, defaultColumns, rowColumns } from "./display.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter } from "./filters.ts";
-import { Loading } from "./loading.tsx";
+import { SkeletonRows } from "./loading.tsx";
 import { focusAfter, pageHeading } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
 
@@ -129,7 +129,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
     </ViewHead>
     {groupGone && <p className="muted view-note">Not grouped: this view groups by {groupGone}.</p>}
     {results.error && <Alert>{message(results.error)}</Alert>}
-    {results.isPending && <Loading>Loading view…</Loading>}
+    {results.isPending && <SkeletonRows label="Loading view…" />}
     {results.data && items.length === 0 && <p>{filter ? "No issues match these filters." : "No issues match this view."}</p>}
     {items.length > 0 && (route.display === "table"
       ? <IssueTable issues={items} columns={columns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} partial={results.hasNextPage} />
