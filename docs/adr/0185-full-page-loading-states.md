@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-24
+- Amended by — ADR 0188 (more pages wait as one; skeletons are the real slots; one delay for one wait)
 - Amends — ADR 0164 (decision 6, scoped loading states)
 - Evidence — operator review, 2026-12-24, with a screenshot of the Issues page loading (a 14px spinner and "Loading
   issues…" in a corner over six short placeholder rows, in an otherwise empty 1700px panel): "I hate this loading

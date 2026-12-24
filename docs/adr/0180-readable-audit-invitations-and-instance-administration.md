@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-22
+- Amended by — ADR 0193 (no address for a service identity in Members; `/admin` is 72rem wide)
 - Amends — ADR 0054 (what the audit pages return), ADR 0082 (the purge record), ADR 0010 (invitations of a demoted issuer, listing), ADR 0032 (credential check, unreachable hosts), ADR 0053 (manifest refusals, review warning, delivery reasons), ADR 0066 and 0102 (how Account asks for the password)
 
 ## Context

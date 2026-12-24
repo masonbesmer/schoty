@@ -2,6 +2,8 @@
 
 - Status — Accepted
 - Date — 2026-12-24
+- Amended by — ADR 0187 (avatar initials are one token, 10px, and 11px in the 28px avatar); ADR 0189 (its text sizes
+  hold for every issue list; columns drop sooner where dates show)
 - Supersedes — ADR 0184, except its decision 7 (the Created column name drops with its column)
 - Amends — ADR 0183 (text sizes, column widths and where columns drop)
 - Evidence — operator review of ADR 0184 in production (nightly-c15c81a), 2026-12-24: "my problem with the current

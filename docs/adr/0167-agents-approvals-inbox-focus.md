@@ -2,6 +2,8 @@
 
 - Status — Accepted; amended by ADR 0174: each group of runs pages on its own and its count is complete; and by ADR 0178: what an approval card shows, queued runs need attention, centred column
 - Date — 2026-12-21
+- Amended by — ADR 0194 (requests by expiry, the lost run as a warning, no `--faint` facts, two-line inbox titles on a
+  phone)
 - Amends — ADR 0046 (agent runs dashboard), ADR 0113 (Approvals page), ADR 0133 (one design language); follows ADR 0166
 - Evidence — operator review of Agents (`page=agents`), Approvals (`page=approvals`) and Inbox (`page=inbox`) on the dev
   fixture: "These pages need a redesign. dont know where my eyes should go, that sort of thing", 2026-12-21

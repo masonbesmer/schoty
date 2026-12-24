@@ -2,7 +2,8 @@
 
 - Status — Accepted
 - Date — 2026-12-20
-- Amended by — ADR 0165 (§3, rows are always two lines), ADR 0176 (§3, §4, §5, §7)
+- Amended by — ADR 0165 (§3, rows are always two lines), ADR 0176 (§3, §4, §5, §7); ADR 0192 (§5: agenda on short touch
+  screens; §7: tinted bars, months on the axis); ADR 0194 (§6: Approve and Reject 1rem apart)
 - Amends — ADR 0084 (shell), ADR 0086 (navigator), ADR 0091 (board), ADR 0133 (one design language)
 - Evidence — operator report from an unfolded foldable iPhone ("site is very short… can't see very much"), 2026-12-20;
   a QA sweep of every page at 1000×540, 703×880 and 393×660 under touch emulation, and an Impeccable critique of the

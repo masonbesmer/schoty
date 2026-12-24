@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-22
+- Amended by — ADR 0191 (the conflict notice is a warning with two equal choices)
 - Amends — ADR 0085 (description conflicts), ADR 0111 (activity content), ADR 0088 (template values)
 
 ## Context

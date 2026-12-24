@@ -2,6 +2,8 @@
 
 - Status — Accepted
 - Date — 2026-12-21
+- Amended by — ADR 0189 (Epics and Milestones in the Issues page's column, My work 72rem); ADR 0192 (edges on progress
+  tracks, names never cut, pages without projects)
 - Amends — ADR 0083 (Epics, Milestones pages), ADR 0091 (rows: Epics, Milestones), ADR 0133 (BRD-14, BRD-15, IA-10)
 - Evidence — operator review of My work (`page=home`), a project's Epics tab and its Milestones tab on the dev fixture:
   "These pages need a redesign. feel barren, flat, dont know where my eyes should go", 2026-12-21

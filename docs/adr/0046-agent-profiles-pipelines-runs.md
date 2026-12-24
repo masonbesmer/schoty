@@ -2,6 +2,7 @@
 
 - Status — Accepted; amended by ADR 0141: usage without a cost is cost unknown, not a breach
 - Date — 2026-12-03
+- Amended by — ADR 0194 (the run page draws the stage graph only when a stage waits for another)
 
 ## Context
 

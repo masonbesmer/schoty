@@ -2,6 +2,8 @@
 
 - Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-12
+- Amended by — ADR 0187 (popup rows 32px, footer buttons 32px); ADR 0191 (dates that bound each other; the project's key
+  alone on a phone)
 
 ## Context
 

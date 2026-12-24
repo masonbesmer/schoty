@@ -3291,3 +3291,48 @@ of the list under 14px except avatar initials, no cut column but three label cel
 scroll.
 
 Not run: Playwright (the Issues page baselines need refreshing).
+
+## QA and design pass over the whole web app (ADR 0187 to 0195, 2026-12-24, Claude Code)
+
+The operator asked for a QA and design-polish pass on `develop` d311c32, and for decisions to be made and recorded while he
+was away. Branch `claude/qa-design-polish-pass-i0u36t`. Web only: no server, contract or iOS file changed.
+
+**How it was done.** Thirteen areas (shell, lists, issue view, board, planning, agents, project settings, administration,
+accessibility, consistency, load stability, regression, a code audit of the design system), some in two or three parts,
+were checked against the seeded dev instance at desktop, tablet and phone sizes, upright and on its side, in light and
+dark; a part of that grid was not run and the coverage lists say which. Other agents then checked every finding, before
+anything was changed. The fixes were made in 21 packages with one owner for each file.
+
+| Findings | Count |
+|---|---|
+| Checked | 442 (6 Major, 234 Minor, 167 Polish, 35 Question) |
+| To fix | 370, the 6 Major among them. 366 were fixed by changes of their own, 2 by another finding's change (R03-22, R10-1), 1 in the documentation (R13-15, one spacing grid), and 1 was left for later (R13-14, respelling every value with its token) |
+| Questions left for the operator | 31 |
+| Duplicates | 31 |
+| Not reproduced | 3 |
+| Intended, left | 2 |
+| Real, left for later | 4: a timeline axis that stays in view (R05-4), New dashboard as a dialog (R05-21), run rows that hold still under the pointer (R06-38), the scroll position after a reload (R11-5) |
+| Needs the server | 1: ids and field names in automation faults (R07b-8, `apps/server/internal/automation/definition.go`) |
+
+The six Major ones: a filter chip made the page wider than a phone; tables in posted comments lost their grid; a card
+could not be dropped under a short lane; a new API token's secret was drawn off screen; timeline bars were missing in
+forced colours; the Issues page stayed on its skeleton when the issue types could not be read.
+
+**What changed for a reader** is in ADR 0187 to 0195. `docs/06-web-design.md`, `apps/web/DESIGN.md` and its sidecar say
+what the code now does; the navigator rail, the tabs and other things in DESIGN.md that no longer existed are gone.
+
+**Layout shift**, measured on a local preview with a cold cache and with slow reads: 0.011 on desktop and 0.019 on a phone
+on the routes measured again, all of it the preview's own late stylesheet. Before, All issues had 0.35 and 0.50, My issues
+0.11 and 0.30, Account 0.067 and 0.181. Known to remain: a calendar or timeline that steps to another period on a slow
+connection changes its height once; long answers of the assistant move their dialog on a portrait phone.
+
+**Not done or not seen.**
+- Not run: a screen reader, Safari, Firefox, a real phone.
+- Never drawn on the test instance: public boards, two sign-in alternatives side by side, "Access changed" in the top bar,
+  Back up now with a target set. Creating a Git connection, and most kinds of agent requests and answers of the
+  assistant, were checked with prepared answers.
+- The install, upgrade, backup and authorization suites were not repeated; the run before 4.0.0 covers them.
+
+<!-- FINAL-CHECKS -->
+
+Next: the operator's review of the decisions; refresh the visual baselines with it.

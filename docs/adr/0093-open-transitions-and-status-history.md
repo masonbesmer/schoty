@@ -2,6 +2,7 @@
 
 - Status — Accepted 2026-12-18 (operator review); default amended by ADR 0097: open transitions are off where rules exist (migration 00067, creation and first publication of rules), and Settings warns when both are on
 - Date — 2026-12-14
+- Amended by — ADR 0191 (the section is called "Status history")
 
 ## Context
 

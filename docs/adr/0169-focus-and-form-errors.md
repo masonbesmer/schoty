@@ -2,6 +2,8 @@
 
 - Status — Accepted
 - Date — 2026-12-22
+- Amended by — ADR 0187 (`ask()` has a tone); ADR 0195 (focus after slow actions and Try again; the new page's name is
+  read out)
 - Amends — docs/06 (accessibility paragraph) and its A15-10 rule on which control a confirmation opens on
 
 ## Context

@@ -2,6 +2,8 @@
 
 - Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-16
+- Amended by — ADR 0187 (current item, neutral avatars, colours do not transition); ADR 0190 (unset properties of a card
+  stand in its corner); ADR 0193 (what a settings page is made of)
 - Supersedes — the colour values of ADR 0072 (palette) and ADR 0091 (Huly's colours); amends ADR 0084, 0086, 0088, 0089 and 0091 where they fix visual details
 - Evidence — `docs/ux-modernization/` (audits, decisions, screenshots list, final report)
 

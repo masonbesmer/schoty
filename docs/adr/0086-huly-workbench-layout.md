@@ -2,7 +2,8 @@
 
 - Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-12
-- Amended by — ADR 0117 (Enter in reply boxes and Edit comment)
+- Amended by — ADR 0117 (Enter in reply boxes and Edit comment); ADR 0191 (custom fields open beside their row; a
+  reply's Cancel stands beside Send)
 
 ## Context
 

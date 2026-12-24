@@ -2,6 +2,8 @@
 
 - Status — Accepted
 - Date — 2026-12-22
+- Amended by — ADR 0187 (§7: every failure message stays); ADR 0189 (§7: the page scrolls by the bulk bar's height); ADR
+  0190 (§2: a card moves with the answer); ADR 0192 (§9: agenda on short touch screens)
 - Amends — ADR 0074 (card fields), ADR 0036 and 0084 (bulk edit), ADR 0162 (§3 rows, §4 bulk dock, §5 calendar, §7 schedule
   toolbar), ADR 0165 (§4), ADR 0166 (the epic page, milestone actions)
 - Evidence — QA of `develop` f275947, 2026-12-22: findings P06, P07, P09, P10 and P15

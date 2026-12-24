@@ -2,6 +2,7 @@
 
 - Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
+- Amended by — ADR 0191 (sub-issue rows: 20px chips and avatars)
 
 ## Context
 

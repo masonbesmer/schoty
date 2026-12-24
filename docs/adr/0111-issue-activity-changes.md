@@ -2,6 +2,7 @@
 
 - Status — Accepted 2026-12-18 (operator review); amended by ADR 0177: attachment entries carry the file's name
 - Date — 2026-12-14
+- Amended by — ADR 0191 (consecutive description edits are drawn as one row)
 - Amends — ADR 0093 (activity values), ADR 0086 (Activity)
 
 ## Context

@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-22
+- Amended by — ADR 0193 (result columns; the palette's list keeps one height)
 - Amends — ADR 0019 (what a search result carries), ADR 0133 (the top bar's search and ⌘K)
 
 ## Context

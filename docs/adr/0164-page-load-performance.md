@@ -2,6 +2,8 @@
 
 - Status — Accepted
 - Date — 2026-12-21
+- Amended by — ADR 0188 (§7: one delay for one wait, the theme before the first paint; §8: parts wait while reads keep
+  landing)
 - Amends — ADR 0083 (status-category filters and default boards), ADR 0091 and ADR 0133 (loading text becomes a loading
   state), A08-2 (event-stream refetches)
 - Evidence — `apps/server/cmd/pagebench` and a cold-cache browser run, before and after, in
