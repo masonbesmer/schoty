@@ -35,7 +35,6 @@ import { columnsParam, groupParam, parseColumns, parseFieldColumns, parseFieldSo
 import { issueCount } from "./naming.ts";
 import { childrenFirst, readPages } from "./lists.ts";
 import { PageLoading, SkeletonRows } from "./loading.tsx";
-import { readPreference } from "./prefs.ts";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
 
@@ -731,7 +730,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       {groupGone && <p className="muted view-note">Not grouped: this page groups by {groupGone}.</p>}
       {list.error && <Alert>{message(list.error)}</Alert>}
       <Alert>{actions.error}</Alert>
-      {list.pending && <SkeletonRows label="Loading issues…" table wide={readPreference(`issues-wide:${project.id}`) === "true"} />}
+      {list.pending && <SkeletonRows label="Loading issues…" table />}
       {bulk && selected.size === 0 && <BulkSummary outcome={bulk} keys={keys} />}
       {selected.size > 0 && <BulkBar project={project} issues={chosen} hidden={list.ready ? chosen.filter((issue) => !shownIds.includes(issue.id)).length : 0}
         onAll={shownIds.some((id) => !selected.has(id)) ? () => { select(shownIds, true); } : undefined}

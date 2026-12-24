@@ -11,7 +11,7 @@ import { groupIssues, type FieldDefinition, type Grouping } from "./grouping.ts"
 import { rowColumns, type Column } from "./display.ts";
 import { categoryRank, docText, isLate, priorityLabel, useMilestonesOf, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { ruleReasons } from "./rules.ts";
-import { usePreference, writePreference } from "./prefs.ts";
+import { usePreference } from "./prefs.ts";
 import { href, navigate, rowClick, useRoute, follow } from "./route.ts";
 import { cut, tip } from "./tooltip.ts";
 import "./css/lists.css";
@@ -365,8 +365,6 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
   const row = (issue: Issue, index: number) => <Row key={issue.id} issue={issue} index={index} names={names} properties={properties} fields={fields} blocked={blocked}
     grouped={byStatus} parents={parents} selection={selection} backlog={backlog} table={table} />;
   const selecting = selection && selection.selected.size > 0 ? "" : undefined;
-  // The page column is as wide as its columns need (lists.css): with fewer than two property columns it stays narrow.
-  const wide = table && table.columns.length + fields.length > 1 ? "" : undefined;
   // Lists with more than one date fold their dates under the title much earlier (lists.css, P07-001).
   const dates = properties.includes("start-date") || properties.includes("updated-at") ? "" : undefined;
   const moves = backlog?.move ? "" : undefined;
@@ -375,14 +373,10 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
   const flat = groups.length === 1 && !groups[0]?.label;
   const shown = [...new Set(groups.filter((group) => flat || !folded(group)).flatMap((group) => group.issues.map((issue) => issue.id)))].join(" ");
   useEffect(() => { onShown?.(shown ? shown.split(" ") : []); }, [shown, onShown]);
-  // The page's skeleton (loading.tsx) takes the width the list last had, so the header does not move when the rows arrive.
-  const projectId = project?.id;
-  const listed = issues.length > 0;
-  useEffect(() => { if (tabled && projectId && listed) writePreference(`issues-wide:${projectId}`, wide === "" ? "true" : undefined); }, [tabled, projectId, listed, wide]);
   if (flat) {
-    return <div className="issue-list" data-layout={table && "table"} data-wide={wide} data-selecting={selecting} data-dates={dates} data-moves={moves}>{head}<ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
+    return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves}>{head}<ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
   }
-  return <div className="issue-list" data-layout={table && "table"} data-wide={wide} data-selecting={selecting} data-dates={dates} data-moves={moves}>
+  return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves}>
     {head}
     {backlog?.reorder && <p id="backlog-help" className="visually-hidden">Press Alt with the up or down arrow key to move the focused issue in the backlog.</p>}
     {groups.map((group) => {
