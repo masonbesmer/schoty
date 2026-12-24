@@ -1,6 +1,6 @@
 # ADR 0184 — Issues page: no small grey text
 
-- Status — Accepted
+- Status — Superseded by ADR 0186 (2026-12-24), except decision 7 (the Created column name), which stays
 - Date — 2026-12-24
 - Amends — ADR 0183 (sizes, colours, widths and the page column of the table rows)
 - Evidence — operator review of the nightly build (5509070) on a 2000px-wide window, with a screenshot of a backlog of
