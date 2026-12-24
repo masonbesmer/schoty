@@ -1,7 +1,7 @@
 import { StatusIcon } from "@schoty/design-tokens";
 import { formatDateTime } from "./time.ts";
 import { tip } from "./tooltip.ts";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { api, data } from "./api.ts";
 import { useKey, useScope, type Issue } from "./issues.ts";
@@ -30,7 +30,7 @@ export function StatusHistory({ issue }: { issue: Issue }) {
   const history = useQuery({
     queryKey: key("issue", issue.id, "status-history", issue.version),
     // A new version asks again; the rows it replaces stay meanwhile, so the section does not blink away on every edit.
-    placeholderData: (previous) => previous,
+    placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/status-history", {
       params: { path: { workspace, issue: issue.id } }, signal,
     })),

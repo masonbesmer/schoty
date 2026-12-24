@@ -44,14 +44,16 @@ const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2
   .map((word) => letters.segment(word)[Symbol.iterator]().next().value?.segment ?? "").join("").toUpperCase() || "?";
 
 /**
- * Assignee avatars (initials), at most `limit` and then "+n". The avatars are decoration: the names are
+ * Assignee avatars (initials), at most `limit` circles, the last of them "+n" when there are more people. The avatars are decoration: the names are
  * visible beside them (`named`) or else read out from hidden text, and each avatar's tooltip names the person.
  * `full` gives the people's full names for initials and tooltips where `names` says "You".
  */
 export function Avatars({ names, full = names, limit = 3, named = false }: { names: string[]; full?: string[]; limit?: number; named?: boolean }) {
   if (names.length === 0) return named ? <>—</> : null;
-  const shown = full.slice(0, limit);
-  const rest = full.slice(limit);
+  // The counter takes one of the places (a face always stays), so the group keeps its column's width (R02-9).
+  const kept = full.length > limit ? Math.max(1, limit - 1) : limit;
+  const shown = full.slice(0, kept);
+  const rest = full.slice(kept);
   return <span className="avatars">
     {shown.map((name, at) => <span key={at} className="avatar" {...tip(name)} aria-hidden="true">{initials(name)}</span>)}
     {rest.length > 0 && <span className="avatar" {...tip(rest.join(", "))} aria-hidden="true">+{rest.length}</span>}

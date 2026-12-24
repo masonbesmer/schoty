@@ -144,7 +144,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
     </ViewHead>
     {groupGone && <p className="muted view-note">Not grouped: this view groups by {groupGone}.</p>}
     {results.error && <LoadFailed what="This view’s issues" error={results.error} onRetry={() => results.refetch()} busy={results.isFetching} />}
-    {!results.error && !drawn && (tabled ? <div><SkeletonRows label="Loading view…" /></div> : <SkeletonRows label="Loading view…" />)}
+    {!results.error && !drawn && (tabled ? <div><SkeletonRows label="Loading view…" /></div> : <SkeletonRows label="Loading view…" grouped={view.display.grouping !== "none"} />)}
     {drawn && !results.error && items.length === 0 && (filter
       ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>
         Change the filters, or clear them to see everything this view finds.</EmptyState>
@@ -153,7 +153,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
       ? <IssueTable issues={items} columns={columns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} partial={results.hasNextPage} />
       : <IssueRows issues={items} properties={view.display.columns.length > 0 ? view.display.columns : rowColumns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping}
         groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} partial={results.hasNextPage} />)}
-    <LoadMore query={results} rows=".issue-rows .row-title > a, .issues .title-cell a" />
+    {drawn && <LoadMore query={results} rows=".issue-rows .row-title > a, .issues .title-cell a" />}
     {editing && <ViewSharing view={view} onClose={() => { setEditing(false); }} />}
   </section>;
 }

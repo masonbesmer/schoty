@@ -221,7 +221,7 @@ test("board: dragging a card into a column whose transition needs approvals name
   await emptyBoard(owner, workspace, project, `Approvals board ${run}`);
   await settled(owner);
   // A personal board's columns come from the project chosen here; the task type follows the Approval flow.
-  const empty = owner.locator("form", { has: owner.getByRole("heading", { name: "Add columns" }) });
+  const empty = owner.locator("form", { has: owner.getByRole("heading", { name: "This board has no columns yet" }) });
   await empty.getByRole("combobox", { name: "Project" }).selectOption(project);
   await empty.getByRole("button", { name: "Add status columns" }).click();
   const column = (name: string) => owner.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });

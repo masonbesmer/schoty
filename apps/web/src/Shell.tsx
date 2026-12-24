@@ -40,6 +40,7 @@ import { href, navigate, useRoute, type Route, follow } from "./route.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
 import "./css/navigator.css";
 import { focusAfter, pageHeading } from "./focus.ts";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { PageLoading } from "./loading.tsx";
 import { LazyEditor, lazyComponent } from "./chunk.tsx";
 import { Elsewhere, NotAvailable } from "./NotAvailable.tsx";
@@ -80,6 +81,21 @@ function WorkspaceSwitcher({ workspaces, current }: { workspaces: Workspace[]; c
       {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select>
   </label>;
+}
+
+/** An address that names a workspace the reader cannot open: NotAvailable's shape (which needs a workspace), and the ones they can (R01-9). */
+function WorkspaceNotAvailable({ workspaces }: { workspaces: Workspace[] }) {
+  const link = (item: Workspace, label: string, className?: string) =>
+    <a className={className} href={href({ workspace: item.id })} onClick={(event) => { follow(event, { workspace: item.id }); }}>{label}</a>;
+  const [only, more] = workspaces;
+  return <div className="not-available">
+    <h1>Workspace not available</h1>
+    <Alert>This workspace is not available. It was deleted, or you are not a member of it.</Alert>
+    {only && !more ? <p>{link(only, `Open ${only.name}`, "button")}</p> : <>
+      <p>Your workspaces:</p>
+      <ul>{workspaces.map((item) => <li key={item.id}>{link(item, item.name)}</li>)}</ul>
+    </>}
+  </div>;
 }
 
 /** The workspace at the top of the navigator (ADR 0168): its initials and name, opening the workspaces as a menu. */
@@ -328,7 +344,7 @@ function NavigatorOutline({ open, collapsed, badge, account, version, failed = f
         <hr className="nav-divider" />
         <div className="nav-group-head"><button type="button" className="nav-group-toggle" aria-expanded="true"><NavIcon name="expand" /><span className="nav-pill">Your projects</span></button>
           {shape.project && <span className="nav-tool"><NavIcon name="plus" /></span>}</div>
-        {[70, 55, 62].map((width) => <div key={width} className="nav-project-row"><span className="project-tile" /><span className="skeleton-line" style={{ inlineSize: `${String(width)}%` }} /></div>)}
+        {failed ? <p className="muted nav-empty">Projects could not be loaded.</p> : [70, 55, 62].map((width) => <div key={width} className="nav-project-row"><span className="project-tile" /><span className="skeleton-line" style={{ inlineSize: `${String(width)}%` }} /></div>)}
       </div>
       <div className="nav-foot">
         <span inert><RowOutline icon="settings" label="Settings" /></span>
@@ -341,6 +357,9 @@ function NavigatorOutline({ open, collapsed, badge, account, version, failed = f
 /** The splitter's place while the navigator loads, so the content card does not move when it arrives. */
 const SplitterOutline = () => <div className="resizer" />;
 
+/** What every stage before a page says, the words of index.html: they do not change under the spinner (R01-4). */
+export const booting = "Loading Schoty…";
+
 /** The content card while the shell loads: what is loading, or why it failed. */
 const ContentOutline = ({ children }: { children: ReactNode }) =>
   <div className="content"><main className="workspace-main" id="main-content">{children}</main></div>;
@@ -349,7 +368,7 @@ const ContentOutline = ({ children }: { children: ReactNode }) =>
  * The whole shell before the session or the workspace list is known (ADR 0164): the top bar, navigator and content card
  * where they will be, sized from the stored navigator preferences, instead of a centred card or a page without a navigator.
  */
-export function ShellOutline({ account, label, version }: { account?: ReactNode; label: string; version?: string | undefined }) {
+export function ShellOutline({ account, version }: { account?: ReactNode; version?: string | undefined }) {
   const [sidebar] = usePreference("sidebar-width", "280");
   const [collapsedPreference] = usePreference("sidebar-collapsed", "false");
   const collapsed = useMedia(DRAWER_QUERY) || collapsedPreference === "true";
@@ -367,7 +386,7 @@ export function ShellOutline({ account, label, version }: { account?: ReactNode;
     <div className="workspace-layout" style={{ "--navigator-width": collapsed ? "0px" : `${sidebar}px` } as CSSProperties}>
       <NavigatorOutline open={false} collapsed={collapsed} account={inNav ? account : undefined} version={version} />
       {!collapsed && <SplitterOutline />}
-      <ContentOutline><PageLoading>{label}</PageLoading></ContentOutline>
+      <ContentOutline><PageLoading>{booting}</PageLoading></ContentOutline>
     </div>
   </div>;
 }
@@ -574,8 +593,8 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
     return <>
       <NavigatorOutline open={layout.navOpen} collapsed={layout.collapsed} badge={layout.badge} account={layout.account} version={layout.version} failed={Boolean(projects.error)} />
       {!layout.collapsed && !layout.overlay && <SplitterOutline />}
-      <ContentOutline>{projects.error ? <><Alert>{message(projects.error)}</Alert><button onClick={() => void projects.refetch()}>Retry</button></> :
-        <PageLoading>Loading projects…</PageLoading>}</ContentOutline>
+      <ContentOutline>{projects.error ? <><h1>{workspace.name}</h1><LoadFailed what="The projects" error={projects.error} onRetry={() => projects.refetch()} busy={projects.isFetching} /></> :
+        <PageLoading>{booting}</PageLoading>}</ContentOutline>
     </>;
   }
   const scope: Scope = { user: user.id, workspace: workspace.id, role: workspace.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
@@ -683,13 +702,12 @@ export function Shell({ user, version }: { user: Me; version: string }) {
     refetchInterval: (query) => query.state.data?.some((item) => item.requireTwoFactor === true && item.callerCompliant === false) ? 15_000 : false,
   }, client);
   const workspaces = workspaceList.data;
-  const error = workspaceList.error && !workspaces ? message(workspaceList.error) : "";
   // The upgrade notice sits above the content, so the shell waits for it rather than push the page down when it lands.
   const notices = useQuery({
     queryKey: ["schoty", user.id, "notices"],
     queryFn: async ({ signal }) => data(await api.GET("/me/notices", { signal })).items,
   }, client);
-  const pending = (!workspaces && !error) || notices.isPending;
+  const pending = (!workspaces && !workspaceList.error) || notices.isPending;
   const action = useAction();
   const route = useRoute();
   const workspace = route.workspace ? workspaces?.find((item) => item.id === route.workspace) : workspaces?.[0];
@@ -811,8 +829,8 @@ export function Shell({ user, version }: { user: Me; version: string }) {
   // goes, so the button stays in the top bar there (P28-020).
   const accountInNav = (Boolean(workspace) || pending) && !bare && !narrow && !overlay && !collapsed;
   const account = <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !bare ? openPalette : undefined} signOut={signOut} busy={action.busy} beside={accountInNav} />;
-  useTitle(workspace && !bare ? undefined : workspace?.name ?? "");
-  if (pending) return <ShellOutline account={account} label="Loading workspaces…" version={version} />;
+  useTitle(workspace && !bare ? undefined : workspace?.name ?? (!workspaces ? "" : workspaces.length === 0 ? "Get started" : "Workspace not available"));
+  if (pending) return <ShellOutline account={account} version={version} />;
 
   const shell = <div className="shell">
     <header className="toolbar" ref={toolbar}>
@@ -837,12 +855,9 @@ export function Shell({ user, version }: { user: Me; version: string }) {
         layout={{ navOpen, collapsed, overlay, palette, closePalette, theme, setTheme, version, dismiss: drawerOpen ? () => { setDrawerAt(undefined); } : undefined, sidebar: Number(sidebar),
           setSidebar: (next) => { setSidebar(String(next)); }, badge: <WorkspaceBadge workspaces={workspaces ?? []} current={workspace} />, account: accountInNav && account, signOut }} /> :
         <main className="workspace-main" id="main-content">
-          <h1>{workspaces?.length === 0 ? "Get started" : "Workspace"}</h1>
-          <Alert>{error}</Alert>
-          {error ? <button onClick={() => void workspaceList.refetch()}>Retry</button> :
-            !workspaces ? <PageLoading>Loading workspaces…</PageLoading> :
-            workspaces.length === 0 ? <><p>You haven’t joined a workspace. Create one below, or <a href="/invite">accept an invitation</a>.</p><CreateWorkspace /></> :
-              <p>This workspace is unavailable. Choose another workspace to continue.</p>}
+          {!workspaces ? <><h1>Workspaces</h1><LoadFailed what="Your workspaces" error={workspaceList.error} onRetry={() => workspaceList.refetch()} busy={workspaceList.isFetching} /></> :
+            workspaces.length === 0 ? <><h1>Get started</h1><p>You haven’t joined a workspace. Create one below, or <a href="/invite">accept an invitation</a>.</p><CreateWorkspace /></> :
+              <WorkspaceNotAvailable workspaces={workspaces} />}
         </main>}
     </div>
   </div>;

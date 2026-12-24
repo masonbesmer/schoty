@@ -1,4 +1,5 @@
 import "./css/tooltip.css";
+import { pageWidth } from "./overlay.ts";
 
 /**
  * Hover text (ADR 0092): any element with `data-tooltip` shows its text in a small dark bubble 8px under it
@@ -51,7 +52,7 @@ export function installTooltips(root: Document = document) {
     const height = bubble.offsetHeight;
     let top = rect.bottom + GAP;
     if (top + height > innerHeight - MARGIN && rect.top - GAP - height >= MARGIN) top = rect.top - GAP - height;
-    const left = Math.max(MARGIN, Math.min(rect.left + rect.width / 2 - width / 2, innerWidth - width - MARGIN));
+    const left = Math.max(MARGIN, Math.min(rect.left + rect.width / 2 - width / 2, pageWidth() - width - MARGIN));
     bubble.style.top = `${String(top)}px`;
     bubble.style.left = `${String(left)}px`;
   };

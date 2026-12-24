@@ -21,46 +21,64 @@ export function PageLoading({ children }: { children: ReactNode }) {
 
 const lines = (count: number) => Array.from({ length: count }, (_, i) => i);
 
-/** Placeholder cards shaped like a column's cards while they load; hidden from assistive technology. */
+const bar = (inlineSize: string, kind?: string) => <span className={kind ? `skeleton-line ${kind}` : "skeleton-line"} style={{ inlineSize }} />;
+
+/** Placeholder cards the size of a column's cards (a head, a title, chips) while they load; hidden from assistive technology. */
 export function SkeletonCards({ count = 3 }: { count?: number }) {
   return <ol className="cards skeleton-cards" aria-hidden="true">
     {lines(count).map((i) => <li key={i} className="skeleton-card">
-      <span className="skeleton-line" style={{ inlineSize: i % 2 ? "70%" : "88%" }} /><span className="skeleton-line short" />
+      {bar("38%", "sub")}{bar(i % 2 ? "70%" : "88%")}{i % 3 !== 1 && bar("46%")}{bar("30%", "sub")}
     </li>)}
   </ol>;
 }
 
-/** A board's outline while its columns load: columns of placeholder cards down the page, and the status for assistive technology. */
+/**
+ * A board's outline while its columns load: the lanes of the default workflow's board where the real ones will stand
+ * (board.css), with placeholder cards down the page, and the status for assistive technology.
+ */
 export function SkeletonBoard({ label }: { label: string }) {
   return <div className="skeleton-board skeleton-page">
     <Loading className="visually-hidden">{label}</Loading>
-    {[4, 2, 5, 3, 1, 2].map((cards, i) => <div key={i} className="skeleton-column" aria-hidden="true">
-      <span className="skeleton-line head" /><SkeletonCards count={cards} />
+    {[4, 2, 5, 3].map((cards, i) => <div key={i} className="skeleton-column" aria-hidden="true">
+      <span className="skeleton-column-head">{bar("45%")}</span><SkeletonCards count={cards} />
     </div>)}
   </div>;
 }
 
 /**
- * An issue list's outline while it loads (ADR 0185): placeholder rows down the page, shaped like the rows to come, and
- * the status for assistive technology. `table` draws the Issues page's rows (ADR 0183) in bordered groups, in its page column.
+ * An issue list's outline while it loads (ADR 0185): placeholder rows down the page and the status for assistive
+ * technology. The rows are built from the real rows' own slots (`IssueRows.tsx`, lists.css), so every bar stands where its
+ * value will, and the slots a narrow list drops are dropped here too. `table` draws the Issues page's layout (ADR 0183) with
+ * its column names; `grouped` draws the bordered groups of a grouped list (the table's default).
  */
-export function SkeletonRows({ label, table = false }: { label: string; table?: boolean }) {
-  const row = (i: number) => <li key={i} className="issue-row skeleton-row">
-    <span className="skeleton-line key" />
-    <span className="skeleton-main">
-      <span className="skeleton-line" style={{ inlineSize: `${String(28 + ((i * 17) % 34))}%` }} />
-      {(table ? i % 4 !== 3 : true) && <span className="skeleton-line sub" style={{ inlineSize: table ? `${String(52 + ((i * 23) % 40))}%` : `${String(14 + ((i * 7) % 12))}%` }} />}
-    </span>
-    <span className="skeleton-line date" /><span className="skeleton-line age" />
-  </li>;
-  const group = (from: number, count: number) => <div key={from} className="skeleton-group">
-    <div className="group-head"><span className="skeleton-line head" /></div>
+export function SkeletonRows({ label, table = false, grouped = table }: { label: string; table?: boolean; grouped?: boolean }) {
+  const row = (i: number) => {
+    const second = table ? i % 4 !== 3 && `${String(52 + ((i * 23) % 40))}%` : `${String(14 + ((i * 7) % 12))}%`;
+    return <li key={i} className="issue-row skeleton-row">
+      {table && <span className="row-check" />}<span className="row-priority" />
+      {table && <span className="row-key">{bar("4rem")}</span>}
+      <span className="row-main">
+        <span className="row-title">{bar(`${String(28 + ((i * 17) % 34))}%`)}</span>
+        {second && <span className="skeleton-second">{bar(second, "sub")}</span>}
+      </span>
+      <span className="row-meta"><span className="row-due">{bar("4.5rem")}</span><span className="row-people">{bar("1.75rem", "face")}</span></span>
+      {table && <><span className="t-cell t-age">{bar("2.5rem")}</span><span className="t-cell t-age t-created">{bar("2.5rem")}</span></>}
+      <span className="t-menu" />
+    </li>;
+  };
+  const group = (from: number, count: number) => <div key={from} className="issue-group">
+    <div className="group-head">{table && <span className="row-check" />}{bar("7rem", "head")}</div>
     <ul className="issue-rows">{lines(count).map((i) => row(from + i))}</ul>
   </div>;
   return <div className="skeleton-rows skeleton-page" data-layout={table ? "table" : undefined}>
     <Loading className="visually-hidden">{label}</Loading>
-    <div className="skeleton-fill" aria-hidden="true">
-      {table ? [group(0, 4), group(4, 16)] : <ul className="issue-rows">{lines(18).map(row)}</ul>}
+    <div className="issue-list" data-layout={table ? "table" : undefined} aria-hidden="true">
+      {table && <div className="issue-row row-table-head">
+        <span className="row-check" /><span className="row-priority" /><span className="row-key">Key</span><span className="row-main">Title</span>
+        <span className="row-meta"><span className="row-due">Due</span><span className="row-people">Assignees</span></span>
+        <span className="t-cell t-age">Updated</span><span className="t-cell t-age t-created">Created</span><span className="t-menu" />
+      </div>}
+      {grouped ? [group(0, 4), group(4, 16)] : <ul className="issue-rows">{lines(18).map(row)}</ul>}
     </div>
   </div>;
 }

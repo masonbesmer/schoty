@@ -112,6 +112,22 @@ export function focusNext(target: Target): () => void {
 }
 
 /**
+ * Where focus goes once a page of a list has loaded, from its rows before and after, in page order: the first new row. In a
+ * list grouped in the browser the new rows are `spread` over every group, and the first of them may be thousands of pixels
+ * above the button; there it is the first new row under what was the last one, else that last row (R02b-17).
+ */
+export function firstLoaded<T>(before: readonly T[], after: readonly T[]): { row: T | undefined; spread: boolean; count: number } {
+  const had = new Set(before);
+  const fresh = after.filter((row) => !had.has(row));
+  const last = before.at(-1);
+  const at = last === undefined ? -1 : after.indexOf(last);
+  if (last === undefined || at < 0) return { row: fresh[0], spread: false, count: fresh.length };
+  const under = after.slice(at + 1).find((row) => !had.has(row));
+  // Nothing new to see (the load failed, or it all went into folded groups): focus stays on the button.
+  return fresh.length === 0 ? { row: undefined, spread: false, count: 0 } : { row: under ?? last, spread: fresh[0] !== under, count: fresh.length };
+}
+
+/**
  * `focusAfter` for a control recorded earlier with what was `around` it. With `leave`, focus also leaves a control that stays.
  * `since` is when the action began: a move that this action asked for by name comes before one that has nowhere of its own to go.
  * `began` is when the person started what ends here: nothing moves once they pressed elsewhere since, and once they scrolled

@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 import { APIError, api, data, message, pages, problemCode, requestKey, versionTag } from "./api.ts";
@@ -29,6 +29,9 @@ import { cut, tip } from "./tooltip.ts";
 import { ColumnStrip, type ColumnHead } from "./ColumnStrip.tsx";
 import { withCard, withoutCard } from "./boardMoves.ts";
 import { useMedia } from "./swipe.ts";
+import { EmptyState } from "./EmptyState.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
+import { useScrollEdges } from "./Table.tsx";
 import { Loading, SkeletonBoard, SkeletonCards } from "./loading.tsx";
 
 type Columns = components["schemas"]["BoardColumns"];
@@ -135,12 +138,13 @@ function Card({ issue, column, columns, order, manual, fields, mark, saving, onD
   }}>
     <div className="card-head">
       {show("status") && status && (named ? <span className="card-status"><StatusMark status={status} /><span {...cut(status.name)}>{status.name}</span></span> : <StatusMark status={status} />)}
-      {show("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
-      {/* The key is the card's link; its name reads the title too. */}
+      {/* The key is the card's link; its name reads the title too. It stands before the type icon, which many cards do not
+          have, so the keys of a column start at one edge (R04b-18). */}
       <a className="card-link" href={href({ workspace, issue: issue.key })} onKeyDown={keyboard}
         {...movable && { "aria-keyshortcuts": "Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown", "aria-describedby": "board-help" }} draggable={false} onClick={(event) => { follow(event, { ...route, issue: issue.key }); }}>
         <span className="card-key">{issue.key}</span><span className="visually-hidden"> {issue.title}</span>
       </a>
+      {show("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
       {parent && <span className="card-parent" {...tip(`${parent.key} ${parent.title}`)}><span className="visually-hidden">Parent: </span>{parent.title}</span>}
       {show("assignees") && <CardAssignee issue={issue} editable={editable} names={assignees} />}
     </div>
@@ -228,8 +232,13 @@ function useColumnStatus(mappings: Column["mappings"]) {
   return first && statuses.every((item) => item?.category === first.category) ? first : undefined;
 }
 
+/** What a column tells the phone board's column strip. */
+type Head = Pick<ColumnHead, "total" | "category" | "failed">;
+
 /** A column's cards: one column's own pages, or its share of a filtered board. */
-type Cards = { items: Issue[]; total: number | undefined; error: unknown; more?: (() => void) | undefined };
+type Cards = { items: Issue[]; total: number | undefined; more?: (() => void) | undefined;
+  /** Its request failed: why, and how to ask again. */
+  failed?: { error: unknown; retry: () => unknown; busy: boolean } | undefined };
 
 /** Where a card dropped at `y` lands among a column's other cards: the index of the card it goes before, or their count for the end. */
 function dropIndex(column: Element, y: number, moving: string) {
@@ -246,17 +255,19 @@ type ColumnProps = { column: string; columns: Column[]; name: string; order: Ord
   drag: Drag | undefined; onDrag: (drag: Drag | undefined) => void;
   onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void;
   /** Reports the column's count and category to the phone board's column strip (undefined once the column is gone). */
-  onHead: (column: string, head: Pick<ColumnHead, "total" | "category"> | undefined) => void };
+  onHead: (column: string, head: Head | undefined) => void };
 
 function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
   const cards = useCards(view, props.column);
   const items = useMemo(() => cards.data?.pages.flatMap((page) => page.items) ?? [], [cards.data]);
-  return <BoardColumn {...props} cards={{ items, total: cards.data?.pages[0]?.total, error: cards.error,
+  return <BoardColumn {...props} cards={{ items, total: cards.data?.pages[0]?.total,
+    failed: cards.error ? { error: cards.error, retry: cards.refetch, busy: cards.isFetching } : undefined,
     more: cards.hasNextPage ? () => void cards.fetchNextPage() : undefined }} />;
 }
 
 function BoardColumn({ column, columns, name, order, manual, fields, ready, moving, drag, onDrag, onLoaded, onMove, onHead, cards }: ColumnProps & { cards: Cards }) {
   const { items, total } = cards;
+  const failed = Boolean(cards.failed);
   useEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
   // Where the dragged card would land, while it is over this column.
   const [over, setOver] = useState<number>();
@@ -265,8 +276,8 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
   const status = useColumnStatus(columns.find((item) => item.id === column)?.mappings ?? []);
   const category = status?.category;
   // Before the paint, so the phone's strip is never drawn without its icons and then again with them (R04-3).
-  useLayoutEffect(() => { onHead(column, { total, category }); }, [column, total, category, onHead]);
-  useEffect(() => () => { onHead(column, undefined); }, [column, onHead]);
+  useLayoutEffect(() => { onHead(column, { total, category, failed }); }, [column, total, category, failed, onHead]);
+  useLayoutEffect(() => () => { onHead(column, undefined); }, [column, onHead]);
 
   function hover(event: DragEvent) {
     if (!droppable) return;
@@ -307,15 +318,16 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
     {/* The 40px header (ADR 0091; drawn as a quiet lane header by ADR 0133): icon, name, count. */}
     <h3 aria-level={2} id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
       {status && <StatusIcon category={status.category} />}<span className="column-name">{name}</span>
-      <span className="count"><span className="visually-hidden">{" "}</span>{total ?? "…"}{total !== undefined && <span className="visually-hidden"> {total === 1 ? "card" : "cards"}</span>}</span>
+      {total === undefined && failed ? <span className="visually-hidden"> not loaded</span>
+        : <span className="count"><span className="visually-hidden">{" "}</span>{total ?? "…"}{total !== undefined && <span className="visually-hidden"> {total === 1 ? "card" : "cards"}</span>}</span>}
     </h3>
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
-    {cards.error ? <Alert>{message(cards.error)}</Alert> : null}
+    {cards.failed && <LoadFailed inline what="These cards" error={cards.failed.error} onRetry={cards.failed.retry} busy={cards.failed.busy} />}
     <ol className="cards">{ready && items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
       manual={manual} fields={fields} mark={markOf(issue)} saving={issue.id === moving} onDrag={onDrag} onMove={onMove} />)}</ol>
     {/* An empty lane says so, so an empty board reads as "nothing here yet", not as a page that failed to load (IA-05). */}
-    {(total === undefined || (!ready && total > 0)) && !cards.error && <SkeletonCards count={5} />}
-    {total === 0 && !cards.error && <p className="column-empty">No issues</p>}
+    {(total === undefined || (!ready && total > 0)) && !failed && <SkeletonCards count={5} />}
+    {total === 0 && !failed && <p className="column-empty">No issues</p>}
     {cards.more && <button className="secondary" onClick={cards.more}>Load more</button>}
   </section>;
 }
@@ -359,7 +371,7 @@ function FilteredColumns({ board, results, ...props }: Omit<ColumnProps, "column
   }, [board.columns, results.data]);
   const cards = (id: string): Cards => {
     const list = buckets.get(id) ?? NONE;
-    return { items: list, total: results.data ? list.length : undefined, error: results.error };
+    return { items: list, total: results.data ? list.length : undefined };
   };
   return <>
     {board.columns.map((column) => <BoardColumn key={column.id} {...props} column={column.id} columns={board.columns} name={column.name}
@@ -453,11 +465,11 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
   // Each column's count and category, for the column strip of the phone board (one column at a time, swiped sideways).
-  const [heads, setHeads] = useState<Partial<Record<string, Pick<ColumnHead, "total" | "category">>>>({});
-  const head = useCallback((id: string, value: Pick<ColumnHead, "total" | "category"> | undefined) => {
+  const [heads, setHeads] = useState<Partial<Record<string, Head>>>({});
+  const head = useCallback((id: string, value: Head | undefined) => {
     setHeads((current) => {
       const old = current[id];
-      if (value && old && old.total === value.total && old.category === value.category) return current;
+      if (value && old && old.total === value.total && old.category === value.category && old.failed === value.failed) return current;
       if (!value) return old ? Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)) : current;
       return { ...current, [id]: value };
     });
@@ -604,8 +616,13 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   // A personal or workspace board shows several projects: New issue then asks for one, unless only one of them takes issues (P06-014).
   const writable = readable.filter((item) => projects.includes(item.id) && item.capabilities.mutateIssues);
   const addTo = firstProject ? projectForAdd : writable.length === 1 ? writable[0] : undefined;
+  /** Filtered or sorted, and the answer never came: there is nothing to draw in the columns. */
+  const unanswered = queried && filtered.isLoadingError;
   const canAdd = firstProject ? projectForAdd?.capabilities.mutateIssues : writable.length > 0;
-  const note = board && !board.manualRank ? "Sorted view: manual ordering is off." : board?.manualRank && queried
+  // Why cards cannot be reordered. A saved sort is known with the board, so it is said above the columns; what the reader
+  // filters or sorts by now is said on the line under them, so that choosing a filter does not push the board down (R04b-7).
+  const note = board && !board.manualRank ? "Sorted view: manual ordering is off." : undefined;
+  const queriedNote = board?.manualRank && queried
     ? filter && sort ? "Filtered and sorted: clear the filters and choose Board order to reorder cards." : filter ? "Filtered: clear the filters to reorder cards." : "Sorted: choose Board order to reorder cards."
     : undefined;
   const filters = <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects} epics={project}
@@ -662,13 +679,15 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {(note ?? hidden) && <p className="muted view-note">{note && <span>{note}</span>} {hidden && <span>{hidden}</span>}</p>}
     {/* Over the columns, not above them: a refused move leaves the board where it was (P18-016). */}
     {action.error && <div className="board-alert"><div><Alert>{action.error}</Alert><button type="button" className="quiet icon-only" aria-label="Dismiss" onClick={action.clear}>×</button></div></div>}
-    {columns.error && <Alert>{message(columns.error)}</Alert>}
+    {columns.error && <LoadFailed what="This board" error={columns.error} onRetry={() => columns.refetch()} busy={columns.isFetching} />}
+    {/* A filtered board is one request for all its columns: it fails once, not in every lane. */}
+    {queried && filtered.error && <LoadFailed what="The matching issues" error={filtered.error} onRetry={() => filtered.refetch()} busy={filtered.isFetching} />}
     {(columns.isPending || (board && board.columns.length > 0 && !settled.types)) && <SkeletonBoard label="Loading board…" />}
     {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
     {/* The columns scroll in their own area; it takes focus so the keyboard can scroll it too (WCAG 2.1.1, A00-1). */}
-    {board && board.columns.length > 0 && settled.types && narrow && <ColumnStrip board={area} heads={[...board.columns, ...heads[UNMAPPED] ? [{ id: UNMAPPED, name: "Unmapped" }] : []]
-      .map(({ id, name }) => ({ id, name, total: heads[id]?.total, category: heads[id]?.category }))} />}
-    {board && board.columns.length > 0 && settled.types && <div ref={area} className="board" role="region" aria-label="Board columns" tabIndex={0}
+    {board && board.columns.length > 0 && settled.types && !unanswered && narrow && <ColumnStrip board={area} heads={[...board.columns, ...heads[UNMAPPED] ? [{ id: UNMAPPED, name: "Unmapped" }] : []]
+      .map(({ id, name }) => ({ id, name, total: heads[id]?.total, category: heads[id]?.category, failed: heads[id]?.failed }))} />}
+    {board && board.columns.length > 0 && settled.types && !unanswered && <BoardArea area={area}
       onScroll={(event) => { if (!covered) scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
       style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(workspace, view)}")` } as CSSProperties : undefined}>
@@ -680,9 +699,10 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
           manual={false} fields={fields} ready={settled.names} moving={moving} drag={drag} onDrag={setDrag} onMove={move}
           onLoaded={loaded} onHead={head} />}
       </>}
-    </div>}
-    {queried && filtered.data && <p className="muted">
+    </BoardArea>}
+    {queried && filtered.data && <p className="muted board-foot">
       <span role="status">Showing {shown} of {filtered.data.pages[0]?.total ?? shown} matching issues.</span>{" "}
+      {queriedNote && <span>{queriedNote}</span>}{" "}
       <LoadMore query={filtered} rows=".board .card-link" />
     </p>}
     {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} target={board?.columns.find((item) => item.id === pending.column)?.name} onClose={() => { setPending(undefined); }}
@@ -694,6 +714,15 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   </section>;
 }
 
+/**
+ * The columns' own scroll area. It takes focus so the keyboard can scroll it (WCAG 2.1.1, A00-1), and marks the sides that
+ * have more columns past them (`data-more`), where board.css fades them out: many systems show no scrollbar (R04-22).
+ */
+function BoardArea({ area, ...rest }: { area: RefObject<HTMLDivElement | null> } & Omit<ComponentProps<"div">, "ref">) {
+  useScrollEdges(area);
+  return <div ref={area} className="board" role="region" aria-label="Board columns" tabIndex={0} {...rest} />;
+}
+
 /** Builds one column per workflow status of a project, mapping every issue type that has the status. */
 function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
   const { workspace, projects } = useScope();
@@ -702,9 +731,10 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
   const types = useProjectTypes(project || undefined);
   const action = useAction();
   // Issues that match a board without columns are still said, never dropped silently (docs/05).
-  const unmapped = columns.unmappedCount > 0 && <p>{columns.unmappedCount === 1 ? "1 issue matches" : `${String(columns.unmappedCount)} issues match`} this board but no column shows {columns.unmappedCount === 1 ? "it" : "them"}.</p>;
-  if (!columns.canEdit) return <>{unmapped}<p>This board has no columns yet. Ask its owner to add them.</p></>;
-  return <Form className="panel" action={action} fieldset={false} submit={() => {
+  const unmapped = columns.unmappedCount > 0 && <p className="muted">{columns.unmappedCount === 1 ? "1 issue matches" : `${String(columns.unmappedCount)} issues match`} this board but no column shows {columns.unmappedCount === 1 ? "it" : "them"}.</p>;
+  const title = "This board has no columns yet";
+  if (!columns.canEdit) return <div className="board-empty"><EmptyState icon="boards" title={`${title}.`}>Ask its owner to add them.</EmptyState>{unmapped}</div>;
+  return <Form className="board-empty" action={action} fieldset={false} submit={() => {
     void action.run(async () => {
       const result: { name: string; mappings: components["schemas"]["BoardColumnMapping"][] }[] = [];
       for (const type of (types.data ?? []).filter((item) => item.active)) {
@@ -723,9 +753,9 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
       await refresh();
     });
   }}>
-    <h3>Add columns</h3>
+    <h2>{title}</h2>
+    <p className="muted">Create one column for each workflow status of a project.</p>
     {unmapped}
-    <p>Create one column for each workflow status of a project.</p>
     <fieldset disabled={action.busy || !types.data}>
       <label className="field"><span>Project</span>
         <select value={project} onChange={(event) => { setProject(event.target.value); }}>

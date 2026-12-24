@@ -43,7 +43,7 @@ describe("withCard", () => {
     expect(totals(next)).toEqual([3]);
   });
   it("replaces the old copy with the answered one", () => {
-    const renamed = { id: "a", title: "new" };
+    const renamed: { id: string } = { id: "a" };
     const next = withCard(column(["a", "b"]), renamed, { nextId: "b" });
     expect(next.pages[0]?.items[0]).toBe(renamed);
   });

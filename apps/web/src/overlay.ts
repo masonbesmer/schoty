@@ -4,6 +4,12 @@
  */
 export type Area = { left: number; top: number; right: number; bottom: number };
 
+/**
+ * The width a page and what floats over it can use: the window's without the strip kept for a scrollbar, where the top layer
+ * is clipped. `innerWidth` counts that strip always, and `clientWidth` does on a page that does not scroll (scrollbar-gutter).
+ */
+export const pageWidth = () => document.documentElement.getBoundingClientRect().width;
+
 /** The part of the window that is visible: without the safe-area insets and what the on-screen keyboard covers. */
 export function visibleArea(): Area {
   const root = getComputedStyle(document.documentElement);
@@ -15,7 +21,7 @@ export function visibleArea(): Area {
   const top = shrunk?.offsetTop ?? 0;
   return {
     left: inset("left"), top: Math.max(top, inset("top")),
-    right: innerWidth - inset("right"), bottom: Math.min(top + (shrunk?.height ?? innerHeight), innerHeight - inset("bottom")),
+    right: pageWidth() - inset("right"), bottom: Math.min(top + (shrunk?.height ?? innerHeight), innerHeight - inset("bottom")),
   };
 }
 

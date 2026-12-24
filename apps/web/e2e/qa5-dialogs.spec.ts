@@ -214,7 +214,7 @@ test("P07-012, P10-003, P09-015, P02-005: focus moves on when an action takes it
   await expect(milestone.getByRole("link")).toBeFocused();
 
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&filter=${encodeURIComponent(JSON.stringify({ kind: "priority", value: "high" }))}`);
-  await page.getByRole("button", { name: "Clear filters" }).click();
+  await page.locator(".view-head").getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("button", { name: "Filter", exact: true })).toBeFocused();
 
   // The phone's menu closes on the page chosen in it; focus goes to that page's heading.

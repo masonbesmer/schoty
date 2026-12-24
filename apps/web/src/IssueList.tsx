@@ -778,11 +778,12 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       <ReadOnlyNote project={project} />
       {reorderOff && <p className="muted view-note">{reorderOff}</p>}
       {groupGone && <p className="muted view-note">Not grouped: this page groups by {groupGone}.</p>}
-      {/* Said for sighted readers too (R02b-11); the rows' titles are described by it. */}
-      {backlog.reorder && <p id="backlog-help" className="muted view-note">To reorder the backlog, drag a row, or press Alt with the up or down arrow key on a focused issue.</p>}
+      {/* Said for sighted readers too (R02b-11), where there is something to reorder and a mouse or keys to do it with (lists.css);
+          the rows' titles are described by it. */}
+      {backlog.reorder && !(drawn && listed.length === 0) && <p id="backlog-help" className="muted view-note">Drag a row to reorder the backlog, or press Alt+Up or Alt+Down on it.</p>}
       {list.error && <LoadFailed what="The issues" error={list.error} onRetry={retry} busy={retrying} />}
       <Alert>{actions.error}</Alert>
-      {waiting && <SkeletonRows label="Loading issues…" table />}
+      {waiting && <SkeletonRows label="Loading issues…" table grouped={backlogMode || grouping !== "none"} />}
       {bulk && selected.size === 0 && <BulkSummary outcome={bulk} keys={keys} />}
       {selected.size > 0 && <BulkBar project={project} issues={chosen} hidden={list.ready ? chosen.filter((issue) => !shownIds.includes(issue.id)).length : 0}
         onAll={shownIds.some((id) => !selected.has(id)) ? () => { select(shownIds, true); } : undefined}
@@ -813,7 +814,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
         grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={editable ? { selected, onSelect: select } : undefined} onShown={setShownIds} blocked={route.blocked !== "hide"}
         project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts}
         more={perStatus ? groupMore : undefined} notes={retiredNotes} partial={list.more} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
-      {!perStatus && <LoadMore query={issues} rows=".issue-rows .row-title > a" />}
+      {!perStatus && drawn && <LoadMore query={issues} rows=".issue-rows .row-title > a" />}
       {creating && <CreateIssue project={project} onClose={() => { setCreating(false); }} />}
       {actions.choice}
     </>}

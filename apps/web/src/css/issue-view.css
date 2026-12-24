@@ -74,7 +74,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* Title: a borderless field that reads as the page's heading, 24px/600 on a 32px line (BRD-11); a focus ring only for
    the keyboard. A long title wraps onto more lines (A17-18): the field grows with its text. */
 .issue-view .title-field .title-input { display: block; width: 100%; height: auto; min-height: calc(32 * var(--px)); margin: 0; padding: 0; font-size: var(--text-2xl);
-  font-weight: 600; line-height: calc(32 * var(--px)); letter-spacing: -.01em; border: 0; border-radius: 2px; background: transparent; resize: none; overflow: hidden;
+  font-weight: 600; line-height: calc(32 * var(--px)); letter-spacing: -.01em; border: 0; border-radius: var(--radius-sm); background: transparent; resize: none; overflow: hidden;
   field-sizing: content; overflow-wrap: anywhere; }
 .issue-view .title-field .title-input:focus { outline: 0; }
 .issue-view .title-field .title-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
@@ -183,6 +183,29 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 }
 .issue-view .issue-aside :is(.prop > .prop-static, .prop > .prop-value:disabled) { color: var(--muted); }
 
+/* From the pick to the server's answer the status is drawn back (R03c-19): on its way, not refused. */
+.status-property { display: grid; }
+.status-property[aria-busy="true"] .prop-value > .lozenge { opacity: .6; }
+
+/* The custom fields' editor (R03c-4): every field of the issue, saved together, in one popover beside the row that was
+   pressed. One column of labels and 32px controls on the overlay surface; no boxes inside the box, and its name ("Fields")
+   is for assistive technology only. Save and Discard stay at its bottom edge while the form scrolls (R03c-21). */
+.popover.fields-pop { --px: calc(1rem / 14); padding: 0; scroll-padding-block: calc(12 * var(--px)) calc(64 * var(--px)); }
+.prop-fields > fieldset { gap: 0; }
+.prop-fields .custom-fields { gap: calc(12 * var(--px)); padding: calc(16 * var(--px)); border: 0; }
+.prop-fields .custom-fields > legend { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.prop-fields .checks { padding: 0; border: 0; }
+.prop-fields .checks > legend { padding: 0; }
+.prop-fields .check input { margin-inline-start: 0; }
+.prop-fields :is(input:not([type="checkbox"]), select) { min-block-size: var(--target-lg); }
+.prop-fields-foot { position: sticky; inset-block-end: 0; z-index: 1; padding: calc(10 * var(--px)) calc(16 * var(--px)); background: var(--overlay-bg); border-block-start: 1px solid var(--line); }
+.prop-fields-foot > .actions { margin: 0; }
+.prop-fields-foot > .actions > button { min-block-size: var(--target-lg); }
+
+/* The latest version, in a conflict: a page of its own height that scrolls inside the notice, in the page's colours, so
+   the two choices under it stay in view (R03b-14). */
+.conflict-text { max-block-size: 40vh; overflow: auto; overscroll-behavior: contain; margin-block-start: .5rem; padding: .5rem .75rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+
 /* A web address field: the link on one line, and Edit at the row's end (P13-007). */
 .issue-view .prop-link { display: flex; align-items: center; min-width: 0; min-height: calc(32 * var(--px)); padding-inline-start: calc(12 * var(--px) + 1px); font-size: var(--text-md); }
 .prop-link a { position: relative; flex: 1; min-width: 0; min-height: var(--hit); align-content: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -218,8 +241,13 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .fill-fields { width: calc(280 * var(--px)); max-width: 100%; max-height: inherit; overflow-y: auto; box-sizing: border-box; padding: calc(12 * var(--px)) calc(16 * var(--px)); }
 .dialog .fill-fields { width: auto; padding: 0; }
 .fill-fields .actions { margin-block: 0; }
-.issue-aside .status-popup:has(.status-blockers) .select-popup { width: auto; }
-.status-blockers { inline-size: calc(280 * var(--px)); max-inline-size: 100%; padding: calc(12 * var(--px)) calc(16 * var(--px)) 0; font-size: var(--text-md); }
+/* One width whatever is in it: a message under the list wraps instead of widening the popup and moving it (R03-11). */
+.status-popup:not(.dialog *) { inline-size: calc(280 * var(--px)); max-inline-size: 100%; }
+/* The condition over the list: the blocked mark and words in their own colour, then the changes it holds back, each off
+   until the box is ticked. */
+.status-blockers { padding: calc(12 * var(--px)) calc(16 * var(--px)) calc(4 * var(--px)); font-size: var(--text-md); }
+:is(.status-blockers, .transitions) > .check { align-items: flex-start; }
+.check > span > .icon { margin-inline-end: calc(4 * var(--px)); vertical-align: -.2em; color: var(--danger); }
 .status-popup > .notice { margin: 0 calc(8 * var(--px)) calc(8 * var(--px)); }
 /* Labels with none set: a rounded "Add label" button (13px as the other values, a pill, sized to its text). */
 .issue-view .issue-aside .prop.pill .prop-value { justify-self: start; padding: 0 calc(10 * var(--px)) 0 calc(8 * var(--px)); font-size: var(--text-md); border-radius: 999px; }

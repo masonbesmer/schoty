@@ -21,7 +21,7 @@
 .issue-list .group-toggle > .icon:first-child { inline-size: 14px; block-size: 14px; color: var(--faint); transition: rotate var(--fast) var(--ease); }
 .issue-list .group-toggle .count { color: var(--faint); font-size: var(--text-base); font-weight: 500; font-variant-numeric: tabular-nums; }
 /* A group with no status icon keeps the icon's slot, so the names of every grouping start at one edge (R02b-30). */
-.issue-list .group-toggle > .group-mark { inline-size: 14px; }
+.issue-list .group-toggle > .group-mark { inline-size: 16px; }
 .issue-list .group-add { min-inline-size: max(1.75rem, var(--target)); min-block-size: max(1.75rem, var(--target)); margin-inline-start: auto; color: var(--faint); }
 .issue-list .group-add:hover { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) {
@@ -81,6 +81,8 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .issue-list .issue-row:has(> .row-check input:checked) { background: var(--accent-subtle); box-shadow: var(--current-bar); }
 @media (hover: hover) { .issue-list .issue-row:has(> .row-check input:checked):hover { background: linear-gradient(var(--hover), var(--hover)) var(--accent-subtle); } }
 @media (forced-colors: active) { .issue-list .issue-row:has(> .row-check input:checked) { outline: 1px solid Highlight; outline-offset: -1px; } }
+/* How to reorder the backlog: neither dragging nor Alt and an arrow key is there on a touch screen, so it is not shown. */
+@media (hover: none) { #backlog-help { display: none; } }
 /* Reordering the backlog by drag (R02b-11): the dragged row dims, and the row under the pointer shows a line at the edge
    the drop goes to. A background image, so it survives forced colours and adds nothing to the row's size. */
 .issue-list .issue-row[data-dragging] { opacity: .5; }
@@ -91,7 +93,8 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 /* The sub line keeps to one line: items that do not fit drop whole onto a clipped second line instead of being cut. */
 .issue-list .row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .875rem; min-inline-size: 0; max-block-size: 1.4286rem; overflow: hidden; position: relative; /* clips its hidden labels too */
   color: var(--faint); font-size: var(--text-base); line-height: 1.4286rem; white-space: nowrap; }
-.issue-list .row-sub > * { flex: none; display: inline-flex; align-items: center; }
+/* Each a full line tall, so the key stays on the dates' line whether or not a label chip stands beside it. */
+.issue-list .row-sub > * { flex: none; display: inline-flex; align-items: center; min-block-size: 1.4286rem; }
 .issue-list .issue-row .row-key { min-inline-size: 0; color: var(--muted); font-size: var(--text-base); }
 .issue-list .row-type { gap: .25rem; color: var(--faint); }
 .issue-list .row-type .icon { inline-size: 14px; block-size: 14px; }
@@ -353,6 +356,7 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .bulk-bar:not(.bulk-dock) ~ .issue-list[data-layout="table"] .row-table-head { inset-block-start: var(--bulk-bar-size, 0px); }
 .bulk-bar:not(.bulk-dock) ~ .issue-list[data-layout="table"]:has(> .row-table-head) .group-head { inset-block-start: calc(var(--bulk-bar-size, 0px) + var(--table-head-size)); }
 /* Keyboard focus is scrolled clear of the stuck column and group headers (R02b-9); with the bulk bar on top: styles.css. */
+html:has(.issue-list > .issue-group) { scroll-padding-block-start: calc(2.75rem + .5rem); }
 html:has(.issue-list[data-layout="table"] > .row-table-head) { scroll-padding-block-start: calc(var(--table-head-size) + 2.75rem + .5rem); }
 /* A column's lozenge and label chips sit on the row's text line (R02-17). */
 .issue-list .t-status .lozenge, .issue-list .t-labels .label-chip { vertical-align: middle; }
@@ -370,9 +374,9 @@ html:has(.issue-list[data-layout="table"] > .row-table-head) { scroll-padding-bl
 @container (max-width: 102rem) { .issue-list[data-dates] :is(.t-parent, .t-type) { display: none; } }
 @container (max-width: 88rem) { .issue-list[data-dates] :is(.t-labels, .t-created) { display: none; } }
 /* Custom fields shown as properties (R02b-10): where their columns are dropped, a row's values take the description's
-   line, each after its name, so a ticked property is never without effect. Rows without a value keep their description. */
-.issue-list .row-fields { display: none; gap: 0 .875rem; min-inline-size: 0; overflow: hidden; color: var(--muted); font-size: var(--text-base); line-height: 1.4286rem; white-space: nowrap; }
-.issue-list .row-fields > .row-field { flex: 0 1 auto; min-inline-size: 3rem; max-inline-size: 16rem; }
+   two lines, each after its name, so a ticked property is never without effect. Rows without a value keep their description. */
+.issue-list .row-fields { display: none; flex-wrap: wrap; gap: 0 .875rem; min-inline-size: 0; max-block-size: 2.8571rem; overflow: hidden; color: var(--muted); font-size: var(--text-base); line-height: 1.4286rem; white-space: nowrap; }
+.issue-list .row-fields > .row-field { flex: none; max-inline-size: 100%; }
 @container (max-width: 100rem) {
   .issue-list .row-fields { display: flex; }
   .issue-list .row-fields ~ .row-excerpt { display: none; }

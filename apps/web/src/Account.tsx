@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sixDigits, type Instance, type Me } from "./Auth.tsx";
-import { api, check, data, message, pages, problemCode, safeNext } from "./api.ts";
+import { api, check, data, pages, problemCode, safeNext } from "./api.ts";
 import { ask } from "./confirm.tsx";
 import { holdUnsaved } from "./unsaved.ts";
 import { Alert, CopyButton, Field, Form, FormError, totpCode, useAction, val } from "./forms.tsx";
@@ -305,7 +305,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         {others.length > sessionsShown && <button type="button" className="secondary" aria-expanded={allSessions} aria-controls="sessions-list"
           onClick={() => { setAllSessions(!allSessions); }}>{allSessions ? "Show fewer" : `Show all (${String(security.sessions.length)})`}</button>}
       </section>
-      <APITokens initial={security.workspaces} />
+      <APITokens workspaces={security.workspaces} />
     </>}
     {(security || loadError !== undefined) && <>
       <YourWorkspaces user={user.id} initial={security?.workspaces} />
@@ -327,15 +327,16 @@ function downloadCodes(codes: string[], email: string) {
 /** Account › Appearance: the accent color and display time zone, stored per account (ADRs 0059, 0095). */
 function Appearance({ initial }: { initial: Preferences | undefined }) {
   const [prefs, setPrefs] = useState(initial);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>();
+  const [attempt, setAttempt] = useState(0);
   const action = useAction();
   useEffect(() => {
     if (initial) return;
     const request = new AbortController();
     void api.GET("/me/preferences", { signal: request.signal }).then((result) => { setPrefs(data(result)); })
-      .catch((reason: unknown) => { if (!request.signal.aborted) setLoadError(message(reason)); });
+      .catch((reason: unknown) => { if (!request.signal.aborted) setLoadError(reason); });
     return () => { request.abort(); };
-  }, [initial]);
+  }, [initial, attempt]);
   // Shown at once; restored if the server refuses the change.
   const save = (change: components["schemas"]["UserPreferencesPatch"], previous = prefs) => {
     if (!prefs || !previous) return;
@@ -376,8 +377,9 @@ function Appearance({ initial }: { initial: Preferences | undefined }) {
         </label>)}
       </fieldset>
       <TimeZoneSetting value={prefs.timeZone ?? null} disabled={action.busy} onChange={(timeZone) => { save({ timeZone }); }} />
-    </> : !loadError && <PageLoading>Loading appearance…</PageLoading>}
-    <Alert>{action.error || loadError}</Alert>
+    </> : loadError === undefined ? <PageLoading>Loading appearance…</PageLoading>
+      : <LoadFailed inline what="Your appearance settings" error={loadError} onRetry={() => { setLoadError(undefined); setAttempt((n) => n + 1); }} />}
+    <Alert>{action.error}</Alert>
   </section>;
 }
 
@@ -409,27 +411,15 @@ function TimeZoneSetting({ value, disabled, onChange }: { value: string | null; 
 }
 
 /** Account › API tokens: personal tokens act as the account in one workspace. */
-function APITokens({ initial }: { initial?: Workspace[] }) {
-  const [workspaces, setWorkspaces] = useState(initial);
-  const [workspace, setWorkspace] = useState(initial?.[0]?.id ?? "");
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (initial) return;
-    const request = new AbortController();
-    void pages(async (cursor) => data(await api.GET("/workspaces", { params: { query: cursor ? { cursor } : {} }, signal: request.signal }))).then((items) => {
-      setWorkspaces(items);
-      setWorkspace(items[0]?.id ?? "");
-    }, (reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
-    return () => { request.abort(); };
-  }, [initial]);
+function APITokens({ workspaces }: { workspaces: Workspace[] }) {
+  const [workspace, setWorkspace] = useState(workspaces[0]?.id ?? "");
   const load = useCallback(async () => data(await api.GET("/workspaces/{workspace}/me/api-tokens", { params: { path: { workspace } } })).items, [workspace]);
-  const name = workspaces?.find((item) => item.id === workspace)?.name ?? "";
+  const name = workspaces.find((item) => item.id === workspace)?.name ?? "";
   return <section className="panel" aria-labelledby="api-tokens-title">
     <h2 id="api-tokens-title">API tokens</h2>
     <p>A personal token acts as you in one workspace, limited to its scopes. It cannot change your account or workspace settings.</p>
-    <Alert>{error}</Alert>
-    {workspaces?.length === 0 && <p className="notice">You are in no workspace yet. Join or <a href="#new-workspace">create one</a> to make a token for it.</p>}
-    {workspaces && workspaces.length > 1 && <label className="field"><span>Workspace</span>
+    {workspaces.length === 0 && <p className="notice">You are in no workspace yet. Join or <a href="#new-workspace">create one</a> to make a token for it.</p>}
+    {workspaces.length > 1 && <label className="field"><span>Workspace</span>
       <select value={workspace} onChange={(event) => { setWorkspace(event.target.value); }}>
         {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>}

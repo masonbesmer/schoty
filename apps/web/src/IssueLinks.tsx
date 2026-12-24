@@ -11,6 +11,7 @@ import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { counted } from "./naming.ts";
 import { href, useRoute, follow } from "./route.ts";
+import { ActivityIcon } from "./icons/activity.tsx";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { IssueIcon } from "./icons/issue-view.tsx";
 import { formatDate } from "./time.ts";
@@ -151,12 +152,13 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
     {failure}
     <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
       {/* A verified PNG, JPEG or GIF shows a thumbnail (A17-20) that opens it whole in a new tab; the name beside it downloads. */}
-      {item.state === "ready" && inlineImage(item.mediaType) && <a className="attachment-open" href={`${attachmentPath(workspace, issue.id, item.id)}?inline=true`} target="_blank" rel="noopener"
-        aria-label={`Open ${fileName(item.name)} (new tab)`}><img className="attachment-thumb" alt="" loading="lazy" src={`${attachmentPath(workspace, issue.id, item.id)}?inline=true`} /></a>}
-      <a href={attachmentPath(workspace, issue.id, item.id)} download={fileName(item.name)}>{fileName(item.name)}</a>
-      <span className="muted"> · {fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time></span>
-      {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="secondary attachment-delete" onClick={() => { setRemoving(item); }}>
-        Delete<span className="visually-hidden"> {fileName(item.name)}</span></button>}
+      {item.state === "ready" && inlineImage(item.mediaType) ? <a className="attachment-open" href={`${attachmentPath(workspace, issue.id, item.id)}?inline=true`} target="_blank" rel="noopener"
+        aria-label={`Open ${fileName(item.name)} (new tab)`}><img className="attachment-thumb" alt="" loading="lazy" src={`${attachmentPath(workspace, issue.id, item.id)}?inline=true`} /></a>
+        : <span className="attachment-glyph" aria-hidden="true"><ActivityIcon name="attachment" /></span>}
+      <div><a href={attachmentPath(workspace, issue.id, item.id)} download={fileName(item.name)}>{fileName(item.name)}</a>
+        <span className="muted attachment-about">{fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time></span></div>
+      {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="quiet danger attachment-delete" aria-label={`Delete ${fileName(item.name)}`} data-tooltip="Delete" onClick={() => { setRemoving(item); }}>
+        <ActivityIcon name="trash" /></button>}
     </li>)}</ul>
     {removing && <DeleteAttachment issue={issue} attachment={removing} onClose={() => { setRemoving(undefined); }} />}
   </section>;

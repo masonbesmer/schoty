@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from "react";
 import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me } from "./Auth.tsx";
-import { SessionEnded, Shell, ShellOutline } from "./Shell.tsx";
+import { booting, SessionEnded, Shell, ShellOutline } from "./Shell.tsx";
 import { useSessionEnded } from "./session.ts";
 import { Confirmer } from "./confirm.tsx";
 import { api, check, data, message, safeNext } from "./api.ts";
@@ -54,13 +54,14 @@ export function App() {
   }, []);
   let view;
   if (error) view = <AuthFrame title="Schoty unavailable"><Alert>{error}</Alert>
-    <button onClick={() => { setError(""); setRetry(retry + 1); }}>Retry</button></AuthFrame>;
+    <button type="button" className="secondary" onClick={() => { setError(""); setRetry(retry + 1); }}>Try again</button></AuthFrame>;
   // The workspace page (the usual first page) keeps its shape from the first paint (ADR 0164); other pages are cards.
   // A data request answered "sign in required": the whole tab says so, whatever page it shows (P01-004), with its data and event
   // stream gone, instead of an alert on every panel under a "Live" badge (A01-1, A09-3).
   else if (ended && context?.user && signedInPaths.has(path)) view = <SessionEnded />;
-  else if (!context && path === "/") view = <ShellOutline label="Connecting…" />;
-  else if (!context || redirect) view = <AuthFrame title="Schoty"><PageLoading>Connecting…</PageLoading></AuthFrame>;
+  // Every stage before the page itself says what index.html already says, so the words do not change under the spinner (R01-4).
+  else if (!context && path === "/") view = <ShellOutline />;
+  else if (!context || redirect) view = <AuthFrame title="Schoty"><PageLoading>{booting}</PageLoading></AuthFrame>;
   else {
     const { instance, user, mfaPending } = context;
     switch (path) {
@@ -78,7 +79,7 @@ export function App() {
     }
   }
   return <><a className="skip" href="#main-content">Skip to content</a>
-    <Suspense fallback={<AuthFrame title="Schoty"><PageLoading>Loading…</PageLoading></AuthFrame>}>{view}</Suspense><Confirmer /></>;
+    <Suspense fallback={<AuthFrame title="Schoty"><PageLoading>{booting}</PageLoading></AuthFrame>}>{view}</Suspense><Confirmer /></>;
 }
 
 const signedInPaths = new Set(["/", "/account", "/admin", "/authorize", "/seed"]);

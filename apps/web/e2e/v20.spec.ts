@@ -155,7 +155,8 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   const rows = page.getByRole("region", { name: "Backlog", exact: true }).getByRole("listitem");
   const row = (item: Issue) => rows.filter({ hasText: item.key });
   await expect(rows.first()).toContainText(a.key);
-  await row(c).dragTo(row(a));
+  // Dropped on the upper half of a row it lands before it, on the lower half after it.
+  await row(c).dragTo(row(a), { targetPosition: { x: 200, y: 6 } });
   await expect(rows.nth(0)).toContainText(c.key);
   await expect(rows.nth(1)).toContainText(a.key);
   await row(b).getByRole("link").focus();

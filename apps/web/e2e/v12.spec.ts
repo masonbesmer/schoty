@@ -797,14 +797,17 @@ test("issue view: breadcrumb with the parent, sibling arrows, copy link and the 
   await expect(view2.getByRole("complementary", { name: "Properties" })).toBeVisible();
 
   // From 651px to 1100px the navigator is a drawer over the page, so the view keeps the aside beside the description
-  // (ADR 0162); under 650px the aside stacks below the description.
-  await owner.setViewportSize({ width: 800, height: 900 });
-  const at800 = [await view2.locator(".description-field").boundingBox(), await view2.getByRole("complementary", { name: "Properties" }).boundingBox()];
-  expect(at800[1] && at800[0] && at800[1].x >= at800[0].x + at800[0].width).toBe(true);
-  await owner.setViewportSize({ width: 600, height: 900 });
-  const description = await view2.locator(".description-field").boundingBox();
-  const aside = await view2.getByRole("complementary", { name: "Properties" }).boundingBox();
-  expect(aside && description && aside.y >= description.y + description.height).toBe(true);
+  // (ADR 0162) while it is at least 840px wide; narrower than that the aside stacks below the description, which would
+  // otherwise be no wider than the aside (R03-5).
+  await owner.setViewportSize({ width: 1024, height: 900 });
+  const at1024 = [await view2.locator(".description-field").boundingBox(), await view2.getByRole("complementary", { name: "Properties" }).boundingBox()];
+  expect(at1024[1] && at1024[0] && at1024[1].x >= at1024[0].x + at1024[0].width).toBe(true);
+  for (const width of [800, 600]) {
+    await owner.setViewportSize({ width, height: 900 });
+    const description = await view2.locator(".description-field").boundingBox();
+    const aside = await view2.getByRole("complementary", { name: "Properties" }).boundingBox();
+    expect(aside && description && aside.y >= description.y + description.height, `stacked at ${String(width)}`).toBe(true);
+  }
   await noViolations(owner, "narrow issue view");
   await owner.setViewportSize({ width: 1280, height: 900 });
 });
@@ -1251,7 +1254,7 @@ test("attachments, relations and children: each works for permitted users only, 
 test("shortcuts and New issue: keys work outside fields only, the draft survives closing, and the dialog has every field", async () => {
   const me = await api<{ id: string }>(owner, "GET", "/me");
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  await expect(owner.locator(".issue-list")).toBeVisible();
+  await expect(owner.locator(".issue-list [data-issue]").first()).toBeVisible();
   const heading = (name: string) => owner.getByRole("heading", { level: 1, name, exact: true });
 
   // Typed into a field, the keys stay text.
@@ -1288,7 +1291,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await expect(owner.locator(":focus")).toHaveAttribute("aria-current", "page");
   // M alone, or G and M too far apart, goes nowhere.
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  await expect(owner.locator(".issue-list")).toBeVisible();
+  await expect(owner.locator(".issue-list [data-issue]").first()).toBeVisible();
   await owner.keyboard.press("m");
   await owner.keyboard.press("g");
   await owner.waitForTimeout(1600);
@@ -1323,7 +1326,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await create.getByRole("button", { name: "Close" }).click();
   await expect(create).toHaveCount(0);
   await owner.reload();
-  await expect(owner.locator(".issue-list")).toBeVisible();
+  await expect(owner.locator(".issue-list [data-issue]").first()).toBeVisible();
   // The navigator's button opens it too, and closing returns focus to the button.
   const button = owner.getByRole("complementary", { name: "Workspace navigation" }).getByRole("button", { name: /^New issue/u });
   await button.click();
@@ -1381,7 +1384,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await api(owner, "POST", `/workspaces/${workspace}/projects/${pick}/grants`, { userId: viewerId, role: "contributor" },
     { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${pick}`) }, 201);
   await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  await expect(viewer.locator(".issue-list")).toBeVisible();
+  await expect(viewer.locator(".issue-list [data-issue]").first()).toBeVisible();
   const allowed = (await api<{ items: { id: string; name: string; key: string; capabilities: { mutateIssues: boolean } }[] }>(viewer, "GET", `/workspaces/${workspace}/projects?limit=100`)).items;
   expect(allowed.find((item) => item.id === core)?.capabilities.mutateIssues).toBe(false);
   const hersAllowed = allowed.filter((item) => item.capabilities.mutateIssues).map((item) => `${item.key} ${item.name}`);
@@ -1403,7 +1406,7 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
     name: `Shell board ${run}`, scope: "project", scopeId: core, query: { filter: { kind: "project", id: core } }, display: { layout: "board", grouping: "none", columns: [] },
   }, key(), 201);
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  await expect(owner.locator(".issue-list")).toBeVisible();
+  await expect(owner.locator(".issue-list [data-issue]").first()).toBeVisible();
 
   // The project name is the only page heading; "Issues" is the current tab, not a second heading.
   await expect(owner.getByRole("heading", { name: "Issues", exact: true })).toHaveCount(0);

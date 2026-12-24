@@ -1,10 +1,11 @@
 import type { components } from "@schoty/sdk";
 import { useCallback, useEffect, useState } from "react";
-import { api, check, data, message, pages, versionTag } from "./api.ts";
+import { api, check, data, pages, versionTag } from "./api.ts";
 import { Alert, Field, Form, FormError, useSuggested, val } from "./forms.tsx";
 import { ask } from "./confirm.tsx";
 import { roleLabel, useAdminAction } from "./admin/common.tsx";
 import { focusAfter } from "./focus.ts";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { PageLoading } from "./loading.tsx";
 import { TableScroll } from "./Table.tsx";
 import { slugify, slugPattern, slugRule } from "./naming.ts";
@@ -76,21 +77,23 @@ const readMine = (signal?: AbortSignal) => pages(async (cursor) => data(await ap
 export function YourWorkspaces({ user, initial }: { user: string; /** Already read by the page (Account): drawn at once. */ initial?: Workspace[] | undefined }) {
   const action = useAdminAction();
   const [mine, setMine] = useState(initial);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>();
+  const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState("");
   useEffect(() => {
     if (initial) return;
     const request = new AbortController();
-    void readMine(request.signal).then(setMine, (reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
+    void readMine(request.signal).then(setMine, (reason: unknown) => { if (!request.signal.aborted) setError(reason); });
     return () => { request.abort(); };
-  }, [initial]);
+  }, [initial, attempt]);
   if (mine?.length === 0 && !notice) return null;
   return <section className="panel" aria-labelledby="your-workspaces-title">
     {action.dialog}
     <h2 id="your-workspaces-title" tabIndex={-1}>Your workspaces</h2>
     {notice && <p role="status" className="notice">{notice}</p>}
-    <Alert>{error || action.error}</Alert>
-    {!mine ? !error && <PageLoading>Loading workspaces…</PageLoading> : <ul className="records">{mine.map((item) => <li key={item.id} className="trash-row">
+    <Alert>{action.error}</Alert>
+    {!mine ? error === undefined ? <PageLoading>Loading workspaces…</PageLoading>
+      : <LoadFailed inline what="Your workspaces" error={error} onRetry={() => { setError(undefined); setAttempt((n) => n + 1); }} /> : <ul className="records">{mine.map((item) => <li key={item.id} className="trash-row">
       <span><a href={`/?workspace=${item.id}`}>{item.name}</a> <span className="muted">({roleLabel[item.role]})</span></span>
       <button type="button" className="quiet danger" disabled={action.busy} onClick={() => {
         setNotice("");
@@ -104,14 +107,14 @@ export function YourWorkspaces({ user, initial }: { user: string; /** Already re
 export function AllWorkspaces() {
   const action = useAdminAction();
   const [all, setAll] = useState<Row[]>();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>();
   const [notice, setNotice] = useState("");
   const [version, setVersion] = useState(0);
   const load = useCallback(() => { setVersion((v) => v + 1); return Promise.resolve(); }, []);
   useEffect(() => {
     const request = new AbortController();
     void pages(async (cursor) => data(await api.GET("/admin/workspaces", { params: { query: cursor ? { cursor } : {} }, signal: request.signal })))
-      .then(setAll, (reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
+      .then((rows) => { setError(undefined); setAll(rows); }, (reason: unknown) => { if (!request.signal.aborted) setError(reason); });
     return () => { request.abort(); };
   }, [version]);
   const path = (workspace: string) => ({ params: { path: { workspace } } });
@@ -127,8 +130,9 @@ export function AllWorkspaces() {
       first three. Deleting permanently erases that log too; the instance audit log keeps the workspace’s name and address, when it was deleted permanently and by whom.
       To start a new one, <a href="/account?next=%2Fadmin#new-workspace">create a workspace</a> on your account page.</p>
     {notice && <p role="status" className="notice">{notice}</p>}
-    <Alert>{error || action.error}</Alert>
-    {!all ? !error && <PageLoading>Loading workspaces…</PageLoading> : all.length === 0 ? <p className="muted">There are no workspaces on this instance.</p>
+    <Alert>{action.error}</Alert>
+    {error !== undefined && <LoadFailed inline what="The workspaces" error={error} onRetry={() => { setError(undefined); void load(); }} />}
+    {!all ? error === undefined && <PageLoading>Loading workspaces…</PageLoading> : all.length === 0 ? <p className="muted">There are no workspaces on this instance.</p>
     : <TableScroll label="All workspaces" actions cards><table className="issues">
       <thead><tr><th scope="col">Workspace</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{all.map((row) => <tr key={row.id} className={row.deletedAt ? "off" : undefined}>

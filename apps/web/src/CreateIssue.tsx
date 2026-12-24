@@ -283,10 +283,10 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
       {/* Only a template sets a start date here, so it is shown, and can be taken off, where one does (P11-002). */}
       {template?.startOffsetDays !== undefined && <Chip label="Start date" over placeholder="Start date" icon={<CalendarIcon />}
         text={startDate ? `Starts ${formatDay(startDate)}` : ""}
-        popup={(close) => <DuePopup key={startDate} title="Start date" caption="Work starts on this date" value={startDate} onPick={(value) => { choose({ startDate: value }); }} close={close} />} />}
+        popup={(close) => <DuePopup key={startDate} title="Start date" caption="Work starts on this date" value={startDate} max={dueDate} onPick={(value) => { choose({ startDate: value }); }} close={close} />} />}
       <Chip label="Due date" over placeholder="Due date" icon={<CalendarIcon />}
         text={dueDate ? template?.startOffsetDays === undefined ? formatDay(dueDate) : `Due ${formatDay(dueDate)}` : ""}
-        popup={(close) => <DuePopup key={dueDate} value={dueDate} onPick={(value) => { choose({ dueDate: value }); }} close={close} />} />
+        popup={(close) => <DuePopup key={dueDate} value={dueDate} min={startDate} onPick={(value) => { choose({ dueDate: value }); }} close={close} />} />
       {parent ? <Chip label="Parent" text={parent.key} placeholder="" icon={<ParentIcon />} fixed="The issue you opened this from" popup={() => null} />
         : <Chip label="Parent" over text={parentRef?.key ?? ""} placeholder="Set parent issue…" icon={<ParentIcon />}
           popup={(close) => <ParentPopup project={project.id} value={parentRef} onPick={setParentRef} close={close} />} />}

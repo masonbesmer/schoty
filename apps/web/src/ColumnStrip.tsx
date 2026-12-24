@@ -3,7 +3,9 @@ import { StatusIcon } from "@schoty/design-tokens";
 import { nearestColumn } from "./swipe.ts";
 
 /** What the strip shows of a column: its name, its card count (once loaded) and its status category's colour. */
-export type ColumnHead = { id: string; name: string; total: number | undefined; category: ComponentProps<typeof StatusIcon>["category"] | undefined };
+export type ColumnHead = { id: string; name: string; total: number | undefined; category: ComponentProps<typeof StatusIcon>["category"] | undefined;
+  /** Its cards could not be loaded, so it has no count. */
+  failed?: boolean | undefined };
 
 /** The board's columns, in order; each is a `section.column` labelled by its `#col-<id>` heading. */
 const columnsOf = (area: HTMLElement) => [...area.querySelectorAll<HTMLElement>(":scope > section.column")];
@@ -120,7 +122,8 @@ export function ColumnStrip({ board, heads }: { board: RefObject<HTMLDivElement 
     {heads.map((head) => <button key={head.id} type="button" data-category={head.category} aria-current={head.id === shown ? "true" : undefined}
       onClick={() => { go(head.id); }}>
       {head.category && <StatusIcon category={head.category} />}<span className="column-strip-name">{head.name}</span>{" "}
-      <span className="count">{head.total ?? "…"}<span className="visually-hidden"> cards</span></span>
+      {head.total === undefined && head.failed ? <span className="visually-hidden">not loaded</span>
+        : <span className="count">{head.total ?? "…"}{head.total !== undefined && <span className="visually-hidden"> {head.total === 1 ? "card" : "cards"}</span>}</span>}
     </button>)}
   </nav>;
 }

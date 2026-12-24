@@ -66,9 +66,8 @@ const commentEdits = new Map<string, { doc: RichTextDoc; version: number; label:
 holdUnsaved(() => commentEdits.size > 0, () => [...commentEdits.values()].map(({ doc, label, issue }) => ({ label, text: plainText(doc), issue })));
 
 /**
- * The comment in the comment box's editor, with "@" suggestions of `people`, in a dialog as wide as a comment is read
- * (R03b-16). The insert row (`insert`) is left off until a `Menu` can open inside a modal dialog: it portals to the
- * body, which is inert under one (request F4-2).
+ * The comment in the comment box's editor, with "@" suggestions of `people` and the insert row (without Attach: a file
+ * joins the issue, not an edit), in a dialog as wide as a comment is read (R03b-16).
  */
 function EditComment({ issue, comment, people, onClose, returnFocus }: { issue: Issue; comment: Comment; people: Option[]; onClose: () => void; returnFocus: () => Element | null }) {
   const { workspace } = useScope();
@@ -116,7 +115,7 @@ function EditComment({ issue, comment, people, onClose, returnFocus }: { issue: 
     }}>
       <div className="field"><span>Comment</span>
         <Suspense fallback={<Loading>Loading editor…</Loading>}>
-          <CommentEditor doc={kept?.doc ?? comment.body ?? textDoc("")} label="Comment" autoFocus people={people} busy={action.busy} onChange={change} imageSource={imageSource(workspace, issue.id)}
+          <CommentEditor doc={kept?.doc ?? comment.body ?? textDoc("")} label="Comment" autoFocus insert people={people} busy={action.busy} onChange={change} imageSource={imageSource(workspace, issue.id)}
             ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey} />
         </Suspense>
       </div>
@@ -222,7 +221,8 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
     if (blank(doc)) commentDrafts.delete(draft);
     else { commentDrafts.set(draft, doc); commentLabels.set(draft, `${parent ? "Reply" : "Comment"} on ${issue.key}`); }
   };
-  return <form className="composer" onKeyDownCapture={enterSends} onKeyDown={(event) => {
+  const cancel = onDone && (() => { commentDrafts.delete(draft); onDone(); });
+  return <form className="composer" data-reply={cancel && ""} onKeyDownCapture={enterSends} onKeyDown={(event) => {
     // Escape closes an empty reply box; with text it does nothing, so typed text is never lost. An IME composition keeps its Escape.
     if (event.key !== "Escape" || !onDone || !empty || event.nativeEvent.isComposing || document.querySelector(":popover-open:not(.tooltip, .toast)")) return;
     event.preventDefault();
@@ -252,13 +252,18 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
             imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
             issueRoute={(issueKey) => ({ ...route, issue: issueKey })} />
         </Suspense>
-        <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} aria-keyshortcuts="Enter" {...tip("Send (Enter)")}
-          disabled={empty || files.uploading}><ActivityIcon name="send" /></button>
+        {/* Cancel stands beside Send, the two ways to end a reply in one place (R03b-17). */}
+        <div className="composer-end">
+          {cancel && <button type="button" className="quiet" onClick={cancel}>Cancel</button>}
+          <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} aria-keyshortcuts="Enter"
+            {...tip(files.uploading ? "Send once the file is uploaded" : "Send (Enter)")} disabled={empty || files.uploading}><ActivityIcon name="send" /></button>
+        </div>
       </div>
-      {files.uploading && <p className="muted" role="status">Uploading. You can send the comment once the file is in it.</p>}
+      {/* The Attach button shows the upload (a spinner in place of its icon); the words are for a screen reader, so that
+          nothing under the box moves while a file is on its way (R03b-12). */}
+      <p className="visually-hidden" role="status">{files.uploading ? "Uploading. You can send the comment once the file is in it." : ""}</p>
       <NotAttached files={files.failed} />
       <Alert>{action.error}</Alert>
-      {onDone && <div className="actions"><button type="button" className="secondary" onClick={() => { commentDrafts.delete(draft); onDone(); }}>Cancel</button></div>}
     </fieldset>
   </form>;
 }
@@ -369,7 +374,8 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
           <ActivityIcon name="edit" />Edit</button>}
         <button type="button" role="menuitem" tabIndex={-1} onClick={() => { more.close(true); copy(link, "Copied the link to the comment."); }}>
           <ActivityIcon name="link" />Copy link</button>
-        {allowed.remove && <button type="button" role="menuitem" tabIndex={-1} onClick={() => { more.close(false); onOpen({ kind: "delete", comment }); }}>
+        {allowed.remove && <div role="separator" />}
+        {allowed.remove && <button type="button" role="menuitem" tabIndex={-1} className="danger" onClick={() => { more.close(false); onOpen({ kind: "delete", comment }); }}>
           <ActivityIcon name="trash" />Delete</button>}
       </Menu>}
     </div>}

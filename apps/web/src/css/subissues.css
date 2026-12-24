@@ -3,7 +3,8 @@
 .subissues { --px: calc(1rem / 14); }
 /* Header: the 32px toggle on the left, the 32px tertiary icon buttons (8px apart) on the right, 8px over the list. */
 .subissues-head { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-height: calc(32 * var(--px)); margin-block-end: calc(8 * var(--px)); }
-.subissues-head h3 { display: flex; align-items: center; margin: 0; margin-inline-end: auto; font-size: inherit; white-space: nowrap; }
+/* Two classes: over `.issue-view h3`, whose margin under it left the heading 3.5px above the buttons beside it. */
+.subissues .subissues-head h3 { display: flex; align-items: center; margin: 0; margin-inline-end: auto; font-size: inherit; white-space: nowrap; }
 .subissues .subissues-toggle { display: inline-flex; align-items: center; gap: calc(8 * var(--px)); min-height: var(--target-lg); padding-inline: calc(6 * var(--px)) calc(10 * var(--px));
   margin-inline-start: calc(-6 * var(--px)); border-radius: var(--radius); font-size: var(--text-base); font-weight: 600; color: var(--ink); }
 .subissues .subissues-toggle > .icon { color: var(--muted); transition: rotate var(--fast) var(--ease); }

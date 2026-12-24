@@ -21,6 +21,8 @@ import { Loading, SkeletonRows } from "./loading.tsx";
 import { announce } from "./announce.tsx";
 import { focusAfter } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
+import { labelTone } from "./Badges.tsx";
+import { Dot } from "./PropertyChip.tsx";
 
 type IssuePage = { items: Issue[]; nextCursor?: string | undefined; total?: number | undefined };
 
@@ -70,7 +72,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
       <ModeSwitch mode={mode} />
     </ViewHead>
     {issues.error && <LoadFailed what="The issues" error={issues.error} onRetry={() => issues.refetch()} busy={issues.isFetching} />}
-    {!issues.error && !drawn && <SkeletonRows label="Loading issues…" />}
+    {!issues.error && !drawn && <SkeletonRows label="Loading issues…" grouped />}
     {drawn && !issues.error && items.length === 0 && (filter
       ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>
         Change the filters, or clear them to see every issue.</EmptyState>
@@ -79,7 +81,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
       : mine ? <EmptyState icon="my-issues" title="Nothing is assigned to you.">Issues assigned to you in any project show here.</EmptyState>
       : <EmptyState icon="all-issues" title="No issues yet.">The issues of every project you can open show here.</EmptyState>)}
     {drawn && items.length > 0 && <IssueRows issues={items} grouping="status" categories label={title} partial={issues.hasNextPage} />}
-    <LoadMore query={issues} rows=".issue-rows .row-title > a" />
+    {drawn && <LoadMore query={issues} rows=".issue-rows .row-title > a" />}
   </section>;
 }
 
@@ -144,7 +146,7 @@ export function Labels() {
       <h2>{group.name} <span className="count">{group.labels.length}</span></h2>
       <ul className="labels-list">{group.labels.map((label) => {
         const to = { workspace, page: "issues" as const, filter: paramFromChips([{ field: "label", values: [label.id] }]) };
-        return <li key={label.id}><a className="card-label" href={href(to)} {...tip("Show its issues")} onClick={(event) => { follow(event, to); }}>{label.name}</a></li>;
+        return <li key={label.id}><a className="card-label control" data-tone={labelTone(label.name)} href={href(to)} {...tip("Show its issues")} onClick={(event) => { follow(event, to); }}><Dot name={label.name} />{label.name}</a></li>;
       })}</ul>
     </section>)}
     {!lists.some((list) => list.isPending) && groups.every((group) => group.labels.length === 0) && <p className="muted">No labels yet.</p>}

@@ -119,11 +119,25 @@
   .board .column-head { position: sticky; inset-block-start: 0; z-index: 2; }
   /* Panel-coloured bands over the gaps above (the area's padding) and below (the head's margin), so no card shows there. */
   .board:not([data-image], [data-background]) .column-head { box-shadow: 0 calc(-12 * var(--px)) 0 0 var(--panel), 0 calc(4 * var(--px)) 0 0 var(--lane); }
+  /* A background or image has no one colour to mask the gap with, so there the heads stop flush with the board's edge, over
+     its padding (R04-7). On a colour the lanes are opaque, so the gap under the head is still covered. */
+  .board:is([data-background], [data-image]) .column-head { inset-block-start: -.8rem; }
+  .board[data-background]:not([data-image]) .column-head { box-shadow: 0 calc(4 * var(--px)) 0 0 var(--lane); }
+  /* Focus that scrolls a card into view stops short of the sticky heads (R04b-3) and of the faded sides. */
+  .board { scroll-padding: calc(52 * var(--px)) 2.5rem 0; }
+  /* More columns past a side: they fade out there, as wide tables do (R04-22). Not while the area itself has the focus ring. */
+  .board[data-more~="end"]:not(:focus-visible) { mask-image: linear-gradient(to left, transparent, #000 2.5rem); }
+  .board[data-more~="start"]:not(:focus-visible) { mask-image: linear-gradient(to right, transparent, #000 2.5rem); }
+  .board[data-more~="start"][data-more~="end"]:not(:focus-visible) { mask-image: linear-gradient(to right, transparent, #000 2.5rem calc(100% - 2.5rem), transparent); }
   /* Every column is a lane as tall as the tallest one (and at least the area), so a card dropped anywhere under a short or
      empty column lands in it, also once the board is scrolled down a long column (A06-1, R04-6). One grid row does it: its
      track is the tallest lane's content or the area's height, whichever is more, and every lane stretches to it. (A flex
      row's lanes, or a track with a fixed minimum, stop at the area's height.) */
   .board { display: grid; grid-auto-flow: column; grid-auto-columns: max-content; grid-template-rows: minmax(max-content, 1fr); justify-content: start; align-items: stretch; }
+  /* What stands above and under the columns starts at the header's 16px inset, and so does the panel of a board with its own
+     background or image: one left edge down the page (R04-15). */
+  .board-wrap > :is(p:not(.visually-hidden), .notice, .load-failed, .board-empty) { margin-inline: calc(16 * var(--px) - 2.5rem) 0; }
+  .board:is([data-background], [data-image]) { margin-inline: calc(16 * var(--px) - 2.5rem); }
   /* A plain board runs to the content card's sides, so its first lane lines up with the header's 16px inset and the lanes
      scroll out under the card's edge instead of stopping short of it; at the end of the page it runs to the bottom edge too,
      keeping the same 16px under the lanes. A board with its own background or image keeps its inset panel. */
@@ -139,6 +153,7 @@
 .board .column:first-child { margin-inline-start: calc(12 * var(--px)); }
 .board .column:last-child { margin-inline-end: calc(12 * var(--px)); }
 .board .column > :is(.instruction, .secondary, [role="alert"]) { margin-inline: calc(8 * var(--px)); }
+.board .column > .load-failed { margin: calc(4 * var(--px)) calc(8 * var(--px)); }
 .board .column > .secondary { margin-block-start: calc(8 * var(--px)); }
 .board .column > .instruction { color: var(--faint); font-size: var(--text-sm); text-align: center; padding-block: 1rem; }
 
@@ -178,9 +193,13 @@
 /* Dropped, its move on the way to the server: it waits where it was, dimmed, and moves when the answer is in (R04-9). */
 .board .card.saving { opacity: .6; cursor: progress; }
 /* Where the dragged card will land: a line in the gap before a card, or after the last one (P06-012). */
-.board .card.drop-before::before, .board .card.drop-after::after { content: ""; position: absolute; inset-inline: 0; block-size: 2px; border-radius: 1px; background: var(--accent); }
-/* Above the sticky column head, which the line before the first card touches. */
-.board .card:is(.drop-before, .drop-after) { z-index: 3; }
+/* The line, not its card, stands above the sticky column head: the one before the first card touches it (R04-8). */
+.board .card.drop-before::before, .board .card.drop-after::after { content: ""; position: absolute; z-index: 3; inset-inline: 0; block-size: 2px; border-radius: 1px; background: var(--accent); }
+/* On an image the lanes are see-through: the line and the focus ring get a rim of the panel's colour, so they show on any
+   picture (R04b-5). The ring lies 2 to 4px out, in the middle of its rim. */
+.board[data-image] .card.drop-before::before, .board[data-image] .card.drop-after::after { box-shadow: 0 0 0 2px var(--panel); }
+.board[data-image] .card:has(.card-link:focus-visible) { box-shadow: 0 0 0 6px var(--panel); }
+@media (forced-colors: active) { .board .card.drop-before::before, .board .card.drop-after::after { forced-color-adjust: none; background: Highlight; } }
 /* The lane under the pointer takes the accent's tint; on an image, or with forced colours, a dashed edge (styles.css). */
 .board .column.drop { --lane: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
 @media not (forced-colors: active) { .board:not([data-image]) .column.drop { outline: none; } }
@@ -214,8 +233,9 @@
 .board .card-assignee { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 2px; flex: none;
   min-inline-size: 24px; min-height: 24px; margin-block: -2px; margin-inline-start: auto; padding: 0;
   border: 0; background: transparent; color: var(--faint); font-size: var(--text-xs); cursor: pointer; }
-/* Under a coarse pointer the avatar button is a full touch target (docs/06) without making the card's head taller. */
-@media (pointer: coarse) { .board .card-assignee { min-inline-size: var(--target); min-height: var(--target); margin-block: calc((20px - var(--target)) / 2); } }
+/* Under a coarse pointer the avatar button is a full touch target (docs/06) without making the card's head taller; the avatar
+   stays at the card's edge, not in the middle of the target. */
+@media (pointer: coarse) { .board .card-assignee { min-inline-size: var(--target); min-height: var(--target); margin-block: calc((20px - var(--target)) / 2); justify-content: end; } }
 .board .card-assignee .select-avatar { --avatar-size: var(--avatar-sm); font-size: var(--avatar-initials); }
 /* An unassigned card's outline person is quiet until the card is pointed at or focused. */
 .board .card-assignee > .icon { box-sizing: border-box; inline-size: calc(20 * var(--px)); block-size: calc(20 * var(--px)); padding: calc(2 * var(--px));
@@ -232,7 +252,7 @@
    Empty ones (no priority, no milestone) show only their icon, and on a mouse only while the card is pointed at or focused:
    they keep their names and stay in the tab order. They are not part of the row: they stand in the card's bottom corner,
    before the "…" (see "Unset properties" below). */
-.board .card-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--px)); margin: calc(6 * var(--px)) calc(8 * var(--px)) 0 calc(8 * var(--px)); }
+.board .card-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--px)); margin: calc(6 * var(--px)) calc(8 * var(--px)) 0 calc(7 * var(--px)); }
 .board .card-buttons:empty { display: none; }
 .board .card-button { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: calc(5 * var(--px)); max-inline-size: 100%; min-height: 0; block-size: calc(24 * var(--px));
   padding: 0 calc(6 * var(--px)); border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--muted);
@@ -246,8 +266,13 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 @media (pointer: coarse) {
   .board .card-buttons { gap: calc(var(--target) - 24 * var(--px)) calc(10 * var(--px)); }
   .board button.card-button::after { content: ""; position: absolute; inset-block: calc((24 * var(--px) - var(--target)) / 2 - 1px); inset-inline: calc(-3 * var(--px)); }
+  /* Above a row of labels the boxes reach up only, over the title: the "…"'s box reaches over the labels to the row's foot. */
+  .board .card-buttons:has(+ .card-labels) > button.card-button:not(.empty, .priority-none)::after { inset-block: calc(24 * var(--px) - var(--target) - 1px) -1px; }
   .board button.card-button.icon-only::after { inset-inline: calc((24 * var(--px) - var(--target)) * .7 - 1px) calc((24 * var(--px) - var(--target)) * .3 - 1px); }
 }
+/* The first value of a row starts at the title's edge: the row stands 7px in, an icon's button insets it by 5px, and a value
+   with words by its edge and 4px (R04-16). */
+.board .card-button:not(.icon-only, .empty) { padding-inline-start: calc(4 * var(--px)); }
 .board .card-button.icon-only { justify-content: center; inline-size: calc(24 * var(--px)); padding: 0; }
 .board .card-button.empty { color: var(--faint); }
 .board .card-button.empty .card-button-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -293,7 +318,7 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .board .card-button-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .board .card-button.card-priority:not(.priority-urgent, .priority-high, .priority-medium) { color: var(--faint); }
 .board .card-button.card-date.overdue { color: var(--danger); }
-.board .card-buttons .blocked { position: relative; z-index: 1; block-size: calc(24 * var(--px)); padding-inline: calc(4 * var(--px)); font-size: var(--text-sm); font-weight: 500; }
+.board .card-buttons .blocked { position: relative; z-index: 1; block-size: calc(24 * var(--px)); padding-inline: calc(4 * var(--px)); border: 1px solid transparent; font-size: var(--text-sm); font-weight: 500; }
 
 /* Labels: the shared label chip (.card-label, styles.css), with the dot in the label's colour. */
 .board .card-labels { display: flex; flex-wrap: wrap; gap: calc(4 * var(--px)); margin: calc(6 * var(--px)) calc(12 * var(--px)) 0; }
@@ -379,6 +404,8 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
    one line when the header is wide enough for both (the filters before the actions, which stay last), leaving the board
    the room the second row took. Narrower (the navigator open), the two rows stay as they are. */
 @media (min-width: 651px) and (max-height: 600px) {
+  /* The board is what is left of the window, however low: with a least height the page scrolled around it too (R04-14). */
+  .board-wrap { min-block-size: 0; }
   .view-head.two-rows { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; column-gap: calc(8 * var(--px)); margin-block-end: .5rem; }
   .view-head.two-rows > .view-head-row { flex: 1 0 100%; padding-block: calc(6 * var(--px)); }
   @container (min-width: 54rem) {
@@ -424,3 +451,12 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .board-alert > div { pointer-events: auto; display: flex; align-items: start; gap: .25rem; max-width: 44rem; padding: .25rem;
   background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow-2); }
 .board-alert .notice { margin: 0; }
+.board-alert .icon-only { display: grid; place-items: center; flex: none; inline-size: var(--target); padding: 0; }
+/* Under a filtered or sorted board: how many issues it shows and why its cards keep their order, on one line where it fits. */
+.board-wrap > .board-foot { max-width: none; margin-block: calc(8 * var(--px)) 0; }
+/* A board without columns: what to do about it, in a block at the header's edge, as an empty list says it (R04b-11). */
+.board-empty { display: grid; justify-items: start; gap: .75rem; max-inline-size: 28rem; padding-block: 2rem; }
+.board-empty > * { margin: 0; }
+.board-empty h2 { font-size: var(--text-base); }
+.board-empty .plan-empty { padding: 0; }
+.board-empty select { inline-size: auto; max-inline-size: 20rem; }

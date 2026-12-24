@@ -850,6 +850,31 @@ test("V21-9: Save as view from Issues makes a list view listed under its project
   expect(views.find((view) => view.name === `Hot ${run}`)).toMatchObject({ scope: "project", scopeId: project, display: { layout: "list", grouping: "none" } });
 });
 
+test("Issues page: a failed issue-types request says so and can be tried again; an empty filter result offers Clear filters", async ({ page }) => {
+  const workspace = await setup(page);
+  const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `failed-${run}`, key: `X${run.toUpperCase()}`, name: `Failed ${run}`, visibility: "private" }, {}, 201)).id;
+  await call(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Shown ${run}` }, once(), 201);
+  const types = `**/api/v4/workspaces/*/projects/${project}/issue-types*`;
+  await page.route(types, (route) => route.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Internal error.", status: 500 }) }));
+  const list = page.locator("#main-content");
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
+  await expect(list.getByRole("alert")).toContainText("The issues could not be loaded.");
+  await expect(list.locator(".skeleton-rows")).toHaveCount(0);
+  await page.unroute(types);
+  await list.getByRole("button", { name: "Try again" }).click();
+  await expect(list.locator(".issue-group").first()).toBeVisible();
+  await expect(list.locator(".load-failed")).toHaveCount(0);
+
+  const urgent = encodeURIComponent(JSON.stringify({ kind: "priority", value: "urgent" }));
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&group=none&filter=${urgent}`);
+  const empty = list.locator(".empty-state");
+  await expect(empty).toContainText("No issues match these filters.");
+  await empty.getByRole("button", { name: "Clear filters" }).click();
+  await expect(list.getByRole("link", { name: new RegExp(`Shown ${run}`, "u") })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Filter", exact: true })).toBeFocused();
+});
+
 test("V21-10: QA fixes in the editor, comments and attachments (A05, A14-2, A15-7, A17)", async ({ page, context }) => {
   const workspace = await setup(page);
   const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,

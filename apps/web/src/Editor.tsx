@@ -5,7 +5,7 @@ import type { RichTextDoc } from "@schoty/sdk";
 import type { JSONContent, Editor as Tiptap } from "@tiptap/core";
 import { BubbleMenu } from "@tiptap/extension-bubble-menu";
 import { Placeholder } from "@tiptap/extensions";
-import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import "./css/code.css";
 import "./css/editor.css";
@@ -16,7 +16,8 @@ import { EmojiPicker } from "./EmojiPicker.tsx";
 import { AttachIcon, EmojiIcon, FormatLinkIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { shortcutKey } from "./keyboard.ts";
-import { onResize } from "./overlay.ts";
+import { besideLine } from "./mentionPlace.ts";
+import { onResize, visibleArea } from "./overlay.ts";
 import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
 import { href, navigate, plainClick, type Route } from "./route.ts";
@@ -74,7 +75,9 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
   const [active, setActive] = useState(0);
   const suggestKey = useRef<(event: KeyboardEvent) => boolean>(() => false);
   const suggestOpen = useRef(false);
-  useEffect(() => {
+  // A layout effect: the text and, through `setEditor`, its insert row are in the page before its first paint, so what
+  // stands under the editor does not move down a frame later (R03-1).
+  useLayoutEffect(() => {
     if (!element.current) return;
     menuElement.setAttribute("role", "toolbar");
     menuElement.setAttribute("aria-label", "Formatting");
@@ -196,9 +199,6 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
     // Turning or unfolding the phone moves the text: the line being typed stays in view (P15-011).
     const resized = onResize(() => { if (e.view.hasFocus()) e.commands.scrollIntoView(); });
     setEditor(e);
-    // After the effects of this commit: a Dialog around the editor opens and focuses it in its own effect, which runs
-    // after this one and would put the caret back at the start.
-    if (autoFocus) queueMicrotask(() => { if (!e.isDestroyed) e.commands.focus("end"); });
     return () => {
       resized();
       e.view.dom.removeEventListener("keydown", linkKey);
@@ -215,6 +215,9 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
     };
     // The editor owns its state after mount; a new document remounts it through the parent's key.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // After the layout effects of the commit that made the editor: a Dialog around it opens and focuses it in one of those,
+  // which would put the caret back at the start.
+  useEffect(() => { if (autoFocus && editor && !editor.isDestroyed) editor.commands.focus("end"); }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
   // The project can be archived, or access change, while the text is open; and a busy form takes no typing. Focus and caret stay.
   const writable = editable && !busy;
   const held = useRef(false);
@@ -262,12 +265,15 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
       dom.setAttribute("data-suggesting", "");
     } else for (const name of ["aria-controls", "aria-activedescendant", "data-suggesting"]) dom.removeAttribute(name);
   }, [editor, suggesting, current, listId]);
-  return <div className="rich-editor">
+  // Escape in the Formula dialog, and leaving the file chooser without a file, are `cancel` events that React passes up to
+  // the dialog this editor may stand in (New issue, Edit comment), which would close too.
+  return <div className="rich-editor" onCancel={(event) => { event.stopPropagation(); }}>
     <div ref={element} className="editor" />
     {editor && createPortal(<FormatMenu editor={editor} menu={menuElement} linking={linking} />, menuElement)}
     {suggesting && <MentionSuggestions id={listId} suggesting={suggesting} current={current} />}
     {insert && editable && editor && <InsertRow editor={editor} people={people} onAttach={onAttach} onFormula={setFormula} />}
-    {formula && editor && <FormulaDialog formula={formula} returnFocus={() => editor.view.dom} onClose={() => { setFormula(undefined); }} />}
+    {/* On the page's body: its form may not stand inside the comment box's or the New issue form. */}
+    {formula && editor && createPortal(<FormulaDialog formula={formula} returnFocus={() => editor.view.dom} onClose={() => { setFormula(undefined); }} />, document.body)}
   </div>;
 }
 
@@ -285,9 +291,15 @@ function MentionSuggestions({ id, suggesting, current }: { id: string; suggestin
     if (!rect) return;
     popover.style.inset = "auto";
     popover.style.left = `${String(Math.max(8, Math.min(rect.left, innerWidth - popover.offsetWidth - 8)))}px`;
-    const below = rect.bottom + 4;
-    popover.style.top = `${String(below + popover.offsetHeight > innerHeight - 8 ? Math.max(8, rect.top - 4 - popover.offsetHeight) : below)}px`;
+    // Beside the line being typed, never over it: a list taller than the room there scrolls.
+    const list = popover.querySelector("ul");
+    if (list) list.style.maxHeight = "";
+    const { under, room } = besideLine(rect, popover.offsetHeight, visibleArea());
+    if (list && popover.offsetHeight > room) list.style.maxHeight = `${String(Math.max(0, room - (popover.offsetHeight - list.offsetHeight)))}px`;
+    popover.style.top = `${String(under ? rect.bottom + 4 : rect.top - 4 - popover.offsetHeight)}px`;
   }, [suggesting]);
+  // The row the arrow keys are on stays in view (after the list has its place and height).
+  useEffect(() => { if (current) document.getElementById(`${id}-${current.id}`)?.scrollIntoView({ block: "nearest" }); }, [id, current, suggesting]);
   return <div ref={ref} popover="manual" className="popover mention-suggest">
     {suggesting.items.length === 0 ? <p className="muted">No matching people</p>
       : <ul id={id} role="listbox" aria-label="Mention" className="picker-options">
@@ -347,10 +359,10 @@ function Button({ name, active, onPress, children }: { name: string; active?: bo
     onMouseDown={(event) => { event.preventDefault(); }} onClick={onPress}>{children}</button>;
 }
 
-/** The toolbar's order (ADR 0085): headings, marks, link, lists, alignment, quote, code and math. */
 /** A text colour by the name people know it by ("Red"), not its stored hex (R03b-4); a colour without a name keeps the hex. */
 const colorLabel = (color: string) => { const name = textColorName(color); return name ? name.charAt(0).toUpperCase() + name.slice(1) : color; };
 
+/** The toolbar's order (ADR 0085): headings, marks, link, lists, alignment, quote, code and math. */
 function FormatMenu({ editor, menu, linking }: { editor: Tiptap; menu: HTMLElement; linking: number }) {
   const [mode, setMode] = useState<Mode>("format");
   const [href, setHref] = useState("");
@@ -376,6 +388,18 @@ function FormatMenu({ editor, menu, linking }: { editor: Tiptap; menu: HTMLEleme
   // The menu is placed when the selection changes, not when it changes its own size: the link field and the line saying
   // why a link was refused are placed anew, so they do not cover the selected text (R03b-7).
   useLayoutEffect(() => { if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta("bubbleMenu", "updatePosition")); }, [editor, mode, refused]);
+  // While the link field has focus the browser draws no selection in the text, so the words being linked are painted
+  // (R03b-7) with the CSS Custom Highlight API: no decoration, no change to the document. Browsers without it show none.
+  useEffect(() => {
+    if (mode !== "link" || editor.isDestroyed || !("highlights" in CSS)) return;
+    const { from, to } = editor.state.selection;
+    const start = editor.view.domAtPos(from), end = editor.view.domAtPos(to);
+    const range = document.createRange();
+    range.setStart(start.node, start.offset);
+    range.setEnd(end.node, end.offset);
+    CSS.highlights.set("link-target", new Highlight(range));
+    return () => { CSS.highlights.delete("link-target"); };
+  }, [editor, mode]);
   const run = (command: (c: ReturnType<Tiptap["chain"]>) => ReturnType<Tiptap["chain"]>) => { command(editor.chain().focus()).run(); };
   const math = (block: boolean) => {
     const { from, to } = editor.state.selection;
@@ -443,12 +467,12 @@ export type AttachedLink = { name: string; href: string; image?: string | undefi
 
 type Chain = ReturnType<Tiptap["chain"]>;
 /** What the Table button offers with the cursor in a table (A05-7); an action the table cannot take now is disabled. */
-const tableActions: { label: string; run: (chain: Chain) => Chain; can: (editor: Tiptap) => boolean }[] = [
+const tableActions: { label: string; run: (chain: Chain) => Chain; can: (editor: Tiptap) => boolean; deletes?: true }[] = [
   { label: "Add row below", run: (c) => c.addRowAfter(), can: (e) => e.can().addRowAfter() },
   { label: "Add column to the right", run: (c) => c.addColumnAfter(), can: (e) => e.can().addColumnAfter() },
   { label: "Remove row", run: (c) => c.deleteRow(), can: (e) => e.can().deleteRow() },
   { label: "Remove column", run: (c) => c.deleteColumn(), can: (e) => e.can().deleteColumn() },
-  { label: "Delete table", run: (c) => c.deleteTable(), can: (e) => e.can().deleteTable() },
+  { label: "Delete table", run: (c) => c.deleteTable(), can: (e) => e.can().deleteTable(), deletes: true },
 ];
 
 /** An insert-row icon button; mousedown is cancelled so the cursor stays in the text. */
@@ -496,7 +520,7 @@ function InsertRow({ editor, people, onAttach, onFormula }: {
   useEffect(() => { oneStop(row.current); });
   return <div ref={row} className="insert-row" role="toolbar" aria-label="Insert" onKeyDown={toolbarKeys}>
     {onAttach && <>
-      <button {...insertButton("Attach files", "Attach")} disabled={uploading} aria-busy={uploading} onClick={() => { file.current?.click(); }}><AttachIcon /></button>
+      <button {...insertButton("Attach files", "Attach")} disabled={uploading} aria-busy={uploading} onClick={() => { file.current?.click(); }}>{uploading ? <span className="spinner" aria-hidden="true" /> : <AttachIcon />}</button>
       <input ref={file} type="file" multiple hidden onChange={(event) => {
         const chosen = [...(event.currentTarget.files ?? [])];
         event.currentTarget.value = "";
@@ -508,14 +532,17 @@ function InsertRow({ editor, people, onAttach, onFormula }: {
     {inTable ? <>
       <button {...insertButton("Table actions", "Table")} {...table.props}><TableIcon /></button>
       {table.at && <Menu label="Table" at={table.at} trigger={table.button} onClose={table.close}>
-        {tableActions.map((item) => <button key={item.label} type="button" role="menuitem" tabIndex={-1} disabled={!item.can(editor)}
-          onClick={() => { table.close(false); item.run(editor.chain().focus()).run(); }}>{item.label}</button>)}
+        {tableActions.map((item) => <Fragment key={item.label}>
+          {item.deletes && <div role="separator" />}
+          <button type="button" role="menuitem" tabIndex={-1} className={item.deletes && "danger"} disabled={!item.can(editor)}
+            onClick={() => { table.close(false); item.run(editor.chain().focus()).run(); }}>{item.label}</button>
+        </Fragment>)}
       </Menu>}
     </> : <button {...insertButton("Table")} onClick={() => { editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}><TableIcon /></button>}
     {sep}
     <button ref={mention} {...insertButton("Mention")} popoverTarget={`${id}-mention`} disabled={!people.length}><MentionIcon /></button>
     <Popover id={`${id}-mention`} anchor={mention} label="Mention">
-      <Picker label="Mention" single options={people} selected={[]} onChange={([person]) => {
+      <Picker label="Mention" single inline options={people} selected={[]} onChange={([person]) => {
         const label = people.find((option) => option.id === person)?.label;
         if (!person || !label) return;
         document.getElementById(`${id}-mention`)?.hidePopover();

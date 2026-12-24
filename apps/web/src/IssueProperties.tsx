@@ -2,9 +2,9 @@ import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
 import { labelOptions } from "./labels.tsx";
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
 import { useQueryClient } from "@tanstack/react-query";
-import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { RichText } from "./Activity.tsx";
-import { api, APIError, data, keepaliveFits, message, versionTag } from "./api.ts";
+import { api, APIError, data, isRefusal, keepaliveFits, message, versionTag } from "./api.ts";
 import { newer, untouched } from "./conflict.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { FieldInputs, fieldChanges, fieldText, namedFields, refusedValues, type FieldValues } from "./CustomFields.tsx";
@@ -97,28 +97,33 @@ export function useSave(issue: Issue | undefined, reference: string): Save {
   };
 }
 
-type Problem = { conflict: number } | { error: string };
+/** `refused`: the server will not take this value, so sending it again cannot help (R03c-9). */
+type Problem = { conflict: number } | { error: string; refused?: boolean };
 
 /**
  * The existing conflict choice, for one field: keep the user's edit over the newer version, or drop it. `kept` replaces
- * "Your <field> edit is still here."; `children` go under the text.
+ * "Your <field> edit is still here."; `children` go under the text. `change` opens the field again: offered instead of
+ * Try again when the server refused the value itself. In a conflict either choice loses someone's work, so neither is
+ * drawn as the primary action, and the notice warns: nothing failed (R03b-14, as Conflict.tsx).
  */
-function Trouble({ problem, field, kept = `Your ${field} edit is still here.`, onRetry, onDiscard, children }: {
-  problem: Problem; field: string; kept?: string; onRetry: (version?: number) => void; onDiscard: () => void; children?: ReactNode;
+function Trouble({ problem, field, kept = `Your ${field} edit is still here.`, onRetry, onDiscard, change, children }: {
+  problem: Problem; field: string; kept?: string; onRetry: (version?: number) => void; onDiscard: () => void;
+  change?: { name: string; open: () => void } | undefined; children?: ReactNode;
 }) {
   if ("error" in problem) return <div className="notice error" role="alert">
     <p>{problem.error} {kept}</p>
     <div className="actions">
-      <button type="button" onClick={() => { onRetry(); }}>Try again</button>
+      {problem.refused && change ? <button type="button" onClick={change.open}>{change.name}</button>
+        : <button type="button" onClick={() => { onRetry(); }}>Try again</button>}
       <button type="button" className="secondary" onClick={onDiscard}>Discard my edits</button>
     </div>
   </div>;
-  return <div className="notice error" role="alert">
+  return <div className="notice warning" role="alert">
     {/* The newer version may be the reader's own, from another tab (A09-4): the text blames no one. */}
     <p>This issue changed since you started editing, in another tab or by someone else. {kept} Review the latest version, then save again or discard your edit.</p>
     {children}
     <div className="actions">
-      <button type="button" onClick={() => { onRetry(problem.conflict); }}>Save my edits over the newer version</button>
+      <button type="button" className="secondary" onClick={() => { onRetry(problem.conflict); }}>Save my edits over the newer version</button>
       <button type="button" className="secondary" onClick={onDiscard}>Discard my edits</button>
     </div>
   </div>;
@@ -149,9 +154,9 @@ function useProperty<T>(issue: Issue, save: Save, encode: (value: T) => IssuePat
       if (mine !== latest.current) return;
       if ("conflict" in outcome) setProblem({ conflict: outcome.conflict });
       else setPending(undefined);
-    }, (error: unknown) => { if (mine === latest.current) setProblem({ error: message(error) }); });
+    }, (error: unknown) => { if (mine === latest.current) setProblem({ error: message(error), refused: isRefusal(error) }); });
   };
-  const trouble = (field: string) => problem && pending && <Trouble problem={problem} field={field}
+  const trouble = (field: string, change?: { name: string; open: () => void }) => problem && pending && <Trouble problem={problem} field={field} change={change}
     onRetry={(version) => { send(pending.value, version); }} onDiscard={() => { setPending(undefined); setProblem(undefined); }} />;
   return { pending, send, trouble };
 }
@@ -368,9 +373,10 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
         }} />
     </Suspense>
     <NotAttached files={notAttached} />
-    {/* Seen, not only heard: an edit not yet sent says so and how it is saved (A17-14 d). */}
-    {editable && !problem && (saving ? <p className="save-state muted" role="status">{saving === "saving" ? "Saving…" : "Saved"}</p>
-      : draft && <p className="save-state muted">Not saved yet: saves by itself in a moment, or when you leave the description.</p>)}
+    {/* Seen, not only heard: an edit not yet sent says so and how it is saved (A17-14 d). The line is there before anything
+        is typed, so its text never moves what follows the description (R03b-13). */}
+    {editable && !problem && <p className="save-state muted" role="status">{saving === "saving" ? "Saving…" : saving === "saved" ? "Saved"
+      : draft ? "Not saved yet. Saves by itself in a moment." : ""}</p>}
     {problem && <Trouble problem={problem} field="description"
       kept={`Your description edit is still here, in this tab only: reloading or closing the page loses it.${"error" in problem ? " Editing it tries again." : ""}`}
       onRetry={(version) => { commit(version); }} onDiscard={() => {
@@ -379,14 +385,15 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
       {/* The conflict asks to review the latest version: it is shown here, read-only, once loaded (A17-15). */}
       {"conflict" in problem && issue.version > base.version && <details className="conflict-latest">
         <summary>Show the latest version</summary>
-        <RichText doc={issue.description} issue={issue.id} />
+        {/* A box of its own height that scrolls, reachable by keyboard, so a long text leaves the choice in view (R03b-14). */}
+        <div className="conflict-text" role="region" aria-label="Latest version" tabIndex={0}><RichText doc={issue.description} issue={issue.id} /></div>
       </details>}
     </Trouble>}
   </div>;
 }
 
-function Row({ children }: { children: ReactNode }) {
-  return <div className="prop-row">{children}</div>;
+function Row({ children, at }: { children: ReactNode; at?: RefObject<HTMLDivElement | null> }) {
+  return <div className="prop-row" ref={at}>{children}</div>;
 }
 
 /** Custom field values typed and not saved, by issue, with the issue as it was at the first of them: someone may change the same field meanwhile. */
@@ -405,7 +412,8 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
   const people = [...usePeople([issue.projectId])].map(([person, label]) => ({ id: person, label }));
   const nameless = useUnnamed(issue.projectId)("Person without access");
   const id = useId();
-  const anchor = useRef<HTMLButtonElement>(null);
+  // The row whose value was pressed: the popover opens beside it, so its label and value stay in view (R03c-4).
+  const anchor = useRef<HTMLElement>(null);
   // The field whose value was pressed: the popover opens on it (P13-006).
   const [start, setStart] = useState<string>();
   const [edits, setEdits] = useState<FieldValues>(() => fieldDrafts.get(issue.id)?.edits ?? {});
@@ -419,7 +427,7 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
   const current = Object.fromEntries((issue.customFields ?? []).map((item) => [item.fieldId, item.value ?? null]));
   const changed = Object.keys(edits).length > 0;
   const commit = (version?: number) => {
-    if (busy) return;
+    if (busy || !changed) return;
     const wrong = refusedValues(config, edits);
     if (wrong.length > 0) { setProblem({ error: wrong.map((field) => field.text).join(" ") }); return; }
     setBusy(true);
@@ -443,7 +451,7 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
       if (!field.definition.active && !text && !edited) return null;
       // A web address reads as a link, so what edits it is a button beside it (P13-007).
       const link = field.definition.kind === "url" && !edited ? webAddress(text) : undefined;
-      const open = (event: { currentTarget: HTMLButtonElement }) => { anchor.current = event.currentTarget; setStart(field.id); };
+      const open = (event: { currentTarget: HTMLButtonElement }) => { anchor.current = event.currentTarget.closest<HTMLElement>(".prop"); setStart(field.id); };
       const label = <span className="prop-label" id={`${id}-${field.id}`}>{field.definition.name}{!field.definition.active && " (inactive)"}</span>;
       if (link) return <div key={field.id} className="prop">
         {label}
@@ -460,15 +468,28 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
         </button>
       </div>;
     })}
-    <Popover id={`${id}-pop`} anchor={anchor} label="Fields">
+    <Popover id={`${id}-pop`} anchor={anchor} label="Fields" className="fields-pop" placement={{ gap: 16 }}
+      onClosed={() => {
+        // The control that opened it may have been replaced (a web address turns from a link into a button).
+        if (!document.activeElement || document.activeElement === document.body) anchor.current?.querySelector("button")?.focus();
+      }}>
       <form className="prop-fields" onSubmit={(event) => { event.preventDefault(); commit(); }}>
         <fieldset aria-busy={busy}>
           <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={edit} start={start} />
-          {problem && <Trouble problem={problem} field="fields" onRetry={commit} onDiscard={() => { setProblem(undefined); edit({}); }} />}
-          {changed && !problem && <div className="actions">
-            <button type="submit">Save fields</button>
-            <button type="button" className="secondary" onClick={() => { edit({}); document.getElementById(`${id}-pop`)?.hidePopover(); }}>Discard</button>
-          </div>}
+          {/* Always at the popover's bottom edge, over the form that scrolls, so the way to save is in view from the first
+              change on and appears without moving anything (R03c-21). Unavailable, not disabled, until a value changes: the
+              Tab order stays the same. */}
+          <div className="prop-fields-foot">
+            {problem ? <Trouble problem={problem} field="fields" onRetry={commit} onDiscard={() => { setProblem(undefined); edit({}); }} />
+              : <div className="actions">
+                <button type="submit" aria-disabled={!changed || undefined}>Save fields</button>
+                <button type="button" className="secondary" aria-disabled={!changed || undefined} onClick={() => {
+                  if (!changed) return;
+                  edit({});
+                  document.getElementById(`${id}-pop`)?.hidePopover();
+                }}>Discard</button>
+              </div>}
+          </div>
         </fieldset>
       </form>
     </Popover>
@@ -520,6 +541,9 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const shownMilestone = milestone.pending?.value ?? issue.milestoneId ?? "";
   const shownStart = start.pending?.value ?? issue.startDate ?? "";
   const shownDue = due.pending?.value ?? issue.dueDate ?? "";
+  // A date the server refused is changed in its own card: the row's button opens it again (R03c-9).
+  const startRow = useRef<HTMLDivElement>(null), dueRow = useRef<HTMLDivElement>(null);
+  const change = (row: RefObject<HTMLDivElement | null>) => ({ name: "Change date", open: () => { row.current?.querySelector<HTMLElement>(".prop-value")?.click(); } });
   // Select popups (ADR 0089): the same rows as the New issue dialog's chips.
   const priorityItems = priorityOrder.map((item) => ({ id: item, label: priorityLabel[item] ?? item, icon: item === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={item} /> }));
   const personItems = [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
@@ -568,16 +592,16 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     </>}
     <hr className="prop-divider" />
     <Static label="Type"><TypeLabel types={types} type={issue.type} /></Static>
-    <Row>
+    <Row at={startRow}>
       <Chip label="Start date" over text={shortDay(shownStart)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
-        popup={(close) => <DuePopup key={shownStart} title="Start date" caption="Work starts on this date" value={shownStart} close={close}
+        popup={(close) => <DuePopup key={shownStart} title="Start date" caption="Work starts on this date" value={shownStart} max={shownDue} close={close}
           onPick={(value) => { if (value !== shownStart) start.send(value); }} />} />
-      {start.trouble("start date")}
+      {start.trouble("start date", change(startRow))}
     </Row>
-    <Row>
+    <Row at={dueRow}>
       <Chip label="Due date" over text={shortDay(shownDue)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
-        popup={(close) => <DuePopup key={shownDue} value={shownDue} close={close} onPick={(value) => { if (value !== shownDue) due.send(value); }} />} />
-      {due.trouble("due date")}
+        popup={(close) => <DuePopup key={shownDue} value={shownDue} min={shownStart} close={close} onPick={(value) => { if (value !== shownDue) due.send(value); }} />} />
+      {due.trouble("due date", change(dueRow))}
     </Row>
     <Fields issue={issue} save={save} editable={editable} />
     <hr className="prop-divider" />
