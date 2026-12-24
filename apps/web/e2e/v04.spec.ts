@@ -362,11 +362,11 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await page.getByRole("link", { name: "Agents", exact: true }).click();
   await runLink("Release notes miss the date").click();
   const detail = page.getByRole("region", { name: new RegExp(`Review and ship on ${issue.key}`, "u") });
-  await expect(detail.getByRole("heading", { level: 2 })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   const start = detail.getByRole("article", { name: `Start approval for ${issue.key}` });
   await start.getByLabel("Comment").fill("Go");
   await start.getByRole("button", { name: /^Approve/u }).click();
-  await expect(detail.getByRole("list", { name: "Decided approvals" })).toContainText("approved");
+  await expect(detail.getByRole("list", { name: "Decided approvals" })).toContainText("Approved");
 
   const ready = await json<{ items: { id: string; issueId: string }[] }>(await page.request.get(`/api/v4/workspaces/${workspace}/agent-runs?state=ready`, agent));
   const run = ready.items.find((r) => r.issueId === issue.id)?.id ?? "";

@@ -473,6 +473,8 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .labels-new { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; margin-block-end: 1rem; }
 /* No wider than a project's name needs: the field for the new label leads. */
 .labels-new select { max-inline-size: 16rem; }
+/* Touch text is larger: room for the whole of the first choice, with the button still beside it on a phone. */
+@media (pointer: coarse) { .labels-new select { max-inline-size: 16.5rem; } }
 .labels-group h2 { display: flex; gap: .4rem; align-items: baseline; margin: 1rem 0 .5rem; color: var(--ink); font-size: var(--text-base); font-weight: 600; }
 .labels-list { display: flex; flex-wrap: wrap; gap: calc(6 * var(--px)); margin: 0; padding: 0; list-style: none; }
 /* Its chips are the shared label chip (styles.css) at the size of one that is pressed: each is a link to its issues. */

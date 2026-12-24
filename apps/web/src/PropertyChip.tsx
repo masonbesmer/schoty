@@ -5,12 +5,10 @@ import { CaretIcon } from "./icons/new-issue.tsx";
 import { Popover, type Placement } from "./Popover.tsx";
 import "./css/select-popup.css";
 import { tip } from "./tooltip.ts";
+import { initials } from "./initials.ts";
 
-const letters = new Intl.Segmenter();
-const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2)
-  .map((word) => letters.segment(word)[Symbol.iterator]().next().value?.segment ?? "").join("").toUpperCase() || "?";
 /** A person's initials tile (the 28px avatar, neutral like every avatar). Decoration only. */
-export const Avatar = ({ name }: { name: string }) => <span className="select-avatar" aria-hidden="true">{initials(name)}</span>;
+export const Avatar = ({ name }: { name: string }) => <span className="select-avatar" aria-hidden="true">{initials(name) || "?"}</span>;
 /** A label's dot (labels have no colour of their own). Decoration only. */
 /** The order of the priority list. */
 export const priorityOrder = ["none", "low", "medium", "high", "urgent"] as const;

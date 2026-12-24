@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalExpiry, byExpiry, cancelEffect, repeatsCall, runDuration, runOutcome, runStart, runTone, visibleText, type AgentRun, type Approval } from "./agents.ts";
+import { approvalExpiry, byExpiry, cancelEffect, decisionLabel, repeatsCall, runDuration, runOutcome, runStart, runTone, visibleText, type AgentRun, type Approval } from "./agents.ts";
 
 const run = (over: Partial<AgentRun>): AgentRun => ({
   id: "r", projectId: "p", issueId: "i", issueKey: "ATL-120", issueTitle: "Search", agentProfileId: "a", agentName: "Coder", avatarColor: "#000",
@@ -30,6 +30,12 @@ describe("runOutcome", () => {
     expect(runOutcome(run({ state: "failed" }))).toBe("Stopped with an error.");
     expect(runOutcome(run({ state: "canceled" }))).toBe("Stopped before it started.");
   });
+  it("gives a cancelled run a length only when its work began", () => {
+    const stage = { id: "s1", name: "Stage", capability: "coding", approval: false, attempts: 0 } as const;
+    const canceled = { state: "canceled", finishedAt: "2026-12-18T17:40:08Z" } as const;
+    expect(runOutcome(run({ ...canceled, stages: [{ ...stage, state: "pending" }] }))).toBe("Stopped before it started.");
+    expect(runOutcome(run({ ...canceled, stages: [{ ...stage, state: "canceled", startedAt: "2026-12-18T17:40:03Z" }] }))).toBe("Stopped after 5s.");
+  });
   it("tells a waiting run what it waits for", () => {
     expect(runOutcome(run({ state: "waiting_approval" }))).toContain("answers below");
     expect(runOutcome(run({ state: "waiting_approval" }), "decide")).toContain("decides below");
@@ -53,6 +59,12 @@ describe("cancelEffect", () => {
 
 it("marks only a lost run as a warning", () => {
   expect(Object.entries(runTone).filter(([, tone]) => tone === "warn").map(([state]) => state)).toEqual(["unknown"]);
+});
+
+it("words what became of a request; a question is answered, not approved", () => {
+  expect(decisionLabel({ kind: "start", state: "approved" })).toBe("Approved");
+  expect(decisionLabel({ kind: "question", state: "approved" })).toBe("Answered");
+  expect(decisionLabel({ kind: "question", state: "canceled" })).toBe("Canceled");
 });
 
 describe("byExpiry", () => {

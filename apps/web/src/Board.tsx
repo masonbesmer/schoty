@@ -619,9 +619,10 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   /** Filtered or sorted, and the answer never came: there is nothing to draw in the columns. */
   const unanswered = queried && filtered.isLoadingError;
   const canAdd = firstProject ? projectForAdd?.capabilities.mutateIssues : writable.length > 0;
-  // Why cards cannot be reordered. A saved sort is known with the board, so it is said above the columns; what the reader
+  // Why cards cannot be reordered. A saved sort is part of the view, so it is said above the columns; what the reader
   // filters or sorts by now is said on the line under them, so that choosing a filter does not push the board down (R04b-7).
-  const note = board && !board.manualRank ? "Sorted view: manual ordering is off." : undefined;
+  // The view says it before the columns answer, so the line does not arrive late in front of the other note.
+  const note = (board ? !board.manualRank : view.query?.sort) ? "Sorted view: manual ordering is off." : undefined;
   const queriedNote = board?.manualRank && queried
     ? filter && sort ? "Filtered and sorted: clear the filters and choose Board order to reorder cards." : filter ? "Filtered: clear the filters to reorder cards." : "Sorted: choose Board order to reorder cards."
     : undefined;

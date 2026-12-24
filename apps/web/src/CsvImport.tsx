@@ -48,14 +48,9 @@ export function CsvImport({ project }: { project: Project }) {
   const imported = useRef<HTMLDivElement>(null);
   useEffect(() => { if (result?.committed) imported.current?.focus({ preventScroll: true }); }, [result]);
   // A preview is drawn under the form, often below the window: the buttons that go with it move to the top of the window, with
-  // what came of it under them, and focus goes to its first line (R05-26).
+  // what came of it under them (R05-26). Focus stays on Preview, one Tab before Import; the first line is said as a status.
   const actions = useRef<HTMLDivElement>(null);
-  const previewed = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (!preview) return;
-    actions.current?.scrollIntoView({ block: "start" });
-    previewed.current?.focus({ preventScroll: true });
-  }, [preview]);
+  useEffect(() => { if (preview) actions.current?.scrollIntoView({ block: "start" }); }, [preview]);
   const changed = () => { setPreview(undefined); setResult(undefined); setImportKey(undefined); };
   const problem = preset ? undefined : mappingProblem(mapping);
   // What only another file, or leaving a column out, can solve: said before the preview, which stays off (QA P08-005, P08-006).
@@ -173,7 +168,8 @@ export function CsvImport({ project }: { project: Project }) {
       </div>
     </fieldset>
     <Alert>{action.error}</Alert>
-    {preview && !result && <p ref={previewed} tabIndex={-1} className="import-summary">{previewSummary(preview.rows)}</p>}
+    {/* Here before it has anything to say, so that a screen reader says it when it does. */}
+    <p role="status" className="import-summary">{preview && !result && previewSummary(preview.rows)}</p>
     {preview && !ready && !result && <p className="notice error" role="alert">Fix the rows with errors in the file or the mapping, then preview again.</p>}
     {preview && !result && <p className="notice" role="status">
       Importing runs {project.name}’s automations on each new issue, as for issues created by hand: they may change the assignees, labels, dates or status the file gives.</p>}

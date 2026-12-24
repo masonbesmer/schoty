@@ -24,6 +24,7 @@ import { blank, plainText, sameText, trimmed } from "./richtext.ts";
 import { RichView } from "./RichView.tsx";
 import { Loading } from "./loading.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
+import { initials } from "./initials.ts";
 
 type Comment = components["schemas"]["IssueComment"];
 type Entry = components["schemas"]["IssueActivity"];
@@ -268,7 +269,6 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
   </form>;
 }
 
-const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "?";
 /** Names that stand for nobody the reader may be told of: a deleted comment's, the client's and the server's placeholders. */
 const UNNAMED = new Set(["", "Someone", "Name not shown"]);
 /**
@@ -277,7 +277,7 @@ const UNNAMED = new Set(["", "Someone", "Name not shown"]);
  */
 function Avatar({ name }: { name: string }) {
   if (UNNAMED.has(name)) return <UnknownAvatar size="lg" className="entry-avatar" />;
-  return <span className="avatar lg entry-avatar" aria-hidden="true">{initials(name)}</span>;
+  return <span className="avatar lg entry-avatar" aria-hidden="true">{initials(name) || "?"}</span>;
 }
 /** "Dec 24, 6:05 AM", with the year when it is not this one, as the issue view writes its other dates (R03-16); the tooltip has the full date. */
 const stamp = (at: string) => <time dateTime={at} {...tip(formatDateTime(at))}>

@@ -4,6 +4,7 @@ import { shortDate } from "./dates.ts";
 import { priorityLabel, typeName, workflowStatus, type Issue, type ProjectIssueType, type WorkflowStatus } from "./issues.ts";
 import { PersonIcon } from "./icons/issue-chrome.tsx";
 import { tip } from "./tooltip.ts";
+import { initials } from "./initials.ts";
 
 /**
  * A status label with its category icon and colour (ADR 0073). A status on its category's default colour takes the
@@ -39,9 +40,6 @@ export function DateText({ value, prefix = "", tooltip }: { value: string; prefi
   return <time dateTime={value} {...tip(tooltip ? `${tooltip} ${full}` : full)}>{prefix}{short}</time>;
 }
 
-const letters = new Intl.Segmenter();
-const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2)
-  .map((word) => letters.segment(word)[Symbol.iterator]().next().value?.segment ?? "").join("").toUpperCase() || "?";
 
 /**
  * Assignee avatars (initials), at most `limit` circles, the last of them "+n" when there are more people. The avatars are decoration: the names are
@@ -55,7 +53,7 @@ export function Avatars({ names, full = names, limit = 3, named = false }: { nam
   const shown = full.slice(0, kept);
   const rest = full.slice(kept);
   return <span className="avatars">
-    {shown.map((name, at) => <span key={at} className="avatar" {...tip(name)} aria-hidden="true">{initials(name)}</span>)}
+    {shown.map((name, at) => <span key={at} className="avatar" {...tip(name)} aria-hidden="true">{initials(name) || "?"}</span>)}
     {rest.length > 0 && <span className="avatar" {...tip(rest.join(", "))} aria-hidden="true">+{rest.length}</span>}
     {named ? <span>{names.join(", ")}</span> : <span className="visually-hidden">Assignees: {names.join(", ")}</span>}
   </span>;

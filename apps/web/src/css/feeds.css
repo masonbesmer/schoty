@@ -83,9 +83,12 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 
 /* Agents: state, pull request and update time in fixed slots, so they line up down every group. */
 /* What a run is about gives way when its line is full, with an ellipsis; what is wrong and who asked stay. Nothing is cut above and
-   below, so an explained word's hit area and focus ring reach past the line without making the row taller. */
-.run-row .feed-sub { flex-wrap: nowrap; overflow-x: clip; overflow-y: visible; }
+   below, so an explained word's hit area reaches past the line without making the row taller. */
+.run-row .feed-sub { flex-wrap: nowrap; min-inline-size: 0; overflow-x: clip; overflow-y: visible; }
 .run-row .feed-context { position: relative; z-index: 1; flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 24px tall in a line of 1.25rem that keeps its height; its ring is drawn inside, clear of the title above. */
+.run-row .feed-sub .info-tip { min-block-size: calc(24 * var(--px)); margin: calc((1.25rem - 24 * var(--px)) / 2) calc(-4 * var(--px)); padding-inline: calc(4 * var(--px)); }
+.run-row .feed-sub .info-tip:focus-visible { outline-offset: -2px; }
 .run-row-state { min-inline-size: 11.5rem; }
 .run-row-pr { min-inline-size: 4.5rem; }
 .run-row-pr a { display: inline-flex; align-items: center; min-block-size: 24px; color: var(--muted); }
@@ -99,7 +102,7 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
   .run-row { flex-wrap: wrap; row-gap: .25rem; }
   .run-row .feed-main { flex-basis: 100%; }
   .run-row .feed-sub { flex-wrap: wrap; max-block-size: none; overflow: visible; white-space: normal; }
-  .run-row .feed-context { overflow: visible; }
+  .run-row .feed-context { position: static; overflow: visible; }
   .run-row .feed-aside { flex-basis: 100%; gap: .75rem; }
   .run-row .feed-aside > :last-child { margin-inline-start: auto; }
   .run-row :is(.run-row-state, .run-row-pr, .feed-time) { min-inline-size: 0; }
