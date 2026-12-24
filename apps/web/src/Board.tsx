@@ -284,7 +284,7 @@ function BoardColumn({ column, columns, name, order, manual, fields, drag, onDra
     <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
       manual={manual} fields={fields} mark={markOf(issue)} onDrag={onDrag} onMove={onMove} />)}</ol>
     {/* An empty lane says so, so an empty board reads as "nothing here yet", not as a page that failed to load (IA-05). */}
-    {total === undefined && !cards.error && <SkeletonCards />}
+    {total === undefined && !cards.error && <SkeletonCards count={5} />}
     {total === 0 && !cards.error && <p className="column-empty">No issues</p>}
     {cards.more && <button className="secondary" onClick={cards.more}>Load more</button>}
   </section>;

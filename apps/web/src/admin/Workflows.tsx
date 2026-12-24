@@ -15,7 +15,7 @@ import { draftProblems, newStatusId } from "./workflowDraft.ts";
 import { Forbidden, roleLabel, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
 import { counted, issueCount } from "../naming.ts";
-import { Loading } from "../loading.tsx";
+import { Loading, PageLoading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
 
 type Workflow = components["schemas"]["Workflow"];
@@ -448,7 +448,7 @@ function WorkflowDetail({ id }: { id: string }) {
   const refresh = () => client.invalidateQueries({ queryKey: key("admin") });
   const current = workflow.data;
   // A failed refetch keeps what is on screen, and what is typed in it.
-  if (!current) return workflow.error ? <Alert>{message(workflow.error)}</Alert> : <Loading>Loading workflow…</Loading>;
+  if (!current) return workflow.error ? <Alert>{message(workflow.error)}</Alert> : <PageLoading>Loading workflow…</PageLoading>;
   const publishedRules = hasRules(published.data);
   /** Says what the switch changes and where before it is thrown: it works in every project at once. */
   const toggleOpen = (openTransitions: boolean) => {

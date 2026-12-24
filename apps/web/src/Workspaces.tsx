@@ -5,7 +5,7 @@ import { Alert, Field, Form, FormError, useSuggested, val } from "./forms.tsx";
 import { ask } from "./confirm.tsx";
 import { roleLabel, useAdminAction } from "./admin/common.tsx";
 import { focusAfter } from "./focus.ts";
-import { Loading } from "./loading.tsx";
+import { PageLoading } from "./loading.tsx";
 import { TableScroll } from "./Table.tsx";
 import { slugify, slugPattern, slugRule } from "./naming.ts";
 import { formatDateTime } from "./time.ts";
@@ -89,7 +89,7 @@ export function YourWorkspaces({ user }: { user: string }) {
     <h2 id="your-workspaces-title" tabIndex={-1}>Your workspaces</h2>
     {notice && <p role="status" className="notice">{notice}</p>}
     <Alert>{error || action.error}</Alert>
-    {!mine ? !error && <Loading>Loading workspaces…</Loading> : <ul className="records">{mine.map((item) => <li key={item.id} className="trash-row">
+    {!mine ? !error && <PageLoading>Loading workspaces…</PageLoading> : <ul className="records">{mine.map((item) => <li key={item.id} className="trash-row">
       <span><a href={`/?workspace=${item.id}`}>{item.name}</a> <span className="muted">({roleLabel[item.role]})</span></span>
       <button type="button" className="quiet danger" disabled={action.busy} onClick={() => {
         setNotice("");
@@ -127,7 +127,7 @@ export function AllWorkspaces() {
       To start a new one, <a href="/account?next=%2Fadmin#new-workspace">create a workspace</a> on your account page.</p>
     {notice && <p role="status" className="notice">{notice}</p>}
     <Alert>{error || action.error}</Alert>
-    {!all ? !error && <Loading>Loading workspaces…</Loading> : all.length === 0 ? <p className="muted">There are no workspaces on this instance.</p>
+    {!all ? !error && <PageLoading>Loading workspaces…</PageLoading> : all.length === 0 ? <p className="muted">There are no workspaces on this instance.</p>
     : <TableScroll label="All workspaces" actions cards><table className="issues">
       <thead><tr><th scope="col">Workspace</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{all.map((row) => <tr key={row.id} className={row.deletedAt ? "off" : undefined}>

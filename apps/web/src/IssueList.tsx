@@ -34,7 +34,8 @@ import { FieldInput, fieldText } from "./CustomFields.tsx";
 import { columnsParam, groupParam, parseColumns, parseFieldColumns, parseFieldSort, parseGroup, parseSort, rowColumns, sortLabel, sortableKinds, sorts } from "./display.ts";
 import { issueCount } from "./naming.ts";
 import { childrenFirst, readPages } from "./lists.ts";
-import { Loading, SkeletonRows } from "./loading.tsx";
+import { PageLoading, SkeletonRows } from "./loading.tsx";
+import { readPreference } from "./prefs.ts";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
 
@@ -353,7 +354,7 @@ function Trash({ project }: { project: Project }) {
     })),
   });
   if (list.error) return <Alert>{message(list.error)}</Alert>;
-  if (!list.data) return <Loading>Loading trash…</Loading>;
+  if (!list.data) return <PageLoading>Loading trash…</PageLoading>;
   const trashed = list.data.pages.flatMap((page) => page.items);
   if (trashed.length === 0) return <p id="trash-empty">Trash is empty.</p>;
   return <>
@@ -730,7 +731,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       {groupGone && <p className="muted view-note">Not grouped: this page groups by {groupGone}.</p>}
       {list.error && <Alert>{message(list.error)}</Alert>}
       <Alert>{actions.error}</Alert>
-      {list.pending && <SkeletonRows label="Loading issues…" />}
+      {list.pending && <SkeletonRows label="Loading issues…" table wide={readPreference(`issues-wide:${project.id}`) === "true"} />}
       {bulk && selected.size === 0 && <BulkSummary outcome={bulk} keys={keys} />}
       {selected.size > 0 && <BulkBar project={project} issues={chosen} hidden={list.ready ? chosen.filter((issue) => !shownIds.includes(issue.id)).length : 0}
         onAll={shownIds.some((id) => !selected.has(id)) ? () => { select(shownIds, true); } : undefined}

@@ -16,7 +16,7 @@ import { formatDateTime, formatWhen } from "./time.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
 import "./css/lists.css";
 import "./css/feeds.css";
-import { Loading } from "./loading.tsx";
+import { PageLoading } from "./loading.tsx";
 import { TableScroll } from "./Table.tsx";
 import { InfoTip } from "./Tip.tsx";
 import { cut, tip } from "./tooltip.ts";
@@ -111,7 +111,7 @@ function RunList() {
       </form>
     </div>
     {error && <LoadFailed what="Agent runs" error={error} busy={all.some((g) => g.query.isFetching)} onRetry={() => { for (const g of all) if (g.query.error) void g.query.refetch(); }} />}
-    {pending && !error && <Loading>Loading runs…</Loading>}
+    {pending && !error && <PageLoading>Loading runs…</PageLoading>}
     {!pending && !error && groups.length === 0 && <div className="plan-empty">
       <span className="plan-empty-icon"><NavIcon name="agents" /></span>
       {filtered ? <p><strong>No agent runs match.</strong> Choose Any in a filter to see more runs.</p>
@@ -184,7 +184,7 @@ function RunDetail({ id }: { id: string }) {
   // A failed refetch keeps what is on screen, and an answer being typed. A run that is gone, or no longer the reader's, goes.
   const refused = query.error instanceof APIError && (query.error.status === 404 || query.error.status === 403);
   if (query.error && (!run || refused)) return <>{back}<Alert>{query.error instanceof APIError && query.error.status === 404 ? "This agent run is not available." : message(query.error)}</Alert></>;
-  if (!run) return <>{back}<Loading>Loading run…</Loading></>;
+  if (!run) return <>{back}<PageLoading>Loading run…</PageLoading></>;
   const definition = versions.data?.find((v) => v.number === run.pipelineVersion)?.definition;
   const stages = (run.stages ?? []).map((s) => ({ ...s, needs: definition?.stages.find((d) => d.id === s.id)?.needs ?? [] }));
   const pending = (run.approvals ?? []).filter((a) => a.state === "pending");

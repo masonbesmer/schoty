@@ -7,7 +7,7 @@ import { useKey, useScope } from "../issues.ts";
 import { ConfirmPassword, roleLabel, slugify, useAdminAction } from "./common.tsx";
 import { counted, slugPattern, slugRule } from "../naming.ts";
 import { href, navigate } from "../route.ts";
-import { Loading } from "../loading.tsx";
+import { PageLoading } from "../loading.tsx";
 
 /** A link to another Settings tab of this workspace (export and import live on different tabs, A17-2). */
 function SettingsLink({ section, children }: { section: string; children: string }) {
@@ -41,7 +41,7 @@ export function Storage() {
   return <section className="panel" aria-labelledby="storage-title">
     <h2 id="storage-title">Storage</h2>
     {usage.error && <Alert>{message(usage.error)}</Alert>}
-    {!u ? !usage.error && <Loading>Loading usage…</Loading> : <>
+    {!u ? !usage.error && <PageLoading>Loading usage…</PageLoading> : <>
       <label className="field storage-use"><span>Attachments: {binarySize(u.attachmentBytes)} of {binarySize(u.attachmentQuotaBytes)} ({share(u.attachmentBytes, u.attachmentQuotaBytes)})</span>
         <meter min={0} max={u.attachmentQuotaBytes} high={u.attachmentQuotaBytes * 0.9} value={u.attachmentBytes} className={u.attachmentBytes >= u.attachmentQuotaBytes * 0.9 ? "high" : undefined}
           style={{ "--used": u.attachmentBytes > 0 ? `max(4px, ${String(Math.min(1, u.attachmentBytes / u.attachmentQuotaBytes) * 100)}%)` : "0px" } as CSSProperties} /></label>

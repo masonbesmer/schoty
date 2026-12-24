@@ -18,7 +18,7 @@ import { QrCode } from "./QrCode.tsx";
 import { describeClient, signInMethod } from "./sessions.ts";
 import { counted } from "./naming.ts";
 import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, timeZone, timeZones, zoneAliases, zoneLabel } from "./time.ts";
-import { Loading } from "./loading.tsx";
+import { PageLoading } from "./loading.tsx";
 import { useTitle } from "./title.ts";
 
 type Security = {
@@ -130,7 +130,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
     {notice && <p role="status" className="notice">{notice}</p>}
     {!security && (loadError
       ? <button onClick={() => { setLoadError(""); action.run(refresh); }}>Retry</button>
-      : <Loading>Loading account security…</Loading>)}
+      : <PageLoading>Loading account security…</PageLoading>)}
     {security && <>
       <section className="panel" aria-labelledby="two-step-title">
         <h2 id="two-step-title">Two-step verification</h2>
@@ -352,7 +352,7 @@ function Appearance() {
         </label>)}
       </fieldset>
       <TimeZoneSetting value={prefs.timeZone ?? null} disabled={action.busy} onChange={(timeZone) => { save({ timeZone }); }} />
-    </> : !loadError && <Loading>Loading appearance…</Loading>}
+    </> : !loadError && <PageLoading>Loading appearance…</PageLoading>}
     <Alert>{action.error || loadError}</Alert>
   </section>;
 }
