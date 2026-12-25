@@ -3420,6 +3420,15 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - Not run: the other browser specs, a live follow-up in a self-hosted environment. The Swift SDK is not regenerated (freeze).
 - Next: upgrade the operator's adapter with the server, then a live follow-up.
 
+### 2026-12-25: full access after an approved plan (ADR 0200)
+- Asked by the owner: an agent told in the issue to write its findings there opened a pull request instead (91), because its prompt called the
+  issue untrusted. He wants assign, plan, approve, and then no further permissions.
+- Adapter only, opt-in: `autonomy.fullAccess`. The stages after an approved plan get every tool; the issue is an instruction; no pull request unless
+  something is pushed; the agent's report is shown on the run. No server, API or web change.
+- Checks: gofmt, vet, and the whole adapter suite against a real server (`go test -tags integration`, exit 0, 202 s).
+- First live run: the plan was refused (a step over the server's 1,000 characters). The prompts now name the limits and long texts are split.
+- Next: turn it on in the operator's adapter, publish a plan and work pipeline, and run SHOT-1 through it.
+
 ### 2026-12-25: an agent changes the workspace's settings over MCP (ADR 0201, branch `claude/settings-mcp`)
 - Asked by the owner, who would rather ask Claude than use the pipeline settings. New token scope `settings` for a person's own token (migration
   00200, checkbox in Account › API tokens); 134 of the 319 operations are open to it over REST and MCP, each other workspace operation is closed with a reason.

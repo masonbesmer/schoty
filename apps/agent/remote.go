@@ -34,6 +34,14 @@ var remoteBranch = regexp.MustCompile(`^claude/[A-Za-z0-9._/-]{1,200}$`)
 func (x *execution) remoteSettings(st stageDef, h stageHarness) sessionSettings {
 	sh := x.cfg.SelfHosted
 	s := sessionSettings{Model: sh.Model, PermissionMode: "dontAsk", AllowedTools: h.allowed}
+	if x.full {
+		// Nothing prompts: a prompt in a remote session waits for a person in claude.ai. Before
+		// the approval Claude Code's auto mode judges each call; after it everything is allowed.
+		if st.Plan {
+			s.PermissionMode = "auto"
+		}
+		return s
+	}
 	if st.Workspace != workspaceNone && !st.Plan {
 		s.PermissionMode = sh.PermissionMode
 		s.AllowedTools = append(append(append([]string{}, remoteGitRules...), harnessFileRules...), sh.Allow...)
@@ -55,9 +63,12 @@ func (x *execution) remoteSettings(st stageDef, h stageHarness) sessionSettings 
 }
 
 // remotePrompt tells the session what to do with its branch: its own claude/… branch, or
-// the run's branch from an earlier stage.
-func remotePrompt(st stageDef, base, runBranch string) string {
+// the run's branch from an earlier stage. A full-access prompt says it itself, but for the
+// run's branch.
+func remotePrompt(st stageDef, base, runBranch string, full bool) string {
 	switch {
+	case full && (st.Plan || st.Workspace == workspaceNone || runBranch == ""):
+		return base
 	case st.Plan || st.Workspace == workspaceNone:
 		return base + "\nYou run in a session of a self-hosted environment. Do not commit or push anything.\n"
 	case runBranch != "":
@@ -92,7 +103,7 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 		args = append(args, "--ref", ref)
 	}
 	done := x.sessions.dispatching(x.remoteSettings(st, h))
-	res, err := x.dispatch(ctx, dir, remotePrompt(st, h.prompt, x.remoteBranch), "", args)
+	res, err := x.dispatch(ctx, dir, remotePrompt(st, h.prompt, x.remoteBranch, x.full), "", args)
 	if err != nil {
 		done("")
 		return nil, err
@@ -161,7 +172,7 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 		if err != nil {
 			return nil, err
 		}
-		if err := send(answerPrompt(answer, x.red)); err != nil {
+		if err := send(answerPrompt(answer, x.full, x.red)); err != nil {
 			return nil, err
 		}
 	}
@@ -200,16 +211,19 @@ func (x *execution) finishRemote(ctx context.Context, st stageDef, snap *snapsho
 			return nil, errors.New("the plan stage wrote no plan")
 		}
 		p, err := parsePlan(stop.Plan)
+		if err == nil && x.full { // the approval shows what it really allows
+			p.Grants = fullAccessGrants
+		}
 		x.plan = p
 		return nil, err
 	}
 	if st.Workspace == workspaceNone {
-		return nil, nil
+		return nil, x.report(ctx, stop.Message, x.full)
 	}
 	if stop.Upstream == "" && stop.Unpushed {
 		return nil, errors.New("the session left commits or changes it did not push")
 	}
-	if err := x.report(ctx, stop.Message); err != nil {
+	if err := x.report(ctx, stop.Message, x.full && stop.Upstream == ""); err != nil {
 		return nil, err
 	}
 	if stop.Upstream == "" {
