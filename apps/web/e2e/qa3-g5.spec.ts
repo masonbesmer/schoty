@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { base, login, projectAction, viewOptions } from "./helpers.ts";
 
 // QA run 3, batch G5 (ADR 0129): CSV import focus and a new preview after an import, the Release dialog's singular,
-// new labels in the workspace by default, and Save as view pointing to Export CSV on the saved view.
+// new labels in the workspace by default, and the Issues page pointing to Export CSV on a saved view.
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
 const run = Date.now().toString(36).slice(-6);
@@ -76,9 +76,8 @@ test("A17-3: an administrator's new label goes to the workspace by default", asy
   await expect(page.getByText("A workspace label is offered in every project")).toBeVisible();
 });
 
-test("A17-4: saving the Issues page as a view points to Export CSV on the saved view", async ({ page }) => {
+test("A17-4: the Issues page's View options point to Export CSV on a saved view", async ({ page }) => {
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   const options = await viewOptions(page);
-  await options.getByRole("button", { name: "Save as view…" }).click();
-  await expect(page.getByRole("dialog", { name: "Save as view" }).getByText("its page has Export CSV")).toBeVisible();
+  await expect(options.getByText("a saved view’s page has Export CSV")).toBeVisible();
 });

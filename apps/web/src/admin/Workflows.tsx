@@ -295,7 +295,7 @@ function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
         <p>This draft was saved elsewhere (revision {workflow.revision}) while you were editing it. Your changes are kept here, so that you can copy them, and are not saved: load the newer draft to go on from it.</p>
         <button type="button" className="secondary" onClick={() => { ask({ title: "Load the newer draft?", detail: "Your unsaved changes here are dropped.", action: "Load newer draft" }, edits.load); }}>Load newer draft</button>
       </div>}
-      {!edits.behind && edits.missed && <Alert>{changedMeanwhile("This workflow")}</Alert>}
+      {draft && !edits.behind && edits.missed && <Alert>{changedMeanwhile("This workflow")}</Alert>}
       <div className="section-head"><h3 id="draft-title">Draft</h3>
         {draft && workflow.latestVersion > 0 && <button type="button" className="secondary danger" onClick={() => {
           ask({ title: `Discard the draft of ${workflow.name}?`, detail: `Everything changed in it since version ${String(workflow.latestVersion)} is lost. Version ${String(workflow.latestVersion)} stays in use, and so does the workflow’s name.`, action: "Discard draft" }, () => {

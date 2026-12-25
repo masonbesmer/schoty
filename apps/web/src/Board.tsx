@@ -15,7 +15,7 @@ import { CardProperties, HideClosed, ProjectHeader, ReadOnlyNote, ViewHead, View
 import { CardAssignee, CardButtons } from "./CardButtons.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { SubIssuesIcon } from "./icons/board.tsx";
-import { SaveAsView, copyColumns } from "./SaveView.tsx";
+import { ExportHint, SaveAsView, copyColumns } from "./SaveView.tsx";
 import { categoryRank, isLate, projectOfView, useAssignableOf, useDirectory, useKey, useLabelsOf, useMilestonesOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, useUnnamed, statusName as nameOfStatus, workflowStatus, type Issue, type SavedView } from "./issues.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
@@ -641,6 +641,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
           </select>
         </label>
         {view.canEdit && view.query && <HideClosed view={view} />}
+        {project && view.query && <ExportHint />}
         {/* A new board with this board's display and columns and the filter, Epic chip and sort shown now (V21-9). In the
             popover's foot, which stays in view (R02b-27). */}
         {project && view.query && <div className="view-options-foot"><SaveAsView project={project} save={async (target) => {

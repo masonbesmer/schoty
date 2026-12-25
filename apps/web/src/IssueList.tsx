@@ -2,7 +2,7 @@ import { useMilestones } from "./Milestones.tsx";
 import { LabelOptions, labelOptions } from "./labels.tsx";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
 import { ProjectHeader, ReadOnlyNote, ViewOptions } from "./ProjectHeader.tsx";
-import { SaveAsView } from "./SaveView.tsx";
+import { ExportHint, SaveAsView } from "./SaveView.tsx";
 import { MAX_VALUES, combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQueries, useQuery, type QueryClient, type QueryKey } from "@tanstack/react-query";
@@ -764,6 +764,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           <ColumnChoices legend="Display properties" fixed={["key", "title"]} columns={properties} onChange={(next) => { show({ columns: columnsParam(next, rowColumns, fieldColumns) }); }}
             fields={customFields} fieldColumns={fieldColumns} onFields={(ids) => { show({ columns: columnsParam(properties, rowColumns, ids) }); }}
             blocked={route.blocked !== "hide"} onBlocked={(on) => { show({ blocked: on ? undefined : "hide" }); }} />
+          <ExportHint />
           {/* A list view of what the page shows now: mode, filter, Epic chip, sort, grouping and properties (V21-9). */}
           {/* Its own block, so the popover can keep it in view under the long list of properties (R02b-27). */}
           <div className="view-options-foot"><SaveAsView project={project.id} save={async (target) => data(await api.POST("/workspaces/{workspace}/views", {

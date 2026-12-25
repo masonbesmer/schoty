@@ -40,7 +40,8 @@ stood before it and the pages had different columns.
 7. **Filter chips keep their place and focus.** The popover of a new filter stays open through its first pick, and a
    chip whose names are not loaded shows a bar and not "Unknown". Add a filter lists a project's own fields under
    "Custom fields".
-8. **Save as view… is always in reach** at the foot of View options. Somebody who may not share a view is told so,
+8. **Save as view… is always in reach** at the foot of View options. The line above it, which scrolls with the choices,
+   says that a saved view's page has Export CSV. Somebody who may not share a view is told so,
    without a choice of one. Save to view, beside a changed filter, is outlined: New issue is the filled button.
 9. **An empty list is one block** (`EmptyState`): an icon, a sentence, why it is empty and at most one outlined action.
 10. **Load more in a grouped list keeps the reader's place** and says how many issues came, since most of them are out

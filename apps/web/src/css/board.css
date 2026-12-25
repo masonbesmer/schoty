@@ -287,7 +287,7 @@
 /* Property buttons: 24px ghost buttons (no edge at rest), so set values read as text and the title stays the strongest line.
    Empty ones (no priority, no milestone) show only their icon, and on a mouse only while the card is pointed at or focused:
    they keep their names and stay in the tab order. They are not part of the row: they stand in the card's bottom corner,
-   before the "…" (see "Unset properties" below). */
+   or in a bare card's head, before the "…" (see "Unset properties" below). */
 .board .card-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--px)); margin: calc(6 * var(--px)) calc(8 * var(--px)) 0 calc(7 * var(--px)); }
 .board .card-buttons:empty { display: none; }
 .board .card-button { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: calc(5 * var(--px)); max-inline-size: 100%; min-height: 0; block-size: calc(24 * var(--px));
@@ -331,10 +331,27 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   /* On a mouse they show only while the card is pointed at or focused, or their popup is open (ADR 0133); meanwhile they lie
      over the end of the last row, on the card's surface. */
   .board .card:not(:hover, :focus-within) :is(.card-button.empty, .card-button.priority-none):not([aria-expanded="true"]) { opacity: 0; }
-  /* So a card with nothing set needs no row for them (REV2-14): they stand over the end of its title's last line, as they do
-     over any last row, and the card is as tall when they show. */
-  .board .card:not(:has(> .card-foot .checklist)) > .card-buttons:not(:has(> :is(.card-button, .blocked):not(.empty, .priority-none))):has(+ .card-foot) { min-block-size: 0; margin-block-start: 0; }
-  .board .card:not(:has(> .card-foot .checklist)):has(> .card-buttons:not(:has(> :is(.card-button, .blocked):not(.empty, .priority-none))) + .card-foot) .card-actions .menu-button:not(:hover) { background: var(--card-bg); }
+}
+/* A bare card (nothing set, no label, no checklist) has no last row but its title, which nothing may cover. With a mouse the
+   three stand in its head instead, before the avatar: priority, milestone, "…". So it keeps no empty row, has one size, and
+   its title keeps its whole width (REV2-14). --head-end is where the avatar's room begins, --head-unset what the unset
+   buttons take; the head keeps their room (::after), so a long parent's or status' name ends before them. A card that names
+   its status and its parent has a full head and keeps the last row. */
+@media (hover: hover) and (pointer: fine) {
+  .board .card:not(:has(> .card-labels, > .card-foot .checklist, > .card-buttons > :is(.card-button, .blocked):not(.empty, .priority-none), > .card-head > .card-status ~ .card-parent)) {
+    --head-end: calc(12 * var(--px)); --head-unset: 0px; --unset-end: calc(var(--head-end) + var(--target) + 2 * var(--px));
+    &:has(> .card-head > .card-assignee) { --head-end: calc(40 * var(--px)); }
+    &:has(> .card-head > .card-assignee > .more) { --head-end: calc(60 * var(--px)); }
+    &:has(> .card-buttons > :is(.empty, .priority-none)) { --head-unset: var(--unset-step); }
+    &:has(> .card-buttons > .priority-none):has(> .card-buttons > .empty) { --head-unset: calc(2 * var(--unset-step)); }
+    > .card-buttons { min-block-size: 0; margin-block-start: 0; }
+    > .card-buttons > :is(.empty, .priority-none) { inset-block: calc(9 * var(--px)) auto; }
+    > .card-foot { inset: calc(21 * var(--px) - var(--target) / 2) var(--head-end) auto auto; }
+    > .card-head:has(> .card-status) { flex-wrap: nowrap; }
+    > .card-head::after { content: ""; flex: none; inline-size: calc(var(--target) + var(--head-unset)); }
+    > .card-head > .card-assignee { order: 1; }
+    > .card-head > .card-assignee:has(> .more) { min-inline-size: calc(44 * var(--px)); justify-content: end; }
+  }
 }
 /* Where nothing hovers they always show (ADR 0133), so the last row keeps their room as it keeps the "…"'s; each stands in
    a target of its own beside the "…"'s (R04-13: in the row they often took a line of their own). */

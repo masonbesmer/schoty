@@ -275,7 +275,7 @@ Filled by default, quiet when they are not the point.
 
 ### Board card (signature)
 - Raised surface on a lane: Line edge, 8px corners, status icon, key and then the type icon in the head, title at 14px/500 clamped to two lines, assignee avatar at the right.
-- **Card buttons:** 24px ghost buttons in Muted; set values read as text. Empty ones show only their icon, on a mouse only while the card is hovered or focused, in the bottom corner outside the flow so the card keeps its size (a bare card is 69px, and they cover the end of its title; on touch they have a last row and it is 99px), and keep their accessible names and tab order.
+- **Card buttons:** 24px ghost buttons in Muted; set values read as text. Empty ones show only their icon, on a mouse only while the card is hovered or focused, in the bottom corner outside the flow so the card keeps its size (a bare card is 69px and has them, with the "…", in its head before the avatar, never over its title; on touch they have a last row and it is 99px), and keep their accessible names and tab order.
 - **Focus:** a 2px Focus Blue ring around the whole card when its key link has keyboard focus. Dragging fades it to 45%.
 
 ### Board column

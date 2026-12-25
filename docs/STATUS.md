@@ -3305,7 +3305,8 @@ every finding, before anything was changed. The fixes were made in 21 packages w
 reviewers who had fixed nothing read the code and compared the pages before and after, the browser suite ran on a
 production build, and three more rounds of fixes (X1 to X3) took in what they found. A second code review read
 everything those rounds had changed, and a last round (X4) fixed its findings and what the first had left open. The
-same reviewer then read X4 and found one more small fault, which is open.
+same reviewer then read X4 and found one more small fault. X5 fixed that one and two that the browser suite's checks
+brought up: buttons over the title of a card with nothing set, and the line about Export CSV missing from View options.
 
 | Findings | Count |
 |---|---|
@@ -3322,22 +3323,19 @@ same reviewer then read X4 and found one more small fault, which is open.
 |---|---|
 | First code review | 7 (3 Major, 2 Minor, 2 Polish). All fixed |
 | Visual review | 26 (7 Minor, 19 Polish; 14 of them made worse by this pass). 24 fixed, 1 partly, 1 needed no change |
-| Browser suite | 4. 2 fixed, 1 corrected in the documentation, 1 needs the server |
-| Second code review | 5 (3 Minor, 2 Polish; 1 Minor older than this pass). 4 fixed, 1 Polish open, found in the last round |
+| Browser suite | 5. 3 fixed, 1 corrected in the documentation, 1 needs the server |
+| Second code review | 5 (3 Minor, 2 Polish; 1 Minor older than this pass). All fixed |
 
 The three Major ones of the first code review were made by the fixes themselves: one posted formula could blank the app for
 everyone who opened the issue; a failed read of the assignable people kept the board on its skeleton for good; and with
 one failed name lookup every refresh took the list away and dropped a half-typed title. ADR 0188 §4 and ADR 0191 §16 and
 §17 are the rules that came out of them. The second code review found that a workflow draft could become impossible to
 save (after a save on an outdated draft, REV3-1, or after ticking Open transitions while typing, REV3-2), that a lookup
-that never answers cost 8 seconds again with every filter or sort (REV3-3), and that a formula could draw far outside
-its place (REV3-4).
+that never answers cost 8 seconds again with every filter or sort (REV3-3), that a formula could draw far outside its
+place (REV3-4), and that a second message under the right one said to save again a draft that was gone (REV3-5).
 
 Open: a milestone with a long fact takes two lines at 768px (REV2-6, partly fixed), and an issue with about 20 formulas
-still shifts by 0.07 on desktop (0.006 on a phone) when the formula fonts load; it did before X4 too. In Settings › Workflows, when
-another admin publishes or discards the draft just before Save draft is pressed, a second message under the right one
-wrongly says to check the edits and save again, while Save draft is off; what was typed stays (REV3-5; to fix, add
-`draft &&` to the condition at `apps/web/src/admin/Workflows.tsx:298`). `/theme.js` is
+still shifts by 0.07 on desktop (0.006 on a phone) when the formula fonts load; it did before X4 too. `/theme.js` is
 served without a `Cache-Control` header (E1-3, `apps/server/internal/httpserver/server.go`).
 
 The six Major ones of the first round: a filter chip made the page wider than a phone; tables in posted comments lost

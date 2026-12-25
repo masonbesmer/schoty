@@ -19,6 +19,11 @@ export async function copyColumns(workspace: string, columns: components["schema
   }));
 }
 
+/** Where the CSV export of a page's issues is (A17-4): in View options, above the foot that holds "Save as view…". */
+export function ExportHint() {
+  return <p className="hint">To export these issues as CSV, save them as a view: a saved view’s page has Export CSV.</p>;
+}
+
 /**
  * "Save as view…" in View options (ADR 0084, V21-9): saves what the page shows as a saved view of the project, then
  * opens it. `save` makes the view from the page's own filter, sort and display.
