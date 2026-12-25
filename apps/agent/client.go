@@ -71,6 +71,8 @@ type snapshot struct {
 	Issue       issueInput    `json:"issue"`
 	MergePolicy string        `json:"mergePolicy"`
 	Approvals   []runApproval `json:"approvals"`
+	FollowUp    *followUp     `json:"followUp"` // ADR 0199
+	FollowCI    bool          `json:"followCi"`
 }
 
 type runApproval struct {

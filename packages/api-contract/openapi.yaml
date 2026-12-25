@@ -2095,6 +2095,31 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentRun" }
         default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/agent-runs/{agentRun}/follow-ups:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+      - { $ref: "#/components/parameters/AgentRunID" }
+    post:
+      operationId: followUpAgentRun
+      tags: [agents]
+      description: >-
+        Project contributors. Queues a new run that goes on with the pull request of a finished run, on its branch: to fix
+        failing checks or do what `instructions` ask (ADR 0199). It runs the published version of the same pipeline under
+        the checks, budgets and start approval of queueAgentRun, with the earlier run's estimate. 409 agent_run_state while
+        the run is unfinished, no_pull_request when it opened none, pull_request_closed when Schoty knows it was merged or
+        closed, run_active while another run works on it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentRunFollowUp" }
+      responses:
+        "201":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentRun" }
+        default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/agent-runs/{agentRun}/pipeline:
     parameters:
       - { $ref: "#/components/parameters/WorkspaceID" }
@@ -2149,6 +2174,29 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AgentHeartbeat" }
+        default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/agent-runs/{agentRun}/ci:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+      - { $ref: "#/components/parameters/AgentRunID" }
+    post:
+      operationId: checkAgentRunCI
+      tags: [agents]
+      description: >-
+        Agent protocol. Reads the state and checks of the run's pull request from the Git host now, through the workspace's
+        Git connection, and stores them on the issue's link (ADR 0199). Needs the current lease. 409 no_pull_request before
+        the run reported one, ci_unavailable when no working connection can read it; 429 above 10 calls a minute for a run.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentLeaseProof" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentRunCI" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/agent-runs/{agentRun}/run-token:
     parameters:
@@ -9814,6 +9862,35 @@ components:
         pipelineId: { type: string, format: uuid }
         agentProfileId: { type: string, format: uuid }
         budgetEstimate: { $ref: "#/components/schemas/AgentBudgetEstimate" }
+        followCi: { type: boolean, default: false, description: "The agent stays with its pull request until the checks pass, and fixes those that fail (ADR 0199)." }
+    AgentRunCI:
+      type: object
+      required: [state, headSha, checks]
+      properties:
+        state: { type: string, enum: [open, draft, closed, merged] }
+        headSha: { type: string }
+        checks: { type: array, items: { $ref: "#/components/schemas/GitCheck" }, description: The checks of headSha; empty when the host reports none yet. }
+    AgentRunFollowUp:
+      type: object
+      properties:
+        agentProfileId: { type: string, format: uuid, description: The agent to run; defaults to the earlier run's. }
+        instructions: { type: string, maxLength: 8000, description: "What the agent should do. Without it, the agent fixes the pull request's failing checks." }
+        followCi: { type: boolean, default: false, description: As for a new run. }
+    AgentFollowUpInput:
+      type: object
+      description: >-
+        The open pull request the run goes on with (ADR 0199): that of an earlier run, or its own when the run was requeued
+        after opening one. The agent works on its branch and opens no other. The
+        instructions and check names are untrusted text, like the issue's.
+      required: [pullRequest, requeued, failedChecks]
+      properties:
+        requeued: { type: boolean, description: The pull request is the run's own; nobody asked for a follow-up. }
+        pullRequest: { $ref: "#/components/schemas/AgentPullRequest" }
+        instructions: { type: string }
+        failedChecks:
+          type: array
+          description: The checks Schoty last saw fail on the pull request; empty when none did or no Git connection reports them.
+          items: { $ref: "#/components/schemas/GitCheck" }
     AgentBudgetEstimate:
       type: object
       properties:
@@ -9855,7 +9932,7 @@ components:
     AgentRun:
       type: object
       required: [id, projectId, issueId, issueKey, issueTitle, agentProfileId, agentName, avatarColor, pipelineId, pipelineName, pipelineVersion,
-        state, stale, requestedBy, budgetBreached, costUnknown, createdAt, updatedAt, version]
+        state, stale, requestedBy, followCi, budgetBreached, costUnknown, createdAt, updatedAt, version]
       properties:
         id: { type: string, format: uuid }
         projectId: { type: string, format: uuid }
@@ -9872,6 +9949,9 @@ components:
         stale: { type: boolean, description: The run holds a lease but its last heartbeat is older than the lease. }
         requestedBy: { type: string, format: uuid }
         automationRunId: { type: string, format: uuid }
+        followUpOf: { type: string, format: uuid, description: The earlier run whose pull request this run goes on with (ADR 0199). }
+        instructions: { type: string, description: What the person who asked for a follow-up wrote. }
+        followCi: { type: boolean, description: The agent stays with its pull request until the checks pass. }
         pullRequestUrl: { type: string }
         pullRequestNumber: { type: integer, format: int32 }
         budgetBreached: { type: boolean, description: A money or token limit was passed by reported spend. }
@@ -9946,8 +10026,9 @@ components:
         hasMore: { type: boolean }
     AgentRunPipeline:
       type: object
-      required: [runId, state, pipelineVersion, definition, stages, approvals, repositories, issue, currency, mergePolicy]
+      required: [runId, state, pipelineVersion, definition, stages, approvals, repositories, issue, currency, mergePolicy, followCi]
       properties:
+        followCi: { type: boolean, description: Stay with the pull request until its checks pass. }
         runId: { type: string, format: uuid }
         mergePolicy: { $ref: "#/components/schemas/AgentMergePolicy" }
         currency: { type: string, pattern: "^[A-Z]{3}$", description: The run's budget currency; report costMinor in it. }
@@ -9958,6 +10039,7 @@ components:
         approvals: { type: array, items: { $ref: "#/components/schemas/Approval" } }
         repositories: { type: array, description: The profile's repositories that are linked to the project; empty when they do not intersect., items: { $ref: "#/components/schemas/AgentRepository" } }
         issue: { $ref: "#/components/schemas/AgentIssueInput" }
+        followUp: { $ref: "#/components/schemas/AgentFollowUpInput" }
     AgentRepository:
       type: object
       required: [id, fullName, htmlUrl]

@@ -98,6 +98,14 @@ type execution struct {
 	planApproved bool // a person approved the plan under this claim
 
 	remoteBranch string // the claude/… branch of the run's pull request (ADR 0079)
+
+	followUp *followUp // the request of a follow-up run (ADR 0199), else nil
+	head     string    // the commit the run's pull request is at
+	begun    string    // of a follow-up: where that was when the run started
+
+	ciStage string // the stage that follows CI (ADR 0199), "" for none
+	ciFixes int    // how often the agent was sent back to failed checks
+	ciAsked string // the head it was last sent back at
 }
 
 func (a *agent) execute(parent context.Context, r runSummary, l leaseInfo) {
@@ -321,7 +329,12 @@ func (x *execution) stages(ctx context.Context) error {
 	var repo *RepoConfig
 	var branch, base string
 	if slices.ContainsFunc(order, func(st stageDef) bool { return st.Workspace != workspaceNone }) {
-		if repo, err = x.cfg.selectRepo(snap); err != nil {
+		if snap.FollowUp != nil {
+			repo, err = x.cfg.followUpRepo(snap)
+		} else {
+			repo, err = x.cfg.selectRepo(snap)
+		}
+		if err != nil {
 			return err
 		}
 		if branch, err = renderBranch(x.cfg.BranchTemplate, snap.Issue.Key, snap.Issue.Title, ""); err != nil {
@@ -330,6 +343,25 @@ func (x *execution) stages(ctx context.Context) error {
 		if base, err = defaultBranch(ctx, repo); err != nil {
 			return err
 		}
+	}
+	if snap.FollowUp != nil {
+		if repo == nil {
+			return errors.New("no stage of this pipeline works in a repository, so it cannot go on with a pull request")
+		}
+		pr, err := readPullRequest(ctx, x.cfg.http, repo, snap.FollowUp.PullRequest, snap.Issue.Key, base)
+		if err != nil {
+			return err
+		}
+		if x.sessions != nil {
+			if !remoteBranch.MatchString(pr.branch) {
+				return fmt.Errorf("the self-hosted executor works on claude/ branches only, and pull request #%d is on %s", pr.Number, pr.branch)
+			}
+			x.remoteBranch = pr.branch
+		}
+		x.followUp, x.pr, x.head, x.begun, branch, base = snap.FollowUp, &pr.pullRequest, pr.head, pr.head, pr.branch, pr.base
+	}
+	if snap.FollowCI {
+		x.ciStage = ciStageOf(order)
 	}
 	planStage := ""
 	for _, st := range order {
@@ -373,9 +405,12 @@ func (x *execution) stages(ctx context.Context) error {
 					ev.Message = fmt.Sprintf("Stage %s wrote a plan of %d steps and %d grants.", st.ID, len(x.plan.Steps), len(x.plan.Grants))
 				case st.Workspace == workspaceNone:
 					ev.Message = "Stage " + st.ID + " finished."
-				case pr != nil:
+				case pr != nil && x.head != x.begun:
 					b := cmp.Or(pr.branch, branch)
 					ev.Message = fmt.Sprintf("Stage %s pushed branch %s; pull request #%d is open for review.", st.ID, b, pr.Number)
+					if x.followUp != nil {
+						ev.Message = fmt.Sprintf("Stage %s pushed to branch %s of pull request #%d.", st.ID, b, pr.Number)
+					}
 					ev.PullRequest, ev.Artifacts = pr, []artifact{{Kind: "pull_request", URL: pr.URL, Label: b}}
 				}
 				if err := x.event(ctx, ev); err != nil {
@@ -393,7 +428,7 @@ func (x *execution) stages(ctx context.Context) error {
 			if rerr := x.event(ctx, ev); rerr != nil && ctx.Err() == nil {
 				return rerr
 			}
-			if ctx.Err() != nil || attempt >= st.Retries || errors.Is(err, errTampered) {
+			if ctx.Err() != nil || attempt >= st.Retries || errors.Is(err, errTampered) || errors.Is(err, errCI) {
 				return err
 			}
 		}
@@ -570,6 +605,14 @@ type stageHarness struct {
 }
 
 func (x *execution) harnessFor(st stageDef, snap *snapshot, repo *RepoConfig, needsPlan bool) (stageHarness, error) {
+	h, err := x.stageHarness(st, snap, repo, needsPlan)
+	if err == nil && x.followUp != nil && st.Workspace != workspaceNone {
+		h.prompt = followUpPrompt(h.prompt, x.followUp, x.red)
+	}
+	return h, err
+}
+
+func (x *execution) stageHarness(st stageDef, snap *snapshot, repo *RepoConfig, needsPlan bool) (stageHarness, error) {
 	resumable := func(argv []string) []string {
 		if slices.Contains(argv, "{resume}") {
 			return argv
@@ -599,6 +642,14 @@ func (x *execution) harnessFor(st stageDef, snap *snapshot, repo *RepoConfig, ne
 		return stageHarness{argv: x.cfg.Harness, resume: x.cfg.ResumeHarness, prompt: actPrompt(st, snap.Issue, nil, x.red)}, nil
 	}
 	return stageHarness{argv: x.cfg.Harness, resume: x.cfg.ResumeHarness, prompt: buildPrompt(st, snap.Issue, repo.ProviderRepo, x.red)}, nil
+}
+
+// dir is the working directory of a stage of the local executor.
+func (x *execution) dir(w *worktree) string {
+	if w == nil {
+		return x.scratch
+	}
+	return w.dir
 }
 
 func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, repo *RepoConfig, branch, base string, attempt int, needsPlan bool) (*pullRequest, error) {
@@ -635,7 +686,8 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 		env = append(env, fmt.Sprintf("MCP_TOOL_TIMEOUT=%d", st.TimeoutSeconds*1000))
 	}
 	var asked []exchange
-	var summary string
+	var summary, session string
+	questions := 0
 	for turn := 0; ; turn++ {
 		// Each call gets the stage's timeout; waiting for an answer does not count.
 		stdout, stderr, err := runHarness(ctx, argv, vars, env, time.Duration(st.TimeoutSeconds)*time.Second)
@@ -655,10 +707,28 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 		if err != nil {
 			return nil, err
 		}
-		if question == "" {
-			break
+		if id := parseSessionID(stdout); id != "" {
+			session = id
 		}
-		if turn >= x.cfg.MaxQuestions {
+		if question == "" {
+			pr, err := x.deliver(ctx, st, snap, repo, w, base, summary)
+			if err != nil || !x.followsCI(st) {
+				return pr, err
+			}
+			failed, err := x.awaitCI(ctx)
+			if err != nil || len(failed) == 0 {
+				return x.pr, err
+			}
+			asked, questions = nil, 0
+			fix := ciPrompt(failed, false, x.red)
+			if session != "" && len(h.resume) > 0 {
+				argv, vars.Prompt, vars.Session = h.resume, fix, session
+			} else { // a harness without sessions starts again on the branch as it is
+				argv, vars.Prompt, vars.Session = h.argv, h.prompt+"\nThe working tree holds your change.\n"+fix, ""
+			}
+			continue
+		}
+		if questions++; questions > x.cfg.MaxQuestions {
 			return nil, errors.New("too many questions")
 		}
 		answer, err := x.ask(ctx, st, question)
@@ -666,14 +736,20 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 			return nil, err
 		}
 		asked = append(asked, exchange{question, answer})
-		if id := parseSessionID(stdout); id != "" && len(h.resume) > 0 {
-			argv, vars.Prompt, vars.Session = h.resume, answerPrompt(answer, x.red), id
+		if parseSessionID(stdout) != "" && len(h.resume) > 0 {
+			argv, vars.Prompt, vars.Session = h.resume, answerPrompt(answer, x.red), session
 		} else {
 			argv, vars.Prompt, vars.Session = h.argv, conversationPrompt(h.prompt, asked, x.red), ""
 		}
 	}
+}
+
+// deliver takes what a finished harness of the local executor left: the plan, or the
+// changes, which it commits, pushes and puts in a pull request (nil: nothing changed).
+func (x *execution) deliver(ctx context.Context, st stageDef, snap *snapshot, repo *RepoConfig, w *worktree, base, summary string) (*pullRequest, error) {
+	var err error
 	if st.Plan {
-		if x.plan, err = takePlan(dir); err == nil && x.plan == nil {
+		if x.plan, err = takePlan(x.dir(w)); err == nil && x.plan == nil {
 			err = errors.New("the plan stage wrote no plan")
 		}
 		return nil, err
@@ -683,13 +759,21 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 	}
 	key, title := snap.Issue.Key, snap.Issue.Title
 	changed, err := w.commit(ctx, x.run.AgentName, x.cfg.CommitEmail, fmt.Sprintf("%s: %s\n\nSchoty agent run %s, stage %s.", key, title, x.run.ID, st.ID))
-	if err != nil || !changed {
+	if err != nil {
+		return nil, err
+	}
+	if err := x.report(ctx, summary); err != nil {
+		return nil, err
+	}
+	head, err := w.git(ctx, "rev-parse", "HEAD")
+	if err != nil || !changed || head == x.head {
 		return nil, err
 	}
 	if err := w.push(ctx, repo.Remote); err != nil {
 		return nil, err
 	}
-	return x.openPR(ctx, repo, branch, base, key, title, summary)
+	x.head = head
+	return x.openPR(ctx, repo, w.branch, base, key, title, summary)
 }
 
 // openPR opens the run's pull request once, with auto-merge when it applies (ADR 0080).

@@ -92,6 +92,22 @@ export function byExpiry<T extends Pick<Approval, "expiresAt">>(requests: readon
   return [...requests].sort((a, b) => Number(at(a) <= now) - Number(at(b) <= now) || at(a) - at(b));
 }
 
+type GitLink = components["schemas"]["GitLink"];
+const ended = (run: AgentRun) => run.state === "succeeded" || run.state === "failed" || run.state === "canceled";
+
+/**
+ * Whether an agent can be sent back to the run's pull request (ADR 0199): the run ended, no other run of the issue is at
+ * work on it, and it is not known to be merged or closed. `runs` are the issue's, newest first.
+ */
+export function canFollowUp(run: AgentRun, runs: readonly AgentRun[], links: readonly Pick<GitLink, "url" | "state">[]): boolean {
+  if (!ended(run) || !isHttps(run.pullRequestUrl)) return false;
+  const state = links.find((link) => link.url === run.pullRequestUrl)?.state;
+  return state !== "merged" && state !== "closed" && runs.every((other) => other.pullRequestUrl !== run.pullRequestUrl || ended(other));
+}
+
+/** The newest run that worked on a pull request; `runs` are newest first. */
+export const newestRunOn = (url: string | undefined, runs: readonly AgentRun[]) => runs.find((run) => url !== undefined && run.pullRequestUrl === url);
+
 /** What cancelling a run in this state does, for the question before it. */
 export function cancelEffect(state: AgentRun["state"]): string {
   if (state === "queued" || state === "ready") return "It ends without starting.";

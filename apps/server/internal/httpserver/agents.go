@@ -66,6 +66,16 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 		return conflict("run_active", "The issue already has an unfinished run of this pipeline by this agent.")
 	case errors.Is(err, tenancy.ErrAgentRunState):
 		return conflict("agent_run_state", "The run is not in a state that allows this.")
+	case errors.Is(err, tenancy.ErrNoPullRequest):
+		return conflict("no_pull_request", "This run opened no pull request to go on with.")
+	case errors.Is(err, tenancy.ErrCIUnavailable):
+		return conflict("ci_unavailable", "Schoty cannot read this pull request's checks: no working Git connection covers its repository in this project.")
+	case errors.Is(err, tenancy.ErrGitRefreshBusy):
+		return fail(429, h.prob(ctx, 429, "rate_limited", "Checks were read too often. Try again in a minute.")), nil
+	case errors.Is(err, tenancy.ErrPullRequestClosed):
+		return conflict("pull_request_closed", "The pull request is merged or closed. Start a new run instead.")
+	case errors.Is(err, tenancy.ErrFollowUpActive):
+		return conflict("run_active", "An agent already works on this pull request.")
 	case errors.Is(err, tenancy.ErrApprovalDecided):
 		return conflict("approval_decided", "This approval was already decided.")
 	case errors.Is(err, tenancy.ErrApprovalExpired):
@@ -354,6 +364,15 @@ func (h *handlers) RequeueAgentRun(ctx context.Context, req api.RequeueAgentRunR
 	})
 }
 
+func (h *handlers) FollowUpAgentRun(ctx context.Context, req api.FollowUpAgentRunRequestObject) (api.FollowUpAgentRunResponseObject, error) {
+	return agentCall(h, ctx, anyPrincipal, func(user uuid.UUID) (api.FollowUpAgentRunResponseObject, error) {
+		v, err := h.tenancy.FollowUpAgentRun(ctx, user, req.Workspace, req.AgentRun, tenancyMeta(ctx), *req.Body)
+		return api.FollowUpAgentRun201JSONResponse(v), err
+	}, func(c int, pb api.Problem) api.FollowUpAgentRunResponseObject {
+		return api.FollowUpAgentRundefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
 // --- the agent protocol ---
 
 func (h *handlers) GetAgentRunPipeline(ctx context.Context, req api.GetAgentRunPipelineRequestObject) (api.GetAgentRunPipelineResponseObject, error) {
@@ -381,6 +400,15 @@ func (h *handlers) HeartbeatAgentRun(ctx context.Context, req api.HeartbeatAgent
 		return api.HeartbeatAgentRun200JSONResponse(v), err
 	}, func(c int, pb api.Problem) api.HeartbeatAgentRunResponseObject {
 		return api.HeartbeatAgentRundefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) CheckAgentRunCI(ctx context.Context, req api.CheckAgentRunCIRequestObject) (api.CheckAgentRunCIResponseObject, error) {
+	return agentCall(h, ctx, agentOnly, func(user uuid.UUID) (api.CheckAgentRunCIResponseObject, error) {
+		v, err := h.tenancy.CheckAgentRunCI(ctx, user, req.Workspace, req.AgentRun, tenancy.LeaseProof{Fence: req.Body.Fence, Secret: req.Body.LeaseSecret})
+		return api.CheckAgentRunCI200JSONResponse(v), err
+	}, func(c int, pb api.Problem) api.CheckAgentRunCIResponseObject {
+		return api.CheckAgentRunCIdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
 }
 

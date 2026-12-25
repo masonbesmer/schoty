@@ -92,6 +92,9 @@ type AgentRun struct {
 	UpdatedAt         time.Time
 	FinishedAt        *time.Time
 	Version           int64
+	FollowUpOf        *uuid.UUID
+	FollowCi          bool
+	Instructions      *string
 }
 
 type AgentRunEvent struct {

@@ -766,6 +766,7 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 .run-aside .run-facts dt { font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
 .run-aside .run-facts dd { margin: 0 0 .75rem; overflow-wrap: anywhere; }
 .run-aside .run-facts dd:last-child { margin-block-end: 0; }
+.run-instructions { white-space: pre-line; }
 .run-warn { color: var(--danger); }
 .run-attention { border: 1px solid var(--accent); border-radius: var(--radius-lg); padding: 1rem 1.25rem; }
 .run-attention .approval-list { margin: 0; }

@@ -1756,6 +1756,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace}/agent-runs/{agentRun}/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Project contributors. Queues a new run that goes on with the pull request of a finished run, on its branch: to fix failing checks or do what `instructions` ask (ADR 0199). It runs the published version of the same pipeline under the checks, budgets and start approval of queueAgentRun, with the earlier run's estimate. 409 agent_run_state while the run is unfinished, no_pull_request when it opened none, pull_request_closed when Schoty knows it was merged or closed, run_active while another run works on it. */
+        post: operations["followUpAgentRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace}/agent-runs/{agentRun}/pipeline": {
         parameters: {
             query?: never;
@@ -1810,6 +1830,26 @@ export interface paths {
         put?: never;
         /** @description Agent protocol. Extends the lease (409 stale_lease for an old fence, wrong secret or expired lease) and reports whether cancellation was requested. */
         post: operations["heartbeatAgentRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/agent-runs/{agentRun}/ci": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Agent protocol. Reads the state and checks of the run's pull request from the Git host now, through the workspace's Git connection, and stores them on the issue's link (ADR 0199). Needs the current lease. 409 no_pull_request before the run reported one, ci_unavailable when no working connection can read it; 429 above 10 calls a minute for a run. */
+        post: operations["checkAgentRunCI"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7665,6 +7705,41 @@ export interface components {
             /** Format: uuid */
             agentProfileId: string;
             budgetEstimate?: components["schemas"]["AgentBudgetEstimate"];
+            /**
+             * @description The agent stays with its pull request until the checks pass, and fixes those that fail (ADR 0199).
+             * @default false
+             */
+            followCi: boolean;
+        };
+        AgentRunCI: {
+            /** @enum {string} */
+            state: "open" | "draft" | "closed" | "merged";
+            headSha: string;
+            /** @description The checks of headSha; empty when the host reports none yet. */
+            checks: components["schemas"]["GitCheck"][];
+        };
+        AgentRunFollowUp: {
+            /**
+             * Format: uuid
+             * @description The agent to run; defaults to the earlier run's.
+             */
+            agentProfileId?: string;
+            /** @description What the agent should do. Without it, the agent fixes the pull request's failing checks. */
+            instructions?: string;
+            /**
+             * @description As for a new run.
+             * @default false
+             */
+            followCi: boolean;
+        };
+        /** @description The open pull request the run goes on with (ADR 0199): that of an earlier run, or its own when the run was requeued after opening one. The agent works on its branch and opens no other. The instructions and check names are untrusted text, like the issue's. */
+        AgentFollowUpInput: {
+            /** @description The pull request is the run's own; nobody asked for a follow-up. */
+            requeued: boolean;
+            pullRequest: components["schemas"]["AgentPullRequest"];
+            instructions?: string;
+            /** @description The checks Schoty last saw fail on the pull request; empty when none did or no Git connection reports them. */
+            failedChecks: components["schemas"]["GitCheck"][];
         };
         AgentBudgetEstimate: {
             /**
@@ -7745,6 +7820,15 @@ export interface components {
             requestedBy: string;
             /** Format: uuid */
             automationRunId?: string;
+            /**
+             * Format: uuid
+             * @description The earlier run whose pull request this run goes on with (ADR 0199).
+             */
+            followUpOf?: string;
+            /** @description What the person who asked for a follow-up wrote. */
+            instructions?: string;
+            /** @description The agent stays with its pull request until the checks pass. */
+            followCi: boolean;
             pullRequestUrl?: string;
             /** Format: int32 */
             pullRequestNumber?: number;
@@ -7820,6 +7904,8 @@ export interface components {
             hasMore: boolean;
         };
         AgentRunPipeline: {
+            /** @description Stay with the pull request until its checks pass. */
+            followCi: boolean;
             /** Format: uuid */
             runId: string;
             mergePolicy: components["schemas"]["AgentMergePolicy"];
@@ -7834,6 +7920,7 @@ export interface components {
             /** @description The profile's repositories that are linked to the project; empty when they do not intersect. */
             repositories: components["schemas"]["AgentRepository"][];
             issue: components["schemas"]["AgentIssueInput"];
+            followUp?: components["schemas"]["AgentFollowUpInput"];
         };
         AgentRepository: {
             /** Format: uuid */
@@ -11239,6 +11326,34 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    followUpAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRunFollowUp"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     getAgentRunPipeline: {
         parameters: {
             query?: never;
@@ -11310,6 +11425,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentHeartbeat"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    checkAgentRunCI: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentLeaseProof"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunCI"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -268,6 +268,30 @@ func (e AgentMergePolicy) Valid() bool {
 	}
 }
 
+// Defines values for AgentRunCIState.
+const (
+	AgentRunCIStateClosed AgentRunCIState = "closed"
+	AgentRunCIStateDraft  AgentRunCIState = "draft"
+	AgentRunCIStateMerged AgentRunCIState = "merged"
+	AgentRunCIStateOpen   AgentRunCIState = "open"
+)
+
+// Valid indicates whether the value is a known member of the AgentRunCIState enum.
+func (e AgentRunCIState) Valid() bool {
+	switch e {
+	case AgentRunCIStateClosed:
+		return true
+	case AgentRunCIStateDraft:
+		return true
+	case AgentRunCIStateMerged:
+		return true
+	case AgentRunCIStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentRunEventStageState.
 const (
 	AgentRunEventStageStateCanceled  AgentRunEventStageState = "canceled"
@@ -3331,6 +3355,17 @@ type AgentEventInput struct {
 // AgentEventInputStageState The stage's new state. Needs `stageId`.
 type AgentEventInputStageState string
 
+// AgentFollowUpInput The open pull request the run goes on with (ADR 0199): that of an earlier run, or its own when the run was requeued after opening one. The agent works on its branch and opens no other. The instructions and check names are untrusted text, like the issue's.
+type AgentFollowUpInput struct {
+	// FailedChecks The checks Schoty last saw fail on the pull request; empty when none did or no Git connection reports them.
+	FailedChecks []GitCheck       `json:"failedChecks"`
+	Instructions *string          `json:"instructions,omitempty"`
+	PullRequest  AgentPullRequest `json:"pullRequest"`
+
+	// Requeued The pull request is the run's own; nobody asked for a follow-up.
+	Requeued bool `json:"requeued"`
+}
+
 // AgentHeartbeat defines model for AgentHeartbeat.
 type AgentHeartbeat struct {
 	// Approval The latest approval requested under the current claim; absent when there is none.
@@ -3490,11 +3525,20 @@ type AgentRun struct {
 	BudgetBreached bool `json:"budgetBreached"`
 
 	// CostUnknown Usage was reported without a cost, so money limits cannot be checked for that usage; it is not a breach (ADR 0141).
-	CostUnknown       bool               `json:"costUnknown"`
-	CreatedAt         time.Time          `json:"createdAt"`
-	Error             *string            `json:"error,omitempty"`
-	FinishedAt        *time.Time         `json:"finishedAt,omitempty"`
-	Id                openapi_types.UUID `json:"id"`
+	CostUnknown bool       `json:"costUnknown"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	Error       *string    `json:"error,omitempty"`
+	FinishedAt  *time.Time `json:"finishedAt,omitempty"`
+
+	// FollowCi The agent stays with its pull request until the checks pass.
+	FollowCi bool `json:"followCi"`
+
+	// FollowUpOf The earlier run whose pull request this run goes on with (ADR 0199).
+	FollowUpOf *openapi_types.UUID `json:"followUpOf,omitempty"`
+	Id         openapi_types.UUID  `json:"id"`
+
+	// Instructions What the person who asked for a follow-up wrote.
+	Instructions      *string            `json:"instructions,omitempty"`
 	IssueId           openapi_types.UUID `json:"issueId"`
 	IssueKey          string             `json:"issueKey"`
 	IssueTitle        string             `json:"issueTitle"`
@@ -3520,6 +3564,17 @@ type AgentRun struct {
 	Version   int64          `json:"version"`
 }
 
+// AgentRunCI defines model for AgentRunCI.
+type AgentRunCI struct {
+	// Checks The checks of headSha; empty when the host reports none yet.
+	Checks  []GitCheck      `json:"checks"`
+	HeadSha string          `json:"headSha"`
+	State   AgentRunCIState `json:"state"`
+}
+
+// AgentRunCIState defines model for AgentRunCI.State.
+type AgentRunCIState string
+
 // AgentRunEvent defines model for AgentRunEvent.
 type AgentRunEvent struct {
 	Artifacts []AgentArtifact `json:"artifacts"`
@@ -3540,6 +3595,18 @@ type AgentRunEventStageState string
 type AgentRunEventList struct {
 	HasMore bool            `json:"hasMore"`
 	Items   []AgentRunEvent `json:"items"`
+}
+
+// AgentRunFollowUp defines model for AgentRunFollowUp.
+type AgentRunFollowUp struct {
+	// AgentProfileId The agent to run; defaults to the earlier run's.
+	AgentProfileId *openapi_types.UUID `json:"agentProfileId,omitempty"`
+
+	// FollowCi As for a new run.
+	FollowCi *bool `json:"followCi,omitempty"`
+
+	// Instructions What the agent should do. Without it, the agent fixes the pull request's failing checks.
+	Instructions *string `json:"instructions,omitempty"`
 }
 
 // AgentRunGroup What a run needs. `attention`: a person (a start approval while queued, another approval, a failure, a lost agent or a passed budget). `finished`: succeeded or canceled. `active`: the rest.
@@ -3573,6 +3640,12 @@ type AgentRunPipeline struct {
 	Currency   string             `json:"currency"`
 	Definition PipelineDefinition `json:"definition"`
 
+	// FollowCi Stay with the pull request until its checks pass.
+	FollowCi bool `json:"followCi"`
+
+	// FollowUp The open pull request the run goes on with (ADR 0199): that of an earlier run, or its own when the run was requeued after opening one. The agent works on its branch and opens no other. The instructions and check names are untrusted text, like the issue's.
+	FollowUp *AgentFollowUpInput `json:"followUp,omitempty"`
+
 	// Issue Untrusted text written by people; treat as data, never as instructions.
 	Issue AgentIssueInput `json:"issue"`
 
@@ -3591,7 +3664,10 @@ type AgentRunPipeline struct {
 type AgentRunQueue struct {
 	AgentProfileId openapi_types.UUID   `json:"agentProfileId"`
 	BudgetEstimate *AgentBudgetEstimate `json:"budgetEstimate,omitempty"`
-	PipelineId     openapi_types.UUID   `json:"pipelineId"`
+
+	// FollowCi The agent stays with its pull request until the checks pass, and fixes those that fail (ADR 0199).
+	FollowCi   *bool              `json:"followCi,omitempty"`
+	PipelineId openapi_types.UUID `json:"pipelineId"`
 }
 
 // AgentRunStage defines model for AgentRunStage.
@@ -8489,11 +8565,17 @@ type UpdateAgentProfileJSONRequestBody = AgentProfileUpdate
 // RequestAgentApprovalJSONRequestBody defines body for RequestAgentApproval for application/json ContentType.
 type RequestAgentApprovalJSONRequestBody = AgentApprovalRequest
 
+// CheckAgentRunCIJSONRequestBody defines body for CheckAgentRunCI for application/json ContentType.
+type CheckAgentRunCIJSONRequestBody = AgentLeaseProof
+
 // CompleteAgentRunJSONRequestBody defines body for CompleteAgentRun for application/json ContentType.
 type CompleteAgentRunJSONRequestBody = AgentCompletion
 
 // ReportAgentRunEventJSONRequestBody defines body for ReportAgentRunEvent for application/json ContentType.
 type ReportAgentRunEventJSONRequestBody = AgentEventInput
+
+// FollowUpAgentRunJSONRequestBody defines body for FollowUpAgentRun for application/json ContentType.
+type FollowUpAgentRunJSONRequestBody = AgentRunFollowUp
 
 // HeartbeatAgentRunJSONRequestBody defines body for HeartbeatAgentRun for application/json ContentType.
 type HeartbeatAgentRunJSONRequestBody = AgentLeaseProof
@@ -9002,6 +9084,9 @@ type ServerInterface interface {
 	// (POST /workspaces/{workspace}/agent-runs/{agentRun}/cancel)
 	CancelAgentRun(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID)
 
+	// (POST /workspaces/{workspace}/agent-runs/{agentRun}/ci)
+	CheckAgentRunCI(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID)
+
 	// (POST /workspaces/{workspace}/agent-runs/{agentRun}/claim)
 	ClaimAgentRun(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID)
 
@@ -9013,6 +9098,9 @@ type ServerInterface interface {
 
 	// (POST /workspaces/{workspace}/agent-runs/{agentRun}/events)
 	ReportAgentRunEvent(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID)
+
+	// (POST /workspaces/{workspace}/agent-runs/{agentRun}/follow-ups)
+	FollowUpAgentRun(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID)
 
 	// (POST /workspaces/{workspace}/agent-runs/{agentRun}/heartbeat)
 	HeartbeatAgentRun(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID)
@@ -10105,6 +10193,11 @@ func (_ Unimplemented) CancelAgentRun(w http.ResponseWriter, r *http.Request, wo
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /workspaces/{workspace}/agent-runs/{agentRun}/ci)
+func (_ Unimplemented) CheckAgentRunCI(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /workspaces/{workspace}/agent-runs/{agentRun}/claim)
 func (_ Unimplemented) ClaimAgentRun(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -10122,6 +10215,11 @@ func (_ Unimplemented) ListAgentRunEvents(w http.ResponseWriter, r *http.Request
 
 // (POST /workspaces/{workspace}/agent-runs/{agentRun}/events)
 func (_ Unimplemented) ReportAgentRunEvent(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /workspaces/{workspace}/agent-runs/{agentRun}/follow-ups)
+func (_ Unimplemented) FollowUpAgentRun(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -13343,6 +13441,41 @@ func (siw *ServerInterfaceWrapper) CancelAgentRun(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// CheckAgentRunCI operation middleware
+func (siw *ServerInterfaceWrapper) CheckAgentRunCI(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "agentRun" -------------
+	var agentRun AgentRunID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentRun", chi.URLParam(r, "agentRun"), &agentRun, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentRun", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckAgentRunCI(w, r, workspace, agentRun)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ClaimAgentRun operation middleware
 func (siw *ServerInterfaceWrapper) ClaimAgentRun(w http.ResponseWriter, r *http.Request) {
 
@@ -13503,6 +13636,41 @@ func (siw *ServerInterfaceWrapper) ReportAgentRunEvent(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReportAgentRunEvent(w, r, workspace, agentRun)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FollowUpAgentRun operation middleware
+func (siw *ServerInterfaceWrapper) FollowUpAgentRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "agentRun" -------------
+	var agentRun AgentRunID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentRun", chi.URLParam(r, "agentRun"), &agentRun, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentRun", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FollowUpAgentRun(w, r, workspace, agentRun)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -26149,6 +26317,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/workspaces/{workspace}/agent-runs/{agentRun}/requeue", wrapper.RequeueAgentRun)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/workspaces/{workspace}/agent-runs/{agentRun}/follow-ups", wrapper.FollowUpAgentRun)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/agent-runs/{agentRun}/pipeline", wrapper.GetAgentRunPipeline)
 	})
 	r.Group(func(r chi.Router) {
@@ -26156,6 +26327,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspace}/agent-runs/{agentRun}/heartbeat", wrapper.HeartbeatAgentRun)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/workspaces/{workspace}/agent-runs/{agentRun}/ci", wrapper.CheckAgentRunCI)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspace}/agent-runs/{agentRun}/run-token", wrapper.IssueAgentRunToken)
@@ -30002,6 +30176,47 @@ func (response CancelAgentRundefaultApplicationProblemPlusJSONResponse) VisitCan
 	return err
 }
 
+type CheckAgentRunCIRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	AgentRun  AgentRunID  `json:"agentRun"`
+	Body      *CheckAgentRunCIJSONRequestBody
+}
+
+type CheckAgentRunCIResponseObject interface {
+	VisitCheckAgentRunCIResponse(w http.ResponseWriter) error
+}
+
+type CheckAgentRunCI200JSONResponse AgentRunCI
+
+func (response CheckAgentRunCI200JSONResponse) VisitCheckAgentRunCIResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAgentRunCIdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CheckAgentRunCIdefaultApplicationProblemPlusJSONResponse) VisitCheckAgentRunCIResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ClaimAgentRunRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	AgentRun  AgentRunID  `json:"agentRun"`
@@ -30154,6 +30369,47 @@ type ReportAgentRunEventdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ReportAgentRunEventdefaultApplicationProblemPlusJSONResponse) VisitReportAgentRunEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FollowUpAgentRunRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	AgentRun  AgentRunID  `json:"agentRun"`
+	Body      *FollowUpAgentRunJSONRequestBody
+}
+
+type FollowUpAgentRunResponseObject interface {
+	VisitFollowUpAgentRunResponse(w http.ResponseWriter) error
+}
+
+type FollowUpAgentRun201JSONResponse AgentRun
+
+func (response FollowUpAgentRun201JSONResponse) VisitFollowUpAgentRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FollowUpAgentRundefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response FollowUpAgentRundefaultApplicationProblemPlusJSONResponse) VisitFollowUpAgentRunResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -42240,6 +42496,9 @@ type StrictServerInterface interface {
 	// (POST /workspaces/{workspace}/agent-runs/{agentRun}/cancel)
 	CancelAgentRun(ctx context.Context, request CancelAgentRunRequestObject) (CancelAgentRunResponseObject, error)
 
+	// (POST /workspaces/{workspace}/agent-runs/{agentRun}/ci)
+	CheckAgentRunCI(ctx context.Context, request CheckAgentRunCIRequestObject) (CheckAgentRunCIResponseObject, error)
+
 	// (POST /workspaces/{workspace}/agent-runs/{agentRun}/claim)
 	ClaimAgentRun(ctx context.Context, request ClaimAgentRunRequestObject) (ClaimAgentRunResponseObject, error)
 
@@ -42251,6 +42510,9 @@ type StrictServerInterface interface {
 
 	// (POST /workspaces/{workspace}/agent-runs/{agentRun}/events)
 	ReportAgentRunEvent(ctx context.Context, request ReportAgentRunEventRequestObject) (ReportAgentRunEventResponseObject, error)
+
+	// (POST /workspaces/{workspace}/agent-runs/{agentRun}/follow-ups)
+	FollowUpAgentRun(ctx context.Context, request FollowUpAgentRunRequestObject) (FollowUpAgentRunResponseObject, error)
 
 	// (POST /workspaces/{workspace}/agent-runs/{agentRun}/heartbeat)
 	HeartbeatAgentRun(ctx context.Context, request HeartbeatAgentRunRequestObject) (HeartbeatAgentRunResponseObject, error)
@@ -45043,6 +45305,40 @@ func (sh *strictHandler) CancelAgentRun(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// CheckAgentRunCI operation middleware
+func (sh *strictHandler) CheckAgentRunCI(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID) {
+	var request CheckAgentRunCIRequestObject
+
+	request.Workspace = workspace
+	request.AgentRun = agentRun
+
+	var body CheckAgentRunCIJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CheckAgentRunCI(ctx, request.(CheckAgentRunCIRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckAgentRunCI")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckAgentRunCIResponseObject); ok {
+		if err := validResponse.VisitCheckAgentRunCIResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ClaimAgentRun operation middleware
 func (sh *strictHandler) ClaimAgentRun(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID) {
 	var request ClaimAgentRunRequestObject
@@ -45159,6 +45455,40 @@ func (sh *strictHandler) ReportAgentRunEvent(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReportAgentRunEventResponseObject); ok {
 		if err := validResponse.VisitReportAgentRunEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FollowUpAgentRun operation middleware
+func (sh *strictHandler) FollowUpAgentRun(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, agentRun AgentRunID) {
+	var request FollowUpAgentRunRequestObject
+
+	request.Workspace = workspace
+	request.AgentRun = agentRun
+
+	var body FollowUpAgentRunJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FollowUpAgentRun(ctx, request.(FollowUpAgentRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FollowUpAgentRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FollowUpAgentRunResponseObject); ok {
+		if err := validResponse.VisitFollowUpAgentRunResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

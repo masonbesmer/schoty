@@ -22,6 +22,9 @@ const maxRemoteTimeout = 4 * 60 * 60
 // Code stages always may commit and push their working branch.
 var remoteGitRules = []string{"Bash(git status:*)", "Bash(git diff:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git push:*)"}
 
+// remoteBranchRules let a stage that goes on with the run's branch check it out.
+var remoteBranchRules = []string{"Bash(git fetch:*)", "Bash(git checkout:*)"}
+
 // remoteEditRules are acceptEdits' edits for a session in dontAsk: the session's clone.
 var remoteEditRules = []string{"Edit(./**)", "Write(./**)", "NotebookEdit(./**)"}
 
@@ -34,6 +37,9 @@ func (x *execution) remoteSettings(st stageDef, h stageHarness) sessionSettings 
 	if st.Workspace != workspaceNone && !st.Plan {
 		s.PermissionMode = sh.PermissionMode
 		s.AllowedTools = append(append(append([]string{}, remoteGitRules...), harnessFileRules...), sh.Allow...)
+		if x.remoteBranch != "" {
+			s.AllowedTools = append(s.AllowedTools, remoteBranchRules...)
+		}
 		if sh.PermissionMode == "acceptEdits" {
 			// In a remote session a permission prompt waits for a person in claude.ai, and
 			// the stage stalls until its timeout (seen live: a stray `xxd`). As `claude -p`
@@ -55,7 +61,7 @@ func remotePrompt(st stageDef, base, runBranch string) string {
 	case st.Plan || st.Workspace == workspaceNone:
 		return base + "\nYou run in a session of a self-hosted environment. Do not commit or push anything.\n"
 	case runBranch != "":
-		return base + fmt.Sprintf("\nYou run in a session of a self-hosted environment, unlike the note above: first check out the existing branch %s (git checkout %s) and work there; when you are done, commit your changes and push that branch to origin. Push no other branch and open no pull request. After pushing, end with the summary asked for above: your last message becomes the pull request description.\n", runBranch, runBranch)
+		return base + fmt.Sprintf("\nYou run in a session of a self-hosted environment, unlike the note above: first check out the existing branch %s (git fetch origin %s, then git checkout %s) and work there, whatever other branch this session was set up with: you may push to it. When you are done, commit your changes and push that branch to origin. Push no other branch and open no pull request. After pushing, end with the summary asked for above.\n", runBranch, runBranch, runBranch)
 	}
 	return base + "\nYou run in a session of a self-hosted environment, unlike the note above: when you are done, commit your changes and push your current working branch (claude/…) to origin. Push no other branch and open no pull request: Schoty opens it for review. After pushing, end with the summary asked for above: your last message becomes the pull request description.\n"
 }
@@ -104,6 +110,14 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 	// startTimeout to ask for its settings. Follow-ups may resume a process that is running.
 	startTimeout := time.Duration(sh.StartTimeoutSeconds) * time.Second
 	started, startBy := sess.started, time.After(startTimeout)
+	send := func(prompt string) error {
+		for len(sess.stops) > 0 { // late duplicates of the stop just handled
+			<-sess.stops
+		}
+		_, err := x.dispatch(ctx, dir, prompt, res.SessionID, []string{"--cloud", "{session}"})
+		return err
+	}
+	questions := 0
 	for turn := 0; ; turn++ {
 		x.reportUsage(ctx, usageID(st.ID, x.lease.Fence, attempt, turn), &usage{}) // charged to the Claude organization; unknown here
 		var stop stopResult
@@ -126,19 +140,28 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 			return nil, errors.New(truncate(x.red.redact(stop.Error), 500))
 		}
 		if stop.Question == "" {
-			return x.finishRemote(ctx, st, snap, repo, base, stop)
+			pr, err := x.finishRemote(ctx, st, snap, repo, base, stop)
+			if err != nil || !x.followsCI(st) {
+				return pr, err
+			}
+			failed, err := x.awaitCI(ctx)
+			if err != nil || len(failed) == 0 {
+				return x.pr, err
+			}
+			questions = 0
+			if err := send(ciPrompt(failed, true, x.red)); err != nil {
+				return nil, err
+			}
+			continue
 		}
-		if turn >= x.cfg.MaxQuestions {
+		if questions++; questions > x.cfg.MaxQuestions {
 			return nil, errors.New("too many questions")
 		}
 		answer, err := x.ask(ctx, st, stop.Question)
 		if err != nil {
 			return nil, err
 		}
-		for len(sess.stops) > 0 { // late duplicates of the stop just answered
-			<-sess.stops
-		}
-		if _, err := x.dispatch(ctx, dir, answerPrompt(answer, x.red), res.SessionID, []string{"--cloud", "{session}"}); err != nil {
+		if err := send(answerPrompt(answer, x.red)); err != nil {
 			return nil, err
 		}
 	}
@@ -183,10 +206,13 @@ func (x *execution) finishRemote(ctx context.Context, st stageDef, snap *snapsho
 	if st.Workspace == workspaceNone {
 		return nil, nil
 	}
+	if stop.Upstream == "" && stop.Unpushed {
+		return nil, errors.New("the session left commits or changes it did not push")
+	}
+	if err := x.report(ctx, stop.Message); err != nil {
+		return nil, err
+	}
 	if stop.Upstream == "" {
-		if stop.Unpushed {
-			return nil, errors.New("the session left commits or changes it did not push")
-		}
 		return nil, nil
 	}
 	if !remoteBranch.MatchString(stop.Branch) || strings.Contains(stop.Branch, "..") {
@@ -207,6 +233,10 @@ func (x *execution) finishRemote(ctx context.Context, st stageDef, snap *snapsho
 		return nil, fmt.Errorf("%s on %s is not the commit the session reported", stop.Branch, repo.Remote)
 	}
 	x.remoteBranch = stop.Branch
+	if stop.Head == x.head && (x.followUp != nil || x.ciFixes > 0) {
+		return nil, nil // the pull request is as it was
+	}
+	x.head = stop.Head
 	pr, err := x.openPR(ctx, repo, stop.Branch, base, snap.Issue.Key, snap.Issue.Title, stop.Message)
 	if pr != nil && pr.branch == "" {
 		pr.branch = stop.Branch
