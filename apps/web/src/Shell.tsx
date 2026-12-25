@@ -522,7 +522,7 @@ function Main({ workspace }: { workspace: Workspace }) {
   else if (project && route.tab === "milestones") content = <ProjectMilestones key={project.id} project={project} />;
   else if (project) content = <ProjectBoard key={project.id} project={project} />;
   else if (route.project && named.pending) content = <PageLoading>Loading project…</PageLoading>;
-  else if (route.project && named.error && !(named.error instanceof APIError && named.error.status === 404)) content = <LoadFailed what="This project" error={named.error} onRetry={() => client.refetchQueries({ queryKey: key("project", route.project ?? "") })} />;
+  else if (route.project && named.error && !(named.error instanceof APIError && named.error.status === 404)) content = <LoadFailed what="This project" error={named.error} busy={named.fetching} onRetry={() => client.refetchQueries({ queryKey: key("project", route.project ?? "") })} />;
   else if (route.project) content = <NotAvailable title="Project not available">
     <p className="muted" role="status">This project is not available. It was deleted, it is in another workspace, or you have no access to it.</p>
     <Elsewhere project={route.project} />

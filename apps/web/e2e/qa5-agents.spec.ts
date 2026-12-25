@@ -209,14 +209,14 @@ test("P04-002, P04-018: Mark all read marks the kind shown, and a run of notific
   const assigned = await unread("assigned");
   expect(assigned).toBeGreaterThanOrEqual(4);
   await go(page, "page=inbox");
-  await page.getByLabel("Kind").selectOption({ label: "Comments" });
+  await page.getByRole("combobox", { name: "Kind" }).selectOption({ label: "Comments" });
   await expect(page.locator(".plan-summary")).toContainText("unread in Comments");
   await page.getByRole("button", { name: "Mark all read in Comments" }).click();
   await expect(page.locator(".plan-summary")).toContainText("Nothing unread in Comments");
   expect([await unread("commented"), await unread("assigned")]).toEqual([0, assigned]);
   await expect(page.getByRole("button", { name: "Mark all read in Comments" })).toBeDisabled();
 
-  await page.getByLabel("Kind").selectOption({ label: "All" });
+  await page.getByRole("combobox", { name: "Kind" }).selectOption({ label: "All" });
   const group = page.getByRole("list", { name: "For you" }).getByRole("listitem").filter({ hasText: `Writer ${run} assigned you to 4 issues` });
   const puts: string[] = [];
   page.on("request", (request) => { if (request.method() === "PUT") puts.push(request.url()); });

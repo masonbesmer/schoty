@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** How long an issue's parts stay back when none of their reads answers any more. */
 const STALLED_MS = 5000;
@@ -45,17 +45,24 @@ export function useSettled(issue: { id: string; projectId: string } | undefined)
 /** How long a page waits for names when one of its lookups does not answer at all: neither with them nor with a failure. */
 export const LOOKUP_LIMIT_MS = 8000;
 
-/** Calls `end` once a wait has lasted as long as a page waits; returns how to call it off. */
-export function limitWait(end: () => void): () => void {
-  const timer = setTimeout(end, LOOKUP_LIMIT_MS);
-  return () => { clearTimeout(timer); };
-}
-
-/** Whether `waiting` has lasted LOOKUP_LIMIT_MS without a break in this `visit`. It stays so for the visit. */
-export function useOverdue(waiting: boolean, visit = ""): boolean {
-  const [over, setOver] = useState<string>();
-  useEffect(() => waiting ? limitWait(() => { setOver(visit); }) : undefined, [waiting, visit]);
-  return over === visit;
+/**
+ * Whether each of the lookups named in `waiting` has been waited for LOOKUP_LIMIT_MS. The time of a lookup counts once for as
+ * long as the page is there: what else the page is asked for meanwhile does not start it anew (REV3-3).
+ */
+export function useOverdue(waiting: string[]): boolean {
+  const spent = useRef(new Map<string, number>());
+  const [over, setOver] = useState<string[]>([]);
+  const names = waiting.join("\n");
+  useEffect(() => {
+    if (!names) return;
+    const waited = spent.current, since = Date.now(), waits = names.split("\n");
+    const timer = setTimeout(() => { setOver((now) => [...new Set([...now, ...waits])]); }, Math.max(...waits.map((name) => LOOKUP_LIMIT_MS - (waited.get(name) ?? 0))));
+    return () => {
+      clearTimeout(timer);
+      for (const name of waits) waited.set(name, (waited.get(name) ?? 0) + Date.now() - since);
+    };
+  }, [names]);
+  return waiting.length > 0 && waiting.every((name) => over.includes(name));
 }
 
 /** What the rule below reads of a query's result. */
@@ -89,10 +96,11 @@ export type Missing = { busy: boolean; retry: () => unknown };
  * or failure of each, or after LOOKUP_LIMIT_MS when one does not answer at all, and does not come back during the visit (ADR
  * 0188). `known` is whether the page knows yet which lookups it needs. Names that could not be read are `missing`: the page
  * shows without them and offers to try again (`NamesMissing`). Those still on their way are neutral words until they come.
+ * `names` says which lookup is which where another visit asks for the same ones: without it each visit counts its own time.
  */
-export function useLookups(lookups: Lookup[], known = true, visit = ""): { settled: boolean; missing: Missing | undefined } {
+export function useLookups(lookups: Lookup[], known = true, visit = "", names?: string[]): { settled: boolean; missing: Missing | undefined } {
   const waiting = known && !answered(lookups);
-  const overdue = useOverdue(waiting, visit);
+  const overdue = useOverdue(waiting ? lookups.flatMap((lookup, at) => answered([lookup]) ? [] : [names?.[at] ?? `${visit} ${String(at)}`]) : []);
   const settled = useOnce(known && (!waiting || overdue), visit);
   const failed = unanswered(lookups);
   return { settled, missing: failed.length === 0 ? undefined

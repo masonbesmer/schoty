@@ -44,7 +44,8 @@ export function useNamesSettled(projects: string[] | undefined, visit = "") {
   const ids = [...new Set(projects)];
   // The directory names nobody else to a guest; the assignable people of a project they work in do (ADRs 0059, 0143).
   const people = useAssignableOf(useScope().role === "guest" ? ids : []);
-  return useLookups([...useTypesOf(ids), ...useLabelsOf(ids), ...people, useDirectory()], projects !== undefined, visit);
+  const names = [...["types", "labels", ...people.length > 0 ? ["people"] : []].flatMap((what) => ids.map((id) => `${what} ${id}`)), "directory"];
+  return useLookups([...useTypesOf(ids), ...useLabelsOf(ids), ...people, useDirectory()], projects !== undefined, visit, names);
 }
 
 /**

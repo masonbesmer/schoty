@@ -5,7 +5,7 @@
 - Amends — ADR 0084 (one-line issue rows), ADR 0133 (one design language), ADR 0162 §3 (one-line rows above 54rem and its
   54, 58, 64 and 24rem steps)
 - Amended by — ADR 0176 (where start or updated dates show, §4 applies from 70rem down); ADR 0189 (ADR 0186's text sizes
-  in every issue list, 24px avatars, tinted selection)
+  in every issue list, 24px avatars, tinted selection, the labels that fit and "+n")
 - Evidence — operator review of the project Issues tab (`&tab=issues`): "It feels too cluttered", then "change the
   entire design of the page. I want each issue row to be taller", 2026-12-21; the operator approved the rendered result
 

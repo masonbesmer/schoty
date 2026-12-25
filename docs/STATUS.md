@@ -3294,14 +3294,16 @@ Not run: Playwright (the Issues page baselines need refreshing).
 
 ## QA and design pass over the whole web app (ADR 0187 to 0195, 2026-12-24, Claude Code)
 
-The operator asked for a QA and design-polish pass on `develop` d311c32, and for decisions to be made and recorded while he
-was away. Branch `claude/qa-design-polish-pass-i0u36t`. Web only: no server, contract or iOS file changed.
+The operator asked for a QA and design-polish pass on `develop` d311c32, and for decisions to be made and recorded while
+he was away. Branch `claude/qa-design-polish-pass-i0u36t`. Web only: no server, contract or iOS file changed.
 
-**How it was done.** Thirteen areas (shell, lists, issue view, board, planning, agents, project settings, administration,
-accessibility, consistency, load stability, regression, a code audit of the design system), some in two or three parts,
-were checked against the seeded dev instance at desktop, tablet and phone sizes, upright and on its side, in light and
-dark; a part of that grid was not run and the coverage lists say which. Other agents then checked every finding, before
-anything was changed. The fixes were made in 21 packages with one owner for each file.
+**How it was done.** Thirteen areas (shell, lists, issue view, board, planning, agents, project settings,
+administration, accessibility, consistency, load stability, regression, a code audit of the design system), some in two
+or three parts, were checked against the seeded dev instance at desktop, tablet and phone sizes, upright and on its
+side, in light and dark; a part of that grid was not run and the coverage lists say which. Other agents then checked
+every finding, before anything was changed. The fixes were made in 21 packages with one owner for each file. Then two
+reviewers who had fixed nothing read the code and compared the pages before and after, the browser suite ran on a
+production build, and three more rounds of fixes (X1 to X3) took in what they found.
 
 | Findings | Count |
 |---|---|
@@ -3314,22 +3316,40 @@ anything was changed. The fixes were made in 21 packages with one owner for each
 | Real, left for later | 4: a timeline axis that stays in view (R05-4), New dashboard as a dialog (R05-21), run rows that hold still under the pointer (R06-38), the scroll position after a reload (R11-5) |
 | Needs the server | 1: ids and field names in automation faults (R07b-8, `apps/server/internal/automation/definition.go`) |
 
-The six Major ones: a filter chip made the page wider than a phone; tables in posted comments lost their grid; a card
-could not be dropped under a short lane; a new API token's secret was drawn off screen; timeline bars were missing in
-forced colours; the Issues page stayed on its skeleton when the issue types could not be read.
+| Found after the fixes | Count |
+|---|---|
+| Code review | 7 (3 Major, 2 Minor, 2 Polish). The Major and Minor ones are fixed; 2 Polish are open |
+| Visual review | 26 (7 Minor, 19 Polish; 14 of them made worse by this pass). 24 fixed, 1 partly, 1 needed no change |
+| Browser suite | 4. 2 fixed, 1 corrected in the documentation, 1 needs the server |
+
+The three Major ones of the code review were made by the fixes themselves: one posted formula could blank the app for
+everyone who opened the issue; a failed read of the assignable people kept the board on its skeleton for good; and with
+one failed name lookup every refresh took the list away and dropped a half-typed title. ADR 0188 §4 and ADR 0191 §16 and
+§17 are the rules that came out of them. Open: Try again on a project that could not be loaded does not show that it is
+working (REV1-6), a change of the Inbox filter folds the open notification settings (REV1-7), and a milestone with a
+long fact takes two lines at 768px (REV2-6). `/theme.js` is served without a `Cache-Control` header (E1-3,
+`internal/httpserver/server.go`).
+
+The six Major ones of the first round: a filter chip made the page wider than a phone; tables in posted comments lost
+their grid; a card could not be dropped under a short lane; a new API token's secret was drawn off screen; timeline bars
+were missing in forced colours; the Issues page stayed on its skeleton when the issue types could not be read.
 
 **What changed for a reader** is in ADR 0187 to 0195. `docs/06-web-design.md`, `apps/web/DESIGN.md` and its sidecar say
 what the code now does; the navigator rail, the tabs and other things in DESIGN.md that no longer existed are gone.
 
-**Layout shift**, measured on a local preview with a cold cache and with slow reads: 0.011 on desktop and 0.019 on a phone
-on the routes measured again, all of it the preview's own late stylesheet. Before, All issues had 0.35 and 0.50, My issues
-0.11 and 0.30, Account 0.067 and 0.181. Known to remain: a calendar or timeline that steps to another period on a slow
-connection changes its height once; long answers of the assistant move their dialog on a portrait phone.
+**Layout shift**, measured on a local preview with a cold cache and with slow reads: 0.011 on desktop and 0.019 on a
+phone on the routes measured again, all of it the preview's own late stylesheet. Before, All issues had 0.35 and 0.50,
+My issues 0.11 and 0.30, Account 0.067 and 0.181. On a production build with a cold cache My work, Issues, Board, Inbox,
+Members and an issue measured 0 at 1280 by 800. Known to remain: a calendar or timeline that steps to another period on
+a slow connection changes its height once; long answers of the assistant move their dialog on a portrait phone.
 
 **Not done or not seen.**
 - Not run: a screen reader, Safari, Firefox, a real phone.
-- Never drawn on the test instance: public boards, two sign-in alternatives side by side, "Access changed" in the top bar,
-  Back up now with a target set. Creating a Git connection, and most kinds of agent requests and answers of the
+- The visual review did not look at refused, expired and plan requests, the assistant, conflicts, or the settings for
+  Git, plugins, AI providers, agent profiles, data, backups and the workspace. Those were seen only by whoever changed
+  them.
+- Never drawn on the test instance: public boards, two sign-in alternatives side by side, "Access changed" in the top
+  bar, Back up now with a target set. Creating a Git connection, and most kinds of agent requests and answers of the
   assistant, were checked with prepared answers.
 - The install, upgrade, backup and authorization suites were not repeated; the run before 4.0.0 covers them.
 

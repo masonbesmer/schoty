@@ -23,9 +23,11 @@ then changed size, and a dragged tile could add a column to the grid.
    narrower.
 4. **While the next period loads the last one stays, dimmed**, instead of a loader. The calendar's grid moves to the new
    days at once, because the keyboard puts the focus there.
-5. **A dashboard waits as a page** and then draws all its widgets. Delete dashboard is at the foot of the editor, away
-   from Save. A dragged tile shows where it will land, dashed where it cannot. Lists of counts are at most 24rem wide,
-   so a number is near its word, and the whole row opens it.
+5. **A dashboard waits as a page**, header included (ADR 0188 §3), and then draws all its widgets. It asks for itself
+   and for its data at the same time. The mark of a late date is not waited for: it comes a moment later and moves
+   nothing. In the editor a tile has a neutral edge, and the accent when it is pointed at, focused or held. Delete
+   dashboard is at the foot of the editor, away from Save. A dragged tile shows where it will land, dashed where it
+   cannot. Lists of counts are at most 24rem wide, so a number is near its word, and the whole row opens it.
 6. **Epics and Milestones have the Issues page's column**, 104rem. Progress tracks have a `--control-line` edge, so an
    empty one can be seen. A milestone's name wraps and is never cut.
 7. **My work is a 72rem column.** In a workspace without projects My work, My issues and All issues say so, with Create
@@ -47,5 +49,7 @@ then changed size, and a dragged tile could add a column to the grid.
 ## Consequences
 
 - With 44px day and "+n" buttons a month is taller on a touch tablet: 1029px instead of 940px at 768 by 1024.
-- A dashboard shows nothing until its slowest answer is in.
+- A dashboard shows nothing until its slowest answer is in, but for its name when it was opened from the list.
+- At 768px a milestone with a long fact ("2 of 20 done, 2 canceled") still takes two lines where its neighbours take
+  one.
 - Stepping to a period with more or fewer rows still changes the page's height on a slow connection.

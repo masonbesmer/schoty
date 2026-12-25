@@ -377,7 +377,8 @@ export function Inbox() {
       </div>;
     })}</div>}
     <LoadMore className="secondary feed-more" query={list} rows=".inbox .feed-row > a, .inbox .feed-main > a, .inbox .feed-main > summary" />
-    {/* With the list, not before it: one loader fills the page, and the panel does not move when the rows arrive. */}
-    {!list.isPending && <Preferences />}
+    {/* With the list, not before it: one loader fills the page, and the panel does not move when the rows arrive. Hidden, not
+        gone, while another filter's list loads: it stays open. */}
+    <div hidden={list.isPending}><Preferences /></div>
   </div>;
 }

@@ -343,7 +343,8 @@
     "dos": [
       "**Do** draw colour, spacing, radius and shadow from `@schoty/design-tokens` directly.",
       "**Do** end every project header with its one filled primary action, on every width.",
-      "**Do** keep to one filled button a page (ADR 0193).",
+      "**Do** keep to one filled button a page, in an editor the next step (ADR 0193).",
+      "**Do** wait for names once (`useLookups`), 8 seconds at most, and never go back to a skeleton (ADR 0188).",
       "**Do** keep accessible names, roles and keyboard behaviour when restyling: the Playwright suite drives the UI by them.",
       "**Do** use `--control-line` for the edge of anything clickable or editable (3:1 on every surface, ADR 0170) and keep `--line` for frames and separators.",
       "**Do** keep motion to state changes at `--fast` (120ms) with `--ease`, and remove it under `prefers-reduced-motion`."

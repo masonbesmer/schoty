@@ -11,10 +11,9 @@ const hanging: Lookup = { data: undefined, isFetched: false, isFetching: true, f
 
 let root: Root;
 let shown = "";
-const draw = (use: () => string) => {
-  const Page = () => { shown = use(); return null; };
-  act(() => { root.render(createElement(Page)); });
-};
+// One component for every drawing, so that the page is the same one from one to the next.
+const Page = ({ use }: { use: () => string }) => { shown = use(); return null; };
+const draw = (use: () => string) => { act(() => { root.render(createElement(Page, { use })); }); };
 const wait = (ms: number) => { act(() => { vi.advanceTimersByTime(ms); }); };
 
 beforeEach(() => {
@@ -46,6 +45,28 @@ it("shows a page without a name lookup that never answers after the limit, and f
   expect(shown).toBe("loader");
   wait(LOOKUP_LIMIT_MS);
   expect(shown).toBe("page with -");
+});
+
+it("counts the limit once for a lookup, whatever the page is asked for meanwhile (REV3-3)", () => {
+  const page = (visit: string, names: string[], known = true) => () => useLookups(names.map(() => hanging), known, visit, names).settled ? "page" : "loader";
+  draw(page("newest", ["people"]));
+  wait(LOOKUP_LIMIT_MS - 1000);
+  // Sorted anew, with the issues themselves on their way for a while: the time that was waited still counts.
+  draw(page("oldest", [], false));
+  wait(LOOKUP_LIMIT_MS);
+  draw(page("oldest", ["people"]));
+  expect(shown).toBe("loader");
+  wait(1000);
+  expect(shown).toBe("page");
+  draw(page("newest", ["people"]));
+  expect(shown).toBe("page");
+  // A lookup that this list is the first to need has its own time.
+  draw(page("filtered", ["people", "labels"]));
+  expect(shown).toBe("loader");
+  wait(LOOKUP_LIMIT_MS - 1);
+  expect(shown).toBe("loader");
+  wait(1);
+  expect(shown).toBe("page");
 });
 
 it("opens a settings page after the limit when one of its parts never answers", () => {

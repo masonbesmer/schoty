@@ -1447,6 +1447,15 @@ a.key-title { gap: .35em; }
 /* Formulas as read (Formula.tsx) take the editor's markup; until KaTeX has loaded, or if it cannot, the LaTeX text shows. */
 :is(.editor .ProseMirror, .rich-text) [data-type="block-math"], .rich-text pre.math-source { margin-block: .5rem; text-align: center; }
 .rich-text pre.math-source { white-space: pre-wrap; }
+/* What a formula draws stays in its own place, whatever its writer moved out of it (REV3-4), with .2em around it for the ink that
+   KaTeX's boxes leave out (the top of a digit, an accent). One of its own line scrolls sideways when it is wide; KaTeX's margin
+   stands outside the box that scrolls. In a line each piece between two break points (.katex-base) is cut. */
+:is(.editor .ProseMirror, .rich-text) [data-type="block-math"] { display: flow-root; }
+:is(.editor .ProseMirror, .rich-text) .block-math-inner { margin-block: -.2em; padding-block: .2em; overflow: auto hidden; }
+.rich-text [data-type="block-math"]:has(.katex-display) { margin-block: 1em; }
+.rich-text .block-math-inner > .katex-display { margin-block: 0; }
+[data-type="inline-math"] .katex-base { max-inline-size: 100%; clip-path: inset(-.2em); }
+@supports (overflow-clip-margin: .2em) { [data-type="inline-math"] .katex-base { overflow: clip; overflow-clip-margin: .2em; clip-path: none; } }
 /* Tables in the text, typed and posted alike (R03b-1). The table scrolls sideways inside its own box (the editor's
    .tableWrapper, RichView's .rich-table) and never widens the page (R03-6). A cell is one line of text with the
    paddings of a data table; a header cell is told apart by its fill, not by centred bold (R03b-9). */

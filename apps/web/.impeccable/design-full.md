@@ -264,18 +264,18 @@ Gently rounded, never soft: 4px on lozenges, tiles, tooltips and keyboard hints;
 
 ### Buttons
 Filled by default, quiet when they are not the point.
-- **Primary** (Signal Blue fill, white text, 6px, 28px tall at `--target`, 32px at `--target-lg` in a view header, the navigator and a dialog's footer, 500 weight): one per page, in a project at the header's right end ("New issue"). A signed-out card's submit is 35px (2.5rem), the one exception. `a.button` is the same box.
+- **Primary** (Signal Blue fill, white text, 6px, 28px tall at `--target`, 32px at `--target-lg` in a view header, the navigator and a dialog's footer, 500 weight): one per page, in a project at the header's right end ("New issue"). In an editor it is the next step: Save draft, then Publish. A signed-out card's submit is 35px (2.5rem), the one exception. `a.button` is the same box.
 - **Secondary** (Paper Panel, Control Line edge, Ink text) and **Quiet** (transparent, Muted text, 8px inline padding).
 - **States:** hover darkens primary (`brightness(.9)`) and gives secondary/quiet the Pressed fill; disabled is 50% opacity with a not-allowed cursor, but a filled button keeps an ink label on 45% of its fill mixed into the surface; `aria-disabled` (off, still focusable) is 80%; busy says so in its label ("Saving…") and sets `aria-busy`.
 - **Danger:** `.danger-fill` only in the confirmation of something that destroys or replaces a credential in use; other questions use the primary button (`ask({ tone: "primary" })`). In a row the action is neutral at rest and red on hover and focus.
 
 ### Inputs
-- Paper Panel, Control Line edge, 6px, 28px tall at `--target` (level with a button beside them), number and time fields at most 10rem, placeholder in Faint.
+- Paper Panel, Control Line edge, 6px, 28px tall at `--target` (level with a button beside them), number and time fields at most 10rem (in a row of fields as wide as their column), placeholder in Faint.
 - **Focus:** Focus Blue edge plus a 3px 22% Focus Blue halo. Fields are at least 16px under a coarse pointer.
 
 ### Board card (signature)
 - Raised surface on a lane: Line edge, 8px corners, status icon, key and then the type icon in the head, title at 14px/500 clamped to two lines, assignee avatar at the right.
-- **Card buttons:** 24px ghost buttons in Muted; set values read as text. Empty ones show only their icon, on a mouse only while the card is hovered or focused, in the bottom corner outside the flow so the card keeps its size, and keep their accessible names and tab order.
+- **Card buttons:** 24px ghost buttons in Muted; set values read as text. Empty ones show only their icon, on a mouse only while the card is hovered or focused, in the bottom corner outside the flow so the card keeps its size (a bare card is 69px, and they cover the end of its title; on touch they have a last row and it is 99px), and keep their accessible names and tab order.
 - **Focus:** a 2px Focus Blue ring around the whole card when its key link has keyboard focus. Dragging fades it to 45%.
 
 ### Board column
@@ -291,7 +291,7 @@ Filled by default, quiet when they are not the point.
 
 ### Chips and menus
 - **Filter chip:** pill with a Line edge, edit and remove halves. A saved-view chip uses a dashed edge.
-- **Label chip:** 12px Muted text, 6px dot, 4px gap, 1px Line edge, pill, 20px tall (24px where it is pressed). In issue rows without the edge.
+- **Label chip:** 12px Muted text, 6px dot, 4px gap, 1px Line edge, pill, 20px tall (24px where it is pressed). In issue rows without the edge, as many as fit and then "+n".
 - **Avatar:** a neutral circle, 20px (cards, sub-issues, chips), 24px (rows, navigator) or 28px (Activity, select popups, issue view); initials 10, 10 and 11px; a person glyph for somebody hidden or deleted.
 - **Menu:** Overlay surface, 8px corners, shadow-2, 3.5px (`.25rem`) inner padding, 32px rows in groups with a rule between them, the destructive one last in Danger, keyboard hints right-aligned. It never covers its button.
 - **Dialog:** up to 36rem (504px) wide, 12px corners, 1.5rem (21px) padding, shadow-3, a 16px/600 title that stays at the top, 32px footer buttons. Every confirmation focuses Cancel.
@@ -300,6 +300,8 @@ Filled by default, quiet when they are not the point.
 ### Waiting, failing, empty
 - **Page:** `PageLoading` or a skeleton with the page's real slots, once, after 150ms from the start of the wait (ADR 0185, ADR 0188). **Part:** `Loading`.
 - **Failed:** `LoadFailed` (`inline` in a part): what is missing, why, Try again, which stays with focus while it asks.
+- **Names missing:** the list shows after 8 seconds at most, with neutral words ("Status not loaded"); after a failure `NamesMissing`, one muted line with Try again. A list that is drawn never goes back to its skeleton (`useLookups`).
+- **Conflict in a form:** `Behind`, one message. **A text that cannot be drawn:** `RichBoundary` shows its plain words.
 - **Empty:** `EmptyState` on a page: a tile with the page's icon, one bold sentence, why, one outlined action. In Settings one muted line.
 
 ## Do's and Don'ts
@@ -309,7 +311,7 @@ Filled by default, quiet when they are not the point.
 - **Do** end every project header with its one filled primary action, on every width.
 - **Do** keep accessible names, roles and keyboard behaviour when restyling: the Playwright suite drives the UI by them.
 - **Do** use `--control-line` for the edge of anything clickable or editable (3:1 on every surface, ADR 0170) and keep `--line` for frames and separators.
-- **Do** keep to one filled button a page (ADR 0193), Create for making an object and Add for a part.
+- **Do** keep to one filled button a page, in an editor the next step (ADR 0193), Create for making an object and Add for a part.
 - **Do** give the current item an edge or a bar as well as a tint.
 - **Do** keep motion to state changes at `--fast` (120ms) with `--ease`, and remove it under `prefers-reduced-motion`.
 

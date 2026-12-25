@@ -14,7 +14,7 @@ export const stillLoading = (queries: Loading[]) => queries.some((query) => quer
 export function useFirstLoad(...queries: Loading[]): boolean {
   const [opened, setOpened] = useState(false);
   const loading = !opened && stillLoading(queries);
-  const overdue = useOverdue(loading);
+  const overdue = useOverdue(loading ? ["page"] : []);
   const waits = loading && !overdue;
   if (!opened && !waits) setOpened(true);
   return waits;

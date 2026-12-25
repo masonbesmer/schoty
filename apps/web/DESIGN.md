@@ -196,11 +196,15 @@ Don't:
 - Don't set text under 11px but avatar initials (10px), or use 11px beyond count pills, group captions, tiles, keyboard hints and the calendar's and timeline's own labels. Don't draw a fact in `--faint`: that is for placeholders and counts.
 - Don't add a font size, weight, radius, control height or avatar size outside the sets above.
 - Don't leave a failed read as an empty list or an endless loader: `LoadFailed`.
+- Don't draw a formula or a stored text without its bounds: `drawFormula` with `formulaBudget`, and `RichBoundary` around each text.
 Do:
 - Do draw colour, spacing, radius and shadow from `@schoty/design-tokens` directly.
 - Do end every project header with its one filled primary action, on every width.
 - Do order a view's header as switcher, name, tools, primary, and keep the name and the primary at one place on every tab (ADR 0189).
-- Do keep to one filled button a page. A settings page is heading, what it is for, list, form: its create submit is filled where there is one list, the Save where one item is open, none where two lists have a form each. Outside Settings an always-open create form has an outlined submit (ADR 0193).
+- Do keep to one filled button a page. A settings page is heading, what it is for, list, form: its create submit is filled where there is one list, the Save where one item is open, none where two lists have a form each. Outside Settings an always-open create form has an outlined submit. Save to view is outlined (ADR 0193).
+- Do fill the next step in an editor: Save draft while something is typed, Publish once the saved draft can go live (a workflow's while its preview is open). The other one is outlined.
+- Do say a conflict once in a form (`Behind`): the two versions to choose from, or one line, with no error beside it.
+- Do wait for names with `useLookups`: once, until each lookup answers or fails or 8 seconds have passed, and never back to a skeleton. Say what is missing in neutral words and with `NamesMissing`.
 - Do write buttons at 28px (`--target`) or 32px (`--target-lg`: view header, New issue, dialog footer), 500. The only exception is a signed-out card's submit, 2.5rem.
 - Do give every row of a list of choices `--row` (32px, 44px on touch).
 - Do keep a row's destructive action neutral at rest, red on hover and focus; use `ask({ tone: "primary" })` for a question that destroys nothing.

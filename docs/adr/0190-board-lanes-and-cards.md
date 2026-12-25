@@ -4,7 +4,8 @@
 - Date — 2026-12-24
 - Amends — ADR 0061 (image boards), ADR 0091 §5 (the card's head and text sizes), ADR 0133 (unset properties of a card),
   ADR 0176 §2 (a moved card)
-- Evidence — QA and design pass on `develop` d311c32, 2026-12-24: findings R04-1 to R04-22 and R04b-1 to R04b-22
+- Evidence — QA and design pass on `develop` d311c32, 2026-12-24: findings R04-1 to R04-22 and R04b-1 to R04b-22, and
+  REV2-14 and REV2-15 of the visual review
 
 ## Context
 
@@ -17,10 +18,14 @@ touch the two unset buttons took a line of their own on every card.
 1. **Every lane is as tall as the tallest one**, and at least the board's area, in one grid row. Phones keep one lane at
    a time.
 2. **Unset Priority and Milestone stand in the card's bottom corner** before "…", outside the flow, on hover or focus
-   with a mouse and always on touch. A card has one size in every state.
+   with a mouse and always on touch. A card has one size in every state. A card with nothing set keeps no row for them
+   with a mouse: with a one-line title it is 69px tall, and while it is pointed at or focused the buttons cover the end
+   of the title's last line. On touch they stand at the start of a last row of their own, away from "…", and the card is
+   99px.
 3. **The type icon follows the key**, so the keys of a lane share one edge. A card that names its status still differs.
 4. **A moved card waits where it was, dimmed, and changes place with the server's answer**, in one step for both lanes.
-   A reorder says the new position: "Moved KEY to position n of m in Column."
+   A reorder says the new position: "Moved KEY to position n of m in Column." One that is refused because the board is
+   sorted or filtered says so in a message that stays.
 5. **More lanes sideways show as a faded edge**, as wide tables do. In a window 600px or shorter the board has no least
    height, so there is one scroller and not two.
 6. **Why cards cannot be reordered is said once**: a saved sort above the board, a filter or sort chosen now in the line
@@ -32,6 +37,7 @@ touch the two unset buttons took a line of their own on every card.
 
 ## Alternatives not taken
 
+- A row for the unset buttons on every bare card with a mouse too (99px): an empty strip at the foot of each one.
 - Hiding unset buttons on touch: they are in the menu, but ADR 0133 keeps them in view there.
 - A stronger lane, status icons only where a lane holds several statuses, or larger cards: each is a change of palette
   or scale that ADRs 0091 and 0133 decided, so they are questions for the operator.

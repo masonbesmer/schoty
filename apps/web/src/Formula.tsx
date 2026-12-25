@@ -31,7 +31,16 @@ export function Formula({ latex, block = false, plain = false }: { latex: string
   useLayoutEffect(() => {
     if (module && !plain && box.current && !drawFormula(module, box.current, latex, block)) setRefused(latex);
   }, [module, latex, block, plain]);
+  // A formula of its own line that is wider than the text scrolls in its box: a tab stop then, and only then, as a table's (RichView).
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const element = box.current;
+    if (!block || !element) return;
+    const observer = new ResizeObserver(() => { setScrolls(element.scrollWidth > element.clientWidth + 1); });
+    observer.observe(element);
+    return () => { observer.disconnect(); };
+  }, [module, latex, block, plain]);
   if (!module || plain || refused === latex) return block ? <pre className="math-source"><code>{latex}</code></pre> : <code className="math-source">{latex}</code>;
   const set = (element: HTMLElement | null) => { box.current = element; };
-  return block ? <div ref={set} data-type="block-math" data-latex={latex} /> : <span ref={set} data-type="inline-math" data-latex={latex} />;
+  return block ? <div data-type="block-math" data-latex={latex}><div ref={set} className="block-math-inner" {...(scrolls && { tabIndex: 0, role: "region", "aria-label": "Formula, scrolls sideways" })} /></div> : <span ref={set} data-type="inline-math" data-latex={latex} />;
 }

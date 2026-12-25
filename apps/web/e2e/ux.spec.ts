@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { accountMenu, base, login, sidebarView, openProject, issueSettled } from "./helpers.ts";
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "serial", timeout: 120_000 });
 
 // WCAG 2.2 A and AA rules, the target in docs/06.
 async function audit(page: Page, name: string) {

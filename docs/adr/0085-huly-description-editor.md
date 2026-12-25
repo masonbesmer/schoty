@@ -2,7 +2,8 @@
 
 - Status — Accepted 2026-12-18 (operator review); text colour amended by ADR 0125: a pasted rgb(), rgba() without transparency or named colour is kept as #rrggbb
 - Date — 2026-12-12
-- Amended by — ADR 0191 (neither conflict choice is primary; posted text draws formulas as the editor does)
+- Amended by — ADR 0191 (neither conflict choice is primary; posted text draws formulas as the editor does, and
+  both within limits: a formula past them, or one that defines macros, shows as its LaTeX source)
 
 ## Context
 

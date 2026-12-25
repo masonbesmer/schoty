@@ -144,7 +144,7 @@ export function useProject(id: string | undefined) {
     queryKey: key("project", id ?? ""), enabled: id !== undefined && isUUID(id) && !listed,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: id ?? "" } }, signal })),
   });
-  return { project: listed ?? (id === undefined ? undefined : read.data), pending: read.isLoading, error: read.error };
+  return { project: listed ?? (id === undefined ? undefined : read.data), pending: read.isLoading, fetching: read.isFetching, error: read.error };
 }
 
 /** Saved views the caller can read; the shell loads them beside the projects, so the navigator arrives whole. */

@@ -7,6 +7,7 @@ import { focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { byCategory, isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { announce } from "../announce.tsx";
+import { changedMeanwhile, useEdits } from "../edits.ts";
 import { Picker } from "../Picker.tsx";
 import { href, navigate, useRoute } from "../route.ts";
 import { ask } from "../confirm.tsx";
@@ -45,6 +46,8 @@ function starter(): Definition {
       edge("Cancel", "active", "canceled"), edge("Reopen", "done", "todo")],
   };
 }
+
+const noDraft: Definition = { initialStatus: "", statuses: [], transitions: [] };
 
 /** A transition with a condition or validator: it guards only its own from→to pair (ADR 0097). */
 function hasRules(def: Definition | undefined): boolean {
@@ -242,22 +245,19 @@ function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
   const { workspace } = useScope();
   const route = useRoute();
   const action = useAdminAction();
-  // The draft this form started from. A refetch (another admin or tab saved) does not replace unsaved edits (A07-6): an
-  // untouched form takes the new draft, an edited one says so and saves against its own revision, which the server refuses.
-  const [base, setBase] = useState(() => ({ revision: workflow.revision, name: workflow.name, def: draft ?? starter() }));
-  const [name, setName] = useState(workflow.name);
-  const [def, setDef] = useState(base.def);
+  // A refetch (another admin or tab saved) does not replace unsaved edits (A07-6): an untouched form takes the new draft, an
+  // edited one says so. Open transitions raise the revision too, but leave the draft as it is, so the edits go on (REV3-2).
+  // Without a draft there is no newer one to take in.
+  const edits = useEdits(draft ? workflow.revision : 0, { name: workflow.name, def: draft ?? noDraft });
+  const { dirty } = edits;
+  const { name, def } = edits.value;
+  const setName = (next: string) => { edits.set((now) => ({ ...now, name: next })); };
+  const setDef = (next: Definition) => { edits.set((now) => ({ ...now, def: next })); };
   const [newStatus, setNewStatus] = useState("");
-  const dirty = name !== base.name || JSON.stringify(def) !== JSON.stringify(base.def);
-  // The server refused a save because it holds a newer draft: the notice about that draft says so, and no error beside it.
-  const [refused, setRefused] = useState(false);
-  const moved = refused || workflow.revision > base.revision;
-  const load = () => { if (!draft) return; setRefused(false); setBase({ revision: workflow.revision, name: workflow.name, def: draft }); setName(workflow.name); setDef(draft); };
-  if (draft && workflow.revision > base.revision && !dirty) load();
   useEffect(() => { onDirty(dirty); return () => { onDirty(false); }; }, [dirty, onDirty]);
   useLeaveGuard(dirty, { title: "Leave without saving the draft?", detail: "Your changes to this workflow draft are not saved." },
     (to) => to.workspace === route.workspace && to.settings === route.settings && to.item === route.item);
-  const tag = versionTag(base.revision);
+  const tag = versionTag(edits.version);
   const setStatus = (id: string, patch: Partial<Status>) => { setDef({ ...def, statuses: def.statuses.map((item) => item.id === id ? { ...item, ...patch } : item) }); };
   const removeStatus = (id: string) => {
     const statuses = def.statuses.filter((item) => item.id !== id);
@@ -275,12 +275,12 @@ function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
       });
       if (result.error?.code === "stale_version") {
         await onSaved();
-        setRefused(true);
+        // Nothing typed, nothing lost: the newer draft is in the form by now (REV3-1).
+        if (dirty) edits.refused(edits.version, "This workflow");
         return;
       }
       const saved = data(result);
-      setBase({ revision: saved.revision, name: name.trim(), def });
-      setName(name.trim());
+      edits.saved(saved.revision, { name: saved.name, def: saved.draft ?? def });
       await onSaved();
       announce(`Draft of ${name.trim()} saved.`);
     });
@@ -289,12 +289,13 @@ function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
       {!draft && <div className="notice error" role="alert">
         <p>This draft was published or discarded elsewhere while you were editing it{workflow.latestVersion > 0 && `; version ${String(workflow.latestVersion)} is in use`}. Your changes were not saved and are not part of it.
           They stay here so that you can copy them: discard them, then edit a new draft.</p>
-        <button type="button" className="secondary" onClick={() => { ask({ title: "Discard your changes?", detail: "Your unsaved changes to this workflow are dropped.", action: "Discard changes" }, () => { setDef(base.def); setName(base.name); }); }}>Discard my changes</button>
+        <button type="button" className="secondary" onClick={() => { ask({ title: "Discard your changes?", detail: "Your unsaved changes to this workflow are dropped.", action: "Discard changes" }, () => { edits.set(edits.base); }); }}>Discard my changes</button>
       </div>}
-      {draft && moved && dirty && <div className="notice" role="status">
+      {draft && edits.behind && <div className="notice" role="status">
         <p>This draft was saved elsewhere (revision {workflow.revision}) while you were editing it. Your changes are kept here, so that you can copy them, and are not saved: load the newer draft to go on from it.</p>
-        <button type="button" className="secondary" onClick={() => { ask({ title: "Load the newer draft?", detail: "Your unsaved changes here are dropped.", action: "Load newer draft" }, load); }}>Load newer draft</button>
+        <button type="button" className="secondary" onClick={() => { ask({ title: "Load the newer draft?", detail: "Your unsaved changes here are dropped.", action: "Load newer draft" }, edits.load); }}>Load newer draft</button>
       </div>}
+      {!edits.behind && edits.missed && <Alert>{changedMeanwhile("This workflow")}</Alert>}
       <div className="section-head"><h3 id="draft-title">Draft</h3>
         {draft && workflow.latestVersion > 0 && <button type="button" className="secondary danger" onClick={() => {
           ask({ title: `Discard the draft of ${workflow.name}?`, detail: `Everything changed in it since version ${String(workflow.latestVersion)} is lost. Version ${String(workflow.latestVersion)} stays in use, and so does the workflow’s name.`, action: "Discard draft" }, () => {
@@ -302,7 +303,7 @@ function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
               const result = await api.DELETE("/workspaces/{workspace}/workflows/{workflow}/draft", { params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": versionTag(workflow.revision) } } });
               if (result.response.status === 412) { await onSaved(); throw new Error("This draft was changed meanwhile, so it was not discarded. Look at it again first."); }
               data(result);
-              setDef(base.def); setName(base.name);
+              edits.set(edits.base);
               await onSaved();
               announce("Draft discarded.");
               focusSoon("workflow-title");
@@ -347,7 +348,7 @@ function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
       }}>Add transition</button>
       <FormError />
       {/* One filled button: publishing, once its preview is open. */}
-      <button type="submit" className={publishing ? "secondary" : undefined} disabled={!draft || moved}>Save draft</button>
+      <button type="submit" className={publishing ? "secondary" : undefined} disabled={!draft || edits.behind}>Save draft</button>
     </fieldset>
     {action.dialog}
   </Form>;
@@ -488,9 +489,10 @@ function WorkflowDetail({ id }: { id: string }) {
       const apply = () => {
         setClosedByPublication(false);
         action.run(async () => {
-          data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/settings", {
+          // Taken in at once: a draft saved before the refetch is not refused for this change.
+          client.setQueryData(key("admin", "workflow", current.id), data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/settings", {
             params: { path: { workspace, workflow: current.id }, header: { "If-Match": versionTag(current.revision) } }, body: { openTransitions },
-          }));
+          })));
           await refresh();
           announce(`Open transitions are ${openTransitions ? "on" : "off"}.`);
         });
