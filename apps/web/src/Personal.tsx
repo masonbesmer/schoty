@@ -16,7 +16,7 @@ import { NavIcon } from "@schoty/design-tokens";
 import { counted, issueCount } from "./naming.ts";
 import { formatDateTime, formatDay, formatWhen, useTimeZone } from "./time.ts";
 import { Loading, PageLoading } from "./loading.tsx";
-import { Stays } from "./keep.tsx";
+import { Stays, useStill } from "./keep.tsx";
 import { useStands } from "./settled.ts";
 import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
@@ -347,9 +347,9 @@ export function Inbox() {
       {unread.length > 0 ? "Mark read" : "Mark unread"}<span className="visually-hidden"> {context}</span></button>;
   };
   const when = (n: Notification) => <time className="feed-time" dateTime={n.createdAt} {...tip(formatDateTime(n.createdAt))}>{formatWhen(n.createdAt)}</time>;
-  return <div className="feed-page inbox" data-waits-new={(list.isPending && stands) || undefined}>
+  return <div className="feed-page inbox" {...useStill(list.isPending && stands)}>
     <div className="feed-head">
-      <Stays ready={!list.isPending && steady}><p className="plan-summary">{!list.data ? null : unreadShown > 0 ? <span><strong>{unreadShown}</strong> unread{kind && ` in ${kindLabel[kind]}`}</span> : <span>Nothing unread{kind && ` in ${kindLabel[kind]}`}</span>}
+      <Stays ready={(!list.isPending || !stands) && steady}><p className="plan-summary">{!list.data ? null : unreadShown > 0 ? <span><strong>{unreadShown}</strong> unread{kind && ` in ${kindLabel[kind]}`}</span> : <span>Nothing unread{kind && ` in ${kindLabel[kind]}`}</span>}
         {mine > 0 && <span><strong>{mine}{list.hasNextPage ? "+" : ""}</strong> unread for you</span>}</p></Stays>
       <div className="feed-tools">
         <div className="segmented" role="group" aria-label="Show">
@@ -370,7 +370,7 @@ export function Inbox() {
     <Alert>{action.error}</Alert>
     {list.error && <LoadFailed what="Your notifications" error={list.error} busy={list.isFetching} onRetry={list.refetch} />}
     {list.isPending && (stands ? <Loading className="visually-hidden">Loading notifications…</Loading> : <PageLoading>Loading notifications…</PageLoading>)}
-    <Stays ready={!list.isPending && steady}>
+    <Stays ready={(!list.isPending || !stands) && steady}>
     {list.data && items.length === 0 && (kind
       ? <EmptyState icon="inbox" title={`${unreadOnly ? "Nothing unread" : "No notifications"} in ${kindLabel[kind]}.`}>
         {unreadOnly && unreadCount > 0 ? `${String(unreadCount)} of other kinds ${unreadCount === 1 ? "is" : "are"} unread: choose All kinds to see them.` : "Choose All kinds to see the rest."}</EmptyState>

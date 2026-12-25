@@ -16,7 +16,7 @@ const InstanceAdmin = lazyComponent(() => import("./InstanceAdmin.tsx").then((m)
 const Seed = lazyComponent(() => import("./Seed.tsx").then((m) => m.Seed));
 
 /** The signed-in pages in a page column of their own: their title and column stand from the first frame (R11-7). */
-const columnPages: Partial<Record<string, { title: string; preload: () => Promise<void>; className: string }>> = {
+const columnPages: Partial<Record<string, { title: string; preload: () => Promise<boolean>; className: string }>> = {
   "/account": { title: "Account", preload: Account.preload, className: "account-page" },
   "/admin": { title: "Instance administration", preload: InstanceAdmin.preload, className: "account-page wide" },
 };

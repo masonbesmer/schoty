@@ -5,11 +5,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { knownIssue } from "./issueReads.ts";
 import { PartsDrawn, useLate } from "./late.tsx";
-import { HOLD_MAX_MS, HOLD_MS, Stays } from "./keep.tsx";
+import { HOLD_MAX_MS, HOLD_MS, Stays, useKept, useStill } from "./keep.tsx";
 import { useHeldRoute } from "./opening.ts";
 import { PageLayer } from "./PageLayer.tsx";
-import { navigate, pageOf } from "./route.ts";
-import { drawsIssue, readTook, stalledAfter, useReads, useSettled, waitFor } from "./settled.ts";
+import { isAhead, navigate, pageOf, whenHere } from "./route.ts";
+import { drawsIssue, readTook, stalledAfter, STANDS_MS, useReads, useSettled, useStands, waitFor } from "./settled.ts";
 
 const place = { user: "u", workspace: "w" };
 const key = (...parts: unknown[]) => ["schoty", "u", "w", ...parts];
@@ -272,6 +272,27 @@ describe("the page stays until the issue asked for is ready", () => {
     expect(pageOf({ workspace: "w", project: "p", tab: "board" })).toBe(pageOf({ workspace: "w", project: "p" }));
   });
 
+  it("goes back to the page on screen when its own link is pressed, and does not put it in the history twice (Y3-C7)", () => {
+    act(() => { navigate({ workspace: "w", page: "inbox" }); });
+    const back = vi.spyOn(history, "back").mockImplementation(() => undefined);
+    act(() => { navigate({ workspace: "w", project: "p" }); });
+    expect(back).toHaveBeenCalledOnce();
+    expect(location.search).toContain("inbox");
+    back.mockRestore();
+  });
+
+  it("is over only when the one that holds the page says so, not when a page that gets ready has a hold of its own (Y3-C6)", () => {
+    act(() => { navigate({ workspace: "w", page: "inbox" }); });
+    const Inner = () => { useKept("a", "a", { hold: () => false }); return null; };
+    draw(<><Main /><Inner /></>);
+    expect(isAhead()).toBe(true);
+    const then = vi.fn();
+    whenHere(then);
+    expect(then).not.toHaveBeenCalled();
+    act(() => { held.show(); });
+    expect(then).toHaveBeenCalledOnce();
+  });
+
   it("closes an issue at once over the page that is under it", () => {
     act(() => { navigate({ workspace: "w", project: "p", issue: "ATL-1" }); });
     act(() => { held.show(); });
@@ -282,15 +303,15 @@ describe("the page stays until the issue asked for is ready", () => {
 
 describe("a page that is made for itself (PageLayer)", () => {
   it("waits for its own reads and its code, not for those of the page before it", async () => {
-    const own = read<string>(), code = read<undefined>();
+    const own = read<string>(), code = read<boolean>();
     const place = { current: box.appendChild(document.createElement("div")) };
     const ready = vi.fn(), drawn = vi.fn();
     const Rows = ({ name, from }: { name: string; from: Promise<string> }) => <>{useQuery({ queryKey: key(name), queryFn: () => from }).data ?? "…"}</>;
     const page = (shown: boolean) => <><Rows name="former" from={new Promise(() => undefined)} />
-      <PageLayer name="next" code={{ isHere: () => false, preload: () => code.promise }} loading="Loading page…" first={false} shown={shown} place={place} onReady={ready} onDrawn={drawn}>
+      <PageLayer name="next" code={{ isHere: () => false, preload: () => code.promise }} title={undefined} loading="Loading page…" first={false} shown={shown} place={place} onReady={ready} onDrawn={drawn}>
         <Rows name="next" from={own.promise} /></PageLayer></>;
     draw(page(false));
-    code.answer(undefined);
+    code.answer(true);
     await wait(10);
     expect(ready).not.toHaveBeenCalled();
     own.answer("rows");
@@ -307,7 +328,7 @@ describe("a page that is made for itself (PageLayer)", () => {
     const first = read<string>();
     const place = { current: box.appendChild(document.createElement("div")) };
     const Page = ({ what }: { what: string }) => <>{useQuery({ queryKey: key(what), queryFn: () => what === "a" ? first.promise : new Promise<string>(() => undefined) }).data ?? "none"}</>;
-    const layer = (what: string) => <PageLayer name="next" code={undefined} loading="Loading page…" first={false} shown place={place} onReady={() => undefined} onDrawn={() => undefined}><Page what={what} /></PageLayer>;
+    const layer = (what: string) => <PageLayer name="next" code={undefined} title={undefined} loading="Loading page…" first={false} shown place={place} onReady={() => undefined} onDrawn={() => undefined}><Page what={what} /></PageLayer>;
     draw(layer("a"));
     expect(box.querySelectorAll("[role=status]").length).toBe(1);
     expect(place.current.textContent).toBe("");
@@ -318,6 +339,31 @@ describe("a page that is made for itself (PageLayer)", () => {
     draw(layer("b"));
     expect(place.current.textContent).toBe("none");
   });
+});
+
+it("lets rows stand for others only while something can come: not after a failure, and not for good (Y3-C1)", async () => {
+  let stands = false;
+  const List = ({ drawn, failed }: { drawn: boolean; failed: boolean }) => { stands = useStands(drawn, failed); return null; };
+  const list = (drawn: boolean, failed = false) => { draw(<List drawn={drawn} failed={failed} />); return stands; };
+  expect(list(false)).toBe(false);
+  expect(list(true)).toBe(true);
+  expect(list(false)).toBe(true);
+  await wait(STANDS_MS - 1);
+  expect(stands).toBe(true);
+  await wait(1);
+  expect(stands).toBe(false);
+  expect(list(true)).toBe(true);
+  expect(list(false, true)).toBe(false);
+});
+
+it("takes the keyboard from rows that wait for others, and gives focus back if they stay (Y3-C5)", () => {
+  const List = ({ waits }: { waits: boolean }) => <section {...useStill(waits)}><button>Filter</button><div className="issue-list"><a href="/">A row</a></div></section>;
+  draw(<List waits={false} />);
+  const rows = box.querySelector<HTMLElement>(".issue-list");
+  draw(<List waits />);
+  expect(rows?.inert).toBe(true);
+  draw(<List waits={false} />);
+  expect(rows?.inert).toBe(false);
 });
 
 it("keeps the rows that are there until the ones asked for now are ready", () => {

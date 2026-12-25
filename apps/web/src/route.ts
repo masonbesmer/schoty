@@ -82,6 +82,8 @@ let unseen: string | undefined;
 let added: string | undefined;
 /** Whether the address is ahead of the page, for what goes by the page on screen: where focus goes, the menu that led there. */
 let ahead = false;
+/** Which `useKept` holds the view: only it can say that it is over. A page that gets ready may have one of its own (Settings). */
+let holder: object | undefined;
 /** Whether the address was gone to by the browser's Back or Forward. */
 let traversed = false;
 const waiters = new Set<() => void>();
@@ -89,9 +91,19 @@ const setAhead = (value: boolean) => { if (ahead !== value) { ahead = value; for
 export const isAhead = () => ahead;
 export const useAhead = () => useSyncExternalStore((changed) => { waiters.add(changed); return () => { waiters.delete(changed); }; }, isAhead, isAhead);
 /** The view of this address is not on screen yet. */
-export const unseenYet = () => { unseen = added === location.href ? added : undefined; setAhead(true); };
+export const unseenYet = (by: object) => { holder = by; unseen = added === location.href ? added : undefined; setAhead(true); };
 /** The view asked for is on screen, or no longer wanted. */
-export const seen = () => { unseen = undefined; setAhead(false); };
+export const seen = (by: object) => {
+  if (holder !== by) return;
+  holder = unseen = undefined;
+  setAhead(false);
+};
+/** Runs `then` once the page on screen is that of the address: at once if it is. */
+export function whenHere(then: () => void) {
+  if (!ahead) { then(); return; }
+  const look = () => { if (!ahead) { waiters.delete(look); then(); } };
+  waiters.add(look);
+}
 /**
  * Leaves a view that was asked for and is not on screen yet, for `shown`, the one that is: back over its own entry, or in the
  * entry it took over (a step to a sibling). False where the browser's Back or Forward led to it: that entry is not the app's to change.
@@ -113,6 +125,9 @@ export const entry = { now: entryNow, leave: (id: number, top: number) => { plac
 
 function go(route: Route, replace: boolean) {
   const hidden = unseen === location.href;
+  // Back to the page still on screen: over the entry of the one nobody saw, not once more in its place (Y3-C7).
+  const from = (history.state as Entry)?.from;
+  if (hidden && !replace && from !== undefined && samePlace(from, href(route))) { history.back(); return; }
   if (replace || hidden) history.replaceState(history.state, "", href(route));
   else history.pushState({ from: location.pathname + location.search, entry: ++entries } satisfies Entry, "", href(route));
   added = hidden || !replace ? location.href : undefined;

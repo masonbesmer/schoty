@@ -49,7 +49,7 @@ import { LazyEditor, lazyComponent } from "./chunk.tsx";
 import { PageLayer, type Code } from "./PageLayer.tsx";
 import { Elsewhere, NotAvailable } from "./NotAvailable.tsx";
 import { useTitle } from "./title.ts";
-import { keepFailures } from "./retry.ts";
+import { keepFailures, keepLeaving } from "./retry.ts";
 import { cut, tip } from "./tooltip.ts";
 
 // Pages away from the board and lists load when first opened, so the first page downloads less (ADR 0164).
@@ -70,7 +70,8 @@ function usePreloads(on: boolean) {
     let next: ReturnType<typeof setTimeout>;
     const left = [LazyEditor, Settings, Dashboards, Agents, Calendar];
     // One after another, so that what the person opens meanwhile does not wait behind them.
-    const load = () => { const page = left.shift(); if (page) void page.preload().then(() => { next = setTimeout(load, 100); }); };
+    // Without a connection the rest would fail too: they are then fetched when they are opened.
+    const load = () => { const page = left.shift(); if (page) void page.preload().then((here) => { if (here) next = setTimeout(load, 100); }); };
     next = setTimeout(load, 500);
     return () => { clearTimeout(next); };
   }, [on]);
@@ -559,6 +560,10 @@ function loadingOf(route: Route): string {
   return route.q ? "Searching…" : `Loading ${what}…`;
 }
 
+/** What the tab is called while a page that names it itself is on its way: not still the page before it (Y3-C10). */
+const ownTitle = (route: Route): string | undefined => route.settings ? "Settings" : !route.item ? undefined
+  : route.page === "dashboards" ? "Dashboard" : route.page === "agents" ? "Agent run" : route.project && route.tab === "epics" ? "Epic" : undefined;
+
 /** The page of the address, without the issue open over it: opening and closing one does not draw it again (`PageRoute`). */
 const Page = memo(function Page({ workspace }: { workspace: Workspace }) {
   const { projects } = useScope();
@@ -637,11 +642,24 @@ function useOwnRoute(route: Route): Route {
 }
 
 /** One page of the workspace in its layer (PageLayer.tsx), drawn for its own route: the one on screen, or the one that gets ready. */
-function PageOf({ workspace, route, ...layer }: { workspace: Workspace; route: Route } & Omit<Parameters<typeof PageLayer>[0], "name" | "code" | "loading" | "children">) {
+function PageOf({ workspace, route, ...layer }: { workspace: Workspace; route: Route } & Omit<Parameters<typeof PageLayer>[0], "name" | "code" | "title" | "loading" | "children">) {
   const own = useOwnRoute(route);
-  return <PageLayer {...layer} name={pageOf(route)} code={codeOf(route)} loading={layer.first ? booting : loadingOf(route)}>
+  return <PageLayer {...layer} name={pageOf(route)} code={codeOf(route)} title={route.issue ? undefined : ownTitle(route)} loading={layer.first ? booting : loadingOf(route)}>
     <PageRoute value={own}><OwnScope><Page workspace={workspace} /></OwnScope></PageRoute>
   </PageLayer>;
+}
+
+/** Names the tab after the page on screen. Keyed by it: a hook that goes from one page to the next would ask once more for one that is gone (Y3-C11). */
+function PageName({ route }: { route: Route }) {
+  const { named, project, viewed } = usePlace(route);
+  const view = viewed.data;
+  // The tab's name says what the heading leaves to its place on the page: the project's tab, the words searched for.
+  // An open issue, a dashboard, an agent run, an epic and a settings section name the tab themselves (R09b-5, R09b-6).
+  // Until such a page is drawn its loader does (`ownTitle`).
+  useTitle(route.issue || (ownTitle(route) && (route.settings || route.page || project)) ? undefined
+    : route.q ? `Search: ${route.q}` : route.page ? pageTitles[route.page] : route.view ? view ? `${view.name}${route.as === "calendar" ? " · Calendar" : route.as === "timeline" ? " · Timeline" : ""}` : (viewed.error ? "View not available" : "View")
+    : project ? `${route.trash ? "Trash" : route.csv ? "Import CSV" : tabTitles[route.tab ?? "board"]} · ${project.name}` : route.project ? named.error ? "Project not available" : "Project" : "Projects");
+  return null;
 }
 
 /** `onWhole`: the first page, or the issue the address names, is drawn. */
@@ -651,13 +669,6 @@ function Main({ workspace, onWhole }: { workspace: Workspace; onWhole: () => voi
   const live = useRoute();
   const issuePlace = useRef<HTMLDivElement>(null), pagePlace = useRef<HTMLDivElement>(null);
   useWarmIssues();
-  const { named, project, viewed } = usePlace(route);
-  const view = viewed.data;
-  // The tab's name says what the heading leaves to its place on the page: the project's tab, the words searched for.
-  // An open issue, a dashboard, an agent run, an epic and a settings section name the tab themselves (R09b-5, R09b-6).
-  useTitle(route.issue || route.settings || (route.item && (route.page === "dashboards" || route.page === "agents" || (project && route.tab === "epics"))) ? undefined
-    : route.q ? `Search: ${route.q}` : route.page ? pageTitles[route.page] : route.view ? view ? `${view.name}${route.as === "calendar" ? " · Calendar" : route.as === "timeline" ? " · Timeline" : ""}` : (viewed.error ? "View not available" : "View")
-    : project ? `${route.trash ? "Trash" : route.csv ? "Import CSV" : tabTitles[route.tab ?? "board"]} · ${project.name}` : route.project ? named.error ? "Project not available" : "Project" : "Projects");
   const { box, arrive } = useStand(route, opening !== undefined);
   const [whole, setWhole] = useState(false);
   const drawn = () => { setWhole(true); onWhole(); };
@@ -667,6 +678,7 @@ function Main({ workspace, onWhole }: { workspace: Workspace; onWhole: () => voi
   const issues = [route, ...opening !== undefined ? [live] : []].filter((item) => item.issue !== undefined);
   return <div className="content">
     <main className="workspace-main" id="main-content">
+      <PageName key={pageOf(route)} route={route} />
       <div {...box}>
         <div ref={pagePlace} className="view-slot" />
         {pages.map((item) => <PageOf key={pageOf(item)} workspace={workspace} route={item} first={!whole} shown={item === route} place={pagePlace} onReady={show}
@@ -859,6 +871,7 @@ export function Shell({ user, version }: { user: Me; version: string }) {
     const created = new QueryClient({ defaultOptions: { queries: { retry, refetchOnWindowFocus: true, staleTime: (query) => query.queryKey[3] === "issue" ? ISSUE_FRESH_MS : 0 } } });
     trackFetchStarts(created);
     keepFailures(created);
+    keepLeaving(created);
     return created;
   });
   // A query, so workspace and access events refresh the caller's role and two-factor state (realtime.tsx).

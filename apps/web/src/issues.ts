@@ -142,6 +142,8 @@ export function useProject(id: string | undefined) {
   const listed = projects.find((item) => item.id === id);
   const read = useQuery({
     queryKey: key("project", id ?? ""), enabled: id !== undefined && isUUID(id) && !listed,
+    // Asked for by the page, its scope and the shell around it, one after another: one that is gone is asked for once (Y3-C11).
+    retryOnMount: false,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: id ?? "" } }, signal })),
   });
   return { project: listed ?? (id === undefined ? undefined : read.data), pending: read.isLoading, fetching: read.isFetching, error: read.error };

@@ -38,7 +38,10 @@ could sit on its loader for good, or fall back to one when it was asked for agai
      that the next page has too (sections of Settings, tabs of a project) stays on that link.
    - *A page does not go back to its loader later*: a refresh, or a part asked for again, changes in place, because a
      half-written answer may stand there. `/account` and `/admin` follow the same rule in their own frame.
-   - Code of other pages is fetched once the first page is drawn and the browser is idle, not with Save-Data.
+   - *A page that is being left stays as it was*: the form that led on stays off, so it is not sent twice, and what was just
+     deleted does not say that it is not available.
+   - Code of other pages is fetched once the first page is drawn and the browser is idle, not with Save-Data. A failure
+     to do so is not kept: the page asks again when it is opened.
 4. **Names count as data, and the wait for them ends once.** Issue rows and cards wait for the labels, types, milestones
    and people they name, so no row changes when a name arrives. The wait ends with the first answer or the first failure
    of each lookup, or after 8 seconds when one does not answer at all. In an issue list these count once for each lookup
@@ -92,7 +95,9 @@ could sit on its loader for good, or fall back to one when it was asked for agai
     project's page is there, for the C key and for touch, so that the dialog does not grow a row after it opens.
 11. **Rows stay until the next ones are here** (added 2026-12-25). A sort, filter, mode or grouping answers in its control at
     once; the rows, cards and counts are replaced together when the new ones can be drawn (`Stays`, `useStands`). Meanwhile
-    they take no press, and fade after 350 ms. A board waits for all its lanes. The skeleton is for a list that shows nothing yet.
+    they take neither a press nor the keyboard (`useStill`), and fade after 350 ms. After 3 seconds they give way to the
+    skeleton, so that a read that hangs, or no connection, cannot hold a list. A board waits for all its lanes and asks again
+    for one whose read was dropped. The skeleton is for a list that shows nothing yet or has waited that long.
 12. **The first load is the outline, then everything** (added 2026-12-25). The navigator's names and counts, the account and the
     first page come in one frame. After a second a navigator that is ready no longer waits for the page.
 

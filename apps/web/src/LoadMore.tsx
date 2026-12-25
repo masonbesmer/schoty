@@ -21,7 +21,7 @@ export function LoadMore({ query, rows, className = "secondary", children = "Loa
     was.current = busy;
   }, [busy]);
   if (!query.hasNextPage) return null;
-  return <button type="button" className={className} aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={() => {
+  return <button type="button" className={className} data-load-more="" aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={() => {
     if (busy) return;
     const found = () => [...document.querySelectorAll(rows)];
     const before = found();

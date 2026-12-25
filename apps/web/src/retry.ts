@@ -1,4 +1,5 @@
 import type { Query, QueryClient } from "@tanstack/react-query";
+import { isAhead, whenHere } from "./route.ts";
 
 /**
  * Asks again for data that did not arrive, and keeps saying so meanwhile. A query without data forgets its error as soon as it
@@ -30,5 +31,29 @@ export function keepFailures(client: QueryClient) {
     else if (event.action.type === "success") failures.delete(query);
     const error = failures.get(query);
     if (event.action.type === "fetch" && error && query.state.status === "pending") query.setState({ ...query.state, status: "error", error });
+  });
+}
+
+/**
+ * A page that is being left stays as it was: what it shows may be gone, that may be why it is left (a view that was deleted), and it
+ * would say so for the moment it is still there (Y3-C3). A read that fails while the address is ahead of the page keeps what it
+ * had, and is asked again if something still shows it once the next page stands or the opening was called off.
+ */
+export function keepLeaving(client: QueryClient) {
+  const again = new Set<Query>();
+  client.getQueryCache().subscribe((event) => {
+    if (event.type !== "updated" || event.action.type !== "error" || !isAhead()) return;
+    const query = event.query as Query;
+    // After the others that hear of it: what the reader may no longer see is dropped at once (realtime.tsx), and stays dropped.
+    queueMicrotask(() => {
+      if (query.state.status !== "error" || query.state.data === undefined) return;
+      query.setState({ ...query.state, status: "success", error: null });
+      if (again.size === 0) whenHere(() => {
+        const late = [...again];
+        again.clear();
+        for (const item of late) if (item.isActive()) void client.invalidateQueries({ queryKey: item.queryKey, exact: true });
+      });
+      again.add(query);
+    });
   });
 }

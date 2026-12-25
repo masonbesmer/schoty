@@ -17,7 +17,7 @@ import { WarningIcon } from "./icons/approvals.tsx";
 import "./css/lists.css";
 import "./css/feeds.css";
 import { Loading, PageLoading } from "./loading.tsx";
-import { Stays, useOnScreen } from "./keep.tsx";
+import { Stays, useOnScreen, useStill } from "./keep.tsx";
 import { useStands } from "./settled.ts";
 import { TableScroll } from "./Table.tsx";
 import { InfoTip } from "./Tip.tsx";
@@ -101,10 +101,10 @@ function RunList() {
   // The runs stay while those of another filter are read.
   const waiting = pending && !error;
   const stands = useStands(!pending, Boolean(error));
-  return <section aria-labelledby="runs-title" className="feed-page" data-waits-new={(waiting && stands) || undefined}>
+  return <section aria-labelledby="runs-title" className="feed-page" {...useStill(waiting && stands)}>
     <h2 id="runs-title" className="visually-hidden">Agent runs</h2>
     <div className="feed-head">
-      <Stays ready={!waiting}><p className="plan-summary">
+      <Stays ready={!waiting || !stands}><p className="plan-summary">
         {/* Nothing here says so below; a filter leaves out the groups it empties, so "0 in progress" is never about all runs. */}
         {pending || error || total === 0 ? null : <>
           {attention.count > 0 && <span className="attention"><WarningIcon /><strong>{attention.count}</strong> {attention.count === 1 ? "needs" : "need"} attention</span>}
@@ -123,7 +123,7 @@ function RunList() {
     </div>
     {error && <LoadFailed what="Agent runs" error={error} busy={all.some((g) => g.query.isFetching)} onRetry={() => { for (const g of all) if (g.query.error) void g.query.refetch(); }} />}
     {waiting && (stands ? <Loading className="visually-hidden">Loading runs…</Loading> : <PageLoading>Loading runs…</PageLoading>)}
-    <Stays ready={!waiting}>
+    <Stays ready={!waiting || !stands}>
     {!pending && !error && groups.length === 0 && (filtered ? <EmptyState icon="agents" title="No agent runs match.">Choose Any in a filter to see more runs.</EmptyState>
       : <EmptyState icon="agents" title="No agent runs yet.">Runs you and others start from an issue’s Agent runs section show here.</EmptyState>)}
     {!pending && groups.map(({ group, runs: list, count, query }) => {
