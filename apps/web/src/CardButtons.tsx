@@ -1,17 +1,15 @@
 import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
 import type { IssuePatch } from "@schoty/sdk";
 import { useId, useRef, useState, type ReactNode } from "react";
-import { announce } from "./announce.tsx";
-import { message } from "./api.ts";
 import { DateText } from "./Badges.tsx";
-import { focusAfter } from "./focus.ts";
+import { useFieldSave } from "./fieldSave.ts";
 import { DateIcon, NoAssigneeIcon } from "./icons/board.tsx";
 import { NoPriorityIcon } from "./icons/issue-chrome.tsx";
-import { useSave } from "./IssueProperties.tsx";
-import { priorityLabel, useAssignable, useMilestones, useRefresh, useScope, type Issue } from "./issues.ts";
+import { priorityLabel, useAssignable, useMilestones, useScope, type Issue } from "./issues.ts";
 import { DuePopup } from "./NewIssuePopups.tsx";
 import { Popover } from "./Popover.tsx";
-import { Avatar, priorityOrder } from "./PropertyChip.tsx";
+import { milestoneItems, priorityItems } from "./propertyItems.tsx";
+import { Avatar } from "./PropertyChip.tsx";
 import { SelectPopup } from "./SelectPopup.tsx";
 import { tip } from "./tooltip.ts";
 
@@ -43,34 +41,13 @@ function PopButton({ name, issue, className, editable, children, popup, textName
   </>;
 }
 
-/** Saves one field of a card's issue with If-Match; a conflict or failure is announced and the board refreshed. */
-function useCardSave(issue: Issue) {
-  const save = useSave(issue, issue.key);
-  const refresh = useRefresh();
-  return (patch: IssuePatch | ((latest: Issue) => IssuePatch), what: string) => {
-    const card = document.querySelector(`.board [data-issue="${issue.id}"]`);
-    const heading = card?.closest(".column")?.querySelector("h2, h3");
-    save(patch).then((outcome) => {
-      if (!("conflict" in outcome)) {
-        // The board's filter may leave the card out now: its column's heading takes the focus the card had (P06-008), as after a move.
-        focusAfter(() => document.querySelector(`.board [data-issue="${issue.id}"] .card-link`), () => {
-          if (heading?.isConnected) announce(`Saved the ${what} of ${issue.key}. It is no longer shown on this board.`);
-          return heading;
-        });
-      }
-      if ("conflict" in outcome) { announce(`Someone else changed ${issue.key}, so its ${what} was not saved. The board has been refreshed.`, { failure: true }); void refresh(); }
-      else announce(`Saved the ${what} of ${issue.key}.`);
-    }, (error: unknown) => { announce(`Could not save the ${what} of ${issue.key}: ${message(error)}`, { failure: true }); });
-  };
-}
-
 /** Adds or removes one assignee on the issue as it is by then: the card shows an earlier pick only once the board has refetched. */
 const assigned = (id: string, add: boolean) => ({ assigneeIds }: Issue): IssuePatch => ({ assigneeIds: [...assigneeIds.filter((item) => item !== id), ...(add ? [id] : [])] });
 
 /** The assignee avatar in the card's head: the first assignee (with "+n"), or an outline person; opens the Assignee popup. */
 export function CardAssignee({ issue, editable, names }: { issue: Issue; editable: boolean; names: string[] }) {
   const { user } = useScope();
-  const send = useCardSave(issue);
+  const send = useFieldSave(issue);
   const assignable = useAssignable(issue.projectId).data;
   const items = () => {
     const people = (assignable ?? []).map((person) => ({ id: person.id, label: person.displayName }));
@@ -81,7 +58,7 @@ export function CardAssignee({ issue, editable, names }: { issue: Issue; editabl
   const name = first ? `Assignees: ${names.join(", ")}` : "Add assignee";
   return <PopButton issue={issue.key} name={name} className="card-assignee" editable={editable} tooltip={first ? `Assigned to ${names.join(", ")}` : "Unassigned"}
     popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={items()} selected={issue.assigneeIds} empty="No people"
-      onPick={(value) => { send(assigned(value, !issue.assigneeIds.includes(value)), "assignees"); }} />}>
+      onPick={(value) => { send(assigned(value, !issue.assigneeIds.includes(value)), { what: "assignees", done: `Saved the assignees of ${issue.key}.` }); }} />}>
     {first ? <Avatar name={first} /> : <NoAssigneeIcon />}
     {names.length > 1 && <span className="more" aria-hidden="true">+{names.length - 1}</span>}
   </PopButton>;
@@ -89,33 +66,31 @@ export function CardAssignee({ issue, editable, names }: { issue: Issue; editabl
 
 /** The card's property row: priority (icon only), milestone and dates as buttons, each opening its popup. */
 export function CardButtons({ issue, editable, priority, milestone: showMilestone, dates, late, children }: { issue: Issue; editable: boolean; priority: boolean; milestone: boolean; dates: boolean; /** Past its due date and not done. */ late: boolean; children?: ReactNode }) {
-  const send = useCardSave(issue);
-  const milestones = useMilestones(issue.projectId).data?.filter((item) => item.state === "open" || item.id === issue.milestoneId) ?? [];
-  const priorityItems = priorityOrder.map((item) => ({ id: item, label: priorityLabel[item] ?? item, icon: item === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={item} /> }));
-  const milestoneItems = [{ id: "", label: "No milestone", icon: <NavIcon name="milestones" /> },
-    ...milestones.map((item) => ({ id: item.id, label: item.state === "closed" ? `${item.name} (closed)` : item.name, icon: <NavIcon name="milestones" /> }))];
-  const milestone = milestoneItems.find((item) => item.id && item.id === issue.milestoneId)?.label;
+  const send = useFieldSave(issue);
+  const saved = (what: string) => ({ what, done: `Saved the ${what} of ${issue.key}.` });
+  const milestones = milestoneItems(issue, useMilestones(issue.projectId).data);
+  const milestone = milestones.find((item) => item.id && item.id === issue.milestoneId)?.label;
   const level = priorityLabel[issue.priority] ?? issue.priority;
   return <div className="card-buttons">
     {priority && <PopButton issue={issue.key} name={issue.priority === "none" ? "Set priority" : `Priority: ${level}`} className={`card-button icon-only card-priority priority-${issue.priority}`} editable={editable} tooltip="Set priority…"
-      popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems} selected={[issue.priority]}
-        onPick={(value) => { close(); if (value !== issue.priority) send({ priority: value as Issue["priority"] }, "priority"); }} />}>
+      popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems()} selected={[issue.priority]}
+        onPick={(value) => { close(); if (value !== issue.priority) send({ priority: value as Issue["priority"] }, saved("priority")); }} />}>
       {issue.priority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={issue.priority} />}
     </PopButton>}
     {children}
-    {showMilestone && milestones.length > 0 && <PopButton issue={issue.key} name={milestone ? `Milestone: ${milestone}` : "Milestone"} className={`card-button${milestone ? "" : " empty"}`} editable={editable} tooltip="Add to milestone"
-      popup={(close) => <SelectPopup label="Milestone" search="Select milestone" items={milestoneItems} selected={[issue.milestoneId ?? ""]}
-        onPick={(value) => { close(); if (value !== (issue.milestoneId ?? "")) send({ milestoneId: { value: value || null } }, "milestone"); }} />}>
+    {showMilestone && milestones.length > 1 && <PopButton issue={issue.key} name={milestone ? `Milestone: ${milestone}` : "Milestone"} className={`card-button${milestone ? "" : " empty"}`} editable={editable} tooltip="Add to milestone"
+      popup={(close) => <SelectPopup label="Milestone" search="Select milestone" items={milestones} selected={[issue.milestoneId ?? ""]}
+        onPick={(value) => { close(); if (value !== (issue.milestoneId ?? "")) send({ milestoneId: { value: value || null } }, saved("milestone")); }} />}>
       <NavIcon name="milestones" /><span className="card-button-text">{milestone ?? "Milestone"}</span>
     </PopButton>}
     {dates && issue.startDate && <PopButton issue={issue.key} name="Start date" textNamed className="card-button card-date" editable={editable}
       popup={(close) => <DuePopup title="Start date" caption="Work starts on this date" value={issue.startDate ?? ""} max={issue.dueDate ?? ""} close={close}
-        onPick={(value) => { if (value !== issue.startDate) send({ startDate: { value: value || null } }, "start date"); }} />}>
+        onPick={(value) => { if (value !== issue.startDate) send({ startDate: { value: value || null } }, saved("start date")); }} />}>
       <DateIcon /><DateText prefix="Start " value={issue.startDate} />
     </PopButton>}
     {dates && issue.dueDate && <PopButton issue={issue.key} name="Due date" textNamed className={late ? "card-button card-date overdue" : "card-button card-date"} editable={editable}
       popup={(close) => <DuePopup value={issue.dueDate ?? ""} min={issue.startDate ?? ""} close={close}
-        onPick={(value) => { if (value !== issue.dueDate) send({ dueDate: { value: value || null } }, "due date"); }} />}>
+        onPick={(value) => { if (value !== issue.dueDate) send({ dueDate: { value: value || null } }, saved("due date")); }} />}>
       {late ? <NavIcon name="clock" /> : <DateIcon />}<DateText prefix={late ? "Overdue, " : "Due "} tooltip={late ? "Overdue, due" : undefined} value={issue.dueDate} />
     </PopButton>}
   </div>;

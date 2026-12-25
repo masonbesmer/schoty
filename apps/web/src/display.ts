@@ -18,6 +18,13 @@ export const cardFieldsOf = (display: { cardFields?: CardField[] | undefined }):
 export const defaultColumns: Column[] = ["key", "title", "type", "status", "priority", "due-date"];
 /** What issue rows show when nothing is chosen (ADR 0084): key and title always, then these when they are set. */
 export const rowColumns: Column[] = ["key", "title", "type", "status", "priority", "labels", "due-date", "assignees"];
+/**
+ * What a saved list view shows, from what it stores: its columns (the default ones when it names none), its custom fields and
+ * its grouping. There is one way to draw a list since ADR 0198 took the 2.0 table away; a view kept as a table, by an address
+ * with `display=table`, stored nothing else and opens as this list.
+ */
+export const listShape = ({ columns, fieldColumns, grouping, groupFieldId }: components["schemas"]["ViewDisplay"]) =>
+  ({ properties: columns.length > 0 ? columns : rowColumns, fieldColumns, grouping, groupFieldId });
 export const columnLabel: Record<Column, string> = {
   key: "Key", title: "Title", type: "Type", status: "Status", priority: "Priority", assignees: "Assignees",
   labels: "Labels", "start-date": "Start", "due-date": "Due", "updated-at": "Updated",

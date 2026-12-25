@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rank, type Command } from "./commands.ts";
+import { namedIssue, rank, type Command } from "./commands.ts";
 import { emojiFor } from "./EmojiPicker.tsx";
 import { chord, shortcutKey } from "./keyboard.ts";
 import { marked, resultRoute, searchable, type SearchResult } from "./search.ts";
@@ -84,5 +84,21 @@ describe("emoji search (P03-021)", () => {
     expect(found("ok")[0]).toBe("👌");
     expect(found("Rocket")).toEqual(["🚀"]);
     expect(found("zzz")).toEqual([]);
+  });
+});
+
+describe("an issue named in the palette (ADR 0196)", () => {
+  const projects = [{ id: "a", key: "ATL" }, { id: "m", key: "MKT2" }];
+  it("is a key of a known project, any case, or a number inside the open project", () => {
+    expect(namedIssue("ATL-43", projects)).toEqual({ key: "ATL-43", exact: true });
+    expect(namedIssue("  mkt2-7 ", projects, "a")).toEqual({ key: "MKT2-7", exact: true });
+    expect(namedIssue("43", projects, "a")).toEqual({ key: "ATL-43", exact: false });
+  });
+  it("is nothing else", () => {
+    for (const text of ["", "ATL", "ATL-", "ATL-0", "ATL-043", "ATL 43", "ATL-43 coupon", "XYZ-1", `ATL-${"9".repeat(19)}`]) expect(namedIssue(text, projects, "a"), text).toBeUndefined();
+    for (const text of ["0", "043", "4.3", "-4"]) expect(namedIssue(text, projects, "a"), text).toBeUndefined();
+    // No project open, or one the reader cannot see.
+    expect(namedIssue("43", projects)).toBeUndefined();
+    expect(namedIssue("43", projects, "gone")).toBeUndefined();
   });
 });

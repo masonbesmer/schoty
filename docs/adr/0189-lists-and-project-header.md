@@ -2,6 +2,7 @@
 
 - Status — Accepted (chosen during the QA and design pass; not reviewed by the operator yet)
 - Date — 2026-12-24
+- Amended by — ADR 0198 (saved list views, My issues and All issues are tables)
 - Amends — ADR 0084 (backlog drops, Save as view), ADR 0091 §3 (header order), ADR 0163 §1 (New project), ADR 0165 (text
   and avatar sizes), ADR 0166 (columns of My work, Epics and Milestones), ADR 0170 §3 (links of issue rows), ADR 0176 §7
   (the bulk bar), ADR 0183 §2 (Updated), ADR 0186 (which lists have its sizes, what replaces dropped columns)

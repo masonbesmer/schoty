@@ -40,7 +40,7 @@ a:hover, p a, .muted a, .records a:not(.button), .auth-card > a, .back { text-de
 /* A heading that focus moves to keeps some room above it. */
 :is(h1, h2, h3, h4)[tabindex="-1"] { scroll-margin-block-start: 1rem; }
 /* Tabular figures for keys, counts and dates, so columns of them line up. */
-.count, .row-key, .card-key, .date, time { font-variant-numeric: tabular-nums; }
+.count, .row-key, .card-key, time { font-variant-numeric: tabular-nums; }
 button, input, select, textarea { font: inherit; }
 button, select { min-height: var(--target); }
 /* Two button heights: --target (28px, 44px for touch) and --target-lg (32px: the view header, the navigator's New issue,
@@ -254,18 +254,7 @@ button.danger:not(:disabled):hover { color: var(--danger); }
 .issues { width: 100%; border-collapse: collapse; }
 .issues th, .issues td { text-align: start; padding: .4rem .5rem; border-bottom: 1px solid var(--divider); vertical-align: middle; }
 .issues th { color: var(--muted); font-weight: 500; font-size: var(--text-sm); border-bottom-color: var(--line); white-space: nowrap; }
-/* Headers and dates never break mid-value (V12-3); titles take the remaining width. */
-.issues td.date { white-space: nowrap; }
-/* An issue's title in a table reads as the row's text, not as a link in a sentence. */
-table.issues td.title-cell > a { color: var(--ink); }
-table.issues td.title-cell > a > code { color: var(--muted); }
-/* The title column keeps room to read a title in a line or two, however many columns the table shows (A15-4). */
-.issues .title-cell { min-inline-size: min(18rem, 60vw); }
-/* So do names and labels: the table scrolls sideways before they break word by word. */
-.issues .people-cell .avatars > span:last-child { display: block; inline-size: max-content; max-inline-size: 9.5rem; }
-.issues .title-cell > :is(.blocked, .checklist) { vertical-align: middle; }
-.issues :is(.people-cell, .labels-cell):not(:empty) { min-inline-size: 11rem; }
-.issues :is(.status, .type, .priority) { white-space: nowrap; }
+.issues :is(.status, .type) { white-space: nowrap; }
 /* ADR 0084: one toolbar row per view (Filter, View options, the view's "…" menu and primary action). */
 .view-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: 0 .75rem; }
 .view-toolbar .filter-bar { flex: 1 1 16rem; margin-block: 0; }
@@ -384,15 +373,19 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .status-active { --status-bg: var(--status-active-bg); --status-fg: var(--status-active-fg); }
 .status-done { --status-bg: var(--status-done-bg); --status-fg: var(--status-done-fg); }
 .status-canceled { --status-bg: var(--status-canceled-bg); --status-fg: var(--status-canceled-fg); }
-.priority, .type { display: inline-flex; align-items: center; gap: .25rem; }
-.priority { font-weight: 600; }
+.type { display: inline-flex; align-items: center; gap: .25rem; }
 .priority-urgent, .priority-high { color: var(--danger); }
 .priority-medium { color: var(--warn); }
 .hint { margin-block: 0; color: var(--muted); font-size: var(--text-sm); }
 /* Under the field of a typed confirmation (confirm.tsx), clear of its focus halo. */
 .typed-note { margin-block: .375rem 1rem; }
 .dialog-head { display: flex; justify-content: space-between; align-items: start; gap: 1rem; margin-block-end: .75rem; }
-.dialog-actions { margin-block: .5rem 0; }
+/* One footer for every dialog, confirmation and form in a popover (ADR 0196): at the right edge, Cancel first and the action
+   last, in the order Tab reaches them; what is neither (Clear, Delete) stands at the left (`.apart`). */
+.dialog-actions { justify-content: flex-end; inline-size: 100%; margin-block: .5rem 0; }
+.apart { margin-inline-end: auto; }
+/* "Copied." comes before the buttons, so they stay where they are. */
+.dialog-actions > [aria-live] { order: -1; }
 /* Status changes to choose from: a list of equal rows, each with why it is not available under it. The way out is set apart
    from them, with no edge of its own (R04b-10). */
 .transitions > ul { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
@@ -497,7 +490,7 @@ button.secondary[aria-current="true"] { border-color: var(--accent); }
 :is(.row > [data-field], .checks) > .picker > label, .custom-field :is(.checks > legend, .picker > label) { font-weight: 500; font-size: var(--text-sm); color: var(--muted); }
 .custom-fields, .options { border: 1px solid var(--divider); border-radius: var(--radius); padding: .8rem; }
 .settings .panel:first-of-type { border-block-start: 0; }
-.type-config, .transition { border-bottom: 1px solid var(--divider); padding-block: 1rem; }
+.transition { border-bottom: 1px solid var(--divider); padding-block: 1rem; }
 .transition details { margin-block: .5rem; }
 :is(.transition details, .compare-version) > summary { min-height: var(--target); cursor: pointer; }
 :is(.transition details, .compare-version) > summary > .icon { flex: none; }
@@ -508,7 +501,6 @@ button.secondary[aria-current="true"] { border-color: var(--accent); }
 .transition .checks input[type="number"] { max-inline-size: 6rem; }
 /* The draft's name has the measure of other forms; its tables and transitions keep the column (R07b-11). */
 .settings form:has(table) > fieldset > .field { max-inline-size: 44rem; }
-.type-config .inline-form > .hint { flex-basis: 100%; margin-block-start: -.25rem; }
 /* A grant's role and Revoke stay near its name on a wide screen (R07-15). */
 section[aria-labelledby="grants-title"] .records { max-inline-size: 44rem; }
 .preview { margin-top: 1rem; display: grid; gap: .75rem; }
@@ -1378,6 +1370,7 @@ a.key-title { gap: .35em; }
 .popover.filter-pop { background: linear-gradient(var(--overlay-bg) 40%, transparent) top / 100% 1.5rem local, linear-gradient(transparent, var(--overlay-bg) 60%) bottom / 100% 1.5rem local,
   linear-gradient(var(--scroll-edge), transparent) top / 100% .5rem, linear-gradient(transparent, var(--scroll-edge)) bottom / 100% .5rem, var(--overlay-bg); background-repeat: no-repeat; }
 .filter-value { display: grid; gap: .75rem; }
+.filter-value > .actions { margin-block: 0; }
 .filter-value .field-error { max-inline-size: 18rem; margin: 0; color: var(--danger); font-size: var(--text-sm); }
 .filter-editor legend { font-weight: 600; font-size: var(--text-sm); color: var(--muted); padding: 0; }
 /* The button is the whole chip, so all of it can be pressed and its focus ring, drawn inside, follows the chip's edge. */
@@ -1696,8 +1689,9 @@ html:has(.bulk-dock) .toast { inset-block-end: calc(var(--bulk-bar-size, 0px) + 
 .dialog.bulk-sheet .bulk-trash { grid-column: 1 / -1; justify-self: start; }
 .dialog.bulk-sheet .bulk-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: -.5rem 0 .5rem; }
 /* Staged changes stay in view at the sheet's foot while the controls scroll, so Apply is always one tap away. */
-.dialog.bulk-sheet .bulk-pending { position: sticky; inset-block-end: calc(-1.5rem - env(safe-area-inset-bottom)); margin: 1rem -1.5rem calc(-1.5rem - env(safe-area-inset-bottom));
+.dialog.bulk-sheet .bulk-pending { display: block; position: sticky; inset-block-end: calc(-1.5rem - env(safe-area-inset-bottom)); margin: 1rem -1.5rem calc(-1.5rem - env(safe-area-inset-bottom));
   padding: .75rem 1.5rem calc(.75rem + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--divider); background: var(--overlay-bg); }
+.dialog.bulk-sheet .bulk-pending > .dialog-actions { margin-block: .5rem 0; }
 
 /* Loading states (ADR 0164, 0185): only the part that waits shows one. The status fades in after 150ms, so a quick answer
    never flashes it; skeletons keep the shape of what is coming so nothing jumps when it lands. The loaders of a whole page

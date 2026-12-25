@@ -24,9 +24,6 @@ export const isDay = (value: string) => /^(?:19|20|21)\d{2}-\d{2}-\d{2}$|^2200-\
 export const outside = (day: string, min?: string, max?: string): "before" | "after" | undefined =>
   !day ? undefined : min && day < min ? "before" : max && day > max ? "after" : undefined;
 
-/** What to say when a typed date is not one. */
-export const notADay = "Type a date with a year from 1900 to 2200, or pick one.";
-
 export const addDays = (day: string, days: number) => iso(new Date(toDate(day).getTime() + days * DAY));
 export const daysBetween = (from: string, to: string) => Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY);
 

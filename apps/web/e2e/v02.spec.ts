@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, post, viewAction, quickAdd, rowKey, viewOptions, openBacklogGroups } from "./helpers.ts";
+import { base, login, post, viewAction, quickAdd, rowKey, openBacklogGroups } from "./helpers.ts";
 
 // v0.2 journeys (docs/14-v0.2.md). Runs after the visual baselines so its data does not change them.
 test.describe.configure({ mode: "serial" });
@@ -156,22 +156,23 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
   });
   expect(created.status()).toBe(201);
   const view = await created.json() as { id: string };
-  // Rows by default (ADR 0084): no header row; the table stays as the Table display.
-  await page.goto(`/?workspace=${workspace}&view=${view.id}`);
-  await expect(page.getByRole("heading", { name: "Triage list" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Urgent", exact: true }).getByRole("listitem", { name: /Bulk one/u })).toBeVisible();
-  await expect(page.getByRole("columnheader")).toHaveCount(0);
-  await (await viewOptions(page)).getByRole("radio", { name: "Table" }).check();
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/display=table/u);
-  await expect(page.getByRole("region", { name: "Urgent", exact: true })).toContainText("Bulk one");
-  await expect(page.getByRole("region", { name: "Urgent", exact: true }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Actions"]);
+  // One kind of list (ADR 0198): an address from when it could be a table opens it too, with the view's columns, sort and grouping.
+  for (const address of ["", "&display=table"]) {
+    await page.goto(`/?workspace=${workspace}&view=${view.id}${address}`);
+    await expect(page.getByRole("heading", { name: "Triage list" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Urgent", exact: true }).getByRole("listitem", { name: /Bulk one/u })).toBeVisible();
+    await expect(page.locator(".row-table-head .row-key")).toHaveText("Key");
+    await expect(page.locator(".row-table-head .row-due")).toHaveCount(0);
+    await expect(page.getByRole("columnheader")).toHaveCount(0);
+    await expect(page.locator(".view-head").getByText("Table", { exact: true })).toHaveCount(0);
+  }
   await viewAction(page, "View settings");
   const dialog = page.getByRole("dialog", { name: "View settings" });
   await dialog.getByLabel("Group by").selectOption("status");
   await dialog.getByRole("checkbox", { name: "Due" }).check();
   await dialog.getByRole("button", { name: "Save view" }).click();
-  await expect(page.getByRole("region", { name: "Backlog" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Due", "Actions"]);
+  await expect(page.getByRole("region", { name: "Backlog" })).toBeVisible();
+  await expect(page.locator(".row-table-head .row-due")).toHaveText("Due");
   await viewAction(page, "Duplicate");
   await expect(page.getByRole("heading", { name: "Triage list (copy)" })).toBeVisible();
 });

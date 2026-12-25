@@ -1,11 +1,15 @@
 import { NavIcon, PriorityIcon, StatusIcon } from "@schoty/design-tokens";
-import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Checklist, Form, FormError, useAction } from "./forms.tsx";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, TypeLabel } from "./Badges.tsx";
 import { useIssueMenu } from "./IssueMenu.tsx";
+import { ListPlaces, type Place } from "./fieldSave.ts";
 import { focusNext } from "./focus.ts";
+import { CalendarIcon, NoPriorityIcon } from "./icons/issue-chrome.tsx";
+import { useMay } from "./may.ts";
+import type { Property } from "./PropertyPopup.tsx";
 import { fieldValueText, groupsOf, shownFields, useNames, type Selection } from "./IssueTable.tsx";
 import type { FieldDefinition, Grouping } from "./grouping.ts";
 import { rowColumns, type Column } from "./display.ts";
@@ -33,8 +37,8 @@ let dragged: { id: string; index: number } | undefined;
 const clearDrop = () => { for (const row of document.querySelectorAll(".issue-row[data-drop]")) row.removeAttribute("data-drop"); };
 
 /** The property columns of the table layout (ADR 0183) besides the fixed ones: a column no listed issue has a value for is left out. */
-type TableColumn = "type" | "status" | "parent" | "labels" | "milestone";
-const tableLabel: Record<TableColumn, string> = { type: "Type", status: "Status", parent: "Parent", labels: "Labels", milestone: "Milestone" };
+type TableColumn = "project" | "type" | "status" | "parent" | "labels" | "milestone";
+const tableLabel: Record<TableColumn, string> = { project: "Project", type: "Type", status: "Status", parent: "Parent", labels: "Labels", milestone: "Milestone" };
 type Table = { columns: TableColumn[]; milestone: (id: string | undefined) => string | undefined };
 
 /**
@@ -57,17 +61,28 @@ const ago = (value: string) => { const text = age(value); return text === "today
 const excerptOf = (issue: Issue) => docText(issue.description).replace(/\s+/gu, " ").trim().slice(0, 400);
 export const categoryLabel: Record<Category, string> = { backlog: "Backlog", todo: "To do", active: "In progress", done: "Done", canceled: "Canceled" };
 
+/** Whether a saved list's Backlog starts folded: only where work to do or in progress stays in view without it. */
+export const foldsBacklog = (categories: readonly (Category | undefined)[]) => categories.some((category) => category === "todo" || category === "active");
+
 /** A status as its category icon, named for assistive tech and the tooltip: the group or column header names it (ADR 0084). */
 export function StatusMark({ status }: { status: WorkflowStatus }) {
   return <span className={`row-status status-${status.category}`} {...tip(status.name)}><StatusIcon category={status.category} /><span className="visually-hidden">{status.name}</span></span>;
 }
 
+/** What stands in the empty cell of a property while the row is under the pointer or has the focus: how to set it. */
+const unset: Partial<Record<Property, { name: string; icon: ReactNode }>> = {
+  priority: { name: "Set priority", icon: <NoPriorityIcon /> }, start: { name: "Add start date", icon: <CalendarIcon /> }, due: { name: "Add due date", icon: <CalendarIcon /> },
+};
+
 /**
  * One issue as two lines (ADR 0084, 0165): the priority, then the title over a quieter line of key, status, type, the
  * title's context and only the properties that are set, then dates and avatars on the right, and the actions menu.
  * Empty values draw nothing. Its label reads key, title and status.
+ * In the table layout the status, priority and dates of an issue the reader may change are buttons that open the property's
+ * popup at the cell (ADR 0198). They are reached with the arrow keys from the title (listKeys.ts) and are no Tab stops, so
+ * a row keeps its three; the row's menu has the same popups.
  */
-function Row({ issue, index, names, properties, fields, blocked, grouped, parents, selection, backlog, table }: {
+function Row({ issue: listed, index, names, properties, fields, blocked, grouped, parents, selection, backlog, table }: {
   issue: Issue; index: number; names: Names; properties: Column[]; fields: FieldDefinition[]; blocked: boolean; grouped: boolean; parents: Map<string, Issue>;
   selection: Selection | undefined; backlog: BacklogRows | undefined; table: Table | undefined;
 }) {
@@ -75,11 +90,17 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
   const move = backlog?.move;
   const reorder = backlog?.reorder;
   // In the table layout a narrow list draws no checkbox until something is selected (lists.css), so the menu starts a selection.
-  const picked = selection?.selected.has(issue.id);
-  const menu = useIssueMenu(issue, [
-    ...(move ? [{ label: "Move to board", run: () => { move(issue); } }] : []),
-    ...(table && selection ? [{ label: picked ? "Deselect" : "Select", run: () => { selection.onSelect([issue.id], !picked); } }] : []),
+  const picked = selection?.selected.has(listed.id);
+  const menu = useIssueMenu(listed, [
+    ...(move ? [{ label: "Move to board", run: () => { move(listed); } }] : []),
+    ...(table && selection ? [{ label: picked ? "Deselect" : "Select", run: () => { selection.onSelect([listed.id], !picked); } }] : []),
   ]);
+  // With a value just chosen in it, until the list has read it.
+  const issue = menu.shown ?? listed;
+  const editable = useMay(issue.projectId).edit && table !== undefined;
+  // Under a mouse, or with the focus in it: only then is there something to press where a value is not set.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const types = names.typesOf(issue.projectId);
   const status = workflowStatus(types, issue);
   const has = (column: Column) => properties.includes(column);
@@ -93,6 +114,22 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
   const fieldTexts = table ? fields.flatMap((field): [FieldDefinition, string][] => { const text = fieldValueText(issue, field.id, names); return text ? [[field, text]] : []; }) : [];
   const priority = priorityLabel[issue.priority] ?? issue.priority;
   const late = isLate(issue, status);
+  /** A property's cell: its value, for those who may change it a button that opens the property's popup. */
+  const cell = (property: Property, value: ReactNode, tooltip?: string) => {
+    if (!editable) return value || null;
+    const open = menu.editing === property;
+    const empty = unset[property];
+    if (!value && !(empty && (hovered || focused || open))) return null;
+    // Pressed again while its popup is open it closes it, which the browser does for the popup's own button (popoverTarget).
+    return <button type="button" className={value ? "cell-value" : "cell-value unset"} data-edit={property} tabIndex={-1} aria-haspopup="dialog" aria-expanded={open} popoverTarget={open ? menu.popup : undefined} draggable={false}
+      {...tip(value ? tooltip : empty?.name)} onClick={(event) => {
+        if (open) return;
+        // The press that opens it must not also reach the popup by the button it now has, which would close it.
+        event.preventDefault();
+        menu.edit(property, event.currentTarget);
+      }}>
+      {value || <>{empty?.icon}<span className="visually-hidden">{empty?.name}</span></>}<span className="visually-hidden">, {issue.key}</span></button>;
+  };
   const keyboard = (event: KeyboardEvent) => {
     if (!backlog || !event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
     event.preventDefault();
@@ -132,11 +169,15 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
     },
   };
   return <li className="issue-row" data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${names.status(issue)}`} {...menu.contextProps} {...drag}
+    {...editable && { onPointerEnter: (event: PointerEvent) => { if (event.pointerType === "mouse") setHovered(true); }, onPointerLeave: () => { setHovered(false); },
+      onFocus: () => { setFocused(true); }, onBlur: (event: FocusEvent) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); } }}
     onClick={rowClick(() => { navigate(target); })}>
-    {selection && <label className="row-check"><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
-      onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></label>}
-    <span className="row-priority">{has("priority") && issue.priority !== "none" && <span className={`priority-${issue.priority}`} {...tip(`Priority: ${priority}`)}>
-      <PriorityIcon priority={issue.priority} /><span className="visually-hidden">Priority: {priority}</span></span>}</span>
+    {selection ? <label className="row-check"><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
+      onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></label>
+      // A table that selects nothing (a saved list view) keeps the gutter, so that its columns stand where the Issues page's do.
+      : table && <span className="row-gutter" aria-hidden="true" />}
+    <span className="row-priority">{has("priority") && cell("priority", issue.priority !== "none" && <span className={`priority-${issue.priority}`} {...tip(`Priority: ${priority}`)}>
+      <PriorityIcon priority={issue.priority} /><span className="visually-hidden">Priority: {priority}</span></span>)}</span>
     {/* Table layout (ADR 0183): the key, the title over the description's first words, then one column a property. */}
     {table && <code className="row-key">{issue.key}</code>}
     {table && <span className="row-main">
@@ -154,6 +195,7 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
         <code className="row-key">{issue.key}</code>
         {shows("status") && <span className="row-lozenge"><IssueStatus types={types} issue={issue} /></span>}
         {shows("type") && issue.type !== "task" && <span className="row-type"><TypeLabel types={types} type={issue.type} /></span>}
+        {shows("project") && <span className="row-project"><span className="visually-hidden">Project: </span>{names.project(issue.projectId)}</span>}
         {parent && <span className="row-parent"><span className="visually-hidden">Parent: </span>{parent.key}</span>}
         {shows("labels") && issue.labelIds.length > 0 && <span className="row-labels"><LabelChips names={issue.labelIds.map(names.label)} limit={3} /></span>}
         {milestone && <span className="row-milestone"><NavIcon name="milestones" /><span className="visually-hidden">Milestone: </span>{milestone}</span>}
@@ -172,8 +214,9 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
         <span key={field.id} className="row-field"><span className="row-field-name">{field.definition.name}: </span>{text}</span>)}</span>}
       {excerpt && <span className="row-excerpt">{excerpt}</span>}
     </span>}
+    {table && shows("project") && <span className="t-cell t-project" {...cut(names.project(issue.projectId))}><span className="visually-hidden">Project: </span>{names.project(issue.projectId)}</span>}
     {table && shows("type") && <span className="t-cell t-type">{issue.type !== "task" && <TypeLabel types={types} type={issue.type} />}</span>}
-    {table && shows("status") && <span className="t-cell t-status row-lozenge"><IssueStatus types={types} issue={issue} /></span>}
+    {table && shows("status") && <span className="t-cell t-status row-lozenge">{cell("status", <><span className="visually-hidden">Status: </span><IssueStatus types={types} issue={issue} /></>, "Set status…")}</span>}
     {table && shows("parent") && <span className="t-cell t-parent" {...(parent ? tip(`Parent issue: ${parent.title}`) : {})}>{parent && <><span className="visually-hidden">Parent: </span>{parent.key}</>}</span>}
     {table && shows("labels") && <span className="t-cell t-labels row-labels">{issue.labelIds.length > 0 && <LabelChips names={issue.labelIds.map(names.label)} limit={2} />}</span>}
     {table && shows("milestone") && <span className="t-cell t-milestone" {...(milestone ? cut(milestone) : {})}>{milestone && <><span className="visually-hidden">Milestone: </span>{milestone}</>}</span>}
@@ -206,8 +249,8 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
     </span>}
     {/* Each shown property keeps its slot, empty or not, so dates and avatars line up down the list (BRD-09); a row with none hides it. */}
     <span className="row-meta">
-      {has("start-date") && <span className="row-start">{issue.startDate && <><span className="visually-hidden row-date-name">Start: </span><DateText value={issue.startDate} /></>}</span>}
-      {has("due-date") && <span className={late ? "row-due overdue" : "row-due"}>{issue.dueDate && <>{late && <NavIcon name="clock" />}<span className="visually-hidden row-date-name">{late ? "Overdue, due: " : "Due: "}</span><DateText value={issue.dueDate} tooltip={late ? "Overdue, due" : undefined} /></>}</span>}
+      {has("start-date") && <span className="row-start">{cell("start", issue.startDate && <><span className="visually-hidden row-date-name">Start: </span><DateText value={issue.startDate} /></>)}</span>}
+      {has("due-date") && <span className={late ? "row-due overdue" : "row-due"}>{cell("due", issue.dueDate && <>{late && <NavIcon name="clock" />}<span className="visually-hidden row-date-name">{late ? "Overdue, due: " : "Due: "}</span><DateText value={issue.dueDate} tooltip={late ? "Overdue, due" : undefined} /></>)}</span>}
       {has("updated-at") && <span className="row-updated"><span className="visually-hidden row-date-name">Updated: </span><DateText value={issue.updatedAt} /></span>}
       {has("assignees") && (issue.assigneeIds.length > 0
         ? <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} /> : <span className="row-people" />)}
@@ -281,7 +324,9 @@ function QuickAdd({ project, group, onClose, onCreated }: {
 /** A status group's own next page (the Issues page): how many issues it has not loaded yet, and how to load them. */
 export type GroupMore = { remaining: number; page: number; busy: boolean; load: () => void };
 
-function Group({ group, grouping, count, loadedOnly = false, collapsed, onToggle, project, children, selection, onCreated, more, note }: {
+function Group({ group, grouping, count, loadedOnly = false, collapsed, onToggle, project, children, selection, gutter, onCreated, more, note }: {
+  /** The slot of the checkboxes is there although nothing can be selected (the table layout). */
+  gutter: boolean;
   group: RowGroup; grouping: Grouping; count: number; loadedOnly?: boolean | undefined; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
   onCreated?: ((issue: Issue) => void) | undefined; more?: GroupMore | undefined; note?: string | undefined;
 }) {
@@ -302,7 +347,7 @@ function Group({ group, grouping, count, loadedOnly = false, collapsed, onToggle
   const category = group.category;
   const byStatus = grouping === "status";
   const priority = grouping === "priority" ? group.key as Issue["priority"] : undefined;
-  return <section className="view-group issue-group" aria-label={group.label}>
+  return <section className="view-group issue-group" aria-label={group.label} data-folded={collapsed && count > 0 ? "" : undefined}>
     <div className="group-head">
       {selection && group.issues.length > 0 && <label className="row-check"><input type="checkbox" aria-label={`Select all in ${group.label}`} checked={all}
         onChange={(event) => {
@@ -311,7 +356,7 @@ function Group({ group, grouping, count, loadedOnly = false, collapsed, onToggle
           selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked);
         }} /></label>}
       {/* An empty group keeps the checkbox's slot, so every group's name starts at the same place (A17-10). */}
-      {selection && group.issues.length === 0 && <span className="row-check" aria-hidden="true" />}
+      {(selection ? group.issues.length === 0 : gutter) && <span className={selection ? "row-check" : "row-gutter"} aria-hidden="true" />}
       <h3><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
         {/* The mark of what the group is: its status or its priority. A status group without one keeps the slot, so the names of a
             list's groups start at one edge; the groups of a grouping that has no marks have no slot either (REV2-3). */}
@@ -348,8 +393,8 @@ export function inCategories(issues: Issue[], categoryOf: (issue: Issue) => Cate
 }
 
 /**
- * Issues as one-line rows (ADR 0084), shared by the project's Issues page, an epic's children, saved list views and
- * My work. Grouped client-side like the table; inside a status grouping a row draws no status (its header names it), with counted,
+ * Issues as rows (ADR 0084), shared by the project's Issues page, saved list views, My issues and All issues (as a table), and
+ * by an epic's children and My work (as two-line rows). Grouped client-side like the table; inside a status grouping a row draws no status (its header names it), with counted,
  * collapsible headers (collapsed state per device; the `closed` categories, Done and Canceled by default, collapsed at
  * first). `categories` groups a status grouping by status category. With `project`, each status group has a "+" that
  * adds an issue in its status, and `statuses` adds empty groups for them. `backlog` shows the Backlog mode's one group.
@@ -358,14 +403,16 @@ export function inCategories(issues: Issue[], categoryOf: (issue: Issue) => Cate
  * `notes` (by group key) says something about a group after its count. `onCreated` hears of each issue a "+" adds.
  */
 export function IssueRows({ issues, properties = rowColumns, fieldColumns, grouping = "none", groupFieldId, label, selection, blocked = true, project, statuses,
-  closed = ["done", "canceled"], categories = false, backlog, counts, partial = false, more, notes, onCreated, onShown, layout = "rows" }: {
+  closed = ["done", "canceled"], categories = false, backlog, counts, partial = false, more, notes, onCreated, onShown, severalProjects = false, layout = "rows" }: {
   issues: Issue[]; properties?: Column[] | undefined; fieldColumns?: string[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined; label?: string | undefined;
   selection?: Selection | undefined; blocked?: boolean | undefined; project?: Project | undefined; statuses?: WorkflowStatus[] | undefined;
   closed?: Category[] | undefined; categories?: boolean | undefined; backlog?: BacklogRows | undefined; counts?: Record<string, number> | undefined;
   partial?: boolean | undefined; more?: Record<string, GroupMore> | undefined; notes?: Record<string, string> | undefined; onCreated?: ((issue: Issue) => void) | undefined;
+  /** The issues come from several projects: the table then has a Project column, unless it is grouped by it. */
+  severalProjects?: boolean | undefined;
   /** Hears which issues have a row on the page, whenever that changes: those in collapsed groups have none. */
   onShown?: ((ids: string[]) => void) | undefined;
-  /** "table" (ADR 0183, the project's Issues page): one column a property under a header row, the description under the title. */
+  /** "table" (ADR 0183; the project's Issues page, saved list views, My issues and All issues, ADR 0198): one column a property under a header row, the description under the title. */
   layout?: "rows" | "table" | undefined;
 }) {
   const names = useNames(issues);
@@ -378,6 +425,7 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
   const byStatus = grouping === "status" || Boolean(backlog);
   // A column is drawn when its property is shown and some listed issue has a value for it, so a project that uses no labels or milestones gets no empty columns.
   const used: Record<TableColumn, boolean> = {
+    project: severalProjects && grouping !== "project",
     type: properties.includes("type") && issues.some((issue) => issue.type !== "task"),
     status: properties.includes("status") && !byStatus,
     parent: issues.some((issue) => issue.parentId && parents.has(issue.parentId)),
@@ -389,7 +437,7 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
   const showing = (column: Column) => properties.includes(column);
   // The header row names the columns for sighted readers; each cell already carries its property's name for assistive tech.
   const head = table && issues.length > 0 && <div className="issue-row row-table-head" aria-hidden="true">
-    {selection && <span className="row-check" />}<span className="row-priority" /><span className="row-key">Key</span><span className="row-main">Title</span>
+    <span className={selection ? "row-check" : "row-gutter"} /><span className="row-priority" /><span className="row-key">Key</span><span className="row-main">Title</span>
     {table.columns.map((column) => <span key={column} className={`t-cell t-${column}`}>{tableLabel[column]}</span>)}
     {fields.map((field) => <span key={field.id} className="t-cell t-field">{field.definition.name}</span>)}
     <span className="row-meta">
@@ -429,15 +477,21 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
   const flat = groups.length === 1 && !groups[0]?.label;
   const shown = [...new Set(groups.filter((group) => flat || !folded(group)).flatMap((group) => group.issues.map((issue) => issue.id)))].join(" ");
   useEffect(() => { onShown?.(shown ? shown.split(" ") : []); }, [shown, onShown]);
+  // Where each issue stands now, for what is said after a change made in its row.
+  const standing = useRef<{ place: Place; ids: Set<string> }[]>([]);
+  useLayoutEffect(() => { standing.current = groups.map((group) => ({ place: { group: group.label, folded: !flat && folded(group) }, ids: new Set(group.issues.map((issue) => issue.id)) })); });
+  useLayoutEffect(() => () => { standing.current = []; }, []);
+  const places = useCallback((id: string) => standing.current.flatMap(({ place, ids }) => ids.has(id) ? [place] : []), []);
+  const attributes = { className: "issue-list", "data-layout": table && "table", "data-selecting": selecting, "data-dates": dates, "data-moves": moves, "data-updated": updated, "data-projects": used.project && table ? "" : undefined };
   if (flat) {
-    return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves} data-updated={updated}>{head}<ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
+    return <ListPlaces value={places}><div {...attributes}>{head}<ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div></ListPlaces>;
   }
-  return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves} data-updated={updated}>
+  return <ListPlaces value={places}><div {...attributes}>
     {head}
     {groups.map((group) => {
       const collapsed = folded(group);
-      return <Group key={group.key} group={group} grouping={backlog ? "status" : grouping} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated} more={more?.[group.key]} note={notes?.[group.key]}
+      return <Group key={group.key} group={group} grouping={backlog ? "status" : grouping} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} collapsed={collapsed} project={project} selection={selection} gutter={table !== undefined} onCreated={onCreated} more={more?.[group.key]} note={notes?.[group.key]}
         onToggle={() => { setStored(JSON.stringify({ ...toggled, [keyOf(group)]: !collapsed })); }}>{group.issues.map(row)}</Group>;
     })}
-  </div>;
+  </div></ListPlaces>;
 }

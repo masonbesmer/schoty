@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
-import { Dialog } from "./Dialog.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
 import { chord, shortcutKey } from "./keyboard.ts";
+import { followKey, inItems, wayOf } from "./listKeys.ts";
 
 export type ShortcutAction = "new-issue" | "home" | "inbox" | "boards" | "settings" | "help";
 
@@ -17,10 +18,13 @@ export const shortcutOf = (action: ShortcutAction) => shortcuts.find((item) => i
 /** For `aria-keyshortcuts`, which has no key sequences: single keys only. */
 export const ariaKeys = (action: ShortcutAction) => { const keys = shortcutOf(action); return keys?.length === 1 ? keys[0] : undefined; };
 
-/** Typing in a field, or a dialog, popover or menu that is open, owns the keyboard. */
-function busy(target: EventTarget | null) {
+/**
+ * Typing in a field, or a dialog, popover or menu that is open, owns the keyboard. A row's checkbox takes no text, so the keys that
+ * go from row to row (`moving`) work on it too.
+ */
+export function busy(target: EventTarget | null, moving = false) {
   const element = target instanceof Element ? target : null;
-  if (element?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox']")) return true;
+  if (!(moving && element?.matches(".row-check input")) && element?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox']")) return true;
   // A tooltip (ADR 0092) is a manual popover too, but it never owns the keyboard.
   return document.querySelector("dialog[open], :popover-open:not(.tooltip, .toast), [role='menu']") !== null;
 }
@@ -32,7 +36,8 @@ const typingPause = 1000;
  * Listens for the shortcuts on the window. `G` waits 1.5 seconds for its second key. Keys with Ctrl, ⌘ or Alt,
  * repeats, and keys meant for a field, dialog or menu are left alone. So is a key within a second of other
  * characters typed into no field: a sentence that goes on after focus left its field (a reply box closing) must not
- * open New issue with its "c" and fill the title with the rest (A17-11).
+ * open New issue with its "c" and fill the title with the rest (A17-11). The keys that move through a list or a board
+ * (`listKeys.ts`) are heard here too, under the same conditions; held down, they go on.
  */
 export function useShortcuts(run: (action: ShortcutAction) => void) {
   const action = useRef(run);
@@ -44,8 +49,16 @@ export function useShortcuts(run: (action: ShortcutAction) => void) {
       // Shift on its way to a capital, or Caps Lock, is no key of its own: G keeps waiting (P03-016).
       if (event.key === "Shift" || event.key === "CapsLock") return;
       const printable = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
-      if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || busy(event.target)) { leader = 0; return; }
-      if (printable && !leader && Date.now() - typed < typingPause) { typed = Date.now(); return; }
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) { leader = 0; return; }
+      const way = leader ? undefined : wayOf(event);
+      if (busy(event.target, way !== undefined)) { leader = 0; return; }
+      const among = way !== undefined && inItems(event.target);
+      const sentence = printable && !leader && !among && Date.now() - typed < typingPause;
+      if (way && !sentence && followKey(event, way)) { event.preventDefault(); return; }
+      // At the end of the list, or of the row: nothing more to do with the letter.
+      if (among && printable) return;
+      if (event.repeat) { leader = 0; return; }
+      if (sentence) { typed = Date.now(); return; }
       const key = shortcutKey(event);
       const second = leader && Date.now() - leader < 1500 ? ({ m: "home", i: "inbox", b: "boards", s: "settings" } as const)[key as "m"] : undefined;
       leader = 0;
@@ -66,6 +79,7 @@ export const Keys = ({ keys }: { keys: string[] }) => <span className="keys">{ke
 /** What the other keys do, by where they work (P03-018); single keys and `G` sequences are in `shortcuts`. */
 const elsewhere: { place: string; keys: [string, string][] }[] = [
   { place: "On a board or list", keys: [
+    ["Go to the next or previous issue", "J, K, ↓ or ↑"], ["Go to the lane beside, or through the values of a row that you can change", "H, L, ← or →"], ["Open the focused issue, or change the focused value", "Enter"],
     ["Move the focused card, or an issue in the backlog", chord("Alt ← ↑ ↓ →")], ["Open the actions menu of the focused issue", chord("Shift F10")]] },
   { place: "In an issue", keys: [
     ["Close the issue", "Esc"], ["Save the title", "Enter"], ["Send a comment", "Enter"], ["Start a new line in a comment", chord("Shift Enter")], ["Create the issue being written", chord("Ctrl Enter")]] },
@@ -92,6 +106,6 @@ export function ShortcutList({ onClose }: { onClose: () => void }) {
       </table>
     </div>
     <p className="hint">Single-key shortcuts do nothing while you type in a field or while a dialog or menu is open.</p>
-    <div className="actions"><button type="button" className="secondary" onClick={onClose}>Close</button></div>
+    <DialogActions cancel="Close" />
   </Dialog>;
 }

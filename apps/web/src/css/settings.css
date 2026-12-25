@@ -29,6 +29,41 @@
 @media (forced-colors: active) { .settings-nav a[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; } }
 .settings-nav a:focus-visible { outline-offset: -2px; }
 
+/* What is set up, one row a thing (ADR 0197): the name first, its facts, and the button of its editor at the end of the row. */
+.issues.setup td { overflow-wrap: anywhere; }
+/* Fixed columns: neither a long name nor a long workflow takes the room of the other facts. */
+.table-scroll:not([data-cards]) > .setup { table-layout: fixed; }
+.issues.setup th:first-child { inline-size: 30%; }
+.issues.setup th.kind { inline-size: 10rem; }
+.issues.setup th:last-child { inline-size: 6.5rem; }
+.issues.setup tr:not(.detail-row) > td:last-child { padding-inline-end: 0; text-align: end; white-space: nowrap; }
+.issues.setup .quiet[aria-expanded="true"] { background: var(--hover); }
+.issues.setup select { inline-size: 100%; max-inline-size: 18rem; }
+.issues.setup td > .notice { margin-block: .5rem 0; text-align: start; }
+/* A row without a control is as high as one with a button. */
+.table-scroll:not([data-cards]) > .setup > tbody > tr:not(.detail-row) > td { block-size: calc(var(--target) + 12 * var(--px)); }
+/* What could not be loaded stands clear of the rows under it. */
+.load-failed + .table-scroll:has(> .setup) { margin-block-start: .75rem; }
+/* A field's choices end in an ellipsis (`cut` shows the rest). */
+.table-scroll:not([data-cards]) .setup-facts { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The editor that opens under a row: a box of its own, its ticks in as many columns as fit, read downwards. */
+.settings form.row-editor.row-editor { max-inline-size: none; padding: .75rem 1.25rem 1rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--sunken); white-space: normal; }
+.row-editor .actions { margin-block: .75rem 0; }
+.row-editor .check > input { margin-inline-start: 0; }
+.row-editor .field { max-inline-size: 25rem; }
+.row-editor-legend { margin-block: 0 .25rem; font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
+.marks { list-style: none; margin: 0; padding: 0; columns: 18rem; column-gap: 2.5rem; }
+.marks > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: start; min-block-size: var(--row); break-inside: avoid; border-block-end: 1px solid var(--divider); }
+.marks .check { min-block-size: var(--row); padding-block: calc(4 * var(--px)); }
+.marks .check > input { flex: none; }
+.marks .check > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.as-cards[data-cards] > .setup > tbody > tr > td:has(> select)::before { align-self: center; padding: 0; }
+/* In cards the button stands beside the name, so a row takes a line for each fact and no more. */
+.as-cards[data-cards] > .setup > tbody > tr:not(.detail-row) { grid-template-columns: minmax(0, 1fr) auto; column-gap: .75rem; align-items: start; }
+.as-cards[data-cards] > .setup > tbody > tr:not(.detail-row) > td { grid-column: 1 / -1; grid-template-columns: 6rem minmax(0, 1fr); }
+.as-cards[data-cards] > .setup > tbody > tr:not(.detail-row) > td:first-child { grid-area: 1 / 1; align-self: center; inline-size: auto; }
+.as-cards[data-cards].with-actions > .setup > tbody > tr:not(.detail-row) > td:last-child { grid-area: 1 / 2; inline-size: auto; padding: 0; }
+
 /* Settings › Projects: archive and delete sit apart from Save project (IA-01). */
 .settings-danger { margin-block-start: 1.5rem; padding: .75rem 1rem; max-width: 44rem; border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line)); border-radius: var(--radius-md); }
 .settings-danger h4 { margin: 0; color: var(--danger); font-size: var(--text-sm); font-weight: 600; }

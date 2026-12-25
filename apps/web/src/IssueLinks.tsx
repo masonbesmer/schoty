@@ -322,8 +322,8 @@ const rowLabel = (kind: RelationKind) => kind === "relates" ? "Related" : kindLa
 
 /**
  * Relations from this issue's side (V12-8), as properties rows such as "Blocked by" and "Related" (ADR 0089): one row
- * per kind that has any, the label on the left and each related issue's key (a link, titled with its title) with a ×
- * Remove on the right. Removing needs both issues writable, so × shows only when the other issue's project lets the
+ * per kind that has any, the label on the left and each related issue's key and title (one link on one line, the title cut
+ * at its end and whole in the hover text, ADR 0196) with a × Remove on the right. Removing needs both issues writable, so × shows only when the other issue's project lets the
  * caller change issues. Adding is "Add relation…" in the issue's "…" menu (`RelationForm`).
  * Changing a `blocks` relation can change `Issue.blocked` (ADR 0074), so the issue is refetched.
  */
@@ -362,7 +362,7 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
       <ul className="relation-list" aria-labelledby={`${id}-${kind.id}`}>{items.filter((item) => item.kind === kind.id).map((relation) => <li key={relation.id} data-relation={relation.id}>
         <a href={href({ ...route, issue: relation.issue.key })} data-tooltip={relation.issue.title}
           onClick={(event) => { follow(event, { ...route, issue: relation.issue.key }); }}>
-          <IssueIcon /><span>{relation.issue.key}</span><span className="visually-hidden"> {relation.issue.title}</span></a>
+          <IssueIcon /><span className="relation-key">{relation.issue.key}</span>{" "}<span className="relation-title">{relation.issue.title}</span></a>
         {editable && writable(relation.issue.projectId) && <button type="button" className="quiet relation-remove" aria-disabled={action.busy} data-tooltip="Remove"
           onClick={() => { remove(relation); }}><CloseIcon /><span className="visually-hidden">Remove {kindLabel(relation.kind).toLowerCase()} {relation.issue.key}</span></button>}
       </li>)}</ul>

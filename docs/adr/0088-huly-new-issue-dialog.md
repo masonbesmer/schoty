@@ -3,7 +3,7 @@
 - Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-12
 - Amended by — ADR 0187 (popup rows 32px, footer buttons 32px); ADR 0191 (dates that bound each other; the project's key
-  alone on a phone)
+  alone on a phone); ADR 0196 (Clear at the left of the date card's footer)
 
 ## Context
 
@@ -17,7 +17,7 @@ As in ADR 0086: Huly's layout, sizes, order and behaviour are matched exactly; S
 2. **Content.** The title is a 20px borderless field ("Issue title"); the description is the shared editor, borderless, placeholder "Add a description…" (as in the issue view, since 2026-12-22) (or that the template's description is used when left empty); 20px 36px around them, 24px between.
 3. **Property chips.** 36px chips (0 12px, 13px, 6px radius, faint border, 16px icon 6px from the text) that wrap 8px apart, in Huly's order where Schoty has the data: Priority, Assignees, Labels, Milestone (when the project has open milestones), Due date, Parent ("Set parent issue…"), and Fields (custom fields of the type, when it has any). Each chip's accessible name is its label and value. Status, component and estimate are left out (the create API takes none of them; an issue starts in the workflow's first status).
 4. **Select popups.** Every chip but Due date, Parent and Fields opens a 236px popup 16px below it: a search field (36px, 8px around it, a line under it) over 36px rows (8px in from the sides, 4px radius) of a 16px icon, the name and a check on the chosen ones. The rows are a listbox driven from the search field: arrows, Home/End, Enter or a click. Single choices close on pick; Assignees and Labels toggle and stay open. People are grouped "Current user" and "Members" (10px uppercase headings, a line between) with 28px initials tiles in 38px rows; labels get a toned dot. Type has no search, as in Huly.
-5. **Due date.** A 584px card over the dialog (centred, on its top edge): "Due date" (16px/500) and a close button, "Needs to be completed by this date" over a 20px typed date, two months side by side (Sunday first, 32px days, today outlined, the second month with ← →), Save (and Clear when set). A click or Enter on a day picks it and closes.
+5. **Due date.** A 584px card over the dialog (centred, on its top edge): "Due date" (16px/500) and a close button, "Needs to be completed by this date" over a 20px typed date, two months side by side (Sunday first, 32px days, today outlined, the second month with ← →), Save at the right (and Clear at the left when set, ADR 0196). A click or Enter on a day picks it and closes.
 6. **Parent.** A 640px popup over the dialog with "Set parent issue…": the project's issues, or the workspace's matching issues while typing (the search endpoint, only readable issues), as key and title. A child's dialog shows its parent as a fixed chip.
 7. **Footer.** A faint line, 16px 24px: a 36px Attach files button on the left (files are listed as removable chips and uploaded to the new issue once it exists), Create issue (36px) on the right, disabled until there is a title (or the template has one).
 

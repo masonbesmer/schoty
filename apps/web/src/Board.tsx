@@ -29,7 +29,9 @@ import { combine, withFilter, type IssueFilter } from "./filters.ts";
 import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort, type SortKey } from "./display.ts";
 import { cut, tip } from "./tooltip.ts";
 import { ColumnStrip, type ColumnHead } from "./ColumnStrip.tsx";
+import { doneColumn } from "./boardDone.ts";
 import { drawAnswer, withHeld, type Held } from "./boardMoves.ts";
+import { focusAfter, focusNext, nextRow } from "./focus.ts";
 import { useMedia } from "./swipe.ts";
 import { EmptyState } from "./EmptyState.tsx";
 import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
@@ -39,8 +41,11 @@ import { Loading, SkeletonBoard, SkeletonCards } from "./loading.tsx";
 type Columns = components["schemas"]["BoardColumns"];
 type Column = components["schemas"]["BoardColumn"];
 type Transition = components["schemas"]["AvailableTransition"];
-/** `focus` keeps keyboard focus on the card after it moves (keyboard and dialog moves, not a pointer drag). */
-type Move = { issue: Issue; column: string; previousId?: string | undefined; nextId?: string | undefined; focus?: boolean | undefined };
+/**
+ * `focus` keeps keyboard focus on the card after it moves (keyboard and dialog moves, not a pointer drag). `leaves` is for a
+ * move that sends the card away and stays with the lane (Move to Done): it only says so if the board then hides the card.
+ */
+type Move = { issue: Issue; column: string; previousId?: string | undefined; nextId?: string | undefined; focus?: boolean | undefined; leaves?: boolean | undefined };
 /** The card being dragged and the column it comes from: a drag over a column cannot read which card it carries. */
 type Drag = { id: string; from: string };
 type Pending = Move & { transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined;
@@ -113,7 +118,18 @@ function Card({ issue, column, columns, order, manual, fields, mark, saving, onD
   const editable = projects.find((item) => item.id === issue.projectId)?.capabilities.mutateIssues ?? false;
   // Read-only viewers get no move affordances: no drag, no Alt+arrows and no Move… (the server would refuse them).
   const movable = editable && column !== UNMAPPED;
-  const menu = useIssueMenu(issue, movable ? [{ label: "Move…", run: () => { setChoosing(true); } }] : []);
+  // Without a mouse to drag it, what a card is moved by stands at the head of its menu: done in one press, else Move… (R04-12).
+  const touch = useMedia("(pointer: coarse), (max-width: 650px)");
+  const done = movable && touch ? doneColumn(columns, types, issue) : undefined;
+  const menu = useIssueMenu(issue, movable ? [
+    ...(done ? [{ label: `Move to ${done.status.name}`, first: true, run: () => {
+      const next = nextRow(self.current ?? undefined, "li", ".card-link");
+      onMove({ issue, column: done.column, leaves: true });
+      // The reader stays in the lane they are working through, on the card that comes up.
+      focusAfter(next, `col-${column}`);
+    } }] : []),
+    { label: "Move…", first: touch, run: () => { setChoosing(true); } },
+  ] : []);
   const self = useRef<HTMLLIElement>(null);
   const siblings = order[column] ?? [];
   const index = siblings.findIndex((item) => item.id === issue.id);
@@ -254,7 +270,7 @@ function useColumnStatus(mappings: Column["mappings"]) {
 type Head = Pick<ColumnHead, "total" | "category" | "failed">;
 
 /** A column's cards: one column's own pages, or its share of a filtered board. */
-type Cards = { items: Issue[]; total: number | undefined; more?: (() => void) | undefined;
+type Cards = { items: Issue[]; total: number | undefined; more?: (() => Promise<unknown>) | undefined;
   /** Its request failed: why, and how to ask again. */
   failed?: { error: unknown; retry: () => unknown; busy: boolean } | undefined };
 
@@ -282,7 +298,7 @@ function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
   const items = useMemo(() => drawn?.pages.flatMap((page) => page.items) ?? [], [drawn]);
   return <BoardColumn {...props} cards={{ items, total: drawn?.pages[0]?.total,
     failed: cards.error ? { error: cards.error, retry: cards.refetch, busy: cards.isFetching } : undefined,
-    more: cards.hasNextPage ? () => void cards.fetchNextPage() : undefined }} />;
+    more: cards.hasNextPage ? () => cards.fetchNextPage() : undefined }} />;
 }
 
 function BoardColumn({ column, columns, name, order, manual, fields, ready, moving, drag, onDrag, onLoaded, onMove, onHead, cards }: ColumnProps & { cards: Cards }) {
@@ -349,7 +365,12 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
     {/* An empty lane says so, so an empty board reads as "nothing here yet", not as a page that failed to load (IA-05). */}
     {(total === undefined || (!ready && total > 0)) && !failed && <SkeletonCards count={5} />}
     {total === 0 && !failed && <p className="column-empty">No issues</p>}
-    {cards.more && <button className="secondary" onClick={cards.more}>Load more</button>}
+    {/* Focus goes on to the first card it loaded, since the button may be gone by then. */}
+    {cards.more && <button type="button" className="secondary" data-load-more onClick={(event) => {
+      const lane = event.currentTarget.closest(".column"), loaded = items.length;
+      const next = focusNext(() => lane?.querySelectorAll(".cards .card-link")[loaded]);
+      void cards.more?.().then(next);
+    }}>Load more</button>}
   </section>;
 }
 
@@ -443,7 +464,7 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
     return <Dialog title="Open blockers" returnFocus={returnFocus} onClose={onClose}>
       <p>{pending.issue.key} has open blockers. Move it anyway?</p>
       <OpenBlockers issue={pending.issue} />
-      <DialogActions><button type="button" onClick={() => { onChoose({ ...pending, warning: false }); }}>Move anyway</button></DialogActions>
+      <DialogActions safe><button type="button" onClick={() => { onChoose({ ...pending, warning: false }); }}>Move anyway</button></DialogActions>
     </Dialog>;
   }
   return <Dialog title="Choose a transition" returnFocus={returnFocus} onClose={onClose}>
@@ -596,7 +617,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
         const place = lane.flatMap((page) => page.items).findIndex((item) => item.id === card.id) + 1;
         setAnnouncement(from === next.column && place > 0 ? `Moved ${next.issue.key} to position ${String(place)} of ${String(lane[0]?.total ?? place)} in ${target}.`
           : `Moved ${next.issue.key} to ${target}.`);
-        if (next.focus) unread.current.set(card.id, { name: card.key, column: answer.columnId, target });
+        if (next.focus || next.leaves) unread.current.set(card.id, { name: card.key, column: answer.columnId, target });
       } catch (error) {
         setMoving(undefined);
         const code = problemCode(error);

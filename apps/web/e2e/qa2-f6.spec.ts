@@ -84,6 +84,8 @@ test("A06-3: deleting a board puts focus on the heading of the page shown next",
   await page.goto(`/?workspace=${workspace}&project=${project}`);
   await viewAction(page, "Duplicate");
   await expect(page).toHaveURL(/[?&]view=/u);
+  // The address changes first; the page that is left stays, with its own menu, until the copy is ready (ADR 0188 §6).
+  await expect(page.locator("#board-title")).toBeVisible();
   await viewAction(page, "Delete board");
   await page.getByRole("dialog", { name: /^Delete / }).getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page).not.toHaveURL(/[?&]view=/u);

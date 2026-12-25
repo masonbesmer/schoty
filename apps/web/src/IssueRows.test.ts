@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { age, dropIndex, inCategories } from "./IssueRows.tsx";
+import { age, dropIndex, foldsBacklog, inCategories } from "./IssueRows.tsx";
 import { groupsOf } from "./IssueTable.tsx";
 import { statusName, type Issue, type ProjectIssueType } from "./issues.ts";
 
@@ -35,4 +35,13 @@ test("issues whose workflow could not be read are not put under a status or cate
   const category = (item: Issue) => item.projectId === "known" ? "active" as const : undefined;
   expect(inCategories(issues, category).map((group) => group.label)).toEqual(["In progress", "Status not loaded"]);
   expect(inCategories(issues.slice(1), category).map((group) => group.label)).toEqual([""]);
+});
+
+test("a saved list folds its backlog only where open work is left in view", () => {
+  expect(foldsBacklog(["backlog", "todo"])).toBe(true);
+  expect(foldsBacklog(["done", "active", "backlog"])).toBe(true);
+  // Done and Canceled start folded too: every row would be out of sight.
+  expect(foldsBacklog(["backlog", "done", "canceled"])).toBe(false);
+  expect(foldsBacklog(["backlog"])).toBe(false);
+  expect(foldsBacklog([undefined])).toBe(false);
 });

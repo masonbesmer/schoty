@@ -68,7 +68,7 @@ test("A15-1: Start date… in the issue's menu sets the start date", async ({ pa
   await page.getByRole("button", { name: `Actions for ${key}` }).first().click();
   await page.getByRole("menuitem", { name: "Start date…" }).click();
   const dialog = page.getByRole("dialog", { name: `Start date: ${key}` });
-  await dialog.getByLabel("Start date").fill("2027-01-20");
+  await dialog.getByLabel("Work starts on this date").fill("2027-01-20");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Properties" }).getByRole("button", { name: /^Start date/u })).toContainText("Jan 20");

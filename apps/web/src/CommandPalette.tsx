@@ -1,13 +1,13 @@
 import { may } from "./may.ts";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { rank, type Command } from "./commands.ts";
+import { namedIssue, rank, type Command } from "./commands.ts";
 import { Dialog } from "./Dialog.tsx";
 import { isWorkspaceAdmin, useScope, useViews } from "./issues.ts";
 import { useOnScreen } from "./keep.tsx";
 import { shortcutKey } from "./keyboard.ts";
 import type { Theme } from "./prefs.ts";
-import { navigate } from "./route.ts";
+import { navigate, useRoute } from "./route.ts";
 import { maxSearch } from "./search.ts";
 import { Keys, shortcuts, type ShortcutAction } from "./shortcuts.tsx";
 
@@ -49,6 +49,7 @@ export function CommandPalette({ onClose, theme, setTheme, signOut, run: act }: 
 }) {
   const { workspace, role, projects } = useScope();
   const views = useViews();
+  const route = useRoute();
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
   const list = useId();
@@ -85,8 +86,12 @@ export function CommandPalette({ onClose, theme, setTheme, signOut, run: act }: 
     ...shortcuts.filter((item) => item.action !== "new-issue" || projects.some((p) => p.capabilities.mutateIssues))
       .map((item) => ({ id: `shortcut:${item.action}`, group: "Shortcuts", label: item.label, keys: item.keys, aliases: item.aliases, run: () => { act(item.action); } })),
   ];
+  // An issue named by its key comes before everything, one named only by its number after the commands (ADR 0196). It opens
+  // over the page the palette was opened on, as a result of the search box does.
+  const named = namedIssue(query, projects, route.project ?? views.data?.find((v) => v.id === route.view && v.scope === "project")?.scopeId);
+  const issue: Command[] = named ? [{ id: "issue", group: "Issues", label: `Open ${named.key}`, run: go({ ...route, workspace, issue: named.key }) }] : [];
   // Matching commands come first; a full-text search is always the last choice.
-  const matches = [...rank(commands, query), ...(query ? [{ id: "search", group: "Search", label: `Search for “${query}”`, run: go({ workspace, q: query }) }] : [])];
+  const matches = [...(named?.exact ? issue : []), ...rank(commands, query), ...(named?.exact ? [] : issue), ...(query ? [{ id: "search", group: "Search", label: `Search for “${query}”`, run: go({ workspace, q: query }) }] : [])];
   const current = Math.min(active, matches.length - 1);
   const grouped = [...new Set(matches.map((command) => command.group))].map((name) => ({ name, commands: matches.filter((command) => command.group === name) }));
   // The option the arrows reach is brought into view (P03-008).

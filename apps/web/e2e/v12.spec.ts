@@ -511,7 +511,6 @@ async function toItem(page: Page, name: string) {
   }
   throw new Error(`no menu item ${name}`);
 }
-const focused = (page: Page) => page.evaluate(() => document.activeElement?.textContent ?? "");
 
 test("action menu: keyboard only on a list row, offering only valid transitions", async () => {
   await owner.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
@@ -546,14 +545,15 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.keyboard.press("Shift+F10");
   await toItem(owner, "Change status…");
   await owner.keyboard.press("Enter");
-  const status = owner.getByRole("dialog", { name: `Change status: ${issue.key}` });
+  const status = owner.getByRole("dialog", { name: `Status: ${issue.key}` });
   expect(allowed).toEqual(["Plan"]);
-  // Each button names the status it leads to (A17-2); the transition's own name is its tooltip.
-  await expect(status.getByRole("button", { name: "Move to To do" })).toBeVisible();
-  expect(await status.locator(".transitions button").allTextContents()).toEqual(["Move to To do", "Move to In progress", "Move to Done", "Move to Canceled"]);
-  await noViolations(owner, "status dialog");
-  for (let tabs = 0; tabs < 10 && await focused(owner) !== "Move to To do"; tabs++) await owner.keyboard.press("Tab");
-  expect(await focused(owner)).toBe("Move to To do");
+  // The popup of the Status property (ADR 0198): each row names the status it leads to (A17-2), the present one is checked.
+  await expect(status.getByRole("option")).toHaveText(["Backlog", "To do", "In progress", "Done", "Canceled"]);
+  await expect(status.getByRole("option", { name: "Backlog" })).toHaveAttribute("aria-selected", "true");
+  await expect(status.getByRole("option", { disabled: true })).toHaveCount(0);
+  await noViolations(owner, "status popup");
+  await expect(status.getByRole("listbox", { name: "Status" })).toBeFocused();
+  await owner.keyboard.press("ArrowDown");
   await owner.keyboard.press("Enter");
   await expect(status).toBeHidden();
   await expect(title).toBeFocused();
@@ -634,7 +634,7 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   await expect(dots).toHaveAttribute("aria-expanded", "true");
   await menu.getByRole("menuitem", { name: "Due date…" }).click();
   const due = owner.getByRole("dialog", { name: `Due date: ${issue.key}` });
-  await due.getByLabel("Due date").fill("2026-12-24");
+  await due.getByLabel("Needs to be completed by this date").fill("2026-12-24");
   await due.getByRole("button", { name: "Save" }).click();
   await expect(card.locator("time")).toHaveAttribute("dateTime", "2026-12-24");
   await expect(card.getByRole("button", { name: `Actions for ${issue.key}` })).toBeFocused();
@@ -1097,6 +1097,8 @@ test("attachments, relations and children: each works for permitted users only, 
   await expect(more(owner)).toBeFocused();
   // Relations are rows of the properties panel, such as "Blocked by" (ADR 0089).
   await expect(relations.getByRole("list", { name: "Blocked by" }).getByRole("listitem")).toHaveText(new RegExp(`^${blocker.key} Blocker ${run}`, "u"));
+  // The title stands after the key, seen as well as read out (ADR 0196).
+  await expect(relations.getByRole("link", { name: `${blocker.key} Blocker ${run}` }).getByText(`Blocker ${run}`)).toBeVisible();
   // exact: the panel also has a "Blocked by" row now.
   await expect(state(owner).getByText("Blocked", { exact: true })).toBeVisible();
   expect((await api<{ blocked?: boolean }>(owner, "GET", path(issue))).blocked).toBe(true);

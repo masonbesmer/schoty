@@ -56,7 +56,7 @@ const at = (query: string) => `/?workspace=${workspace}&${query}`;
 const pages = () => [
   "/", ...["home", "inbox", "approvals", "agents", "dashboards", "issues", "labels"].map((name) => at(`page=${name}`)),
   ...["board", "issues", "issues&mode=backlog", "epics", "milestones"].map((tab) => at(`project=${project}&tab=${tab}`)),
-  ...[`view=${dated}`, `view=${dated}&display=table`, `view=${dated}&as=calendar`, `view=${dated}&as=timeline`, `view=${across}`, `issue=${child.key}`, "q=recovery"].map(at),
+  ...[`view=${dated}`, `view=${dated}&as=calendar`, `view=${dated}&as=timeline`, `view=${across}`, `issue=${child.key}`, "q=recovery"].map(at),
   ...["workspace", "members", "audit", "fields", "service-identities", "ai-providers", "agent-profiles", `projects&item=${project}`].map((name) => at(`settings=${name}`)), "/account", "/admin",
 ];
 
@@ -146,7 +146,7 @@ test("on a phone rows keep their titles readable and the header shows the curren
   await phone.context().close();
 });
 
-test("names and dates in tables stay whole: columns scroll, or the row becomes a card", async ({ browser }) => {
+test("dates in tables stay whole: columns scroll, or the row becomes a card", async ({ browser }) => {
   const lines = (on: Page, selector: string) => on.locator(selector).evaluateAll((cells) => Math.max(0, ...cells.map((cell) => {
     const range = document.createRange();
     range.selectNodeContents(cell);
@@ -154,8 +154,6 @@ test("names and dates in tables stay whole: columns scroll, or the row becomes a
   })));
   for (const [size, touch] of [[1280, false], [626, true], [390, true]] as const) {
     const on = await device(browser, size, touch);
-    await visit(on, at(`view=${dated}&display=table`));
-    expect(await lines(on, ".people-cell .avatars > span:last-child"), `assignees at ${String(size)}px`).toBeLessThanOrEqual(2);
     await visit(on, at("settings=audit"));
     expect(await lines(on, ".audit time"), `dates at ${String(size)}px`).toBeLessThanOrEqual(2);
     await on.context().close();

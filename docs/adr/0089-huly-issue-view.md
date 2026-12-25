@@ -2,7 +2,8 @@
 
 - Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-13
-- Amended by — ADR 0191 (§7: transitions stay off until the blockers box is ticked; Create issue 32px)
+- Amended by — ADR 0191 (§7: transitions stay off until the blockers box is ticked; Create issue 32px);
+  ADR 0196 (§4: a relation shows its title, under its label)
 
 ## Context
 
@@ -13,7 +14,7 @@ ADR 0086 brought Huly's header, properties rows, insert row, sub-issues and acti
 1. **Panel.** The view fills the content card edge to edge. A 56px header (0 16px, a faint line under it) over a body of two columns that scroll separately: the main column and, behind a 1px line, the 400px properties panel. At 720px or narrower the panel stacks under the main column and the page scrolls as one.
 2. **Header.** Close (32px), a 1×32 divider with 8px either side, the breadcrumb "project › parent / KEY (Type)" (the project with its icon, 14px), and on the right the 32px icon buttons of ADR 0086.
 3. **Main column.** At most 864px, centred, 32px above and below, 24px between parts. A child issue starts with Huly's parent card (one 35px box, 1px line, 4px radius): the parent's status icon, key and title as a link, and beside it the sibling arrows with "n/m" (they move here from the breadcrumb, keeping their names and focus behaviour). Then the title (a borderless 20px field, 27px tall), the description (14px/21px) with its insert row, and the sub-issues: Huly's "+ Add sub-issue" row (32px) while there are none and the user may edit, else the Sub-issues list of ADR 0086. Sections (attachments, references, agent runs, Git, plugins, activity) open with Huly's 40px section header, 16px.
-4. **Relations are properties.** One row per kind that has any (Blocks, Blocked by, Related, Duplicates, Duplicated by), right after Status as Huly places "Blocked by" and "Related": each related issue is an icon and its key (a link, titled with the title) with a × Remove where both issues are writable.
+4. **Relations are properties.** One row per kind that has any (Blocks, Blocked by, Related, Duplicates, Duplicated by), right after Status as Huly places "Blocked by" and "Related": each related issue is an icon, its key and its title (one link, the title cut with "…"; ADR 0196) with a × Remove where both issues are writable.
 5. **Actions move to the "…" menu.** Add relation…, Attach files… (the existing upload form, with the size limit) and Download as Markdown join the issue's menu, with Set parent and Move to trash; forms open in the menu's dialog and focus returns to "…". The description's paperclip still attaches in place. No buttons remain under the activity.
 6. **Properties panel.** 12px less top space than before, rows 16px 32px inside: a 128px label, 16px, a 192px value (ADR 0086's sizes, now exact: the earlier rem values came out 12% small at the 14px root size), dividers across the full 400px.
 

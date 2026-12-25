@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cardFieldsOf, columnsParam, defaultColumns, groupParam, parseColumns, parseGroup, parseSort } from "./display.ts";
+import { cardFieldsOf, columnsParam, defaultColumns, groupParam, listShape, parseColumns, parseGroup, parseSort, rowColumns } from "./display.ts";
+import { href, routeOf } from "./route.ts";
 
 describe("list display in the URL", () => {
   it("round-trips groupings, including a custom field", () => {
@@ -54,5 +55,23 @@ describe("custom fields in the URL (QA A17-4)", () => {
     expect(columnsParam(["key", "labels"], defaultColumns, [id])).toBe(`key,labels,field:${id}`);
     expect(parseColumns(`field:${id}`)).toEqual(defaultColumns);
     expect(parseFieldColumns(`key,field:${id},field:bogus,field:${id}`)).toEqual([id]);
+  });
+});
+
+describe("a saved list view that was used as a table (ADR 0198)", () => {
+  // The table was a choice in the address; the view itself always stored a list.
+  const stored = { layout: "list" as const, grouping: "field" as const, groupFieldId: "f1", columns: ["key", "title", "due-date", "priority"] as ("key" | "title" | "due-date" | "priority")[], fieldColumns: ["f2"] };
+  it("opens as the list with its columns, custom fields and grouping, and is not changed", () => {
+    const before = structuredClone(stored);
+    expect(listShape(stored)).toEqual({ properties: ["key", "title", "due-date", "priority"], fieldColumns: ["f2"], grouping: "field", groupFieldId: "f1" });
+    expect(stored).toEqual(before);
+    expect(listShape({ layout: "list", grouping: "none", columns: [] }).properties).toEqual(rowColumns);
+  });
+  it("is found by its old address, with its filter", () => {
+    const filter = JSON.stringify({ kind: "priority", value: "high" });
+    const old = `http://localhost/?${new URLSearchParams({ workspace: "w", view: "v", filter, display: "table" }).toString()}`;
+    const route = routeOf(old);
+    expect(route).toMatchObject({ workspace: "w", view: "v", filter });
+    expect(href(route)).toBe(href({ workspace: "w", view: "v", filter }));
   });
 });

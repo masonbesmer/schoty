@@ -7,17 +7,17 @@ import { ask } from "./confirm.tsx";
 import { usePageCommands } from "./CommandPalette.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { fieldGone } from "./grouping.ts";
-import { projectOfView, useKey, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
+import { projectOfView, useKey, useRefresh, useScope, useTypesOf, workflowStatus, type SavedView } from "./issues.ts";
 import { issueCount } from "./naming.ts";
 import { copyColumns } from "./SaveView.tsx";
-import { href, navigate, useRoute } from "./route.ts";
-import { ViewHead, ViewOptions, type ViewChrome } from "./ProjectHeader.tsx";
-import { IssueRows } from "./IssueRows.tsx";
+import { href, navigate } from "./route.ts";
+import { ViewHead, type ViewChrome } from "./ProjectHeader.tsx";
+import { foldsBacklog, IssueRows } from "./IssueRows.tsx";
 import { Menu, copy, useMenuButton } from "./IssueMenu.tsx";
-import { IssueTable, useNamesSettled } from "./IssueTable.tsx";
+import { useNamesSettled } from "./IssueTable.tsx";
 import { EmptyState, focusFilter } from "./EmptyState.tsx";
 import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
-import { cardFieldsOf, defaultColumns, rowColumns } from "./display.ts";
+import { cardFieldsOf, listShape } from "./display.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter } from "./filters.ts";
 import { Loading, SkeletonRows } from "./loading.tsx";
@@ -116,30 +116,23 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
   });
   const items = results.data?.pages.flatMap((page) => page.items) ?? [];
   const total = results.data?.pages[0]?.total ?? 0;
-  const columns = view.display.columns.length > 0 ? view.display.columns : defaultColumns;
   const blocked = cardFieldsOf(view.display).includes("blocked");
-  // Rows by default; `display=table` keeps the 2.0 table (ADR 0084). It is a URL choice, since the view's stored display has no such field.
-  const route = useRoute();
-  const tabled = route.display === "table";
   // Rows wait for the names they are grouped and labelled by, so groups are not renamed and re-sorted after (R02-4).
   const { settled, missing } = useNamesSettled(results.data?.pages[0]?.items.map((issue) => issue.projectId), JSON.stringify([view.id, filter]));
   const drawn = results.data !== undefined && settled;
   const waiting = !results.error && !drawn;
+  // Grouped by status, Backlog starts folded as on the Issues page, where something is left to see without it. The first page
+  // says so, once: what Load more brings folds nothing.
+  const typed = [...new Set(results.data?.pages[0]?.items.map((issue) => issue.projectId))];
+  const types = useTypesOf(typed);
+  const folds = foldsBacklog((results.data?.pages[0]?.items ?? []).map((issue) => workflowStatus(types[typed.indexOf(issue.projectId)]?.data, issue)?.category));
   // The rows stay while another filter is read.
   const stands = useStands(drawn, results.error !== null);
   const clearFilters = () => { setChips([]); focusFilter(); };
-  // ADR 0091's header (A06-7): View options beside the name, the view's actions on the right, the filter bar and count below.
-  // As rows the page is the list column from the first frame (`data-list`, lists.css); as a table it is the full width, and so
-  // is its skeleton, which a wrapper keeps out of the column rule (R02-6).
-  return <section aria-labelledby="view-title" data-list={tabled ? undefined : "rows"} {...useStill(waiting && stands)}>
+  // ADR 0091's header (A06-7): the name with List, Calendar and Timeline beside it, the view's actions on the right, the filter
+  // bar and count below. The page is the Issues page's column from the first frame (`data-list`, lists.css).
+  return <section aria-labelledby="view-title" data-list="table" {...useStill(waiting && stands)}>
     <ViewHead top nav={chrome?.modes} title={<h1 id="view-title" className="view-page-name">{view.name}</h1>}
-      tools={<ViewOptions>
-        <fieldset className="choices"><legend>Display</legend>
-          {([[undefined, "List"], ["table", "Table"]] as const).map(([value, label]) => <label key={label}>
-            <input type="radio" name={`display-${view.id}`} checked={route.display === value} onChange={() => { navigate({ ...route, display: value }, true); }} /> {label}
-          </label>)}
-        </fieldset>
-      </ViewOptions>}
       actions={<>{chrome?.extra}<ViewMenu view={view} onEdit={() => { setEditing(true); }} /></>}>
       <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects}
         unavailable={view.query ? undefined : "This view’s filter uses something you can’t see or a custom field that was turned off, so it can’t be filtered here."}>
@@ -151,17 +144,15 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
     {groupGone && <p className="muted view-note">Not grouped: this view groups by {groupGone}.</p>}
     <Stays ready={!waiting || !stands}>{drawn && <NamesMissing missing={missing} />}</Stays>
     {results.error && <LoadFailed what="This view’s issues" error={results.error} onRetry={() => results.refetch()} busy={results.isFetching} />}
-    {waiting && (stands ? <Loading className="visually-hidden">Loading view…</Loading> : tabled ? <div><SkeletonRows label="Loading view…" /></div> : <SkeletonRows label="Loading view…" grouped={view.display.grouping !== "none"} />)}
+    {waiting && (stands ? <Loading className="visually-hidden">Loading view…</Loading> : <SkeletonRows label="Loading view…" table grouped={view.display.grouping !== "none"} />)}
     <Stays ready={!waiting || !stands}>
     {drawn && !results.error && items.length === 0 && (filter
       ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>
         Change the filters, or clear them to see everything this view finds.</EmptyState>
       : <EmptyState icon="issues" title="No issues match this view.">Its filter finds nothing right now. Issues show here as soon as they match.</EmptyState>)}
-    {drawn && items.length > 0 && (tabled
-      ? <IssueTable issues={items} columns={columns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} partial={results.hasNextPage} />
-      : <IssueRows issues={items} properties={view.display.columns.length > 0 ? view.display.columns : rowColumns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping}
-        groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} partial={results.hasNextPage} />)}
-    {drawn && <LoadMore query={results} rows=".issue-rows .row-title > a, .issues .title-cell a" />}
+    {drawn && items.length > 0 && <IssueRows layout="table" severalProjects={projects.length > 1} issues={items} {...listShape(view.display)}
+      closed={folds ? ["backlog", "done", "canceled"] : undefined} label={view.name} blocked={blocked} partial={results.hasNextPage} />}
+    {drawn && <LoadMore query={results} rows=".issue-rows .row-title > a" />}
     </Stays>
     {editing && <ViewSharing view={view} onClose={() => { setEditing(false); }} />}
   </section>;

@@ -3,7 +3,8 @@
 - Status — Accepted 2026-12-18 (operator review); §9 (Labels page) amended by ADR 0129: administrators' new labels default to the workspace, others are not offered it
 - Date — 2026-12-13
 - Amended by — ADR 0187 (§3, §8: the current item has an accent edge or bar, titles are 600); ADR 0189 (§3: the name
-  stands before the tools); ADR 0190 (§5: the type icon follows the key; labels 12px)
+  stands before the tools); ADR 0190 (§5: the type icon follows the key; labels 12px);
+  ADR 0198 (on a touch screen Move to Done and Move… head the card's menu)
 
 ## Context
 

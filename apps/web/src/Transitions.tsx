@@ -7,7 +7,6 @@ import { announce } from "./announce.tsx";
 import { statusFill } from "./Badges.tsx";
 import { newer } from "./conflict.ts";
 import { focusAfter, nextRow, type Target } from "./focus.ts";
-import { DialogActions } from "./Dialog.tsx";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
 import { byCategory, useKey, useProjectTypes, useScope, workflowStatus, type Issue, type WorkflowStatus } from "./issues.ts";
@@ -32,13 +31,28 @@ type IssueTransitions = components["schemas"]["WorkflowTransitionPage"];
 /** A status change: a defined transition, or a direct move to a status (open transitions, ADR 0093). */
 type Move = { transitionId: string } | { toStatus: string };
 
+/**
+ * Sends a status change for the version shown. When the issue has a newer one it is read again, and the change is sent once more
+ * if the status is still the one it was chosen from: something else changed, often by this reader a moment ago. Another status is
+ * someone's choice, and what can follow it is not what was offered.
+ */
+export async function fromSameStatus<T>(issue: Issue, send: (version: number) => Promise<T>, read: () => Promise<Issue>): Promise<T> {
+  try { return await send(issue.version); } catch (error) {
+    if (problemCode(error) !== "stale_version") throw error;
+    const latest = await read();
+    if (latest.status !== issue.status || latest.type !== issue.type) throw error;
+    return send(latest.version);
+  }
+}
+
 /** Runs one transition or direct move and gives the issue as it is then; a workflow rule or a stale version becomes a message that says so. */
 async function transition(workspace: string, issue: Issue, move: Move, warned: boolean, fields?: FieldValues) {
+  const params = { path: { workspace, issue: issue.id } };
   try {
-    return data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
-      params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+    return await fromSameStatus(issue, async (version) => data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
+      params: { ...params, header: { "If-Match": versionTag(version), "Idempotency-Key": requestKey() } },
       body: { ...move, ...(warned && "transitionId" in move && { acknowledgedWarnings: ["blocked"] }), ...(fields && { fields: fieldChanges(fields) }) },
-    }));
+    })), async () => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params })));
   } catch (error) {
     const blocked = blockedMessage(error);
     if (blocked) throw new Error(blocked, { cause: error });
@@ -59,6 +73,7 @@ function useMove(issue: Issue) {
   return async (move: Move, warned: boolean, fields?: FieldValues) => {
     const moved = await transition(workspace, issue, move, warned, fields);
     for (const reference of [issue.key, issue.id]) client.setQueryData<Issue>(key("issue", reference), (known) => known && newer(known, moved));
+    return moved;
   };
 }
 
@@ -78,7 +93,7 @@ type Step = { id: string; status: WorkflowStatus; name?: string; move?: Move; no
 export const waitsForBox = (move: Move | undefined, warned: boolean, acknowledged: boolean) =>
   warned && !acknowledged && move !== undefined && "transitionId" in move;
 
-/** What the status popup and the Change status dialog both offer (P12-002). */
+/** What the status popup offers, wherever it opens (P12-002). */
 export function statusSteps({ items, statuses, directStatuses = [], openTransitions = false, unavailable = [] }: IssueTransitions, current: string): Step[] {
   return byCategory(statuses).flatMap((status): Step[] => {
     if (status.id === current) return [];
@@ -116,7 +131,7 @@ function FillFields({ issue, step, warned, onMove, onBack }: { issue: Issue; ste
     <p>Fill in what {step.name ? `“${step.name}”` : `moving to ${step.status.name}`} needs:</p>
     <FieldInputs project={issue.projectId} config={wanted} current={{}} edits={edits} onChange={setEdits} start={step.fields?.[0]} />
     <FormError />
-    <div className="actions"><button type="submit">Move to {step.status.name}</button><button type="button" className="secondary" onClick={onBack}>Back</button></div>
+    <div className="actions dialog-actions"><button type="button" className="secondary" onClick={onBack}>Back</button><button type="submit">Move to {step.status.name}</button></div>
   </Form></div>;
 }
 
@@ -124,49 +139,6 @@ function FillFields({ issue, step, warned, onMove, onBack }: { issue: Issue; ste
 const confirmFirst = "Tick the box first: this issue has open blockers.";
 /** Under each change that waits for that box: until it is ticked the change is off and says so (ADR 0179 §3, R03-11). */
 const tickFirst = "Tick the box above to change the status.";
-
-/**
- * The issue's status changes as buttons, with the open-blocker acknowledgement (the actions menu's Change status dialog): the
- * same ones as the status popup. Each button names the status it leads to, with the transition's name only where two lead to
- * the same status, so a transition called "Cancel" reads "Move to Canceled" and is never taken for the dialog's dismiss
- * button, which says "Keep the current status" and only closes (A17-2).
- */
-export function Transitions({ issue, onChanged }: { issue: Issue; onChanged: () => Promise<void> }) {
-  const run = useMove(issue);
-  const action = useAction();
-  const id = useId();
-  const [acknowledge, setAcknowledge] = useState(false);
-  const [filling, setFilling] = useState<string>();
-  const transitions = useTransitions(issue);
-  if (!transitions.data) return transitions.error ? <Alert>{message(transitions.error)}</Alert> : null;
-  const steps = statusSteps(transitions.data, issue.status);
-  const warned = transitions.data.warnings.includes("blocked");
-  const fill = steps.find((step) => step.id === filling && step.fields);
-  return <>
-    <div className="transitions">
-      {warned && <BlockerCheck checked={acknowledge} onChange={setAcknowledge} />}
-      {fill ? <FillFields issue={issue} step={fill} warned={warned && !acknowledge} onBack={() => { setFilling(undefined); }} onMove={async (fields) => {
-        if (fill.move) await run(fill.move, warned, fields);
-        await onChanged();
-      }} /> : steps.length === 0 ? <p className="muted">No status changes are available to you.</p> :
-        <ul className="actions" aria-label="Move to">{steps.map(({ id: step, status, name, move, note, fields }) => {
-          const waits = waitsForBox(move, warned, acknowledge);
-          const why = waits ? tickFirst : note;
-          return <li key={step}>
-            <button type="button" className="secondary" disabled={!move} aria-disabled={waits || action.busy || undefined} aria-describedby={why && `${id}-${step}`}
-              onClick={() => { if (waits) return; if (fields) { setFilling(step); return; } if (move) void action.run(async () => {
-                await run(move, warned);
-                setAcknowledge(false);
-                await onChanged();
-              }); }}><Category category={status.category} />Move to {status.name}{name && ` (${name})`}</button>
-            {why && <span id={`${id}-${step}`} className="hint">{why}</span>}
-          </li>;
-        })}</ul>}
-      <Alert>{action.error}</Alert>
-    </div>
-    <DialogActions cancel="Keep the current status" />
-  </>;
-}
 
 /** A status's category icon in the category colour. */
 const Category = ({ category }: { category: StatusCategory }) => <span className={`status-icon status-${category}`}><StatusIcon category={category} /></span>;
@@ -178,7 +150,6 @@ const Category = ({ category }: { category: StatusCategory }) => <span className
  * the popover before a defined transition; a refused change says why there.
  */
 export function StatusProperty({ issue, editable, onChanged }: { issue: Issue; editable: boolean; onChanged: () => Promise<void> }) {
-  const run = useMove(issue);
   // From the pick to the server's answer the status is drawn back, so the row shows that the change is on its way.
   const [moving, setMoving] = useState(false);
   const id = useId();
@@ -190,9 +161,9 @@ export function StatusProperty({ issue, editable, onChanged }: { issue: Issue; e
   if (!editable) return <div className="prop"><span className="prop-label">Status</span><span className="prop-static">
     <span className={`lozenge ${tone ?? ""}`} style={fill}>{icon}<span id={`${id}-value`}>{status?.name ?? issue.status}</span></span></span></div>;
   return <div className="status-property" aria-busy={moving || undefined}><Chip label="Status" text={status?.name ?? issue.status} placeholder="" icon={icon} tone={tone} fill={fill}
-    popup={(close) => <StatusChoices issue={issue} onClose={close} onPick={async (move, warned, fields) => {
+    popup={(close) => <StatusChoices issue={issue} onClose={close} onPick={async (run) => {
       setMoving(true);
-      try { await run(move, warned, fields); } finally { setMoving(false); }
+      try { await run(); } finally { setMoving(false); }
       close();
       await onChanged();
     }} />} /></div>;
@@ -203,13 +174,22 @@ export function StatusProperty({ issue, editable, onChanged }: { issue: Issue; e
  * category icon and name, the current one checked. A status that several defined transitions reach gets one row per
  * transition, named after it. With open transitions (ADR 0093) a status no transition reaches is a direct
  * move, and one whose transition's conditions are not met is listed disabled with the reason. Open blockers must be
- * acknowledged before a defined transition: until then its row is off and says what to do (R03-11).
+ * acknowledged before a defined transition: until then its row is off and says what to do (R03-11). `onPick` gets what makes
+ * the change, so that the caller runs it (a refusal is shown here), and the status it leads to.
  */
-function StatusChoices({ issue, onPick, onClose }: { issue: Issue; onPick: (move: Move, warned: boolean, fields?: FieldValues) => Promise<void>; onClose: () => void }) {
+export function StatusChoices({ issue, onPick, onClose }: { issue: Issue; onPick: (run: () => Promise<Issue>, to: WorkflowStatus) => Promise<void>; onClose: () => void }) {
   const action = useAction();
+  const move = useMove(issue);
+  const box = useRef<HTMLDivElement>(null);
   const [acknowledge, setAcknowledge] = useState(false);
   const [filling, setFilling] = useState<string>();
   const transitions = useTransitions(issue);
+  // Opened before the statuses were there, it had nothing to take the focus.
+  const ready = transitions.data !== undefined;
+  useEffect(() => {
+    const popover = box.current?.closest(":popover-open");
+    if (ready && box.current && popover && !popover.contains(document.activeElement)) marked(box.current)?.focus();
+  }, [ready]);
   if (!transitions.data) return <div className="select-popup status-popup">
     {transitions.error ? <Alert>{message(transitions.error)}</Alert> : <Loading className="select-empty">Loading statuses…</Loading>}
   </div>;
@@ -226,20 +206,20 @@ function StatusChoices({ issue, onPick, onClose }: { issue: Issue; onPick: (move
     });
   });
   const pick = (id: string) => {
-    const step = steps.find((item) => item.id === id), move = step?.move;
-    if (!move) { onClose(); return; }
+    const step = steps.find((item) => item.id === id), way = step?.move;
+    if (!way) { onClose(); return; }
     if (step.fields) { setFilling(id); return; }
     void action.run(async () => {
-      if ("transitionId" in move && warned && !acknowledge) throw new Error(confirmFirst);
-      await onPick(move, warned);
+      if ("transitionId" in way && warned && !acknowledge) throw new Error(confirmFirst);
+      await onPick(() => move(way, warned), step.status);
       setAcknowledge(false);
     });
   };
   const fill = steps.find((step) => step.id === filling && step.fields);
-  return <div className="status-popup">
+  return <div ref={box} className="status-popup">
     {warned && <div className="status-blockers"><BlockerCheck first checked={acknowledge} onChange={setAcknowledge} /></div>}
     {fill ? <FillFields issue={issue} step={fill} warned={warned && !acknowledge} onBack={() => { setFilling(undefined); }}
-      onMove={async (fields) => { if (fill.move) await onPick(fill.move, warned, fields); }} />
+      onMove={async (fields) => { const way = fill.move; if (way) await onPick(() => move(way, warned, fields), fill.status); }} />
       : <SelectPopup label="Status" items={rows} selected={[""]} empty="No status changes are available to you."
         disabled={action.busy} onPick={pick} />}
     <Alert>{action.error}</Alert>

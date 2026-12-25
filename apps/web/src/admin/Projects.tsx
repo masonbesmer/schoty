@@ -4,15 +4,14 @@ import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } fro
 import { api, check, data, pages, versionTag } from "../api.ts";
 import { focusOn, focusSoon } from "../focus.ts";
 import { Alert, fieldError, Form, FormError, useSuggested, val } from "../forms.tsx";
-import { isWorkspaceAdmin, useKey, useProjectTypes, useScope, useViews, type Project } from "../issues.ts";
-import { ownColumns, sharedStatuses } from "./boardColumns.ts";
-import { may } from "../may.ts";
+import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { callOff, follow, href, navigate, useRoute } from "../route.ts";
 import { useMembers } from "./Access.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { grantRoles, roleLabel, useAdminAction, withArticle } from "./common.tsx";
 import { slugify, slugPattern, slugRule, suggestKey } from "../naming.ts";
 import { useFields, useIssueTypes, useWorkflows } from "./Config.tsx";
+import { ProjectTypes, useConfiguredTypes } from "./ProjectTypes.tsx";
 import { useFirstLoad } from "./firstLoad.ts";
 import { useKept } from "../keep.tsx";
 import { useOnce } from "../settled.ts";
@@ -25,17 +24,13 @@ import { Publications } from "./Publications.tsx";
 import { Templates } from "./Templates.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
-import { ruleReasons } from "../rules.ts";
 import { announce } from "../announce.tsx";
-import { bindingTicks, shownFields, tick, typeInput } from "./bindings.ts";
 import { useEdits } from "../edits.ts";
 import { Behind } from "../Conflict.tsx";
 import { useLeaveGuard } from "../leave.ts";
-import { TableScroll } from "../Table.tsx";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { PageLoading } from "../loading.tsx";
 
-type ProjectType = components["schemas"]["ProjectIssueType"];
 type Grant = components["schemas"]["ProjectGrant"];
 
 export function useAdminProjects() {
@@ -277,194 +272,6 @@ const asPerson = (member: components["schemas"]["WorkspaceMember"]) => ({ id: me
 
 const grantRank: Record<string, number> = { manager: 3, contributor: 2, "guest-commenter": 1, viewer: 0 };
 
-function TypeConfig({ project, config, version }: { project: Project; config: ProjectType; version: number }) {
-  const { workspace, role } = useScope();
-  const admin = isWorkspaceAdmin(role);
-  const { configure } = may(project);
-  const [bound, setBound] = useState(false);
-  const fields = useFields(admin);
-  const workflows = useWorkflows(admin);
-  const refresh = useEverythingRefresh();
-  const action = useAdminAction();
-  const tag = versionTag(project.version);
-  const name = config.type.settings.name;
-  // Ticks are kept over refetches: saving another type, or a grant, makes a new version of the project (P18-005).
-  const edits = useEdits(version, bindingTicks(config));
-  const route = useRoute();
-  useLeaveGuard(edits.dirty, { title: "Leave without saving?", detail: `Your changes to the fields of ${name} are not saved.` },
-    (to) => to.workspace === route.workspace && to.settings === route.settings && to.item === route.item);
-  // A project manager may not list workspace fields (403): the form then shows the bound fields only, and while the list loads
-  // it shows and sends none, so a save never clears bindings it could not show (A07-1).
-  const shown = shownFields(fields.data, !admin || fields.isError, config.fields, config.definitions);
-  const current = config.workflow ? `${config.workflow.workflowId}:${String(config.workflow.version)}` : "";
-  const save = (at: number) => {
-    action.run(async () => {
-      const result = await api.PUT("/workspaces/{workspace}/projects/{project}/issue-types/{typeId}", {
-        params: { path: { workspace, project: project.id, typeId: config.type.key }, header: { "If-Match": versionTag(at) } },
-        body: typeInput(edits.value, shown, config.fields),
-      });
-      if (result.response.status === 412) { await refresh(); edits.refused(at, `The ${name} settings`); return; }
-      data(result);
-      await refresh();
-      announce(`${name} saved.`);
-    });
-  };
-  return <li className="type-config">
-    <Form action={action} fieldset={false} submit={() => { save(edits.version); }}>
-      <fieldset disabled={action.busy || !configure} aria-label={`${name} settings`}>
-        <label className="check"><input type="checkbox" name="active" checked={edits.value.active} onChange={(event) => { edits.set({ ...edits.value, active: event.target.checked }); }} /> <strong>{name}</strong> accepts new issues</label>
-        {shown && shown.length > 0 && <TableScroll label={`Fields of ${name}`}><table className="issues">
-          <thead><tr><th scope="col">Field</th><th scope="col">Used</th><th scope="col">Required on create</th></tr></thead>
-          <tbody>{shown.map((field) => <tr key={field.id}>
-            <td>{field.definition.name}{!field.definition.active && <span className="muted"> (inactive)</span>}</td>
-            <td><label className="check-target"><input type="checkbox" name={`field:${field.id}`} checked={edits.value.used.includes(field.id)} onChange={(event) => { edits.set(tick(edits.value, "used", field.id, event.target.checked)); }} aria-label={`Use ${field.definition.name} on ${name}`} /></label></td>
-            <td><label className="check-target"><input type="checkbox" name={`required:${field.id}`} checked={edits.value.required.includes(field.id)} onChange={(event) => { edits.set(tick(edits.value, "required", field.id, event.target.checked)); }} aria-label={`Require ${field.definition.name} on ${name}`} /></label></td>
-          </tr>)}</tbody>
-        </table></TableScroll>}
-        {(!admin || fields.isError) && <p className="muted">{shown?.length ? "These are the fields this type uses." : "This type uses no custom fields."} Workspace owners and admins add other fields.</p>}
-        <FormError />
-        <Behind edits={edits} what={`The ${name} settings`} busy={action.busy} onOverwrite={() => { save(version); }} onLoad={edits.load} />
-        {configure && <button type="submit" className="secondary" disabled={edits.behind}>Save {name}</button>}
-      </fieldset>
-    </Form>
-    {!admin ? <p className="muted">Workflow for {name}: {config.workflow ? `a published workflow (version ${String(config.workflow.version)})` : "the built-in default"}. Workspace owners and admins choose workflows.</p>
-    : <div className="inline-form">
-      <label className="field"><span>Workflow for {name}</span>
-        <select value={current} aria-describedby={`workflow-hint-${config.type.key}`} disabled={action.busy || !configure || !workflows.data} onChange={(event) => {
-          const [workflowId, version] = event.target.value.split(":");
-          if (!workflowId || !version) return;
-          action.run(async () => {
-            const result = await api.PUT("/workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow", {
-              params: { path: { workspace, project: project.id, typeId: config.type.key }, header: { "If-Match": tag } },
-              body: { workflowId, version: Number(version) },
-            });
-            // A closed workflow takes the type only with issues in statuses the binder could put them in (ADR 0121).
-            if (result.error?.code === "binding_status_unreachable") {
-              const reasons = ruleReasons(result.error, { approvals: "a transition on the way there needs approvals, which this workflow has not given" });
-              throw new Error(`${result.error.detail ?? result.error.title}${reasons ? ` Its rules stop you: ${reasons}.` : ""}`);
-            }
-            data(result);
-            await refresh();
-            setBound(true);
-            announce(`Workflow of ${name} changed.`);
-          });
-        }}>
-          {!config.workflow && <option value="">Built-in default</option>}
-          {config.workflow && !workflows.data?.some((flow) => `${flow.id}:${String(flow.latestVersion)}` === current) &&
-            <option value={current}>Current binding (version {config.workflow.version})</option>}
-          {(workflows.data ?? []).filter((flow) => flow.latestVersion > 0).map((flow) =>
-            <option key={flow.id} value={`${flow.id}:${String(flow.latestVersion)}`}>{flow.name} (version {flow.latestVersion})</option>)}
-        </select>
-      </label>
-      <p className="hint" id={`workflow-hint-${config.type.key}`}>Applies at once.</p>
-    </div>}
-    {bound && <NewColumns project={project} type={config.type.key} name={name} onDone={() => { setBound(false); }} />}
-    <Alert>{action.error}</Alert>
-    {action.dialog}
-  </li>;
-}
-
-/**
- * After a type got another workflow: statuses that share a column of the project's board with another one, which looks the same
- * there and takes no cards of its own, and a way to give each its column (P18-014).
- */
-function NewColumns({ project, type, name, onDone }: { project: Project; type: string; name: string; onDone: () => void }) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const refresh = useEverythingRefresh();
-  const action = useAdminAction();
-  const view = useViews().data?.find((item) => item.projectDefault && item.scopeId === project.id);
-  const board = useQuery({
-    queryKey: key("board", view?.id ?? "", "columns"), enabled: Boolean(view),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/views/{view}/columns", { params: { path: { workspace, view: view?.id ?? "" } }, signal })),
-  });
-  const statuses = useProjectTypes(project.id).data?.find((item) => item.type.key === type)?.statuses ?? [];
-  const shared = board.data?.canEdit ? sharedStatuses(board.data.columns, project.id, type, statuses) : [];
-  if (!view || !board.data || shared.length === 0) return null;
-  const { columns, viewVersion } = board.data;
-  const names = shared.map((status) => status.name).join(shared.length === 2 ? " and " : ", ");
-  return <div className="notice" role="status">
-    <p>On the board of {project.name}, {name} issues in {names} stand in the column of another status, so you can’t move a card there.</p>
-    <div className="actions">
-      <button type="button" className="secondary" disabled={action.busy} onClick={() => {
-        action.run(async () => {
-          data(await api.PUT("/workspaces/{workspace}/views/{view}/columns", {
-            params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(viewVersion) } }, body: { columns: ownColumns(columns, project.id, type, shared) },
-          }));
-          await refresh();
-          announce(`Added ${shared.length === 1 ? "a column" : "columns"} for ${names} to the board.`);
-          onDone();
-        });
-      }}>Add {shared.length === 1 ? "a column" : "columns"} for {names}</button>
-      <button type="button" className="quiet" onClick={onDone}>Leave the board as it is</button>
-    </div>
-    <Alert>{action.error}</Alert>{action.dialog}
-  </div>;
-}
-
-/** The issue types of a project with their settings. */
-function useConfiguredTypes(project: Project) {
-  const { workspace } = useScope();
-  const key = useKey();
-  return useQuery({
-    // The forms below stay while the list for a new version loads, with what is ticked in them.
-    queryKey: key("project-types", project.id, "admin", project.version), placeholderData: keepPreviousData,
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", {
-      params: { path: { workspace, project: project.id } }, signal,
-    })).items,
-  });
-}
-
-function ProjectTypes({ project }: { project: Project }) {
-  const { workspace, role } = useScope();
-  const admin = isWorkspaceAdmin(role);
-  const refresh = useEverythingRefresh();
-  const action = useAdminAction();
-  const types = useConfiguredTypes(project);
-  // Types added under Types and fields after the project was made have no project setting yet (A07-3).
-  const all = useIssueTypes();
-  // What the type forms choose from. Without it they still show and keep what is set, so only this part says what is missing.
-  const fields = useFields(admin), workflows = useWorkflows(admin);
-  const missing = [all, fields, workflows].filter((query) => query.error);
-  // The version the list was read at: while a newer one loads, the forms still show the old one's settings.
-  const [version, setVersion] = useState(project.version);
-  if (!types.isPlaceholderData && types.data && version !== project.version) setVersion(project.version);
-  const configured = new Set((types.data ?? []).map((config) => config.type.key));
-  const unused = types.data ? (all.data ?? []).filter((type) => !configured.has(type.key)) : [];
-  return <section className="panel" aria-labelledby="types-title">
-    {action.dialog}
-    <h3 id="types-title">Issue types, fields, and workflows</h3>
-    <p className="instruction">A workflow change keeps existing statuses only when the new workflow has them in the same category. Use workflow publication to rename or remove statuses.
-      The built-in default lets issues move between any statuses and cannot be restricted; to restrict moves, choose a published
-      workflow for the type and turn off its open transitions in {isWorkspaceAdmin(role)
-        ? <a href={href({ workspace, settings: "workflows" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "workflows" }); }}>Settings › Workflows</a>
-        : "Settings › Workflows"}.</p>
-    {types.error && <LoadFailed what="The issue types" error={types.error} busy={types.isFetching} onRetry={() => types.refetch()} />}
-    {types.isPending && <PageLoading>Loading issue types…</PageLoading>}
-    {types.data && missing[0] && <LoadFailed inline what="The types, fields and workflows to choose from" error={missing[0].error} busy={missing.some((query) => query.isFetching)}
-      onRetry={() => Promise.all(missing.map((query) => query.refetch()))} />}
-    <ul className="records">{(types.data ?? []).map((config) =>
-      <TypeConfig key={config.type.key} project={project} config={config} version={version} />)}</ul>
-    {unused.length > 0 && <>
-      <h4>Other issue types in this workspace</h4>
-      <p className="muted">Not used in {project.name} yet. Adding one lets people create issues of that type here; you can turn it off again above.</p>
-      <ul className="records">{unused.map((type) => <li key={type.key} className="trash-row">
-        <span><strong>{type.settings.name}</strong> <code>{type.key}</code></span>
-        {may(project).configure && <button type="button" className="secondary" disabled={action.busy} onClick={() => {
-          action.run(async () => {
-            data(await api.PUT("/workspaces/{workspace}/projects/{project}/issue-types/{typeId}", {
-              params: { path: { workspace, project: project.id, typeId: type.key }, header: { "If-Match": versionTag(project.version) } },
-              body: { active: true, fields: [] },
-            }));
-            await refresh();
-          });
-        }}>Add {type.settings.name} to {project.name}</button>}
-      </li>)}</ul>
-    </>}
-    <Alert>{action.error}</Alert>
-  </section>;
-}
-
 export function Projects() {
   const { workspace, role, instanceAdmin, projects: known } = useScope();
   const route = useRoute();
@@ -548,7 +355,7 @@ function OpenProject({ project, shown, onReady }: { project: Project; shown: boo
 }
 
 /** The parts of a project's settings, by the id of their heading. */
-const sections = [["project-settings", "General"], ["grants-title", "Access"], ["types-title", "Issue types"], ["templates-title", "Templates"], ["recurrences-title", "Recurring issues"],
+const sections = [["project-settings", "General"], ["grants-title", "Access"], ["types-title", "Issue types"], ["project-fields-title", "Fields"], ["templates-title", "Templates"], ["recurrences-title", "Recurring issues"],
   ["milestones-title", "Milestones"], ["automations-title", "Automations"], ["pipelines-title", "Pipelines"], ["publications-title", "Public boards"]] as const;
 
 /** A project's settings under links to their parts, since the page is several screens long (P19-018). A part the reader does not get has no link. */

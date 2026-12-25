@@ -1,8 +1,8 @@
-import { BlockedIcon, defaultStatusColor, onColor, PriorityIcon, StatusIcon, TypeIcon } from "@schoty/design-tokens";
+import { BlockedIcon, defaultStatusColor, onColor, StatusIcon, TypeIcon } from "@schoty/design-tokens";
 import { useRef, type CSSProperties } from "react";
 import { shortDate } from "./dates.ts";
 import { useLabelFit } from "./labelFit.ts";
-import { priorityLabel, statusName, typeName, workflowStatus, type Issue, type ProjectIssueType, type WorkflowStatus } from "./issues.ts";
+import { statusName, typeName, workflowStatus, type Issue, type ProjectIssueType, type WorkflowStatus } from "./issues.ts";
 import { PersonIcon } from "./icons/issue-chrome.tsx";
 import { tip } from "./tooltip.ts";
 import { initials } from "./initials.ts";
@@ -27,9 +27,6 @@ export function IssueStatus({ types, issue }: { types: ProjectIssueType[] | unde
   return <StatusLozenge status={status}>{statusName(types, issue)}</StatusLozenge>;
 }
 
-export const PriorityLabel = ({ priority }: { priority: Issue["priority"] }) =>
-  <span className={`priority priority-${priority}`}><PriorityIcon priority={priority} />{priorityLabel[priority]}</span>;
-
 /** The type's icon and name; `iconOnly` keeps the name for assistive tech and the tooltip (cards). */
 export function TypeLabel({ types, type, iconOnly = false }: { types: ProjectIssueType[] | undefined; type: string; iconOnly?: boolean }) {
   const icon = types?.find((item) => item.type.key === type)?.type.settings.icon ?? type;
@@ -46,12 +43,12 @@ export function DateText({ value, prefix = "", tooltip }: { value: string; prefi
 
 /**
  * Assignee avatars (initials), at most `limit` circles, the last of them "+n" when there are more people. The avatars are decoration: the names are
- * visible beside them (`named`) or else read out from hidden text, and each avatar's tooltip names the person.
+ * read out from hidden text, and each avatar's tooltip names the person.
  * `full` gives the people's full names for initials and tooltips where `names` says "You". `beside`: `limit` counts the faces,
  * and the "+n" has a place of its own after them.
  */
-export function Avatars({ names, full = names, limit = 3, named = false, beside = false }: { names: string[]; full?: string[]; limit?: number; named?: boolean; beside?: boolean }) {
-  if (names.length === 0) return named ? <>—</> : null;
+export function Avatars({ names, full = names, limit = 3, beside = false }: { names: string[]; full?: string[]; limit?: number; beside?: boolean }) {
+  if (names.length === 0) return null;
   // The counter takes one of the places (a face always stays), so the group keeps its column's width (R02-9).
   const kept = full.length > limit && !beside ? Math.max(1, limit - 1) : limit;
   const shown = full.slice(0, kept);
@@ -59,7 +56,7 @@ export function Avatars({ names, full = names, limit = 3, named = false, beside 
   return <span className="avatars">
     {shown.map((name, at) => <span key={at} className="avatar" {...tip(name)} aria-hidden="true">{initials(name) || "?"}</span>)}
     {rest.length > 0 && <span className="avatar" {...tip(rest.join(", "))} aria-hidden="true">+{rest.length}</span>}
-    {named ? <span>{names.join(", ")}</span> : <span className="visually-hidden">Assignees: {names.join(", ")}</span>}
+    <span className="visually-hidden">Assignees: {names.join(", ")}</span>
   </span>;
 }
 

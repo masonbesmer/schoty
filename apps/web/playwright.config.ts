@@ -78,7 +78,9 @@ export default defineConfig({
     { name: "qa5-admin", testMatch: "qa5-admin.spec.ts", dependencies: ["qa5-agents"] },
     { name: "qa5-copy", testMatch: "qa5-copy.spec.ts", dependencies: ["qa5-admin"] },
     { name: "qa5-visual", testMatch: "qa5-visual.spec.ts", dependencies: ["qa5-copy"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa5-visual"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa5-visual"] },
+    // The owner's answers of 2026-12-25 (ADR 0198): lists, values changed in place, keys, Move to Done.
+    { name: "qa6-lists", testMatch: "qa6-lists.spec.ts", dependencies: ["qa5-visual"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa6-lists"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa6-lists"] },
   ],
 });
