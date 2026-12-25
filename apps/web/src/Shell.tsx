@@ -234,6 +234,12 @@ const byName = (projects: Project[]) => [...projects].sort((a, b) => a.name.loca
 const shortVersion = (version: string) => { const [release, build] = version.split("+"); return build ? `${release ?? ""} · ${build.slice(0, 7)}` : version; };
 
 /**
+ * Whether Your projects starts unfolded. In the phone menu it starts folded, except on a project's page: unfolded, a dozen
+ * projects put the rest of the menu a screen away, and All projects lists them (P02-022).
+ */
+const projectsStartOpen = (route: Route) => !matchMedia("(max-width: 650px)").matches || Boolean(route.project);
+
+/**
  * The navigator (ADR 0168), one column: the workspace (opens the workspaces), the split New issue button, the areas with
  * the unread count on Inbox and the pending count on Approvals, the issue pages, then the projects with their pages and
  * saved views, and the other views. At the bottom: Settings, the account menu and the server's version.
@@ -247,9 +253,7 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
   const route = useRoute();
   const ahead = useNewIssueAhead();
   const views = useViews();
-  // In the phone menu the projects start folded, except on a project's page: unfolded, a dozen of them put the rest of the
-  // menu a screen away, and All projects lists them (P02-022).
-  const [projectsOpen, setProjectsOpen] = useState(() => !matchMedia("(max-width: 650px)").matches || Boolean(route.project));
+  const [projectsOpen, setProjectsOpen] = useState(() => projectsStartOpen(route));
   // A project's default board is its Board page; other views tied to one project are listed under it, the rest under Views.
   const saved = views.data?.filter((item) => !item.projectDefault) ?? [];
   const readable = new Set(projects.map((item) => item.id));
@@ -355,6 +359,9 @@ function NavigatorOutline({ open, collapsed, badge, account, version, failed = f
   failed?: boolean; badge?: ReactNode; account?: ReactNode; version?: string | undefined;
 }) {
   const shape = navigatorShape();
+  const route = useRoute();
+  // As Sidebar will start, so no placeholder rows show that then vanish. The failure is said in the unfolded group.
+  const projectsOpen = failed || projectsStartOpen(route);
   return <aside className="navigator" id="workspace-nav" aria-label="Workspace navigation" data-open={open} data-collapsed={collapsed}>
     <div className="nav-panel" id="nav-panel">
       <div className="nav-head" inert={!failed}>{badge ?? <button type="button" className="workspace-badge" inert><span className="workspace-tile" /><span className="skeleton-line" /></button>}</div>
@@ -368,9 +375,9 @@ function NavigatorOutline({ open, collapsed, badge, account, version, failed = f
         <hr className="nav-divider" />
         <RowOutline icon="projects" label="All projects" /><RowOutline icon="labels" label="Labels" />
         <hr className="nav-divider" />
-        <div className="nav-group-head"><button type="button" className="nav-group-toggle" aria-expanded="true"><NavIcon name="expand" /><span className="nav-pill">Your projects</span></button>
+        <div className="nav-group-head"><button type="button" className="nav-group-toggle" aria-expanded={projectsOpen}><NavIcon name="expand" /><span className="nav-pill">Your projects</span></button>
           {shape.project && <span className="nav-tool"><NavIcon name="plus" /></span>}</div>
-        {failed ? <p className="muted nav-empty">Projects could not be loaded.</p> : [70, 55, 62].map((width) => <div key={width} className="nav-project-row"><span className="project-tile" /><span className="skeleton-line" style={{ inlineSize: `${String(width)}%` }} /></div>)}
+        {failed ? <p className="muted nav-empty">Projects could not be loaded.</p> : projectsOpen && [70, 55, 62].map((width) => <div key={width} className="nav-project-row"><span className="project-tile" /><span className="skeleton-line" style={{ inlineSize: `${String(width)}%` }} /></div>)}
       </div>
       <div className="nav-foot">
         <span inert><RowOutline icon="settings" label="Settings" /></span>

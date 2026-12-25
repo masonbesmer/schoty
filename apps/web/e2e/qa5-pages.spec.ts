@@ -339,8 +339,14 @@ test("Y3-C2: a form cannot be sent twice while the page it opens gets ready", as
   await expect(page.locator("#dashboard-title")).toHaveText(`Once ${run}`);
   await page.waitForTimeout(800);
   for (const kind of ["views", "dashboards"]) {
-    const all = (await call<{ items: { name: string }[] }>(page, "GET", `${ws}/${kind}?limit=100`)).items;
-    expect(all.filter((item) => item.name === `Once ${run}`), kind).toHaveLength(1);
+    // Oldest first: after the specs before this one the new view is not on the first page.
+    let found = 0, cursor: string | undefined;
+    do {
+      const part = await call<{ items: { name: string }[]; nextCursor?: string | null }>(page, "GET", `${ws}/${kind}?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+      found += part.items.filter((item) => item.name === `Once ${run}`).length;
+      cursor = part.nextCursor ?? undefined;
+    } while (cursor);
+    expect(found, kind).toBe(1);
   }
 });
 
