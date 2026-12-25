@@ -1,19 +1,18 @@
 import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
 import { labelOptions } from "./labels.tsx";
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
-import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { RichText } from "./Activity.tsx";
-import { api, APIError, data, isRefusal, keepaliveFits, message, versionTag } from "./api.ts";
-import { newer, untouched } from "./conflict.ts";
+import { APIError, isRefusal, message } from "./api.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { FieldInputs, fieldChanges, fieldText, namedFields, refusedValues, type FieldValues } from "./CustomFields.tsx";
 import { Value } from "./DatePicker.tsx";
 import { announce } from "./announce.tsx";
 import { CONTROLS } from "./focus.ts";
 import { LazyEditor as DescriptionEditor } from "./chunk.tsx";
-import { imageSource, NotAttached, Relations, trackSave, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
-import { priorityLabel, useAssignable, useKey, useMentionable, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
+import { imageSource, NotAttached, Relations, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
+import type { Save } from "./issueSave.ts";
+import { priorityLabel, useAssignable, useMentionable, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { useLate } from "./late.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
@@ -22,7 +21,8 @@ import { ActivityIcon } from "./icons/activity.tsx";
 import { CalendarIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
 import { useApprovals } from "./IssueMenu.tsx";
 import { DuePopup } from "./NewIssuePopups.tsx";
-import { Avatar, Chip, Dot, priorityOrder } from "./PropertyChip.tsx";
+import { milestoneItems, milestonesFor, priorityItems } from "./propertyItems.tsx";
+import { Avatar, Chip, Dot } from "./PropertyChip.tsx";
 import { SelectPopup } from "./SelectPopup.tsx";
 import { StatusHistory } from "./StatusHistory.tsx";
 import { StatusProperty } from "./Transitions.tsx";
@@ -35,69 +35,6 @@ import { Loading } from "./loading.tsx";
 /** A date as the chips show it ("Dec 12, 2026"), or nothing. */
 const shortDay = (day: string) => day ? formatDay(day) : "";
 
-
-/** The result of one save: done, or a 412 with the version the server holds now. */
-type Outcome = { saved: Issue } | { conflict: number };
-/** `patch` may be made from the issue as it is when the save's turn comes, for a change relative to it (one more assignee). */
-export type Save = (patch: IssuePatch | ((latest: Issue) => IssuePatch), from?: Issue | number, keepalive?: boolean) => Promise<Outcome>;
-
-/** Each issue's saves in this tab: the last one queued, and the versions they made. An issue closed and opened again goes on with them. */
-const saves = new Map<string, { queue: Promise<unknown>; own: Map<number, Issue> }>();
-
-/**
- * Saves one field at a time with If-Match (docs/26, V12-6). Saves run one after another, and each uses the latest version
- * this tab holds, unless `from` says otherwise: the issue the edit started from, or the version number the user agreed to
- * save over. A version made since then by someone else is a conflict only if it changed the same field (`untouched`), and
- * newer versions this tab saved itself do not count, so editing one field while another changes never conflicts. The
- * saved issue goes straight into the cache.
- */
-export function useSave(issue: Issue | undefined, reference: string): Save {
-  const { workspace } = useScope();
-  const key = useKey();
-  const client = useQueryClient();
-  const refresh = useRefresh();
-  // `keepalive` lets a save started as the page goes away finish after it (the description's flush on hide).
-  return (change, from, keepalive = false) => {
-    if (!issue) return Promise.reject(new Error("The issue is still loading."));
-    const line = saves.get(issue.id) ?? { queue: Promise.resolve(), own: new Map<number, Issue>() };
-    saves.set(issue.id, line);
-    const run = line.queue.catch(() => undefined).then(async (): Promise<Outcome> => {
-      const known = () => client.getQueryData<Issue>(key("issue", reference));
-      const latest = newer(known(), issue) ?? issue;
-      let patch = typeof change === "function" ? change(latest) : change;
-      let base = typeof from === "object" ? from : latest;
-      let sent = typeof from === "number" ? from : base.version;
-      // What this tab saved since is what the edit goes on from, not a change by someone else.
-      for (let next = line.own.get(sent + 1); next && sent < latest.version; next = line.own.get(sent + 1)) { sent += 1; base = next; }
-      if (typeof from === "object" && untouched(patch, base, latest)) sent = latest.version;
-      // Each round meets a version made since the last one; someone saving that fast is a conflict to be told about.
-      for (let round = 0; ; round += 1) {
-        const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}", {
-          params: { path: { workspace, issue: latest.id }, header: { "If-Match": versionTag(sent) } }, body: patch, ...(keepalive && keepaliveFits(patch) && { keepalive }),
-        });
-        if (result.response.status !== 412) {
-          const saved = data(result);
-          // A save that changed nothing keeps the version, which may be someone else's: not ours to save over later.
-          if (saved.version !== sent) line.own.set(saved.version, saved);
-          client.setQueryData(key("issue", reference), saved);
-          // Lists, boards and the rest of the view catch up in the background.
-          void refresh();
-          return { saved };
-        }
-        // Read by hand: refetching does nothing for the issue of a card, whose view is closed (P14-001).
-        const fresh = (await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: latest.id } } })).data;
-        if (fresh) client.setQueryData(key("issue", reference), newer(known(), fresh));
-        const current = fresh?.version ?? result.error?.currentVersion ?? latest.version;
-        if (round === 2 || !fresh || typeof from === "number") return { conflict: current };
-        if (typeof change === "function") patch = change(fresh); else if (!untouched(patch, base, fresh)) return { conflict: current };
-        sent = current;
-      }
-    });
-    line.queue = run;
-    trackSave(issue.id, run);
-    return run;
-  };
-}
 
 /** `refused`: the server will not take this value, so sending it again cannot help (R03c-9). */
 type Problem = { conflict: number } | { error: string; refused?: boolean };
@@ -558,7 +495,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const known = usePeople([issue.projectId]);
   const labels = labelOptions(useProjectLabels(issue.projectId).data);
   const milestonesRead = useMilestones(issue.projectId);
-  const milestones = milestonesRead.data?.filter((m) => m.state === "open" || m.id === issue.milestoneId) ?? [];
+  const milestones = milestonesFor(issue, milestonesRead.data);
   const lateMilestones = useLate("milestones", milestonesRead, milestones.length === 0 && !issue.milestoneId);
   const priority = useProperty<Issue["priority"]>(issue, save, (value) => ({ priority: value }));
   const assignees = useProperty<Toggles>(issue, save, (value) => ({ assigneeIds }) => ({ assigneeIds: toggled(assigneeIds, value) }));
@@ -576,12 +513,10 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   // A date the server refused is changed in its own card: the row's button opens it again (R03c-9).
   const change = (date: "Start date" | "Due date") => ({ name: "Change date", open: () => { document.querySelector<HTMLElement>(`#issue-aside [data-prop="${date}"]`)?.click(); } });
   // Select popups (ADR 0089): the same rows as the New issue dialog's chips.
-  const priorityItems = priorityOrder.map((item) => ({ id: item, label: priorityLabel[item] ?? item, icon: item === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={item} /> }));
   const personItems = [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
     .map((person) => ({ ...person, icon: <Avatar name={person.label} />, group: person.id === user ? "Current user" : "Members" }));
   const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.name} /> }));
-  const milestoneItems = [{ id: "", label: "No milestone", icon: <NavIcon name="milestones" /> },
-    ...milestones.map((m) => ({ id: m.id, label: m.state === "closed" ? `${m.name} (closed)` : m.name, icon: <NavIcon name="milestones" /> }))];
+  const milestoneRows = milestoneItems(issue, milestonesRead.data);
   const panel = useRef<HTMLElement>(null);
   const stop = useScrollStop(panel);
   return <aside id="issue-aside" ref={panel} className="issue-aside" aria-label="Properties" tabIndex={stop ? 0 : undefined}>
@@ -595,7 +530,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
       {/* "none" is the empty value (X03): the button shows "Set priority" (nothing read-only); picking "No priority" saves "none". */}
       <Chip label="Priority" text={shownPriority === "none" ? "" : priorityLabel[shownPriority] ?? shownPriority} placeholder={editable ? "Set priority" : "None"} disabled={!editable}
         icon={shownPriority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={shownPriority} />}
-        popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems} selected={[shownPriority]}
+        popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems()} selected={[shownPriority]}
           onPick={(value) => { close(); if (value !== shownPriority) priority.send(value as Issue["priority"]); }} />} />
       {priority.trouble("priority")}
     </Row>
@@ -616,9 +551,9 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     {lateMilestones ?? ((milestones.length > 0 || issue.milestoneId) && <>
       <hr className="prop-divider" />
       <Row>
-        <Chip label="Milestone" text={shownMilestone ? milestoneItems.find((item) => item.id === shownMilestone)?.label ?? "" : ""} placeholder={editable ? "Add milestone" : "None"} disabled={!editable}
+        <Chip label="Milestone" text={shownMilestone ? milestoneRows.find((item) => item.id === shownMilestone)?.label ?? "" : ""} placeholder={editable ? "Add milestone" : "None"} disabled={!editable}
           icon={<NavIcon name="milestones" />}
-          popup={(close) => <SelectPopup label="Milestone" search="Select milestone" items={milestoneItems} selected={[shownMilestone]}
+          popup={(close) => <SelectPopup label="Milestone" search="Select milestone" items={milestoneRows} selected={[shownMilestone]}
             onPick={(value) => { close(); if (value !== shownMilestone) milestone.send(value); }} />} />
         {milestone.trouble("milestone")}
       </Row>

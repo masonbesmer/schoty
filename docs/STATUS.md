@@ -3368,3 +3368,10 @@ a slow connection changes its height once; long answers of the assistant move th
 - Layout shift on the route table is measured on the dev instance after the deploy; the numbers stand in pull request 86.
 
 Next: the operator's review of the decisions; refresh the visual baselines with it.
+
+### 2026-12-25: the owner's answers to the QA pass (pull request 87, on 86)
+- ADR 0196: dialog footers at the right (Cancel, action), ⌘K opens an issue by key, relations show titles.
+- ADR 0197: a project's types and fields in two tables, edited under the row.
+- ADR 0198: saved lists, My issues and All issues as the Issues page's table; status, priority and dates changed in their cells and by the same
+  popups from the menus; arrow keys and J, K, H, L in lists and on boards; Move to Done in a card's menu on touch screens.
+- No server or API change. New browser spec `qa6-lists`; the visual baselines of saved and workspace lists need a refresh.

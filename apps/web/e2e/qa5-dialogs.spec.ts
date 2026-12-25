@@ -57,7 +57,24 @@ test("P14-005, P14-006, P12-015, P12-016, P10-010: every way out of a dialog giv
   const item = await issue(page, `Dialogs ${run}`);
   await page.goto(`/?workspace=${workspace}&issue=${item.key}`);
   const actions = page.getByRole("button", { name: `Actions for ${item.key}`, exact: true });
-  for (const action of ["Change status…", "Assignees…", "Labels…", "Due date…"]) {
+  // The properties with a popup of their own open it from the menu too (ADR 0198); it has no Cancel, since nothing waits for a Save.
+  for (const [action, popup] of [["Change status…", "Status"], ["Priority…", "Priority"], ["Start date…", "Start date"], ["Due date…", "Due date"]] as const) {
+    const layer = page.getByRole("dialog", { name: `${popup}: ${item.key}` });
+    for (const way of ["Escape", "outside", "same"]) {
+      await actions.click();
+      await page.getByRole("menuitem", { name: action, exact: true }).click();
+      await expect(layer).toBeVisible();
+      await expect.poll(() => layer.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+      if (way === "Escape") await page.keyboard.press("Escape");
+      else if (way === "outside") await page.locator(".issue-head").click({ position: { x: 4, y: 4 } });
+      else if (popup.endsWith("date")) await layer.getByRole("button", { name: "Close" }).click();
+      else await layer.getByRole("option", { selected: true }).click();
+      await expect(layer).toHaveCount(0);
+      // A press elsewhere takes the focus with it, as everywhere.
+      if (way !== "outside") await expect(actions, `${popup}, ${way}`).toBeFocused();
+    }
+  }
+  for (const action of ["Assignees…", "Labels…"]) {
     await closesEveryWay(page, actions, async () => {
       await actions.click();
       await page.getByRole("menuitem", { name: action, exact: true }).click();

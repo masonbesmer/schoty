@@ -2,6 +2,7 @@
 
 - Status — Accepted (the owner asked for the redesign on 2026-12-25; the layout was chosen while building it)
 - Date — 2026-12-25
+- Amended by — ADR 0198 (None where no type requires a field)
 - Amends — ADR 0193 (§1 for a page of several lists; its follow-up "one matrix for a project's types and fields"), ADR 0177
   (edits that can be put together), ADR 0022 (types and fields in the web administration)
 - Evidence — findings R07-9, R07-22 and R07b-9 of the QA pass, 2026-12-24

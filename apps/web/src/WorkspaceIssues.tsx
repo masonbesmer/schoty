@@ -67,7 +67,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
   const stands = useStands(drawn, issues.error !== null);
   const clearFilters = () => { setChips([]); focusFilter(); };
   // `data-list` puts the header and the list in the page column from the first frame, whatever is under the header (lists.css).
-  return <section aria-labelledby="workspace-issues-title" data-list="rows" data-waits-new={(waiting && stands) || undefined}>
+  return <section aria-labelledby="workspace-issues-title" data-list="table" data-waits-new={(waiting && stands) || undefined}>
     <ViewHead top title={<h1 id="workspace-issues-title" className="view-project">{title}</h1>}
       tools={!none && <ViewOptions>
         <label className="field"><span>Sort</span>
@@ -84,7 +84,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
     {none && <NoProjects />}
     <Stays ready={!waiting}>{drawn && <NamesMissing missing={missing} />}</Stays>
     {issues.error && <LoadFailed what="The issues" error={issues.error} onRetry={() => issues.refetch()} busy={issues.isFetching} />}
-    {waiting && (stands ? <Loading className="visually-hidden">Loading issues…</Loading> : <SkeletonRows label="Loading issues…" grouped />)}
+    {waiting && (stands ? <Loading className="visually-hidden">Loading issues…</Loading> : <SkeletonRows label="Loading issues…" table />)}
     <Stays ready={!waiting}>
     {drawn && !issues.error && items.length === 0 && (filter
       ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>
@@ -93,7 +93,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
       : mode === "backlog" ? <EmptyState icon="backlog" title="No issues in the backlog.">New issues wait in their project’s backlog until they are moved to its board.</EmptyState>
       : mine ? <EmptyState icon="my-issues" title="Nothing is assigned to you.">Issues assigned to you in any project show here.</EmptyState>
       : <EmptyState icon="all-issues" title="No issues yet.">The issues of every project you can open show here.</EmptyState>)}
-    {drawn && items.length > 0 && <IssueRows issues={items} grouping="status" categories label={title} partial={issues.hasNextPage} />}
+    {drawn && items.length > 0 && <IssueRows layout="table" severalProjects={projects.length > 1} issues={items} grouping="status" categories label={title} partial={issues.hasNextPage} />}
     {drawn && <LoadMore query={issues} rows=".issue-rows .row-title > a" />}
     </Stays>
   </section>;

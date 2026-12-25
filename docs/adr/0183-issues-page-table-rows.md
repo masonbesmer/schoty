@@ -3,7 +3,8 @@
 - Status — Accepted
 - Date — 2026-12-23
 - Amended by — ADR 0189 (Updated age hides while the Updated date shows; chosen custom fields show under the title where
-  their column drops)
+  their column drops);
+  ADR 0198 (saved list views, My issues and All issues too; values are changed in their cells)
 - Amends — ADR 0165 (two-line rows), for the project's Issues page only
 - Evidence — operator review of the Backlog mode of a project whose issues carry few properties: "really wish the
   backlog showed more information about the tickets". Three designs were shown on a seeded instance (a richer second

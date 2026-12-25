@@ -178,11 +178,11 @@ test("a description edit made at the moment an earlier save is answered is saved
   await expect.poll(async () => JSON.stringify((await read(page, item)).description)).toContain("Early and late");
 });
 
-test("P12-006: a field dialog saves over a change of another field, and says what the same field is now", async ({ page, browser }) => {
+test("P12-006: a property's popup saves over a change of another field, and says what the same field is now", async ({ page, browser }) => {
   await signIn(page, browser);
   const item = await make(page, `Menu ${run}`);
   await go(page, `issue=${item.key}`);
-  const dialog = page.locator("dialog[open]");
+  const popup = page.getByRole("dialog", { name: `Priority: ${item.key}` });
   const open = async (action: string) => {
     await page.getByRole("button", { name: `Actions for ${item.key}`, exact: true }).click();
     // Opening an issue that is open already would only add a history entry (P12-019).
@@ -190,18 +190,36 @@ test("P12-006: a field dialog saves over a change of another field, and says wha
     await page.getByRole("menuitem", { name: action, exact: true }).click();
   };
   await open("Priority…");
+  await expect(popup).toBeVisible();
   await mateEdits(item, { title: `Menu again ${run}` });
-  await dialog.getByLabel("Priority").selectOption("high");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toHaveCount(0);
+  await popup.getByRole("option", { name: "High" }).click();
+  await expect(popup).toHaveCount(0);
+  await said(page, `Set the priority of ${item.key} to High.`);
   await open("Priority…");
+  await expect(popup).toBeVisible();
   await mateEdits(item, { priority: "low" });
-  await dialog.getByLabel("Priority").selectOption("urgent");
+  await popup.getByRole("option", { name: "Urgent" }).click();
+  // Not over their choice: it says what they set, and choosing again replaces it.
+  await said(page, `Someone changed the priority of ${item.key} meanwhile. It is now: Low. Choose again to replace it.`);
+  expect((await read(page, item)).priority).toBe("low");
+  await open("Priority…");
+  await popup.getByRole("option", { name: "Urgent" }).click();
+  await said(page, `Set the priority of ${item.key} to Urgent.`);
+  expect((await read(page, item))).toMatchObject({ priority: "urgent", title: `Menu again ${run}` });
+
+  // The dialogs that stay, for several values in one Save, keep the choice open instead.
+  const label = async (name: string) => (await call<{ id: string }>(page, "POST", `${ws}/labels`, { name, projectId: id })).id;
+  const theirs = await label(`theirs-${run}`), mine = await label(`mine-${run}`);
+  const dialog = page.locator("dialog[open]");
+  await open("Labels…");
+  await mateEdits(item, { labelIds: [theirs] });
+  await dialog.getByRole("combobox", { name: "Labels" }).click();
+  await dialog.getByRole("option", { name: `mine-${run}` }).click();
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("It is now: Low.");
+  await expect(dialog.getByRole("alert")).toContainText(`It is now: theirs-${run}.`);
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
-  expect((await read(page, item))).toMatchObject({ priority: "urgent", title: `Menu again ${run}` });
+  expect((await call<{ labelIds: string[] }>(page, "GET", `${ws}/issues/${item.id}`)).labelIds).toEqual([mine]);
 });
 
 test("P19-001, P18-005: project settings keep what is typed while the project changes under them", async ({ page, browser }) => {
@@ -332,10 +350,11 @@ test("P12-002, P12-010, P12-017, P13-008, P14-008: status choices, finished sub-
   await expect(page.locator("#issue-aside")).toBeFocused();
   await page.getByRole("button", { name: `Actions for ${parent.key}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Change status…" }).click();
+  const statuses = page.getByRole("dialog", { name: `Status: ${parent.key}` });
+  await expect(statuses.getByRole("option")).toHaveCount(5);
+  await statuses.getByRole("option", { name: "In progress" }).click();
+  await expect(statuses).toHaveCount(0);
   const dialog = page.locator("dialog[open]");
-  await expect(dialog.getByRole("button", { name: /^Move to /u })).toHaveCount(4);
-  await dialog.getByRole("button", { name: "Move to In progress" }).click();
-  await expect(dialog).toHaveCount(0);
   await expect(page.locator('.issue-aside [data-prop="Status"]')).toContainText("In progress");
 
   await page.getByRole("button", { name: "More actions for the comment by You" }).click();

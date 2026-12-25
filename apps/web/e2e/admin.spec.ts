@@ -53,7 +53,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await page.getByLabel("Use Estimate on Task").check();
   await page.getByRole("button", { name: "Save Task", exact: true }).click();
   // The editor closes and both tables say it (ADR 0197).
-  await expect(page.getByRole("table", { name: "Issue types of Starter" }).getByRole("row", { name: /^Task/u })).toContainText("1 field");
+  await expect(page.getByRole("table", { name: "Issue types of Starter" }).getByRole("row", { name: /^Task (?!settings)/u })).toContainText("1 field");
   await expect(page.getByRole("table", { name: "Fields of Starter" }).getByRole("row", { name: /^Estimate/u }).getByRole("cell", { name: "Task", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Edit Task", exact: true }).click();
   await expect(page.getByLabel("Use Estimate on Task")).toBeChecked();

@@ -277,7 +277,7 @@ function FieldRow({ project, field, configs, version }: { project: Project; fiel
       <td>{name}{!active && <> <span className="chip-off">Inactive</span></>}</td>
       <td>{kindLabel(kind)}</td>
       <td>{used || "Not used"}</td>
-      <td>{typesText(types, edits.base.required)}</td>
+      <td>{typesText(types, edits.base.required) || "None"}</td>
       {/* Read-only, the row says it all. */}
       <td>{configure && <button type="button" id={`edit-use-${id}`} className="quiet" disabled={action.busy && editor.open} aria-expanded={editor.open} aria-controls={editor.open ? panel : undefined}
         onClick={() => { if (editor.open) editor.close(); else editor.show(`${panel}-first`); }}>Edit<span className="visually-hidden"> {name}</span></button>}</td>

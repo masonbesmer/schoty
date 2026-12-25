@@ -1,34 +1,38 @@
 import type { IssuePatch } from "@schoty/sdk";
 import { labelOptions } from "./labels.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { announce } from "./announce.tsx";
 import { focusAfter, focusOn, pageHeading } from "./focus.ts";
 import { clearOf, fit, isShown, onResize, typeAhead, visibleArea } from "./overlay.ts";
-import { isDay, notADay } from "./dates.ts";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { untouched } from "./conflict.ts";
-import { formatDay } from "./time.ts";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { approvalsRead, childrenRead } from "./issueReads.ts";
-import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
-import { useMilestones } from "./Milestones.tsx";
+import { useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { withHeldValue, type Held } from "./fieldSave.ts";
 import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
 import { AttachForm, RelationForm } from "./IssueLinks.tsx";
 import { Picker } from "./Picker.tsx";
+import { PropertyPopup, type PopupPlace, type Property } from "./PropertyPopup.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { ruleReasons } from "./rules.ts";
-import { Transitions, useTransitions } from "./Transitions.tsx";
+import { useTransitions } from "./Transitions.tsx";
 
-type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "start" | "due" | "parent" | "relation" | "files" | "move" | "trash";
-/** `checked` makes the item a menuitemcheckbox (Watch issue); `danger` draws it in the danger colour (Move to trash…). */
-export type Item = { label: string; kind?: Kind; run?: () => void; href?: string; checked?: boolean; danger?: boolean };
+type Kind = "assignees" | "labels" | "parent" | "relation" | "files" | "move" | "trash";
+/**
+ * `kind` opens that action's dialog, `edit` a property's popup, the one its cell or the properties panel opens (ADR 0198).
+ * `checked` makes the item a menuitemcheckbox (Watch issue); `danger` draws it in the danger colour (Move to trash…). An
+ * `extra` item that is `first` stands right under Open, as what is done most from this place (a card on a touch screen).
+ */
+export type Item = { label: string; kind?: Kind; edit?: Property; run?: () => void; href?: string; checked?: boolean; danger?: boolean; first?: boolean };
 /** `anchored`: opened from the "…" button (not at the pointer), so the menu must not cover that button. */
 type Opened = { x: number; y: number; origin: HTMLElement | null; anchored?: boolean };
 /** A dialog keeps the issue as it was when opened, so If-Match names the version the user saw. */
 type Open = { kind: Kind; origin: HTMLElement | null; issue: Issue };
+type Editing = { property: Property; place: PopupPlace; origin: HTMLElement | null };
 
 /**
  * Where focus goes back to: what had it when the menu opened, else this issue's "…" button (a card or row may have
@@ -58,12 +62,16 @@ const changed = (key: string) => new Error(`${key} changed since you opened this
 /**
  * The actions menu of an issue (docs/26, V12-5; ADR 0073): the "…" button, plus `contextProps` that open the
  * same menu on right-click, the context-menu key or Shift+F10 over a card, row or header. Arrow keys move through
- * the menu; Escape closes it and focus goes back where it was. `choose` opens one action's dialog directly. `extra`
- * actions follow the field actions (Move to board in the backlog, ADR 0084).
+ * the menu; Escape closes it and focus goes back where it was. `extra` actions follow the field actions (Move to board in
+ * the backlog, ADR 0084). `edit` opens one property's popup under a control of the row itself (`editing` says which is open,
+ * `popup` its id), and `shown` is the issue with a value just chosen, until the list has read it.
  */
 export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
   const [opened, setOpened] = useState<Opened>();
   const [dialog, setDialog] = useState<Open>();
+  const [editing, setEditing] = useState<Editing>();
+  const [held, setHeld] = useState<Held>();
+  const popup = useId();
   const button = useRef<HTMLButtonElement>(null);
   const open = (x: number, y: number, origin: Element | null, anchored = false) => {
     setOpened({ x, y, origin: origin instanceof HTMLElement ? origin : null, anchored });
@@ -75,6 +83,13 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
   const choose = (kind: Kind, origin: HTMLElement | null) => {
     if (issue) setDialog({ kind, origin, issue });
     setOpened(undefined);
+  };
+  const edit = (property: Property, place: PopupPlace, origin: HTMLElement | null = place instanceof HTMLElement ? place : null) => {
+    if (!issue) return;
+    setOpened(undefined);
+    // Focus is where it goes back to before the popup takes it: the browser returns it there when the popup closes.
+    focusOn(back(origin, issue.id), { preventScroll: true });
+    setEditing({ property, place, origin });
   };
   // Events from the portalled menu and dialogs bubble through React to the card or row; only its own DOM counts.
   const own = (event: { currentTarget: Element; target: EventTarget }) => event.currentTarget.contains(event.target as Node) &&
@@ -101,11 +116,14 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
     }}>…</button>
     : <button type="button" className="quiet menu-button" aria-label="More actions" aria-haspopup="menu" disabled>…</button>;
   const element = issue && <>
-    {opened && <IssueActions issue={issue} extra={extra} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }} />}
+    {opened && <IssueActions issue={issue} extra={extra} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }}
+      onEdit={(property) => { edit(property, opened.anchored && button.current ? button.current : { x: opened.x, y: opened.y }, opened.origin); }} />}
+    {editing && createPortal(<PropertyPopup key={`${editing.property}:${String(editing.place instanceof HTMLElement)}`} id={popup} issue={withHeldValue(issue, held)} property={editing.property} place={editing.place}
+      returnFocus={() => back(editing.origin, issue.id)} hold={setHeld} onClosed={() => { setEditing(undefined); }} />, document.body)}
     {dialog && createPortal(<ActionDialog issue={dialog.issue} kind={dialog.kind} returnFocus={() => back(dialog.origin, dialog.issue.id)}
       onClose={() => { setDialog(undefined); }} />, document.body)}
   </>;
-  return { trigger, element, contextProps, choose };
+  return { trigger, element, contextProps, edit, editing: editing?.property, popup, shown: issue && withHeldValue(issue, held) };
 }
 
 /** Copies text and announces `done`; the clipboard API exists only on secure origins (https or localhost). */
@@ -201,15 +219,15 @@ async function download(workspace: string, issue: Issue) {
   } catch (error) { announce(`Could not download ${issue.key}: ${message(error)}`, { failure: true }); }
 }
 
-function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
-  issue: Issue; extra: Item[]; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void;
+function IssueActions({ issue, extra, at, trigger, onClose, onChoose, onEdit }: {
+  issue: Issue; extra: Item[]; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void; onEdit: (property: Property) => void;
 }) {
   const { workspace, projects } = useScope();
   const route = useRoute();
   const project = projects.find((item) => item.id === issue.projectId);
   const editable = project?.capabilities.mutateIssues ?? false;
   const link = new URL(href({ workspace, issue: issue.key }), location.origin).href;
-  // Five groups with a rule between them (R02-16): open, the properties, this place's own actions with copy and export,
+  // Groups with a rule between them (R02-16): open, on a touch screen what a card is moved by, the properties, this place's own actions with copy and export,
   // structure and files, then moving away and the trash. A group with nothing in it draws no rule.
   const groups: Item[][] = [
     [
@@ -217,13 +235,14 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
       ...(route.issue === issue.key || route.issue === issue.id ? [] : [{ label: "Open", run: () => { navigate({ ...route, issue: issue.key }); } }]),
       { label: "Open in new tab", href: link },
     ],
+    extra.filter((item) => item.first),
     editable ? [
-      { label: "Change status…", kind: "status" }, { label: "Priority…", kind: "priority" }, { label: "Assignees…", kind: "assignees" },
-      { label: "Labels…", kind: "labels" }, { label: "Milestone…", kind: "milestone" },
-      { label: "Start date…", kind: "start" }, { label: "Due date…", kind: "due" },
+      { label: "Change status…", edit: "status" }, { label: "Priority…", edit: "priority" }, { label: "Assignees…", kind: "assignees" },
+      { label: "Labels…", kind: "labels" }, { label: "Milestone…", edit: "milestone" },
+      { label: "Start date…", edit: "start" }, { label: "Due date…", edit: "due" },
     ] : [],
     [
-      ...extra,
+      ...extra.filter((item) => !item.first),
       { label: "Copy key", run: () => { copy(issue.key, `Copied ${issue.key}.`); } },
       { label: "Copy link", run: () => { copy(link, `Copied the link to ${issue.key}.`); } },
       // Export sits in the issue's menu (ADR 0089).
@@ -245,6 +264,7 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
         : <button key={item.label} type="button" role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={item.checked} tabIndex={-1}
           className={item.danger ? "danger" : undefined} onClick={() => {
             if (item.kind) { onChoose(item.kind); return; }
+            if (item.edit) { onEdit(item.edit); return; }
             onClose(true);
             item.run?.();
           }}>{item.label}</button>)}
@@ -337,8 +357,7 @@ export function Menu({ label, at, trigger, onClose, className, children }: {
 }
 
 const titles: Record<Kind, string> = {
-  status: "Change status", priority: "Priority", assignees: "Assignees", labels: "Labels", milestone: "Milestone",
-  start: "Start date", due: "Due date", parent: "Parent", relation: "Add relation", files: "Attach files", move: "Move to project", trash: "Move to trash",
+  assignees: "Assignees", labels: "Labels", parent: "Parent", relation: "Add relation", files: "Attach files", move: "Move to project", trash: "Move to trash",
 };
 
 type Done = (text: string) => Promise<void>;
@@ -352,15 +371,10 @@ function ActionDialog({ issue, kind, returnFocus, onClose }: { issue: Issue; kin
     onClose();
   };
   return <Dialog title={`${titles[kind]}: ${issue.key}`} returnFocus={returnFocus} onClose={onClose}>
-    {kind === "status" && <Transitions issue={issue} onChanged={() => done(`Changed the status of ${issue.key}.`)} />}
     {kind === "trash" && <Trash issue={issue} onDone={done} />}
     {kind === "move" && <Move issue={issue} onDone={done} />}
-    {kind === "priority" && <PriorityForm issue={issue} onDone={done} />}
     {kind === "assignees" && <AssigneesForm issue={issue} onDone={done} />}
     {kind === "labels" && <LabelsForm issue={issue} onDone={done} />}
-    {kind === "milestone" && <MilestoneForm issue={issue} onDone={done} />}
-    {kind === "start" && <DateForm issue={issue} field="startDate" onDone={done} />}
-    {kind === "due" && <DateForm issue={issue} field="dueDate" onDone={done} />}
     {kind === "parent" && <ParentForm issue={issue} onDone={done} />}
     {kind === "relation" && <RelationForm issue={issue} onDone={() => void done("")} />}
     {kind === "files" && <AttachForm issue={issue} onDone={() => void done("")} />}
@@ -405,16 +419,6 @@ function FieldForm({ issue: opened, onDone, change, now, children, submit = "Sav
 const listed = (ids: string[], options: { id: string; label: string }[], unknown: string) => ids.map((id) => options.find((item) => item.id === id)?.label ?? unknown).join(", ") || "none";
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
 
-function PriorityForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
-  const [priority, setPriority] = useState(issue.priority);
-  return <FieldForm issue={issue} onDone={onDone} now={(on) => priorityLabel[on.priority] ?? on.priority} change={(on) => Promise.resolve(priority === on.priority ? undefined
-    : [{ priority }, `Set the priority of ${issue.key} to ${priorityLabel[priority] ?? priority}.`])}>
-    <label className="field"><span>Priority</span><select value={priority} data-autofocus onChange={(event) => { setPriority(event.target.value as Issue["priority"]); }}>
-      {priorities.map((item) => <option key={item} value={item}>{priorityLabel[item]}</option>)}
-    </select></label>
-  </FieldForm>;
-}
-
 function AssigneesForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const [assignees, setAssignees] = useState(issue.assigneeIds);
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
@@ -430,30 +434,6 @@ function LabelsForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   return <FieldForm issue={issue} onDone={onDone} now={(on) => listed(on.labelIds, options, "another label")} change={(on) => Promise.resolve(same(labels, on.labelIds) ? undefined
     : [{ labelIds: labels }, `Updated the labels of ${issue.key}.`])}>
     <Picker inline label="Labels" options={options} selected={labels} onChange={setLabels} />
-  </FieldForm>;
-}
-
-function MilestoneForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
-  const [milestone, setMilestone] = useState(issue.milestoneId ?? "");
-  const milestones = useMilestones(issue.projectId).data?.filter((m) => m.state === "open" || m.id === issue.milestoneId) ?? [];
-  return <FieldForm issue={issue} onDone={onDone} now={(on) => on.milestoneId ? milestones.find((m) => m.id === on.milestoneId)?.name ?? "another milestone" : "no milestone"}
-    change={(on) => Promise.resolve(milestone === (on.milestoneId ?? "") ? undefined
-    : [{ milestoneId: { value: milestone || null } }, `Updated the milestone of ${issue.key}.`])}>
-    <label className="field"><span>Milestone</span><select value={milestone} data-autofocus onChange={(event) => { setMilestone(event.target.value); }}>
-      <option value="">No milestone</option>
-      {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}{m.state === "closed" ? " (closed)" : ""}</option>)}
-    </select></label>
-  </FieldForm>;
-}
-
-/** Start date… and Due date… (a plain date field, the route that works on any screen size, A15-1). */
-function DateForm({ issue, field, onDone }: { issue: Issue; field: "startDate" | "dueDate"; onDone: Done }) {
-  const [day, setDay] = useState(issue[field] ?? "");
-  const name = field === "startDate" ? "start date" : "due date";
-  return <FieldForm issue={issue} onDone={onDone} now={(on) => { const value = on[field]; return value ? formatDay(value) : "no date"; }}
-    change={(on) => day && !isDay(day) ? Promise.reject(new Error(notADay)) : Promise.resolve(day === (on[field] ?? "") ? undefined
-    : [{ [field]: { value: day || null } }, day ? `Set the ${name} of ${issue.key}.` : `Cleared the ${name} of ${issue.key}.`])}>
-    <label className="field"><span>{field === "startDate" ? "Start date" : "Due date"}</span><input type="date" value={day} max="9999-12-31" data-autofocus onChange={(event) => { setDay(event.target.value); }} /></label>
   </FieldForm>;
 }
 

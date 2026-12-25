@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-25 — Values changed in the list, Move to Done (ADR 0198)
+
+- **Web now:** status, priority and dates are changed in a list's cells; a card's menu on touch screens has Move to Done; saved lists, My issues and All issues name the project. No contract change.
+- **iOS today:** its lists open the issue to change a value; a card moves by its "Move to …" actions.
+- **iOS needs**, optional: a quick change of status, priority and dates from a list row (a swipe or long-press menu), and the project's name in lists over several projects.
+
 ## 2026-12-25 — Relation titles and a key in the palette (ADR 0196)
 
 - **Web now:** a relation in the properties shows the other issue's title after its key; ⌘K opens an issue by its key. No contract change; `RelatedIssue.title` was already there.
