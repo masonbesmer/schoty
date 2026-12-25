@@ -22,8 +22,8 @@ every session of the past months in the middle.
    end of the heading row. **In an editor the filled button is the next step.** In an open automation rule or pipeline
    that is Save draft, and Publish once the saved draft has no problems and differs from the live version. In a workflow
    it is Save draft, and Publish while its preview is open and nothing is typed. The other of the two is outlined, and
-   so are the create buttons of a project's lists. Save project is filled on the same page, but thousands of pixels
-   away.
+   so are the create buttons of a project's lists and the Save of an editor that opens under a row (ADR 0197). Save
+   project is filled on the same page, but screens away.
 2. **Outside Settings a create form that is always open has an outlined submit** (Dashboards, Labels, `/admin`).
 3. **Create submits a form that makes an object; Add attaches or adds a part.** So: Create provider, agent profile,
    connection, type, label; Add column, stage, repository, relation.
@@ -56,7 +56,8 @@ every session of the past months in the middle.
 ## Alternatives not taken
 
 - Create forms in dialogs behind a button (13 forms, about 23 call sites in the specs): follow-up.
-- A section navigation on Account, one matrix for a project's types and fields, a picture of the workflow: follow-ups.
+- A section navigation on Account, a picture of the workflow: follow-ups. One matrix for a project's types and fields:
+  became two tables with editors under the rows (ADR 0197).
 - Readable sentences for audit codes, and automation faults in the words of the page: the first is a question for the
   operator, the second is in the server.
 - App-styled messages for an invalid email instead of the browser's: it belongs to every form and needs its own

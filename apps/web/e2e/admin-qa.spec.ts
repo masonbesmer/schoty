@@ -71,6 +71,7 @@ test("A07-3: a custom issue type can be added to a project from its settings", a
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project.id}`);
   const types = page.locator("section[aria-labelledby=types-title]");
   await types.getByRole("button", { name: `Add Incident ${run} to Types ${run}` }).click();
+  // It opens at once, to choose its fields (ADR 0197).
   await expect(types.getByRole("group", { name: `Incident ${run} settings` })).toBeVisible();
   await expect(types.getByRole("button", { name: `Add Incident ${run} to Types ${run}` })).toHaveCount(0);
   const configured = await call<{ items: { type: { key: string }; active: boolean }[] }>(page, "GET", `/workspaces/${workspace}/projects/${project.id}/issue-types`);

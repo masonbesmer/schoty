@@ -1,21 +1,24 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Dialog, DialogActions } from "../Dialog.tsx";
 import { api, data, pages, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
 import { Alert, fieldError, Form, FormError, val } from "../forms.tsx";
 import { announce } from "../announce.tsx";
 import { ask } from "../confirm.tsx";
-import { href, navigate } from "../route.ts";
-import { isWorkspaceAdmin, useKey, useScope, type SavedView } from "../issues.ts";
-import { counted } from "../naming.ts";
+import { useLeaveGuard } from "../leave.ts";
+import { follow, href, useRoute } from "../route.ts";
+import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { fromZonedInput, toZonedInput } from "../time.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { TableScroll } from "../Table.tsx";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { PageLoading } from "../loading.tsx";
 import { DownIcon, UpIcon } from "../icons/settings.tsx";
+import { cut } from "../tooltip.ts";
+import { changeSummary, offWarnings } from "./fieldChange.ts";
+import { fieldFacts } from "./fieldFacts.ts";
 import { useFirstLoad } from "./firstLoad.ts";
 
 type Field = components["schemas"]["FieldDefinition"];
@@ -30,7 +33,7 @@ export const fieldKinds: { kind: FieldKind; label: string }[] = [
   { kind: "single-select", label: "Single choice" }, { kind: "multi-select", label: "Multiple choice" },
   { kind: "user", label: "Person" }, { kind: "multi-user", label: "People" },
 ];
-const kindLabel = (kind: FieldKind) => fieldKinds.find((item) => item.kind === kind)?.label ?? kind;
+export const kindLabel = (kind: FieldKind) => fieldKinds.find((item) => item.kind === kind)?.label ?? kind;
 const isSelect = (kind: FieldKind) => kind === "single-select" || kind === "multi-select";
 
 /** Workspace field definitions; only owners and admins may list them, so others pass `enabled: false`. */
@@ -70,7 +73,8 @@ export function useIssueTypes() {
   });
 }
 
-function useConfigRefresh() {
+/** Refreshes admin data and every workspace query, since types, fields and workflows change boards and lists. */
+export function useConfigRefresh() {
   const client = useQueryClient();
   const { user, workspace } = useScope();
   return () => client.invalidateQueries({ queryKey: ["schoty", user, workspace] });
@@ -84,11 +88,15 @@ function IssueTypes() {
   return <section className="panel" aria-labelledby="types-admin">
     {action.dialog}
     <h2 id="types-admin">Issue types</h2>
+    <p className="instruction">The kinds of issues the workspace has. Which of them a project uses, and with which workflow and fields, is set in <ProjectsLink />.</p>
     {types.error && <LoadFailed what="The issue types" error={types.error} busy={types.isFetching} onRetry={() => types.refetch()} />}
     {types.isPending && <PageLoading>Loading issue types…</PageLoading>}
     {types.data && <>
-    <ul className="records">{[...types.data].sort((a, b) => a.settings.name.localeCompare(b.settings.name)).map((type) =>
-      <TypeName key={`${type.key}:${String(type.version)}`} type={type} action={action} />)}</ul>
+    {types.data.length === 0 && <p className="muted">No issue types yet.</p>}
+    {types.data.length > 0 && <TableScroll label="Issue type list" actions cards><table className="issues setup">
+      <thead><tr><th scope="col">Name</th><th scope="col">Key</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>{[...types.data].sort((a, b) => a.settings.name.localeCompare(b.settings.name)).map((type) => <TypeRow key={type.key} type={type} />)}</tbody>
+    </table></TableScroll>}
     <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
       action.run(async () => {
         const name = val(fields, "name").trim();
@@ -109,26 +117,56 @@ function IssueTypes() {
   </section>;
 }
 
-/** One issue type: its name, and the key that never changes. Rename is on once the name differs (P18-018). */
-function TypeName({ type, action }: { type: components["schemas"]["IssueTypeDefinition"]; action: ReturnType<typeof useAdminAction> }) {
+/** Where projects choose their types and fields. */
+function ProjectsLink() {
+  const { workspace } = useScope();
+  const to = { workspace, settings: "projects" };
+  return <a href={href(to)} onClick={(event) => { follow(event, to); }}>Settings › Projects</a>;
+}
+
+/** One issue type: its name, the key that never changes, and a form under it for another name (P18-018, ADR 0197). */
+function TypeRow({ type }: { type: components["schemas"]["IssueTypeDefinition"] }) {
   const { workspace } = useScope();
   const refresh = useConfigRefresh();
-  const [name, setName] = useState(type.settings.name);
-  const next = name.trim();
-  return <li><Form className="inline-form" action={action} fieldset={false} submit={() => {
-    action.run(async () => {
-      data(await api.PUT("/workspaces/{workspace}/issue-types/{typeId}", {
-        params: { path: { workspace, typeId: type.key }, header: { "If-Match": versionTag(type.version) } }, body: { name: next, icon: type.settings.icon },
-      }));
-      await refresh();
-      announce(`${type.settings.name} renamed to ${next}.`);
-    });
-  }}>
-    <label className="field"><span>Name of {type.settings.name} <span className="muted">(key <code>{type.key}</code>)</span></span>
-      <input name="name" value={name} required maxLength={100} onChange={(event) => { setName(event.target.value); }} /></label>
-    <FormError />
-    <button type="submit" className="secondary" disabled={action.busy || !next || next === type.settings.name}>Rename<span className="visually-hidden"> {type.settings.name}</span></button>
-  </Form></li>;
+  const action = useAdminAction();
+  const route = useRoute();
+  const [name, setName] = useState<string>();
+  const { name: stored, icon } = type.settings;
+  const next = name?.trim();
+  const button = `rename-type-${type.key}`, input = `type-name-${type.key}`;
+  const dirty = next !== undefined && next !== stored;
+  const detail = `The new name of ${stored} is not saved.`;
+  useLeaveGuard(dirty, { title: "Leave without saving?", detail }, (to) => to.workspace === route.workspace && to.settings === route.settings);
+  const shut = () => { action.clear(); setName(undefined); focusSoon(button); };
+  const close = () => { if (dirty) ask({ title: "Discard your changes?", detail, action: "Discard changes" }, shut); else shut(); };
+  return <Fragment>
+    <tr>
+      <td>{stored}</td><td><code>{type.key}</code></td>
+      <td><button type="button" id={button} className="quiet" disabled={action.busy} aria-expanded={name !== undefined} aria-controls={name === undefined ? undefined : `${button}-form`}
+        onClick={() => { if (name === undefined) { setName(stored); focusSoon(input); } else close(); }}>Rename<span className="visually-hidden"> {stored}</span></button></td>
+    </tr>
+    {name !== undefined && <tr className="detail-row"><td colSpan={3}>
+      <Form id={`${button}-form`} className="row-editor" aria-label={`Rename ${stored}`} action={action} onKeyDown={(event) => { if (event.key === "Escape" && !action.busy) { event.preventDefault(); event.stopPropagation(); close(); } }} submit={() => {
+        if (!dirty) { shut(); return; }
+        action.run(async () => {
+          data(await api.PUT("/workspaces/{workspace}/issue-types/{typeId}", {
+            params: { path: { workspace, typeId: type.key }, header: { "If-Match": versionTag(type.version) } }, body: { name: next, icon },
+          }));
+          await refresh();
+          shut();
+          announce(`${stored} renamed to ${next}.`);
+        });
+      }}>
+        <label className="field"><span>Name</span><input id={input} name="name" value={name} required maxLength={100} onChange={(event) => { setName(event.target.value); }} /></label>
+        <FormError />
+        <div className="actions">
+          <button type="submit" className="secondary">Save name</button>
+          <button type="button" className="secondary" onClick={close}>Cancel</button>
+        </div>
+      </Form>
+      {action.dialog}
+    </td></tr>}
+  </Fragment>;
 }
 
 function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () => void }) {
@@ -183,9 +221,9 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
         Applying it clears those values. Nothing changes until you confirm.</p>
       {pending.keys.length > 0 && <p>Issues that lose their value: {pending.keys.join(", ")}
         {pending.preview.issueIds.length > pending.keys.length && ` and ${String(pending.preview.issueIds.length - pending.keys.length)} more (deleted or beyond the first ${String(shownIssues)})`}.</p>}
-      <div className="actions">
-        <button className="danger-fill" disabled={action.busy} onClick={() => { action.run(() => apply(pending.input, pending.preview)); }}>Clear values and apply</button>
-        <button className="secondary" onClick={() => { setPending(undefined); }}>Back</button>
+      <div className="actions dialog-actions">
+        <button type="button" className="secondary" onClick={() => { setPending(undefined); }}>Back</button>
+        <button type="button" className="danger-fill" disabled={action.busy} onClick={() => { action.run(() => apply(pending.input, pending.preview)); }}>Clear values and apply</button>
       </div>
       <Alert>{action.error}</Alert>
     </div>}
@@ -254,7 +292,7 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
         }}>Add choice</button>
       </fieldset>}
       <label className="check"><input type="checkbox" name="active" defaultChecked={field?.definition.active ?? true} /> Active
-        <span className="muted"> (an inactive field takes no new values and leaves filters and grouping; issues keep its values)</span></label>
+        <span className="muted"> (an inactive field takes no new values and leaves filters, grouping and defaults; issues still show a value they have, and it can be cleared)</span></label>
       <FormError />
       <DialogActions><button type="submit">{field ? "Review and save" : "Create field"}</button></DialogActions>
     </Form>
@@ -267,26 +305,8 @@ const boundInput: Record<string, string> = { integer: "text", decimal: "text", d
 
 const shownIssues = 20;
 
-/** "This change doesn’t fit 1 stored issue value." (A07-6) */
-export function changeSummary(values: number, defaults: number) {
-  const parts = [values > 0 && counted(values, "stored issue value"), defaults > 0 && counted(defaults, "default")].filter(Boolean);
-  return `This change doesn’t fit ${parts.join(" and ")}.`;
-}
-
 /** The saved views the caller can read. */
 const savedViews = (workspace: string) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/views", { params: { path: { workspace }, query: cursor ? { cursor } : {} } })));
-
-/** What turning a field off does to the saved views that use it: filters match nothing, groups and columns go (A07-4, P18-008). */
-export function offWarnings(views: Pick<SavedView, "name" | "query" | "display">[], field: string): string[] {
-  const say = (used: typeof views, one: string, many: string, then: string) => used.length === 0 ? []
-    : [`${used.length === 1 ? "The saved view" : `${String(used.length)} saved views`} ${used.map((view) => `“${view.name}”`).join(", ")} ${used.length === 1 ? one : many}${then}`];
-  const until = " until the field is active again.";
-  const filters = views.filter((view) => JSON.stringify(view.query ?? {}).includes(field));
-  const groups = views.filter((view) => view.display.grouping === "field" && view.display.groupFieldId === field);
-  const columns = views.filter((view) => view.display.fieldColumns?.includes(field));
-  return [...say(filters, "filters", "filter", ` on it and will show no issues${until}`), ...say(groups, "groups", "group", ` by it and will show ${groups.length === 1 ? "its" : "their"} issues ungrouped${until}`),
-    ...say(columns, "shows", "show", ` it and will leave it out${until}`)];
-}
 
 /** The keys of the first issues a field change clears (ADR 0015 lists them by ID); a trashed one may not be readable. */
 async function issueKeys(workspace: string, ids: string[]) {
@@ -298,27 +318,25 @@ async function issueKeys(workspace: string, ids: string[]) {
 }
 
 function Fields() {
-  const { workspace } = useScope();
   const fields = useFields();
   const [editing, setEditing] = useState<Field | "new">();
   return <section className="panel" aria-labelledby="fields-admin">
     <h2 id="fields-admin">Custom fields</h2>
     {/* ADR 0015 keeps fields and their values (A07b-5); names are unique in any letter case (ADR 0122, A07b-2). */}
-    <p className="instruction">Field names are unique, in any letter case. A field can’t be deleted, since issues keep its values:
-      turn off Active to hide it from new values, filters, grouping and defaults. Issues still show a value they have, and it can be cleared.
-      Rename an inactive field to use its name again.</p>
-    <p className="instruction">A new field shows on issues once a project uses it: in{" "}
-      <a href={href({ workspace, settings: "projects" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "projects" }); }}>Settings › Projects</a>,
-      open the project and tick Used for each issue type.</p>
+    <p className="instruction">A new field shows on issues once a project uses it: open the project in <ProjectsLink /> and choose its issue types.
+      A field can’t be deleted, since issues keep its values: edit it and turn off Active to stop offering it. Names are unique, in any letter case; rename an inactive field to use its name again.</p>
     {fields.error && <LoadFailed what="The fields" error={fields.error} busy={fields.isFetching} onRetry={() => fields.refetch()} />}
     {fields.isPending && <PageLoading>Loading fields…</PageLoading>}
-    {fields.data && fields.data.length > 0 && <TableScroll label="Field list" actions cards><table className="issues">
-      <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">State</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-      <tbody>{fields.data.map((field) => <tr key={field.id}>
-        <td>{field.definition.name}</td><td>{kindLabel(field.definition.kind)}</td>
-        <td>{field.definition.active ? "Active" : "Inactive"}</td>
-        <td><button id={`edit-field-${field.id}`} className="secondary" onClick={() => { setEditing(field); }}>Edit<span className="visually-hidden"> {field.definition.name}</span></button></td>
-      </tr>)}</tbody>
+    {fields.data && fields.data.length > 0 && <TableScroll label="Field list" actions cards><table className="issues setup">
+      <thead><tr><th scope="col">Name</th><th scope="col" className="kind">Kind</th><th scope="col">Takes</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>{fields.data.map((field) => {
+        const facts = fieldFacts(field.definition);
+        return <tr key={field.id} className={field.definition.active ? undefined : "off"}>
+          <td>{field.definition.name}{!field.definition.active && <> <span className="chip-off">Inactive</span></>}</td><td>{kindLabel(field.definition.kind)}</td>
+          <td>{facts && <span className="setup-facts" {...cut(facts)}>{facts}</span>}</td>
+          <td><button id={`edit-field-${field.id}`} className="quiet" onClick={() => { setEditing(field); }}>Edit<span className="visually-hidden"> {field.definition.name}</span></button></td>
+        </tr>;
+      })}</tbody>
     </table></TableScroll>}
     {fields.data?.length === 0 && <p className="muted">No custom fields yet.</p>}
     {fields.data && <button id="new-field" className="secondary" onClick={() => { setEditing("new"); }}>New field</button>}

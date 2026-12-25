@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { changeSummary } from "./admin/Config.tsx";
+import { changeSummary } from "./admin/fieldChange.ts";
 
 test("the field-change preview counts in plain grammar (A07-6)", () => {
   expect(changeSummary(1, 0)).toBe("This change doesn’t fit 1 stored issue value.");

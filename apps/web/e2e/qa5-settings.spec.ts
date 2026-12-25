@@ -104,6 +104,39 @@ test("P18-001 to P18-003: the Status popup says what a transition needs and asks
   await page.keyboard.press("Escape");
 });
 
+test("ADR 0197: a field is turned on for several types at once, beside a type that is being edited, and edits are not lost", async () => {
+  const extra = `Extra ${run}`;
+  await call(page, "POST", `${ws}/fields`, { name: extra, kind: "short-text", active: true });
+  await settings();
+  const row = page.getByRole("table", { name: `Fields of ${name}` }).getByRole("row", { name: new RegExp(`^${extra}`, "u") });
+  await expect(row).toContainText("Not used");
+  await page.getByRole("button", { name: "Edit Bug", exact: true }).click();
+  await expect(page.getByLabel("Bug accepts new issues")).toBeFocused();
+  await page.getByLabel(`Use Points ${run} on Bug`).check();
+  await page.getByRole("button", { name: `Edit ${extra}`, exact: true }).click();
+  const use = page.getByRole("group", { name: `Use of ${extra}` });
+  await expect(use.getByRole("checkbox").first()).toBeFocused();
+  await use.getByLabel(`Use ${extra} on Bug`).check();
+  await use.getByLabel(`Required: ${extra} on Epic`).check();
+  // A required field is a used one.
+  await expect(use.getByLabel(`Use ${extra} on Epic`)).toBeChecked();
+  // Escape asks, and Cancel keeps the ticks.
+  await page.keyboard.press("Escape");
+  const question = page.getByRole("dialog", { name: "Discard your changes?" });
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: `Save ${extra}`, exact: true }).click();
+  await said(`${extra} saved.`);
+  await expect(row).toContainText("Bug, Epic");
+  await expect(page.getByRole("button", { name: `Edit ${extra}`, exact: true })).toBeFocused();
+  // The open editor of Bug takes the new field in and keeps its own tick: nothing to choose between.
+  await expect(page.getByRole("group", { name: "Bug settings" }).getByLabel(`Use ${extra} on Bug`)).toBeChecked();
+  await expect(page.getByLabel(`Use Points ${run} on Bug`)).toBeChecked();
+  await expect(page.getByRole("button", { name: "Save my edits over the newer version" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Save Bug", exact: true }).click();
+  await said("Bug saved.");
+  await expect(page.getByRole("table", { name: `Issue types of ${name}` }).getByRole("row", { name: /^Bug/u })).toContainText("2 fields");
+});
+
 test("P18-004: quick add reaches a status behind another of its category, or says what stops it", async () => {
   await go(page, `project=${id}&tab=issues`);
   const add = async (status: string) => {
@@ -351,7 +384,10 @@ test("P19-003, P19-016: an archived project's settings are read-only, and erasin
   await call(page, "POST", `${ws}/projects/${id}/archive`, undefined, await projectTag());
   await settings();
   await expect(page.getByText(`${name} is archived. Restore it under General`)).toBeVisible();
-  for (const button of ["New template", "Create rule", "Create pipeline", "New milestone", "Save Task"]) await expect(page.getByRole("button", { name: button, exact: true })).toHaveCount(0);
+  for (const button of ["New template", "Create rule", "Create pipeline", "New milestone", "Save Task", "Edit Task", `Edit Points ${run}`]) await expect(page.getByRole("button", { name: button, exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "View Task", exact: true }).click();
+  await expect(page.getByLabel(`Use Points ${run} on Task`)).toBeDisabled();
+  await page.getByRole("button", { name: "Close Task", exact: true }).click();
   await page.getByRole("button", { name: `View Pipe ${run}` }).click();
   await expect(page.getByLabel("Pipeline name", { exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Delete project" }).click();

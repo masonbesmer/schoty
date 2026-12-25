@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useEdits } from "./edits.ts";
+import { rebase, useEdits } from "./edits.ts";
 
 // What a workflow's draft form does with a version it did not expect (admin/Workflows.tsx).
 type Draft = { name: string; def: { statuses: string[] } };
@@ -51,4 +51,12 @@ it("holds on to what is typed when the draft is gone", () => {
   type(draft("Flow", "Mine"));
   held(0, draft("Flow"));
   expect(now()).toEqual({ value: draft("Flow", "Mine"), version: 4, behind: false, missed: false });
+});
+
+it("puts both changes together where the form can, and otherwise asks", () => {
+  const state = { version: 1, base: ["a"], value: ["a", "mine"] };
+  const merge = (_base: string[], mine: string[], theirs: string[]) => theirs.includes("no") ? undefined : [...theirs, ...mine.filter((item) => !theirs.includes(item))];
+  expect(rebase(state, 2, ["a", "theirs"], merge)).toEqual({ version: 2, base: ["a", "theirs"], value: ["a", "theirs", "mine"] });
+  expect(rebase(state, 2, ["no"], merge)).toBe(state);
+  expect(rebase(state, 2, ["a", "theirs"])).toBe(state);
 });
