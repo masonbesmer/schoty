@@ -9,6 +9,7 @@ import (
 
 // ADR 0093: open transitions, the workflow setting, status history and the issue creator.
 func TestOpenTransitionsAndStatusHistory(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, other, ownerID := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")

@@ -19,6 +19,7 @@ import (
 // any case, shortened to 100 characters) and a new version. Other workspaces and unique names are untouched.
 // Afterwards a name differing only in case is refused by the index; Down drops it and keeps the new names.
 func TestFieldNamesMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

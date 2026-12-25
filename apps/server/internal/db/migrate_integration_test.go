@@ -12,6 +12,7 @@ import (
 
 // An older binary must not run against a schema a newer release migrated (docs/09).
 func TestMigrateRefusesNewerSchema(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	if err := db.Migrate(t.Context(), d.Owner); err != nil {
 		t.Fatalf("re-running migrations at the latest version: %v", err)
@@ -28,6 +29,7 @@ func TestMigrateRefusesNewerSchema(t *testing.T) {
 // Migrate grants the app role River's functions only; a function revoked from PUBLIC
 // stays out of the app's reach unless its migration grants it (V9 AZ-2).
 func TestMigrateGrantsOnlyRiverFunctions(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	if _, err := d.Owner.Exec(t.Context(), `CREATE FUNCTION owner_only() RETURNS int LANGUAGE sql AS 'SELECT 1';
 		REVOKE ALL ON FUNCTION owner_only() FROM PUBLIC`); err != nil {

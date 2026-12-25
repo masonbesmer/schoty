@@ -14,6 +14,7 @@ import (
 )
 
 func TestNotificationEmail(t *testing.T) {
+	t.Parallel()
 	sink, err := mailtest.Start()
 	if err != nil {
 		t.Fatal(err)
@@ -110,6 +111,7 @@ func TestNotificationEmail(t *testing.T) {
 
 // Without SMTP nothing is queued or sent, and clients are told email is unavailable.
 func TestNotificationEmailDisabled(t *testing.T) {
+	t.Parallel()
 	db, owner, a, _, _ := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")

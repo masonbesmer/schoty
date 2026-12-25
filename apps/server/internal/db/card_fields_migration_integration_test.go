@@ -15,6 +15,7 @@ import (
 
 // A view that chose its card fields before milestone and children were choices keeps showing both.
 func TestCardFieldsMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

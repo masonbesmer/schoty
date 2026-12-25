@@ -101,6 +101,7 @@ func wantTwoFactorRequired(t *testing.T, c *client, method, path string) {
 }
 
 func TestWorkspaceTwoFactorPolicy(t *testing.T) {
+	t.Parallel()
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	recv := startReceiver(t)
@@ -267,6 +268,7 @@ func TestWorkspaceTwoFactorPolicy(t *testing.T) {
 // Live Activity tokens (remove), leaving (DELETE of their own membership, walked here with
 // another id), and the two signed webhooks (not people).
 func TestTwoFactorPolicyCoversEveryWorkspaceRoute(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, ownerID := bootServer(t, httpserver.Deps{Push: testSender(t, startFakeAPNs(t), startFakeAPNs(t))})
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	personal, _ := issueRequest(t, member, 201, "POST", a+"/me/api-tokens", fieldObject{"name": "laptop", "scopes": []string{"issues:read"}}, "", "")
@@ -333,6 +335,7 @@ func TestTwoFactorPolicyCoversEveryWorkspaceRoute(t *testing.T) {
 
 // An open stream learns of the policy from the workspace event, not the heartbeat.
 func TestTwoFactorPolicyClosesStreamPromptly(t *testing.T) {
+	// Serial (ADR 0200): asserts the stream closes within 2 s.
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	_, owner, a, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 30 * time.Second})
@@ -349,6 +352,7 @@ func TestTwoFactorPolicyClosesStreamPromptly(t *testing.T) {
 // Refused people get no notifications in any channel; queued email and push are dropped at
 // delivery; after enrolling the next one arrives.
 func TestTwoFactorPolicyWithholdsNotifications(t *testing.T) {
+	t.Parallel()
 	sink, err := mailtest.Start()
 	if err != nil {
 		t.Fatal(err)
@@ -421,6 +425,7 @@ func TestTwoFactorPolicyWithholdsNotifications(t *testing.T) {
 
 // V77-F3: an approval by a person the two-factor policy refuses does not count.
 func TestTwoFactorPolicyRefusedApprovals(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	alice, aliceID := registerWorkspaceMember(t, owner, workspace, "alice@example.test", "member")
@@ -448,6 +453,7 @@ func TestTwoFactorPolicyRefusedApprovals(t *testing.T) {
 // V77-F2: automation rules and recurrences do not act as an owner the two-factor policy
 // refuses; they stop with reason owner_two_factor.
 func TestTwoFactorPolicyStopsOwnersRules(t *testing.T) {
+	t.Parallel()
 	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32)}
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
 	svc := tenancy.New(d.App)

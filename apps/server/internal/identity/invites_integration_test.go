@@ -15,6 +15,7 @@ import (
 )
 
 func TestInviteLifecycle(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	ctx := context.Background()
@@ -79,6 +80,7 @@ func TestInviteLifecycle(t *testing.T) {
 }
 
 func TestAdminPasswordResetSignsOutEverywhere(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	ctx := context.Background()
@@ -116,6 +118,7 @@ func TestAdminPasswordResetSignsOutEverywhere(t *testing.T) {
 // A01-7, ADR 0134: the host CLI resets the sole administrator's lost password. It signs the
 // account out at once, audits without an actor, and the token works once at /reset.
 func TestHostPasswordReset(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	ctx := context.Background()

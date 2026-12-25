@@ -15,6 +15,7 @@ import (
 
 // Service identities and API tokens (V4-1, ADR 0044).
 func TestServiceIdentitiesAndTokens(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, workspaceB, ownerID := bootServer(t, httpserver.Deps{})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
@@ -164,6 +165,7 @@ func TestServiceIdentitiesAndTokens(t *testing.T) {
 
 // Automation rules may run as a service identity; losing access disables the rule.
 func TestAutomationRunAs(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
@@ -215,6 +217,7 @@ func TestAutomationRunAs(t *testing.T) {
 // another workspace's service identity, and a service user left without an identity
 // can be removed.
 func TestTokenRevocationAndImportedServiceUsers(t *testing.T) {
+	t.Parallel()
 	storage, err := attachment.Open(t.TempDir(), 1<<20, 8<<20)
 	if err != nil {
 		t.Fatal(err)

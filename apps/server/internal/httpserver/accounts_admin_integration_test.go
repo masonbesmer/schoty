@@ -18,6 +18,7 @@ import (
 // ADR 0081: soft delete of workspaces and projects, instance administrators managing
 // people, and changing one's own password without email.
 func TestSoftDeleteAndAccountAdministration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := context.Background()
 	ids := identity.New(d.App)

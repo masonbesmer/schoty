@@ -19,6 +19,7 @@ import (
 // filter was edited stays as it was; new default boards are created with it. Down restores the three-column
 // functions and leaves boards as they are.
 func TestDefaultBoardCanceledMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

@@ -117,6 +117,7 @@ func oidcService(t *testing.T, d *dbtest.DB, idp *fakeIdP) *identity.Service {
 }
 
 func TestOIDCExplicitLinkingAndLogin(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := context.Background()
 	idp := newIdP(t)
@@ -197,6 +198,7 @@ func TestOIDCExplicitLinkingAndLogin(t *testing.T) {
 }
 
 func TestOIDCRejectsForgedTokens(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := context.Background()
 	idp := newIdP(t)
@@ -237,6 +239,7 @@ func TestOIDCRejectsForgedTokens(t *testing.T) {
 }
 
 func TestSafeNext(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"/board": "/board", "/workspaces/a/board?view=1#x": "/workspaces/a/board?view=1#x", "": "/",
 		"//evil.example": "/", "https://evil.example": "/", "/\\evil": "/", "/a\r\nSet-Cookie: x": "/",
@@ -249,6 +252,7 @@ func TestSafeNext(t *testing.T) {
 }
 
 func TestOIDCProvisioningLinkingAndGroups(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := context.Background()
 	idp := newIdP(t)

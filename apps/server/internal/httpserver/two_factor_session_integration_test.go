@@ -75,6 +75,7 @@ func loginWithCode(t *testing.T, srv *client, email string, body map[string]stri
 // an instance admin's password reset; a passkey sign-in or a completed TOTP or recovery code
 // step is admitted.
 func TestTwoFactorPolicyCountsHowSessionsSignedIn(t *testing.T) {
+	t.Parallel()
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	d, owner, a, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: time.Minute})
@@ -197,6 +198,7 @@ func TestTwoFactorPolicyCountsHowSessionsSignedIn(t *testing.T) {
 // AZ-3: a person the policy has just refused cannot join presence before the next delivery
 // pass notices.
 func TestTwoFactorPolicyRefusesPresence(t *testing.T) {
+	t.Parallel()
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	d, owner, a, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: time.Minute})
@@ -220,6 +222,7 @@ func TestTwoFactorPolicyRefusesPresence(t *testing.T) {
 
 // AZ-1: a public board stops when its publisher is refused by the policy.
 func TestPublicBoardStopsWhenPublisherIsRefused(t *testing.T) {
+	t.Parallel()
 	_, owner, a, _, _ := bootServer(t, httpserver.Deps{PublicBoards: true})
 	admin, _ := registerWorkspaceMember(t, owner, a, "admin@example.test", "admin")
 	eng := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
@@ -247,6 +250,7 @@ func TestPublicBoardStopsWhenPublisherIsRefused(t *testing.T) {
 // without it; a stolen password alone could otherwise replace the factor. Other people's
 // accounts and second-factor sessions are unaffected.
 func TestAdminSelfFactorChangeNeedsSecondFactor(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, _ := bootServer(t, httpserver.Deps{})
 	admin, adminID := registerWorkspaceMember(t, owner, a, "second-admin@example.test", "member")
 	_, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")

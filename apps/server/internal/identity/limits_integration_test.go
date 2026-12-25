@@ -18,6 +18,7 @@ import (
 // Argon2id slot is held, so a hash would block until the deadline), and the three endpoints
 // share a per-address limit.
 func TestCredentialLinksCheckedBeforeHashing(t *testing.T) {
+	// Serial (ADR 0200): holds every Argon2id slot of the process.
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	held, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -80,6 +81,7 @@ func TestCredentialLinksCheckedBeforeHashing(t *testing.T) {
 // ID-4: attempts are reserved before the hash, so parallel guesses cannot exceed the
 // per-account-and-address limit (5), and a successful sign-in gives its attempt back.
 func TestParallelLoginGuessesStayWithinLimits(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	ctx := context.Background()
@@ -128,6 +130,7 @@ func TestParallelLoginGuessesStayWithinLimits(t *testing.T) {
 // ID-5: re-authentication failures are capped at 30 an hour and count toward the account's
 // sign-in cap; successes are given back.
 func TestReauthenticationLongWindowCap(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	ctx := context.Background()
@@ -166,6 +169,7 @@ func TestReauthenticationLongWindowCap(t *testing.T) {
 // A02-9: confirming the right password does not use up the 5-a-minute re-authentication limit;
 // wrong ones still do.
 func TestReauthenticationCountsOnlyFailures(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	ctx := context.Background()

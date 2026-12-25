@@ -11,6 +11,7 @@ import (
 // their status more than that many days ago out of its cards and counts; issues/query takes the
 // same option for a board filtered in the client.
 func TestBoardHideClosedAfterDays(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
 	project := createProjectFixture(t, owner, workspace, "delivery", "DEL", "Delivery")
@@ -99,6 +100,7 @@ func TestBoardHideClosedAfterDays(t *testing.T) {
 // ADR 0119 (A17-7): hideReleased leaves Done and Canceled issues of a released milestone off the
 // board at once; open issues of that milestone and closed issues of an open milestone stay.
 func TestBoardHideReleased(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
 	project := createProjectFixture(t, owner, workspace, "shipping", "SHP", "Shipping")

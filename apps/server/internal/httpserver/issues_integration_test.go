@@ -46,6 +46,7 @@ func issueResponse(t *testing.T, c *client, want int, method, path, raw string, 
 }
 
 func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
+	t.Parallel()
 	d, owner, a, b, ownerID := bootMembershipServer(t)
 	sourceUser, sourceUserID := registerWorkspaceMember(t, owner, a, "engineering@example.test", "member")
 	targetUser, targetUserID := registerWorkspaceMember(t, owner, a, "product@example.test", "member")
@@ -195,6 +196,7 @@ func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 }
 
 func TestConcurrentIssueCreateAndStaleUpdate(t *testing.T) {
+	t.Parallel()
 	_, owner, a, _, _ := bootMembershipServer(t)
 	project := createProjectFixture(t, owner, a, "engineering", "ENG", "Engineering")
 	path := a + "/issues"

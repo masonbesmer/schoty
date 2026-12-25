@@ -17,6 +17,7 @@ import (
 // Migration 00065 (ADR 0095) adds a nullable time_zone to user_preferences: existing rows keep
 // their accent and get NULL (the device's zone), names longer than 64 are refused, Down drops it.
 func TestUserTimeZoneMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

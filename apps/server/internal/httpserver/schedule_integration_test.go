@@ -30,6 +30,7 @@ func planned(body map[string]any, field string) map[string]map[string]any {
 }
 
 func TestScheduleAndReschedule(t *testing.T) {
+	t.Parallel()
 	d, owner, a, b, _ := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	viewer, viewerID := registerWorkspaceMember(t, owner, a, "viewer@example.test", "member")

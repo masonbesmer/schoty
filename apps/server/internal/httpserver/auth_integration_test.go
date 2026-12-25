@@ -59,6 +59,7 @@ func (c *client) do(method, path, body string, hdr map[string]string) (int, map[
 var sameOrigin = map[string]string{"Origin": origin}
 
 func TestBrowserAuthFlow(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ids := identity.New(d.App)
 	base, _ := url.Parse(origin)
@@ -142,6 +143,7 @@ func TestBrowserAuthFlow(t *testing.T) {
 
 // An MFA-pending session reaches only the second-factor endpoints and logout.
 func TestMFAPendingSessionIsConfined(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ids := identity.New(d.App, identity.WithMasterKey(make([]byte, 32)))
 	base, _ := url.Parse(origin)
@@ -174,6 +176,7 @@ func TestMFAPendingSessionIsConfined(t *testing.T) {
 }
 
 func TestPasskeyOverHTTP(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	base, _ := url.Parse(origin)
 	ids := identity.New(d.App, identity.WithWebAuthn(base))
@@ -226,6 +229,7 @@ func TestPasskeyOverHTTP(t *testing.T) {
 }
 
 func TestNativeCodeFlow(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	base, _ := url.Parse(origin)
 	ids := identity.New(d.App)
@@ -356,6 +360,7 @@ func TestNativeCodeFlow(t *testing.T) {
 // A01-6, A01-9: a refused sign-in says when to retry, and a browser on this server under
 // another address than SCHOTY_BASE_URL is told which address to use.
 func TestSignInRefusalsExplainThemselves(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ids := identity.New(d.App)
 	base, _ := url.Parse(origin)

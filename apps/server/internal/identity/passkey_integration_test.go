@@ -58,6 +58,7 @@ func login(t *testing.T, s *identity.Service, d *device, rp virtualwebauthn.Rely
 }
 
 func TestPasskeyRegistrationAndLogin(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := context.Background()
 	base, _ := url.Parse("https://schoty.test")
@@ -117,6 +118,7 @@ func TestPasskeyRegistrationAndLogin(t *testing.T) {
 }
 
 func TestPasskeysRequireSecureContext(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	base, _ := url.Parse("http://192.168.1.20:8080")
 	s := identity.New(d.App, identity.WithWebAuthn(base))

@@ -10,6 +10,7 @@ import (
 
 // Milestones and releases (V3-4, B04).
 func TestMilestones(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, workspaceB, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")

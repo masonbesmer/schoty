@@ -81,6 +81,7 @@ func budgetByID(t *testing.T, c *client, workspace, id string) map[string]any {
 
 // Model providers, budgets and AI assist (V4-2, ADR 0045).
 func TestModelProvidersBudgetsAndAssist(t *testing.T) {
+	t.Parallel()
 	model := &fakeModel{reply: chatReply("A short summary.", true)}
 	fakeSrv := httptest.NewServer(model)
 	defer fakeSrv.Close()
@@ -345,6 +346,7 @@ func TestModelProvidersBudgetsAndAssist(t *testing.T) {
 // V4-2 review fixes: settlement independent of the log, stale reservations, breaches,
 // recent authentication and immutable budget currency.
 func TestAIReviewFixes(t *testing.T) {
+	t.Parallel()
 	var d *dbtest.DB
 	var providerID atomic.Value
 	deleteDuringCall := atomic.Bool{}

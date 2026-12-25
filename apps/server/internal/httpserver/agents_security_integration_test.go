@@ -15,6 +15,7 @@ import (
 // the estimate. Usage of unknown cost under a money limit is recorded as cost unknown, not a
 // breach (ADR 0141); measured spend over it is.
 func TestAgentRunMoneyBudgetsCannotBeBypassed(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	profile, agent, _ := agentProfileFixture(t, owner, workspace, "Coder", []string{"planning"}, false, eng)
@@ -60,6 +61,7 @@ func TestAgentRunMoneyBudgetsCannotBeBypassed(t *testing.T) {
 // V4-8 M2: an agent's writes during a run that automation queued carry that automation
 // run's depth, and an issue holds one unfinished run per profile and pipeline.
 func TestAgentWritesCarryAutomationDepth(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")

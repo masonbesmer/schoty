@@ -16,6 +16,7 @@ import (
 // tables, columns, constraints, indexes, policies, functions, triggers and grants
 // (ADR 0200). This is what lets New skip the migrations.
 func TestTemplateCloneMatchesMigratedDatabase(t *testing.T) {
+	t.Parallel()
 	if !UseTemplate() {
 		t.Skip("SCHOTY_TEST_NO_TEMPLATE=1: New migrates every database")
 	}

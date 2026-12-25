@@ -9,6 +9,7 @@ import (
 )
 
 func TestIssueTemplates(t *testing.T) {
+	t.Parallel()
 	_, owner, a, b, ownerID := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	guest, guestID := registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")

@@ -56,6 +56,7 @@ func expireRecentAuth(t *testing.T, d *dbtest.DB, user string) {
 // Renewing an invitation (ADR 0180) has the checks of sending one: a manager of the workspace with authority over the
 // role and a recent sign-in. The old token stops working, the new one works, and both steps are audited.
 func TestRenewWorkspaceInvite(t *testing.T) {
+	t.Parallel()
 	d, owner, a, b, _ := bootMembershipServer(t)
 	anon := &client{t: t, srv: owner.srv}
 	admin, adminID := registerWorkspaceMember(t, owner, a, "admin@example.test", "admin")
@@ -120,6 +121,7 @@ func TestRenewWorkspaceInvite(t *testing.T) {
 
 // Losing authority revokes only the invitations the new role could not send, and each is audited (ADR 0010, ADR 0180).
 func TestDemotionRevokesWhatTheRoleCannotSend(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, _ := bootMembershipServer(t)
 	second, secondID := registerWorkspaceMember(t, owner, a, "second@example.test", "admin")
 	change := func(role string) {
@@ -150,6 +152,7 @@ func TestDemotionRevokesWhatTheRoleCannotSend(t *testing.T) {
 // Everybody may leave, with a recent sign-in; the last active owner may not, nor step down, also when two owners go at the
 // same moment or one goes while an administrator disables the other (ADR 0010).
 func TestLeavingKeepsAnOwner(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, ownerID := bootMembershipServer(t)
 	guest, guestID := registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")
 	other, otherID := registerWorkspaceMember(t, owner, a, "other@example.test", "admin")
@@ -238,6 +241,7 @@ func TestLeavingKeepsAnOwner(t *testing.T) {
 
 // The audit log names what its events are about under the rules for actors, and never from the stored row (ADR 0180).
 func TestAuditTargetNames(t *testing.T) {
+	t.Parallel()
 	d, owner, a, b, _ := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
@@ -285,6 +289,7 @@ func TestAuditTargetNames(t *testing.T) {
 
 // One event for each change of a workspace's settings, saying what changed, and none for no change.
 func TestWorkspaceUpdateIsAuditedOnce(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, _ := bootMembershipServer(t)
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET second_factor = true`); err != nil {
 		t.Fatal(err)
@@ -318,6 +323,7 @@ func TestWorkspaceUpdateIsAuditedOnce(t *testing.T) {
 // A refused sign-in is audited without an actor and about the account it was for. The answer, and what it takes to get it,
 // say nothing about whether that account exists.
 func TestRefusedSignInNamesTheAccountInTheAuditOnly(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, _ := bootMembershipServer(t)
 	_, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	anon := &client{t: t, srv: owner.srv}
@@ -356,6 +362,7 @@ func TestRefusedSignInNamesTheAccountInTheAuditOnly(t *testing.T) {
 // A recovery token of a disabled account changes nothing and stays usable; without a valid token nobody learns that the
 // account is disabled, or exists (QA P21-006).
 func TestResetOfADisabledAccount(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, _ := bootMembershipServer(t)
 	_, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	anon := &client{t: t, srv: owner.srv}
@@ -402,6 +409,7 @@ func TestResetOfADisabledAccount(t *testing.T) {
 // admin.user_updated says what changed; an update that changes nothing records nothing. The people list marks the
 // disabled accounts imports made (ADR 0181).
 func TestAdminUserUpdateDetailsAndPlaceholders(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, _ := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	path := "/api/v4/admin/users/" + memberID
@@ -445,6 +453,7 @@ func TestAdminUserUpdateDetailsAndPlaceholders(t *testing.T) {
 
 // Instance invitations page like other lists, for instance administrators only.
 func TestInstanceInvitesPage(t *testing.T) {
+	t.Parallel()
 	_, owner, a, _, _ := bootMembershipServer(t)
 	member, _ := registerWorkspaceMember(t, owner, a, "member@example.test", "admin")
 	for i := range 3 {
@@ -465,6 +474,7 @@ func TestInstanceInvitesPage(t *testing.T) {
 
 // `optional` turns only "nobody is signed in" into 204; everything else answers as before (QA P01-023).
 func TestOptionalSession(t *testing.T) {
+	t.Parallel()
 	_, owner, _, _, _ := bootMembershipServer(t)
 	anon := &client{t: t, srv: owner.srv}
 	for _, path := range []string{"/api/v4/me", "/api/v4/me/preferences"} {
@@ -484,6 +494,7 @@ func TestOptionalSession(t *testing.T) {
 // The reviewer is told what would stop deliveries as the endpoint's host resolves now; the review itself still passes, and
 // nothing about the addresses is shown.
 func TestPluginReviewWarnsAboutTheEndpoint(t *testing.T) {
+	t.Parallel()
 	recv := startReceiver(t)
 	cfg := pluginConfig(recv, "allowed.test")
 	cfg.Lookup = func(_ context.Context, host string) ([]netip.Addr, error) {

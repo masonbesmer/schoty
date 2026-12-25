@@ -74,9 +74,28 @@ func NewMigrated(t *testing.T) *DB {
 // clean restore target.
 func Empty(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	owner, release := create(t, adminURL(t), "")
+	admin := adminURL(t)
+	ensureRole(t, admin)
+	owner, release := create(t, admin, "")
 	release()
 	return owner
+}
+
+var roleOnce sync.Once
+
+// ensureRole makes sure schoty_app exists before a test migrates an Empty database itself,
+// outside the lock: two first migrations running side by side (parallel tests) would both
+// try to create the cluster-wide role. The template build creates it; without the template,
+// one migrated database does.
+func ensureRole(t *testing.T, admin string) {
+	t.Helper()
+	roleOnce.Do(func() {
+		if UseTemplate() {
+			template(t, admin)
+		} else {
+			NewMigrated(t)
+		}
+	})
 }
 
 // AppPool connects as schoty_app to the database owner points at.

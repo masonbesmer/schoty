@@ -126,6 +126,7 @@ func (s *stream) leaked(needles ...string) bool {
 }
 
 func TestEventStreamDeliveryReplayAndRevocation(t *testing.T) {
+	t.Parallel()
 	owner, workspace := bootRealtimeServer(t, time.Minute)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
 	visible := createProjectFixture(t, owner, workspace, "visible", "VIS", "Visible")
@@ -196,6 +197,7 @@ func TestEventStreamDeliveryReplayAndRevocation(t *testing.T) {
 }
 
 func TestEventStreamSessionRevocationAndForeignWorkspace(t *testing.T) {
+	t.Parallel()
 	owner, workspace := bootRealtimeServer(t, time.Minute)
 	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
 	other, _ := workspaceRequest(t, owner, 201, "POST", "/api/v4/workspaces", map[string]string{"slug": "third-workspace", "name": "Third"}, sameOrigin)
@@ -212,6 +214,7 @@ func TestEventStreamSessionRevocationAndForeignWorkspace(t *testing.T) {
 }
 
 func TestEventStreamPresence(t *testing.T) {
+	// Serial (ADR 0200): asserts presence drops within 900 ms.
 	owner, workspace := bootRealtimeServer(t, 1200*time.Millisecond)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
 	project := createProjectFixture(t, owner, workspace, "visible", "VIS", "Visible")
@@ -287,6 +290,7 @@ func TestEventStreamPresence(t *testing.T) {
 // A03-14 (ADR 0098): deleting a workspace ends its members' open streams at once, as
 // removing a member does, not at the next heartbeat.
 func TestEventStreamEndsWhenWorkspaceDeleted(t *testing.T) {
+	// Serial (ADR 0200): asserts the stream ends within 2 s.
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	d, owner, a, b, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 30 * time.Second})
@@ -312,6 +316,7 @@ func TestEventStreamEndsWhenWorkspaceDeleted(t *testing.T) {
 // A17-7 (ADR 0155): a grant that changes only what the person may do in a project they could already read still tells
 // their open tabs to refetch, so the new rights show without a reload.
 func TestEventStreamSignalsRoleOnlyGrantChange(t *testing.T) {
+	t.Parallel()
 	owner, workspace := bootRealtimeServer(t, time.Minute)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "role-only@example.com", "member")
 	open := createProjectFixture(t, owner, workspace, "open", "OPEN", "Open")
@@ -329,6 +334,7 @@ func TestEventStreamSignalsRoleOnlyGrantChange(t *testing.T) {
 
 // ADR 0023: access changed while the client was disconnected is reported when it resumes; an unchanged one is not.
 func TestEventStreamReportsAccessChangedWhileAway(t *testing.T) {
+	t.Parallel()
 	owner, workspace := bootRealtimeServer(t, time.Minute)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "away@example.com", "member")
 	kept := createProjectFixture(t, owner, workspace, "kept", "KEPT", "Kept")
@@ -376,6 +382,7 @@ func TestEventStreamReportsAccessChangedWhileAway(t *testing.T) {
 // P01-019, P21-018: revoking a session, signing out everywhere and an administrator disabling the account end the person's
 // open streams at once, not at the next heartbeat; another person's stream goes on.
 func TestEventStreamEndsWithItsSession(t *testing.T) {
+	// Serial (ADR 0200): asserts the stream ends within 2 s.
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 30 * time.Second})

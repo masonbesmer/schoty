@@ -10,6 +10,7 @@ import (
 // ADR 0199: a contributor sends an agent back to the pull request of a finished run, with instructions and the checks
 // that failed; one agent works on a pull request at a time, and a merged one takes no more work.
 func TestAgentRunFollowUp(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, ownerID := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	dev, devID := registerWorkspaceMember(t, owner, workspace, "dev@example.test", "member")

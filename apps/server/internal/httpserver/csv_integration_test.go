@@ -115,6 +115,7 @@ func bindClosedBuiltIn(t *testing.T, owner *client, workspace, project string) {
 }
 
 func TestCSVImport(t *testing.T) {
+	// Serial (ADR 0200): holds the import advisory lock on purpose.
 	d, owner, a, b, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	lead, leadID := registerWorkspaceMember(t, owner, a, "lead@example.test", "member")
 	writer, writerID := registerWorkspaceMember(t, owner, a, "writer@example.test", "member")
@@ -328,6 +329,7 @@ func TestCSVImport(t *testing.T) {
 // An import places rows in their status directly: workflow transitions, their conditions and validators do not
 // apply (ADR 0142, QA A08-6); a status the workflow does not have is refused or, with the fallback, the initial one.
 func TestCSVImportWorkflowRules(t *testing.T) {
+	t.Parallel()
 	_, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	_, leadID := registerWorkspaceMember(t, owner, a, "lead@example.test", "member")
 	writer, writerID := registerWorkspaceMember(t, owner, a, "writer@example.test", "member")
@@ -373,6 +375,7 @@ func TestCSVImportWorkflowRules(t *testing.T) {
 
 // A 1,000-row import (the limit) commits in one transaction; its duration is logged (ADR 0058).
 func TestCSVImportThousandRows(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	project := createProjectFixture(t, owner, a, "bulk", "BULK", "Bulk")
 	var file strings.Builder
@@ -432,6 +435,7 @@ func csvExport(t *testing.T, c *client, want int, path string) ([][]string, http
 }
 
 func TestCSVExport(t *testing.T) {
+	t.Parallel()
 	d, owner, a, b, ownerID := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
@@ -533,6 +537,7 @@ func TestCSVExport(t *testing.T) {
 // QA P08-002, ADR 0181: a label with a comma comes back as one label, and a refused row neither announces labels
 // nor hides what its custom field cell held.
 func TestCSVLabelListsRoundTrip(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
 	names := []string{"a, b", "a", "b", `say "hi", you`, `"quoted"`}
@@ -590,6 +595,7 @@ func TestCSVLabelListsRoundTrip(t *testing.T) {
 
 // V77-F4: a NUL in a header or an external key is a 422 or a row error, not a 500.
 func TestCSVImportNUL(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
 	preview, imports := project+"/imports/csv/preview", project+"/imports/csv"
@@ -618,6 +624,7 @@ func TestCSVImportNUL(t *testing.T) {
 // V77-F5: each workspace has a budget of 6 CSV previews and imports a minute together;
 // non-members do not use it up, and other workspaces have their own.
 func TestCSVImportWorkspaceBudget(t *testing.T) {
+	t.Parallel()
 	_, owner, a, b, _ := bootServer(t, httpserver.Deps{})
 	writer, writerID := registerWorkspaceMember(t, owner, a, "writer@example.test", "member")
 	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
@@ -645,6 +652,7 @@ func TestCSVImportWorkspaceBudget(t *testing.T) {
 // ADR 0105 (QA A08-1, A08-4, A17-10): parent and milestone columns, the same-file notice, quiet initial transitions and
 // importing without following the new issues.
 func TestCSVImportParentsMilestonesAndFollowing(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, ownerID := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	alex, alexID := registerWorkspaceMember(t, owner, a, "alex@example.test", "member")
 	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
@@ -760,6 +768,7 @@ func TestCSVImportParentsMilestonesAndFollowing(t *testing.T) {
 // A08-1 (ADR 0118, 0142): a description survives export and import with its formatting, with no backslashes added to
 // ordinary text, and a second round trip changes nothing.
 func TestCSVDescriptionRoundTrip(t *testing.T) {
+	t.Parallel()
 	_, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	from := createProjectFixture(t, owner, a, "src", "SRC", "Source")
 	to := createProjectFixture(t, owner, a, "dst", "DST", "Destination")

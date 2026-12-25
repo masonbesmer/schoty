@@ -59,7 +59,7 @@ apps/server/
   internal/db/migrations/            goose SQL, embedded (deviation from docs/01 layout, ADR 0004)
   internal/db/queries/*.sql          sqlc input → internal/db/sqlcdb (GENERATED)
   internal/db/db.go                  Migrate, Connect, InOrgTx (RLS scope), SetAppRolePassword
-  internal/db/dbtest/                per-test fresh DB (needs SCHOTY_TEST_DATABASE_URL; task sets it)
+  internal/db/dbtest/                per-test fresh DB, cloned from a migrated template (needs SCHOTY_TEST_DATABASE_URL; task sets it; SCHOTY_TEST_NO_TEMPLATE=1 migrates each one, ADR 0200)
   internal/httpserver/               router, middleware (request id, log, recover, CSRF/Origin, auth), handlers
   internal/identity/                 all account/session/MFA/passkey/native/OIDC logic + audit
   internal/access/                   pure organization and project permission decisions
@@ -86,7 +86,7 @@ deploy/                              Dockerfile, compose.test.yaml, init-secrets
 3. **Queries**: write SQL in `internal/db/queries/*.sql`, run `go tool sqlc generate` (or `task generate-sqlc`). Tenant reads/writes go through `db.InOrgTx(ctx, pool, orgID, fn)`; never query tenant tables outside it.
 4. **Service**: domain logic in a service package with explicit transactions (`s.tx`), audit in the same transaction, safe sentinel errors (`ErrNotFound`, `ErrForbidden`, ...).
 5. **Handler**: implement the generated strict method in `internal/httpserver`; use `h.signedIn(ctx)` (refuses MFA-pending), map errors to problem+json via a `*Problem` helper (`identityProblem`, `mfaProblem`, `passkeyProblem` show the pattern). Return 404 for inaccessible objects, 403 only for known-scope denials (docs/03).
-6. **Tests**: `//go:build integration` + `dbtest.New(t)` for anything touching the DB; include negative/authz cases; for concurrency use `sync.WaitGroup.Go`. HTTP tests use the `client` helper in `internal/httpserver/auth_integration_test.go` (send `sameOrigin` header on unsafe methods).
+6. **Tests**: `//go:build integration` + `dbtest.New(t)` for anything touching the DB, and `t.Parallel()` first unless the test changes process-wide state, contends on purpose or asserts a duration (then a `// Serial (ADR 0200): why` line); include negative/authz cases; for concurrency use `sync.WaitGroup.Go`. HTTP tests use the `client` helper in `internal/httpserver/auth_integration_test.go` (send `sameOrigin` header on unsafe methods).
 7. **Gates before every commit**: `task check-generated lint test-unit test-contract test-integration` (+ `test-ios` if Swift/editor touched). Update `docs/STATUS.md` with commands and outcomes; ADR when security/schema/contract decisions change. Commit messages end with the attribution line used in history.
 
 Security invariants already relied on (keep them true):
@@ -192,7 +192,7 @@ Operator has already authorized (this session only — re-confirm before reuse i
 - swift-openapi-runtime percent-encodes header values; always build clients with `Client.schoty(...)` (ETag middleware).
 - Swift's synthesized Codable omits `nil`; that is why PATCH nullables use wrapper objects.
 - Node 26 images have no `corepack`; the Dockerfile installs pnpm with npm.
-- Roles are cluster-wide in PostgreSQL: parallel test packages altering `schoty_app` race; `dbtest` serializes with an advisory lock.
+- Roles are cluster-wide in PostgreSQL: parallel test packages altering `schoty_app` race; `dbtest` serializes with an advisory lock, and `Empty` makes sure the role exists before a test migrates its own database.
 - TypeScript is pinned to 5.9.3 (typescript-eslint/openapi-typescript peers), not 7.x.
 - `gofmt` is enforced by `task lint`; zsh does not word-split `$VAR` in commands (quote or inline options).
 

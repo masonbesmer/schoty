@@ -18,6 +18,7 @@ import (
 // ADR 0174 §10 (P26-002 to P26-006, P26-009): search pages, checks its filters alike with and without
 // text, and refusals name the argument.
 func TestMCPSearchPagesAndErrors(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, ownerID := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	hidden := createProjectFixture(t, owner, workspace, "sec", "SEC", "Security")
@@ -168,6 +169,7 @@ func TestMCPSearchPagesAndErrors(t *testing.T) {
 // P23-001: what needs attention is complete, counted and listed on its own, however many runs finished since.
 // P23-024: an event may name a stage without moving it.
 func TestAgentRunGroups(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	sec := createProjectFixture(t, owner, workspace, "sec", "SEC", "Security")
@@ -248,6 +250,7 @@ func TestAgentRunGroups(t *testing.T) {
 
 // ADR 0173: an archive made before it still imports, without the earlier comment text it carries.
 func TestImportIgnoresCommentRevisions(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, ownerID := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	issue := issueBody(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Talk"}, "", "i")

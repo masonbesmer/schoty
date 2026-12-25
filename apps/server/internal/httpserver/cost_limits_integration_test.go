@@ -11,6 +11,7 @@ import (
 
 // Cost caps on schedule, dashboard data and reschedule previews (V5-6 review, V56-3).
 func TestCostLimits(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")

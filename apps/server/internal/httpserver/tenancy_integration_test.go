@@ -18,6 +18,7 @@ import (
 )
 
 func TestWorkspaceRoutesRequireCurrentMembership(t *testing.T) {
+	t.Parallel()
 	db := dbtest.New(t)
 	ctx := context.Background()
 	ids := identity.New(db.App)

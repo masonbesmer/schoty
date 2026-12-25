@@ -12,6 +12,7 @@ import (
 // V20-2 (ADR 0083): a person lists only their own live notices and dismisses only their
 // own; API tokens are refused.
 func TestUpgradeNotices(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, ownerID := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	notice := func(user, key string, age time.Duration, dismissed bool) string {

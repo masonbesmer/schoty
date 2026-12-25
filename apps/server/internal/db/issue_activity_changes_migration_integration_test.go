@@ -17,6 +17,7 @@ import (
 // Migration 00078 (ADR 0111) adds a nullable changes array to issue_activity: existing entries
 // keep NULL, a non-array or an oversized value is refused, Down drops it.
 func TestIssueActivityChangesMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

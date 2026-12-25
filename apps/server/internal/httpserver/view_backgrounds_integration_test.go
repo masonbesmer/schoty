@@ -102,6 +102,7 @@ func backgroundID(view map[string]any) string {
 
 // V8-2 board background images (ADR 0061).
 func TestViewBackgroundImages(t *testing.T) {
+	t.Parallel()
 	files := t.TempDir()
 	storage, err := attachment.Open(files, 6<<20, 6<<20+600_000)
 	if err != nil {

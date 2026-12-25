@@ -121,6 +121,7 @@ func tableDump(t *testing.T, pool *pgxpool.Pool, m *backup.Manifest) map[string]
 }
 
 func TestBackupRestoresCleanInstallation(t *testing.T) {
+	t.Parallel()
 	f := seedBackupFixture(t)
 	id, _ := age.GenerateX25519Identity()
 	archive, res := createArchive(t, f.source(id.Recipient()))
@@ -199,6 +200,7 @@ func serveRestored(t *testing.T, owner *pgxpool.Pool, files string) *client {
 }
 
 func TestRestoreRevokesSessionsByDefault(t *testing.T) {
+	t.Parallel()
 	f := seedBackupFixture(t)
 	archive, _ := createArchive(t, f.source())
 	target := dbtest.Empty(t)
@@ -214,6 +216,7 @@ func TestRestoreRevokesSessionsByDefault(t *testing.T) {
 }
 
 func TestBackupAndRestoreFailSafely(t *testing.T) {
+	t.Parallel()
 	f := seedBackupFixture(t)
 	id, _ := age.GenerateX25519Identity()
 	other, _ := age.GenerateX25519Identity()
@@ -311,6 +314,7 @@ func TestBackupAndRestoreFailSafely(t *testing.T) {
 }
 
 func TestBackupBarrierDefersAttachmentDeletion(t *testing.T) {
+	// Serial (ADR 0200): holds the backup barrier on purpose.
 	d := dbtest.New(t)
 	ctx := context.Background()
 	conn, err := d.Owner.Acquire(ctx)
@@ -345,6 +349,7 @@ func TestBackupBarrierDefersAttachmentDeletion(t *testing.T) {
 // A non-regular file in place of an attachment (a FIFO would block a plain open) fails the
 // backup at once instead of hanging it (V10-1 S3).
 func TestBackupRefusesNonRegularAttachment(t *testing.T) {
+	t.Parallel()
 	f := seedBackupFixture(t)
 	id := f.assetPath[strings.LastIndex(f.assetPath, "/")+1:]
 	matches, err := filepath.Glob(filepath.Join(f.files, "*", id+".blob"))

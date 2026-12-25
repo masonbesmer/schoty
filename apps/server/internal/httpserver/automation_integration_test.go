@@ -107,6 +107,7 @@ func definition(trigger map[string]any, nodes []map[string]any, edges ...[3]stri
 
 // Automation rules, runs, limits, dry run, portability and webhooks (V3-5, B06, B07).
 func TestAutomation(t *testing.T) {
+	t.Parallel()
 	var hookMu sync.Mutex
 	var hooks []*http.Request
 	var hookBodies [][]byte

@@ -20,6 +20,7 @@ import (
 )
 
 func TestNotificationRulesAndWatching(t *testing.T) {
+	t.Parallel()
 	d, owner, a, b, _ := bootServer(t, httpserver.Deps{})
 	alice, aliceID := registerWorkspaceMember(t, owner, a, "alice@example.test", "member")
 	bob, bobID := registerWorkspaceMember(t, owner, a, "bob@example.test", "member")
@@ -173,6 +174,7 @@ func (c *queryCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.T
 func (c *queryCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 func TestNotificationRulesChannelsAndAccess(t *testing.T) {
+	t.Parallel()
 	sink, err := mailtest.Start()
 	if err != nil {
 		t.Fatal(err)
@@ -323,6 +325,7 @@ func got(t *testing.T, c *client, workspace string) []string {
 // notification (row, outbox event, its job) plus a few lookups per issue, not per-recipient
 // lookups.
 func TestNotificationFanOutQueries(t *testing.T) {
+	// Serial (ADR 0200): sets bootTracer, which every bootServer reads.
 	counter := &queryCounter{}
 	bootTracer = counter
 	t.Cleanup(func() { bootTracer = nil })

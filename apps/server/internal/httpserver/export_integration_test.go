@@ -12,6 +12,7 @@ import (
 )
 
 func TestWorkspaceExport(t *testing.T) {
+	t.Parallel()
 	f := seedBackupFixture(t)
 	owner := f.owner
 	workspaces, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/workspaces", nil, nil)

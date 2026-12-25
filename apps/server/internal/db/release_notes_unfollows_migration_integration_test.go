@@ -17,6 +17,7 @@ import (
 // Migration 00073 (ADR 0106) gives milestones an empty release-notes introduction of at most 10,000 characters;
 // 00074 (ADR 0105) adds issue_unfollows, whose rows go with the issue and with the membership. Down drops both.
 func TestReleaseNotesAndUnfollowsMigrations(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

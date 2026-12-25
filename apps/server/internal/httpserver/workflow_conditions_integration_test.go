@@ -58,6 +58,7 @@ func transitionTo(t *testing.T, c *client, path, transition, status string) {
 }
 
 func TestWorkflowGitConditions(t *testing.T) {
+	t.Parallel()
 	fake := &fakeGitHub{ci: map[string]string{}, calls: map[string]int{}}
 	gh := httptest.NewTLSServer(fake)
 	defer gh.Close()
@@ -144,6 +145,7 @@ func TestWorkflowGitConditions(t *testing.T) {
 }
 
 func TestWorkflowApprovals(t *testing.T) {
+	t.Parallel()
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 300 * time.Millisecond})
@@ -379,6 +381,7 @@ func TestWorkflowApprovals(t *testing.T) {
 // identity transitions: the requester of its unfinished agent runs, the creator of its
 // live tokens, and the owner of an automation rule that runs as it.
 func TestWorkflowApprovalsBehindServiceIdentity(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")

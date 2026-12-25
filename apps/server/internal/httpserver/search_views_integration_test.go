@@ -20,6 +20,7 @@ func itemIDs(page map[string]any) []string {
 }
 
 func TestAuthorizedSearchCountsSnippetsAndPagination(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, foreignWorkspace, _ := bootMembershipServer(t)
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
 	_, visibleUser := registerWorkspaceMember(t, owner, workspace, "candidate-visible@example.test", "member")
@@ -112,6 +113,7 @@ func TestAuthorizedSearchCountsSnippetsAndPagination(t *testing.T) {
 // Comment text finds its issue (ADR 0110), only where the issue itself is readable and the comment is live; the
 // comment's mention labels and references are not indexed.
 func TestCommentTextSearch(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "comment-reader@example.test", "member")
 	project := createProjectFixture(t, owner, workspace, "said", "SAID", "Said")
@@ -149,6 +151,7 @@ func TestCommentTextSearch(t *testing.T) {
 // A result says its status and project, and its snippet reads as the reader may see the description: around the searched
 // word, with "…" where it is cut, mentions as names, and references only where the issue is readable (ADR 0175).
 func TestSearchResultDetails(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "detail-reader@example.test", "member")
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE users SET display_name='Detail Reader' WHERE id=$1`, readerID); err != nil {
@@ -207,6 +210,7 @@ func TestSearchResultDetails(t *testing.T) {
 }
 
 func TestIssueQueryTypedFiltersAndStableSorting(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")
 	estimate := createFieldFixture(t, owner, workspace, fieldObject{"name": "Estimate", "kind": "decimal", "active": true})
@@ -300,6 +304,7 @@ func TestIssueQueryTypedFiltersAndStableSorting(t *testing.T) {
 }
 
 func TestSavedViewOwnershipAndPermissionRecheck(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, foreignWorkspace, _ := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	guest, guestID := registerWorkspaceMember(t, owner, workspace, "guest@example.test", "guest")

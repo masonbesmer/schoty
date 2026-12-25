@@ -17,6 +17,7 @@ import (
 // ADR 0120 (A02-9): migration 00085 lets a session record the second step it finished with (totp,
 // recovery_code) and still refuses any other value; rolling back turns those sessions into password sessions.
 func TestSessionSecondStepMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

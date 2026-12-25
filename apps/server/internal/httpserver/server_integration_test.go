@@ -38,6 +38,7 @@ func get(t *testing.T, srv *httptest.Server, path, auth string) (*http.Response,
 }
 
 func TestSystemEndpoints(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	h := httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Version: "test", MetricsToken: token, Web: fstest.MapFS{}})
 	srv := httptest.NewServer(h)
@@ -96,6 +97,7 @@ func TestSystemEndpoints(t *testing.T) {
 }
 
 func TestWebFallbackServesIndex(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	web := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Schoty</title>")}, "assets/app-abc.js": {Data: []byte("x")},
 		"favicon.svg": {Data: []byte("<svg/>")}}

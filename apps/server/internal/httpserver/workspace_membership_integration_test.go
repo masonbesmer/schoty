@@ -132,6 +132,7 @@ func workspacePrecondition(tag string) map[string]string {
 }
 
 func TestWorkspaceInvitationLifecycle(t *testing.T) {
+	t.Parallel()
 	db, owner, a, b, _ := bootMembershipServer(t)
 	anon := &client{t: t, srv: owner.srv}
 	token, id := issueWorkspaceInvite(t, owner, a, "New@Example.com", "member")
@@ -209,6 +210,7 @@ func TestWorkspaceInvitationLifecycle(t *testing.T) {
 }
 
 func TestWorkspaceMemberAdministrationAndLastOwner(t *testing.T) {
+	t.Parallel()
 	db, owner, a, b, ownerID := bootMembershipServer(t)
 	admin, adminID := registerWorkspaceMember(t, owner, a, "admin@example.com", "admin")
 	member, memberID := registerWorkspaceMember(t, admin, a, "member@example.com", "member")
@@ -286,6 +288,7 @@ func TestWorkspaceMemberAdministrationAndLastOwner(t *testing.T) {
 }
 
 func TestWorkspaceInviteRollsBackAndRedeemsOnce(t *testing.T) {
+	t.Parallel()
 	db, owner, workspace, _, _ := bootMembershipServer(t)
 	token, inviteID := issueWorkspaceInvite(t, owner, workspace, "race@example.com", "member")
 	anon := &client{t: t, srv: owner.srv}

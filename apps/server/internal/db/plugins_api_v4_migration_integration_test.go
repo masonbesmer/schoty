@@ -15,6 +15,7 @@ import (
 // ADR 0182: an enabled plugin built for API version 2 is disabled with its service identity; one built for
 // version 4, and one that was already disabled, stay as they were.
 func TestPluginsAPIv4Migration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

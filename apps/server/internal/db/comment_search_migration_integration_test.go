@@ -16,6 +16,7 @@ import (
 // Migration 00076 (ADR 0110) indexes the authored text of live comments for search; Down drops the index and Up
 // builds it again over existing comments.
 func TestCommentSearchMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

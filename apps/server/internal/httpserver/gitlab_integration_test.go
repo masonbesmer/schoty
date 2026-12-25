@@ -120,6 +120,7 @@ func gitlabDelivery(t *testing.T, c *client, path, token, event, id string, payl
 // GitLab on a private address behind a private CA: allowed only through the operator's
 // allowlist and CA bundle (B01, B02).
 func TestGitLabIntegration(t *testing.T) {
+	t.Parallel()
 	fake := &fakeGitLab{statuses: map[string][]map[string]any{}, branches: map[string]bool{}}
 	gl := httptest.NewTLSServer(fake.handler())
 	defer gl.Close()

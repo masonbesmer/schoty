@@ -17,6 +17,7 @@ import (
 // actor of its latest workspace.deleted audit event, a live one stays empty, the column may only be
 // set on a deleted workspace, and Down drops it.
 func TestWorkspaceDeletedByMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

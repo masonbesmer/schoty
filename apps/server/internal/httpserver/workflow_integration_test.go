@@ -57,6 +57,7 @@ func bindWorkflow(t *testing.T, owner *client, project, workflow string, version
 }
 
 func TestWorkflowTransitionRulesAndWarnings(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "contributor@example.test", "member")
 	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")
@@ -144,6 +145,7 @@ func TestWorkflowTransitionRulesAndWarnings(t *testing.T) {
 }
 
 func TestWorkflowPublicationAtomicAndStalePreview(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
 	one := createProjectFixture(t, owner, workspace, "first", "FST", "First")
 	two := createProjectFixture(t, owner, workspace, "second", "SND", "Second")

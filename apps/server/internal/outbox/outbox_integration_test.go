@@ -104,6 +104,7 @@ func recipient(p identity.Principal) outbox.Recipient {
 }
 
 func TestOutboxProductionWriteRollsBackWithRiverJob(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ids := identity.New(d.App)
 	ctx := t.Context()
@@ -162,6 +163,7 @@ func appendProjectEvent(t *testing.T, d *dbtest.DB, workspace, project uuid.UUID
 }
 
 func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ws := bootstrap(t, d, identity.New(d.App))
@@ -244,6 +246,7 @@ func containsID(events []outbox.Event, id uuid.UUID) bool {
 }
 
 func TestOutboxDeliveryRechecksGrantMembershipAndSession(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -329,6 +332,7 @@ func TestOutboxDeliveryRechecksGrantMembershipAndSession(t *testing.T) {
 }
 
 func TestOutboxDeliveryChecksNativeCredentialDeadline(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -368,6 +372,7 @@ func TestOutboxDeliveryChecksNativeCredentialDeadline(t *testing.T) {
 }
 
 func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -460,6 +465,7 @@ func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
 }
 
 func TestRelationOutboxRedactsBothEndpointsAfterMoveAndRevocation(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -545,6 +551,7 @@ func TestRelationOutboxRedactsBothEndpointsAfterMoveAndRevocation(t *testing.T) 
 // V4-8 L8: workspace.agent_profiles_changed reaches only members who may list agent
 // profiles, never guests.
 func TestAgentProfilesEventSkipsGuests(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -586,6 +593,7 @@ func TestAgentProfilesEventSkipsGuests(t *testing.T) {
 }
 
 func TestDashboardEventFollowsScope(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -658,6 +666,7 @@ func TestDashboardEventFollowsScope(t *testing.T) {
 // Publication events reach workspace owners and admins and whoever may publish in the
 // project under the current setting (V6-1).
 func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -738,6 +747,7 @@ func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
 // QA A13-2: a deleted workspace's dispatch jobs finish at once instead of being retried, and
 // restoring the workspace stages the events they left unstaged, in order.
 func TestDeletedWorkspaceDispatchFinishesAndRestoreStages(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ws := bootstrap(t, d, identity.New(d.App))

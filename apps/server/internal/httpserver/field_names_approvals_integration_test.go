@@ -10,6 +10,7 @@ import (
 // workspace may reuse a name. The transitions page says whether a transition from the issue's current status needs
 // approvals, which the web uses to offer Approve (A07b-6).
 func TestFieldNamesUniqueAndApprovalsNeeded(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, other, _ := bootMembershipServer(t)
 	createFieldFixture(t, owner, workspace, fieldObject{"name": "QA Dup", "kind": "short-text", "active": true})
 	for _, name := range []string{"QA Dup", "qa dup", "QA DUP"} {

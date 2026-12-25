@@ -17,6 +17,7 @@ import (
 
 // V8-1: the task-item counting that maintains issues.checklist_total/_done (ADR 0060).
 func TestChecklistCounting(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	item := func(checked string, nested ...string) string {
 		content := `[{"type":"paragraph","content":[{"type":"text","text":"x"}]}`
@@ -54,6 +55,7 @@ func TestChecklistCounting(t *testing.T) {
 // V8-1: migration 00049 backfills checklist counts and references, keeps them inside one
 // workspace, and rolls back.
 func TestChecklistReferencesMigrationBackfillsAndRollsBack(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

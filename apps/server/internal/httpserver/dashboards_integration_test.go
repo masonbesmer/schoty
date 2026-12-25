@@ -32,6 +32,7 @@ func groupCounts(t *testing.T, data map[string]any) (map[string]float64, float64
 }
 
 func TestDashboards(t *testing.T) {
+	t.Parallel()
 	d, owner, a, b, _ := bootMembershipServer(t)
 	admin, _ := registerWorkspaceMember(t, owner, a, "admin@example.test", "admin")
 	manager, managerID := registerWorkspaceMember(t, owner, a, "manager@example.test", "member")
@@ -368,6 +369,7 @@ func TestDashboards(t *testing.T) {
 }
 
 func TestBoardBackground(t *testing.T) {
+	t.Parallel()
 	_, owner, a, _, _ := bootMembershipServer(t)
 	display := fieldObject{"layout": "board", "grouping": "none", "columns": []string{}, "background": "lagoon"}
 	view, res := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Bg", "scope": "personal", "query": fieldObject{}, "display": display}, "", "bg")
@@ -391,6 +393,7 @@ func TestBoardBackground(t *testing.T) {
 
 // Card fields are stored as sent (empty means none, absent means all); unknown or repeated values are refused (ADR 0074).
 func TestViewCardFields(t *testing.T) {
+	t.Parallel()
 	_, owner, a, _, _ := bootMembershipServer(t)
 	create := func(code int, key string, fields any) fieldObject {
 		t.Helper()
@@ -419,6 +422,7 @@ func TestViewCardFields(t *testing.T) {
 
 // Rows changed outside the API (or by an old import) must not break reads or other widgets.
 func TestDashboardStoredDataRobustness(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, _ := bootMembershipServer(t)
 	exec := func(sql string, args ...any) {
 		t.Helper()

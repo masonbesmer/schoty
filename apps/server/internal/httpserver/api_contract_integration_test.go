@@ -22,6 +22,7 @@ import (
 // project is not theirs or that their role may not do this, and only those who may are asked for the
 // password. Nobody gets in without it.
 func TestRoleBeforeRecentSignIn(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	hidden := createProjectFixture(t, owner, workspace, "sec", "SEC", "Security")
@@ -80,6 +81,7 @@ func TestRoleBeforeRecentSignIn(t *testing.T) {
 
 // P17-005: whoever could never publish is refused for their role, not told how the server is set up.
 func TestPublishingRoleBeforeFeature(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{PublicBoards: false})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
@@ -96,6 +98,7 @@ func TestPublishingRoleBeforeFeature(t *testing.T) {
 // ADR 0174 (P25-002, P17-006): a request that carries what its operation does not take is refused, by name and after
 // the caller, and does nothing.
 func TestUnknownInputIsRefused(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	outsider, _ := registerWorkspaceMember(t, owner, otherWorkspace, "outsider@example.test", "member")
@@ -167,6 +170,7 @@ func TestUnknownInputIsRefused(t *testing.T) {
 // ADR 0174 (P25-003, P25-007, P25-014, P25-015): a request that cannot be read is answered for the caller
 // first, then names what is wrong.
 func TestRequestInputProblems(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	outsider, _ := registerWorkspaceMember(t, owner, otherWorkspace, "outsider@example.test", "member")
@@ -253,6 +257,7 @@ func TestRequestInputProblems(t *testing.T) {
 
 // P25-005, P11-016 and P11-002: dates in a plausible range, and an explicit null keeps a template's date out.
 func TestIssueDatesOnCreate(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	issues := workspace + "/issues"
@@ -305,6 +310,7 @@ func TestIssueDatesOnCreate(t *testing.T) {
 
 // P05-002, P25-009: no new label repeats a name people already see beside it; labels that did before stay.
 func TestLabelNamesAcrossScopes(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
@@ -358,6 +364,7 @@ func TestLabelNamesAcrossScopes(t *testing.T) {
 
 // P25-004, P10-011: a release is recorded once; reopening is the way to do it again.
 func TestReleaseOnlyAnOpenMilestone(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	made := issueBody(t, owner, 201, "POST", eng+"/milestones", fieldObject{"name": "1.0"}, "", "")
@@ -380,6 +387,7 @@ func TestReleaseOnlyAnOpenMilestone(t *testing.T) {
 
 // P13-001: a long discussion can be read from its end, and P04-002, P28-002: notifications by kind.
 func TestNewestFirstAndKinds(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
@@ -441,6 +449,7 @@ func TestNewestFirstAndKinds(t *testing.T) {
 
 // P26-001: writing back what is already there changes nothing, for every field an update takes.
 func TestUnchangedUpdateIsANoOp(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, ownerID := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	label := issueBody(t, owner, 201, "POST", workspace+"/labels", fieldObject{"name": "api"}, "", "")["id"].(string)
@@ -472,6 +481,7 @@ func TestUnchangedUpdateIsANoOp(t *testing.T) {
 
 // P08-001: only people who may import use up the workspace's import budget.
 func TestRefusedImportsKeepTheBudget(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 2})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	viewer, viewerID := registerWorkspaceMember(t, owner, workspace, "viewer@example.test", "member")
@@ -487,6 +497,7 @@ func TestRefusedImportsKeepTheBudget(t *testing.T) {
 
 // P25-013: the 21st unfinished upload says when room comes, and its uploader can find and delete the others.
 func TestUnfinishedUploadsCanBeFound(t *testing.T) {
+	t.Parallel()
 	storage, err := attachment.Open(t.TempDir(), 1<<20, 1<<30)
 	if err != nil {
 		t.Fatal(err)
@@ -521,6 +532,7 @@ func TestUnfinishedUploadsCanBeFound(t *testing.T) {
 
 // P26-013: a client that floods the stream is read slowly, not served faster than people type.
 func TestEventStreamInboundPace(t *testing.T) {
+	// Serial (ADR 0200): asserts a minimum duration.
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 10 * time.Second})

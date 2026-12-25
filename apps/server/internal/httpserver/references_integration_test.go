@@ -52,6 +52,7 @@ func checklistOf(v any) string {
 
 // V8-1 checklist counts on every description write path and issue representation (ADR 0060).
 func TestIssueChecklistProgress(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, ownerID := bootServer(t, httpserver.Deps{})
 	project := createProjectFixture(t, owner, workspace, "core", "CORE", "Core")
 
@@ -156,6 +157,7 @@ func TestIssueChecklistProgress(t *testing.T) {
 
 // V8-1 reference attributes on read, unavailable references, and referenced-by (ADR 0060).
 func TestIssueReferencesAndReferencedBy(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, otherWorkspace, _ := bootServer(t, httpserver.Deps{})
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	core := createProjectFixture(t, owner, workspace, "core", "CORE", "Core")
@@ -303,6 +305,7 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 // V9-1: references the writer cannot read survive an edit of a description, comment or
 // template, and nothing about their targets is revealed (ADR 0064).
 func TestUnreadableReferencesSurviveSave(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, otherWorkspace, _ := bootServer(t, httpserver.Deps{})
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	core := createProjectFixture(t, owner, workspace, "core", "CORE", "Core")
@@ -500,6 +503,7 @@ func TestUnreadableReferencesSurviveSave(t *testing.T) {
 // ADR 0064: a document may hold more than the 100 distinct references a write may send
 // (references kept for other readers); every read still works.
 func TestReferencesBeyondTheWriteLimit(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	core := createProjectFixture(t, owner, workspace, "core", "CORE", "Core")

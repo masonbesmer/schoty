@@ -9,6 +9,7 @@ import (
 // ADR 0155 (A07-10): a defined transition whose condition the caller does not meet is not offered, but listed under
 // unavailable with the kinds of the failed rules, so the web can show it disabled with the reason.
 func TestUnavailableTransitionsCarryTheirReason(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "una", "UNA", "Unavailable")
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("todo", "todo"), workflowStatus("active", "active")}

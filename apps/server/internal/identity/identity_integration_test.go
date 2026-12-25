@@ -39,6 +39,7 @@ func setupAdmin(t *testing.T, s *identity.Service) identity.SessionResult {
 }
 
 func TestSetupIsSingleUseAndRaceSafe(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	ctx := context.Background()
@@ -96,6 +97,7 @@ func TestSetupIsSingleUseAndRaceSafe(t *testing.T) {
 }
 
 func TestSetupRollsBackWorkspaceAndIdentityTogether(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	ctx := context.Background()
@@ -126,6 +128,7 @@ func TestSetupRollsBackWorkspaceAndIdentityTogether(t *testing.T) {
 }
 
 func TestLoginSessionLifecycle(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	ctx := context.Background()
@@ -191,6 +194,7 @@ func TestLoginSessionLifecycle(t *testing.T) {
 }
 
 func TestRevokeOnlyOwnSessions(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	ctx := context.Background()
@@ -207,6 +211,7 @@ func TestRevokeOnlyOwnSessions(t *testing.T) {
 }
 
 func TestLoginRateLimitDoesNotLockOutVictim(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	ctx := context.Background()
@@ -233,6 +238,7 @@ func TestLoginRateLimitDoesNotLockOutVictim(t *testing.T) {
 }
 
 func TestPasswordHashCost(t *testing.T) {
+	// Serial (ADR 0200): measures how long a hash takes.
 	start := time.Now()
 	h, _ := identity.HashPassword(pw)
 	cost := time.Since(start)

@@ -67,6 +67,7 @@ func rezip(t *testing.T, in []byte, edit func(name string, data []byte) []byte, 
 }
 
 func TestWorkspaceArchiveRoundTrip(t *testing.T) {
+	t.Parallel()
 	f := seedBackupFixture(t)
 	owner := f.owner
 	a := f.issuePath[:strings.Index(f.issuePath, "/issues/")]
@@ -405,6 +406,7 @@ func mustDecode(t *testing.T, raw []byte, v any) {
 }
 
 func TestImportLimitsAndMarkdownRedaction(t *testing.T) {
+	t.Parallel()
 	_, owner, a, _, _ := bootServer(t, httpserver.Deps{ImportMaxBytes: 64 << 10})
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	body := bytes.Repeat([]byte("x"), 100<<10)
@@ -521,6 +523,7 @@ func reorderRows(t *testing.T, archive []byte, tables ...string) []byte {
 // A workspace archive lists parents before children however the rows lie on disk, and an
 // archive that lists children first (made by an earlier build) still imports (A12-1).
 func TestWorkspaceArchiveParentOrder(t *testing.T) {
+	t.Parallel()
 	f := seedBackupFixture(t)
 	owner := f.owner
 	a := f.issuePath[:strings.Index(f.issuePath, "/issues/")]
@@ -679,6 +682,7 @@ func relationSet(t *testing.T, c *client, workspace, prefix string, count int) [
 // is the deeper issue (every /seed workspace has one) used to fail with 23514 (A12-1). The same
 // archive also imports twice on one server with a service identity in it (A16-1).
 func TestWorkspaceArchiveRelationsAnyOrder(t *testing.T) {
+	t.Parallel()
 	f := seedBackupFixture(t)
 	owner := f.owner
 	a := f.issuePath[:strings.Index(f.issuePath, "/issues/")]

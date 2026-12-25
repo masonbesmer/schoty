@@ -61,6 +61,7 @@ func runWorker(t *testing.T, cfg *config.Config, want func() bool) {
 // FS-1 (ADR 0069): a server without the owner role queues runs when a worker is
 // configured, and the worker runs the queued manual run and the due scheduled run.
 func TestBackupWorkerRunsQueuedAndScheduledRuns(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	worker := testConfig(t, d.Owner, d.App)
@@ -164,6 +165,7 @@ func TestBackupWorkerRunsQueuedAndScheduledRuns(t *testing.T) {
 
 // The worker refuses a database the migrate service has not migrated.
 func TestBackupWorkerRefusesUnmigratedSchema(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t, dbtest.Empty(t), nil)
 	err := backupWorker(t.Context(), cfg, slog.New(slog.DiscardHandler))
 	if err == nil || !strings.Contains(err.Error(), "migrate") {
@@ -207,6 +209,7 @@ func countRuns(t *testing.T, d *dbtest.DB, where string) int {
 // recorded failed; a running row with a future heartbeat, or one the worker did not claim
 // (written by the app role), is stale.
 func TestBackupSchedulerConcurrencyAndCancel(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	local, err := backup.OpenStore(backup.StoreConfig{Target: t.TempDir()})
@@ -294,6 +297,7 @@ func TestBackupSchedulerConcurrencyAndCancel(t *testing.T) {
 // A12-7 (ADR 0100): a new installation takes no scheduled backup before setup is
 // completed; the day's slot that has passed runs on the first tick after it.
 func TestScheduledBackupsWaitForSetup(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	store, err := backup.OpenStore(backup.StoreConfig{Target: t.TempDir()})
 	if err != nil {
@@ -321,6 +325,7 @@ func TestScheduledBackupsWaitForSetup(t *testing.T) {
 // The app role locking backup_runs stalls a worker tick for lock_timeout, not for the
 // 6-hour run timeout (V10S-10).
 func TestBackupWorkerLockTimeout(t *testing.T) {
+	// Serial (ADR 0200): contends on a table lock on purpose.
 	d := dbtest.New(t)
 	o := d.Owner.Config().ConnConfig
 	prod, err := db.ConnectApp(t.Context(), db.WorkerApplicationName, o.Host, strconv.Itoa(int(o.Port)), o.Database, "disable", o.User, o.Password, 2)
@@ -361,6 +366,7 @@ func TestBackupWorkerLockTimeout(t *testing.T) {
 // The backup barrier held by another session fails the backup instead of stalling it
 // (V10S-9; the wait is 10 minutes, cut short here by the context).
 func TestBackupBarrierHeldElsewhere(t *testing.T) {
+	// Serial (ADR 0200): holds the backup barrier on purpose.
 	d := dbtest.New(t)
 	conn, err := d.Owner.Acquire(t.Context())
 	if err != nil {
@@ -383,6 +389,7 @@ func TestBackupBarrierHeldElsewhere(t *testing.T) {
 
 // Restore refuses while the backup worker is connected (V10-1 G4).
 func TestRestoreRefusesWhileBackupWorkerConnected(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	if err := backup.WorkerSeen(t.Context(), d.Owner); err != nil {
 		t.Fatal(err)
@@ -418,6 +425,7 @@ func TestRestoreRefusesWhileBackupWorkerConnected(t *testing.T) {
 // A13-3: `admin upgrade check` names as last verified backup only a run whose archive is
 // still in the target, not one retention pruned or one restored from another installation.
 func TestUpgradeCheckNamesOnlyArchivesInTarget(t *testing.T) {
+	// Serial (ADR 0200): replaces os.Stdout.
 	d := dbtest.New(t)
 	cfg := testConfig(t, d.Owner, d.App)
 	kept, pruned := "schoty-backup-20261214T190000Z.tar.gz", "schoty-backup-20261214T191000Z.tar.gz"

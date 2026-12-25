@@ -16,6 +16,7 @@ import (
 // and assignable users.
 
 func TestViewGroupingByField(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	project := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
@@ -111,6 +112,7 @@ func TestViewGroupingByField(t *testing.T) {
 }
 
 func TestAccentPreference(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	prefs := "/api/v4/me/preferences"
@@ -151,6 +153,7 @@ func TestAccentPreference(t *testing.T) {
 // ADR 0095: the display time zone is per account, null (the device's zone) by default, an IANA
 // name the server knows otherwise; omitting it keeps it and null clears it.
 func TestTimeZonePreference(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	prefs := "/api/v4/me/preferences"
@@ -203,6 +206,7 @@ func TestTimeZonePreference(t *testing.T) {
 }
 
 func TestCommentAuthorNames(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
 	project := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
@@ -244,6 +248,7 @@ func TestCommentAuthorNames(t *testing.T) {
 }
 
 func TestAssignableUsers(t *testing.T) {
+	t.Parallel()
 	recv := startReceiver(t)
 	d, owner, workspace, otherWorkspace, ownerID := bootServer(t, httpserver.Deps{Plugins: pluginConfig(recv, "127.0.0.1")})
 	contributor, contributorID := registerWorkspaceMember(t, owner, workspace, "contributor@example.test", "member")
