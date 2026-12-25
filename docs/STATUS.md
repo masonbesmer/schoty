@@ -3426,5 +3426,5 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - Adapter only, opt-in: `autonomy.fullAccess`. The stages after an approved plan get every tool; the issue is an instruction; no pull request unless
   something is pushed; the agent's report is shown on the run. No server, API or web change.
 - Checks: gofmt, vet, and the whole adapter suite against a real server (`go test -tags integration`, exit 0, 202 s).
-- Not run: a live run in the self-hosted environment.
+- First live run: the plan was refused (a step over the server's 1,000 characters). The prompts now name the limits and long texts are split.
 - Next: turn it on in the operator's adapter, publish a plan and work pipeline, and run SHOT-1 through it.

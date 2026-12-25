@@ -19,7 +19,7 @@ var fullAccessGrants = []agentGrant{{Tool: "Bash", Why: "This adapter gives appr
 // fullPlanPrompt asks the plan stage for a plan whose approval gives full access.
 func fullPlanPrompt(st stageDef, issue issueInput, repo string, red *redactor) string {
 	return fullPrompt(fmt.Sprintf(`You are planning the stage %q (%s) for the issue below, in %s. Investigate as far as the plan needs: read, run commands and measure, here and on the systems the work is about. This stage changes nothing that lasts: no edits, commits, pushes or issue updates, and nothing on other systems. If the issue asks for such a change, make it a step of the plan.
-Write the plan as JSON to %s: {"summary": "what will be done", "steps": ["…"], "grants": []}, with at most 50 steps. Leave grants empty: the stage that carries out the plan may use every tool. A person reads the plan and approves it once, so name in the steps everything you will change, and say plainly what is destructive, hard to undo or outside the repository. Put what you found in the plan too: the next stage is a new session and sees only the issue and the plan.`,
+Write the plan as JSON to %s: {"summary": "what will be done", "steps": ["…"], "grants": []}, with a summary of at most 1,500 characters and at most 50 steps of at most 800 characters each. Leave grants empty: the stage that carries out the plan may use every tool. A person reads the plan and approves it once, so name in the steps everything you will change, and say plainly what is destructive, hard to undo or outside the repository. Put what you found in the plan too: the next stage is a new session and sees only the issue and the plan.`,
 		st.Name, st.ID, fullWhere(repo), planFile), issue, red)
 }
 

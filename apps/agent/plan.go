@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Plans (ADR 0078): the plan stage writes planFile; a person approves it as the gate of the
@@ -63,7 +65,50 @@ func parsePlan(b []byte) (*agentPlan, error) {
 	if dec.Decode(&p) != nil || strings.TrimSpace(p.Summary) == "" || len(p.Steps) == 0 {
 		return nil, errPlanFile
 	}
+	p.fit()
+	if len(p.Steps) > planSteps {
+		return nil, fmt.Errorf("the plan has %d steps of at most %d characters; Schoty takes at most %d", len(p.Steps), planText, planSteps)
+	}
 	return &p, nil
+}
+
+// The server's limits (agentrun.ParsePlan), a little lower: redaction may lengthen a text.
+const (
+	planSteps   = 50
+	planText    = 950
+	planSummary = 1900
+)
+
+// fit splits texts longer than the server takes, so that a wordy plan is not lost: a step goes
+// on in the next one, and the rest of a summary becomes the first steps.
+func (p *agentPlan) fit() {
+	summary := splitText(p.Summary, planSummary)
+	p.Summary = summary[0]
+	var steps []string
+	for _, s := range append(summary[1:], p.Steps...) {
+		if strings.TrimSpace(s) != "" {
+			steps = append(steps, splitText(s, planText)...)
+		}
+	}
+	p.Steps = steps
+}
+
+// splitText cuts s into parts of at most limit characters, at white space where there is some.
+func splitText(s string, limit int) []string {
+	var out []string
+	r := []rune(strings.TrimSpace(s))
+	for len(r) > limit {
+		cut := limit
+		for i := limit; i > limit/2; i-- {
+			if unicode.IsSpace(r[i]) {
+				cut = i
+				break
+			}
+		}
+		out = append(out, strings.TrimSpace(string(r[:cut])))
+		r = []rune(strings.TrimSpace(string(r[cut:])))
+	}
+	return append(out, string(r))
 }
 
 // rule is the grant as a Claude Code permission rule.
