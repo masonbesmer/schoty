@@ -31,7 +31,8 @@ could sit on its loader for good, or fall back to one when it was asked for agai
    arrive in a drawn header give it a second line on a phone.
 4. **Names count as data, and the wait for them ends once.** Issue rows and cards wait for the labels, types, milestones
    and people they name, so no row changes when a name arrives. The wait ends with the first answer or the first failure
-   of each lookup, or after 8 seconds when one does not answer at all. As long as the reader stays on the page with the
+   of each lookup, or after 8 seconds when one does not answer at all. In an issue list these count once for each lookup
+   for as long as the page is there, not again for each filter, sort or mode. As long as the reader stays on the page with the
    same mode, filter and sort it never goes back to a skeleton or a loader, also when a failed lookup is asked again.
    Lists, the board, epics, My work, dashboards, Approvals and Labels use the one rule, `useLookups` in `settled.ts`; a
    query's `isPending` must not decide this, because a query that failed is pending again each time it is asked. The

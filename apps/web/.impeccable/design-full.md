@@ -300,8 +300,8 @@ Filled by default, quiet when they are not the point.
 ### Waiting, failing, empty
 - **Page:** `PageLoading` or a skeleton with the page's real slots, once, after 150ms from the start of the wait (ADR 0185, ADR 0188). **Part:** `Loading`.
 - **Failed:** `LoadFailed` (`inline` in a part): what is missing, why, Try again, which stays with focus while it asks.
-- **Names missing:** the list shows after 8 seconds at most, with neutral words ("Status not loaded"); after a failure `NamesMissing`, one muted line with Try again. A list that is drawn never goes back to its skeleton (`useLookups`).
-- **Conflict in a form:** `Behind`, one message. **A text that cannot be drawn:** `RichBoundary` shows its plain words.
+- **Names missing:** the list shows after 8 seconds at most, counted once per lookup and not again for a new filter or sort, with neutral words ("Status not loaded"); after a failure `NamesMissing`, one muted line with Try again. A list that is drawn never goes back to its skeleton (`useLookups`).
+- **Conflict in a form:** `Behind`, one message. **A text that cannot be drawn:** `RichBoundary` shows its plain words. **A formula** is cut at its own box; a wide one of its own line scrolls sideways.
 - **Empty:** `EmptyState` on a page: a tile with the page's icon, one bold sentence, why, one outlined action. In Settings one muted line.
 
 ## Do's and Don'ts

@@ -50,7 +50,8 @@ every session of the past months in the middle.
 14. **One message for a conflict.** A form whose thing was changed meanwhile says so once (`Behind`,
     `useEdits().refused`): the choice between the two versions when the edited values differ, else one line that nothing
     was saved. No error stands beside it with the same news. A pipeline's Publish stops when the save it starts with is
-    refused. In a workflow Save draft is off until the newer draft is loaded.
+    refused. In a workflow Save draft is off until the newer draft is loaded; a change of Open transitions alone does not
+    stand in the way.
 
 ## Alternatives not taken
 

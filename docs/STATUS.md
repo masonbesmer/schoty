@@ -3303,7 +3303,9 @@ or three parts, were checked against the seeded dev instance at desktop, tablet 
 side, in light and dark; a part of that grid was not run and the coverage lists say which. Other agents then checked
 every finding, before anything was changed. The fixes were made in 21 packages with one owner for each file. Then two
 reviewers who had fixed nothing read the code and compared the pages before and after, the browser suite ran on a
-production build, and three more rounds of fixes (X1 to X3) took in what they found.
+production build, and three more rounds of fixes (X1 to X3) took in what they found. A second code review read
+everything those rounds had changed, and a last round (X4) fixed its findings and what the first had left open. The
+same reviewer then read X4 and found one more small fault, which is open.
 
 | Findings | Count |
 |---|---|
@@ -3318,17 +3320,25 @@ production build, and three more rounds of fixes (X1 to X3) took in what they fo
 
 | Found after the fixes | Count |
 |---|---|
-| Code review | 7 (3 Major, 2 Minor, 2 Polish). The Major and Minor ones are fixed; 2 Polish are open |
+| First code review | 7 (3 Major, 2 Minor, 2 Polish). All fixed |
 | Visual review | 26 (7 Minor, 19 Polish; 14 of them made worse by this pass). 24 fixed, 1 partly, 1 needed no change |
 | Browser suite | 4. 2 fixed, 1 corrected in the documentation, 1 needs the server |
+| Second code review | 5 (3 Minor, 2 Polish; 1 Minor older than this pass). 4 fixed, 1 Polish open, found in the last round |
 
-The three Major ones of the code review were made by the fixes themselves: one posted formula could blank the app for
+The three Major ones of the first code review were made by the fixes themselves: one posted formula could blank the app for
 everyone who opened the issue; a failed read of the assignable people kept the board on its skeleton for good; and with
 one failed name lookup every refresh took the list away and dropped a half-typed title. ADR 0188 §4 and ADR 0191 §16 and
-§17 are the rules that came out of them. Open: Try again on a project that could not be loaded does not show that it is
-working (REV1-6), a change of the Inbox filter folds the open notification settings (REV1-7), and a milestone with a
-long fact takes two lines at 768px (REV2-6). `/theme.js` is served without a `Cache-Control` header (E1-3,
-`internal/httpserver/server.go`).
+§17 are the rules that came out of them. The second code review found that a workflow draft could become impossible to
+save (after a save on an outdated draft, REV3-1, or after ticking Open transitions while typing, REV3-2), that a lookup
+that never answers cost 8 seconds again with every filter or sort (REV3-3), and that a formula could draw far outside
+its place (REV3-4).
+
+Open: a milestone with a long fact takes two lines at 768px (REV2-6, partly fixed), and an issue with about 20 formulas
+still shifts by 0.07 on desktop (0.006 on a phone) when the formula fonts load; it did before X4 too. In Settings › Workflows, when
+another admin publishes or discards the draft just before Save draft is pressed, a second message under the right one
+wrongly says to check the edits and save again, while Save draft is off; what was typed stays (REV3-5; to fix, add
+`draft &&` to the condition at `apps/web/src/admin/Workflows.tsx:298`). `/theme.js` is
+served without a `Cache-Control` header (E1-3, `apps/server/internal/httpserver/server.go`).
 
 The six Major ones of the first round: a filter chip made the page wider than a phone; tables in posted comments lost
 their grid; a card could not be dropped under a short lane; a new API token's secret was drawn off screen; timeline bars

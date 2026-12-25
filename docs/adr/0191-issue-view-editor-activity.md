@@ -6,8 +6,8 @@
   phone), ADR 0089 §7 (open blockers), ADR 0092 (sub-issue rows), ADR 0093 (Status history), ADR 0108 (attachment rows),
   ADR 0111 (description edits in Activity), ADR 0161 §5 (when the panel stands beside the text), ADR 0177 (the conflict
   notice)
-- Evidence — QA and design pass on `develop` d311c32, 2026-12-24: findings R03, R03b, R03c, and REV1-1 of the code
-  review
+- Evidence — QA and design pass on `develop` d311c32, 2026-12-24: findings R03, R03b, R03c, and REV1-1 and
+  REV3-4 of the code reviews
 
 ## Context
 
@@ -47,7 +47,8 @@ description added a row to Activity.
     may comment writes what everybody else opens. The formulas of one text are drawn in reading order until they cost
     5,000 together (about the elements they turn into, some 30 medium formulas). Braces nest at most 20 deep, the drawn
     elements at most 80, and a formula that defines a macro is not drawn. What is past a limit shows as its LaTeX
-    source.
+    source. What a formula draws is cut at its own box, so it cannot cover the page: one of its own line scrolls sideways
+    when it is wide (and is a tab stop then), one within a line is cut at the text's width.
 17. **A fault in one text stays in that text** (`RichBoundary`): in place of a description, comment or template that
     cannot be drawn stand its plain words, under a line that says so, and the page around it works. Blocks nested more
     than 100 deep show as their words, and the spans of one table row stop at 200 columns.
@@ -70,5 +71,8 @@ description added a row to Activity.
   without it makes the link all the same and marks nothing.
 - A text with many formulas shows the later ones as source, without a word why. A formula with macros of its own was
   drawn before and is not now.
+- A wide formula within a line is cut without a way to scroll it. The way out for its writer is a line of its own.
+- When KaTeX's fonts arrive, the words after each formula in a line move sideways. An issue with about 20 formulas shifts
+  by 0.07 on desktop and 0.006 on a phone; this was so before the formulas were cut.
 - The limit is for one text: many heavy comments on one issue still add up, about 50 to 75ms each.
 - No API change.
