@@ -202,10 +202,12 @@ Do:
 - Do end every project header with its one filled primary action, on every width.
 - Do order a view's header as switcher, name, tools, primary, and keep the name and the primary at one place on every tab (ADR 0189).
 - Do keep to one filled button a page. A settings page is heading, what it is for, list, form: its create submit is filled where there is one list, the Save where one item is open, none where two lists have a form each. Outside Settings an always-open create form has an outlined submit. Save to view is outlined (ADR 0193).
+- Do show what is set up as a table, one row a thing: the name, its facts in words, and one button at the end of the row that opens its editor under it (`.issues.setup`, `.row-editor`). Several may be open, the editor's Save is outlined, and closing asks while something is not saved. Don't leave one open form a thing on the page (ADR 0197).
 - Do fill the next step in an editor: Save draft while something is typed, Publish once the saved draft can go live (a workflow's while its preview is open). The other one is outlined.
 - Do say a conflict once in a form (`Behind`): the two versions to choose from, or one line, with no error beside it.
 - Do wait for names with `useLookups`: once, until each lookup answers or fails or 8 seconds have passed, and never back to a skeleton. In issue lists the 8 seconds count once per lookup for as long as the page is there (`names`), not again for each filter, sort or mode. Say what is missing in neutral words and with `NamesMissing`.
 - Do write buttons at 28px (`--target`) or 32px (`--target-lg`: view header, New issue, dialog footer), 500. The only exception is a signed-out card's submit, 2.5rem.
+- Do end every dialog, confirmation and form in a popover at the right: Cancel, then the action last, in that DOM order (`DialogActions`, or `actions dialog-actions`); Clear or Delete at the left (`apart`). A form on a page keeps its buttons at the left, action first (ADR 0196).
 - Do give every row of a list of choices `--row` (32px, 44px on touch).
 - Do keep a row's destructive action neutral at rest, red on hover and focus; use `ask({ tone: "primary" })` for a question that destroys nothing.
 - Do give a disabled filled button an ink label on a mixed fill, not half opacity.

@@ -119,6 +119,47 @@ test("P03-004, P03-005, P03-007: the results page counts, places and marks what 
   await expect(page.getByText("This search is too long: use at most 200 characters.")).toBeVisible();
 });
 
+test("ADR 0196: a key typed in the palette opens that issue, and nothing is asked while typing", async () => {
+  const [first] = (await call<{ items: Item[] }>("POST", `/workspaces/${workspace}/issues/query?limit=50`, { filter: { kind: "project", id: project } })).items;
+  const number = first?.key.split("-").at(-1) ?? "";
+  const options = () => page.getByRole("listbox", { name: "Commands" }).getByRole("option");
+  await home();
+  await page.keyboard.press("ControlOrMeta+k");
+  // Live updates and the page's own requests settle first; then only typing could ask something.
+  await page.waitForLoadState("networkidle");
+  const asked: string[] = [];
+  const listen = (request: { url: () => string }) => { if (request.url().includes("/api/")) asked.push(request.url()); };
+  page.on("request", listen);
+  await palette().pressSequentially(first?.key.toLowerCase() ?? "");
+  // First, before any command the words find too; the search stays last.
+  await expect(options().first()).toHaveText(`Open ${first?.key ?? ""}`);
+  await expect(options().last()).toHaveText(`Search for “${first?.key.toLowerCase() ?? ""}”`);
+  expect(await active(palette())).toBe(`Open ${first?.key ?? ""}`);
+  page.off("request", listen);
+  expect(asked).toEqual([]);
+  // A project nobody here knows is only a search; a number says nothing while no project is open.
+  for (const text of ["NOSUCHKEY-1", number]) {
+    await palette().fill(text);
+    await expect(options().filter({ hasText: /^Open /u })).toHaveCount(0);
+    await expect(options().last()).toHaveText(`Search for “${text}”`);
+  }
+  await palette().fill(first?.key ?? "");
+  await palette().press("Enter");
+  await expect(palette()).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`[?&]issue=${first?.key ?? ""}(&|$)`, "u"));
+  await expect(page.locator(".issue-view")).toContainText(word);
+
+  // Inside a project its number is enough. An issue that does not exist says so where it would be.
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
+  await expect(page.locator(".view-head").getByRole("button", { name: "New issue" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await palette().fill(number);
+  await expect(options().filter({ hasText: `Open ${first?.key ?? ""}` })).toHaveCount(1);
+  await palette().fill(first?.key.replace(/\d+$/u, "99999") ?? "");
+  await palette().press("Enter");
+  await expect(page.getByRole("heading", { name: "Issue not available" })).toBeVisible();
+});
+
 test("P03-008 to P03-012, P03-014: the palette ranks, scrolls, ignores composition and stays out of dialogs", async () => {
   await home();
   const toggle = page.getByRole("button", { name: "Sidebar" });

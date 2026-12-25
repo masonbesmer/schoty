@@ -139,13 +139,15 @@ export function Dialog({ title, children, onClose, className, bare = false, retu
 }
 
 /**
- * The last row of a dialog: its action (`children`), then a Cancel that closes the dialog. With `safe`, for something that
- * cannot be undone, the dialog opens on Cancel, so a stray Enter does nothing. `cancel` names it where nothing is cancelled.
+ * The last row of a dialog, at its right edge (ADR 0196): a Cancel that closes the dialog, then its action (`children`), the
+ * main one last. With `safe`, for something that cannot be undone, the dialog opens on Cancel, so a stray Enter does nothing.
+ * `cancel` names it where nothing is cancelled. A form in a popover, or a step inside a dialog, draws the same row with the
+ * classes `actions dialog-actions`; a button that is neither (Clear, Delete) comes first with the class `apart`.
  */
 export function DialogActions({ children, cancel = "Cancel", safe = false }: { children?: ReactNode; cancel?: string; safe?: boolean }) {
   const close = use(Close);
   return <div className="actions dialog-actions">
-    {children}
     <button type="button" className="secondary" data-autofocus={safe || undefined} onClick={close}>{cancel}</button>
+    {children}
   </div>;
 }

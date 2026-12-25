@@ -228,7 +228,7 @@ export function ExportCsv({ view }: { view: SavedView }) {
       {isWorkspaceAdmin(role) && <label className="check"><input type="checkbox" checked={emails} aria-describedby={`${id}-emails`} onChange={(event) => { setEmails(event.target.checked); }} />
         Assignees as emails</label>}
       {isWorkspaceAdmin(role) && <p id={`${id}-emails`} className="hint">Instead of names, so that the file can be imported again with its assignees.</p>}
-      <button type="button" data-autofocus disabled={action.busy} onClick={() => void action.run(async () => {
+      <div className="actions dialog-actions"><button type="button" data-autofocus disabled={action.busy} onClick={() => void action.run(async () => {
         setSaved("");
         const result = await api.GET("/workspaces/{workspace}/views/{view}/export.csv", {
           params: { path: { workspace, view: view.id }, query: emails ? { emails: true } : {} }, parseAs: "blob" });
@@ -245,7 +245,7 @@ export function ExportCsv({ view }: { view: SavedView }) {
         const count = csvRecords(await blob.text(), Infinity).length - 1;
         setSaved(result.response.headers.get("X-Truncated") === "true"
           ? `Downloaded the first ${count.toLocaleString("en-US")} issues. This view has more: filter it to export the rest.` : `Downloaded ${issueCount(count)}.`);
-      })}>{action.busy ? "Preparing…" : "Download CSV"}</button>
+      })}>{action.busy ? "Preparing…" : "Download CSV"}</button></div>
       <p role="status" className="export-done">{saved}</p>
       <Alert>{action.error}</Alert>
     </Popover>

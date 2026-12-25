@@ -179,7 +179,7 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
         placeholder={spec.input === "url" ? "https://…" : undefined}
         aria-invalid={problem ? true : undefined} aria-describedby={problem ? errorId : undefined} /></label>
     {problem && <p id={errorId} className="field-error" role="alert">{problem}</p>}
-    <button type="button" onClick={apply}>Apply</button>
+    <div className="actions dialog-actions"><button type="button" onClick={apply}>Apply</button></div>
   </div>;
 }
 

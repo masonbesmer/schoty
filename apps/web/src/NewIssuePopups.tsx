@@ -119,7 +119,7 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
       </div>
     </div>
     <div className="due-foot">
-      {value && <button type="button" className="secondary" onClick={() => { pick(""); }}>Clear</button>}
+      {value && <button type="button" className="secondary apart" onClick={() => { pick(""); }}>Clear</button>}
       <button type="button" disabled={!valid} onClick={() => { pick(typed); }}>Save</button>
     </div>
   </div>;

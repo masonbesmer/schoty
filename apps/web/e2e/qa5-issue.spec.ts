@@ -212,19 +212,23 @@ test("P19-001, P18-005: project settings keep what is typed while the project ch
   await page.getByRole("button", { name: `Open Rule ${run}` }).click();
   const name = page.getByLabel("Rule name", { exact: true });
   await name.fill(`Unsaved ${run}`);
-  await page.getByLabel(`Require Extra ${run} on Bug`).check();
+  await page.getByRole("button", { name: "Edit Bug", exact: true }).click();
+  await page.getByLabel(`Required: Extra ${run} on Bug`).check();
   // A required field is a used one.
   await expect(page.getByLabel(`Use Extra ${run} on Bug`)).toBeChecked();
+  await page.getByRole("button", { name: "Edit Task", exact: true }).click();
   await page.getByLabel(`Use Extra ${run} on Task`).check();
-  await page.getByRole("button", { name: "Save Task" }).click();
+  await page.getByRole("button", { name: "Save Task", exact: true }).click();
   await said(page, "Task saved.");
   const now = await call<{ version: number }>(mate, "GET", `${ws}/projects/${id}`);
   await call(mate, "PATCH", `${ws}/projects/${id}`, { name: `${project} renamed` }, at(now.version));
   await expect(page.getByLabel("Project name", { exact: true })).toHaveValue(`${project} renamed`);
   await expect(name).toHaveValue(`Unsaved ${run}`);
-  await expect(page.getByLabel(`Require Extra ${run} on Bug`)).toBeChecked();
+  await expect(page.getByLabel(`Required: Extra ${run} on Bug`)).toBeChecked();
+  await page.getByRole("button", { name: "Edit Task", exact: true }).click();
   await expect(page.getByLabel(`Use Extra ${run} on Task`)).toBeChecked();
-  await page.getByRole("button", { name: "Save Bug" }).click();
+  await page.getByRole("button", { name: "Cancel Task", exact: true }).click();
+  await page.getByRole("button", { name: "Save Bug", exact: true }).click();
   await said(page, "Bug saved.");
   // Someone's change to the same rule: saving asks.
   const rules = (await call<{ items: { id: string; version: number; draft: object }[] }>(mate, "GET", `${ws}/projects/${id}/automations`)).items;

@@ -178,6 +178,7 @@ function Notes({ project, milestone, onClose }: { project: Project; milestone: M
       : <Loading>Loading release notes…</Loading> : <>
       <pre className="release-notes" tabIndex={0} aria-label="Release notes in Markdown">{notes.data}</pre>
       <DialogActions cancel="Close">
+        <CopyButton text={notes.data}>Copy Markdown</CopyButton>
         <button type="button" onClick={() => {
           const url = URL.createObjectURL(new Blob([notes.data], { type: "text/markdown" }));
           const a = document.createElement("a");
@@ -186,7 +187,6 @@ function Notes({ project, milestone, onClose }: { project: Project; milestone: M
           a.click();
           URL.revokeObjectURL(url);
         }}>Download Markdown</button>
-        <CopyButton text={notes.data}>Copy Markdown</CopyButton>
       </DialogActions>
     </>}
   </Dialog>;

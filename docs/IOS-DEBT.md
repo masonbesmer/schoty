@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-25 — Relation titles and a key in the palette (ADR 0196)
+
+- **Web now:** a relation in the properties shows the other issue's title after its key; ⌘K opens an issue by its key. No contract change; `RelatedIssue.title` was already there.
+- **iOS today:** nothing depends on either.
+- **iOS needs**, optional: the title on relation rows, and an issue key typed in search that opens the issue. The place of dialog buttons is the web's own; iOS follows the system.
+
 ## 2026-12-24 — QA and design pass over the web app (ADRs 0187 to 0195)
 
 - **Web now:** no contract change; the web looks and speaks differently in many small places. The list below is what the app would take over to match. Nothing breaks without it.

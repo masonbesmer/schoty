@@ -116,7 +116,7 @@ function FillFields({ issue, step, warned, onMove, onBack }: { issue: Issue; ste
     <p>Fill in what {step.name ? `“${step.name}”` : `moving to ${step.status.name}`} needs:</p>
     <FieldInputs project={issue.projectId} config={wanted} current={{}} edits={edits} onChange={setEdits} start={step.fields?.[0]} />
     <FormError />
-    <div className="actions"><button type="submit">Move to {step.status.name}</button><button type="button" className="secondary" onClick={onBack}>Back</button></div>
+    <div className="actions dialog-actions"><button type="button" className="secondary" onClick={onBack}>Back</button><button type="submit">Move to {step.status.name}</button></div>
   </Form></div>;
 }
 
@@ -164,7 +164,8 @@ export function Transitions({ issue, onChanged }: { issue: Issue; onChanged: () 
         })}</ul>}
       <Alert>{action.error}</Alert>
     </div>
-    <DialogActions cancel="Keep the current status" />
+    {/* The fields a transition needs bring their own row, with Back to this list. */}
+    {!fill && <DialogActions cancel="Keep the current status" />}
   </>;
 }
 

@@ -290,3 +290,42 @@ test("Escape pressed again and again keeps a dialog that asks about unsaved text
   await expect(page.locator("dialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New template" })).toBeFocused();
 });
+
+/** The buttons of the open dialog's or popover's last row as they are drawn, left to right, and whether the last one ends at the content's right edge. */
+const footer = (layer: Locator) => layer.evaluate((element) => {
+  const row = [...element.querySelectorAll<HTMLElement>(".dialog-actions, .due-foot")].at(-1);
+  const buttons = [...row?.querySelectorAll("button") ?? []].map((button) => ({ name: button.textContent, box: button.getBoundingClientRect() }));
+  const drawn = buttons.toSorted((a, b) => a.box.left - b.box.left);
+  const style = row && getComputedStyle(row);
+  const edge = row ? row.getBoundingClientRect().right - parseFloat(style?.paddingRight ?? "0") : 0;
+  return { drawn: drawn.map((button) => button.name), tabbed: buttons.map((button) => button.name), right: Math.abs((drawn.at(-1)?.box.right ?? -99) - edge) <= 1,
+    apart: drawn.length > 1 ? (drawn[1]?.box.left ?? 0) - (drawn[0]?.box.right ?? 0) : undefined };
+});
+
+test("ADR 0196: a dialog, a confirmation and a popover's form end with Cancel and then the action, at the right", async ({ page }) => {
+  await signIn(page);
+  const item = await issue(page, `Footers ${run}`, { dueDate: "2027-01-08" });
+  for (const viewport of [wide, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/?workspace=${workspace}&project=${project}&tab=milestones`);
+    await page.getByRole("button", { name: "New milestone" }).click();
+    expect(await footer(page.getByRole("dialog", { name: "New milestone" }))).toMatchObject({ drawn: ["Cancel", "Create milestone"], tabbed: ["Cancel", "Create milestone"], right: true });
+
+    await page.goto(`/?workspace=${workspace}&project=${project}&issue=${item.key}`);
+    await page.getByRole("button", { name: `Actions for ${item.key}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Move to trash…", exact: true }).click();
+    const sure = page.getByRole("dialog", { name: `Move to trash: ${item.key}` });
+    expect(await footer(sure)).toMatchObject({ drawn: ["Cancel", "Move to trash"], tabbed: ["Cancel", "Move to trash"], right: true });
+    await expect(sure.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(sure.getByRole("button", { name: "Move to trash" })).toBeFocused();
+    await sure.getByRole("button", { name: "Cancel" }).click();
+
+    // What is neither, Clear, stands at the left, away from Save.
+    await page.getByRole("button", { name: /^Due date/u }).click();
+    const card = await footer(page.getByRole("dialog", { name: "Due date" }));
+    expect(card).toMatchObject({ drawn: ["Clear", "Save"], tabbed: ["Clear", "Save"], right: true });
+    expect(card.apart).toBeGreaterThan(100);
+    await page.keyboard.press("Escape");
+  }
+});

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Dialog } from "./Dialog.tsx";
+import { Dialog, DialogActions } from "./Dialog.tsx";
 import { chord, shortcutKey } from "./keyboard.ts";
 
 export type ShortcutAction = "new-issue" | "home" | "inbox" | "boards" | "settings" | "help";
@@ -92,6 +92,6 @@ export function ShortcutList({ onClose }: { onClose: () => void }) {
       </table>
     </div>
     <p className="hint">Single-key shortcuts do nothing while you type in a field or while a dialog or menu is open.</p>
-    <div className="actions"><button type="button" className="secondary" onClick={onClose}>Close</button></div>
+    <DialogActions cancel="Close" />
   </Dialog>;
 }

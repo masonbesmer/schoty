@@ -250,12 +250,17 @@ function BulkBar({ project, issues, hidden, onAll, outcome, onDone }: {
     }}>Move to trash</button>
   </>;
   const clear = () => { setPending({}); onDone(); };
-  const pendingBlock = (id: string) => summary.length > 0 && <div className="bulk-pending">
-    <p id={id}>Not applied yet: {summary.join("; ")}.</p>
-    <button type="button" disabled={action.busy || issues.length === 0} aria-describedby={id} onClick={() => { apply(pending, summary); }}>
-      Apply to {issueCount(issues.length)}</button>
-    <button type="button" className="secondary" disabled={action.busy} onClick={() => { setPending({}); }}>Discard changes</button>
-  </div>;
+  const pendingBlock = (id: string, inSheet = false) => {
+    if (summary.length === 0) return false;
+    const send = <button type="button" disabled={action.busy || issues.length === 0} aria-describedby={id} onClick={() => { apply(pending, summary); }}>
+      Apply to {issueCount(issues.length)}</button>;
+    const discard = <button type="button" className="secondary" disabled={action.busy} onClick={() => { setPending({}); }}>Discard changes</button>;
+    return <div className="bulk-pending">
+      <p id={id}>Not applied yet: {summary.join("; ")}.</p>
+      {/* The sheet is a dialog, with a dialog's footer (ADR 0196); the bar is part of the page. */}
+      {inSheet ? <div className="actions dialog-actions">{discard}{send}</div> : <>{send}{discard}</>}
+    </div>;
+  };
   const selectAll = onAll && <button type="button" className="link" onClick={onAll}>Select all shown issues</button>;
   const count = `${String(issues.length)} selected`;
   const folded = hidden > 0 && <span className="muted">{hidden === issues.length ? "in collapsed groups" : `${String(hidden)} in collapsed groups`}</span>;
@@ -299,7 +304,7 @@ function BulkBar({ project, issues, hidden, onAll, outcome, onDone }: {
       {(selectAll || folded) && <p className="bulk-head">{folded}{selectAll}</p>}
       <fieldset disabled={action.busy || issues.length === 0} className="row">{controls}</fieldset>
       {progress}
-      {pendingBlock(pendingId)}
+      {pendingBlock(pendingId, true)}
       <Alert>{action.error}</Alert>
     </Dialog>}
   </section>;

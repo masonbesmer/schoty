@@ -294,7 +294,7 @@ Filled by default, quiet when they are not the point.
 - **Label chip:** 12px Muted text, 6px dot, 4px gap, 1px Line edge, pill, 20px tall (24px where it is pressed). In issue rows without the edge, as many as fit and then "+n".
 - **Avatar:** a neutral circle, 20px (cards, sub-issues, chips), 24px (rows, navigator) or 28px (Activity, select popups, issue view); initials 10, 10 and 11px; a person glyph for somebody hidden or deleted.
 - **Menu:** Overlay surface, 8px corners, shadow-2, 3.5px (`.25rem`) inner padding, 32px rows in groups with a rule between them, the destructive one last in Danger, keyboard hints right-aligned. It never covers its button.
-- **Dialog:** up to 36rem (504px) wide, 12px corners, 1.5rem (21px) padding, shadow-3, a 16px/600 title that stays at the top, 32px footer buttons. Every confirmation focuses Cancel.
+- **Dialog:** up to 36rem (504px) wide, 12px corners, 1.5rem (21px) padding, shadow-3, a 16px/600 title that stays at the top, 32px footer buttons at the right edge: Cancel, then the action last; what is neither (Clear, Delete) at the left (ADR 0196). Popovers with a form end the same way. Every confirmation focuses Cancel.
 - **Toast:** Overlay surface; a confirmation goes after 5 seconds or 60ms a character, a failure has a Danger edge and stays until dismissed.
 
 ### Waiting, failing, empty

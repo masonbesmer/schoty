@@ -1097,6 +1097,8 @@ test("attachments, relations and children: each works for permitted users only, 
   await expect(more(owner)).toBeFocused();
   // Relations are rows of the properties panel, such as "Blocked by" (ADR 0089).
   await expect(relations.getByRole("list", { name: "Blocked by" }).getByRole("listitem")).toHaveText(new RegExp(`^${blocker.key} Blocker ${run}`, "u"));
+  // The title stands after the key, seen as well as read out (ADR 0196).
+  await expect(relations.getByRole("link", { name: `${blocker.key} Blocker ${run}` }).getByText(`Blocker ${run}`)).toBeVisible();
   // exact: the panel also has a "Blocked by" row now.
   await expect(state(owner).getByText("Blocked", { exact: true })).toBeVisible();
   expect((await api<{ blocked?: boolean }>(owner, "GET", path(issue))).blocked).toBe(true);

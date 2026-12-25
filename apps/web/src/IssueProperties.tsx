@@ -482,13 +482,13 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
               Tab order stays the same. */}
           <div className="prop-fields-foot">
             {problem ? <Trouble problem={problem} field="fields" onRetry={commit} onDiscard={() => { setProblem(undefined); edit({}); }} />
-              : <div className="actions">
-                <button type="submit" aria-disabled={!changed || undefined}>Save fields</button>
+              : <div className="actions dialog-actions">
                 <button type="button" className="secondary" aria-disabled={!changed || undefined} onClick={() => {
                   if (!changed) return;
                   edit({});
                   document.getElementById(`${id}-pop`)?.hidePopover();
                 }}>Discard</button>
+                <button type="submit" aria-disabled={!changed || undefined}>Save fields</button>
               </div>}
           </div>
         </fieldset>

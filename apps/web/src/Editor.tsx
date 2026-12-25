@@ -429,8 +429,8 @@ function FormatMenu({ editor, menu, linking }: { editor: Tiptap; menu: HTMLEleme
   }}>
     <input aria-label="Link address" placeholder="https://" value={href} autoFocus aria-invalid={refused} aria-describedby={refused ? errorId : undefined}
       onChange={(event) => { setHref(event.target.value); setRefused(false); }} />
-    <button type="submit">Apply</button>
     <button type="button" className="secondary" onClick={() => { setMode("format"); setRefused(false); editor.commands.focus(); }}>Cancel</button>
+    <button type="submit">Apply</button>
     {refused && <p id={errorId} className="format-link-error" role="alert">Links can be https, http or mailto addresses.</p>}
   </form>;
   if (mode === "color") return <>

@@ -422,7 +422,7 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
     return <Dialog title="Open blockers" returnFocus={returnFocus} onClose={onClose}>
       <p>{pending.issue.key} has open blockers. Move it anyway?</p>
       <OpenBlockers issue={pending.issue} />
-      <DialogActions><button type="button" onClick={() => { onChoose({ ...pending, warning: false }); }}>Move anyway</button></DialogActions>
+      <DialogActions safe><button type="button" onClick={() => { onChoose({ ...pending, warning: false }); }}>Move anyway</button></DialogActions>
     </Dialog>;
   }
   return <Dialog title="Choose a transition" returnFocus={returnFocus} onClose={onClose}>

@@ -3,6 +3,7 @@
 - Status — Accepted (chosen during the QA and design pass; the operator asked for decisions to be made and recorded, and
   has not reviewed them yet)
 - Date — 2026-12-24
+- Amended by — ADR 0196 (a dialog's footer stands at the right, Cancel before the action)
 - Amends — ADR 0088 (rows and footer of the popups), ADR 0091 §3 and §8 (title weight, current item), ADR 0133 (current
   item, avatar colours), ADR 0169 (confirmations), ADR 0176 §7 (result messages), ADR 0186 (avatar initials)
 - Evidence — QA and design pass on `develop` d311c32, 2026-12-24: findings R13 (a code audit of the design system),
@@ -18,7 +19,7 @@ set was a 10% tint, about 1.1:1 against its surface.
 ## Decision
 
 1. **Buttons are 28px or 32px tall**: `--target`, or `--target-lg` for a view header, the navigator's New issue and a
-   dialog's footer (`.button-lg` elsewhere); 44px on touch. Radius `--radius`, weight 500. The block padding of buttons
+   dialog's footer (at its right edge, Cancel first and the action last, ADR 0196; `.button-lg` elsewhere); 44px on touch. Radius `--radius`, weight 500. The block padding of buttons
    and fields is 3px, so a one-line one is exactly 28px (it was 29px). A link drawn as a button (`a.button`) is the same
    box. One exception: the submit of a signed-out card is 2.5rem (35px), the only primary action there.
 2. **A choice is one row**: `--row`, 32px, 44px on touch, in menus, pickers, select popups, suggestions and the palette.

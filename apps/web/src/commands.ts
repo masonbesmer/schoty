@@ -32,3 +32,21 @@ export function rank(commands: Command[], text: string, limit = 30): Command[] {
     .sort((a, b) => a.score - b.score).slice(0, limit).map((item) => item.command);
   return [...new Set(found.map((command) => command.group))].flatMap((group) => found.filter((command) => command.group === group));
 }
+
+/** An issue's key as typed, any case; the server's own form (openapi `IssueKey`), and no more digits than it can hold. */
+const typedKey = /^([a-z][a-z0-9]{1,9})-([1-9]\d{0,17})$/iu;
+
+/**
+ * The key of the issue a text names (ADR 0196): `ATL-43` in any case, for a project the reader knows, or only its number while
+ * a project is open. Nothing asks the server whether that issue exists; opening it says so.
+ */
+export function namedIssue(text: string, projects: { id: string; key: string }[], open?: string): { key: string; exact: boolean } | undefined {
+  const typed = text.trim();
+  const [, prefix, number] = typedKey.exec(typed) ?? [];
+  if (prefix) {
+    const project = projects.find((item) => item.key.toUpperCase() === prefix.toUpperCase());
+    return project && { key: `${project.key}-${String(number)}`, exact: true };
+  }
+  const here = projects.find((item) => item.id === open);
+  return here && /^[1-9]\d{0,17}$/u.test(typed) ? { key: `${here.key}-${typed}`, exact: false } : undefined;
+}

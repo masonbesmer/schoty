@@ -115,7 +115,7 @@
 .popover.export-pop { inline-size: min(calc(300 * var(--px)), calc(100vw - 1rem)); }
 .export-pop p { margin: 0 0 calc(8 * var(--px)); }
 .export-pop .check + .hint { margin-block-start: calc(-4 * var(--px)); }
-.export-pop .export-done { margin: 0; }
+.export-pop .export-done, .export-pop > .actions { margin: 0; }
 .export-pop .export-done:not(:empty) { margin-block-start: calc(8 * var(--px)); }
 .popover.head-pop.wide { min-width: min(calc(360 * var(--px)), calc(100vw - 16px)); }
 .card-props { display: grid; gap: 0; }

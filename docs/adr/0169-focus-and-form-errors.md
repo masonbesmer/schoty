@@ -3,7 +3,7 @@
 - Status — Accepted
 - Date — 2026-12-22
 - Amended by — ADR 0187 (`ask()` has a tone); ADR 0195 (focus after slow actions and Try again; the new page's name is
-  read out)
+  read out); ADR 0196 (`DialogActions` ends at the right, Cancel before the action)
 - Amends — docs/06 (accessibility paragraph) and its A15-10 rule on which control a confirmation opens on
 
 ## Context
@@ -18,8 +18,8 @@ their own button (restore, release, decide, load more) dropped focus.
 
 1. **Dialogs** (`Dialog.tsx`). A dialog opens on the control marked `data-autofocus`, else its first field, else its first
    other control; never on ×. It records what opened it and gives focus back however it closes, before React removes it.
-   `returnFocus` names another element where the opener is gone by then (a menu item). `DialogActions` is the last row, with
-   Cancel; `safe` opens the dialog on Cancel. Every confirmation does, Move to trash included. × is a full `--target`.
+   `returnFocus` names another element where the opener is gone by then (a menu item). `DialogActions` is the last row, at
+   the right: Cancel, then the action (ADR 0196); `safe` opens the dialog on Cancel. Every confirmation does, Move to trash included. × is a full `--target`.
 2. **Popovers and menus** (`Popover.tsx`, `Menu`, `overlay.ts`). A popover opens on its marked control, else its first
    field. It closes when focus moves to something outside it. Popovers and menus are placed again when the window or the
    visible viewport changes size, and stay clear of the safe-area insets; one whose button is no longer drawn closes.
