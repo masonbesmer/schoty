@@ -106,6 +106,8 @@
    the toggle opens it. The short slide goes under reduced motion with every other animation (styles.css). */
 @media (min-width: 651px) and (max-width: 1100px) {
   .navigator { z-index: 3; }
+  /* What the page raises (sticky heads, the bulk dock) stays in the page: it would tie with the drawer and paint over it. */
+  .content, .workspace-layout > .workspace-main { isolation: isolate; }
   .navigator .nav-panel { position: absolute; inset-block: 0; inset-inline-start: 0;
     inline-size: min(var(--navigator-width), calc(100vw - 3rem)); border-inline-end: 1px solid var(--line-hover); background: var(--canvas); box-shadow: var(--shadow-3);
     animation: nav-drawer-in var(--fast) var(--ease); }
