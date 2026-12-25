@@ -14,12 +14,13 @@ import { NoProjects } from "./NoProjects.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
 import { ViewHead, ViewOptions } from "./ProjectHeader.tsx";
 import { follow, href, navigate, useRoute } from "./route.ts";
-import { useLookups } from "./settled.ts";
+import { useLookups, useStands } from "./settled.ts";
+import { Stays } from "./keep.tsx";
 import { tip } from "./tooltip.ts";
 import { parseSort, sortLabel, sorts } from "./display.ts";
 import "./css/board.css";
 import { issueCount } from "./naming.ts";
-import { PageLoading, SkeletonRows } from "./loading.tsx";
+import { Loading, PageLoading, SkeletonRows } from "./loading.tsx";
 import { announce } from "./announce.tsx";
 import { focusAfter } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
@@ -61,9 +62,12 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
   // of the first page have answered, so rows are not drawn under one placeholder group and then regrouped (R02-5).
   const { settled, missing } = useNamesSettled(issues.data?.pages[0]?.items.map((issue) => issue.projectId), JSON.stringify([mine, mode, sortKey, filter]));
   const drawn = issues.data !== undefined && settled;
+  const waiting = !none && !issues.error && !drawn;
+  // The rows stay while another mode, sort or filter is read.
+  const stands = useStands(drawn, issues.error !== null);
   const clearFilters = () => { setChips([]); focusFilter(); };
   // `data-list` puts the header and the list in the page column from the first frame, whatever is under the header (lists.css).
-  return <section aria-labelledby="workspace-issues-title" data-list="rows">
+  return <section aria-labelledby="workspace-issues-title" data-list="rows" data-waits-new={(waiting && stands) || undefined}>
     <ViewHead top title={<h1 id="workspace-issues-title" className="view-project">{title}</h1>}
       tools={!none && <ViewOptions>
         <label className="field"><span>Sort</span>
@@ -73,14 +77,15 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
         </label>
       </ViewOptions>}>
       {!none && <><FilterBar chips={chips} onChange={setChips} base={base} projects={projects.map((item) => item.id)} />
-      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
+      <Stays ready={!waiting}>{drawn && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}</Stays>
       <ModeSwitch mode={mode} /></>}
     </ViewHead>
     <h2 className="visually-hidden">Issue list</h2>
     {none && <NoProjects />}
-    {drawn && <NamesMissing missing={missing} />}
+    <Stays ready={!waiting}>{drawn && <NamesMissing missing={missing} />}</Stays>
     {issues.error && <LoadFailed what="The issues" error={issues.error} onRetry={() => issues.refetch()} busy={issues.isFetching} />}
-    {!none && !issues.error && !drawn && <SkeletonRows label="Loading issues…" grouped />}
+    {waiting && (stands ? <Loading className="visually-hidden">Loading issues…</Loading> : <SkeletonRows label="Loading issues…" grouped />)}
+    <Stays ready={!waiting}>
     {drawn && !issues.error && items.length === 0 && (filter
       ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>
         Change the filters, or clear them to see every issue.</EmptyState>
@@ -90,6 +95,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
       : <EmptyState icon="all-issues" title="No issues yet.">The issues of every project you can open show here.</EmptyState>)}
     {drawn && items.length > 0 && <IssueRows issues={items} grouping="status" categories label={title} partial={issues.hasNextPage} />}
     {drawn && <LoadMore query={issues} rows=".issue-rows .row-title > a" />}
+    </Stays>
   </section>;
 }
 

@@ -1,5 +1,5 @@
 import type { components, Issue, RichTextDoc } from "@schoty/sdk";
-import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { api, data, pages } from "./api.ts";
 import { filterProjects } from "./filters.ts";
@@ -234,6 +234,17 @@ export function useNewIssueReads() {
   };
 }
 
+/** Reads the names an issue of this project is drawn with, for a page that is about to open (issueReads.ts `warmIssue`). */
+export function warmNames(client: QueryClient, { user, workspace }: Pick<Scope, "user" | "workspace">, project: string) {
+  const key: Key = (...parts) => ["schoty", user, workspace, ...parts];
+  const staleTime = 60_000;
+  return Promise.allSettled([
+    client.query({ ...typesQuery(workspace, key, project), staleTime }), client.query({ ...labelsQuery(workspace, key, project), staleTime }),
+    client.query({ ...milestonesQuery(workspace, key, project), staleTime }), client.query({ ...assignableQuery(workspace, key, project), staleTime }),
+    client.query({ ...peopleQuery(workspace, key), staleTime }),
+  ]);
+}
+
 /** Milestones of several projects, sharing useMilestones' cache. */
 export function useMilestonesOf(projects: string[]) {
   const { workspace } = useScope();
@@ -288,14 +299,16 @@ export const personName = (person: { displayName: string; active: boolean }) => 
  */
 export function useDirectory() {
   const { workspace } = useScope();
-  return useQuery({
-    queryKey: useKey()("people"),
-    staleTime: 60_000,
-    queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/people", {
-      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
-    }))),
-  });
+  return useQuery(peopleQuery(workspace, useKey()));
 }
+
+const peopleQuery = (workspace: string, key: Key) => ({
+  queryKey: key("people"),
+  staleTime: 60_000,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/people", {
+    params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
+  }))),
+});
 
 /** Display names of the workspace's people and the assignable people of several projects, by user id. */
 export function usePeople(projects: string[]): Map<string, string> {

@@ -7,7 +7,7 @@ import { pressTip } from "./tooltip.ts";
 import { categoryLabel } from "./IssueRows.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { MAX_VALUES, ME, UNASSIGNED, chipKeys, chipsFromParam, combine, filterProjects, fits, invalidValue, leafChip, namedLeaf, paramFromChips, ruleText, savedFilter, toFilter, withFilter, type Chip, type ChipField, type Condition, type IssueFilter, type Operator } from "./filters.ts";
+import { MAX_VALUES, ME, UNASSIGNED, chipKeys, chipsFromParam, combine, filterProjects, fits, invalidValue, kindsIn, leafChip, namedLeaf, paramFromChips, ruleText, savedFilter, toFilter, withFilter, type Chip, type ChipField, type Condition, type IssueFilter, type Operator } from "./filters.ts";
 import { mergeLabels, pickedOptions, valuesOf } from "./labels.tsx";
 import { fieldGone } from "./grouping.ts";
 import { priorities, priorityLabel, statusesOf, useDirectory, useEpics, useLabelsOf, useMilestonesOf, usePeople, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
@@ -31,16 +31,18 @@ const numberWords: Record<string, string> = { lt: "<", lte: "≤", eq: "=", gte:
  * returns only what the reader may see: their projects' workflows, labels, milestones and assignable people.
  * With `epics`, that project's epics are offered as the Epic chip (ADR 0084). `settled` says whether the names a field's
  * values need have arrived (or failed): until then a value without a name is not "Unknown", it is on its way (R02b-18).
+ * Only the values of the fields in `uses` are read: a chip that names a type does not wait for the labels of every project (Y2-5).
  */
-function useSpecs(projects: string[], epics: string | undefined): { specs: Spec[]; settled: (field?: ChipField) => boolean } {
+function useSpecs(projects: string[], epics: string | undefined, uses: (field: ChipField) => boolean): { specs: Spec[]; settled: (field?: ChipField) => boolean } {
   const { user } = useScope();
-  const epicQuery = useEpics(epics);
+  const epicQuery = useEpics(uses("epic") ? epics : undefined);
   const epicList = epicQuery.data;
-  const typeQueries = useTypesOf(projects);
+  const only = (...fields: ChipField[]) => fields.some(uses) ? projects : [];
+  const typeQueries = useTypesOf(only("status", "type", "custom-field"));
   const types = typeQueries.flatMap((query) => query.data ?? []).filter((type) => type.active);
-  const labels = useLabelsOf(projects);
-  const milestones = useMilestonesOf(projects);
-  const people = usePeople(projects);
+  const labels = useLabelsOf(only("label"));
+  const milestones = useMilestonesOf(only("milestone"));
+  const people = usePeople(only("assignee", "custom-field"));
   const directory = useDirectory();
   const settled = (field?: ChipField) => {
     const waiting: Partial<Record<ChipField, boolean>> = {
@@ -248,11 +250,12 @@ type BarProps = {
 
 function Bar({ chips, onChange, base, saved, projects, epics, children }: BarProps) {
   const own = savedFilter(saved);
-  // Options are loaded once filters are wanted (the Filter button is pointed at, focused or used, or chips are shown), not
-  // on every page load: across many projects that is four requests a project (A14-4).
+  // Options are loaded once filters are wanted (the Filter button is pointed at, focused or used), not on every page load:
+  // across many projects that is four requests a project (A14-4). Chips that are shown need those of their own fields.
   const [wanted, setWanted] = useState(false);
   const want = () => { setWanted(true); };
-  const { specs, settled } = useSpecs(wanted || chips.length > 0 || own.chips.length > 0 || own.other.some(namedLeaf) ? projects : [], epics);
+  const used = new Set<string>([...chips, ...own.chips].map((chip) => chip.field).concat(own.other.flatMap(kindsIn) as ChipField[]));
+  const { specs, settled } = useSpecs(projects, epics, (field) => wanted || used.has(field));
   const { projects: readable } = useScope();
   const projectName = (id: string) => readable.find((item) => item.id === id)?.name ?? "a project you can’t see";
   const gone = useGone(chips, projects);

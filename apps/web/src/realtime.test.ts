@@ -396,3 +396,20 @@ test("access that changes again while it is rechecked, and reads begun before it
     expect(read("next").data).toBe("new page");
   });
 });
+
+test("the issue that gets ready is the one viewed, and the open one again when it is called off", async () => {
+  await withStream((stream, socket) => {
+    greet(socket());
+    const viewed = () => socket().sent.filter((item) => (item as { type: string }).type === "presence").map((item) => (item as { issueId: string | null }).issueId);
+    const from = viewed().length;
+    const first = stream.view("a");
+    const second = stream.view("b");
+    second();
+    const third = stream.view("c");
+    // The page it was opened from goes: nothing new to say.
+    first();
+    third();
+    expect(viewed().slice(from)).toEqual(["a", "b", "a", "c", null]);
+    return Promise.resolve();
+  });
+});

@@ -11,9 +11,9 @@ export function waitClock(started?: number) {
   let since = started;
   let showing = 0;
   return {
-    /** A loader appears: how long until it shows, in ms. Below 0 it has shown that long already. */
-    begin(now: number) {
-      since ??= now;
+    /** A loader appears: how long until it shows, in ms. Below 0 it has shown that long already. `waited`: how long a new wait has run without one. */
+    begin(now: number, waited = 0) {
+      since ??= now - waited;
       showing++;
       return Math.round(since + LOADER_DELAY - now);
     },

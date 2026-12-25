@@ -3,7 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, data, message } from "./api.ts";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
+import { gitLinksRead, repositoriesRead } from "./issueReads.ts";
 import { useKey, useScope } from "./issues.ts";
+import { useLate } from "./late.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { counted } from "./naming.ts";
 import { formatDate, formatDateTime } from "./time.ts";
 
@@ -24,8 +27,8 @@ function age(at: string) {
 
 /** Pull requests and commits linked to the issue, with CI status and a manual refresh. */
 export function GitLinks({ issue }: { issue: Issue }) {
-  const { workspace, projects } = useScope();
-  const key = useKey();
+  const scope = useScope();
+  const { workspace, projects } = scope;
   const client = useQueryClient();
   const action = useAction();
   const [adding, setAdding] = useState(false);
@@ -33,15 +36,12 @@ export function GitLinks({ issue }: { issue: Issue }) {
   // What the last Refresh did when it could not check anything (A11-9).
   const [refreshNote, setRefreshNote] = useState("");
   const canEdit = projects.find((p) => p.id === issue.projectId)?.capabilities.mutateIssues ?? false;
-  const linksKey = key("issue", issue.id, "git-links");
-  const links = useQuery({
-    queryKey: linksKey,
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/git-links", { params: { path: { workspace, issue: issue.id } }, signal })).items,
-  });
-  const repos = useQuery({
-    queryKey: key("project", issue.projectId, "repositories"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/repositories", { params: { path: { workspace, project: issue.projectId } }, signal })).items,
-  });
+  const read = gitLinksRead(scope, issue.id);
+  const linksKey = read.queryKey;
+  const links = useQuery(read);
+  const repos = useQuery(repositoriesRead(scope, issue.projectId));
+  const late = useLate("Git links", repos.isPending ? repos : links, !links.data?.length && !repos.data?.length);
+  if (late) return late;
   // Nothing to show when the project has no repositories and nothing is linked.
   if (!links.data?.length && !repos.data?.length && !links.error) return null;
   const path = { workspace, issue: issue.id };
@@ -62,7 +62,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
         });
       }}>{action.busy ? "Refreshing…" : "Refresh"}</button>}
     </div>
-    {links.error && <Alert>{message(links.error)}</Alert>}
+    {links.error && <LoadFailed inline what="The Git links" error={links.error} busy={links.isFetching} onRetry={() => links.refetch()} />}
     <Alert>{action.error}</Alert>
     {refreshNote && <p className="notice" role="status">{refreshNote}</p>}
     <ul className="records" aria-label="Linked pull requests and commits">{(links.data ?? []).map((link) => <li key={link.id}>

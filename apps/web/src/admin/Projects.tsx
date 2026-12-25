@@ -1,11 +1,11 @@
 import type { components } from "@schoty/sdk";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, check, data, pages, versionTag } from "../api.ts";
 import { focusOn, focusSoon } from "../focus.ts";
 import { Alert, fieldError, Form, FormError, useSuggested, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
-import { follow, href, navigate, useRoute } from "../route.ts";
+import { callOff, follow, href, navigate, useRoute } from "../route.ts";
 import { useMembers } from "./Access.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { grantRoles, roleLabel, useAdminAction, withArticle } from "./common.tsx";
@@ -13,6 +13,7 @@ import { slugify, slugPattern, slugRule, suggestKey } from "../naming.ts";
 import { useFields, useIssueTypes, useWorkflows } from "./Config.tsx";
 import { ProjectTypes, useConfiguredTypes } from "./ProjectTypes.tsx";
 import { useFirstLoad } from "./firstLoad.ts";
+import { useKept } from "../keep.tsx";
 import { useOnce } from "../settled.ts";
 import { NavIcon } from "@schoty/design-tokens";
 import { Recurrences } from "./Recurrences.tsx";
@@ -280,17 +281,21 @@ export function Projects() {
   const manageable = (projects.data ?? []).filter((project) => project.capabilities.administer);
   // The shell knows the active projects already, so the settings of an open one are asked for together with the list.
   const selected = projects.data ? manageable.find((project) => project.id === route.item) : known.find((project) => project.id === route.item && project.capabilities.administer);
-  // Opened by its address, the page is one loader in one place and then whole (ADR 0188 §2, REV2-11). A project opened from
-  // the list waits under its own name, with the list still there.
+  // Opened by its address, the page is one loader in one place and then whole (ADR 0188 §2, REV2-11). A project opened from the
+  // list takes the place of what is under it once it can be drawn, or after HOLD_MS with its name and one loader (ADR 0188 §3).
+  // Asked for beside the projects, though drawn under them (Y2-7).
+  useDeletedProjects(!route.item && (isWorkspaceAdmin(role) || instanceAdmin === true));
   const [ready, setReady] = useState<string>();
   const drawn = useOnce(!projects.isPending && (!selected || ready === selected.id));
   const first = Boolean(route.item) && !drawn;
+  const { shown: item, show } = useKept(route.item, route.item ?? "none", { hold: () => selected !== undefined && drawn, callOff: (id) => callOff({ ...route, item: id }) });
+  const open = [item, route.item].flatMap((id, at, ids) => id !== undefined && ids.indexOf(id) === at ? manageable.find((project) => project.id === id) ?? (id === selected?.id ? selected : []) : []);
   return <>
     {first ? <PageLoading>Loading project…</PageLoading> : <><section className="panel" aria-labelledby="projects-title">
       {/* While a project is open, the way to a new one stands at the heading's end, not among the projects (REV2-13). */}
       <div className="section-head"><h2 id="projects-title">Projects you manage</h2>
         {/* One thing to finish at a time (R07b-9): while a project is open, its own settings are the page's form. */}
-        {projects.data && isWorkspaceAdmin(role) && route.item && <button type="button" className="secondary with-icon"
+        {projects.data && isWorkspaceAdmin(role) && item && <button type="button" className="secondary with-icon"
           onClick={() => { navigate({ workspace, settings: "projects" }); focusSoon("new-project-name"); }}><NavIcon name="plus" />New project</button>}</div>
       {projects.error && <LoadFailed what="The projects" error={projects.error} busy={projects.isFetching} onRetry={() => projects.refetch()} />}
       {projects.isPending && <PageLoading>Loading projects…</PageLoading>}
@@ -303,16 +308,16 @@ export function Projects() {
             <code>{project.key}</code> {project.name}{project.archivedAt && " (archived)"}
           </button>)}</nav>}
         {/* Hidden, not gone: what was typed in it is still there afterwards (REV1-4). */}
-        {isWorkspaceAdmin(role) && <NewProject key={created} hidden={Boolean(route.item)} action={action} onCreated={() => { setCreated(created + 1); }} />}
+        {isWorkspaceAdmin(role) && <NewProject key={created} hidden={Boolean(item)} action={action} onCreated={() => { setCreated(created + 1); }} />}
       </>}
       <Alert>{action.error}</Alert>
       {action.dialog}
     </section>
     {/* Part of the list, like the form: not above an open project's settings. */}
-    {projects.data && !route.item && (isWorkspaceAdmin(role) || instanceAdmin) && <DeletedProjects />}</>}
+    {projects.data && !item && (isWorkspaceAdmin(role) || instanceAdmin) && <DeletedProjects />}</>}
     {/* Keyed by project only: every grant or rename makes a new version, and a refetch must not drop what someone is typing in an
         editor or dialog below (P19-001), nor a public URL shown once. */}
-    {selected && <OpenProject key={selected.id} project={selected} shown={!first} onReady={setReady} />}
+    {open.map((project) => <OpenProject key={project.id} project={project} shown={!first && project.id === item} onReady={(id) => { setReady(id); if (id === route.item) show(); }} />)}
   </>;
 }
 
@@ -326,13 +331,15 @@ function OpenProject({ project, shown, onReady }: { project: Project; shown: boo
   const waits = useFirstLoad(useGrants(project), useMembers(admin), useServiceIdentities(admin), useGrantable(project, !admin),
     useConfiguredTypes(project), useIssueTypes(), useFields(admin), useWorkflows(admin));
   const { id } = project;
-  useEffect(() => { if (!waits) onReady(id); }, [waits, onReady, id]);
+  const ready = useEffectEvent(onReady);
+  // Before the paint, so that it stands in the frame its last part is known in.
+  useLayoutEffect(() => { if (!waits) ready(id); }, [waits, id]);
   return <div className="admin-parts" data-waits={!shown || undefined}>
     <h2 id="project-title"><code>{project.key}</code> {project.name}</h2>
     {/* From the project's settings to the project itself, e.g. right after creating it (A17-14 b). */}
     <p className="link-line"><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>Open the project</a></p>
     {project.archivedAt && <p className="notice">{project.name} is archived. Restore it under General to change its types, templates, rules, milestones or pipelines; access can still be changed.</p>}
-    {waits && <PageLoading>Loading project…</PageLoading>}
+    {waits && <PageLoading held>Loading project…</PageLoading>}
     <div className="admin-parts" data-waits={waits || undefined}><Sections>
       <ProjectSettings project={project} />
       <Grants project={project} />
@@ -416,6 +423,14 @@ function NewProject({ action, hidden, onCreated }: { action: ReturnType<typeof u
   </Form>;
 }
 
+function useDeletedProjects(on: boolean) {
+  const { workspace } = useScope();
+  return useQuery({
+    queryKey: useKey()("admin", "deleted-projects"), enabled: on,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/deleted-projects", { params: { path: { workspace } }, signal })).items,
+  });
+}
+
 /** Soft-deleted projects (ADR 0081), restorable by workspace owners and admins;
  * owners and instance administrators can purge them for good (ADR 0082). */
 function DeletedProjects() {
@@ -424,10 +439,7 @@ function DeletedProjects() {
   const client = useQueryClient();
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
-  const deleted = useQuery({
-    queryKey: key("admin", "deleted-projects"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/deleted-projects", { params: { path: { workspace } }, signal })).items,
-  });
+  const deleted = useDeletedProjects(true);
   if (!deleted.error && !deleted.data?.length) return null;
   return <section className="panel" aria-labelledby="deleted-projects-title">
     {action.dialog}

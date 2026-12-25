@@ -1,13 +1,13 @@
 import { Suspense, useEffect, useState } from "react";
 import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me } from "./Auth.tsx";
-import { booting, SessionEnded, Shell, ShellOutline } from "./Shell.tsx";
+import { SessionEnded, Shell, ShellOutline } from "./Shell.tsx";
 import { useSessionEnded } from "./session.ts";
 import { Confirmer } from "./confirm.tsx";
 import { api, check, data, message, safeNext } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { applyAccent, cachedAccent, showAccent } from "./accent.ts";
 import { setTimeZonePreference, useTimeZone } from "./time.ts";
-import { PageLoading } from "./loading.tsx";
+import { booting, PageLoading } from "./loading.tsx";
 import { lazyComponent } from "./chunk.tsx";
 
 // Signed-in pages other than the workspace load when opened (ADR 0164).
@@ -16,7 +16,7 @@ const InstanceAdmin = lazyComponent(() => import("./InstanceAdmin.tsx").then((m)
 const Seed = lazyComponent(() => import("./Seed.tsx").then((m) => m.Seed));
 
 /** The signed-in pages in a page column of their own: their title and column stand from the first frame (R11-7). */
-const columnPages: Partial<Record<string, { title: string; preload: () => void; className: string }>> = {
+const columnPages: Partial<Record<string, { title: string; preload: () => Promise<void>; className: string }>> = {
   "/account": { title: "Account", preload: Account.preload, className: "account-page" },
   "/admin": { title: "Instance administration", preload: InstanceAdmin.preload, className: "account-page wide" },
 };
@@ -60,7 +60,7 @@ export function App() {
   }, [retry]);
 
   // Its code is asked for beside the session, not after it (R11-7).
-  useEffect(() => { columnPages[path]?.preload(); }, [path]);
+  useEffect(() => { void columnPages[path]?.preload(); }, [path]);
   const redirect = context ? routeRedirect(context, path) : undefined;
   useEffect(() => { if (redirect) location.replace(redirect); }, [redirect]);
   useEffect(() => {

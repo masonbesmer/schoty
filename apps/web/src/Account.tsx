@@ -134,14 +134,16 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
     if (showingCodes) ask({ title: "Sign out without saving your recovery codes?", detail: "They are shown only now.", action: "Sign out" }, leave); else leave();
   };
 
+  /** What the page is drawn from is here, or could not be read: until then it is its title and one loader. */
+  const here = security !== undefined || loadError !== undefined;
   return <main className="account-page" id="main-content">
     {account.dialog}
     <div className="section-head">
       <a href={safeNext(new URLSearchParams(location.search).get("next"))} className="back">← Workspace</a>
-      <button type="button" className="secondary" disabled={action.busy} onClick={signOut}>Sign out</button>
+      {here && <button type="button" className="secondary" disabled={action.busy} onClick={signOut}>Sign out</button>}
     </div>
     <h1>Account</h1>
-    <p>{user.displayName} · {user.email}{user.isInstanceAdmin && <> · <a href="/admin">Instance administration</a></>}</p>
+    {here && <p>{user.displayName} · {user.email}{user.isInstanceAdmin && <> · <a href="/admin">Instance administration</a></>}</p>}
     <Alert>{action.error}</Alert>
     {notice && <p role="status" className="notice">{notice}</p>}
     {/* One loading state for the page, then every section at once (ADR 0185 §1, R01-1): a section that arrived late pushed the

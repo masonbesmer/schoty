@@ -1,3 +1,5 @@
+import { isAhead } from "./route.ts";
+
 /**
  * Where keyboard focus goes when an action takes away the control that ran it (docs/06): a dialog closes, a row is deleted,
  * a button is replaced. The browser drops focus on the page body then, and the next Tab starts from the top of the page.
@@ -67,8 +69,8 @@ export function focusOn(target: Target, options?: FocusOptions): boolean {
   return document.activeElement === element;
 }
 
-/** The heading of the page shown in the workspace. */
-export const pageHeading = () => document.querySelector("#main-content h1");
+/** The heading of the page shown in the workspace: none while that page is the one being left (`isAhead`). */
+export const pageHeading = () => isAhead() ? null : document.querySelector("#main-content h1");
 
 /** What a control sits in, nearest first: read before the control goes, since a removed one has no ancestors left. */
 export function around(element: Element | undefined): Element[] {
@@ -141,7 +143,8 @@ export function settle(targets: Target[], from: HTMLElement | undefined, path: E
   if (seeking) sought = own;
   let at: Element | undefined = from;
   let lostAt: number | undefined;
-  const move = () => targets.some((target) => focusOn(target, { preventScroll: scrolled > began }));
+  // Not in a page that is being left: the target is in the one that comes.
+  const move = () => !isAhead() && targets.some((target) => focusOn(target, { preventScroll: scrolled > began }));
   const done = () => {
     const now = performance.now();
     // The person pressed somewhere, or a later action moves focus.
@@ -181,7 +184,8 @@ export function focusSoon(id: string) {
   const from = trigger();
   const step = () => {
     if (wentOn(began, from)) return;
-    const element = document.getElementById(id);
+    // The page still on screen may have a part of this name too: it is the next one's that was asked for.
+    const element = isAhead() ? null : document.getElementById(id);
     if (element && scrolled > began) {
       if (focusLost()) focusOn(element, { preventScroll: true });
       return;

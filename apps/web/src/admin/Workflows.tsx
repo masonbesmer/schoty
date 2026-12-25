@@ -1,7 +1,7 @@
 import { defaultStatusColor, NavIcon } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { api, data, requestKey, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
@@ -9,7 +9,8 @@ import { byCategory, isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { announce } from "../announce.tsx";
 import { changedMeanwhile, useEdits } from "../edits.ts";
 import { Picker } from "../Picker.tsx";
-import { href, navigate, useRoute } from "../route.ts";
+import { useKept } from "../keep.tsx";
+import { callOff, href, navigate, useRoute } from "../route.ts";
 import { ask } from "../confirm.tsx";
 import { useLeaveGuard } from "../leave.ts";
 import { draftProblems, newStatusId } from "./workflowDraft.ts";
@@ -453,7 +454,8 @@ function useWorkflow(id: string | undefined, enabled: boolean) {
   });
 }
 
-function WorkflowDetail({ id }: { id: string }) {
+/** `shown`: it stands under the list; until then it is only read, unseen. `onReady` says that all of it, or why there is none, can be drawn. */
+function WorkflowDetail({ id, shown, onReady }: { id: string; shown: boolean; onReady: () => void }) {
   const { workspace, projects } = useScope();
   const key = useKey();
   const client = useQueryClient();
@@ -477,7 +479,11 @@ function WorkflowDetail({ id }: { id: string }) {
   const waits = useFirstLoad(workflow, published, useFields());
   // A failed refetch keeps what is on screen, and what is typed in it.
   const failed = workflow.error && <LoadFailed what="This workflow" error={workflow.error} busy={workflow.isFetching} onRetry={() => workflow.refetch()} />;
-  if (!current || waits) return failed ?? <PageLoading>Loading workflow…</PageLoading>;
+  const ready = useEffectEvent(onReady);
+  const answered = current ? !waits : Boolean(failed);
+  useLayoutEffect(() => { if (answered) ready(); }, [answered]);
+  if (!shown) return null;
+  if (!current || waits) return failed ?? <PageLoading held>Loading workflow…</PageLoading>;
   const publishedRules = hasRules(published.data);
   /** Says what the switch changes and where before it is thrown: it works in every project at once. */
   const toggleOpen = (openTransitions: boolean) => {
@@ -555,12 +561,14 @@ export function Workflows() {
   const action = useAdminAction();
   // Asked for along with the list, though shown under it: the open workflow comes once nothing above it moves any more (ADR 0185).
   useWorkflow(route.item, isWorkspaceAdmin(role));
+  // The one that is open stays until the next can be drawn, or for HOLD_MS (ADR 0188 §3).
+  const { shown: item, opening, show } = useKept(route.item, route.item ?? "none", { hold: () => route.item !== undefined && workflows.data !== undefined, callOff: (id) => callOff({ ...route, item: id }) });
   if (!isWorkspaceAdmin(role)) return <Forbidden />;
   return <>
     <section className="panel" aria-labelledby="workflows-title">
       {/* One thing to finish at a time, and the way to a new one at the heading's end, as in Settings › Projects (R07b-9, REV2-13). */}
       <div className="section-head"><h2 id="workflows-title">Workflows</h2>
-        {workflows.data && route.item && <button type="button" className="secondary with-icon"
+        {workflows.data && item && <button type="button" className="secondary with-icon"
           onClick={() => { navigate({ workspace, settings: "workflows" }); focusSoon("new-workflow-name"); }}><NavIcon name="plus" />New workflow</button>}</div>
       <p className="instruction">Issue types without a workflow of their own use the built-in workflow (Backlog, To do, In progress, Done,
         Canceled), where issues can move between any statuses; it cannot be restricted. To restrict moves, create and publish a
@@ -572,7 +580,7 @@ export function Workflows() {
         <button key={flow.id} className="secondary" aria-current={flow.id === route.item ? "true" : undefined}
           onClick={() => { navigate({ workspace, settings: "workflows", item: flow.id }); }}>{flow.name}</button>)}</nav>}
       {/* Hidden, not gone: what was typed in it is still there afterwards (REV1-4). */}
-      {workflows.data && <Form hidden={Boolean(route.item)} className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
+      {workflows.data && <Form hidden={Boolean(item)} className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {
           const flow = data(await api.POST("/workspaces/{workspace}/workflows", {
             params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } }, body: { name: val(fields, "name").trim(), definition: starter() },
@@ -590,7 +598,7 @@ export function Workflows() {
       <Alert>{action.error}</Alert>
       {action.dialog}
     </section>
-    {route.item && !stillLoading([workflows]) && <WorkflowDetail key={route.item} id={route.item} />}
+    {!stillLoading([workflows]) && [item, opening].map((id) => id && <WorkflowDetail key={id} id={id} shown={id === item} onReady={() => { if (id === opening) show(); }} />)}
   </>;
 }
 

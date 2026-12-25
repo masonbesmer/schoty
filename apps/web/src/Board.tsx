@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
-import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { infiniteQueryOptions, notifyManager, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 import { APIError, api, data, message, pages, problemCode, requestKey, versionTag } from "./api.ts";
@@ -20,8 +20,9 @@ import { categoryRank, isLate, projectOfView, useAssignableOf, useDirectory, use
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
-import { href, navigate, useRoute, follow } from "./route.ts";
-import { useLookups } from "./settled.ts";
+import { href, navigate, uncovered, useRoute, follow } from "./route.ts";
+import { useLookups, useStands } from "./settled.ts";
+import { Stays, useOnScreen } from "./keep.tsx";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
@@ -52,10 +53,10 @@ const UNMAPPED = "unmapped";
 /** One empty list for every empty column, so a column's effect sees the same array between renders. */
 const NONE: Issue[] = [];
 
-function useCards(view: string, column: string) {
+function useCardsRead() {
   const { workspace } = useScope();
   const key = useKey();
-  return useInfiniteQuery({
+  return (view: string, column: string) => infiniteQueryOptions({
     queryKey: key("board", view, "cards", column),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: CardPage) => page.nextCursor,
@@ -64,6 +65,20 @@ function useCards(view: string, column: string) {
       signal,
     })),
   });
+}
+
+/**
+ * Whether the cards of every lane have been read, or could not be. Those that are `wanted` and not here are asked for together:
+ * a board that shows something else meanwhile (a filter that was cleared) then takes them all in one frame.
+ */
+function useLanes(view: string, columns: string[], wanted: boolean): boolean {
+  const client = useQueryClient();
+  const read = useCardsRead();
+  const states = () => columns.map((column) => client.getQueryState(read(view, column).queryKey)?.status);
+  const here = useSyncExternalStore((changed) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)), () => states().every((status) => status === "success" || status === "error"));
+  const ask = useEffectEvent(() => { states().forEach((status, at) => { if (status === undefined) client.infiniteQuery(read(view, columns[at] ?? "")).catch(() => undefined); }); });
+  useEffect(() => { if (wanted && !here) ask(); }, [wanted, here]);
+  return here;
 }
 
 /** Keeps the loaded card order of every column so keyboard moves can name neighbors. */
@@ -255,7 +270,7 @@ type ColumnProps = { column: string; columns: Column[]; name: string; order: Ord
   onHead: (column: string, head: Head | undefined) => void };
 
 function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
-  const cards = useCards(view, props.column);
+  const cards = useInfiniteQuery(useCardsRead()(view, props.column));
   const { column, moving } = props;
   const drawn = useMemo(() => cards.data && moving ? withHeld(cards.data, column, moving) : cards.data, [cards.data, column, moving]);
   const items = useMemo(() => drawn?.pages.flatMap((page) => page.items) ?? [], [drawn]);
@@ -501,8 +516,11 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   // The board scrolls in its own area, which forgets its position while an open issue hides the page: put it back on close.
   const area = useRef<HTMLDivElement>(null);
   const scrolled = useRef({ left: 0, top: 0 });
-  const covered = Boolean(route.issue);
-  useLayoutEffect(() => { if (!covered) area.current?.scrollTo(scrolled.current); }, [covered]);
+  useLayoutEffect(() => {
+    const back = () => { area.current?.scrollTo(scrolled.current); };
+    uncovered.add(back);
+    return () => { uncovered.delete(back); };
+  }, []);
 
   /** The keyboard and dialog moves (name of the card, column, its name) whose cards the board has not been read again for. */
   const unread = useRef(new Map<string, { name: string; column: string; target: string }>());
@@ -617,6 +635,15 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   const addTo = firstProject ? projectForAdd : writable.length === 1 ? writable[0] : undefined;
   /** Filtered or sorted, and the answer never came: there is nothing to draw in the columns. */
   const unanswered = queried && filtered.isLoadingError;
+  // Filtered, sorted or neither, the cards that are there stay until all of the others are here (ADR 0188 §11).
+  const lanes = useLanes(view.id, [...board?.columns.map((column) => column.id) ?? [], ...board && board.unmappedCount > 0 ? [UNMAPPED] : []], Boolean(board) && !queried);
+  const cardsHere = settled.types && settled.names && (queried ? filtered.data !== undefined || filtered.isError : lanes);
+  const stands = useStands(Boolean(board) && cardsHere && !unanswered, unanswered);
+  const waits = stands && !cardsHere;
+  // A board that gets ready off screen draws its cards once, with the last lane: with each one that lands all of them would be
+  // drawn again, unseen. On screen each lane fills as it lands (the page has waited long enough for them, or the board changes).
+  const on = useOnScreen();
+  const ready = settled.names && (on || cardsHere);
   const canAdd = firstProject ? projectForAdd?.capabilities.mutateIssues : writable.length > 0;
   // Why cards cannot be reordered. A saved sort is part of the view, so it is said above the columns; what the reader
   // filters or sorts by now is said on the line under them, so that choosing a filter does not push the board down (R04b-7).
@@ -670,7 +697,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {canAdd && <button type="button" className="head-primary" onClick={() => { setEditing("issue"); }}>New issue</button>}
   </>;
   const projectPage = readable.find((item) => item.id === project);
-  return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap">
+  return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap" data-waits-new={waits || undefined}>
     {projectPage ? <ProjectHeader project={projectPage} current="board" tools={tools} actions={actions}>{filters}</ProjectHeader>
       : <ViewHead top nav={chrome?.modes} tools={tools} actions={<>{chrome?.extra}{actions}</>} title={<h1 id="board-title" className="view-page-name">{view.name}</h1>}>{filters}</ViewHead>}
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
@@ -678,7 +705,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {notice}
     {/* A project viewer's cards do not move, nor an archived project's; this says why and what to ask for (A17-3). */}
     {projectPage && <ReadOnlyNote project={projectPage} />}
-    {board && board.columns.length > 0 && !queried && board.unmappedCount === 0 && board.columns.every((column) => heads[column.id]?.total === 0) && emptyNote}
+    {board && board.columns.length > 0 && !queried && !waits && board.unmappedCount === 0 && board.columns.every((column) => heads[column.id]?.total === 0) && emptyNote}
     {board && settled.names && <NamesMissing missing={settled.missing} />}
     {(note ?? hidden) && <p className="muted view-note">{note && <span>{note}</span>} {hidden && <span>{hidden}</span>}</p>}
     {/* Over the columns, not above them: a refused move leaves the board where it was (P18-016). */}
@@ -689,19 +716,21 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {(columns.isPending || (board && board.columns.length > 0 && !settled.types)) && <SkeletonBoard label="Loading board…" />}
     {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
     {board && board.columns.length > 0 && <h2 className="visually-hidden">Columns</h2>}
+    {waits && <Loading className="visually-hidden">Loading cards…</Loading>}
+    <Stays ready={!waits}>
     {/* The columns scroll in their own area; it takes focus so the keyboard can scroll it too (WCAG 2.1.1, A00-1). */}
     {board && board.columns.length > 0 && settled.types && !unanswered && narrow && <ColumnStrip board={area} heads={[...board.columns, ...heads[UNMAPPED] ? [{ id: UNMAPPED, name: "Unmapped" }] : []]
       .map(({ id, name }) => ({ id, name, total: heads[id]?.total, category: heads[id]?.category, failed: heads[id]?.failed }))} />}
     {board && board.columns.length > 0 && settled.types && !unanswered && <BoardArea area={area}
-      onScroll={(event) => { if (!covered) scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} aria-busy={action.busy} data-background={view.display.background}
+      onScroll={(event) => { if (event.currentTarget.checkVisibility()) scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
       style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(workspace, view)}")` } as CSSProperties : undefined}>
-      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} ready={settled.names} moving={moving} drag={drag} onDrag={setDrag} onMove={move} onLoaded={loaded} onHead={head} /> : <>
+      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} ready={ready} moving={moving} drag={drag} onDrag={setDrag} onMove={move} onLoaded={loaded} onHead={head} /> : <>
         {board.columns.map((column) => <LiveColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
-          order={order} manual={board.manualRank} fields={fields} ready={settled.names} moving={moving} drag={drag} onDrag={setDrag} onMove={move}
+          order={order} manual={board.manualRank} fields={fields} ready={ready} moving={moving} drag={drag} onDrag={setDrag} onMove={move}
           onLoaded={loaded} onHead={head} />)}
         {board.unmappedCount > 0 && <LiveColumn view={view.id} column={UNMAPPED} columns={board.columns} name="Unmapped" order={order}
-          manual={false} fields={fields} ready={settled.names} moving={moving} drag={drag} onDrag={setDrag} onMove={move}
+          manual={false} fields={fields} ready={ready} moving={moving} drag={drag} onDrag={setDrag} onMove={move}
           onLoaded={loaded} onHead={head} />}
       </>}
     </BoardArea>}
@@ -710,6 +739,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
       {queriedNote && <span>{queriedNote}</span>}{" "}
       <LoadMore query={filtered} rows=".board .card-link" />
     </p>}
+    </Stays>
     {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} target={board?.columns.find((item) => item.id === pending.column)?.name} onClose={() => { setPending(undefined); }}
       returnFocus={() => document.querySelector(`.board [data-issue="${pending.issue.id}"] .card-link`)}
       onChoose={(next) => { if (pending.warning) acknowledged.current = true; move({ ...next, focus: true }); }} />}

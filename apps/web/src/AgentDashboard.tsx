@@ -17,6 +17,8 @@ import { WarningIcon } from "./icons/approvals.tsx";
 import "./css/lists.css";
 import "./css/feeds.css";
 import { Loading, PageLoading } from "./loading.tsx";
+import { Stays, useOnScreen } from "./keep.tsx";
+import { useStands } from "./settled.ts";
 import { TableScroll } from "./Table.tsx";
 import { InfoTip } from "./Tip.tsx";
 import { cut, tip } from "./tooltip.ts";
@@ -96,17 +98,20 @@ function RunList() {
   const error = all.find((g) => g.query.error)?.query.error;
   const pending = all.some((g) => g.query.isPending);
   const filtered = Boolean(state || project || profile);
-  return <section aria-labelledby="runs-title" className="feed-page">
+  // The runs stay while those of another filter are read.
+  const waiting = pending && !error;
+  const stands = useStands(!pending, Boolean(error));
+  return <section aria-labelledby="runs-title" className="feed-page" data-waits-new={(waiting && stands) || undefined}>
     <h2 id="runs-title" className="visually-hidden">Agent runs</h2>
     <div className="feed-head">
-      <p className="plan-summary">
+      <Stays ready={!waiting}><p className="plan-summary">
         {/* Nothing here says so below; a filter leaves out the groups it empties, so "0 in progress" is never about all runs. */}
         {pending || error || total === 0 ? null : <>
           {attention.count > 0 && <span className="attention"><WarningIcon /><strong>{attention.count}</strong> {attention.count === 1 ? "needs" : "need"} attention</span>}
           {(active.count > 0 || !filtered) && <span><strong>{active.count}</strong> in progress</span>}
           {(finished.count > 0 || !filtered) && <span><strong>{finished.count}</strong> finished</span>}
         </>}
-      </p>
+      </p></Stays>
       <form className="feed-tools" aria-label="Filter runs" onSubmit={(e) => { e.preventDefault(); }}>
         <label><span>State</span><select value={state} onChange={(e) => { show({ state: e.target.value || undefined }); }}>
           <option value="">Any</option>{states.map((s) => <option key={s} value={s}>{runStateLabel[s]}</option>)}</select></label>
@@ -117,7 +122,8 @@ function RunList() {
       </form>
     </div>
     {error && <LoadFailed what="Agent runs" error={error} busy={all.some((g) => g.query.isFetching)} onRetry={() => { for (const g of all) if (g.query.error) void g.query.refetch(); }} />}
-    {pending && !error && <PageLoading>Loading runs…</PageLoading>}
+    {waiting && (stands ? <Loading className="visually-hidden">Loading runs…</Loading> : <PageLoading>Loading runs…</PageLoading>)}
+    <Stays ready={!waiting}>
     {!pending && !error && groups.length === 0 && (filtered ? <EmptyState icon="agents" title="No agent runs match.">Choose Any in a filter to see more runs.</EmptyState>
       : <EmptyState icon="agents" title="No agent runs yet.">Runs you and others start from an issue’s Agent runs section show here.</EmptyState>)}
     {!pending && groups.map(({ group, runs: list, count, query }) => {
@@ -130,6 +136,7 @@ function RunList() {
         <LoadMore query={query} rows={`.feed-group.${group} .run-row .feed-title`} className="secondary feed-more">Load more runs<span className="visually-hidden"> in {groupHead[group].title}</span></LoadMore>
       </details>;
     })}
+    </Stays>
   </section>;
 }
 
@@ -200,7 +207,8 @@ function RunDetail({ id }: { id: string }) {
   // then on: a part that is asked for again must not take away an answer being typed.
   const [shown, setShown] = useState(false);
   if (run && !versions.isLoading && !events.isPending && !shown) setShown(true);
-  useEffect(() => { if (shown) heading.current?.focus(); }, [shown]); // move focus to the run once it is shown
+  const on = useOnScreen();
+  useEffect(() => { if (shown && on) heading.current?.focus(); }, [shown, on]); // move focus to the run once it is shown
   const back = <p className="run-back"><Go to={{ workspace, page: "agents" }}><NavIcon name="expand" />All runs</Go></p>;
   // A failed refetch keeps what is on screen, and an answer being typed. A run that is gone, or no longer the reader's, goes.
   const refused = query.error instanceof APIError && (query.error.status === 404 || query.error.status === 403);

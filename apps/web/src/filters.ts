@@ -138,6 +138,9 @@ export const namedLeaf = (node: IssueFilter): IssueFilter | undefined => node.ch
   ? node.children.map(namedLeaf).find(Boolean)
   : ["status", "type", "assignee", "label", "milestone", "epic", "custom-field"].includes(node.kind) ? node : undefined;
 
+/** What the conditions of a filter are about: the kinds of its leaves. */
+export const kindsIn = (node: IssueFilter): string[] => node.children ? node.children.flatMap(kindsIn) : [node.kind];
+
 const children = (node: IssueFilter) => node.kind === "and" ? node.children ?? [] : [node];
 
 /** Both filters, flattened into one "and" while it stays within the server's limit. */

@@ -13,6 +13,8 @@ import { Dialog, DialogActions } from "./Dialog.tsx";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
 import { atLatest, imageSource, NotAttached, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
+import { activityRead, commentsRead, issueRead } from "./issueReads.ts";
+import { useLate } from "./late.tsx";
 import { priorityLabel, statusName, textDoc, useKey, useMentionable, useMilestones, usePeople, useProjectTypes, useScope, useUnnamed, type Issue } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { href, useRoute, follow } from "./route.ts";
@@ -28,8 +30,6 @@ import { initials } from "./initials.ts";
 
 type Comment = components["schemas"]["IssueComment"];
 type Entry = components["schemas"]["IssueActivity"];
-type ActivityPage = components["schemas"]["IssueActivityPage"];
-type CommentPage = components["schemas"]["CommentPage"];
 /** `attach`: the reader may change the issue, so the comment box offers Attach (A17-20). */
 type Capabilities = { comment: boolean; administer: boolean; attach?: boolean };
 type Filter = "all" | "comments" | "changes";
@@ -294,7 +294,8 @@ function Clamp({ children }: { children: ReactNode }) {
   useEffect(() => {
     const element = body.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => { if (!element.hasAttribute("data-open")) setLong(element.scrollHeight > element.clientHeight + 1); });
+    // Before the paint of the frame it was measured in: the button would else appear a frame after the text.
+    const observer = new ResizeObserver(() => { if (!element.hasAttribute("data-open")) flushSync(() => { setLong(element.scrollHeight > element.clientHeight + 1); }); });
     observer.observe(element);
     return () => { observer.disconnect(); };
   }, []);
@@ -311,16 +312,7 @@ type Open = { kind: "edit" | "delete"; comment: Comment } | undefined;
  * the comment just posted included, is always there, and older pages are added on request. `items` are oldest first.
  */
 function useComments(issue: string, parent?: string, enabled = true) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const query = useInfiniteQuery({
-    queryKey: parent ? key("issue", issue, "comments", parent) : key("issue", issue, "comments"), enabled,
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page: CommentPage) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<CommentPage> => data(await api.GET("/workspaces/{workspace}/issues/{issue}/comments", {
-      params: { path: { workspace, issue }, query: { order: "newest", limit: 50, ...(parent && { parentId: parent }), ...(pageParam && { cursor: pageParam }) } }, signal,
-    })),
-  });
+  const query = useInfiniteQuery({ ...commentsRead(useScope(), issue, parent), enabled });
   return { ...query, items: (query.data?.pages.flatMap((page) => page.items) ?? []).reverse() };
 }
 
@@ -338,6 +330,7 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
   const allowed = rights(comment, user, can);
   const reply = replies && can.comment && !comment.deletedAt;
   const thread = useComments(issue.id, comment.id, replies);
+  const late = useLate("replies", thread, thread.items.length === 0);
   // A deleted comment keeps its place but not its author (ADR 0018): it is not "Someone left a comment".
   const name = comment.deletedAt ? "" : comment.authorName ?? "Someone";
   const author = comment.deletedAt ? "the deleted comment" : comment.authorId === user ? "You" : name;
@@ -355,9 +348,10 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
         ? <p className="entry-head"><strong>Deleted comment</strong> <span className="muted">first left at {stamp(comment.createdAt)}; its text and author are no longer kept</span></p>
         : <p className="entry-head"><strong>{author}</strong> <span className="muted"><span className="entry-said">left a comment at </span>{stamp(comment.createdAt)}{comment.version > 1 && " · edited"}</span></p>}
       {!comment.deletedAt && comment.body && <Clamp><RichText doc={comment.body} issue={issue.id} /></Clamp>}
-      {thread.error && <LoadFailed inline what="The replies" error={thread.error} onRetry={() => thread.refetch()} busy={thread.isFetching} />}
-      {replies && thread.hasNextPage && <Older busy={thread.isFetchingNextPage} onClick={() => void thread.fetchNextPage()}>Show older replies<span className="visually-hidden"> to {author}</span></Older>}
-      {replies && thread.items.length > 0 && <ol className="replies" aria-label={`Replies to ${author}`}>
+      {late}
+      {!late && thread.error && <LoadFailed inline what="The replies" error={thread.error} onRetry={() => thread.refetch()} busy={thread.isFetching} />}
+      {replies && !late && thread.hasNextPage && <Older busy={thread.isFetchingNextPage} onClick={() => void thread.fetchNextPage()}>Show older replies<span className="visually-hidden"> to {author}</span></Older>}
+      {replies && !late && thread.items.length > 0 && <ol className="replies" aria-label={`Replies to ${author}`}>
         {thread.items.map((item) => <CommentItem key={item.id} issue={issue} comment={item} can={can} people={people} onOpen={onOpen} replies={false} />)}
       </ol>}
       {replying && <CommentForm issue={issue} parent={comment.id} label={`Reply to ${author}`} people={people} attach={can.attach}
@@ -395,12 +389,7 @@ const fieldLabel: Record<string, string> = {
 
 /** The key of the issue an edit made the parent, from the cache the issue view shares; one the reader can't open stays unnamed. */
 function ParentKey({ id }: { id: string }) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const parent = useQuery({
-    queryKey: key("issue", id), retry: false,
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: id } }, signal })),
-  });
+  const parent = useQuery({ ...issueRead(useScope(), id), retry: false });
   return parent.data ? <strong>{parent.data.key}</strong> : <>another issue</>;
 }
 
@@ -442,8 +431,8 @@ const FIVE_MINUTES = 5 * 60_000;
  * issue events, so they match the audit log; one person's changes within five minutes share one header.
  */
 export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
-  const { workspace, user } = useScope();
-  const key = useKey();
+  const scope = useScope();
+  const { user } = scope;
   const id = useId();
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<Open>();
@@ -453,14 +442,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const types = useProjectTypes(issue.projectId).data;
   const options = useMentionable(issue.projectId);
   const comments = useComments(issue.id);
-  const history = useInfiniteQuery({
-    queryKey: key("issue", issue.id, "activity"),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page: ActivityPage) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<ActivityPage> => data(await api.GET("/workspaces/{workspace}/issues/{issue}/activity", {
-      params: { path: { workspace, issue: issue.id }, query: { order: "newest", limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
-    })),
-  });
+  const history = useInfiniteQuery(activityRead(scope, issue.id));
   const entries = (history.data?.pages.flatMap((page) => page.items) ?? []).reverse();
   const authors = new Map(comments.items.filter((c) => c.authorId && c.authorName).map((c) => [c.authorId ?? "", c.authorName ?? ""]));
   const fullName = (actor: string) => people.get(actor) ?? authors.get(actor) ?? unnamed("Someone");

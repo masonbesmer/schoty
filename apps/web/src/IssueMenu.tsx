@@ -12,6 +12,7 @@ import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { untouched } from "./conflict.ts";
 import { formatDay } from "./time.ts";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
+import { approvalsRead, childrenRead } from "./issueReads.ts";
 import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
@@ -115,13 +116,7 @@ export function copy(text: string, done: string) {
 
 /** Who approved the issue's current status (ADR 0055). */
 export function useApprovals(issue: Issue | undefined) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const id = issue?.id ?? "";
-  return useQuery({
-    queryKey: key("issue", id, "approvals"), enabled: Boolean(issue),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/approvals", { params: { path: { workspace, issue: id } }, signal })).items,
-  });
+  return useQuery({ ...approvalsRead(useScope(), issue?.id ?? ""), enabled: Boolean(issue) });
 }
 
 /**
@@ -528,18 +523,15 @@ function Trash({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
  * by the move), the workflow it will follow, the status it keeps and what it loses (labels, milestone).
  */
 function Move({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
-  const { workspace, projects } = useScope();
-  const key = useKey();
+  const scope = useScope();
+  const { workspace, projects } = scope;
   const { issue, renew } = useCurrent(opened);
   const leave = useLeave(issue);
   const action = useAction();
   const targets = projects.filter((item) => item.id !== issue.projectId && item.capabilities.mutateIssues && !item.archivedAt);
   const [target, setTarget] = useState(targets[0]?.id ?? "");
   // A parent or children cannot come along: said before the move is confirmed, not after a refusal (P12-005).
-  const children = useQuery({
-    queryKey: key("issue", issue.id, "children"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: issue.id } }, signal })).items,
-  });
+  const children = useQuery(childrenRead(scope, issue.id));
   const [refused, setRefused] = useState(false);
   const detach = refused || Boolean(issue.parentId) || (children.data?.length ?? 0) > 0;
   const project = projects.find((item) => item.id === target);
