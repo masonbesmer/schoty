@@ -3336,8 +3336,8 @@ save (after a save on an outdated draft, REV3-1, or after ticking Open transitio
 that never answers cost 8 seconds again with every filter or sort (REV3-3), that a formula could draw far outside its
 place (REV3-4), and that a second message under the right one said to save again a draft that was gone (REV3-5).
 
-Open: a milestone with a long fact takes two lines at 768px (REV2-6, partly fixed), and an issue with about 20 formulas
-still shifts by 0.07 on desktop (0.006 on a phone) when the formula fonts load; it did before X4 too. `/theme.js` is
+Open: a milestone with a long fact takes two lines at 768px (REV2-6, partly fixed). An issue with about 20 formulas
+shifted by 0.07 on desktop when the formula fonts loaded; it now waits for them. `/theme.js` is
 served without a `Cache-Control` header (E1-3, `apps/server/internal/httpserver/server.go`).
 
 The six Major ones of the first round: a filter chip made the page wider than a phone; tables in posted comments lost
@@ -3366,5 +3366,29 @@ a slow connection changes its height once; long answers of the assistant move th
 - Checks on the final code: typecheck and lint clean; unit tests pass (451 web, 147 editor with the 3 iOS round-trip tests skipped, 82 design tokens).
 - The whole browser suite, unmodified script on a production build, `--ignore-snapshots`: 296 passed, 0 failed, 0 skipped, 40 minutes. It took four tries; the first three stopped at two defects of this pass (hover buttons over a bare card's title, a longer refusal of the board's next move), both fixed in the app, and at the suite's own sign-in limit.
 - Layout shift on the route table is measured on the dev instance after the deploy; the numbers stand in pull request 86.
+
+### Every page in one step (ADR 0188 §3 and §6, 2026-12-25)
+
+The operator opened a card on dev and saw its title and text first and the other parts about 100 ms later: "this is what i
+meant by things jumping into view". Layout shift does not count parts that are held back and then shown, so the pass had
+measured the wrong thing. The number of visible steps per page change is measured now.
+
+The page that is left stays until the next one is complete, for 350 ms, or up to 600 ms while answers still arrive; a slower
+one shows one loader. This holds for every page, and for the rows of a list when its sort, filter or mode changes.
+
+| 48 page changes, first visit, production build | Before | After |
+|---|---|---|
+| In one step, desktop and phone | 9 and 9 | 47 and 47 |
+| More than two steps, desktop and phone | 14 and 10 | 0 and 0 |
+
+Two more code reviews found 21 points (2 Major, 7 Minor, 12 Polish), all from this change; 20 are fixed. Left: an issue is read
+ahead in full when the pointer rests on its card, because less would bring back the wait at the press.
+
+- Unit tests: 484 web, 147 editor (3 iOS round-trip skipped), 82 design tokens.
+- Browser suite on a production build, in parts: 264 passed until a new test failed that read only the first page of saved
+  views; corrected, it and the 51 after it passed. `ux`, run again for its data, failed once on the phone menu's placeholder, which
+  showed the projects unfolded; fixed, and it passes.
+- Pictures in a text can still move what is below them when they load.
+- The layout shift table was not measured again after this change.
 
 Next: the operator's review of the decisions; refresh the visual baselines with it.
