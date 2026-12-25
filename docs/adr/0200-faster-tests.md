@@ -37,8 +37,11 @@ every suite one after another. Every test and assertion had to stay.
      weaken a release: release builds (`task build`, `scripts/agent-dist.sh`, the `release-agent` workflow) never pass tags,
      `TestStartTimeoutFloor` checks that the default build rejects 59 and accepts 60, and `task lint` fails when the tag appears
      anywhere in `Taskfile.yml`, `scripts/`, `deploy/`, `.github/` or `packages/`.
-3. **Parallel tests inside a package.** DB-backed integration tests that share no process state call `t.Parallel()`. Tests that
-   change process-wide state, contend on purpose (advisory locks, the backup barrier, lock timeouts) or listen on fixed ports stay serial.
+3. **Parallel tests inside a package.** DB-backed integration tests that share no process state call `t.Parallel()`. Sixteen stay
+   serial, each with a `// Serial (ADR 0200): why` line: they change process-wide state (`os.Stdout`, the query tracer every test
+   server reads, every Argon2id slot), contend on purpose (advisory locks, the backup barrier, row and table locks) or assert a
+   duration. Go runs serial tests before the parallel ones, never beside them. `dbtest.Empty` makes sure the cluster-wide app role
+   exists before a parallel test migrates its own database, and the test PostgreSQL allows 400 connections.
 4. **Parallel CI jobs.** `ci` runs `generate-lint`, `unit-build`, `integration`, `agent`, `smoke` (compose-smoke, then the restore
    drill on the same Docker host) and `scan` side by side. A last job keeps the name `backend-web`, the required check on `develop`:
    it runs `if: always()` and fails unless every other job's result is `success`, so a failed, cancelled or skipped job still blocks
@@ -51,9 +54,13 @@ every suite one after another. Every test and assertion had to stay.
   parallel.
 - **Docker layer cache for compose-smoke** (`type=gha`): it needs two more third-party actions and the `smoke` job is not the
   slowest; left out.
-- **The browser suite** (`task test-e2e`, serial by design: one shared instance, chained projects, visual baselines) is its own issue.
+- **The browser suite** (`task test-e2e`, serial by design: one shared instance, chained projects, visual baselines) is its own
+  issue, SHOT-3.
 
 ## Consequences
+
+- CI's whole workflow took 20 to 21 minutes and now takes about 4 (run 51863004912: 3 min 51 s); `task test-integration` went from
+  about 570 s to 121 s there. docs/STATUS.md has the details.
 
 - A test that needs a database with a different schema still migrates its own (`Empty` plus `MigrateTo`); a change to the migrations,
   River or `Migrate`'s grants builds a new template automatically.
