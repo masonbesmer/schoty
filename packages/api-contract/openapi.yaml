@@ -2095,6 +2095,31 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentRun" }
         default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/agent-runs/{agentRun}/follow-ups:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+      - { $ref: "#/components/parameters/AgentRunID" }
+    post:
+      operationId: followUpAgentRun
+      tags: [agents]
+      description: >-
+        Project contributors. Queues a new run that goes on with the pull request of a finished run, on its branch: to fix
+        failing checks or do what `instructions` ask (ADR 0199). It runs the published version of the same pipeline under
+        the checks, budgets and start approval of queueAgentRun, with the earlier run's estimate. 409 agent_run_state while
+        the run is unfinished, no_pull_request when it opened none, pull_request_closed when Schoty knows it was merged or
+        closed, run_active while another run works on it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentRunFollowUp" }
+      responses:
+        "201":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentRun" }
+        default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/agent-runs/{agentRun}/pipeline:
     parameters:
       - { $ref: "#/components/parameters/WorkspaceID" }
@@ -9814,6 +9839,24 @@ components:
         pipelineId: { type: string, format: uuid }
         agentProfileId: { type: string, format: uuid }
         budgetEstimate: { $ref: "#/components/schemas/AgentBudgetEstimate" }
+    AgentRunFollowUp:
+      type: object
+      properties:
+        agentProfileId: { type: string, format: uuid, description: The agent to run; defaults to the earlier run's. }
+        instructions: { type: string, maxLength: 8000, description: "What the agent should do. Without it, the agent fixes the pull request's failing checks." }
+    AgentFollowUpInput:
+      type: object
+      description: >-
+        The open pull request the run goes on with (ADR 0199): the agent works on its branch and opens no other. The
+        instructions and check names are untrusted text, like the issue's.
+      required: [pullRequest, failedChecks]
+      properties:
+        pullRequest: { $ref: "#/components/schemas/AgentPullRequest" }
+        instructions: { type: string }
+        failedChecks:
+          type: array
+          description: The checks Schoty last saw fail on the pull request; empty when none did or no Git connection reports them.
+          items: { $ref: "#/components/schemas/GitCheck" }
     AgentBudgetEstimate:
       type: object
       properties:
@@ -9872,6 +9915,8 @@ components:
         stale: { type: boolean, description: The run holds a lease but its last heartbeat is older than the lease. }
         requestedBy: { type: string, format: uuid }
         automationRunId: { type: string, format: uuid }
+        followUpOf: { type: string, format: uuid, description: The earlier run whose pull request this run goes on with (ADR 0199). }
+        instructions: { type: string, description: What the person who asked for a follow-up wrote. }
         pullRequestUrl: { type: string }
         pullRequestNumber: { type: integer, format: int32 }
         budgetBreached: { type: boolean, description: A money or token limit was passed by reported spend. }
@@ -9958,6 +10003,7 @@ components:
         approvals: { type: array, items: { $ref: "#/components/schemas/Approval" } }
         repositories: { type: array, description: The profile's repositories that are linked to the project; empty when they do not intersect., items: { $ref: "#/components/schemas/AgentRepository" } }
         issue: { $ref: "#/components/schemas/AgentIssueInput" }
+        followUp: { $ref: "#/components/schemas/AgentFollowUpInput" }
     AgentRepository:
       type: object
       required: [id, fullName, htmlUrl]

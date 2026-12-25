@@ -98,6 +98,9 @@ type execution struct {
 	planApproved bool // a person approved the plan under this claim
 
 	remoteBranch string // the claude/… branch of the run's pull request (ADR 0079)
+
+	followUp *followUp // the request of a follow-up run (ADR 0199), else nil
+	head     string    // of a follow-up: the commit the pull request's branch is at
 }
 
 func (a *agent) execute(parent context.Context, r runSummary, l leaseInfo) {
@@ -321,7 +324,12 @@ func (x *execution) stages(ctx context.Context) error {
 	var repo *RepoConfig
 	var branch, base string
 	if slices.ContainsFunc(order, func(st stageDef) bool { return st.Workspace != workspaceNone }) {
-		if repo, err = x.cfg.selectRepo(snap); err != nil {
+		if snap.FollowUp != nil {
+			repo, err = x.cfg.followUpRepo(snap)
+		} else {
+			repo, err = x.cfg.selectRepo(snap)
+		}
+		if err != nil {
 			return err
 		}
 		if branch, err = renderBranch(x.cfg.BranchTemplate, snap.Issue.Key, snap.Issue.Title, ""); err != nil {
@@ -330,6 +338,22 @@ func (x *execution) stages(ctx context.Context) error {
 		if base, err = defaultBranch(ctx, repo); err != nil {
 			return err
 		}
+	}
+	if snap.FollowUp != nil {
+		if repo == nil {
+			return errors.New("no stage of this pipeline works in a repository, so it cannot go on with a pull request")
+		}
+		pr, err := readPullRequest(ctx, x.cfg.http, repo, snap.FollowUp.PullRequest, snap.Issue.Key, base)
+		if err != nil {
+			return err
+		}
+		if x.sessions != nil {
+			if !remoteBranch.MatchString(pr.branch) {
+				return fmt.Errorf("the self-hosted executor works on claude/ branches only, and pull request #%d is on %s", pr.Number, pr.branch)
+			}
+			x.remoteBranch = pr.branch
+		}
+		x.followUp, x.pr, x.head, branch, base = snap.FollowUp, &pr.pullRequest, pr.head, pr.branch, pr.base
 	}
 	planStage := ""
 	for _, st := range order {
@@ -376,6 +400,9 @@ func (x *execution) stages(ctx context.Context) error {
 				case pr != nil:
 					b := cmp.Or(pr.branch, branch)
 					ev.Message = fmt.Sprintf("Stage %s pushed branch %s; pull request #%d is open for review.", st.ID, b, pr.Number)
+					if x.followUp != nil {
+						ev.Message = fmt.Sprintf("Stage %s pushed to branch %s of pull request #%d.", st.ID, b, pr.Number)
+					}
 					ev.PullRequest, ev.Artifacts = pr, []artifact{{Kind: "pull_request", URL: pr.URL, Label: b}}
 				}
 				if err := x.event(ctx, ev); err != nil {
@@ -570,6 +597,14 @@ type stageHarness struct {
 }
 
 func (x *execution) harnessFor(st stageDef, snap *snapshot, repo *RepoConfig, needsPlan bool) (stageHarness, error) {
+	h, err := x.stageHarness(st, snap, repo, needsPlan)
+	if err == nil && x.followUp != nil && st.Workspace != workspaceNone {
+		h.prompt = followUpPrompt(h.prompt, x.followUp, x.red)
+	}
+	return h, err
+}
+
+func (x *execution) stageHarness(st stageDef, snap *snapshot, repo *RepoConfig, needsPlan bool) (stageHarness, error) {
 	resumable := func(argv []string) []string {
 		if slices.Contains(argv, "{resume}") {
 			return argv
@@ -683,8 +718,14 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 	}
 	key, title := snap.Issue.Key, snap.Issue.Title
 	changed, err := w.commit(ctx, x.run.AgentName, x.cfg.CommitEmail, fmt.Sprintf("%s: %s\n\nSchoty agent run %s, stage %s.", key, title, x.run.ID, st.ID))
-	if err != nil || !changed {
+	if err != nil {
 		return nil, err
+	}
+	if err := x.report(ctx, summary); err != nil {
+		return nil, err
+	}
+	if !changed {
+		return nil, nil
 	}
 	if err := w.push(ctx, repo.Remote); err != nil {
 		return nil, err

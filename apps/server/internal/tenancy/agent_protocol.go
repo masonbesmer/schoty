@@ -776,6 +776,9 @@ func (s *Service) AgentRunPipeline(ctx context.Context, actor, workspace, id uui
 		if out.Repositories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[api.AgentRepository]); err != nil {
 			return err
 		}
+		if out.FollowUp, err = followUpInput(ctx, q, workspace, id); err != nil {
+			return err
+		}
 		def, _ := json.Marshal(r.Def)
 		if err := json.Unmarshal(def, &out.Definition); err != nil {
 			return err
@@ -786,6 +789,34 @@ func (s *Service) AgentRunPipeline(ctx context.Context, actor, workspace, id uui
 		out.RunId, out.State, out.PipelineVersion, out.Currency = id, api.AgentRunState(r.State), r.PipelineVersion, r.Currency
 		return nil
 	})
+	return out, err
+}
+
+// followUpInput is the pull request a follow-up run goes on with, what the person asked for
+// and the checks last seen failing on it (ADR 0199); nil for any other run.
+func followUpInput(ctx context.Context, q *tenantTx, workspace, run uuid.UUID) (*api.AgentFollowUpInput, error) {
+	out := &api.AgentFollowUpInput{}
+	err := q.tx.QueryRow(ctx, `SELECT pull_request_url, pull_request_number, instructions FROM agent_runs
+		WHERE workspace_id = $1 AND id = $2 AND follow_up_of IS NOT NULL`, workspace, run).Scan(&out.PullRequest.Url, &out.PullRequest.Number, &out.Instructions)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	rows, err := q.tx.Query(ctx, `SELECT DISTINCT ON (c.name) c.name, c.status, c.url, c.updated_at FROM agent_runs r
+		JOIN git_links l ON l.workspace_id = r.workspace_id AND l.issue_id = r.issue_id AND l.kind = 'pull_request' AND l.url = r.pull_request_url
+		JOIN git_checks c ON c.workspace_id = l.workspace_id AND c.repository_id = l.repository_id AND c.head_sha = l.head_sha
+		WHERE r.workspace_id = $1 AND r.id = $2 AND c.status = 'failure' ORDER BY c.name LIMIT 50`, workspace, run)
+	if err != nil {
+		return nil, err
+	}
+	out.FailedChecks, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (api.GitCheck, error) {
+		var c api.GitCheck
+		return c, row.Scan(&c.Name, &c.Status, &c.Url, &c.UpdatedAt)
+	})
+	if out.FailedChecks == nil {
+		out.FailedChecks = []api.GitCheck{}
+	}
 	return out, err
 }
 

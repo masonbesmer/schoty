@@ -1756,6 +1756,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace}/agent-runs/{agentRun}/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Project contributors. Queues a new run that goes on with the pull request of a finished run, on its branch: to fix failing checks or do what `instructions` ask (ADR 0199). It runs the published version of the same pipeline under the checks, budgets and start approval of queueAgentRun, with the earlier run's estimate. 409 agent_run_state while the run is unfinished, no_pull_request when it opened none, pull_request_closed when Schoty knows it was merged or closed, run_active while another run works on it. */
+        post: operations["followUpAgentRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace}/agent-runs/{agentRun}/pipeline": {
         parameters: {
             query?: never;
@@ -7666,6 +7686,22 @@ export interface components {
             agentProfileId: string;
             budgetEstimate?: components["schemas"]["AgentBudgetEstimate"];
         };
+        AgentRunFollowUp: {
+            /**
+             * Format: uuid
+             * @description The agent to run; defaults to the earlier run's.
+             */
+            agentProfileId?: string;
+            /** @description What the agent should do. Without it, the agent fixes the pull request's failing checks. */
+            instructions?: string;
+        };
+        /** @description The open pull request the run goes on with (ADR 0199): the agent works on its branch and opens no other. The instructions and check names are untrusted text, like the issue's. */
+        AgentFollowUpInput: {
+            pullRequest: components["schemas"]["AgentPullRequest"];
+            instructions?: string;
+            /** @description The checks Schoty last saw fail on the pull request; empty when none did or no Git connection reports them. */
+            failedChecks: components["schemas"]["GitCheck"][];
+        };
         AgentBudgetEstimate: {
             /**
              * Format: int64
@@ -7745,6 +7781,13 @@ export interface components {
             requestedBy: string;
             /** Format: uuid */
             automationRunId?: string;
+            /**
+             * Format: uuid
+             * @description The earlier run whose pull request this run goes on with (ADR 0199).
+             */
+            followUpOf?: string;
+            /** @description What the person who asked for a follow-up wrote. */
+            instructions?: string;
             pullRequestUrl?: string;
             /** Format: int32 */
             pullRequestNumber?: number;
@@ -7834,6 +7877,7 @@ export interface components {
             /** @description The profile's repositories that are linked to the project; empty when they do not intersect. */
             repositories: components["schemas"]["AgentRepository"][];
             issue: components["schemas"]["AgentIssueInput"];
+            followUp?: components["schemas"]["AgentFollowUpInput"];
         };
         AgentRepository: {
             /** Format: uuid */
@@ -11229,6 +11273,34 @@ export interface operations {
         responses: {
             /** @description Operation completed. */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    followUpAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRunFollowUp"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

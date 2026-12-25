@@ -21,6 +21,7 @@ const outputLimit = 1 << 20
 func buildPrompt(st stageDef, issue issueInput, repo string, red *redactor) string {
 	return issuePrompt(fmt.Sprintf(`You are a coding agent working in a git working tree of the repository %s, for the pipeline stage %q (%s).
 Make the changes this stage needs for the issue below, in this working tree only. Do not commit, push, merge or open pull requests: the adapter commits, pushes and opens a pull request for human review after you finish.
+Before you finish, run what the repository's CI will run on the change (formatter, linter, type check, tests; install the dependencies first if they are missing) and fix what fails. If you cannot run a check, say which and why.
 End your final reply with a summary of the change for the pull request description, in Markdown: what you changed and why, how you checked it (commands you ran and their results), and anything a reviewer should look at closely or that you left undone.`, repo, st.Name, st.ID), issue, red)
 }
 

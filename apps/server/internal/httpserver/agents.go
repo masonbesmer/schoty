@@ -66,6 +66,12 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 		return conflict("run_active", "The issue already has an unfinished run of this pipeline by this agent.")
 	case errors.Is(err, tenancy.ErrAgentRunState):
 		return conflict("agent_run_state", "The run is not in a state that allows this.")
+	case errors.Is(err, tenancy.ErrNoPullRequest):
+		return conflict("no_pull_request", "This run opened no pull request to go on with.")
+	case errors.Is(err, tenancy.ErrPullRequestClosed):
+		return conflict("pull_request_closed", "The pull request is merged or closed. Start a new run instead.")
+	case errors.Is(err, tenancy.ErrFollowUpActive):
+		return conflict("run_active", "An agent already works on this pull request.")
 	case errors.Is(err, tenancy.ErrApprovalDecided):
 		return conflict("approval_decided", "This approval was already decided.")
 	case errors.Is(err, tenancy.ErrApprovalExpired):
@@ -351,6 +357,15 @@ func (h *handlers) RequeueAgentRun(ctx context.Context, req api.RequeueAgentRunR
 		return api.RequeueAgentRun200JSONResponse(v), err
 	}, func(c int, pb api.Problem) api.RequeueAgentRunResponseObject {
 		return api.RequeueAgentRundefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) FollowUpAgentRun(ctx context.Context, req api.FollowUpAgentRunRequestObject) (api.FollowUpAgentRunResponseObject, error) {
+	return agentCall(h, ctx, anyPrincipal, func(user uuid.UUID) (api.FollowUpAgentRunResponseObject, error) {
+		v, err := h.tenancy.FollowUpAgentRun(ctx, user, req.Workspace, req.AgentRun, tenancyMeta(ctx), *req.Body)
+		return api.FollowUpAgentRun201JSONResponse(v), err
+	}, func(c int, pb api.Problem) api.FollowUpAgentRunResponseObject {
+		return api.FollowUpAgentRundefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
 }
 
