@@ -3399,3 +3399,5 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - ADR 0198: saved lists, My issues and All issues as the Issues page's table; the old Table display is gone; status, priority and dates changed in their cells and by the same
   popups from the menus; arrow keys and J, K, H, L in lists and on boards; Move to Done in a card's menu on touch screens.
 - No server or API change. New browser spec `qa6-lists`; the visual baselines of saved and workspace lists need a refresh.
+- Checks: 516 web unit tests. Browser suite on a production build, in parts: 220 passed until a changed test clashed with another one's label
+  names; corrected, that test and all after it pass. One code review: 1 Major and 4 Minor findings, fixed.

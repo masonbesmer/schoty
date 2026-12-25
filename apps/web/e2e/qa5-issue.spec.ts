@@ -209,14 +209,14 @@ test("P12-006: a property's popup saves over a change of another field, and says
 
   // The dialogs that stay, for several values in one Save, keep the choice open instead.
   const label = async (name: string) => (await call<{ id: string }>(page, "POST", `${ws}/labels`, { name, projectId: id })).id;
-  const theirs = await label(`theirs-${run}`), mine = await label(`mine-${run}`);
+  const theirs = await label(`other-${run}`), mine = await label(`own-${run}`);
   const dialog = page.locator("dialog[open]");
   await open("Labels…");
   await mateEdits(item, { labelIds: [theirs] });
   await dialog.getByRole("combobox", { name: "Labels" }).click();
-  await dialog.getByRole("option", { name: `mine-${run}` }).click();
+  await dialog.getByRole("option", { name: `own-${run}` }).click();
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog.getByRole("alert")).toContainText(`It is now: theirs-${run}.`);
+  await expect(dialog.getByRole("alert")).toContainText(`It is now: other-${run}.`);
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
   expect((await call<{ labelIds: string[] }>(page, "GET", `${ws}/issues/${item.id}`)).labelIds).toEqual([mine]);
