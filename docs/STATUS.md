@@ -3363,6 +3363,8 @@ a slow connection changes its height once; long answers of the assistant move th
   assistant, were checked with prepared answers.
 - The install, upgrade, backup and authorization suites were not repeated; the run before 4.0.0 covers them.
 
-<!-- FINAL-CHECKS -->
+- Checks on the final code: typecheck and lint clean; unit tests pass (451 web, 147 editor with the 3 iOS round-trip tests skipped, 82 design tokens).
+- The whole browser suite, unmodified script on a production build, `--ignore-snapshots`: 296 passed, 0 failed, 0 skipped, 40 minutes. It took four tries; the first three stopped at two defects of this pass (hover buttons over a bare card's title, a longer refusal of the board's next move), both fixed in the app, and at the suite's own sign-in limit.
+- Layout shift on the route table is measured on the dev instance after the deploy; the numbers stand in pull request 86.
 
 Next: the operator's review of the decisions; refresh the visual baselines with it.
