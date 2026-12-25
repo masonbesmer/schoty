@@ -277,3 +277,65 @@ test("P05-002, P25-009: labels of one name show their scope in pickers and are o
   await twins.click();
   expect((await query).postData()).toContain(own.id);
 });
+
+test("ADR 0199: a finished run's pull request with failed checks is handed back to an agent", async ({ page }) => {
+  const url = `https://github.com/acme/app/pull/${String(Date.now() % 1_000_000 + 1)}`;
+  const issue = await queue(page, `Voice ${run}`);
+  const first = await call<{ approvals: { id: string }[] }>(page, "GET", `${ws}/agent-runs/${issue.run}`);
+  await call(page, "POST", `${ws}/approvals/${first.approvals[0]?.id ?? ""}/approve`, {});
+  const agent = async (path: string, body: object) => {
+    const response = await fetch(`${base}/api/v4${ws}/agent-runs/${issue.run}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` }, body: JSON.stringify(body) });
+    expect(response.ok, `${path}: ${String(response.status)}`).toBe(true);
+    return await response.json() as { fence: number; leaseSecret: string };
+  };
+  const { fence, leaseSecret } = await agent("claim", {});
+  let seq = 0;
+  for (const stageId of ["act", "check", "report"]) {
+    for (const stageState of ["running", "succeeded"]) await agent("events", { fence, leaseSecret, seq: seq += 1, stageId, stageState });
+  }
+  await agent("events", { fence, leaseSecret, seq: seq + 1, message: "Opened it", pullRequest: { url, number: 874 } });
+  await agent("complete", { fence, leaseSecret, outcome: "succeeded" });
+
+  // What a Git connection would report: the pull request is open and one of its checks failed.
+  let state = "open";
+  await page.route((address) => address.pathname.endsWith("/git-links"), (route) => route.fulfill({ json: { items: [{
+    id: crypto.randomUUID(), issueId: issue.id, repositoryId: crypto.randomUUID(), repositoryName: "acme/app", kind: "pull_request", remoteId: "874", url, title: "Voice", state,
+    ciStatus: "failure", ciStale: false, source: "key", createdAt: new Date().toISOString(), refreshedAt: new Date().toISOString(),
+    checks: [{ name: "prettier", status: "failure", url: "https://ci.example.test/1", updatedAt: new Date().toISOString() }, { name: "tests", status: "success", updatedAt: new Date().toISOString() }],
+  }] } }));
+  await go(page, `project=${project}&tab=issues&issue=${issue.key}`);
+  const fix = page.getByRole("button", { name: "Fix pull request #874 with an agent" });
+  await expect(fix).toHaveCount(2); // beside the failed CI, and on the run
+  await fix.first().click();
+  const dialog = page.getByRole("dialog", { name: "Fix pull request #874" });
+  await expect(dialog.getByRole("link", { name: "prettier" })).toBeVisible();
+  await expect(dialog).not.toContainText("tests");
+  await expect(dialog.getByLabel("Agent")).toHaveValue(profile);
+  await expect(dialog.getByLabel("Instructions (optional)")).toBeFocused();
+  await dialog.getByLabel("Instructions (optional)").fill("Run yarn prettier and push.");
+  if (process.env.SCHOTY_E2E_SHOTS) await page.screenshot({ path: `${process.env.SCHOTY_E2E_SHOTS}/dialog.png` });
+  await dialog.getByRole("button", { name: "Start agent" }).click();
+  await expect(dialog).toHaveCount(0);
+  // One agent at a time: the button is gone while the follow-up waits or works.
+  const rows = page.getByRole("list", { name: "Agent runs" }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("follow-up");
+  await expect(fix).toHaveCount(0);
+
+  await rows.first().getByRole("link", { name: /^Details/u }).click();
+  const facts = page.getByRole("complementary", { name: "Details" });
+  await expect(facts).toContainText("Run yarn prettier and push.");
+  if (process.env.SCHOTY_E2E_SHOTS) await page.screenshot({ path: `${process.env.SCHOTY_E2E_SHOTS}/run.png` });
+  await page.getByRole("button", { name: /^Cancel run/u }).click();
+  await page.getByRole("button", { name: "Cancel run", exact: true }).click();
+  await expect(fix).toBeVisible();
+  await facts.getByRole("link", { name: "The earlier run" }).click();
+  await expect(page.getByRole("link", { name: "Review pull request #874" })).toBeVisible();
+  await expect(fix).toBeVisible();
+  if (process.env.SCHOTY_E2E_SHOTS) await page.screenshot({ path: `${process.env.SCHOTY_E2E_SHOTS}/earlier.png` });
+
+  state = "merged";
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Review pull request #874" })).toBeVisible();
+  await expect(fix).toHaveCount(0);
+});

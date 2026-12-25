@@ -3401,3 +3401,12 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - No server or API change. New browser spec `qa6-lists`; the visual baselines of saved and workspace lists need a refresh.
 - Checks: 516 web unit tests. Browser suite on a production build, in parts: 220 passed until a changed test clashed with another one's label
   names; corrected, that test and all after it pass. One code review: 1 Major and 4 Minor findings, fixed.
+
+### 2026-12-25: an agent can be sent back to its pull request (ADR 0199)
+- Asked by the owner after an agent's pull request failed CI: its session could run no check, and the web app had no way to have it fixed.
+- Server: follow-up runs, migration 00199. Adapter: works on the pull request's branch (both executors); code stages are asked to run the repository's checks.
+  Web: "Fix pull request" on runs and beside failed CI.
+- Checks: server unit tests; integration tests of `db`, `tenancy`, `agentrun` and the agent, token and automation tests of `httpserver`; the whole adapter suite
+  against a real server (local and simulated self-hosted sessions); 519 web unit tests; browser specs `auth` and `qa5-agents` on a production build.
+- Not run: the other browser specs, the rest of `httpserver`'s integration tests, a live follow-up in a self-hosted environment. The Swift SDK is not regenerated (freeze).
+- Next: upgrade the operator's adapter with the server, then a live follow-up.

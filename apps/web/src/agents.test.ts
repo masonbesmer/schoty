@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalExpiry, byExpiry, cancelEffect, decisionLabel, repeatsCall, runDuration, runOutcome, runStart, runTone, visibleText, type AgentRun, type Approval } from "./agents.ts";
+import { approvalExpiry, byExpiry, canFollowUp, cancelEffect, decisionLabel, newestRunOn, repeatsCall, runDuration, runOutcome, runStart, runTone, visibleText, type AgentRun, type Approval } from "./agents.ts";
 
 const run = (over: Partial<AgentRun>): AgentRun => ({
   id: "r", projectId: "p", issueId: "i", issueKey: "ATL-120", issueTitle: "Search", agentProfileId: "a", agentName: "Coder", avatarColor: "#000",
@@ -103,5 +103,29 @@ describe("what an agent wrote (P23-005)", () => {
     expect(repeatsCall({ ...call, summary: 'Allow Bash outside the plan: {"command":"ls"}' })).toBe(true);
     expect(repeatsCall({ ...call, summary: "Allow Bash outside the plan. It only lists files" })).toBe(false);
     expect(repeatsCall({ ...call, kind: "custom", summary: "Allow Bash outside the plan" })).toBe(false);
+  });
+});
+
+describe("canFollowUp", () => {
+  const pullRequestUrl = "https://github.com/acme/app/pull/7";
+  const done = run({ id: "one", state: "succeeded", pullRequestUrl });
+  it("needs an ended run with a pull request", () => {
+    expect(canFollowUp(done, [done], [])).toBe(true);
+    expect(canFollowUp(run({ state: "failed", pullRequestUrl }), [], [])).toBe(true);
+    expect(canFollowUp(run({ state: "running", pullRequestUrl }), [], [])).toBe(false);
+    expect(canFollowUp(run({ state: "succeeded" }), [], [])).toBe(false);
+  });
+  it("waits for another run at work on the same pull request", () => {
+    const next = run({ id: "two", state: "ready", pullRequestUrl });
+    expect(canFollowUp(done, [next, done], [])).toBe(false);
+    expect(canFollowUp(done, [{ ...next, state: "failed" }, done], [])).toBe(true);
+    expect(canFollowUp(done, [run({ id: "other", state: "running", pullRequestUrl: "https://github.com/acme/app/pull/8" }), done], [])).toBe(true);
+    expect(newestRunOn(pullRequestUrl, [next, done])?.id).toBe("two");
+    expect(newestRunOn(undefined, [run({})])).toBeUndefined();
+  });
+  it("leaves a merged or closed pull request alone", () => {
+    expect(canFollowUp(done, [done], [{ url: pullRequestUrl, state: "open" }])).toBe(true);
+    expect(canFollowUp(done, [done], [{ url: pullRequestUrl, state: "merged" }])).toBe(false);
+    expect(canFollowUp(done, [done], [{ url: pullRequestUrl, state: "closed" }])).toBe(false);
   });
 });

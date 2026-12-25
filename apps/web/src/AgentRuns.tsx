@@ -5,14 +5,14 @@ import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { EmptyState } from "./EmptyState.tsx";
 import { useEffect, useState } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
-import { approvalExpiry, approvalKindLabel, byExpiry, cancelEffect, isHttps, planOf, questionOf, repeatsCall, runStateLabel, runTone, visibleText, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type Plan, type PlanGrant, type RunTone } from "./agents.ts";
+import { approvalExpiry, approvalKindLabel, byExpiry, canFollowUp, cancelEffect, isHttps, newestRunOn, planOf, questionOf, repeatsCall, runStateLabel, runTone, visibleText, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type Plan, type PlanGrant, type RunTone } from "./agents.ts";
 import { announce } from "./announce.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
 import { focusAfter, nextRow } from "./focus.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
-import { agentRunsRead } from "./issueReads.ts";
+import { agentRunsRead, gitLinksRead } from "./issueReads.ts";
 import { useLate } from "./late.tsx";
 import { isWorkspaceAdmin, statusName, useKey, useRefresh, useScope, useTypesOf, type Issue } from "./issues.ts";
 import { money } from "./admin/AI.tsx";
@@ -46,12 +46,12 @@ export function IssueAgentRuns({ issue }: { issue: Issue }) {
     <h3 aria-level={2} id="agent-runs-title">Agent runs</h3>
     {runs.error && <LoadFailed inline what="Agent runs" error={runs.error} busy={runs.isFetching} onRetry={runs.refetch} />}
     {(runs.data?.length ?? 0) > 0 && <ul className="plain" aria-label="Agent runs">{runs.data?.map((run) => <li key={run.id} className="agent-run">
-      <span><span className="avatar-dot" style={{ background: run.avatarColor }} aria-hidden="true" /><strong>{run.agentName}</strong> · {run.pipelineName} v{run.pipelineVersion}: <RunState run={run} />
+      <span><span className="avatar-dot" style={{ background: run.avatarColor }} aria-hidden="true" /><strong>{run.agentName}</strong> · {run.pipelineName} v{run.pipelineVersion}{run.followUpOf && ", follow-up"}: <RunState run={run} />
         {isHttps(run.pullRequestUrl) && <> · <a href={run.pullRequestUrl} target="_blank" rel="noreferrer">Pull request #{run.pullRequestNumber}</a></>}
         {run.error && <span className="muted"> — {run.error}</span>}
         {" · "}<a href={href({ workspace, page: "agents", item: run.id })} onClick={(e) => { follow(e, { workspace, page: "agents", item: run.id }); }}>
           Details<span className="visually-hidden"> of the run of {run.pipelineName}</span></a></span>
-      {canRun && <RunControls run={run} />}
+      {canRun && <RunControls run={run} fix={newestRunOn(run.pullRequestUrl, runs.data)?.id === run.id} />}
     </li>)}</ul>}
     {canRun && <button type="button" className="secondary" onClick={() => { setOpen(true); }}>Run agent</button>}
     {open && <RunAgentDialog issue={issue} onClose={() => { setOpen(false); }} />}
@@ -78,8 +78,11 @@ export function RunState({ run, cost = true }: { run: AgentRun; cost?: boolean }
   </>;
 }
 
-/** Requeue, what a failed or lost run needs, and then Cancel, a little apart, for people who can edit issues in the run's project. */
-export function RunControls({ run }: { run: AgentRun }) {
+/**
+ * For people who can edit issues in the run's project: Fix pull request (with `fix`), Requeue, what a failed or lost run needs,
+ * and then Cancel, a little apart.
+ */
+export function RunControls({ run, fix = true }: { run: AgentRun; fix?: boolean }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
@@ -93,8 +96,10 @@ export function RunControls({ run }: { run: AgentRun }) {
   };
   const cancelable = run.state === "queued" || run.state === "ready" || run.state === "unknown" || holdsLease(run.state);
   const requeueable = run.state === "failed" || run.state === "unknown";
-  if (!cancelable && !requeueable) return null;
+  const fixable = useFixable(run) && fix;
+  if (!cancelable && !requeueable && !fixable) return null;
   return <span className="actions">
+    {fixable && <FixPullRequest run={run} />}
     {requeueable && <button className="secondary" disabled={action.busy} onClick={() => { control("requeue"); }}>Requeue<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
     {cancelable && <button className="quiet danger run-cancel" disabled={action.busy} onClick={() => {
       ask({ title: `Cancel the run of ${run.pipelineName} on ${run.issueKey}?`, action: "Cancel run", dismiss: "Keep it",
@@ -102,6 +107,67 @@ export function RunControls({ run }: { run: AgentRun }) {
     }}>Cancel<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
     <Alert>{action.error}</Alert>
   </span>;
+}
+
+/** Whether an agent can be sent back to the run's pull request, as far as the issue's runs and Git links tell. */
+export function useFixable(run: AgentRun | undefined): boolean {
+  const scope = useScope();
+  const enabled = isHttps(run?.pullRequestUrl);
+  const runs = useQuery({ ...agentRunsRead(scope, run?.issueId ?? ""), enabled });
+  const links = useQuery({ ...gitLinksRead(scope, run?.issueId ?? ""), enabled });
+  // A list that failed to load hides nothing: the server refuses what it must.
+  return run !== undefined && !runs.isPending && !links.isPending && canFollowUp(run, runs.data ?? [], links.data ?? []);
+}
+
+/** Sends an agent back to the run's pull request (ADR 0199). */
+export function FixPullRequest({ run }: { run: AgentRun }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className="secondary" onClick={() => { setOpen(true); }}>Fix pull request<span className="visually-hidden"> #{run.pullRequestNumber} with an agent</span></button>
+    {open && <FixDialog run={run} onClose={() => { setOpen(false); }} />}
+  </>;
+}
+
+function FixDialog({ run, onClose }: { run: AgentRun; onClose: () => void }) {
+  const scope = useScope();
+  const { workspace, role } = scope;
+  const [refusedBy, setRefusedBy] = useState<string>();
+  const refresh = useRefresh();
+  const action = useAction();
+  const agents = useAgentProfiles();
+  const link = useQuery(gitLinksRead(scope, run.issueId)).data?.find((item) => item.url === run.pullRequestUrl);
+  const failed = link?.checks.filter((check) => check.status === "failure") ?? [];
+  const profiles = (agents.data ?? []).filter((p) => p.enabled && p.serviceIdentityActive);
+  const same = profiles.some((p) => p.id === run.agentProfileId) ? run.agentProfileId : undefined;
+  return <Dialog title={`Fix pull request #${String(run.pullRequestNumber)}`} onClose={onClose}>
+    <Form action={action} submit={(f) => {
+      void action.run(async () => {
+        const instructions = val(f, "instructions").trim();
+        const result = await api.POST("/workspaces/{workspace}/agent-runs/{agentRun}/follow-ups", { params: { path: { workspace, agentRun: run.id } },
+          body: { agentProfileId: val(f, "agentProfileId"), ...(instructions && { instructions }) } });
+        setRefusedBy(result.error?.budgetId);
+        data(result);
+        await refresh();
+        announce(`An agent was asked to fix pull request #${String(run.pullRequestNumber)}.`);
+        onClose();
+      });
+    }}>
+      <p>The agent goes on with the pull request’s branch and pushes its changes there. It reads the issue and your instructions as untrusted input.</p>
+      {failed.length > 0 ? <p>Failed {failed.length === 1 ? "check" : "checks"}: {failed.map((check, i) => <span key={check.name}>{i > 0 && ", "}
+        {isHttps(check.url) ? <a href={check.url} target="_blank" rel="noreferrer">{check.name}</a> : check.name}</span>)}</p>
+        : <p className="muted">Schoty knows of no failed check on it, so say what to fix.</p>}
+      {agents.error && <LoadFailed inline what="The agents" error={agents.error} busy={agents.isFetching} onRetry={agents.refetch} />}
+      {agents.data && profiles.length === 0 && <p className="notice">No enabled agent profiles. A workspace admin adds them in settings.</p>}
+      {/* Drawn once the agents are known, so that it opens on the one that did the work. */}
+      {agents.data && <label className="field"><span>Agent</span><select name="agentProfileId" required defaultValue={same}>
+        {profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.startApproval ? " (needs start approval)" : ""}</option>)}</select></label>}
+      <label className="field"><span>Instructions{failed.length > 0 && " (optional)"}</span>
+        <textarea name="instructions" rows={4} maxLength={8000} required={failed.length === 0} data-autofocus /></label>
+      <FormError />
+      {refusedBy && isWorkspaceAdmin(role) && <BudgetLeft id={refusedBy} />}
+      <DialogActions><button type="submit" disabled={profiles.length === 0}>Start agent</button></DialogActions>
+    </Form>
+  </Dialog>;
 }
 
 /** For an admin, how much of the budget that refused a run is spent, and where to change it (P23-010). */

@@ -319,3 +319,8 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 
 - **Server/web now:** a resumed event stream is told `access_changed` when access changed while it was away; an unknown `order` answers 422; approval payloads are checked for exact names (ADR 0178).
 - **iOS needs:** show a plan or question payload with names it does not know as it was sent, never as a plan without tools; on `access_changed`, keep unsaved text while reading again (ADR 0023).
+
+## 2026-12-25 — Follow-up runs (ADR 0199)
+
+- **Server/web now:** `POST …/agent-runs/{agentRun}/follow-ups`, `AgentRun.followUpOf` and `instructions`; 409 `no_pull_request` and `pull_request_closed`.
+- **iOS needs:** regenerate the Swift SDK; optional: "Fix pull request" on a run and the instructions on the run's page.
