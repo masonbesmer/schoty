@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"time"
 
 	"schoty/internal/identity"
 	"schoty/internal/tenancy"
@@ -16,7 +17,8 @@ import (
 // scope each needs (ADR 0044). Everything else — account, sessions, security, admin,
 // workspace management, export/import, the event stream, and token management — is
 // refused. The agent scope covers the agent protocol (V4-3, ADR 0046); the mcp scope
-// admits a token to /mcp (V4-4, ADR 0047), whose tools need these scopes as well.
+// admits a token to /mcp (V4-4, ADR 0047), whose tools need these scopes as well. The
+// settings scope has its own list, settingsOperations (ADR 0201).
 var tokenOperations = map[string]string{
 	"GET /api/v4/workspaces/{workspace}":                                           tenancy.ScopeIssuesRead,
 	"GET /api/v4/workspaces/{workspace}/projects":                                  tenancy.ScopeIssuesRead,
@@ -69,7 +71,9 @@ func tokenScope(method, pattern string) (string, bool) {
 type tokenKey struct{}
 
 // admitToken lets an API token principal reach an operation only when the table lists it,
-// the path names the token's workspace (else 404) and the token holds the scope.
+// the path names the token's workspace (else 404) and the token holds the scope. A token with
+// the settings scope also reaches the settings operations; for those of settingsConfirmed, the
+// password confirmed to make the token counts as the recent confirmation (ADR 0201).
 // Routes outside the generated API never see token principals, so they stay signed out.
 func admitToken(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -78,8 +82,11 @@ func admitToken(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		scope, listed := tokenScope(r.Method, chi.RouteContext(r.Context()).RoutePattern())
-		if !listed || p.RunID != uuid.Nil { // run tokens are for the MCP endpoint only (ADR 0078)
+		pattern := chi.RouteContext(r.Context()).RoutePattern()
+		scope, listed := tokenScope(r.Method, pattern)
+		op := contract().byRoute[r.Method+" "+pattern]
+		settings := op != nil && op.settings && slices.Contains(p.Scopes, tenancy.ScopeSettings)
+		if !listed && !settings || p.RunID != uuid.Nil { // run tokens are for the MCP endpoint only (ADR 0078)
 			problem(w, r, http.StatusForbidden, "token_not_allowed", "API tokens cannot use this operation.")
 			return
 		}
@@ -87,9 +94,12 @@ func admitToken(next http.Handler) http.Handler {
 			problem(w, r, http.StatusNotFound, "not_found", "Not found.")
 			return
 		}
-		if scope != "" && !slices.Contains(p.Scopes, scope) {
+		if !settings && scope != "" && !slices.Contains(p.Scopes, scope) {
 			problem(w, r, http.StatusForbidden, "insufficient_scope", "This token lacks the "+scope+" scope.")
 			return
+		}
+		if settings && op.confirmed {
+			p.RecentAuth = time.Now() // for this request only: p is a copy
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	})

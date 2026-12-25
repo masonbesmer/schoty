@@ -7,11 +7,22 @@ import (
 	"schoty/internal/api"
 	"schoty/internal/identity"
 	"schoty/internal/tenancy"
+
+	"github.com/google/uuid"
 )
 
 func workspaceInviteValue(invite tenancy.Invite) api.WorkspaceInvite {
 	return api.WorkspaceInvite{Id: invite.ID, Email: invite.EmailNormalized, Role: api.WorkspaceInvitedRole(invite.Role),
 		CreatedAt: invite.CreatedAt, ExpiresAt: invite.ExpiresAt, CreatedBy: invite.CreatedBy, CreatedByName: invite.CreatedByName}
+}
+
+// inviteSecret is the invitation's one-time token for the answer. An API token gets none: whoever has it could join as
+// the invited person (ADR 0201). A person makes a new one in the web app and sends it.
+func inviteSecret(p identity.Principal, token string) *string {
+	if p.TokenID != uuid.Nil {
+		return nil
+	}
+	return &token
 }
 
 func (h *handlers) ListWorkspaceInvites(ctx context.Context, req api.ListWorkspaceInvitesRequestObject) (api.ListWorkspaceInvitesResponseObject, error) {
@@ -43,7 +54,7 @@ func (h *handlers) CreateWorkspaceInvite(ctx context.Context, req api.CreateWork
 	} else if err != nil {
 		return nil, err
 	}
-	return api.CreateWorkspaceInvite201JSONResponse{Invite: workspaceInviteValue(invite), Token: token}, nil
+	return api.CreateWorkspaceInvite201JSONResponse{Invite: workspaceInviteValue(invite), Token: inviteSecret(p, token)}, nil
 }
 
 func (h *handlers) RenewWorkspaceInvite(ctx context.Context, req api.RenewWorkspaceInviteRequestObject) (api.RenewWorkspaceInviteResponseObject, error) {
@@ -57,7 +68,7 @@ func (h *handlers) RenewWorkspaceInvite(ctx context.Context, req api.RenewWorksp
 	} else if err != nil {
 		return nil, err
 	}
-	return api.RenewWorkspaceInvite201JSONResponse{Invite: workspaceInviteValue(invite), Token: token}, nil
+	return api.RenewWorkspaceInvite201JSONResponse{Invite: workspaceInviteValue(invite), Token: inviteSecret(p, token)}, nil
 }
 
 func (h *handlers) RevokeWorkspaceInvite(ctx context.Context, req api.RevokeWorkspaceInviteRequestObject) (api.RevokeWorkspaceInviteResponseObject, error) {

@@ -116,7 +116,8 @@ export function Members() {
     const run = () => {
       action.run(async () => {
         const renewed = data(await api.POST("/workspaces/{workspace}/invites/{invite}/renew", { params: { path: { workspace, invite: invite.id } } }));
-        setToken({ email: renewed.invite.email, token: renewed.token });
+        // Only an API token's caller gets none (ADR 0201).
+        if (renewed.token) setToken({ email: renewed.invite.email, token: renewed.token });
         await refresh();
       });
     };
@@ -176,7 +177,7 @@ export function Members() {
           const created = data(await api.POST("/workspaces/{workspace}/invites", {
             params: { path: { workspace } }, body: { email: val(fields, "email").trim(), role: val(fields, "role") as (typeof invitedRoles)[number] },
           }));
-          setToken({ email: created.invite.email, token: created.token });
+          if (created.token) setToken({ email: created.invite.email, token: created.token });
           form.reset();
           await refresh();
         });

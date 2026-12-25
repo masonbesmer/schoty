@@ -3419,3 +3419,14 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   against a real server (local and simulated self-hosted sessions); 519 web unit tests; browser specs `auth`, `v04` and `qa5-agents` on the disposable stack.
 - Not run: the other browser specs, a live follow-up in a self-hosted environment. The Swift SDK is not regenerated (freeze).
 - Next: upgrade the operator's adapter with the server, then a live follow-up.
+
+### 2026-12-25: an agent changes the workspace's settings over MCP (ADR 0201, branch `claude/settings-mcp`)
+- Asked by the owner, who would rather ask Claude than use the pipeline settings. New token scope `settings` for a person's own token (migration
+  00200, checkbox in Account › API tokens); 134 of the 319 operations are open to it over REST and MCP, each other workspace operation is closed with a reason.
+- MCP tools `find_settings_operations`, `call_settings_operation` (the server's own REST request with the caller's token) and `set_pipeline`.
+- The owner decided that making the token counts as the password confirmation for workflows, types, fields, projects, grants, members, invitations and budgets.
+- Contract: `WorkspaceInviteCreated.token` is optional, absent for a caller with an API token. The server embeds the contract (4 more modules in the binary).
+- Fixed on the way: invitations made with an API token are audited with the token's id.
+- Checks: server unit tests and vet; integration tests of `httpserver`, `tenancy`, `identity`, `db` and `api` on PostgreSQL 18, among them a plan-then-code pipeline made and published over MCP, each password-confirmed group for an owner and refused for a member, the closed list, and admission over all 319 operations; typecheck, lint, 519 web unit tests; regenerating changes nothing; licenses.
+- Not run: the browser suite (the changed lines in `v04.spec.ts` are unproven), `task test-mcp-client`, a live Claude Code session. The Swift SDK is not regenerated (freeze).
+- Next: the browser suite; after the upgrade a token with the scope, then the pipeline of a real project by request.
