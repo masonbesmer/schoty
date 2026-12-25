@@ -106,6 +106,12 @@ type SelfHosted struct {
 	tls *tls.Config // the callback certificate, loaded at start
 }
 
+// minStartTimeoutSeconds is the lowest selfHosted.startTimeoutSeconds a config may set.
+// Only an adapter built with the test-only tag schoty_test_short_timeouts lowers it
+// (testfloor_schotytest.go), so its integration tests need not wait a minute; release
+// builds never pass that tag (ADR 0200, checked by task lint).
+var minStartTimeoutSeconds = 60
+
 var (
 	poolPattern  = regexp.MustCompile(`^ccpool_[A-Za-z0-9]{1,100}$`)
 	modelPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.\[\]-]{0,99}$`)
@@ -182,8 +188,8 @@ func (c *Config) checkSelfHosted(bad func(string, error)) {
 	if sh.StartTimeoutSeconds == 0 {
 		sh.StartTimeoutSeconds = 900
 	}
-	if sh.StartTimeoutSeconds < 60 || sh.StartTimeoutSeconds > maxRemoteTimeout {
-		bad("selfHosted.startTimeoutSeconds", fmt.Errorf("between 60 and %d", maxRemoteTimeout))
+	if sh.StartTimeoutSeconds < minStartTimeoutSeconds || sh.StartTimeoutSeconds > maxRemoteTimeout {
+		bad("selfHosted.startTimeoutSeconds", fmt.Errorf("between %d and %d", minStartTimeoutSeconds, maxRemoteTimeout))
 	}
 	if sh.JWKSURL == "" {
 		sh.JWKSURL = defaultJWKSURL

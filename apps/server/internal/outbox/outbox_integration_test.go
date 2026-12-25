@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
 )
 
 const testPassword = "correct horse battery staple"
@@ -38,9 +39,9 @@ func check(t *testing.T, err error) {
 	}
 }
 
-func runQueue(t *testing.T, d *dbtest.DB) {
+func runQueue(t *testing.T, d *dbtest.DB, register ...func(*river.Config)) {
 	t.Helper()
-	queue, err := outbox.NewQueue(d.App, slog.New(slog.DiscardHandler))
+	queue, err := outbox.NewQueue(d.App, slog.New(slog.DiscardHandler), register...)
 	check(t, err)
 	check(t, queue.Start(t.Context()))
 	t.Cleanup(func() {
@@ -169,7 +170,10 @@ func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
 	// PostgreSQL fails just one dispatch. The River job must transition to retryable
 	// and recover automatically once the staging write can succeed.
 	check(t, exec(ctx, d, fmt.Sprintf("ALTER TABLE outbox_dispatches ADD CONSTRAINT block_early_test CHECK (event_seq <> %d)", earlySeq)))
-	runQueue(t, d)
+	// Test-only retry delay (ADR 0200): River's default waits 1 s, then 16 s. It must stay above
+	// River's 5 s scheduler interval, below which a failed job is made available at once instead
+	// of retryable, the state this test waits for.
+	runQueue(t, d, func(c *river.Config) { c.RetryPolicy = fixedRetry(5500 * time.Millisecond) })
 	var attempt int
 	waitFor(t, "failed River attempt and a later committed event", func() bool {
 		var state string
@@ -219,6 +223,11 @@ func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
 		t.Fatalf("dispatch scope or deduplication failed: count=%d foreign=%d unscoped=%d", count, foreignCount, unscoped)
 	}
 }
+
+// fixedRetry retries every failed job after the same delay.
+type fixedRetry time.Duration
+
+func (f fixedRetry) NextRetry(*rivertype.JobRow) time.Time { return time.Now().Add(time.Duration(f)) }
 
 func collect(t *testing.T, d *dbtest.DB, workspace uuid.UUID, target outbox.Recipient, after int64) (int64, []outbox.Event, error) {
 	t.Helper()

@@ -323,7 +323,20 @@ func TestScheduledBackupsWaitForSetup(t *testing.T) {
 func TestBackupWorkerLockTimeout(t *testing.T) {
 	d := dbtest.New(t)
 	o := d.Owner.Config().ConnConfig
-	worker, err := db.ConnectApp(t.Context(), db.WorkerApplicationName, o.Host, strconv.Itoa(int(o.Port)), o.Database, "disable", o.User, o.Password, 2)
+	prod, err := db.ConnectApp(t.Context(), db.WorkerApplicationName, o.Host, strconv.Itoa(int(o.Port)), o.Database, "disable", o.User, o.Password, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer prod.Close()
+	// The worker's connections wait at most 30 s for a lock in production. The tick below runs
+	// on a copy of that configuration with 1 s, so the test does not wait half a minute (ADR 0200).
+	var shown string
+	if err := prod.QueryRow(t.Context(), `SHOW lock_timeout`).Scan(&shown); err != nil || shown != "30s" {
+		t.Fatalf("worker lock_timeout %q, %v; want 30s", shown, err)
+	}
+	cfg := prod.Config()
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "1s"
+	worker, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +353,7 @@ func TestBackupWorkerLockTimeout(t *testing.T) {
 	s.Admin.Pool = worker
 	start := time.Now()
 	err = s.Tick(t.Context())
-	if err == nil || !strings.Contains(err.Error(), "lock timeout") || time.Since(start) > time.Minute {
+	if err == nil || !strings.Contains(err.Error(), "lock timeout") || time.Since(start) > 10*time.Second {
 		t.Fatalf("tick under a held lock: %v after %s", err, time.Since(start))
 	}
 }

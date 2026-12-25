@@ -99,6 +99,12 @@ tasks:
           found=0; grep -rnE '(^|[^[:alnum:]_])confirm[[:space:]]*\(|window\.confirm' apps/web/src || found=$?
           if [ $found -eq 0 ]; then echo 'apps/web/src: use ask() from confirm.tsx instead of window.confirm'; exit 1; elif [ $found -ne 1 ]; then exit $found; fi
         silent: true
+      # ADR 0200: the adapter's test-only build tag (a 2 s start-timeout floor) never reaches a build
+      # path outside its integration test. The bracket keeps this line from matching itself.
+      - cmd: |
+          found=0; grep -rn 'schoty_test_short[_]timeouts' Taskfile.yml scripts deploy .github packages || found=$?
+          if [ $found -eq 0 ]; then echo 'the test-only build tag must stay in apps/agent/integration_test.go'; exit 1; elif [ $found -ne 1 ]; then exit $found; fi
+        silent: true
 
   test-unit:
     desc: Go and TypeScript unit tests

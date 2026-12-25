@@ -69,7 +69,12 @@ func migrateTo(ctx context.Context, owner *pgxpool.Pool, schotyVersion int64, ri
 }
 
 func grantRiver(ctx context.Context, db *sql.DB) error {
-	_, err := db.ExecContext(ctx, `DO $$
+	_, err := db.ExecContext(ctx, grantRiverSQL)
+	return err
+}
+
+// grantRiverSQL is part of MigrationsFingerprint: Migrate runs it after every migration.
+const grantRiverSQL = `DO $$
 DECLARE t text;
 BEGIN
   FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'river\_%' LOOP
@@ -83,9 +88,7 @@ BEGIN
   END LOOP;
   GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO schoty_app;
   GRANT SELECT ON goose_db_version TO schoty_app; -- readiness check
-END $$`)
-	return err
-}
+END $$`
 
 // LatestVersion is the highest embedded migration version this binary expects.
 func LatestVersion() int64 {

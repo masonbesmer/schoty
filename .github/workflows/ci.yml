@@ -9,7 +9,10 @@ permissions:
 
 jobs:
 
-  backend-web:
+  # The checks run as parallel jobs (ADR 0200); `backend-web` at the end aggregates them, because it is
+  # the required status check on develop. Each job repeats the setup it needs (about a minute).
+
+  generate-lint:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,18 +31,93 @@ jobs:
       #   - run: test -z "$(git status --porcelain -- apps/ios/Resources/Editor)"
       - run: task generate-go generate-sqlc generate-ts
       - run: git diff --exit-code -- apps/server/internal/api apps/server/internal/db/sqlcdb packages/sdk-typescript/src
-      - run: task lint test-unit build
+      - run: task lint
       - run: task check-licenses
       - run: cd apps/server && go test ./internal/api/...
-      # Real PostgreSQL (and the S3 test gateway) in Docker on the runner.
+
+  unit-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: "1.27.5", cache-dependency-path: apps/server/go.sum }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: "26.13.1", cache: pnpm }
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.55.0 # go-task, ADR 0076
+      - run: pnpm install --frozen-lockfile
+      - run: task test-unit build
+
+  # Real PostgreSQL (and the S3 test gateway) in Docker on the runner.
+  integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: "1.27.5", cache-dependency-path: apps/server/go.sum }
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.55.0 # go-task, ADR 0076
+      - run: mkdir -p .build
       - run: task test-integration
-      # The reference agent adapter against the built server, on its own PostgreSQL (about 3 minutes). It was
-      # not run here before, and a server change broke its setup unnoticed (docs/STATUS.md, 2026-12-23).
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: test-integration-log, path: .build/test-integration.log, retention-days: 7 }
+
+  # The reference agent adapter against the built server, on its own PostgreSQL. It was not run here
+  # before, and a server change broke its setup unnoticed (docs/STATUS.md, 2026-12-23).
+  agent:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: "1.27.5", cache-dependency-path: apps/server/go.sum }
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.55.0 # go-task, ADR 0076
       - run: task test-agent
-      # Builds the image natively on this amd64 runner and runs the two-service install.
+
+  # Builds the image natively on this amd64 runner and runs the two-service install, then the
+  # backup and restore drill on the same Docker host (it reuses the image's layers).
+  smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: "1.27.5", cache-dependency-path: apps/server/go.sum }
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.55.0 # go-task, ADR 0076
+      - run: mkdir -p .build
       - run: task compose-smoke
       - run: task test-restore
+
+  scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: "1.27.5", cache-dependency-path: apps/server/go.sum }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: "26.13.1", cache: pnpm }
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.55.0 # go-task, ADR 0076
+      - run: pnpm install --frozen-lockfile
       - run: task scan
+
+  # The required status check on develop (ruleset): green only when every job above succeeded, so a
+  # failed, cancelled or skipped job still blocks the merge.
+  backend-web:
+    if: always()
+    needs: [generate-lint, unit-build, integration, agent, smoke, scan]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          n=0
+          for r in $RESULTS; do n=$((n + 1)); [ "$r" = success ] || exit 1; done
+          [ "$n" -eq 6 ]
 
   apple:
     # Skipped during the iOS change freeze (AGENTS.md, since 2026-12-11). Delete this
