@@ -8,4 +8,10 @@ export default tseslint.config(
   ...tseslint.configs.strictTypeChecked,
   { languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } } },
   reactHooks.configs.flat.recommended,
+  // Classic browser scripts served as they are (theme.js): outside the TypeScript project, so the rules that need types are off.
+  {
+    files: ["public/*.js"],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: { sourceType: "script", globals: { document: "readonly", localStorage: "readonly", window: "readonly" }, parserOptions: { projectService: false, project: false } },
+  },
 );

@@ -1,13 +1,17 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { api, data, message, pages } from "../api.ts";
+import { Fragment, useRef, useState } from "react";
+import { api, data, pages } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { useMembers } from "./Access.tsx";
-import { detailLines, unnamedActor } from "./auditText.ts";
+import { Stays, useStill } from "../keep.tsx";
+import { useStands } from "../settled.ts";
+import { useFirstLoad } from "./firstLoad.ts";
+import { detailLines, shortId, unnamedActor } from "./auditText.ts";
 import { formatDateTime, fromZonedInput, useTimeZone } from "../time.ts";
 import { Loading, PageLoading } from "../loading.tsx";
+import { LoadFailed } from "../LoadFailed.tsx";
 import { TableScroll } from "../Table.tsx";
 import { LoadMore } from "../LoadMore.tsx";
 import { announce } from "../announce.tsx";
@@ -20,6 +24,12 @@ const commonTargetTypes = ["issue", "project", "workspace", "workspace_membershi
 
 /** A datetime-local value (in the display time zone, ADR 0095) as an RFC 3339 instant. */
 const instant = (local: string) => local ? fromZonedInput(local) : undefined;
+
+/** A stored name ("project.recurrence_deleted") that takes a new line between its words, not inside one. */
+const Name = ({ text }: { text: string }) => text.split(/(?<=[._])/u).map((part, at) => <Fragment key={at}>{at > 0 && <wbr />}{part}</Fragment>);
+
+/** The end of a long id; the whole of it on hover. */
+const Id = ({ id }: { id: string }) => <code title={id}>{shortId(id)}</code>;
 
 /**
  * Settings › Audit log (ADR 0054): workspace events for owners and admins, instance
@@ -70,6 +80,11 @@ export function AuditLog() {
         : data(await api.GET("/workspaces/{workspace}/audit-events", { params: { path: { workspace }, query }, signal }));
     },
   });
+  // The rows name people from the lists above: they wait for those names instead of changing under the reader.
+  const waits = useFirstLoad(events, members, users) || events.isPending;
+  // The events that are there stay while those of another filter are read (ADR 0188 §11).
+  const stands = useStands(!waits, events.error !== null);
+  const still = useStill(waits && stands);
   const items = events.data?.pages.flatMap((page) => page.items) ?? [];
   // People who are not in the list to choose from (they left) can be picked from the first event that shows them.
   const firstOf = new Map<string, string>();
@@ -79,7 +94,7 @@ export function AuditLog() {
   const targetTypes = [...new Set([...commonTargetTypes, ...items.map((item) => item.targetType).filter((type): type is string => Boolean(type))])].sort();
   if (!workspaceAdmin && !instanceAdmin) return <p className="notice">Only workspace owners and admins and instance administrators can read the audit log.</p>;
 
-  return <section className="panel" aria-labelledby="audit-title">
+  return <section className="panel" aria-labelledby="audit-title" {...still}>
     <h2 id="audit-title">Audit log</h2>
     {workspaceAdmin && instanceAdmin && <label className="field audit-scope"><span>Events of</span>
       <select value={scope} onChange={(event) => { setScope(event.target.value === "instance" ? "instance" : "workspace"); setFilters({}); setActor(""); form.current?.reset(); }}>
@@ -119,15 +134,17 @@ export function AuditLog() {
     <p className="muted">Times are in your time zone ({zone}). The action matches its start (<code>project.</code> finds every project event);
       the target type matches exactly, as listed.</p>
     <Alert>{filterError}</Alert>
-    {events.error && <Alert>{message(events.error)}</Alert>}
-    {events.isPending && <PageLoading>Loading events…</PageLoading>}
-    {events.data && items.length === 0 && <p className="muted">{Object.keys(filters).length > 0 ? "No events match these filters. A target type must match exactly." : "No events yet."}</p>}
-    {items.length > 0 && <TableScroll label="Audit events" cards><table className="issues audit">
+    {events.error && <LoadFailed what={items.length > 0 ? "More audit events" : "The audit events"} error={events.error} busy={events.isFetching}
+      onRetry={() => events.isFetchNextPageError ? events.fetchNextPage() : events.refetch()} />}
+    {waits && !events.error && (stands ? <Loading className="visually-hidden">Loading events…</Loading> : <PageLoading>Loading events…</PageLoading>)}
+    <Stays ready={!waits || !stands}>
+    {!waits && events.data && items.length === 0 && <p className="muted">{Object.keys(filters).length > 0 ? "No events match these filters. A target type must match exactly." : "No events yet."}</p>}
+    {!waits && items.length > 0 && <TableScroll label="Audit events" cards><table className="issues audit">
       <caption className="visually-hidden">Audit events, newest first</caption>
       <thead><tr><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Details</th></tr></thead>
       <tbody>{items.map((item) => <tr key={item.id}>
         <td><time dateTime={item.occurredAt}>{formatDateTime(item.occurredAt, { dateStyle: "medium", timeStyle: "medium" })}</time></td>
-        <td><div>{item.actorDisplayName ?? (item.actorId ? <>{unnamedActor(item, scope)} <code>{item.actorId.slice(-8)}</code></> : unnamedActor(item, scope))}
+        <td><div>{item.actorDisplayName ?? (item.actorId ? <>{unnamedActor(item, scope)} <Id id={item.actorId} /></> : unnamedActor(item, scope))}
           {item.actorInstanceAdmin && <><br /><span className="muted">Instance administrator</span></>}
           {item.actorId && firstOf.get(item.actorId) === item.id && filters.actor !== item.actorId && <><br /><button type="button" className="quiet" onClick={() => {
             const id = item.actorId ?? "";
@@ -135,13 +152,16 @@ export function AuditLog() {
             setFilters({ ...filters, actor: id });
           }}>Only this actor<span className="visually-hidden">: {item.actorDisplayName ?? item.actorId}</span></button></>}
           {item.clientIp && <><br /><span className="muted">{item.clientIp}</span></>}</div></td>
-        <td><code>{item.action}</code></td>
+        <td><code><Name text={item.action} /></code></td>
+        {/* One line for most events: the name, then its type. An id without a name is cut as an actor's is. */}
         <td><div>{item.targetName ?? (item.targetId && (item.targetType === "workspace_membership" || item.targetType === "user"
-          ? <>{unnamedActor({ actorId: item.targetId }, scope)} <code>{item.targetId.slice(-8)}</code></> : <code>{item.targetId}</code>))}{item.targetType && <>{(item.targetName ?? item.targetId) && <br />}<span className="muted">{item.targetType}</span></>}</div></td>
+          ? <>{unnamedActor({ actorId: item.targetId }, scope)} <Id id={item.targetId} /></> : <Id id={item.targetId} />))}{item.targetType
+          && <span className="muted">{(item.targetName ?? item.targetId) && " ·\u00a0"}<Name text={item.targetType} /></span>}</div></td>
         <td>{Object.keys(item.details).length > 0 && <pre className="details">{detailLines(item.details, names)}</pre>}</td>
       </tr>)}</tbody>
     </table></TableScroll>}
-    <LoadMore query={events} rows=".audit tbody tr">{events.isFetchingNextPage ? "Loading…" : "Load more"}</LoadMore>
+    {!waits && <LoadMore query={events} rows=".audit tbody tr">{events.isFetchingNextPage ? "Loading…" : "Load more"}</LoadMore>}
+    </Stays>
     {events.isFetchingNextPage && <Loading className="visually-hidden">Loading more events…</Loading>}
   </section>;
 }

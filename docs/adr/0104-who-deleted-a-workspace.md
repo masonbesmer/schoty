@@ -2,6 +2,7 @@
 
 - Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
+- Amended by — ADR 0193 (the question names the workspace once, in the field)
 - Amends — ADR 0081 (the instance's workspace list), ADR 0082 (the purge confirmation)
 
 ## Context

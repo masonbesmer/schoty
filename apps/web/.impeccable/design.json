@@ -36,7 +36,7 @@
           "#181a1f",
           "#2c3038",
           "#575e6b",
-          "#8a909b",
+          "#7d8490",
           "#c9ccd3",
           "#e3e5ea",
           "#f4f5f7"
@@ -96,6 +96,12 @@
         "canonical": "light-dark(#eef3fd, #1a2333)",
         "dark": "#1a2333"
       },
+      "current-tint": {
+        "role": "primary",
+        "displayName": "Current Tint",
+        "canonical": "color-mix(in srgb, var(--accent) 10%, transparent)",
+        "dark": "#18212d"
+      },
       "danger": {
         "role": "status",
         "displayName": "Danger",
@@ -128,11 +134,11 @@
       },
       "section": {
         "displayName": "Section",
-        "purpose": "Section heads and dialog titles (h2)."
+        "purpose": "Section heads, dialog titles and the names in a view header (h2, h1)."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Card and row titles."
+        "purpose": "Card titles; issue row titles are 16px (ADR 0186)."
       },
       "body": {
         "displayName": "Body",
@@ -160,7 +166,7 @@
       {
         "name": "shadow-2",
         "value": "0 6px 16px light-dark(rgb(15 23 42 / .12), rgb(0 0 0 / .45)), 0 0 0 1px light-dark(rgb(15 23 42 / .08), rgb(255 255 255 / .07))",
-        "purpose": "Menus, popovers, suggestions."
+        "purpose": "Menus, popovers, suggestions, toasts."
       },
       {
         "name": "shadow-3",
@@ -171,6 +177,16 @@
         "name": "focus-halo",
         "value": "0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent)",
         "purpose": "Focused input."
+      },
+      {
+        "name": "current-ring",
+        "value": "inset 0 0 0 1px var(--accent)",
+        "purpose": "Compact current item (switch segment, strip tab, pressed format button)."
+      },
+      {
+        "name": "current-bar",
+        "value": "inset 2px 0 0 0 var(--accent)",
+        "purpose": "Current row (navigator, settings, suggestions) and selected issue row."
       }
     ],
     "motion": [
@@ -182,21 +198,33 @@
       {
         "name": "fast",
         "value": "120ms",
-        "purpose": "Border and shadow changes; none under prefers-reduced-motion."
+        "purpose": "Shadow, position and opacity changes, never colour; none under prefers-reduced-motion."
       }
     ],
     "breakpoints": [
-      {
-        "name": "codes-single",
-        "value": "30rem"
-      },
       {
         "name": "phone",
         "value": "650px"
       },
       {
-        "name": "narrow",
-        "value": "720px"
+        "name": "issue-page-scroll",
+        "value": "45em"
+      },
+      {
+        "name": "stacked-editor",
+        "value": "900px"
+      },
+      {
+        "name": "navigator-drawer",
+        "value": "1100px"
+      },
+      {
+        "name": "short-header",
+        "value": "(max-height: 600px)"
+      },
+      {
+        "name": "short-touch",
+        "value": "(max-height: 500px)"
       },
       {
         "name": "coarse-pointer",
@@ -211,7 +239,7 @@
       "refersTo": "button-primary",
       "description": "The one filled action at the end of a header.",
       "html": "<button class=\"ds-btn\">New issue</button>",
-      "css": ".ds-btn { min-height: 2rem; padding: .25rem .75rem; border: 1px solid transparent; border-radius: 6px; background: var(--accent, #0c66e4); color: var(--on-accent, #fff); font: 500 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; cursor: pointer; } .ds-btn:hover { filter: brightness(.9); } .ds-btn:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; } .ds-btn:active { filter: brightness(.82); }"
+      "css": ".ds-btn { min-height: 28px; padding: 3px .75rem; border: 1px solid transparent; border-radius: 6px; background: var(--accent, #0c66e4); color: var(--on-accent, #fff); font: 500 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; cursor: pointer; } .ds-btn:hover { filter: brightness(.9); } .ds-btn:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; } .ds-btn:active { filter: brightness(.82); }"
     },
     {
       "name": "Secondary Button",
@@ -219,7 +247,7 @@
       "refersTo": "button-secondary",
       "description": "A neutral action beside the primary.",
       "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
-      "css": ".ds-btn-secondary { min-height: 2rem; padding: .25rem .75rem; border: 1px solid var(--line, #e3e5ea); border-radius: 6px; background: var(--panel, #fff); color: var(--ink, #1b1f27); font: 500 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; cursor: pointer; } .ds-btn-secondary:hover, .ds-btn-secondary:active { background: rgb(15 23 42 / .1); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; }"
+      "css": ".ds-btn-secondary { min-height: 28px; padding: 3px .75rem; border: 1px solid var(--control-line, #858b97); border-radius: 6px; background: var(--panel, #fff); color: var(--ink, #1b1f27); font: 500 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; cursor: pointer; } .ds-btn-secondary:hover, .ds-btn-secondary:active { background: rgb(15 23 42 / .1); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; }"
     },
     {
       "name": "Quiet Button",
@@ -227,7 +255,7 @@
       "refersTo": "button-quiet",
       "description": "A low-emphasis action with no fill at rest.",
       "html": "<button class=\"ds-btn-quiet\">Show more</button>",
-      "css": ".ds-btn-quiet { min-height: 2rem; padding: .25rem .5rem; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted, #575e6b); font: 500 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; cursor: pointer; } .ds-btn-quiet:hover, .ds-btn-quiet:active { background: rgb(15 23 42 / .1); color: var(--ink, #1b1f27); } .ds-btn-quiet:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; }"
+      "css": ".ds-btn-quiet { min-height: 28px; padding: 3px .5rem; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted, #575e6b); font: 500 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; cursor: pointer; } .ds-btn-quiet:hover, .ds-btn-quiet:active { background: rgb(15 23 42 / .1); color: var(--ink, #1b1f27); } .ds-btn-quiet:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; }"
     },
     {
       "name": "Text Input",
@@ -235,7 +263,7 @@
       "refersTo": "input",
       "description": "Every text field and select.",
       "html": "<label class=\"ds-field\"><span>Title</span><input class=\"ds-input\" placeholder=\"Issue title\"></label>",
-      "css": ".ds-field { display: grid; gap: .375rem; font: 500 .75rem/1.4 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; color: var(--muted, #575e6b); } .ds-input { min-height: 2rem; padding: .25rem .625rem; border: 1px solid var(--input-line, #8a909b); border-radius: 6px; background: var(--panel, #fff); color: var(--ink, #1b1f27); font: 400 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; transition: border-color 120ms cubic-bezier(.2,0,0,1), box-shadow 120ms cubic-bezier(.2,0,0,1); } .ds-input::placeholder { color: var(--faint, #697080); } .ds-input:focus { outline: none; border-color: var(--focus, #2f7cf6); box-shadow: 0 0 0 3px rgb(47 124 246 / .22); } .ds-input:hover { border-color: var(--ink, #1b1f27); }"
+      "css": ".ds-field { display: grid; gap: .375rem; font: 500 .75rem/1.4 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; color: var(--muted, #575e6b); } .ds-input { min-height: 28px; padding: 3px .625rem; border: 1px solid var(--control-line, #8a909b); border-radius: 6px; background: var(--panel, #fff); color: var(--ink, #1b1f27); font: 400 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; transition: border-color 120ms cubic-bezier(.2,0,0,1), box-shadow 120ms cubic-bezier(.2,0,0,1); } .ds-input::placeholder { color: var(--faint, #697080); } .ds-input:focus { outline: none; border-color: var(--focus, #2f7cf6); box-shadow: 0 0 0 3px rgb(47 124 246 / .22); } .ds-input:hover { border-color: var(--ink, #1b1f27); }"
     },
     {
       "name": "Status Lozenge",
@@ -257,9 +285,9 @@
       "name": "Navigator Row",
       "kind": "nav",
       "refersTo": "nav-row-current",
-      "description": "A row in the navigator panel; current is tinted.",
+      "description": "A row in the navigator; current is tinted, in ink at 500, with an accent bar.",
       "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-row\" href=\"#\">My work</a><a class=\"ds-nav-row\" aria-current=\"page\" href=\"#\">Inbox</a><a class=\"ds-nav-row\" href=\"#\">Approvals</a></nav>",
-      "css": ".ds-nav { display: grid; width: 15rem; font: 400 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; } .ds-nav-row { display: flex; align-items: center; min-height: 2rem; padding: 0 4px 0 10px; border-radius: 6px; color: var(--ink, #1b1f27); text-decoration: none; } .ds-nav-row:hover { background: rgb(15 23 42 / .05); } .ds-nav-row:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; } .ds-nav-row:active { background: rgb(15 23 42 / .1); } .ds-nav-row[aria-current] { background: var(--notice, #eef3fd); color: var(--accent, #0c66e4); }"
+      "css": ".ds-nav { display: grid; width: 15rem; font: 400 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; } .ds-nav-row { display: flex; align-items: center; min-height: 2rem; padding: 0 4px 0 10px; border-radius: 6px; color: var(--ink, #1b1f27); text-decoration: none; } .ds-nav-row:hover { background: rgb(15 23 42 / .05); } .ds-nav-row:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; } .ds-nav-row:active { background: rgb(15 23 42 / .1); } .ds-nav-row[aria-current] { background: var(--accent-subtle, rgb(12 102 228 / .1)); box-shadow: inset 2px 0 0 0 var(--accent, #0c66e4); font-weight: 500; }"
     },
     {
       "name": "Filter Chip",
@@ -297,6 +325,11 @@
         "section": "colors"
       },
       {
+        "name": "The Current Item Rule",
+        "body": "The current one of a set has an accent edge (compact) or an accent bar at its start (row) as well as a tint.",
+        "section": "components"
+      },
+      {
         "name": "The Tabular Rule",
         "body": "Keys, counts and dates use tabular figures so columns of them line up.",
         "section": "typography"
@@ -310,6 +343,8 @@
     "dos": [
       "**Do** draw colour, spacing, radius and shadow from `@schoty/design-tokens` directly.",
       "**Do** end every project header with its one filled primary action, on every width.",
+      "**Do** keep to one filled button a page, in an editor the next step (ADR 0193).",
+      "**Do** wait for names once (`useLookups`), 8 seconds at most, and never go back to a skeleton (ADR 0188).",
       "**Do** keep accessible names, roles and keyboard behaviour when restyling: the Playwright suite drives the UI by them.",
       "**Do** use `--control-line` for the edge of anything clickable or editable (3:1 on every surface, ADR 0170) and keep `--line` for frames and separators.",
       "**Do** keep motion to state changes at `--fast` (120ms) with `--ease`, and remove it under `prefers-reduced-motion`."
@@ -319,7 +354,7 @@
       "**Don't** use Atlassian, Huly or other third-party trademarks, icons, fonts or assets, or a web font.",
       "**Don't** add a second accent hue or a decorative gradient.",
       "**Don't** put display type larger than 24px inside the app, or build decorative dashboards before real functionality.",
-      "**Don't** transition colours on buttons: a theme switch must repaint at once."
+      "**Don't** transition colours, on any control: a theme switch must repaint at once."
     ]
   }
 }

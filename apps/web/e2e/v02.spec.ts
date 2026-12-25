@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, post, viewAction, quickAdd, viewOptions, openBacklogGroups } from "./helpers.ts";
+import { base, login, post, viewAction, quickAdd, rowKey, viewOptions, openBacklogGroups } from "./helpers.ts";
 
 // v0.2 journeys (docs/14-v0.2.md). Runs after the visual baselines so its data does not change them.
 test.describe.configure({ mode: "serial" });
@@ -64,7 +64,7 @@ test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
   await dialog.getByLabel("Time zone").fill("Europe/Berlin");
   await dialog.getByRole("button", { name: "Create rule" }).click();
   const rule = panel.getByRole("listitem", { name: "Bug report" });
-  await expect(rule).toContainText("Every 2 weeks on Mon, Thu at 08:30 (Europe/Berlin)");
+  await expect(rule).toContainText(/Every 2 weeks on Mon, Thu at 8:30\sAM \(Europe\/Berlin\)/u);
   await expect(rule).toContainText("Next:");
   await rule.getByRole("button", { name: "Pause" }).click();
   await expect(rule).toContainText("Paused");
@@ -84,7 +84,7 @@ test("bulk edit selected issues (A03)", async ({ page }) => {
   }
   const keys: string[] = [];
   for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
-    keys.push((await page.getByRole("listitem", { name: new RegExp(title, "u") }).locator("code").innerText()).trim());
+    keys.push((await rowKey(page.getByRole("listitem", { name: new RegExp(title, "u") })).innerText()).trim());
   }
   for (const key of keys) await page.getByLabel(`Select ${key}`, { exact: true }).check();
   const bar = page.getByRole("region", { name: "Bulk edit" });

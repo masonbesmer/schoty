@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { addDays, addMonths, calendarRange, dateAfter, dayList, daysBetween, resize, shift, span, step, timelineRange, weekStart, monthPager } from "./dates.ts";
-import { adjust, fits, freeSpot } from "./grid.ts";
+import { adjust, fits, freeSpot, landing } from "./grid.ts";
 
 describe("dates", () => {
   afterEach(() => { vi.useRealTimers(); });
@@ -113,5 +113,14 @@ describe("grid", () => {
     expect(adjust(boxes, 1, { x: 1 })).toBeUndefined();
     expect(adjust(boxes, 0, { x: -1 })).toBeUndefined();
     expect(adjust(boxes, 0, { h: -2 })).toBeUndefined();
+  });
+
+  it("marks where a held widget would land, inside the grid even when it is refused there", () => {
+    expect(landing(boxes, 0, { y: 2 })).toEqual({ box: { x: 0, y: 2, w: 6, h: 2 }, free: true });
+    expect(landing(boxes, 0, {})).toEqual({ box: boxes[0], free: true });
+    expect(landing(boxes, 0, { x: 3 })).toEqual({ box: { x: 3, y: 0, w: 6, h: 2 }, free: false });
+    expect(landing(boxes, 1, { x: 4, y: -3 })).toEqual({ box: { x: 6, y: 0, w: 6, h: 2 }, free: false });
+    expect(landing(boxes, 0, { w: 20, h: -5 })).toEqual({ box: { x: 0, y: 0, w: 12, h: 1 }, free: false });
+    expect(landing(boxes, 5, { x: 1 })).toBeUndefined();
   });
 });

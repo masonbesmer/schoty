@@ -148,7 +148,7 @@ test("A14-1, A08-2: a quick-added issue shows in a long list; an import burst co
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await expect(page.getByText(/^\d+ issues$/u)).toBeVisible();
   await quickAdd(page, `Quick ${run}`);
-  await expect(page.locator(".issue-row").filter({ hasText: `Quick ${run}` })).toBeVisible();
+  await expect(page.locator(".issue-row[data-issue]").filter({ hasText: `Quick ${run}` })).toBeVisible();
 
   // A08-2: 40 issues created while the list is open refetch it a bounded number of times.
   let queries = 0;

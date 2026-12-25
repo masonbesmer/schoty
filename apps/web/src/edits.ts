@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { sameDoc } from "./richtext.ts";
 
-type State<V> = { version: number; base: V; value: V };
+/** `missed`: a save of these edits met a newer version and did nothing. */
+type State<V> = { version: number; base: V; value: V; missed?: boolean };
 
 /**
  * What a refetch does to an edit. Without changes of one's own, or when only something else about the thing changed, the
@@ -17,21 +18,28 @@ export function rebase<V>(state: State<V>, version: number, current: V): State<V
 /**
  * The edits of a form over something that others can change meanwhile: `current` is what the last fetch says and `version`
  * its version. `behind` is true once someone changed the edited values: `Conflict` then offers `load` (theirs) or saving
- * over them. `saved` takes in a save of one's own.
+ * over them. `saved` takes in a save of one's own. `refused` is for a save that met a newer version, called once that version
+ * was asked for: `Behind` (Conflict.tsx) then says it once, as the choice when the edited values differ, else as `missed`.
+ * Only saving over a version that changed yet again is an error of its own.
  */
 export function useEdits<V>(version: number, current: V) {
   const [state, setState] = useState<State<V>>({ version, base: current, value: current });
   const next = rebase(state, version, current);
   if (next !== state) setState(next);
+  const dirty = !sameDoc(next.value, next.base);
   return {
     value: next.value, version: next.version, base: next.base,
-    dirty: !sameDoc(next.value, next.base), behind: version > next.version,
-    set: (value: V | ((now: V) => V)) => { setState((now) => ({ ...now, value: typeof value === "function" ? (value as (now: V) => V)(now.value) : value })); },
+    dirty, behind: version > next.version, missed: dirty && Boolean(next.missed),
+    set: (value: V | ((now: V) => V)) => { setState(({ version: at, base, value: now }) => ({ version: at, base, value: typeof value === "function" ? (value as (now: V) => V)(now) : value })); },
     load: () => { setState({ version, base: current, value: current }); },
+    refused: (sent: number, what: string) => {
+      if (sent !== next.version) throw new Error(changedMeanwhile(what));
+      setState((now) => ({ ...now, missed: true }));
+    },
     saved: (at: number, value: V) => { setState((now) => ({ version: at, base: value, value: sameDoc(now.value, next.value) ? value : now.value })); },
   };
 }
 
-/** Why a save that met a newer version did nothing, where the page has fetched that version since. */
+/** Why a save that met a newer version did nothing. */
 export const changedMeanwhile = (what: string) =>
-  new Error(`${what} changed since you opened it, in another tab or by someone else, so nothing was saved. Your edits are still here: check them and save again.`);
+  `${what} changed meanwhile, in another tab or by someone else, so nothing was saved. Your edits are still here: check them and save again.`;

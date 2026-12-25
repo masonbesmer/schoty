@@ -6,10 +6,10 @@ import { Checklist, Form, FormError, useAction } from "./forms.tsx";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, TypeLabel } from "./Badges.tsx";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { focusNext } from "./focus.ts";
-import { fieldValueText, shownFields, useNames, type Selection } from "./IssueTable.tsx";
-import { groupIssues, type FieldDefinition, type Grouping } from "./grouping.ts";
+import { fieldValueText, groupsOf, shownFields, useNames, type Selection } from "./IssueTable.tsx";
+import type { FieldDefinition, Grouping } from "./grouping.ts";
 import { rowColumns, type Column } from "./display.ts";
-import { categoryRank, docText, isLate, priorityLabel, useMilestonesOf, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
+import { categoryRank, docText, isLate, priorityLabel, statusName, statusUnread, useMilestonesOf, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { ruleReasons } from "./rules.ts";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, rowClick, useRoute, follow } from "./route.ts";
@@ -27,10 +27,25 @@ export type BacklogRows = { status: WorkflowStatus | undefined; reorder?: ((id: 
 
 const rank = categoryRank;
 
+/** The backlog row being dragged, from its dragstart to its dragend: where it started says which way a drop moves it. */
+let dragged: { id: string; index: number } | undefined;
+/** Removes the drop line from every row. */
+const clearDrop = () => { for (const row of document.querySelectorAll(".issue-row[data-drop]")) row.removeAttribute("data-drop"); };
+
 /** The property columns of the table layout (ADR 0183) besides the fixed ones: a column no listed issue has a value for is left out. */
 type TableColumn = "type" | "status" | "parent" | "labels" | "milestone";
 const tableLabel: Record<TableColumn, string> = { type: "Type", status: "Status", parent: "Parent", labels: "Labels", milestone: "Milestone" };
 type Table = { columns: TableColumn[]; milestone: (id: string | undefined) => string | undefined };
+
+/**
+ * Where a backlog row dragged from position `from` lands when dropped on the row at `over`, before or after it: its
+ * position in the list once it is taken out. Without `from` (a drag this page did not start) it lands as it always did:
+ * at the row's position.
+ */
+export function dropIndex(from: number | undefined, over: number, edge: "before" | "after"): number {
+  if (from === undefined) return over;
+  return (from < over ? over - 1 : over) + (edge === "after" ? 1 : 0);
+}
 
 /** How long ago, in the largest whole unit: "today", "3d", "5w", "4mo", "2y". */
 export function age(value: string, now = Date.now()): string {
@@ -75,14 +90,18 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
   const excerpt = table ? excerptOf(issue) : "";
   const milestone = table?.milestone(issue.milestoneId);
   const creator = table && issue.creatorId ? names.person(issue.creatorId) : undefined;
+  const fieldTexts = table ? fields.flatMap((field): [FieldDefinition, string][] => { const text = fieldValueText(issue, field.id, names); return text ? [[field, text]] : []; }) : [];
   const priority = priorityLabel[issue.priority] ?? issue.priority;
   const late = isLate(issue, status);
   const keyboard = (event: KeyboardEvent) => {
     if (!backlog || !event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
     event.preventDefault();
     if (reorder) reorder(issue.id, index + (event.key === "ArrowUp" ? -1 : 1));
-    else if (move) announce("The backlog can’t be reordered while it is sorted or filtered.");
+    else if (move) announce("The backlog can’t be reordered while it is sorted or filtered.", { failure: true });
   };
+  // While a row is dragged it is dimmed, and the row under the pointer shows a line at the edge the drop goes to: above
+  // it over its upper half, below it over its lower half (R02b-11). The attributes are set on the elements, not kept in state.
+  const half = (event: DragEvent) => { const box = event.currentTarget.getBoundingClientRect(); return event.clientY < box.top + box.height / 2 ? "before" : "after"; };
   const drag = reorder && {
     draggable: true,
     onDragStart: (event: DragEvent) => {
@@ -90,12 +109,26 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
       if (!event.currentTarget.contains(event.target as Node)) return;
       event.dataTransfer.setData("text/plain", issue.id);
       event.dataTransfer.effectAllowed = "move";
+      dragged = { id: issue.id, index };
+      event.currentTarget.setAttribute("data-dragging", "");
     },
-    onDragOver: (event: DragEvent) => { event.preventDefault(); },
+    onDragOver: (event: DragEvent) => {
+      event.preventDefault();
+      if (!dragged || dragged.id === issue.id) return;
+      const edge = half(event);
+      if (event.currentTarget.getAttribute("data-drop") === edge) return;
+      clearDrop();
+      event.currentTarget.setAttribute("data-drop", edge);
+    },
+    onDragLeave: (event: DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.removeAttribute("data-drop"); },
+    onDragEnd: (event: DragEvent) => { dragged = undefined; event.currentTarget.removeAttribute("data-dragging"); clearDrop(); },
     onDrop: (event: DragEvent) => {
       event.preventDefault();
+      clearDrop();
       const id = event.dataTransfer.getData("text/plain");
-      if (id && id !== issue.id) reorder(id, index);
+      if (!id || id === issue.id) return;
+      const to = dropIndex(dragged?.id === id ? dragged.index : undefined, index, half(event));
+      if (to !== dragged?.index) reorder(id, to);
     },
   };
   return <li className="issue-row" data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${names.status(issue)}`} {...menu.contextProps} {...drag}
@@ -130,9 +163,13 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
         <span className="row-fold-meta">
           {has("start-date") && issue.startDate && <span><span className="row-date-name">Start </span><DateText value={issue.startDate} /></span>}
           {has("due-date") && issue.dueDate && <span className={late ? "row-due overdue" : undefined}>{late && <NavIcon name="clock" />}<span className="visually-hidden">{late ? "Overdue, due: " : "Due: "}</span><DateText value={issue.dueDate} tooltip={late ? "Overdue, due" : undefined} /></span>}
-          {has("assignees") && issue.assigneeIds.length > 0 && <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} limit={2} />}
+          {has("assignees") && issue.assigneeIds.length > 0 && <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} limit={2} beside />}
         </span>
       </span>
+      {/* Custom fields shown as properties have columns only on a wide list (lists.css): where those are dropped, the ones
+          this issue has a value for take the description's line, each with its name (R02b-10). */}
+      {fieldTexts.length > 0 && <span className="row-fields">{fieldTexts.map(([field, text]) =>
+        <span key={field.id} className="row-field"><span className="row-field-name">{field.definition.name}: </span>{text}</span>)}</span>}
       {excerpt && <span className="row-excerpt">{excerpt}</span>}
     </span>}
     {table && shows("type") && <span className="t-cell t-type">{issue.type !== "task" && <TypeLabel types={types} type={issue.type} />}</span>}
@@ -141,7 +178,7 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
     {table && shows("labels") && <span className="t-cell t-labels row-labels">{issue.labelIds.length > 0 && <LabelChips names={issue.labelIds.map(names.label)} limit={2} />}</span>}
     {table && shows("milestone") && <span className="t-cell t-milestone" {...(milestone ? cut(milestone) : {})}>{milestone && <><span className="visually-hidden">Milestone: </span>{milestone}</>}</span>}
     {table && fields.map((field) => {
-      const text = fieldValueText(issue, field.id, names);
+      const text = fieldTexts.find(([item]) => item.id === field.id)?.[1];
       return <span key={field.id} className="t-cell t-field" {...(text ? cut(text) : {})}>{text && <><span className="visually-hidden">{field.definition.name}: </span>{text}</>}</span>;
     })}
     {/* Two lines (ADR 0165): the title leads; under it, quieter, the key, status, type, the title's context, labels and fields. */}
@@ -160,7 +197,7 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
         {children && children.total > 0 && <span className="row-children" {...tip("Sub-issues done")}>
           {children.done}/{children.total}<span className="visually-hidden"> sub-issues done</span></span>}
         <Checklist checklist={issue.checklist} />
-        {has("labels") && issue.labelIds.length > 0 && <span className="row-labels"><LabelChips names={issue.labelIds.map(names.label)} limit={3} /></span>}
+        {has("labels") && issue.labelIds.length > 0 && <span className="row-labels"><LabelChips names={issue.labelIds.map(names.label)} limit={3} fit /></span>}
         {fields.map((field) => {
           const text = fieldValueText(issue, field.id, names);
           return text && <span key={field.id} className="row-field" {...tip(field.definition.name)}><span className="visually-hidden">{field.definition.name}: </span>{text}</span>;
@@ -215,20 +252,22 @@ async function createIn(workspace: string, project: Project, title: string, targ
 }
 
 /** The inline title field of a group's "+" (ADR 0084): Enter creates the issue in the group's status, Escape closes. */
-function QuickAdd({ project, group, names, onClose, onCreated }: {
-  project: Project; group: RowGroup & { status: WorkflowStatus }; names: Names; onClose: () => void; onCreated?: ((issue: Issue) => void) | undefined;
+function QuickAdd({ project, group, onClose, onCreated }: {
+  project: Project; group: RowGroup & { status: WorkflowStatus }; onClose: () => void; onCreated?: ((issue: Issue) => void) | undefined;
 }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const [title, setTitle] = useState("");
+  // The project's own, not the names of the issues shown: there are none in a new project.
+  const types = useProjectTypes(project.id).data;
   return <Form className="row-add" action={action} fieldset={false} submit={() => {
     void action.run(async () => {
       const { issue, stopped } = await createIn(workspace, project, title.trim(), group.status);
       onCreated?.(issue);
       await refresh();
-      const where = names.status(issue);
-      announce(stopped ? `Created ${issue.key} in ${where}; ${stopped}` : `Created ${issue.key} in ${where}.`);
+      const where = statusName(types, issue);
+      announce(stopped ? `Created ${issue.key} in ${where}; ${stopped}` : `Created ${issue.key} in ${where}.`, { failure: Boolean(stopped) });
       onClose();
     });
   }}>
@@ -242,8 +281,8 @@ function QuickAdd({ project, group, names, onClose, onCreated }: {
 /** A status group's own next page (the Issues page): how many issues it has not loaded yet, and how to load them. */
 export type GroupMore = { remaining: number; page: number; busy: boolean; load: () => void };
 
-function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, project, children, selection, onCreated, more, note }: {
-  group: RowGroup; count: number; loadedOnly?: boolean | undefined; names: Names; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
+function Group({ group, grouping, count, loadedOnly = false, collapsed, onToggle, project, children, selection, onCreated, more, note }: {
+  group: RowGroup; grouping: Grouping; count: number; loadedOnly?: boolean | undefined; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
   onCreated?: ((issue: Issue) => void) | undefined; more?: GroupMore | undefined; note?: string | undefined;
 }) {
   const id = useId();
@@ -261,6 +300,8 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
   const all = selection !== undefined && group.issues.length > 0 && group.issues.every((issue) => selection.selected.has(issue.id));
   const status = group.status;
   const category = group.category;
+  const byStatus = grouping === "status";
+  const priority = grouping === "priority" ? group.key as Issue["priority"] : undefined;
   return <section className="view-group issue-group" aria-label={group.label}>
     <div className="group-head">
       {selection && group.issues.length > 0 && <label className="row-check"><input type="checkbox" aria-label={`Select all in ${group.label}`} checked={all}
@@ -271,8 +312,12 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
         }} /></label>}
       {/* An empty group keeps the checkbox's slot, so every group's name starts at the same place (A17-10). */}
       {selection && group.issues.length === 0 && <span className="row-check" aria-hidden="true" />}
-      <h3 aria-level={2}><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
-        <NavIcon name="expand" />{category && <span className={`row-status status-${category}`}><StatusIcon category={category} /></span>}
+      <h3><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
+        {/* The mark of what the group is: its status or its priority. A status group without one keeps the slot, so the names of a
+            list's groups start at one edge; the groups of a grouping that has no marks have no slot either (REV2-3). */}
+        <NavIcon name="expand" />{category ? <span className={`row-status status-${category}`}><StatusIcon category={category} /></span>
+          : priority ? <span className={`group-mark priority-${priority}`}><PriorityIcon priority={priority} /></span>
+          : byStatus && <span className="group-mark" />}
         <span>{group.label}</span> {loadedOnly
           // Groups of a list still loading count only what has loaded: the header says so (A06-7).
           ? <span className="count" {...tip("Counts the loaded issues only. Load more to count the rest.")}>{count} loaded</span>
@@ -282,7 +327,7 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
       {project && status && !note && <button ref={add} type="button" className="quiet group-add" {...tip(`New issue in ${group.label}`)} aria-expanded={adding}
         onClick={() => { if (!adding && collapsed) onToggle(); setAdding(!adding); }}><NavIcon name="plus" /><span className="visually-hidden">New issue in {group.label}</span></button>}
     </div>
-    {adding && project && status && <QuickAdd project={project} group={{ ...group, status }} names={names} onCreated={onCreated}
+    {adding && project && status && <QuickAdd project={project} group={{ ...group, status }} onCreated={onCreated}
       onClose={() => { setAdding(false); add.current?.focus(); }} />}
     {!collapsed && <ul ref={rows} id={id} className="issue-rows">{children}</ul>}
     {!collapsed && more && more.remaining > 0 && <button type="button" className="quiet group-more" disabled={more.busy}
@@ -292,6 +337,14 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
       }}>
       {more.busy ? "Loading…" : `Show ${String(Math.min(more.page, more.remaining))} more`}<span className="visually-hidden"> in {group.label}</span></button>}
   </section>;
+}
+
+/** The issues by status category; those whose category could not be read come last, or stand in no group when that is all of them. */
+export function inCategories(issues: Issue[], categoryOf: (issue: Issue) => Category | undefined): RowGroup[] {
+  const groups: RowGroup[] = Object.entries(categoryLabel).map(([category, name], order) => ({ key: category, label: name, category: category as Category, order,
+    issues: issues.filter((issue) => categoryOf(issue) === category) })).filter((group) => group.issues.length > 0);
+  const unread = issues.filter((issue) => !categoryOf(issue));
+  return unread.length === 0 ? groups : [...groups, { key: "unread", label: groups.length > 0 ? statusUnread : "", order: 9999, issues: unread }];
 }
 
 /**
@@ -329,7 +382,8 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
     status: properties.includes("status") && !byStatus,
     parent: issues.some((issue) => issue.parentId && parents.has(issue.parentId)),
     labels: properties.includes("labels") && issues.some((issue) => issue.labelIds.length > 0),
-    milestone: issues.some((issue) => issue.milestoneId && milestoneNames.has(issue.milestoneId)),
+    // From the issues alone: the names come later, and a column that appeared with them would push the others aside (R02-8).
+    milestone: issues.some((issue) => issue.milestoneId),
   };
   const table: Table | undefined = tabled ? { columns: (Object.keys(tableLabel) as TableColumn[]).filter((column) => used[column]), milestone: (id) => id ? milestoneNames.get(id) : undefined } : undefined;
   const showing = (column: Column) => properties.includes(column);
@@ -346,11 +400,11 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
     {backlog?.move && <span className="row-move-slot" />}<span className="t-menu" />
   </div>;
   const position = (status: WorkflowStatus | undefined) => status ? rank[status.category] * 1000 + Math.max(0, statuses?.findIndex((item) => item.id === status.id) ?? 0) : 9999;
-  const categoryOf = (issue: Issue) => workflowStatus(names.typesOf(issue.projectId), issue)?.category ?? "backlog";
+  // Without the project's workflows nothing says which category a status is in: such issues are not called backlog (REV1-3).
+  const categoryOf = (issue: Issue) => names.typesOf(issue.projectId) ? workflowStatus(names.typesOf(issue.projectId), issue)?.category ?? "backlog" : undefined;
   const groups: RowGroup[] = backlog ? [{ key: `backlog:${project?.id ?? ""}`, label: "Backlog", issues, status: backlog.status, category: "backlog", order: 0 }]
-    : categories ? Object.entries(categoryLabel).map(([category, name], order) => ({ key: category, label: name, category: category as Category, order,
-      issues: issues.filter((issue) => categoryOf(issue) === category) })).filter((group) => group.issues.length > 0)
-    : groupIssues(issues, grouping, names, names.fields.find((field) => field.id === groupFieldId)).map((group, at) => {
+    : categories ? inCategories(issues, categoryOf)
+    : groupsOf(issues, grouping, names, names.fields.find((field) => field.id === groupFieldId)).map((group, at) => {
       const first = group.issues[0];
       const status = grouping === "status" && first ? workflowStatus(names.typesOf(first.projectId), first) : undefined;
       return { ...group, status, category: status?.category, order: grouping === "status" ? position(status) : at };
@@ -368,20 +422,21 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
   // Lists with more than one date fold their dates under the title much earlier (lists.css, P07-001).
   const dates = properties.includes("start-date") || properties.includes("updated-at") ? "" : undefined;
   const moves = backlog?.move ? "" : undefined;
+  // The table's Updated age gives way to the Updated date while that property is shown (R02-19).
+  const updated = table && properties.includes("updated-at") ? "" : undefined;
   const keyOf = (group: RowGroup) => backlog ? group.key : `${grouping}:${group.key}`;
   const folded = (group: RowGroup) => toggled[keyOf(group)] ?? (!backlog && group.category !== undefined && closed.includes(group.category));
   const flat = groups.length === 1 && !groups[0]?.label;
   const shown = [...new Set(groups.filter((group) => flat || !folded(group)).flatMap((group) => group.issues.map((issue) => issue.id)))].join(" ");
   useEffect(() => { onShown?.(shown ? shown.split(" ") : []); }, [shown, onShown]);
   if (flat) {
-    return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves}>{head}<ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
+    return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves} data-updated={updated}>{head}<ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div>;
   }
-  return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves}>
+  return <div className="issue-list" data-layout={table && "table"} data-selecting={selecting} data-dates={dates} data-moves={moves} data-updated={updated}>
     {head}
-    {backlog?.reorder && <p id="backlog-help" className="visually-hidden">Press Alt with the up or down arrow key to move the focused issue in the backlog.</p>}
     {groups.map((group) => {
       const collapsed = folded(group);
-      return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} names={names} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated} more={more?.[group.key]} note={notes?.[group.key]}
+      return <Group key={group.key} group={group} grouping={backlog ? "status" : grouping} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated} more={more?.[group.key]} note={notes?.[group.key]}
         onToggle={() => { setStored(JSON.stringify({ ...toggled, [keyOf(group)]: !collapsed })); }}>{group.issues.map(row)}</Group>;
     })}
   </div>;

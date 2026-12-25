@@ -21,10 +21,8 @@
 /* A15-7: the borderless description shows a focus ring when it was reached with the keyboard (Editor.tsx marks it). */
 .description-field .editor .ProseMirror[data-keyboard-focus]:focus { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 
-/* A05-4: the link field's reason under it. */
-.format-link { flex-wrap: wrap; padding: 3px; }
+/* The link field's layout is with the format menu's rules (styles.css). */
 .swatch-default { background: var(--ink); }
-.format-link-error { flex-basis: 100%; margin: .25rem 0 0; color: var(--danger); font-size: .85em; }
 
 /* ADR 0108: images in the text. An attachment image fits the text's width; an image that is not loaded (an https
    address, A05-11, or one the view cannot serve) is a muted placeholder, the https one with a link to its address. */

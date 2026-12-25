@@ -1,3 +1,5 @@
+import { isAhead } from "./route.ts";
+
 /**
  * Where keyboard focus goes when an action takes away the control that ran it (docs/06): a dialog closes, a row is deleted,
  * a button is replaced. The browser drops focus on the page body then, and the next Tab starts from the top of the page.
@@ -67,8 +69,8 @@ export function focusOn(target: Target, options?: FocusOptions): boolean {
   return document.activeElement === element;
 }
 
-/** The heading of the page shown in the workspace. */
-export const pageHeading = () => document.querySelector("#main-content h1");
+/** The heading of the page shown in the workspace: none while that page is the one being left (`isAhead`). */
+export const pageHeading = () => isAhead() ? null : document.querySelector("#main-content h1");
 
 /** What a control sits in, nearest first: read before the control goes, since a removed one has no ancestors left. */
 export function around(element: Element | undefined): Element[] {
@@ -112,6 +114,22 @@ export function focusNext(target: Target): () => void {
 }
 
 /**
+ * Where focus goes once a page of a list has loaded, from its rows before and after, in page order: the first new row. In a
+ * list grouped in the browser the new rows are `spread` over every group, and the first of them may be thousands of pixels
+ * above the button; there it is the first new row under what was the last one, else that last row (R02b-17).
+ */
+export function firstLoaded<T>(before: readonly T[], after: readonly T[]): { row: T | undefined; spread: boolean; count: number } {
+  const had = new Set(before);
+  const fresh = after.filter((row) => !had.has(row));
+  const last = before.at(-1);
+  const at = last === undefined ? -1 : after.indexOf(last);
+  if (last === undefined || at < 0) return { row: fresh[0], spread: false, count: fresh.length };
+  const under = after.slice(at + 1).find((row) => !had.has(row));
+  // Nothing new to see (the load failed, or it all went into folded groups): focus stays on the button.
+  return fresh.length === 0 ? { row: undefined, spread: false, count: 0 } : { row: under ?? last, spread: fresh[0] !== under, count: fresh.length };
+}
+
+/**
  * `focusAfter` for a control recorded earlier with what was `around` it. With `leave`, focus also leaves a control that stays.
  * `since` is when the action began: a move that this action asked for by name comes before one that has nowhere of its own to go.
  * `began` is when the person started what ends here: nothing moves once they pressed elsewhere since, and once they scrolled
@@ -125,7 +143,8 @@ export function settle(targets: Target[], from: HTMLElement | undefined, path: E
   if (seeking) sought = own;
   let at: Element | undefined = from;
   let lostAt: number | undefined;
-  const move = () => targets.some((target) => focusOn(target, { preventScroll: scrolled > began }));
+  // Not in a page that is being left: the target is in the one that comes.
+  const move = () => !isAhead() && targets.some((target) => focusOn(target, { preventScroll: scrolled > began }));
   const done = () => {
     const now = performance.now();
     // The person pressed somewhere, or a later action moves focus.
@@ -140,6 +159,9 @@ export function settle(targets: Target[], from: HTMLElement | undefined, path: E
     // What took it is watched too: a page that is still loading may draw its heading again.
     if (move()) { at = active(); return false; }
     lostAt ??= now;
+    // An action is running (one a dialog asked about, say): its end decides where focus goes, by name or back to its control,
+    // which it enables a moment later.
+    if (running.size > 0) { lostAt = now; return false; }
     if (now - lostAt <= (seeking ? LOST_MS : 150)) return false;
     fallBack(path);
     return true;
@@ -162,7 +184,8 @@ export function focusSoon(id: string) {
   const from = trigger();
   const step = () => {
     if (wentOn(began, from)) return;
-    const element = document.getElementById(id);
+    // The page still on screen may have a part of this name too: it is the next one's that was asked for.
+    const element = isAhead() ? null : document.getElementById(id);
     if (element && scrolled > began) {
       if (focusLost()) focusOn(element, { preventScroll: true });
       return;

@@ -1,10 +1,10 @@
-import { Extension, Mark, Node, textblockTypeInputRule, type Editor, type Extensions, type JSONContent } from "@tiptap/core";
+import { Extension, Mark, Node, textblockTypeInputRule, type Editor, type Extensions, type JSONContent, type NodeViewRendererProps } from "@tiptap/core";
 import CodeBlock from "@tiptap/extension-code-block";
 import Highlight from "@tiptap/extension-highlight";
 import Image, { type ImageOptions } from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Mention, { type MentionOptions } from "@tiptap/extension-mention";
-import { Mathematics } from "@tiptap/extension-mathematics";
+import { BlockMath, InlineMath } from "@tiptap/extension-mathematics";
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import { TableCell, TableHeader, TableKit } from "@tiptap/extension-table";
@@ -13,6 +13,8 @@ import { Fragment, Slice, type Node as PMNode, type NodeType } from "@tiptap/pm/
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
+import katex from "katex";
+import { drawFormula, formulaBudget } from "./formula.ts";
 import { IssueKeys, type ResolveIssueKey } from "./issue-keys.ts";
 import { normalizeLanguage } from "./languages.ts";
 import { MarkdownPaste } from "./markdown.ts";
@@ -427,6 +429,36 @@ const DocumentLimits = Extension.create<{ onRefused: ((limit: DocumentLimit) => 
   },
 });
 
+/** Where the formulas stand that a document draws, within what one text may cost (`formulaBudget`). */
+const drawnFormulas = new WeakMap<PMNode, Set<number>>();
+function drawsFormula(doc: PMNode, at: number): boolean {
+  let drawn = drawnFormulas.get(doc);
+  if (!drawn) {
+    const found = new Set<number>();
+    const budget = formulaBudget();
+    doc.descendants((node, pos) => { if ((node.type.name === "inlineMath" || node.type.name === "blockMath") && budget.next(String(node.attrs["latex"] ?? ""))) found.add(pos); });
+    drawnFormulas.set(doc, drawn = found);
+  }
+  return drawn.has(at);
+}
+
+/** The formula nodes in the extension's own markup, drawn within the limits of formula.ts (REV1-1). */
+const formulaView = (kind: "inline-math" | "block-math") => () => ({ node, view, getPos }: Pick<NodeViewRendererProps, "node" | "view" | "getPos">) => {
+  const block = kind === "block-math";
+  const latex = String(node.attrs["latex"] ?? "");
+  const dom = document.createElement(block ? "div" : "span");
+  dom.className = "tiptap-mathematics-render";
+  dom.dataset["type"] = kind;
+  dom.dataset["latex"] = latex;
+  const box = block ? dom.appendChild(document.createElement("div")) : dom;
+  if (block) box.className = "block-math-inner";
+  if (!drawsFormula(view.state.doc, getPos() ?? -1)) box.textContent = latex;
+  if (box.textContent || !drawFormula(katex, box, latex, false)) dom.classList.add(`${kind}-error`);
+  return { dom };
+};
+const BoundedInlineMath = InlineMath.extend({ addNodeView: formulaView("inline-math") });
+const BoundedBlockMath = BlockMath.extend({ addNodeView: formulaView("block-math") });
+
 export function schotyExtensions(behaviour: SchotyBehaviour = {}): Extensions {
   return [
     StarterKit.configure({
@@ -454,7 +486,8 @@ export function schotyExtensions(behaviour: SchotyBehaviour = {}): Extensions {
     Subscript,
     Superscript,
     TextAlign.configure({ types: ["heading", "paragraph"], alignments: ["left", "center", "right"] }),
-    Mathematics.configure({ katexOptions: { throwOnError: false } }),
+    BoundedInlineMath,
+    BoundedBlockMath,
     IssueRef,
     IssueKeys.configure({ resolve: behaviour.resolveIssueKey }),
     MarkdownPaste,

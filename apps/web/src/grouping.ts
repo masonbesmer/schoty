@@ -76,16 +76,21 @@ export function groupIssues(issues: Issue[], grouping: Grouping, names: Names, f
   return [...groups.values()].sort((a, b) => a.order.localeCompare(b.order));
 }
 
+/** A name as it reads inside a sentence: "Story points" gives "story points"; one that starts with an acronym ("SLA tier") is kept. */
+export const lowerFirst = (name: string) => /^\p{Lu}\p{Ll}/u.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name;
+
 function byField(issue: Issue, field: FieldDefinition, names: Names, add: (key: string, label: string, order: string, issue: Issue) => void) {
   const value = issue.customFields?.find((item) => item.fieldId === field.id)?.value;
   const { kind, options = [] } = field.definition;
+  // The bucket of issues without a value is named after the field, as "No assignee" and "No label" are (R02b-30).
+  const none = `No ${lowerFirst(field.definition.name)}`;
   if (kind === "boolean") {
-    if (value?.boolean === undefined) add("none", "None", last, issue);
+    if (value?.boolean === undefined) add("none", none, last, issue);
     else add(String(value.boolean), value.boolean ? "Yes" : "No", value.boolean ? "0" : "1", issue);
     return;
   }
   const ids = value?.ids ?? [];
-  if (ids.length === 0) add("none", "None", last, issue);
+  if (ids.length === 0) add("none", none, last, issue);
   for (const id of ids) {
     if (kind === "user" || kind === "multi-user") { add(id, names.person(id), names.person(id), issue); continue; }
     const at = options.findIndex((option) => option.id === id);

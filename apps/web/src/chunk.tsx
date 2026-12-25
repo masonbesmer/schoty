@@ -1,4 +1,4 @@
-import { lazy, useState, type ComponentType } from "react";
+import { lazy, useEffect, useState, type ComponentType } from "react";
 
 /**
  * A lazily loaded part of the app (the editor) that may fail to load: after an upgrade the tab still asks for the old
@@ -8,15 +8,23 @@ import { lazy, useState, type ComponentType } from "react";
 export function lazyChunk<P extends object>(load: () => Promise<{ default: ComponentType<P> }>) {
   let loaded: ComponentType<P> | undefined;
   let request: Promise<{ default: ComponentType<P> }> | undefined;
-  const fetch = () => request ??= load().catch(() => ({ default: ChunkFailed as ComponentType<P> })).then((module) => { loaded = module.default; return module; });
-  const Lazy = lazy(fetch);
+  const fetch = () => request ??= load().then((module) => { loaded = module.default; return module; }, (reason: unknown) => { request = undefined; throw reason; });
+  // A failure is said by the part that needed the code, and forgotten with it: opened again, it asks again (Y3-C4).
+  const Failed = () => {
+    useEffect(() => () => { Lazy = make(); }, []);
+    return <ChunkFailed />;
+  };
+  const make = () => lazy(() => fetch().catch(() => ({ default: Failed as ComponentType<P> })));
+  let Lazy = make();
   // Once loaded (preload), the part draws at once instead of a loading line for a frame. Chosen per mount, so a part that
   // mounted while loading is not drawn anew (and its state lost) when the chunk lands.
   function Chunk(props: P) {
     const [Part] = useState<ComponentType<P>>(() => loaded ?? Lazy);
     return <Part {...props} />;
   }
-  return Object.assign(Chunk, { preload: () => { void fetch(); } });
+  /** Fetches the code ahead; says whether it is here. A failure is nobody's to hear of yet and is not kept. */
+  const preload = () => fetch().then(() => true, () => false);
+  return Object.assign(Chunk, { preload, isHere: () => loaded !== undefined });
 }
 
 /** The rich-text editor (descriptions, comments, templates): one chunk, warmed once the workspace has loaded (Shell.tsx). */

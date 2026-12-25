@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-04
+- Amended by — ADR 0190 (the focus ring and drop line have a rim on image boards)
 
 ## Context
 

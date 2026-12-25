@@ -2,10 +2,14 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useAgentProfiles, type AgentProfile } from "../agents.ts";
-import { api, check, data, message, versionTag } from "../api.ts";
-import { focusSoon } from "../focus.ts";
+import { announce } from "../announce.tsx";
+import { api, check, data, versionTag } from "../api.ts";
+import { focusSoon, nextRow } from "../focus.ts";
 import { Alert, Form, FormError, val, type Action } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
+import { LoadFailed } from "../LoadFailed.tsx";
+import { PageLoading } from "../loading.tsx";
+import { href, navigate } from "../route.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { ask } from "../confirm.tsx";
@@ -35,6 +39,8 @@ export function AgentProfiles() {
   // Edit on the profile that is open keeps the version the form was opened with, so a save over a newer one is refused.
   const edit = (what: AgentProfile | "new") => { setEditing((now) => typeof now === "object" && typeof what === "object" && now.id === what.id ? now : what); focusSoon("profile-form-title"); };
   const closed = () => { setEditing(undefined); focusSoon(editing === undefined || editing === "new" ? "add-profile" : `edit-profile-${editing.id}`); };
+  // Which identities still have no profile decides what can be created, so the page waits for both lists.
+  const loading = profiles.isPending || (!!profiles.data && identities.isPending);
   const free = (identities.data ?? []).filter((i) => i.active && !i.plugin && !profiles.data?.some((p) => p.serviceIdentityId === i.id));
 
   return <section className="panel" aria-labelledby="agent-profiles-title">
@@ -43,8 +49,9 @@ export function AgentProfiles() {
     <p className="muted">An agent acts as a service identity through an API token with the agent scope; its project grants decide where it may work.
       Schoty never runs agents: it leases runs to them and records their progress.</p>
     <Alert>{action.error}</Alert>
-    {profiles.error && <Alert>{message(profiles.error)}</Alert>}
-    {profiles.data && profiles.data.length > 0 && <TableScroll label="Profiles" actions cards="wide"><table className="issues">
+    {loading && <PageLoading>Loading agent profiles…</PageLoading>}
+    {profiles.error && <LoadFailed inline what="The agent profiles" error={profiles.error} busy={profiles.isFetching} onRetry={() => profiles.refetch()} />}
+    {!loading && profiles.data && profiles.data.length > 0 && <TableScroll label="Profiles" actions cards="wide"><table className="issues">
       <thead><tr><th scope="col">Agent</th><th scope="col">Service identity</th><th scope="col">Capabilities</th><th scope="col">Concurrency</th>
         <th scope="col">Start approval</th><th scope="col">Merge</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{profiles.data.map((p) => <tr key={p.id}>
@@ -57,20 +64,23 @@ export function AgentProfiles() {
         <td>{p.enabled ? "Enabled" : "Disabled"}</td>
         <td className="actions">
           <button id={`edit-profile-${p.id}`} className="secondary" onClick={() => { edit(p); }}>Edit<span className="visually-hidden"> {p.displayName}</span></button>
-          <button className="quiet danger" disabled={action.busy} onClick={() => {
-            ask({ title: `Delete the agent profile ${p.displayName}?`, detail: "Profiles with runs can only be disabled.", action: "Delete" }, () => {
+          <button className="quiet danger" disabled={action.busy} onClick={(event) => {
+            const next = nextRow(event.currentTarget);
+            ask({ title: `Delete the agent profile ${p.displayName}?`, detail: "It can’t be restored. A profile that has runs cannot be deleted: disable it instead.", action: "Delete" }, () => {
               action.run(async () => {
                 check(await api.DELETE("/workspaces/{workspace}/agent-profiles/{agentProfile}", { params: { path: { workspace, agentProfile: p.id }, header: { "If-Match": versionTag(p.version) } } }));
                 await refresh();
+                focusSoon(next()?.id ?? "add-profile");
               });
             });
           }}>Delete<span className="visually-hidden"> {p.displayName}</span></button>
         </td>
       </tr>)}</tbody>
     </table></TableScroll>}
-    {profiles.data?.length === 0 && <p className="muted">No agent profiles yet.</p>}
-    {editing === undefined
-      ? <button id="add-profile" type="button" onClick={() => { edit("new"); }} disabled={free.length === 0}>Add agent profile</button>
+    {!loading && profiles.data?.length === 0 && <p className="muted">No agent profiles yet.</p>}
+    {!loading && profiles.data && identities.error && <LoadFailed inline what="The service identities" error={identities.error} busy={identities.isFetching} onRetry={() => identities.refetch()} />}
+    {!loading && profiles.data && (editing === undefined
+      ? identities.data && <button id="add-profile" type="button" className={free.length === 0 ? "secondary" : undefined} onClick={() => { edit("new"); }} disabled={free.length === 0}>Create agent profile</button>
       : <ProfileForm key={editing === "new" ? "new" : editing.id} profile={editing === "new" ? undefined : editing} identities={free}
         repositories={repositories.data} action={action} onCancel={() => { closed(); }}
         onSubmit={(body) => {
@@ -82,11 +92,14 @@ export function AgentProfiles() {
                 params: { path: { workspace, agentProfile: editing.id }, header: { "If-Match": versionTag(editing.version) } }, body,
               }));
             }
-            closed();
             await refresh();
+            closed();
+            announce(`Agent profile ${body.displayName ?? ""} ${editing === "new" ? "created" : "saved"}.`);
           });
-        }} />}
-    {free.length === 0 && editing === undefined && <p className="muted">Every active service identity has a profile. Create a service identity first.</p>}
+        }} />)}
+    {!loading && profiles.data && identities.data && free.length === 0 && editing === undefined && <p className="muted">
+      {identities.data.some((i) => i.active && !i.plugin) ? "Every active service identity has a profile. To add another agent, create one more in " : "An agent profile belongs to a service identity. Create one first in "}
+      <a href={href({ workspace, settings: "service-identities" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "service-identities" }); }}>Service identities</a>.</p>}
   </section>;
 }
 
@@ -134,7 +147,7 @@ function ProfileForm({ profile, identities, repositories, action, onSubmit, onCa
       <option value="manual">Wait for a person’s review</option>
       <option value="auto">Merge automatically after an approved plan</option>
     </select></label>
-    <p id="merge-policy-help" className="muted">Automatic merging also needs autoMerge on the repository in the adapter’s configuration. The Git provider merges only when branch protection allows; without a required review, code from an approved plan lands once checks pass, without anyone reading the diff.</p>
+    <p id="merge-policy-help" className="hint">Automatic merging also needs autoMerge on the repository in the adapter’s configuration. The Git provider merges only when branch protection allows; without a required review, code from an approved plan lands once checks pass, without anyone reading the diff.</p>
     <label className="check"><input type="checkbox" name="enabled" defaultChecked={profile?.enabled ?? true} /> Enabled</label>
     <FormError />
     <div className="actions">

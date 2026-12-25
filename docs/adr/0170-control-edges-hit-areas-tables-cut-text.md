@@ -2,6 +2,8 @@
 
 - Status — Accepted
 - Date — 2026-12-22
+- Amended by — ADR 0189 (§3: links of issue rows are ink with a muted key); ADR 0195 (§4: `.link-line`; §9: more in
+  forced colours)
 - Amends — ADR 0133 (tokens), ADR 0092 (tooltips), ADR 0085 §3 (text colours), ADR 0061 (background images), ADR 0162 §7 (timeline on touch)
 - Evidence — pre-release QA of `develop` f275947: P16-003 to P16-006, P16-012, P15-005, P23-007, P28-003 and the findings that share their causes
 

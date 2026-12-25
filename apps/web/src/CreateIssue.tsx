@@ -13,7 +13,7 @@ import { Alert, useAction } from "./forms.tsx";
 import { CalendarIcon, CloseIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
 import { ChevronIcon, FieldsIcon, PaperclipIcon, ParentIcon, TemplateIcon } from "./icons/new-issue.tsx";
 import { useIssueKeys, useUpload } from "./IssueLinks.tsx";
-import { dateAfter, priorityLabel, textDoc, useAssignable, useMentionable, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
+import { dateAfter, priorityLabel, textDoc, useAssignable, useMentionable, useNewIssueReads, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { DuePopup, ParentPopup } from "./NewIssuePopups.tsx";
 import { readPreference, writePreference } from "./prefs.ts";
@@ -41,16 +41,28 @@ export const useCreated = () => useSyncExternalStore((listener) => { createdList
 /** True when a document has no text or other content: the editor's empty state is one empty paragraph. */
 const isEmpty = (doc: RichTextDoc | undefined) => !doc || doc.content.every((node) => node.type === "paragraph" && !node.content?.length);
 
+const draftKey = (user: string, workspace: string, parent?: Issue) => `draft:new-issue:${user}:${workspace}${parent ? `:${parent.id}` : ""}`;
+const storedDraft = (key: string): Draft => { try { return JSON.parse(readPreference(key) ?? "{}") as Draft; } catch { return {}; } };
+
+/** The project the dialog opens in when none is given: that of the unsent draft, else the page's, else the first the person may create issues in. */
+const opensIn = (writable: Project[], draft: Draft, page: string | undefined) => [draft.project, page].find((id) => writable.some((item) => item.id === id)) ?? writable[0]?.id;
+
+/** Asks ahead for what the New issue dialog shows, for the pointer or focus coming to its button. */
+export function useNewIssueAhead(): () => void {
+  const { user, workspace, projects } = useScope();
+  const route = useRoute();
+  const read = useNewIssueReads();
+  return () => { read(opensIn(projects.filter((item) => item.capabilities.mutateIssues), storedDraft(draftKey(user, workspace)), route.project)); };
+}
+
 /**
  * The unsent title and description of a New issue dialog (V12-9). It is kept on this device only, per user and
  * workspace (and per parent for a sub-issue), survives closing the dialog, and is cleared once the issue exists.
  */
 function useDraft(parent: Issue | undefined) {
   const { user, workspace } = useScope();
-  const key = `draft:new-issue:${user}:${workspace}${parent ? `:${parent.id}` : ""}`;
-  const [draft, setDraft] = useState<Draft>(() => {
-    try { return JSON.parse(readPreference(key) ?? "{}") as Draft; } catch { return {}; }
-  });
+  const key = draftKey(user, workspace, parent);
+  const [draft, setDraft] = useState(() => storedDraft(key));
   const update = (next: Partial<Draft>) => {
     setDraft((current) => {
       const merged = { ...current, ...next };
@@ -74,7 +86,7 @@ export function CreateIssue({ project: fixed, parent, type, returnFocus, onClose
   const writable = projects.filter((item) => item.capabilities.mutateIssues);
   const { draft, update, clear } = useDraft(parent);
   const chipBox = useRef<HTMLSpanElement>(null);
-  const [chosen, setChosen] = useState(() => fixed?.id ?? [draft.project, route.project].find((id) => writable.some((item) => item.id === id)) ?? writable[0]?.id);
+  const [chosen, setChosen] = useState(() => fixed?.id ?? opensIn(writable, draft, route.project));
   // A project the person lost while the dialog was open gives way to another they may create issues in; the text is kept.
   const project = fixed ?? writable.find((item) => item.id === chosen) ?? writable[0];
   const name = parent ? `New sub-issue of ${parent.key}` : fixed ? `New issue in ${fixed.name}` : "New issue";
@@ -83,7 +95,9 @@ export function CreateIssue({ project: fixed, parent, type, returnFocus, onClose
   const [own, setOwn] = useState<Partial<Values>>({});
   const [staged, setStaged] = useState<File[]>([]);
   // Another project remounts the form and with it this chip; focus goes to the new chip, not the page (A04-6).
-  const projectChip = <span className="new-issue-project" ref={chipBox}><Chip label="Project" small text={choices.find((item) => item.id === project?.id)?.label ?? ""} placeholder="Project" icon={<NavIcon name="boards" />}
+  const projectChip = <span className="new-issue-project" ref={chipBox}><Chip label="Project" small text={choices.find((item) => item.id === project?.id)?.label ?? ""} placeholder="Project"
+    // On a phone the chip shows the key alone (R03c-14); the name stays in the chip's accessible name and in its popup.
+    icon={<><NavIcon name="boards" />{project && <span className="new-issue-project-key" aria-hidden="true">{project.key}</span>}</>}
     fixed={fixed && "The project of the page you opened this from"} popup={(close) => <SelectPopup label="Project" search="Search…" items={choices} selected={project ? [project.id] : []}
       onPick={(value) => {
         close();
@@ -204,7 +218,7 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
         } catch (error) { failed.push(message(error)); }
       }
       await refresh();
-      if (failed.length > 0) announce(`Created ${issue.key}, but not every file was attached. ${failed.join(" ")}`);
+      if (failed.length > 0) announce(`Created ${issue.key}, but not every file was attached. ${failed.join(" ")}`, { failure: true });
       done(issue);
     });
   };
@@ -281,10 +295,10 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
       {/* Only a template sets a start date here, so it is shown, and can be taken off, where one does (P11-002). */}
       {template?.startOffsetDays !== undefined && <Chip label="Start date" over placeholder="Start date" icon={<CalendarIcon />}
         text={startDate ? `Starts ${formatDay(startDate)}` : ""}
-        popup={(close) => <DuePopup key={startDate} title="Start date" caption="Work starts on this date" value={startDate} onPick={(value) => { choose({ startDate: value }); }} close={close} />} />}
+        popup={(close) => <DuePopup key={startDate} title="Start date" caption="Work starts on this date" value={startDate} max={dueDate} onPick={(value) => { choose({ startDate: value }); }} close={close} />} />}
       <Chip label="Due date" over placeholder="Due date" icon={<CalendarIcon />}
         text={dueDate ? template?.startOffsetDays === undefined ? formatDay(dueDate) : `Due ${formatDay(dueDate)}` : ""}
-        popup={(close) => <DuePopup key={dueDate} value={dueDate} onPick={(value) => { choose({ dueDate: value }); }} close={close} />} />
+        popup={(close) => <DuePopup key={dueDate} value={dueDate} min={startDate} onPick={(value) => { choose({ dueDate: value }); }} close={close} />} />
       {parent ? <Chip label="Parent" text={parent.key} placeholder="" icon={<ParentIcon />} fixed="The issue you opened this from" popup={() => null} />
         : <Chip label="Parent" over text={parentRef?.key ?? ""} placeholder="Set parent issue…" icon={<ParentIcon />}
           popup={(close) => <ParentPopup project={project.id} value={parentRef} onPick={setParentRef} close={close} />} />}
@@ -311,8 +325,8 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
       </div>
       {/* The shortcut, shown where there is a keyboard; the button names it to assistive tech (aria-keyshortcuts). */}
       <kbd className="new-issue-shortcut" aria-hidden="true">{shortcut}</kbd>
-      <button type="submit" className="new-issue-create" disabled={!ready || action.busy} aria-keyshortcuts="Control+Enter Meta+Enter"
-        data-tooltip={shortcut}>Create issue</button>
+      <button type="submit" className="new-issue-create" disabled={!ready || action.busy} aria-busy={action.busy || undefined} aria-keyshortcuts="Control+Enter Meta+Enter"
+        data-tooltip={shortcut}>{action.busy ? "Creating…" : "Create issue"}</button>
     </footer>
   </form>;
 }

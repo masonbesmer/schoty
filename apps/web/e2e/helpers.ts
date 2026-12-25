@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 export function requiredEnv(name: string) {
   const value = process.env[name];
@@ -24,6 +24,9 @@ export async function login(page: Page, email = ownerEmail, password = ownerPass
       page.getByRole("alert").first().waitFor({ timeout: 2_000 }),
     ]).catch(() => undefined);
     if (!await limited.isVisible()) return;
+    // The wait is the suite's own doing, so it does not count against the test's or the hook's time (a hook has 30 seconds).
+    const { timeout } = test.info();
+    if (attempt === 0 && timeout > 0) test.info().setTimeout(timeout + 90_000);
     await page.waitForTimeout(20_000);
     await submit.click();
   }
@@ -34,6 +37,9 @@ export async function accountMenu(page: Page) {
   await page.getByRole("button", { name: /^Account: /u }).click();
   return page.getByRole("menu", { name: /^Account: /u });
 }
+
+/** Waits until live updates are connected: the shell's status says so to screen readers and draws nothing (styles.css). */
+export const expectLive = (page: Page) => expect(page.getByRole("status").filter({ hasText: /^Live$/u })).toBeAttached();
 
 /** Confirms the password in the app's dialog when the change just asked for needs a recent sign-in, then waits for `done`. */
 export async function confirmIfAsked(page: Page, done: Locator, password = ownerPassword) {
@@ -84,6 +90,19 @@ export async function quickAdd(page: Page, title: string, group = "Backlog") {
   await field.press("Enter");
   await expect(field).toHaveCount(0);
 }
+
+/**
+ * Waits for an open issue to be drawn: until everything it shows has been read, it is one loader in its frame (ADR 0188 §6). An
+ * audit before that finds the empty panel. Until then the page it is opened from may still be there. Passes at once where the
+ * address names no issue.
+ */
+export async function issueSettled(page: Page) {
+  if (new URL(page.url()).searchParams.has("issue")) await expect(page.locator(".issue-view")).toHaveCount(1);
+  await expect(page.locator(".issue-body[data-settling]")).toHaveCount(0);
+}
+
+/** The key an issue row shows: a table row holds it twice, in its column and in the folded line that replaces the columns on a narrow list (ADR 0183). */
+export const rowKey = (row: Locator) => row.locator("code").filter({ visible: true });
 
 /**
  * Starts the Backlog groups of these projects' Issues pages expanded in this browser context (ADR 0084 collapses them in

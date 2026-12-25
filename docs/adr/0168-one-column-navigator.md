@@ -2,6 +2,8 @@
 
 - Status — Accepted
 - Date — 2026-12-21
+- Amended by — ADR 0193 (one icon centre and one text edge, a neutral workspace tile, Settings and account in reach on a
+  phone)
 - Amends — ADR 0086 (navigator, two columns), ADR 0091 (navigator rows and footer), ADR 0162 (mid-width drawer)
 - Evidence — operator request, 2026-12-21: "get rid of the double sidebar layout. combine"
 

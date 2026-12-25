@@ -46,18 +46,22 @@ const box = async (locator: ReturnType<Page["locator"]>) => {
   return value;
 };
 
-/** Drags with a real pointer: press, move in steps, and `drop` at a point given as a share of the target's height. */
+/**
+ * Drags with a real pointer: press, move in steps, and `drop` at a point given as a share of the target's height, or as near
+ * to it as the window shows: every lane is as tall as the tallest one (ADR 0190), so most of a lane can be below the fold.
+ */
 async function drag(page: Page, from: ReturnType<Page["locator"]>, to: ReturnType<Page["locator"]>, share: number, before?: () => Promise<void>) {
   const a = await box(from);
   const b = await box(to);
+  const y = Math.min(b.y + b.height * share, (page.viewportSize()?.height ?? 900) - 40);
   await page.mouse.move(a.x + a.width / 2, a.y + 40);
   await page.mouse.down();
   await page.mouse.move(a.x + a.width / 2 + 8, a.y + 48, { steps: 3 });
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height * share, { steps: 8 });
+  await page.mouse.move(b.x + b.width / 2, y, { steps: 8 });
   if (before) {
     await before();
     // A held pointer is never quite still, and the browser asks where it is before it lets a card drop.
-    await page.mouse.move(b.x + b.width / 2 + 4, b.y + b.height * share, { steps: 4 });
+    await page.mouse.move(b.x + b.width / 2 + 4, y, { steps: 4 });
   }
   // One move at a time: the board says so while the last one is being saved.
   await expect(page.locator(".board")).toHaveAttribute("aria-busy", "false");
@@ -235,7 +239,7 @@ test("P07-006: Select all takes only the issues on the page, and a folded group 
   await row(page, cards[0]).getByRole("checkbox").check();
   const bar = page.getByRole("region", { name: "Bulk edit" });
   await bar.getByRole("button", { name: "Select all shown issues" }).click();
-  const rows = await page.locator(".issue-list .issue-row").count();
+  const rows = await page.locator(".issue-list .issue-row[data-issue]").count();
   await expect(bar).toContainText(`${String(rows)} selected`);
   await expect(bar).not.toContainText("collapsed");
   await bar.getByRole("button", { name: "Clear selection" }).click();
@@ -252,7 +256,7 @@ test("P07-018, P07-021: overdue rows say so; the trash links to its issues with 
   const gone = await make(page, `Gone ${run}`);
   await call(page, "POST", `${ws}/issues/bulk`, { items: [{ id: gone.id, version: gone.version }], atomic: false, changes: { trash: true } });
   await go(page, "tab=issues");
-  await expect(row(page, late).locator(".row-due.overdue")).toContainText("Overdue, due:");
+  await expect(row(page, late).locator(".row-due.overdue").filter({ visible: true })).toContainText("Overdue, due:");
   await go(page, "trash=1");
   const item = page.locator(".trash-row").filter({ hasText: gone.key });
   await expect(item).toContainText("Trashed");
@@ -297,8 +301,34 @@ test("P09-009, P09-016: a saved rule reads in words; an empty date chip says wha
   await expect(page.getByRole("alert").filter({ hasText: "Choose a date." })).toBeVisible();
 });
 
+test("R05-11, R02b-4: the project's name stays put between its tabs; a new filter's popover stays open through its first value", async ({ page }) => {
+  const at: number[] = [];
+  for (const tab of ["board", "issues"]) {
+    await go(page, `tab=${tab}`);
+    at.push((await box(page.locator(".view-head .view-project"))).x);
+  }
+  expect(Math.abs((at[0] ?? 0) - (at[1] ?? 99))).toBeLessThan(1);
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Priority", exact: true }).click();
+  const popover = page.getByRole("dialog", { name: "Filter by Priority" });
+  await popover.evaluate((element) => { element.dataset.first = ""; });
+  await popover.getByRole("option", { name: "Low", exact: true }).click();
+  await expect(page.locator(".filter-bar .chip-edit")).toHaveText("Priority: Low");
+  await expect(popover).toHaveAttribute("data-first");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".filter-bar .chip-edit")).toBeFocused();
+});
+
 test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+
+  test("R02b-1: filter chips do not widen the page on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const filter = JSON.stringify({ kind: "and", children: [{ kind: "priority", value: "low" }, { kind: "due-date", operator: "lte", value: "2099-06-30" }, { kind: "start-date", operator: "gte", value: "2000-01-01" }] });
+    await go(page, `tab=issues&filter=${encodeURIComponent(filter)}`);
+    await expect(page.locator(".filter-bar .chip")).toHaveCount(3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  });
 
   test("P15-002, P06-006, P06-016, P06-017: two header rows on a phone, one on its side, and 44px card buttons", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -327,7 +357,15 @@ test.describe("touch", () => {
     for (const [width, height] of [[844, 390], [678, 466], [890, 626], [626, 890]] as const) {
       await page.setViewportSize({ width, height });
       await go(page, "tab=issues");
-      await row(page, cards[0]).getByRole("checkbox").check();
+      await expect(row(page, cards[0])).toBeVisible();
+      const check = row(page, cards[0]).getByRole("checkbox");
+      // A list narrow enough to fold its rows has no checkboxes until a selection starts, from the row's menu (ADR 0183).
+      if (await check.isVisible()) await check.check();
+      else {
+        await row(page, cards[0]).getByRole("button", { name: /^Actions for /u }).tap();
+        await page.getByRole("menuitem", { name: "Select", exact: true }).tap();
+      }
+      await expect(check).toBeChecked();
       const bar = await box(page.getByRole("region", { name: "Bulk edit" }));
       expect(bar.x).toBeGreaterThanOrEqual(0);
       expect(bar.x + bar.width).toBeLessThanOrEqual(width);
@@ -365,7 +403,7 @@ test("Review: an issue that comes into a group leaves none out between its loade
   for (let n = 0; n < 53; n++) await make(page, `Page ${String(n)} ${run}`, { projectId: own }, "todo");
   await page.goto(`/?workspace=${ws.split("/")[2] ?? ""}&project=${own}&tab=issues`);
   const group = page.getByRole("region", { name: "To do", exact: true });
-  const rows = group.locator(".issue-row");
+  const rows = group.locator(".issue-row[data-issue]");
   await expect(rows).toHaveCount(50);
   await group.getByRole("button", { name: "Show 3 more in To do" }).click();
   await expect(rows).toHaveCount(53);

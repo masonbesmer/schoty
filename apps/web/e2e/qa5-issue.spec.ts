@@ -245,7 +245,7 @@ test("P05-010, P10-008: a dashboard asks before its edits are left, and a milest
   await signIn(page, browser);
   const board = await call<{ id: string }>(page, "POST", `${ws}/dashboards`, { name: `Dash ${run}`, scope: "personal", widgets: [] });
   await go(page, `page=dashboards&item=${board.id}`);
-  await page.getByRole("button", { name: "Edit dashboard" }).click();
+  await page.locator(".empty-state").getByRole("button", { name: "Edit dashboard" }).click();
   await page.getByLabel("Dashboard name").fill(`Dash changed ${run}`);
   await page.getByRole("link", { name: "Inbox" }).first().click();
   const ask = page.locator("dialog[open]");
@@ -791,4 +791,64 @@ test("another project keeps the priority, due date and files of a new issue", as
   await expect(chip(/^Priority/u)).toContainText("High");
   await expect(chip(/^Due date/u)).toContainText("2027");
   await expect(form.getByRole("list", { name: "Files to attach" })).toContainText("kept.txt");
+});
+
+/** Records from now on, once a frame, which parts of an open issue can really be seen, and whether the board can. */
+const watchParts = (page: Page) => page.evaluate(() => {
+  const parts: Record<string, string> = { title: ".title-input", description: ".description-field .ProseMirror", "sub-issues": ".subissue-row", activity: ".activity-head",
+    composer: ".activity > .composer", comments: ".entry.comment", status: '.issue-aside [data-prop="Status"]', priority: '.issue-aside [data-prop="Priority"]', "status history": ".status-history li", path: ".crumb-key" };
+  const seen = (selector: string) => [...document.querySelectorAll(selector)].some((element) => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && element.getBoundingClientRect().height > 1);
+  const stages: string[] = [];
+  Object.assign(window, { stages });
+  const paint = new MessageChannel();
+  const next = () => { requestAnimationFrame(() => { paint.port2.postMessage(0); }); };
+  // After the frame is painted, so that what is read is what was shown.
+  paint.port1.onmessage = () => {
+    const here = Object.keys(parts).filter((part) => seen(`.issue-view ${parts[part] ?? ""}`));
+    const stage = here.length === Object.keys(parts).length ? "issue" : here.length > 0 ? `only ${here.join(", ")}` : seen(".board .card") ? "board" : "loader";
+    if (stage !== stages.at(-1)) stages.push(stage);
+    next();
+  };
+  next();
+});
+
+test("an issue is painted whole: from the board to the issue in one step, or over one loader when it is slow", async ({ page, browser }) => {
+  await signIn(page, browser);
+  const parent = await make(page, `Whole ${run}`, { description: text("Seen together with everything else.") });
+  await call(page, "POST", `${ws}/issues/${parent.id}/transition`, { toStatus: "todo" }, at(parent.version));
+  const child = await make(page, `Part ${run}`, { parentId: parent.id });
+  await call(page, "POST", `${ws}/issues/${parent.id}/comments`, { body: text("A comment.") }, at((await read(page, parent)).version));
+  // What people have to wait for: every read a little, and each of the issue's own a different time.
+  let slow = 0;
+  await page.route(/\/api\/v4\/workspaces\/[^/]+\/issues\//u, async (route) => {
+    const part = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
+    await new Promise((resolve) => { setTimeout(resolve, slow * (1 + part.length % 5)); });
+    await route.continue().catch(() => undefined);
+  });
+  const card = page.locator(`.board [data-issue="${parent.id}"] .card-title`);
+  const stages = () => page.evaluate(() => (window as unknown as { stages: string[] }).stages);
+  const press = async () => {
+    await expect(card).toBeVisible();
+    await watchParts(page);
+    await card.click();
+    await expect(page.locator(".issue-view .status-history li").first()).toBeVisible();
+    await expect(page.locator(".issue-view").getByText(child.title, { exact: true })).toBeVisible();
+    // Anything late would come now.
+    await page.waitForTimeout(500);
+  };
+  for (const wait of [0, 15, 300]) {
+    slow = wait;
+    await go(page, `project=${id}`);
+    await press();
+    // Whether the loader came depends on the machine; a part of an issue never may.
+    expect((await stages()).filter((stage) => stage !== "loader"), `reads delayed by ${String(wait)} ms and more`).toEqual(["board", "issue"]);
+  }
+  // Known already: no loader either.
+  slow = 0;
+  await page.goBack();
+  await press();
+  expect(await stages()).toEqual(["board", "issue"]);
+  // The page behind did not lose its place in the history, and Back leads straight to it.
+  await page.goBack();
+  await expect(card).toBeVisible();
 });

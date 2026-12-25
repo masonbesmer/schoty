@@ -198,7 +198,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
 }
 
 function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage: (view: SavedView) => void; onLoad: (latest: SavedView) => void; onClose: () => void }) {
-  const { workspace, projects, role } = useScope();
+  const { workspace, projects, role, user } = useScope();
   const key = useKey();
   const refresh = useRefresh();
   const action = useAction();
@@ -279,7 +279,7 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
   return <Form action={action} id={id} submit={(form) => { save(form, view); }}>
       <label className="field"><span>View name</span><input name="name" defaultValue={view.name} required maxLength={200} /></label>
       <label className="field"><span>Visible to</span><select value={scope} onChange={(event) => { setScope(event.target.value as SavedView["scope"]); }}>
-        <option value="personal">Only the owner</option>
+        <option value="personal">{view.ownerId === user ? "Only me" : "Only the owner"}</option>
         {shareable.length > 0 && <option value="project">Everyone in a project</option>}{everyone && <option value="workspace">Everyone in the workspace</option>}
       </select></label>
       {(shareable.length === 0 || !everyone) && <p className="hint">{shareable.length === 0 ? "Only managers of a project can share a view with everyone in it" : "You can share it with the projects you manage"}; workspace owners and admins can share one with the whole workspace.</p>}

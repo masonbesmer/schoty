@@ -1,11 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { accountMenu, base, login, sidebarView, openProject } from "./helpers.ts";
+import { accountMenu, base, login, sidebarView, openProject, issueSettled } from "./helpers.ts";
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "serial", timeout: 120_000 });
 
 // WCAG 2.2 A and AA rules, the target in docs/06.
 async function audit(page: Page, name: string) {
+  await issueSettled(page);
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   const summary = result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`);
   expect(summary, `${name} accessibility violations`).toEqual([]);
@@ -42,7 +43,7 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
     await (await accountMenu(page)).getByRole("menuitemradio", { name: theme === "light" ? "Light" : "Dark" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await openProject(page, "Starter", "Issues");
-    await expect(page.locator(".issue-row").first()).toBeVisible();
+    await expect(page.locator(".issue-row[data-issue]").first()).toBeVisible();
     await audit(page, `${theme} project list`);
     await sidebarView(page, "Starter", "Journey board");
     await expect(page.getByRole("region", { name: /^Done \d+ cards?$/u })).toBeVisible();
@@ -95,7 +96,7 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   // Mouse: the menu holds the account link, the three themes, Commands and Sign out; axe is clean with it open.
   for (const [theme, name] of [["dark", "Dark"], ["light", "Light"]] as const) {
     await account.click();
-    await expect(menu.getByRole("menuitem")).toHaveText(["Account and security", /^Commands/u, "Sign out"]);
+    await expect(menu.getByRole("menuitem")).toHaveText(["Account and security", /^Commands/u, "Instance administration", "Sign out"]);
     await expect(menu.getByRole("group", { name: "Theme" }).getByRole("menuitemradio")).toHaveText(["Match system", "Light", "Dark"]);
     await menu.getByRole("menuitemradio", { name }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);

@@ -9,6 +9,17 @@ const containers = new Set(["doc", "paragraph", "heading", "codeBlock", "blockqu
 export const blank = (node: Node): boolean => node.type === "text" ? !node.text?.trim() : node.type === "hardBreak" ? true
   : containers.has(node.type ?? "") && (node.content ?? []).every(blank);
 
+/**
+ * The document without the empty paragraphs at its end: Enter leaves them there (A17-4), and so does the editor after a
+ * list, code block or table that ends the text, the moment it takes the selection (R09b-3). They are not sent and are
+ * no edit: compare `trimmed` documents before calling a text changed.
+ */
+export const trimmed = <T extends { content: readonly unknown[] }>(doc: T): T => {
+  const content = [...doc.content] as Node[];
+  while (content.length > 0 && content.at(-1)?.type === "paragraph" && (content.at(-1)?.content ?? []).every((node) => node.type === "hardBreak")) content.pop();
+  return { ...doc, content };
+};
+
 /** JSON with object keys sorted and null, absent or empty-object values left out, so the same document compares equal however it was written. */
 const canonical = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(canonical);

@@ -229,7 +229,7 @@ test("P18-007 to P18-009: a field change keeps its form, warns about views, and 
   await go(page, `project=${id}&tab=issues&filter=${filter}&group=field:${flag}`);
   await expect(page.getByRole("status").filter({ hasText: `Not filtered by Flag ${run} (turned off).` })).toBeVisible();
   await expect(page.getByText(`Not grouped: this page groups by Flag ${run} (turned off).`)).toBeVisible();
-  await expect(page.locator(".issue-row").first()).toBeVisible();
+  await expect(page.locator(".issue-row[data-issue]").first()).toBeVisible();
 });
 
 test("P19-004, P19-011, P19-012, P19-014, P19-022: the rule editor scrolls with the page and says what to fix", async () => {
@@ -260,7 +260,7 @@ test("P19-004, P19-011, P19-012, P19-014, P19-022: the rule editor scrolls with 
   await page.getByLabel("Selected step").selectOption("trigger");
   await editor.getByLabel(/^When/u).selectOption({ label: "Schedule" });
   await editor.getByLabel(/^Repeats/u).selectOption({ label: "Weekly" });
-  await expect(editor.getByText(/^Every week on \w{3} at 09:00 \(/u)).toBeVisible();
+  await expect(editor.getByText(/^Every week on \w{3} at 9:00\sAM \(/u)).toBeVisible();
   await editor.getByLabel("Time zone").fill("Europe/Nowhere");
   await expect(editor.getByText("Choose a time zone from the list, such as Europe/Berlin or UTC.")).toBeVisible();
   await page.getByLabel("Issue key").fill("NOPE-999");
@@ -326,7 +326,7 @@ test("ws 15: a reader is offered nothing the server refuses", async () => {
   const refused: string[] = [];
   reader.on("response", (response) => { if (response.status() === 403) refused.push(response.url()); });
   await go(reader, `project=${id}&tab=issues`);
-  await expect(reader.locator(".issue-row").first()).toBeVisible();
+  await expect(reader.locator(".issue-row[data-issue]").first()).toBeVisible();
   await expect(reader.locator(".row-check")).toHaveCount(0);
   await expect(reader.getByRole("button", { name: `Actions for project ${name}` })).toHaveCount(0);
   await go(reader, `project=${id}&csv=1`);
@@ -336,28 +336,28 @@ test("ws 15: a reader is offered nothing the server refuses", async () => {
   await expect(reader.getByText(`Only people who can change issues in ${name} see its trash`)).toBeVisible();
   await go(reader, "page=labels");
   await expect(reader.getByText("You don’t manage a project here.")).toBeVisible();
-  await expect(reader.getByRole("button", { name: "Add label" })).toHaveCount(0);
+  await expect(reader.getByRole("button", { name: "Create label" })).toHaveCount(0);
   await go(reader, `settings=projects&item=${id}`);
   await expect(reader.getByText("You don’t manage this project, so its settings are not shown.")).toBeVisible();
   const own = await call<Row>(reader, "POST", `${ws}/views`, { name: `Mine ${run}`, scope: "personal", query: { filter: { kind: "project", id } }, display: { layout: "list", grouping: "none", columns: [] } });
   await go(reader, `view=${own.id}`);
   await reader.getByRole("button", { name: "View actions" }).click();
   await reader.getByRole("menuitem", { name: "View settings" }).click();
-  await expect(reader.getByLabel("Visible to").locator("option")).toHaveText(["Only the owner"]);
+  await expect(reader.getByLabel("Visible to").locator("option")).toHaveText(["Only me"]);
   expect(refused).toEqual([]);
 });
 
 test("P19-003, P19-016: an archived project's settings are read-only, and erasing one asks for its name", async () => {
   await call(page, "POST", `${ws}/projects/${id}/archive`, undefined, await projectTag());
   await settings();
-  await expect(page.getByText(`${name} is archived. Restore it under Settings`)).toBeVisible();
+  await expect(page.getByText(`${name} is archived. Restore it under General`)).toBeVisible();
   for (const button of ["New template", "Create rule", "Create pipeline", "New milestone", "Save Task"]) await expect(page.getByRole("button", { name: button, exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: `View Pipe ${run}` }).click();
   await expect(page.getByLabel("Pipeline name", { exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Delete project" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("button", { name: `Delete permanently ${name}` }).click();
-  const purge = page.getByRole("dialog", { name: `Permanently delete ${name}?` });
+  const purge = page.getByRole("dialog", { name: "Permanently delete this project?" });
   await expect(purge.getByRole("button", { name: "Delete permanently" })).toBeDisabled();
   await purge.getByLabel(`Type ${name} to confirm`).fill(name);
   await purge.getByRole("button", { name: "Delete permanently" }).click();

@@ -290,7 +290,8 @@ test("P22-008: a notification setting changes at once, keeps focus and is announ
   });
   await box.focus();
   await owner.keyboard.press("Space");
-  expect(await box.isChecked()).toBe(!before);
+  // Long before the held answer; the cache tells the page a task later, so a read in the same moment could miss it.
+  await expect(box).toBeChecked({ checked: !before, timeout: 700 });
   await expect(box).toBeFocused();
   await expect(next).toBeEnabled();
   await expect(owner.locator("#announcer")).toHaveText("Saved.");
@@ -327,7 +328,7 @@ test("the pages changed here pass axe and fit a phone, light and dark", async ({
   await owner.setViewportSize({ width: 390, height: 844 });
   await check(owner, "/admin", "table.people");
   await check(owner, "/account", "text=Accent color");
-  for (const [section, ready] of [["members", "table.members"], ["audit", ".audit tbody tr"], ["workspace", "text=Save workspace settings"], ["notifications", "table.levels, text=No projects"], ["github", "text=Add a connection"]] as const) {
+  for (const [section, ready] of [["members", "table.members"], ["audit", ".audit tbody tr"], ["workspace", "text=Save workspace settings"], ["notifications", "table.levels, text=No projects"], ["github", "text=Create connection"]] as const) {
     await check(owner, `/?workspace=${workspace}&settings=${section}`, section === "notifications" ? "#channels-title" : ready);
   }
 });

@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-22
+- Amended by — ADR 0194 (the question before Cancel run depends on the run's state; order by expiry)
 - Amends — ADR 0037 (inbox), ADR 0046 (runs, budgets), ADR 0050 (dashboards), ADR 0078 (permission cards), ADR 0162 §6, ADR 0167
 
 ## Context

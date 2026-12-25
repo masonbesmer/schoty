@@ -102,21 +102,31 @@ export function zoneLabel(zone: string, at = new Date()): string {
 type Instant = string | number | Date;
 const instant = (value: Instant) => value instanceof Date ? value : new Date(value);
 
+const formatters = new Map<string, Intl.DateTimeFormat>();
+/** One formatter for each way of writing: making one takes a browser about as long as writing a hundred dates, and a list writes three a row. */
+function formatter(options: Intl.DateTimeFormatOptions, locale?: string): Intl.DateTimeFormat {
+  const key = JSON.stringify([locale, options]);
+  let made = formatters.get(key);
+  if (!made) formatters.set(key, made = new Intl.DateTimeFormat(locale, options));
+  return made;
+}
+const written = (at: Date, options: Intl.DateTimeFormatOptions) => Number.isNaN(at.getTime()) ? "Invalid Date" : formatter(options).format(at);
+
 /** Date and time of an instant in the display zone, e.g. "Dec 14, 2026, 1:55 AM". */
 export function formatDateTime(value: Instant, options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" }, zone = timeZone()): string {
-  return instant(value).toLocaleString(undefined, { ...options, timeZone: zone });
+  return written(instant(value), { ...options, timeZone: zone });
 }
 
 /** Date of an instant in the display zone, e.g. "Dec 14, 2026". */
 export function formatDate(value: Instant, options: Intl.DateTimeFormatOptions = { dateStyle: "medium" }, zone = timeZone()): string {
-  return instant(value).toLocaleDateString(undefined, { ...options, timeZone: zone });
+  return written(instant(value), { ...options, timeZone: zone });
 }
 
 /** A calendar date (YYYY-MM-DD) as is: formatted in UTC, so no zone moves it to another day. */
 export function formatDay(day: string, options: Intl.DateTimeFormatOptions = { dateStyle: "medium" }): string {
   const date = new Date(`${day}T00:00:00Z`);
   // Not a date (a typed five-digit year, A04-1): shown as typed rather than "Invalid Date".
-  return Number.isNaN(date.getTime()) ? day : date.toLocaleDateString(undefined, { ...options, timeZone: "UTC" });
+  return Number.isNaN(date.getTime()) ? day : written(date, { ...options, timeZone: "UTC" });
 }
 
 /** Two calendar dates as one short range ("Dec 14 – 20, 2026"), in UTC like `formatDay`; shown as typed when either is not a date. */
@@ -124,15 +134,15 @@ export function formatDayRange(from: string, to: string, options: Intl.DateTimeF
   const a = new Date(`${from}T00:00:00Z`);
   const b = new Date(`${to}T00:00:00Z`);
   if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || b < a) return `${from} – ${to}`;
-  return new Intl.DateTimeFormat(undefined, { ...options, timeZone: "UTC" }).formatRange(a, b);
+  return formatter({ ...options, timeZone: "UTC" }).formatRange(a, b);
 }
 
 type Wall = { year: number; month: number; day: number; hour: number; minute: number; second: number };
 
 function wall(at: Date, zone: string): Wall {
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const parts = formatter({
     timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
-  }).formatToParts(at);
+  }, "en-US").formatToParts(at);
   const get = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value ?? 0);
   return { year: get("year"), month: get("month"), day: get("day"), hour: get("hour"), minute: get("minute"), second: get("second") };
 }

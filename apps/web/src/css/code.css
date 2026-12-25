@@ -32,12 +32,12 @@
   margin: 0; padding: .625rem .75rem; overflow-x: auto; border: 1px solid var(--code-block-line); border-radius: var(--radius-lg);
   background: var(--code-block-bg); color: var(--code-block-ink); white-space: pre; tab-size: 4;
 }
-.code-block pre code { font: .857rem/1.5 var(--code-font); background: none; padding: 0; color: inherit; }
+.code-block pre code { font: var(--text-sm)/1.5 var(--code-font); background: none; padding: 0; color: inherit; }
 .ProseMirror .code-block pre { white-space: pre; }
 
 .code-block-bar { position: absolute; inset-block-start: .3rem; inset-inline-end: .35rem; display: flex; z-index: 1; user-select: none; }
 /* The comment token colour, not --muted: 4.5:1 on the block's background in both themes (A15-5). */
-.code-block-language { font: 500 .75rem/1.25rem var(--body); color: var(--code-comment); padding-inline: .35rem; border-radius: var(--radius); background: var(--code-block-bg); }
+.code-block-language { font: 500 var(--text-xs)/1.25rem var(--body); color: var(--code-comment); padding-inline: .35rem; border-radius: var(--radius); background: var(--code-block-bg); }
 select.code-block-language { width: auto; min-height: var(--hit); padding: 0 .25rem; border: 1px solid transparent; cursor: pointer; }
 /* Touch: the picker is a full target, so its row above the code is taller. */
 @media (pointer: coarse) { .code-block-bar:has(select) { inset-block-start: 1px; inset-inline-end: 1px; } .code-block.code-block:has(> .code-block-bar select) > pre { padding-block-start: calc(var(--target) + .25rem); } }

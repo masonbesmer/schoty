@@ -1,6 +1,6 @@
 import { createContext, use, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { around, CONTROLS, focusOn, settle, trigger } from "./focus.ts";
-import { isShown } from "./overlay.ts";
+import { isShown, onResize, pinnedTop } from "./overlay.ts";
 import { Contained, marked } from "./Popover.tsx";
 import { isTouch, takesTyping } from "./touch.ts";
 
@@ -14,6 +14,51 @@ function first(dialog: HTMLElement): HTMLElement | undefined {
   // A closed popover inside the dialog may mark its own field.
   const usable = [...dialog.querySelectorAll<HTMLElement>(CONTROLS)].filter((item) => !item.matches(":disabled, .dialog-head *, .popover *") && item.tabIndex >= 0 && isShown(item));
   return marked(dialog, ", .popover *") ?? usable.find((item) => item.matches("input, select, textarea")) ?? usable[0];
+}
+
+/**
+ * Keeps a centred dialog's top where it is once the dialog is in use (R02b-37): the browser centres a modal dialog by its
+ * auto margins, so every change of its height (a row added by a choice, an answer arriving) would move its top by half
+ * the difference, and the control just used with it. From the first key or press inside the dialog its top margin is
+ * fixed at the centred place, so it grows and shrinks downwards; it moves up only when it would otherwise leave the
+ * window. Until then, and again after the window changes size, the browser centres it: what loads before anything is
+ * touched (a list of issues, a form's choices) does not leave it low. A dialog the stylesheet docks or anchors (the bulk
+ * sheet, New issue on a phone) is not centred and is left alone.
+ */
+function pin(dialog: HTMLDialogElement) {
+  let top: number | undefined;
+  const room = () => document.documentElement.clientHeight;
+  const hold = () => {
+    if (top === undefined) return;
+    top = pinnedTop(top, dialog.offsetHeight, room(), parseFloat(getComputedStyle(document.documentElement).fontSize));
+    dialog.style.marginBlockStart = `${String(top)}px`;
+  };
+  const free = () => {
+    top = undefined;
+    dialog.style.marginBlockStart = "";
+    dialog.style.marginBlockEnd = "";
+  };
+  const used = () => {
+    if (top !== undefined) return;
+    // The used margins, not the rectangle: the opening animation's transform does not move them. Centred means equal.
+    const margins = getComputedStyle(dialog);
+    const above = parseFloat(margins.marginTop);
+    if (!(Math.abs(above - parseFloat(margins.marginBottom)) <= 1)) return;
+    top = above;
+    dialog.style.marginBlockStart = `${String(top)}px`;
+    dialog.style.marginBlockEnd = "auto";
+  };
+  // Capturing, so the top is fixed before the key, press or change takes effect.
+  const signs = ["keydown", "pointerdown", "input", "change"];
+  for (const sign of signs) dialog.addEventListener(sign, used, true);
+  const sized = new ResizeObserver(hold);
+  sized.observe(dialog);
+  const resized = onResize(free);
+  return () => {
+    for (const sign of signs) dialog.removeEventListener(sign, used, true);
+    sized.disconnect();
+    resized();
+  };
 }
 
 /**
@@ -36,6 +81,7 @@ export function Dialog({ title, children, onClose, className, bare = false, retu
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();
+    const unpin = pin(dialog);
     // On a touch screen a text field is not focused on open: that raises the keyboard and iOS zooms to it. The dialog
     // takes focus instead (focus is still trapped and returns on close); the user taps the field to type.
     const enter = () => {
@@ -70,6 +116,7 @@ export function Dialog({ title, children, onClose, className, bare = false, retu
     return () => {
       // This runs before React removes the dialog, so the page behind it is no longer inert when focus goes back.
       loading?.disconnect();
+      unpin();
       dialog.removeEventListener("close", closed);
       dialog.removeEventListener("focusin", focused);
       opened.splice(opened.indexOf(dialog), 1);
@@ -82,7 +129,7 @@ export function Dialog({ title, children, onClose, className, bare = false, retu
     };
   }, [opener]);
   return <dialog ref={ref} tabIndex={-1} className={className ? `dialog ${className}` : "dialog"} {...(bare ? { "aria-label": title } : { "aria-labelledby": heading })}
-    onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose(); }}>
     {!bare && <header className="dialog-head">
       <h2 id={heading}>{title}</h2>
       <button type="button" className="quiet dialog-close" onClick={onClose} aria-label="Close">×</button>

@@ -83,6 +83,9 @@ export const requestKey = () => crypto.randomUUID();
 
 export const problemCode = (error: unknown) => error instanceof APIError ? error.code : undefined;
 
+/** Whether the server refused the request as invalid (422): sending the same thing again is refused again, so the way on is to change it, not to "try again". */
+export const isRefusal = (error: unknown) => error instanceof APIError && error.status === 422;
+
 export function check(result: { response: Response; error?: Problem | undefined }) {
   if (!result.response.ok) throw new APIError(result.response, result.error);
 }

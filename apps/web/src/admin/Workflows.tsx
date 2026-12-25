@@ -1,22 +1,26 @@
-import { defaultStatusColor } from "@schoty/design-tokens";
+import { defaultStatusColor, NavIcon } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
-import { api, data, message, requestKey, versionTag } from "../api.ts";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
+import { api, data, requestKey, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { byCategory, isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { announce } from "../announce.tsx";
+import { changedMeanwhile, useEdits } from "../edits.ts";
 import { Picker } from "../Picker.tsx";
-import { href, navigate, useRoute } from "../route.ts";
+import { useKept } from "../keep.tsx";
+import { callOff, href, navigate, useRoute } from "../route.ts";
 import { ask } from "../confirm.tsx";
 import { useLeaveGuard } from "../leave.ts";
 import { draftProblems, newStatusId } from "./workflowDraft.ts";
 import { Forbidden, roleLabel, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
+import { stillLoading, useFirstLoad } from "./firstLoad.ts";
 import { counted, issueCount } from "../naming.ts";
 import { Loading, PageLoading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
+import { LoadFailed } from "../LoadFailed.tsx";
 
 type Workflow = components["schemas"]["Workflow"];
 type Definition = components["schemas"]["WorkflowDefinition"];
@@ -43,6 +47,8 @@ function starter(): Definition {
       edge("Cancel", "active", "canceled"), edge("Reopen", "done", "todo")],
   };
 }
+
+const noDraft: Definition = { initialStatus: "", statuses: [], transitions: [] };
 
 /** A transition with a condition or validator: it guards only its own from→to pair (ADR 0097). */
 function hasRules(def: Definition | undefined): boolean {
@@ -149,8 +155,8 @@ function PublishedVersion({ id, latest }: { id: string; latest: number }) {
       {Array.from({ length: latest }, (_, index) => latest - index).map((number) =>
         <option key={number} value={number}>Version {number}{number === latest ? " (in use)" : ""}</option>)}
     </select></label>}
-    {version.error && <Alert>{message(version.error)}</Alert>}
-    {!def ? <Loading>Loading version…</Loading> : <>
+    {version.error && <LoadFailed inline what={`Version ${String(shown)}`} error={version.error} busy={version.isFetching} onRetry={() => version.refetch()} />}
+    {!def ? !version.error && <Loading>Loading version…</Loading> : <>
       <TableScroll label="Statuses of this version"><table className="issues">
         <thead><tr><th scope="col">Status</th><th scope="col">Category</th></tr></thead>
         <tbody>{def.statuses.map((status) => <tr key={status.id}>
@@ -198,8 +204,8 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
         {statuses.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
       </select></label>
     </div>
-    <details>
-      <summary><span>Rules for {edge.name || "this transition"}<span className="muted">: {ruleText(edge, fieldName) || "none"}</span></span></summary>
+    <details className="folded">
+      <summary><NavIcon name="expand" /><span>Rules for {edge.name || "this transition"}<span className="muted">: {ruleText(edge, fieldName) || "none"}</span></span></summary>
       {roles ? <fieldset className="checks"><legend>Who may use it</legend>
         <p className="hint">With none ticked, everyone who can edit the issue may.</p>
         {ruleRoles.map((role) => <label key={role} className="check"><input type="checkbox" checked={roles.includes(role)}
@@ -234,24 +240,25 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
 }
 
 /** `draft` is undefined once it was published or discarded elsewhere: the editor then stays with the changes nobody saved. */
-function DraftEditor({ workflow, draft, onSaved, onDirty }: { workflow: Workflow; draft: Definition | undefined; onSaved: () => Promise<void>; onDirty: (dirty: boolean) => void }) {
+function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
+  workflow: Workflow; draft: Definition | undefined; publishing: boolean; onSaved: () => Promise<void>; onDirty: (dirty: boolean) => void;
+}) {
   const { workspace } = useScope();
   const route = useRoute();
   const action = useAdminAction();
-  // The draft this form started from. A refetch (another admin or tab saved) does not replace unsaved edits (A07-6): an
-  // untouched form takes the new draft, an edited one says so and saves against its own revision, which the server refuses.
-  const [base, setBase] = useState(() => ({ revision: workflow.revision, name: workflow.name, def: draft ?? starter() }));
-  const [name, setName] = useState(workflow.name);
-  const [def, setDef] = useState(base.def);
+  // A refetch (another admin or tab saved) does not replace unsaved edits (A07-6): an untouched form takes the new draft, an
+  // edited one says so. Open transitions raise the revision too, but leave the draft as it is, so the edits go on (REV3-2).
+  // Without a draft there is no newer one to take in.
+  const edits = useEdits(draft ? workflow.revision : 0, { name: workflow.name, def: draft ?? noDraft });
+  const { dirty } = edits;
+  const { name, def } = edits.value;
+  const setName = (next: string) => { edits.set((now) => ({ ...now, name: next })); };
+  const setDef = (next: Definition) => { edits.set((now) => ({ ...now, def: next })); };
   const [newStatus, setNewStatus] = useState("");
-  const dirty = name !== base.name || JSON.stringify(def) !== JSON.stringify(base.def);
-  const moved = workflow.revision !== base.revision;
-  const load = () => { if (!draft) return; setBase({ revision: workflow.revision, name: workflow.name, def: draft }); setName(workflow.name); setDef(draft); };
-  if (draft && moved && !dirty) load();
   useEffect(() => { onDirty(dirty); return () => { onDirty(false); }; }, [dirty, onDirty]);
   useLeaveGuard(dirty, { title: "Leave without saving the draft?", detail: "Your changes to this workflow draft are not saved." },
     (to) => to.workspace === route.workspace && to.settings === route.settings && to.item === route.item);
-  const tag = versionTag(base.revision);
+  const tag = versionTag(edits.version);
   const setStatus = (id: string, patch: Partial<Status>) => { setDef({ ...def, statuses: def.statuses.map((item) => item.id === id ? { ...item, ...patch } : item) }); };
   const removeStatus = (id: string) => {
     const statuses = def.statuses.filter((item) => item.id !== id);
@@ -268,24 +275,28 @@ function DraftEditor({ workflow, draft, onSaved, onDirty }: { workflow: Workflow
         params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": tag } }, body: { name: name.trim(), definition: def },
       });
       if (result.error?.code === "stale_version") {
-        throw new Error("Someone saved this draft after you opened it. Load their draft to see it (your changes here are dropped), or copy your changes first.");
+        await onSaved();
+        // Nothing typed, nothing lost: the newer draft is in the form by now (REV3-1).
+        if (dirty) edits.refused(edits.version, "This workflow");
+        return;
       }
       const saved = data(result);
-      setBase({ revision: saved.revision, name: name.trim(), def });
-      setName(name.trim());
+      edits.saved(saved.revision, { name: saved.name, def: saved.draft ?? def });
       await onSaved();
+      announce(`Draft of ${name.trim()} saved.`);
     });
   }}>
     <fieldset disabled={action.busy}>
       {!draft && <div className="notice error" role="alert">
         <p>This draft was published or discarded elsewhere while you were editing it{workflow.latestVersion > 0 && `; version ${String(workflow.latestVersion)} is in use`}. Your changes were not saved and are not part of it.
           They stay here so that you can copy them: discard them, then edit a new draft.</p>
-        <button type="button" className="secondary" onClick={() => { ask({ title: "Discard your changes?", detail: "Your unsaved changes to this workflow are dropped.", action: "Discard changes" }, () => { setDef(base.def); setName(base.name); }); }}>Discard my changes</button>
+        <button type="button" className="secondary" onClick={() => { ask({ title: "Discard your changes?", detail: "Your unsaved changes to this workflow are dropped.", action: "Discard changes" }, () => { edits.set(edits.base); }); }}>Discard my changes</button>
       </div>}
-      {draft && moved && dirty && <div className="notice" role="status">
-        <p>This draft was saved elsewhere (revision {workflow.revision}) while you were editing it. Your changes are kept here; saving them is refused until you load the newer draft.</p>
-        <button type="button" className="secondary" onClick={() => { ask({ title: "Load the newer draft?", detail: "Your unsaved changes here are dropped.", action: "Load newer draft" }, load); }}>Load newer draft</button>
+      {draft && edits.behind && <div className="notice" role="status">
+        <p>This draft was saved elsewhere (revision {workflow.revision}) while you were editing it. Your changes are kept here, so that you can copy them, and are not saved: load the newer draft to go on from it.</p>
+        <button type="button" className="secondary" onClick={() => { ask({ title: "Load the newer draft?", detail: "Your unsaved changes here are dropped.", action: "Load newer draft" }, edits.load); }}>Load newer draft</button>
       </div>}
+      {draft && !edits.behind && edits.missed && <Alert>{changedMeanwhile("This workflow")}</Alert>}
       <div className="section-head"><h3 id="draft-title">Draft</h3>
         {draft && workflow.latestVersion > 0 && <button type="button" className="secondary danger" onClick={() => {
           ask({ title: `Discard the draft of ${workflow.name}?`, detail: `Everything changed in it since version ${String(workflow.latestVersion)} is lost. Version ${String(workflow.latestVersion)} stays in use, and so does the workflow’s name.`, action: "Discard draft" }, () => {
@@ -293,7 +304,7 @@ function DraftEditor({ workflow, draft, onSaved, onDirty }: { workflow: Workflow
               const result = await api.DELETE("/workspaces/{workspace}/workflows/{workflow}/draft", { params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": versionTag(workflow.revision) } } });
               if (result.response.status === 412) { await onSaved(); throw new Error("This draft was changed meanwhile, so it was not discarded. Look at it again first."); }
               data(result);
-              setDef(base.def); setName(base.name);
+              edits.set(edits.base);
               await onSaved();
               announce("Draft discarded.");
               focusSoon("workflow-title");
@@ -337,13 +348,16 @@ function DraftEditor({ workflow, draft, onSaved, onDirty }: { workflow: Workflow
         setDef({ ...def, transitions: [...def.transitions, { id: crypto.randomUUID(), name: "New transition", from: first, to: def.statuses[1]?.id ?? first }] });
       }}>Add transition</button>
       <FormError />
-      <button type="submit" disabled={!draft}>Save draft</button>
+      {/* One filled button: publishing, once its preview is open. */}
+      <button type="submit" className={publishing ? "secondary" : undefined} disabled={!draft || edits.behind}>Save draft</button>
     </fieldset>
     {action.dialog}
   </Form>;
 }
 
-function Publication({ workflow, statuses, live, dirty, onPublished }: { workflow: Workflow; statuses: Status[]; live: Status[]; dirty: boolean; onPublished: (published: Workflow) => void }) {
+function Publication({ workflow, statuses, live, dirty, onPreview, onPublished }: {
+  workflow: Workflow; statuses: Status[]; live: Status[]; dirty: boolean; onPreview: (open: boolean) => void; onPublished: (published: Workflow) => void;
+}) {
   const { workspace, projects } = useScope();
   const fields = useFields();
   const fieldNames = (ids: string[]) => ids.map((id) => fields.data?.find((item) => item.id === id)?.definition.name ?? "an unknown field").join(", ");
@@ -357,6 +371,8 @@ function Publication({ workflow, statuses, live, dirty, onPublished }: { workflo
   const [preview, setPreview] = useState<Preview>();
   // A changed choice keeps the table so the next one can be made; Publish waits for one refresh (A07-9).
   const [stale, setStale] = useState(false);
+  const open = preview !== undefined;
+  useEffect(() => { onPreview(open); return () => { onPreview(false); }; }, [open, onPreview]);
   const tag = versionTag(workflow.revision);
   const body = () => ({
     mappings: Object.entries(mappings).filter(([, to]) => to).map(([from, to]) => ({ from, to })),
@@ -409,7 +425,7 @@ function Publication({ workflow, statuses, live, dirty, onPublished }: { workflo
       </div>}
       {preview.changedRequiredFields.length > 0 && <p className="muted">Required-field rules change for {fieldNames(preview.changedRequiredFields)}.</p>}
       {stale && <p className="muted" role="status">Your choices changed. Refresh the preview to check them before publishing.</p>}
-      <button disabled={action.busy || dirty || blocked || stale} onClick={() => {
+      <button className={dirty ? "secondary" : undefined} disabled={action.busy || dirty || blocked || stale} onClick={() => {
         action.run(async () => {
           const published = data(await api.POST("/workspaces/{workspace}/workflows/{workflow}/publish", {
             params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } },
@@ -418,6 +434,9 @@ function Publication({ workflow, statuses, live, dirty, onPublished }: { workflo
           setPreview(undefined);
           onPublished(published);
           await client.invalidateQueries({ queryKey: ["schoty", user, workspace] });
+          // The draft and this button are gone: the page goes on from the workflow's name (R07b-1).
+          announce(`Version ${String(published.latestVersion)} of ${published.name} published.`);
+          focusSoon("workflow-title");
         });
       }}>Publish version {workflow.latestVersion + 1}</button>
     </div>}
@@ -425,18 +444,27 @@ function Publication({ workflow, statuses, live, dirty, onPublished }: { workflo
   </section>;
 }
 
-function WorkflowDetail({ id }: { id: string }) {
+function useWorkflow(id: string | undefined, enabled: boolean) {
+  const { workspace } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("admin", "workflow", id ?? ""),
+    enabled: enabled && Boolean(id),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/workflows/{workflow}", { params: { path: { workspace, workflow: id ?? "" } }, signal })),
+  });
+}
+
+/** `shown`: it stands under the list; until then it is only read, unseen. `onReady` says that all of it, or why there is none, can be drawn. */
+function WorkflowDetail({ id, shown, onReady }: { id: string; shown: boolean; onReady: () => void }) {
   const { workspace, projects } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAdminAction();
   const [closedByPublication, setClosedByPublication] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const onDirty = useCallback((now: boolean) => { setDirty(now); }, []);
-  const workflow = useQuery({
-    queryKey: key("admin", "workflow", id),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/workflows/{workflow}", { params: { path: { workspace, workflow: id } }, signal })),
-  });
+  const workflow = useWorkflow(id, true);
   const latest = workflow.data?.latestVersion ?? 0;
   const published = useQuery({
     queryKey: key("admin", "workflow", id, "version", latest),
@@ -447,8 +475,15 @@ function WorkflowDetail({ id }: { id: string }) {
   });
   const refresh = () => client.invalidateQueries({ queryKey: key("admin") });
   const current = workflow.data;
+  // The version in use and the fields decide which notes and rules stand above and inside the draft: all of it comes at once.
+  const waits = useFirstLoad(workflow, published, useFields());
   // A failed refetch keeps what is on screen, and what is typed in it.
-  if (!current) return workflow.error ? <Alert>{message(workflow.error)}</Alert> : <PageLoading>Loading workflow…</PageLoading>;
+  const failed = workflow.error && <LoadFailed what="This workflow" error={workflow.error} busy={workflow.isFetching} onRetry={() => workflow.refetch()} />;
+  const ready = useEffectEvent(onReady);
+  const answered = current ? !waits : Boolean(failed);
+  useLayoutEffect(() => { if (answered) ready(); }, [answered]);
+  if (!shown) return null;
+  if (!current || waits) return failed ?? <PageLoading held>Loading workflow…</PageLoading>;
   const publishedRules = hasRules(published.data);
   /** Says what the switch changes and where before it is thrown: it works in every project at once. */
   const toggleOpen = (openTransitions: boolean) => {
@@ -460,9 +495,10 @@ function WorkflowDetail({ id }: { id: string }) {
       const apply = () => {
         setClosedByPublication(false);
         action.run(async () => {
-          data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/settings", {
+          // Taken in at once: a draft saved before the refetch is not refused for this change.
+          client.setQueryData(key("admin", "workflow", current.id), data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/settings", {
             params: { path: { workspace, workflow: current.id }, header: { "If-Match": versionTag(current.revision) } }, body: { openTransitions },
-          }));
+          })));
           await refresh();
           announce(`Open transitions are ${openTransitions ? "on" : "off"}.`);
         });
@@ -470,13 +506,13 @@ function WorkflowDetail({ id }: { id: string }) {
       if (uses.length === 0) { apply(); return; }
       ask({ title: `Turn open transitions ${openTransitions ? "on" : "off"}?`,
         detail: `${openTransitions ? "Issues can then move between any statuses." : "Issues can then move only along the workflow’s transitions."} This applies at once to ${uses.map((use) => `${use.types.join(", ")} in ${use.project}`).join("; ")}.`,
-        action: openTransitions ? "Turn on" : "Turn off" }, apply);
+        action: openTransitions ? "Turn on" : "Turn off", tone: "primary" }, apply);
     });
   };
   return <section aria-labelledby="workflow-title">
     {action.dialog}
     <h2 id="workflow-title">{current.name}</h2>
-    {workflow.error && <Alert>{message(workflow.error)}</Alert>}
+    {failed}
     <p className="muted">Published version {current.latestVersion || "none"} · draft revision {current.revision}</p>
     {/* ADR 0093: applies at once to every project and type bound to any version, so it stands apart from the draft (P18-012). */}
     <section className="live-settings" aria-labelledby="live-title">
@@ -497,9 +533,9 @@ function WorkflowDetail({ id }: { id: string }) {
       This draft adds rules. Publishing it turns open transitions off, since a rule guards only its own from→to move; you can turn them on again afterwards.
     </p>}
     </section>
-    {(current.draft ?? dirty) && <DraftEditor key={current.id} workflow={current} draft={current.draft} onSaved={refresh} onDirty={onDirty} />}
+    {(current.draft ?? dirty) && <DraftEditor key={current.id} workflow={current} draft={current.draft} publishing={previewing && !dirty} onSaved={refresh} onDirty={onDirty} />}
     {current.draft
-      ? <Publication key={`p${String(current.revision)}`} workflow={current} statuses={current.draft.statuses} live={published.data?.statuses ?? []} dirty={dirty}
+      ? <Publication key={`p${String(current.revision)}`} workflow={current} statuses={current.draft.statuses} live={published.data?.statuses ?? []} dirty={dirty} onPreview={setPreviewing}
         onPublished={(published) => { setClosedByPublication(current.openTransitions && !published.openTransitions); }} />
       : !dirty && <button disabled={action.busy} onClick={() => {
         action.run(async () => {
@@ -510,7 +546,7 @@ function WorkflowDetail({ id }: { id: string }) {
         });
       }}>Edit a new draft</button>}
     {current.latestVersion > 0 && (current.draft
-      ? <details className="compare-version"><summary>Compare with version {current.latestVersion}, which is in use</summary><PublishedVersion key={current.latestVersion} id={current.id} latest={current.latestVersion} /></details>
+      ? <details className="compare-version folded"><summary><NavIcon name="expand" />Compare with version {current.latestVersion}, which is in use</summary><PublishedVersion key={current.latestVersion} id={current.id} latest={current.latestVersion} /></details>
       : <PublishedVersion key={current.latestVersion} id={current.id} latest={current.latestVersion} />)}
     <Alert>{action.error}</Alert>
   </section>;
@@ -523,18 +559,28 @@ export function Workflows() {
   const client = useQueryClient();
   const key = useKey();
   const action = useAdminAction();
+  // Asked for along with the list, though shown under it: the open workflow comes once nothing above it moves any more (ADR 0185).
+  useWorkflow(route.item, isWorkspaceAdmin(role));
+  // The one that is open stays until the next can be drawn, or for HOLD_MS (ADR 0188 §3).
+  const { shown: item, opening, show } = useKept(route.item, route.item ?? "none", { hold: () => route.item !== undefined && workflows.data !== undefined, callOff: (id) => callOff({ ...route, item: id }) });
   if (!isWorkspaceAdmin(role)) return <Forbidden />;
   return <>
     <section className="panel" aria-labelledby="workflows-title">
-      <h2 id="workflows-title">Workflows</h2>
+      {/* One thing to finish at a time, and the way to a new one at the heading's end, as in Settings › Projects (R07b-9, REV2-13). */}
+      <div className="section-head"><h2 id="workflows-title">Workflows</h2>
+        {workflows.data && item && <button type="button" className="secondary with-icon"
+          onClick={() => { navigate({ workspace, settings: "workflows" }); focusSoon("new-workflow-name"); }}><NavIcon name="plus" />New workflow</button>}</div>
       <p className="instruction">Issue types without a workflow of their own use the built-in workflow (Backlog, To do, In progress, Done,
         Canceled), where issues can move between any statuses; it cannot be restricted. To restrict moves, create and publish a
         workflow here, choose it for each issue type in <ProjectsLink />, and turn off its open transitions.</p>
-      {workflows.error && <Alert>{message(workflows.error)}</Alert>}
-      <nav className="chips" aria-label="Workflows">{(workflows.data ?? []).map((flow) =>
+      {workflows.error && <LoadFailed what="The workflows" error={workflows.error} busy={workflows.isFetching} onRetry={() => workflows.refetch()} />}
+      {workflows.isPending && <PageLoading>Loading workflows…</PageLoading>}
+      {workflows.data?.length === 0 && <p className="muted">No workflows yet.</p>}
+      {workflows.data && workflows.data.length > 0 && <nav className="chips" aria-label="Workflows">{workflows.data.map((flow) =>
         <button key={flow.id} className="secondary" aria-current={flow.id === route.item ? "true" : undefined}
-          onClick={() => { navigate({ workspace, settings: "workflows", item: flow.id }); }}>{flow.name}</button>)}</nav>
-      <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
+          onClick={() => { navigate({ workspace, settings: "workflows", item: flow.id }); }}>{flow.name}</button>)}</nav>}
+      {/* Hidden, not gone: what was typed in it is still there afterwards (REV1-4). */}
+      {workflows.data && <Form hidden={Boolean(item)} className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {
           const flow = data(await api.POST("/workspaces/{workspace}/workflows", {
             params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } }, body: { name: val(fields, "name").trim(), definition: starter() },
@@ -545,14 +591,14 @@ export function Workflows() {
           focusSoon("workflow-title");
         });
       }}>
-        <label className="field"><span>New workflow name</span><input name="name" required maxLength={100} /></label>
+        <label className="field"><span>New workflow name</span><input id="new-workflow-name" name="name" required maxLength={100} /></label>
         <FormError />
         <button type="submit" disabled={action.busy}>Create workflow</button>
-      </Form>
+      </Form>}
       <Alert>{action.error}</Alert>
       {action.dialog}
     </section>
-    {route.item && <WorkflowDetail key={route.item} id={route.item} />}
+    {!stillLoading([workflows]) && [item, opening].map((id) => id && <WorkflowDetail key={id} id={id} shown={id === item} onReady={() => { if (id === opening) show(); }} />)}
   </>;
 }
 

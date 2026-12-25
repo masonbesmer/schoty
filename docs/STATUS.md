@@ -3291,3 +3291,104 @@ of the list under 14px except avatar initials, no cut column but three label cel
 scroll.
 
 Not run: Playwright (the Issues page baselines need refreshing).
+
+## QA and design pass over the whole web app (ADR 0187 to 0195, 2026-12-24, Claude Code)
+
+The operator asked for a QA and design-polish pass on `develop` d311c32, and for decisions to be made and recorded while
+he was away. Branch `claude/qa-design-polish-pass-i0u36t`. Web only: no server, contract or iOS file changed.
+
+**How it was done.** Thirteen areas (shell, lists, issue view, board, planning, agents, project settings,
+administration, accessibility, consistency, load stability, regression, a code audit of the design system), some in two
+or three parts, were checked against the seeded dev instance at desktop, tablet and phone sizes, upright and on its
+side, in light and dark; a part of that grid was not run and the coverage lists say which. Other agents then checked
+every finding, before anything was changed. The fixes were made in 21 packages with one owner for each file. Then two
+reviewers who had fixed nothing read the code and compared the pages before and after, the browser suite ran on a
+production build, and three more rounds of fixes (X1 to X3) took in what they found. A second code review read
+everything those rounds had changed, and a last round (X4) fixed its findings and what the first had left open. The
+same reviewer then read X4 and found one more small fault. X5 fixed that one and two that the browser suite's checks
+brought up: buttons over the title of a card with nothing set, and the line about Export CSV missing from View options. X7
+fixed another that those checks found: after a board move the next one was refused until the whole board had been read
+again.
+
+| Findings | Count |
+|---|---|
+| Checked | 442 (6 Major, 234 Minor, 167 Polish, 35 Question) |
+| To fix | 370, the 6 Major among them. 366 were fixed by changes of their own, 2 by another finding's change (R03-22, R10-1), 1 in the documentation (R13-15, one spacing grid), and 1 was left for later (R13-14, respelling every value with its token) |
+| Questions left for the operator | 31 |
+| Duplicates | 31 |
+| Not reproduced | 3 |
+| Intended, left | 2 |
+| Real, left for later | 4: a timeline axis that stays in view (R05-4), New dashboard as a dialog (R05-21), run rows that hold still under the pointer (R06-38), the scroll position after a reload (R11-5) |
+| Needs the server | 1: ids and field names in automation faults (R07b-8, `apps/server/internal/automation/definition.go`) |
+
+| Found after the fixes | Count |
+|---|---|
+| First code review | 7 (3 Major, 2 Minor, 2 Polish). All fixed |
+| Visual review | 26 (7 Minor, 19 Polish; 14 of them made worse by this pass). 24 fixed, 1 partly, 1 needed no change |
+| Browser suite | 6. 4 fixed, 1 corrected in the documentation, 1 needs the server |
+| Second code review | 5 (3 Minor, 2 Polish; 1 Minor older than this pass). All fixed |
+
+The three Major ones of the first code review were made by the fixes themselves: one posted formula could blank the app for
+everyone who opened the issue; a failed read of the assignable people kept the board on its skeleton for good; and with
+one failed name lookup every refresh took the list away and dropped a half-typed title. ADR 0188 §4 and ADR 0191 §16 and
+§17 are the rules that came out of them. The second code review found that a workflow draft could become impossible to
+save (after a save on an outdated draft, REV3-1, or after ticking Open transitions while typing, REV3-2), that a lookup
+that never answers cost 8 seconds again with every filter or sort (REV3-3), that a formula could draw far outside its
+place (REV3-4), and that a second message under the right one said to save again a draft that was gone (REV3-5).
+
+Open: a milestone with a long fact takes two lines at 768px (REV2-6, partly fixed). An issue with about 20 formulas
+shifted by 0.07 on desktop when the formula fonts loaded; it now waits for them. `/theme.js` is
+served without a `Cache-Control` header (E1-3, `apps/server/internal/httpserver/server.go`).
+
+The six Major ones of the first round: a filter chip made the page wider than a phone; tables in posted comments lost
+their grid; a card could not be dropped under a short lane; a new API token's secret was drawn off screen; timeline bars
+were missing in forced colours; the Issues page stayed on its skeleton when the issue types could not be read.
+
+**What changed for a reader** is in ADR 0187 to 0195. `docs/06-web-design.md`, `apps/web/DESIGN.md` and its sidecar say
+what the code now does; the navigator rail, the tabs and other things in DESIGN.md that no longer existed are gone.
+
+**Layout shift**, measured on a local preview with a cold cache and with slow reads: 0.011 on desktop and 0.019 on a
+phone on the routes measured again, all of it the preview's own late stylesheet. Before, All issues had 0.35 and 0.50,
+My issues 0.11 and 0.30, Account 0.067 and 0.181. On a production build with a cold cache My work, Issues, Board, Inbox,
+Members and an issue measured 0 at 1280 by 800. Known to remain: a calendar or timeline that steps to another period on
+a slow connection changes its height once; long answers of the assistant move their dialog on a portrait phone.
+
+**Not done or not seen.**
+- Not run: a screen reader, Safari, Firefox, a real phone.
+- The visual review did not look at refused, expired and plan requests, the assistant, conflicts, or the settings for
+  Git, plugins, AI providers, agent profiles, data, backups and the workspace. Those were seen only by whoever changed
+  them.
+- Never drawn on the test instance: public boards, two sign-in alternatives side by side, "Access changed" in the top
+  bar, Back up now with a target set. Creating a Git connection, and most kinds of agent requests and answers of the
+  assistant, were checked with prepared answers.
+- The install, upgrade, backup and authorization suites were not repeated; the run before 4.0.0 covers them.
+
+- Checks on the final code: typecheck and lint clean; unit tests pass (451 web, 147 editor with the 3 iOS round-trip tests skipped, 82 design tokens).
+- The whole browser suite, unmodified script on a production build, `--ignore-snapshots`: 296 passed, 0 failed, 0 skipped, 40 minutes. It took four tries; the first three stopped at two defects of this pass (hover buttons over a bare card's title, a longer refusal of the board's next move), both fixed in the app, and at the suite's own sign-in limit.
+- Layout shift on the route table is measured on the dev instance after the deploy; the numbers stand in pull request 86.
+
+### Every page in one step (ADR 0188 §3 and §6, 2026-12-25)
+
+The operator opened a card on dev and saw its title and text first and the other parts about 100 ms later: "this is what i
+meant by things jumping into view". Layout shift does not count parts that are held back and then shown, so the pass had
+measured the wrong thing. The number of visible steps per page change is measured now.
+
+The page that is left stays until the next one is complete, for 350 ms, or up to 600 ms while answers still arrive; a slower
+one shows one loader. This holds for every page, and for the rows of a list when its sort, filter or mode changes.
+
+| 48 page changes, first visit, production build | Before | After |
+|---|---|---|
+| In one step, desktop and phone | 9 and 9 | 47 and 47 |
+| More than two steps, desktop and phone | 14 and 10 | 0 and 0 |
+
+Two more code reviews found 21 points (2 Major, 7 Minor, 12 Polish), all from this change; 20 are fixed. Left: an issue is read
+ahead in full when the pointer rests on its card, because less would bring back the wait at the press.
+
+- Unit tests: 484 web, 147 editor (3 iOS round-trip skipped), 82 design tokens.
+- Browser suite on a production build, in parts: 264 passed until a new test failed that read only the first page of saved
+  views; corrected, it and the 51 after it passed. `ux`, run again for its data, failed once on the phone menu's placeholder, which
+  showed the projects unfolded; fixed, and it passes.
+- Pictures in a text can still move what is below them when they load.
+- The layout shift table was not measured again after this change.
+
+Next: the operator's review of the decisions; refresh the visual baselines with it.

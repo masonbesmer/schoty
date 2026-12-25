@@ -1,6 +1,7 @@
 import { useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from "react";
 import { api, APIError } from "./api.ts";
+import { readTook } from "./settled.ts";
 import { InfoTip } from "./Tip.tsx";
 
 export type StreamStatus = "connecting" | "live" | "offline" | "revoked";
@@ -128,11 +129,16 @@ const fetchStarts = new WeakMap<Query, number>();
 
 /**
  * Records when each of the client's queries starts a fetch. Call it as the client is created, before any query runs: a
- * stream then knows which data was read after it subscribed and so needs no refetch (ADR 0164).
+ * stream then knows which data was read after it subscribed and so needs no refetch (ADR 0164). How long they take says how
+ * long an issue waits for one that hangs (settled.ts).
  */
 export function trackFetchStarts(client: QueryClient) {
   client.getQueryCache().subscribe((event) => {
-    if (event.type === "updated" && event.action.type === "fetch") fetchStarts.set(event.query as Query, performance.now());
+    if (event.type !== "updated") return;
+    const query = event.query as Query;
+    if (event.action.type === "fetch") fetchStarts.set(query, performance.now());
+    // Data the app writes into the cache itself (`manual`) took no time.
+    else if (event.action.type === "success" && !event.action.manual) readTook(performance.now() - (fetchStarts.get(query) ?? performance.now()));
   });
 }
 
@@ -418,6 +424,17 @@ export class Stream {
     }
   }
 
+  /** The issues whose pages are mounted, the newest last: while the next one gets ready the one before it is still open. */
+  private readonly viewed: string[] = [];
+
+  /** This client views an issue, until the function returned is called. The server hears of the newest one. */
+  view(issue: string): () => void {
+    const newest = () => { if (this.viewed.at(-1) !== this.watching) this.watch(this.viewed.at(-1)); };
+    this.viewed.push(issue);
+    newest();
+    return () => { this.viewed.splice(this.viewed.lastIndexOf(issue), 1); newest(); };
+  }
+
   /** Announces that this client views an issue, or nothing. */
   watch(issue: string | undefined) {
     this.watching = issue;
@@ -464,10 +481,7 @@ export function useStreamStatus(): StreamStatus {
 /** Reports this viewer on an issue and returns the other people viewing it. */
 export function usePresence(issue: string | undefined, self: string): Viewer[] {
   const stream = useContext(StreamContext);
-  useEffect(() => {
-    stream?.watch(issue);
-    return () => { stream?.watch(undefined); };
-  }, [stream, issue]);
+  useEffect(() => issue ? stream?.view(issue) : undefined, [stream, issue]);
   const viewers = useSyncExternalStore(stream?.subscribe ?? (() => () => undefined), () => issue ? stream?.viewers(issue) : undefined);
   return (viewers ?? []).filter((viewer) => viewer.userId !== self);
 }
@@ -478,6 +492,6 @@ export function StreamIndicator() {
   // Shown only while something is wrong (styles.css); live and connecting stay announced but draw nothing.
   const explain = { connecting: undefined, live: undefined, offline: "Live updates paused: other people’s changes show up again once the connection is back.",
     revoked: "Live updates stopped because your access changed. Reload the page to start them again." }[status];
-  const mark = <><span aria-hidden="true" className="dot" />{label}</>;
+  const mark = <><span aria-hidden="true" className="dot" /><span className="stream-label">{label}</span></>;
   return <span className={`stream stream-${status}`} role="status" aria-live="polite">{explain ? <InfoTip text={explain}>{mark}</InfoTip> : mark}</span>;
 }

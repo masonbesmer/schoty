@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, requiredEnv, sidebarView, viewAction, quickAdd, openProject, moveCard } from "./helpers.ts";
+import { base, login, requiredEnv, sidebarView, viewAction, quickAdd, rowKey, openProject, moveCard } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -64,7 +64,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
 
   await openProject(page, "Starter", "Issues");
   await quickAdd(page, "Config card");
-  const key = (await page.getByRole("listitem", { name: /Config card/u }).locator("code").innerText()).trim();
+  const key = (await rowKey(page.getByRole("listitem", { name: /Config card/u })).innerText()).trim();
   await sidebarView(page, "Starter", "Journey board");
   await moveCard(page, key);
   await page.getByRole("dialog").getByLabel("Column").selectOption({ label: "To do" });
@@ -102,6 +102,10 @@ test("admin configuration changes the board and is denied to members", async ({ 
   // A member sees no admin sections and the server rejects admin calls.
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Members" }).click();
+  await expect(page).toHaveTitle("Members · Settings · Schoty");
+  // The form stands under the member table; the link at its top goes there.
+  await page.getByRole("link", { name: "Invite people" }).click();
+  await expect(page.getByLabel("Email")).toBeFocused();
   await page.getByLabel("Email").fill("member@example.test");
   await page.getByRole("button", { name: "Invite" }).click();
   const token = (await page.locator("code.one-time").innerText()).trim();

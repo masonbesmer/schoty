@@ -1,5 +1,5 @@
 import type { components } from "@schoty/sdk";
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, versionTag } from "./api.ts";
@@ -19,6 +19,11 @@ export async function copyColumns(workspace: string, columns: components["schema
   }));
 }
 
+/** Where the CSV export of a page's issues is (A17-4): in View options, above the foot that holds "Save as view…". */
+export function ExportHint() {
+  return <p className="hint">To export these issues as CSV, save them as a view: a saved view’s page has Export CSV.</p>;
+}
+
 /**
  * "Save as view…" in View options (ADR 0084, V21-9): saves what the page shows as a saved view of the project, then
  * opens it. `save` makes the view from the page's own filter, sort and display.
@@ -29,7 +34,6 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
   const share = useMay(project).configure;
   const refresh = useRefresh();
   const action = useAction();
-  const id = useId();
   const [open, setOpen] = useState(false);
   // The dialog replaces the View options popover, so closing it returns focus to the View options button. It renders in
   // the body: inside the hidden popover it would not be drawn.
@@ -42,7 +46,6 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
       popover?.hidePopover();
       setOpen(true);
     }}>Save as view…</button>
-    <p className="hint">To export these issues as CSV, save them as a view: a saved view’s page has Export CSV.</p>
     {open && createPortal(<Dialog title="Save as view" returnFocus={() => opener.current} onClose={close}>
       <Form action={action} submit={(fields) => {
         void action.run(async () => {
@@ -52,11 +55,12 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
           navigate({ workspace, view: view.id });
         });
       }}>
-        <label className="field"><span>Name</span><input name="name" required maxLength={200} data-autofocus /></label>
-        <label className="field"><span>Visible to</span><select name="visibility" defaultValue="personal" aria-describedby={share ? undefined : `${id}-share`}>
-          <option value="personal">Only me</option>{share && <option value="project">Everyone in the project</option>}
+        <label className="field"><span>View name</span><input name="name" required maxLength={200} data-autofocus /></label>
+        {share ? <label className="field"><span>Visible to</span><select name="visibility" defaultValue="personal">
+          <option value="personal">Only me</option><option value="project">Everyone in the project</option>
         </select></label>
-        {!share && <p className="muted" id={`${id}-share`}>Only managers of a project can share a view with everyone in it.</p>}
+          // Nothing to choose: said in words, not as a list of one (R02b-33).
+          : <p className="muted">Only you will see this view. Only managers of a project can share a view with everyone in it.</p>}
         <p className="muted">The saved view opens next; its page has Export CSV.</p>
         <FormError />
         <DialogActions><button type="submit">Save view</button></DialogActions>

@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { rank, type Command } from "./commands.ts";
 import { Dialog } from "./Dialog.tsx";
 import { isWorkspaceAdmin, useScope, useViews } from "./issues.ts";
+import { useOnScreen } from "./keep.tsx";
 import { shortcutKey } from "./keyboard.ts";
 import type { Theme } from "./prefs.ts";
 import { navigate } from "./route.ts";
@@ -16,7 +17,12 @@ let pageCommands: Command[] = [];
  * each one is also reachable from ⌘K (docs/28). One page registers at a time; its commands go when it unmounts.
  */
 export function usePageCommands(commands: Command[]) {
-  useEffect(() => { pageCommands = commands; return () => { pageCommands = []; }; });
+  const on = useOnScreen();
+  useEffect(() => {
+    if (!on) return undefined;
+    pageCommands = commands;
+    return () => { pageCommands = []; };
+  });
 }
 
 /**

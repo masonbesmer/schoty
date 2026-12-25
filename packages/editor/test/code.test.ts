@@ -117,6 +117,11 @@ describe("code block chrome", () => {
     expect(element.querySelector("select")).toBeNull();
     expect(element.querySelector(".code-block-language")?.textContent).toBe("SQL");
   });
+  it("makes the scrolling code a tab stop for a reader, not while editing (R03-19)", () => {
+    expect(mount(codeDoc("SELECT 1", "postgres"), false).querySelector("pre")?.getAttribute("tabindex")).toBe("0");
+    editor?.destroy();
+    expect(mount(codeDoc("SELECT 1", "postgres")).querySelector("pre")?.hasAttribute("tabindex")).toBe(false);
+  });
   it("captions auto-detection", () => {
     const json = '{\n  "name": "schoty",\n  "private": true,\n  "version": 2,\n  "type": "module",\n  "license": "MIT"\n}';
     expect(codeBlockCaption(null, json, true)).toBe("Auto · JSON");

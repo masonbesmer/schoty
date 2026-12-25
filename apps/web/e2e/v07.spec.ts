@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { base, emptyBoard, login, ownerPassword, viewAction, projectAction } from "./helpers.ts";
+import { base, emptyBoard, expectLive, login, ownerPassword, viewAction, projectAction, issueSettled } from "./helpers.ts";
 
 // v0.7 journeys (docs/20-v0.7.md, V7-6): workflow rules and approvals, notification levels and
 // watching, the two-factor policy, CSV import and export, grouping by a custom field, pickers,
@@ -14,6 +14,7 @@ const run = Date.now().toString(36).slice(-6);
 const memberPassword = "v07 member fixture password only";
 
 async function noViolations(page: Page, name: string) {
+  await issueSettled(page);
   const result = await new AxeBuilder({ page }).withTags(wcag).analyze();
   const summary = result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`);
   expect(summary, `${name} accessibility violations`).toEqual([]);
@@ -186,7 +187,7 @@ test("workflow editor: a transition is blocked until two others approve", async 
   };
   await expect(detail.getByRole("button", { name: /^Status /u })).toBeVisible();
   await expect(detail.getByRole("list", { name: "Approved by" })).toHaveCount(0);
-  await expect(avery.getByText("Live", { exact: true })).toBeVisible();
+  await expectLive(avery);
   await refused(0);
 
   // The owner approves from the "…" menu; Avery sees it live.
@@ -221,7 +222,7 @@ test("board: dragging a card into a column whose transition needs approvals name
   await emptyBoard(owner, workspace, project, `Approvals board ${run}`);
   await settled(owner);
   // A personal board's columns come from the project chosen here; the task type follows the Approval flow.
-  const empty = owner.locator("form", { has: owner.getByRole("heading", { name: "Add columns" }) });
+  const empty = owner.locator("form", { has: owner.getByRole("heading", { name: "This board has no columns yet" }) });
   await empty.getByRole("combobox", { name: "Project" }).selectOption(project);
   await empty.getByRole("button", { name: "Add status columns" }).click();
   const column = (name: string) => owner.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
@@ -365,10 +366,10 @@ test("grouping: a list view grouped by a select field", async () => {
   await dialog.getByRole("button", { name: "Save view" }).click();
   await expect(dialog).toHaveCount(0);
   const groups = owner.locator("section.view-group h3");
-  await expect(groups).toHaveText([/^Small\s*1$/u, /^Large\s*1$/u, /^None/u]);
+  await expect(groups).toHaveText([/^Small\s*1$/u, /^Large\s*1$/u, /^No size/u]);
   await expect(owner.getByRole("region", { name: "Small" })).toContainText("Grouped small");
   await expect(owner.getByRole("region", { name: "Large" })).toContainText("Grouped large");
-  await expect(owner.getByRole("region", { name: "None" })).toContainText("Grouped without size");
+  await expect(owner.getByRole("region", { name: `No size ${run}` })).toContainText("Grouped without size");
   const stored = await api<{ display: { grouping: string; groupFieldId?: string } }>(owner, "GET", `/workspaces/${workspace}/views/${view.id}`);
   expect(stored.display).toMatchObject({ grouping: "field", groupFieldId: field.id });
   await noViolations(owner, "list grouped by a field");
@@ -445,7 +446,7 @@ test("live role: demoting an admin updates their settings without a reload", asy
   await settled(casey);
   const tabs = casey.getByRole("navigation", { name: "Settings sections" });
   await expect(tabs.getByRole("link", { name: "Members" })).toBeVisible();
-  await expect(casey.getByText("Live", { exact: true })).toBeVisible();
+  await expectLive(casey);
   await casey.evaluate(() => { (window as unknown as { noReload: boolean }).noReload = true; });
   await reauth(owner);
   await api(owner, "PATCH", `/workspaces/${workspace}/members/${people.casey.id}`, { role: "member" }, { "If-Match": await etag(owner, `/workspaces/${workspace}`) });
@@ -476,7 +477,7 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
 
     await member.page.goto(`/?workspace=${secure.id}`);
     await settled(member.page);
-    await expect(member.page.getByText("Live", { exact: true })).toBeVisible();
+    await expectLive(member.page);
     await leaver.page.goto(`/?workspace=${secure.id}`);
     await settled(leaver.page);
 
@@ -523,7 +524,7 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     await settled(page);
     await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Two-step verification required" })).toHaveCount(0);
-    await expect(page.getByText("Live", { exact: true })).toBeVisible();
+    await expectLive(page);
   } finally {
     for (const person of opened) await person.context.close();
   }

@@ -203,6 +203,11 @@ test("timeline drag previews a successor change and a locked conflict, survives 
   await expect(bar).toBeVisible();
   await expect(page.locator(".timeline-links path")).not.toHaveCount(0);
   await noViolations(page);
+  // A closed issue is named as one, not only drawn in another colour (R05-5); with forced colours the bars keep an edge (R09b-1).
+  await expect(page.locator(".timeline-row.closed").filter({ hasText: c.key })).toContainText("Done");
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(bar).toHaveCSS("border-top-width", "2px");
+  await page.emulateMedia({ forcedColors: "none" });
 
   // Drag A's due edge one day later (a day fills the timeline's width share, read off the axis): B must start after it, C is done.
   const ticks = await page.locator(".timeline-head .tick").evaluateAll((all) => all.slice(0, 2).map((tick) => tick.getBoundingClientRect().left));
@@ -213,6 +218,8 @@ test("timeline drag previews a successor change and a locked conflict, survives 
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + dayPx, box.y + box.height / 2, { steps: 6 });
+  // The bar says what a drop would set while it is held (R05-32).
+  await expect(bar.locator(".bar-dates")).toHaveText(`${shown(d(0))} → ${shown(d(3))}`);
   await page.mouse.up();
   const dialog = page.getByRole("dialog", { name: `Reschedule ${a.key}` });
   const changes = dialog.getByRole("table", { name: "Changes" });
@@ -269,7 +276,9 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   const dashboardId = new URL(page.url()).searchParams.get("item") ?? "";
 
   const press = async (name: string) => { await page.getByRole("button", { name, exact: true }).focus(); await page.keyboard.press("Enter"); };
-  await press("Edit dashboard");
+  await expect(page.getByText("This dashboard has no widgets yet.")).toBeVisible();
+  await page.locator("#edit-dashboard").focus(); // The empty state has a button of the same name.
+  await page.keyboard.press("Enter");
   await page.getByRole("combobox", { name: "New widget" }).selectOption("view_list");
   await press("Add widget");
   const first = page.getByRole("group", { name: "Widget 1: Issue list" });

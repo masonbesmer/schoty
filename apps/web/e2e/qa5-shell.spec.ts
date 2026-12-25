@@ -85,7 +85,7 @@ test("P02-001, P02-002, P20-013: a link to what is gone says so once; one into a
 
   // P16-016: the issue view without an issue controls nothing that is not there.
   await page.goto(`/?workspace=${other}&issue=${issue.key}`);
-  await expect(page.getByRole("alert")).toContainText("This issue is not available.");
+  await expect(page.getByRole("status").filter({ hasText: "This issue is not available." })).toBeVisible();
   await expect(page.getByRole("link", { name: /^open it in /u })).toBeVisible();
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations).toEqual([]);
 });
@@ -201,7 +201,7 @@ test("changed access keeps what the person is doing, and takes away what they ma
   const board = (await call<Item>("POST", `/workspaces/${workspace}/dashboards`, { name: `Access ${run}`, scope: "personal", widgets: [] }, 201)).id;
   await open(`&page=dashboards&item=${board}`);
   await live(page);
-  await page.getByRole("button", { name: "Edit dashboard" }).click();
+  await page.locator("#edit-dashboard").click(); // The empty state has a button of the same name.
   await page.locator("#dashboard-name").fill("Renamed, not saved");
   await create("b");
   await expect(page.locator("#dashboard-name")).toHaveValue("Renamed, not saved");
@@ -214,7 +214,7 @@ test("changed access keeps what the person is doing, and takes away what they ma
   await mate.getByRole("textbox", { name: "Add a comment" }).click();
   await mate.keyboard.type("Never sent");
   await revoke(secret, access);
-  await expect(mate.getByRole("alert").filter({ hasText: "This issue is not available." })).toBeVisible();
+  await expect(mate.getByRole("status").filter({ hasText: "This issue is not available." })).toBeVisible();
   await expect(mate.getByRole("textbox", { name: `Comment on ${item.key}` })).toHaveValue("Never sent");
   await expect(mate.locator(".issue-view .title-input")).toHaveCount(0);
   await expect(mate.getByText(`Secret issue ${run}`)).toHaveCount(0);

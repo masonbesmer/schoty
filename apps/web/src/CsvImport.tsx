@@ -1,15 +1,17 @@
 import type { components } from "@schoty/sdk";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, data, requestKey } from "./api.ts";
-import { assign, csvRecords, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, nameColumns, repeatedColumn, rowError, separatorHint, unreadable, type CsvField, type CsvMapping } from "./csv.ts";
+import { assign, csvRecords, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, nameColumns, previewSummary, repeatedColumn, rowError, separatorHint, unreadable, type CsvField, type CsvMapping } from "./csv.ts";
 import { assignField, guessFieldMapping, type CsvFieldMapping } from "./csv.ts";
 import { projectFields } from "./grouping.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { isWorkspaceAdmin, useProjectTypes, useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
 import { href, follow } from "./route.ts";
 import { formatDateTime } from "./time.ts";
+import { WarningIcon } from "./icons/approvals.tsx";
 import { DownloadIcon } from "./icons/board.tsx";
 import { issueCount } from "./naming.ts";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { Popover } from "./Popover.tsx";
 import { TableScroll } from "./Table.tsx";
 
@@ -27,12 +29,13 @@ export function CsvImport({ project }: { project: Project }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
-  const statuses = new Map((useProjectTypes(project.id).data ?? []).flatMap((type) => type.statuses ?? []).map((status) => [status.id, status.name]));
+  const types = useProjectTypes(project.id);
+  const statuses = new Map((types.data ?? []).flatMap((type) => type.statuses ?? []).map((status) => [status.id, status.name]));
   const [source, setSource] = useState<Source>();
   const [preset, setPreset] = useState<Preset | "">("");
   const [mapping, setMapping] = useState<CsvMapping>({});
   // Columns read as custom field values (QA A17-4), offered for the project's active fields.
-  const customFields = projectFields([useProjectTypes(project.id).data]);
+  const customFields = projectFields([types.data]);
   const definitions = new Map(customFields.map((field) => [field.id, field.definition]));
   const [fieldMapping, setFieldMapping] = useState<CsvFieldMapping>({});
   const [fallback, setFallback] = useState(false);
@@ -44,6 +47,10 @@ export function CsvImport({ project }: { project: Project }) {
   // After an import the Import button is disabled, so focus goes to the result instead of the page body (A15-19).
   const imported = useRef<HTMLDivElement>(null);
   useEffect(() => { if (result?.committed) imported.current?.focus({ preventScroll: true }); }, [result]);
+  // A preview is drawn under the form, often below the window: the buttons that go with it move to the top of the window, with
+  // what came of it under them (R05-26). Focus stays on Preview, one Tab before Import; the first line is said as a status.
+  const actions = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (preview) actions.current?.scrollIntoView({ block: "start" }); }, [preview]);
   const changed = () => { setPreview(undefined); setResult(undefined); setImportKey(undefined); };
   const problem = preset ? undefined : mappingProblem(mapping);
   // What only another file, or leaving a column out, can solve: said before the preview, which stays off (QA P08-005, P08-006).
@@ -86,9 +93,12 @@ export function CsvImport({ project }: { project: Project }) {
   const shown = result ?? preview;
   const ready = preview !== undefined && preview.rows.every((row) => row.outcome === "valid");
   const repeated = preview?.rows.filter((row) => row.importedAs).length ?? 0;
+  // Without the project's types the custom fields and the names of its statuses are missing, so nothing is mapped by hand.
+  const unnamed = types.error && !types.data;
   const again = Boolean(preview?.importedAt) || repeated > 0;
-  return <div>
-    <h2 id="import-title">Import CSV</h2>
+  return <div className="import-page">
+    {/* The project header names the page; the heading stays for screen readers and names the region. */}
+    <h2 id="import-title" className="visually-hidden">Import CSV</h2>
     <p className="instruction">Each row becomes an issue in {project.name}. Up to 1,000 rows and 5 MiB per file; split larger exports into several files.
       Assignees must be emails of members who can be assigned here. A column can also fill a custom field: options by name, people by email.
       Rows go straight to the status and milestone the file names, open or closed: an import is not a workflow move. Descriptions are read as Markdown.
@@ -122,7 +132,8 @@ export function CsvImport({ project }: { project: Project }) {
         <option value="">My mapping below</option><option value="jira">Jira export (preset)</option><option value="linear">Linear export (preset)</option>
       </select></label>
       {preset && <p className="muted">The preset maps the export’s columns when you preview; you can change the mapping afterwards. Assignee columns hold names, so they are not imported.</p>}
-      {source && !preset && !separator && <TableScroll label="Column mapping"><table className="issues import-table">
+      {unnamed && <LoadFailed inline what="This project’s issue types" error={types.error} busy={types.isFetching} onRetry={() => types.refetch()} />}
+      {source && !preset && !separator && !unnamed && <TableScroll label="Column mapping"><table className="issues import-table">
         <caption>Column mapping</caption>
         <thead><tr><th scope="col">Column</th><th scope="col">Imported as</th></tr></thead>
         <tbody>{distinctHeaders(source.headers).map((header) => <tr key={header}>
@@ -150,13 +161,15 @@ export function CsvImport({ project }: { project: Project }) {
         Don’t follow imported issues (no notifications of their comments and status changes as their creator)</label>
       {refused && <p className="notice error" role="alert">{refused}</p>}
       {problem && source && !separator && <p className="muted">{problem}</p>}
-      <div className="actions">
-        <button type="button" className="secondary" disabled={!source || Boolean(problem ?? refused)} onClick={() => { if (source) runPreview(source.file); }}>Preview</button>
+      <div ref={actions} className="actions">
+        <button type="button" className="secondary" disabled={!source || Boolean(problem ?? refused) || (Boolean(unnamed) && !preset)} onClick={() => { if (source) runPreview(source.file); }}>Preview</button>
         <button type="button" disabled={!source || !ready || result?.committed === true} onClick={() => { if (source) runImport(source.file); }}>
           Import {preview ? `${issueCount(preview.rows.length)}${again ? " again" : ""}` : ""}</button>
       </div>
     </fieldset>
     <Alert>{action.error}</Alert>
+    {/* Here before it has anything to say, so that a screen reader says it when it does. */}
+    <p role="status" className="import-summary">{preview && !result && previewSummary(preview.rows)}</p>
     {preview && !ready && !result && <p className="notice error" role="alert">Fix the rows with errors in the file or the mapping, then preview again.</p>}
     {preview && !result && <p className="notice" role="status">
       Importing runs {project.name}’s automations on each new issue, as for issues created by hand: they may change the assignees, labels, dates or status the file gives.</p>}
@@ -171,22 +184,27 @@ export function CsvImport({ project }: { project: Project }) {
         <a href={href({ workspace, project: project.id, issue: row.key })} onClick={(event) => { follow(event, { workspace, project: project.id, issue: row.key }); }}><code>{row.key}</code></a>{row.externalKey && <span className="muted"> from {row.externalKey}</span>}
       </li>)}</ul>
     </div>}
-    {shown && !result?.committed && <TableScroll label={result ? "Import result" : "Preview"}><table className="issues import-table">
+    {shown && !result?.committed && <TableScroll label={result ? "Import result" : "Preview"} cards><table className="issues import-table import-preview">
       <caption>{result ? "Import result" : "Preview"}</caption>
       <thead><tr><th scope="col">Row</th><th scope="col">Title</th><th scope="col">Outcome</th><th scope="col">Status</th><th scope="col">Notes</th></tr></thead>
-      <tbody>{shown.rows.map((row) => <tr key={row.row}>
+      <tbody>{shown.rows.map((row) => {
+        const title = row.title ?? preview?.rows.find((item) => item.row === row.row)?.title;
+        const notes = [
+          ...row.errors.map((error, at) => <li key={`${String(at)}:${error.field}:${error.code}`} className="danger">{rowError(error, definitions)}</li>),
+          row.statusFallback && <li key="status">Status is not in the workflow; imported at the first status</li>,
+          row.newLabels && row.newLabels.length > 0 && <li key="labels">Creates labels {row.newLabels.join(", ")}</li>,
+          row.externalKey && <li key="external">External key {row.externalKey}</li>,
+          row.importedAs && <li key="again">Already imported as {row.importedAs}</li>,
+        ].filter(Boolean);
+        return <tr key={row.row}>
         <td>{row.row}</td>
-        <td className="text">{row.title ?? preview?.rows.find((item) => item.row === row.row)?.title ?? "—"}</td>
-        <td>{outcomeLabel[row.outcome]}</td>
+        <td className="text">{title ? title : "—"}</td>
+        <td>{row.outcome === "failed" ? <span className="import-failed"><WarningIcon />{outcomeLabel.failed}</span> : outcomeLabel[row.outcome]}</td>
         <td>{row.status ? statuses.get(row.status) ?? row.status : "—"}</td>
-        <td className="text"><ul className="notes">
-          {row.errors.map((error, at) => <li key={`${String(at)}:${error.field}:${error.code}`} className="danger">{rowError(error, definitions)}</li>)}
-          {row.statusFallback && <li>Status is not in the workflow; imported at the first status</li>}
-          {row.newLabels && row.newLabels.length > 0 && <li>Creates labels {row.newLabels.join(", ")}</li>}
-          {row.externalKey && <li>External key {row.externalKey}</li>}
-          {row.importedAs && <li>Already imported as {row.importedAs}</li>}
-        </ul></td>
-      </tr>)}</tbody>
+        {/* An empty cell is left out where the rows are drawn as cards. */}
+        <td className="text">{notes.length > 0 && <ul className="notes">{notes}</ul>}</td>
+      </tr>;
+      })}</tbody>
     </table></TableScroll>}
   </div>;
 }

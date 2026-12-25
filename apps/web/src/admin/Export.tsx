@@ -1,13 +1,15 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type CSSProperties } from "react";
-import { api, data, message } from "../api.ts";
+import { api, data } from "../api.ts";
 import { Alert, Field, fieldError, Form, FormError, useSuggested, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { ConfirmPassword, roleLabel, slugify, useAdminAction } from "./common.tsx";
 import { counted, slugPattern, slugRule } from "../naming.ts";
 import { href, navigate } from "../route.ts";
+import { LoadFailed } from "../LoadFailed.tsx";
 import { PageLoading } from "../loading.tsx";
+import { useBackups } from "./Backups.tsx";
 
 /** A link to another Settings tab of this workspace (export and import live on different tabs, A17-2). */
 function SettingsLink({ section, children }: { section: string; children: string }) {
@@ -30,17 +32,22 @@ export const share = (part: number, whole: number) => {
   return part > 0 && percent < 1 ? "less than 1%" : `${String(Math.round(percent))}%`;
 };
 
-/** Attachment storage against the workspace quota. */
-export function Storage() {
+/** Settings › Data shows Storage and, once that is known, Export under it, so that nothing moves when the usage arrives (ADR 0185). */
+function useUsage() {
   const { workspace } = useScope();
-  const usage = useQuery({
+  return useQuery({
     queryKey: useKey()("admin", "usage"),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/usage", { params: { path: { workspace } }, signal })),
   });
+}
+
+/** Attachment storage against the workspace quota. */
+export function Storage() {
+  const usage = useUsage();
   const u = usage.data;
   return <section className="panel" aria-labelledby="storage-title">
     <h2 id="storage-title">Storage</h2>
-    {usage.error && <Alert>{message(usage.error)}</Alert>}
+    {usage.error && <LoadFailed inline what="Storage usage" error={usage.error} busy={usage.isFetching} onRetry={() => usage.refetch()} />}
     {!u ? !usage.error && <PageLoading>Loading usage…</PageLoading> : <>
       <label className="field storage-use"><span>Attachments: {binarySize(u.attachmentBytes)} of {binarySize(u.attachmentQuotaBytes)} ({share(u.attachmentBytes, u.attachmentQuotaBytes)})</span>
         <meter min={0} max={u.attachmentQuotaBytes} high={u.attachmentQuotaBytes * 0.9} value={u.attachmentBytes} className={u.attachmentBytes >= u.attachmentQuotaBytes * 0.9 ? "high" : undefined}
@@ -68,6 +75,7 @@ function download(address: string) {
 export function Export() {
   const { workspace, instanceAdmin } = useScope();
   const action = useAdminAction();
+  const usage = useUsage();
   const [asked, setAsked] = useState<"archive" | "ndjson">();
   const [started, setStarted] = useState("");
   const start = (format: "archive" | "ndjson") => {
@@ -81,6 +89,7 @@ export function Export() {
       setStarted(`Your browser is downloading the ${format === "archive" ? "archive" : "data file"} and shows its progress. A large workspace can take a while; if the download breaks off, start it again.`);
     });
   };
+  if (usage.isPending) return null;
   return <section className="panel" aria-labelledby="export-title">
     {action.dialog}
     <h2 id="export-title">Export</h2>
@@ -103,14 +112,16 @@ type ImportResult = components["schemas"]["WorkspaceImport"];
 /** Creates a new workspace from an archive. Instance administrators only (ADR 0038). */
 export function Import() {
   const action = useAdminAction();
+  const backups = useBackups();
   const [result, setResult] = useState<ImportResult>();
   const [name, setName] = useState("");
   // The address follows the name until the person edits it, as in Create workspace; a name without Latin letters suggests none (P24-003).
   const slug = useSuggested(slugify(name));
+  if (backups.isPending) return null;
   return <section className="panel" aria-labelledby="import-title">
     {action.dialog}
     <h2 id="import-title">Import a workspace</h2>
-    <p>Upload an archive exported from a Schoty server with the same version. It becomes a new workspace with new identities;
+    <p className="muted">Upload an archive exported from a Schoty server with the same version. It becomes a new workspace with new identities;
       members are matched to existing accounts by email and get access with the role the archive gives them; others get disabled accounts you can
       invite later. Import only archives you trust: Schoty checks that an archive is complete, not who made or edited it. GitHub links are not imported,
       and recurring issues arrive paused.</p>
@@ -136,9 +147,9 @@ export function Import() {
       <label className="field"><span>Archive</span><input name="archive" type="file" accept=".zip,application/zip" required /></label>
       <Field label="New workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
       <Field label="Address (slug)" name="slug" aria-describedby="import-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
-      <p id="import-slug-rule" className="muted">Use {slugRule}.</p>
+      <p id="import-slug-rule" className="hint">Use {slugRule}.</p>
       <FormError />
-      <button type="submit">{action.busy ? "Importing…" : "Import"}</button>
+      <button type="submit" className="secondary">{action.busy ? "Importing…" : "Import"}</button>
     </Form>
     <Alert>{action.error}</Alert>
     {result && <Imported result={result} />}

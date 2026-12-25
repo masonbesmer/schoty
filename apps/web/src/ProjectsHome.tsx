@@ -52,6 +52,8 @@ export function ProjectsHome() {
     queryKey: key("home", zone),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/me/dashboard", { params: { path: { workspace }, query: { timeZone: zone } }, signal })),
   });
+  // Asked for beside it, though it stands last on the page (Y2-10).
+  useArchivedProjects();
   const d = dashboard.data;
   const work = new Map<string, Work>();
   if (d) {
@@ -71,10 +73,10 @@ export function ProjectsHome() {
   const create = { workspace, settings: "projects" };
   const myWork = { workspace, page: "home" as const };
 
-  return <div className="projects-home">
+  return <div className="projects-home page-column">
     <header className="projects-head">
       <div className="projects-title"><h1>Projects</h1><span className="projects-count">{projects.length}</span></div>
-      {isWorkspaceAdmin(role) && <Link to={create} className="button"><NavIcon name="plus" />New project</Link>}
+      {isWorkspaceAdmin(role) && <Link to={create} className="button secondary"><NavIcon name="plus" />New project</Link>}
     </header>
     {dashboard.error && <LoadFailed what="Your assigned issues" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />}
     {!d && !dashboard.error ? <PageLoading>Loading your work…</PageLoading> : <>
@@ -119,15 +121,20 @@ export function ProjectsHome() {
   </div>;
 }
 
-/** Archived projects the reader can still open, read-only (ADR 0011): folded, last, and only where there are any (P19-002). */
-function ArchivedProjects() {
+function useArchivedProjects() {
   const { workspace } = useScope();
-  const archived = useQuery({
+  return useQuery({
     queryKey: useKey()("projects", "archived"),
     queryFn: async ({ signal }) => (await pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects", {
       params: { path: { workspace }, query: { includeArchived: true, ...(cursor && { cursor }) } }, signal,
     })))).filter((project) => project.archivedAt),
-  }).data ?? [];
+  });
+}
+
+/** Archived projects the reader can still open, read-only (ADR 0011): folded, last, and only where there are any (P19-002). */
+function ArchivedProjects() {
+  const { workspace } = useScope();
+  const archived = useArchivedProjects().data ?? [];
   if (archived.length === 0) return null;
   return <details className="projects-archived">
     <summary>Archived projects <span className="projects-count">{archived.length}</span></summary>

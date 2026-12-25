@@ -37,41 +37,48 @@ export function ProjectMenu({ project }: { project: Project }) {
   </>;
 }
 
+/** `viewOnly` for a guest who may comment (R02b-32). */
+const viewAndComment = "You can view and comment in this project. Ask a project manager for access to change issues.";
+
 /**
  * Why the reader cannot change a project's issues: the project is archived (ADR 0011), with the way to restore it, or
  * they only have view access (A17-3). Nothing for those who can.
  */
 export function ReadOnlyNote({ project }: { project: Project }) {
   const { workspace } = useScope();
-  if (!project.archivedAt) return project.capabilities.mutateIssues ? null : <p className="muted view-note">{viewOnly}</p>;
+  if (!project.archivedAt) return project.capabilities.mutateIssues ? null : <p className="muted view-note">{project.capabilities.comment ? viewAndComment : viewOnly}</p>;
   const to = { workspace, settings: "projects", item: project.id };
   return <p className="notice archived-note">{project.name} is archived: its issues can be read but not changed or commented on. A project manager can restore it in{" "}
     {project.capabilities.administer ? <a href={href(to)} onClick={(event) => { follow(event, to); }}>Settings › Projects</a> : "Settings › Projects"}.</p>;
 }
 
 /**
- * The two-row project header (ADR 0091): the first row holds `nav` (the view switcher), the page's icon `tools`, the `title`
- * and, on the right, `actions`; the second row, when given, holds `children` (the filter bar and the page's switches). On a
+ * The two-row project header (ADR 0091): the first row holds `nav` (the view switcher), the `title` and, on the right, the
+ * page's icon `tools` and its `actions`; the second row, when given, holds `children` (the filter bar and the page's switches).
+ * The tools come after the title because each page has its own: before it they moved the project's name from tab to tab (R05-11). On a
  * phone, or a small one on its side, the first row is the title and the actions, and the switcher and tools lead the second,
- * which scrolls sideways (P15-002).
+ * which scrolls sideways (P15-002). `place` names the page after the title ("› Epics"); on a phone a page without a second row
+ * of its own says it there, after the switcher, so its actions stand beside the title as on every other page (REV2-16).
  */
-export function ViewHead({ nav, tools, title, actions, children, top = false }: {
-  nav?: ReactNode; tools?: ReactNode; title: ReactNode; actions?: ReactNode; children?: ReactNode;
+export function ViewHead({ nav, tools, title, place, actions, children, top = false }: {
+  nav?: ReactNode; tools?: ReactNode; title: ReactNode; place?: ReactNode; actions?: ReactNode; children?: ReactNode;
   /** The header opens the page (a project page), so it spans the content card's top edge too. */
   top?: boolean;
 }) {
   const phone = useMedia("(max-width: 650px), (max-width: 750px) and (max-height: 600px)");
   const second = useRef<HTMLDivElement>(null);
   useScrollEdges(second);
-  const switches = (nav ?? tools) && <div className="view-head-tools">{nav}{tools}</div>;
-  const below = phone && Boolean(children);
-  return <header className={`view-head${children ? " two-rows" : ""}${below ? " stacked" : ""}${top ? " top" : ""}`}>
+  const switches = (shown: ReactNode) => shown && <div className="view-head-tools">{shown}</div>;
+  const placed = phone && !children && Boolean(nav && place);
+  const below = phone && Boolean(children) || placed;
+  // A header that is only a name shares its edges with the page under it (board.css).
+  return <header className={`view-head${children || placed ? " two-rows" : ""}${below ? " stacked" : ""}${nav || children ? "" : " name-only"}${top ? " top" : ""}`}>
     <div className="view-head-row">
-      {!below && switches}
-      <div className="view-head-title">{title}</div>
-      {actions && <div className="view-head-actions">{actions}</div>}
+      {!below && switches(nav)}
+      <div className="view-head-title">{title}{place && !placed && <><span className="view-sep" aria-hidden="true">›</span>{place}</>}</div>
+      {(actions || (!below && tools)) && <div className="view-head-actions">{!below && switches(tools)}{actions}</div>}
     </div>
-    {children && <div ref={second} className="view-head-row second">{below && switches}{children}</div>}
+    {(children || placed) && <div ref={second} className="view-head-row second">{below && switches((nav ?? tools) && <>{nav}{tools}</>)}{placed && place}{children}</div>}
   </header>;
 }
 
@@ -84,8 +91,8 @@ export type ViewChrome = { modes: ReactNode; extra: ReactNode };
 const pageLabel: Record<ProjectTab | "trash" | "csv", string> = { board: "Board", issues: "Issues", epics: "Epics", milestones: "Milestones", trash: "Trash", csv: "Import CSV" };
 
 /**
- * A project page's header (ADR 0091): the Issues · Board switcher (a `nav` named "Project pages"), the page's tools, the project
- * name as the page heading with its "…" menu, "›" and the page's name (`tab-<page>`, which names the page's region).
+ * A project page's header (ADR 0091): the Issues · Board switcher (a `nav` named "Project pages"), the project name as the
+ * page heading with its "…" menu, "›" and the page's name (`tab-<page>`, which names the page's region), then the page's tools.
  */
 export function ProjectHeader({ project, current, tools, actions, children }: {
   project: Project; current: ProjectTab | "trash" | "csv"; tools?: ReactNode; actions?: ReactNode; children?: ReactNode;
@@ -102,18 +109,17 @@ export function ProjectHeader({ project, current, tools, actions, children }: {
     title={<>
       <h1 className="view-project">{project.name}</h1>
       <ProjectMenu project={project} />
-      <span className="view-sep" aria-hidden="true">›</span>
-      <span className="view-page-name" id={`tab-${current}`}>{pageLabel[current]}</span>
-    </>}>{children}</ViewHead>;
+    </>}
+    place={<span className="view-page-name" id={`tab-${current}`}>{pageLabel[current]}</span>}>{children}</ViewHead>;
 }
 
-/** A 32px icon button of the header that opens a popover. */
+/** A 32px icon button at the header's right that opens a popover, which ends at the button's end edge. */
 export function HeadButton({ label, icon, children, wide = false }: { label: string; icon: ReactNode; children: ReactNode; wide?: boolean }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   return <>
     <button ref={button} type="button" className="head-button" data-tooltip={label} aria-label={label} popoverTarget={`${id}-pop`}>{icon}</button>
-    <Popover id={`${id}-pop`} anchor={button} label={label} className={`head-pop${wide ? " wide" : ""}`}>{children}</Popover>
+    <Popover id={`${id}-pop`} anchor={button} align="end" label={label} className={`head-pop${wide ? " wide" : ""}`}>{children}</Popover>
   </>;
 }
 

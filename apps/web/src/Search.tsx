@@ -7,6 +7,8 @@ import { Alert } from "./forms.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { counted } from "./naming.ts";
 import { chord } from "./keyboard.ts";
+import { EmptyState } from "./EmptyState.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { Loading, PageLoading } from "./loading.tsx";
 import { follow, href, navigate, useRoute } from "./route.ts";
 import { marked, maxSearch, resultRoute, searchable, type SearchResult } from "./search.ts";
@@ -121,7 +123,7 @@ export function SearchResults({ q: asked }: { q: string }) {
       params: { path: { workspace }, query: { q, limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal })),
   });
   if (problem) {
-    return <p>{problem === "empty" ? "Type what to look for in the search field." : `This search is too long: use at most ${String(maxSearch)} characters.`}</p>;
+    return <p className="page-column">{problem === "empty" ? "Type what to look for in the search field." : `This search is too long: use at most ${String(maxSearch)} characters.`}</p>;
   }
   const items = results.data?.pages.flatMap((page) => page.items) ?? [];
   const total = results.data?.pages[0]?.total ?? 0;
@@ -132,18 +134,25 @@ export function SearchResults({ q: asked }: { q: string }) {
     await results.fetchNextPage();
     moveOn();
   };
-  return <section aria-labelledby="search-title" className="search-results">
-    <h2 id="search-title">Results for “{q}”</h2>
-    {results.error && <Alert>{message(results.error)}</Alert>}
+  // One kind found: its heading says nothing the page's own does not, so it is only read out (R01-6).
+  const kinds = groups.filter(({ kind }) => items.some((item) => item.kind === kind)).length;
+  return <section aria-labelledby="search-title" className="search-results page-column">
+    {/* The count shares the heading's line: one line of chrome before the results, not two. */}
+    <div className="search-head">
+      <h2 id="search-title">Results for “{q}”</h2>
+      {results.data && items.length > 0 && <p className="muted" role="status">
+        {items.length < total ? `Showing ${String(items.length)} of ${String(total)} results` : counted(total, "result")}</p>}
+    </div>
+    {results.error && !results.data && <LoadFailed what="The search results" error={results.error} onRetry={() => void results.refetch()} busy={results.isFetching} />}
+    {results.error && results.data && <Alert>{message(results.error)}</Alert>}
     {results.isPending && <PageLoading>Searching…</PageLoading>}
-    {results.data && items.length > 0 && <p className="muted" role="status">
-      {items.length < total ? `Showing ${String(items.length)} of ${String(total)} results` : counted(total, "result")}</p>}
-    {results.data && items.length === 0 && <p>Nothing matches. Search looks at issue keys and numbers, titles, descriptions and comments, and at project, label and people names.</p>}
+    {results.data && items.length === 0 && <EmptyState icon="search" title="Nothing matches.">
+      Search looks at issue keys and numbers, titles, descriptions and comments, and at project, label and people names.</EmptyState>}
     <div ref={list}>
       {groups.map(({ kind, title }) => {
         const found = items.filter((item) => item.kind === kind);
         return found.length > 0 && <section key={kind} aria-label={title} className="result-group">
-          <h3>{title}</h3>
+          <h3 className={kinds === 1 ? "visually-hidden" : undefined}>{title}</h3>
           <ul className="records">{found.map((item) => {
             const to = resultRoute(route, workspace, item, user);
             const project = kind === "issue" ? item.projectName : place(item);

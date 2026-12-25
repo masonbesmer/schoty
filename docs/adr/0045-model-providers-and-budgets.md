@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-03
+- Amended by — ADR 0194 (the assistant's answer stands above the dialog's buttons)
 
 ## Context
 

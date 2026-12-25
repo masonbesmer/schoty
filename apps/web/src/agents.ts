@@ -1,6 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api, data } from "./api.ts";
+import { agentProfilesRead } from "./issueReads.ts";
 import { useKey, useScope } from "./issues.ts";
 
 export type AgentProfile = components["schemas"]["AgentProfile"];
@@ -15,14 +16,15 @@ export const runStateLabel: Record<components["schemas"]["AgentRunState"], strin
 
 export const approvalKindLabel: Record<Approval["kind"], string> = { start: "Start", stage: "Stage", merge: "Merge", custom: "Other", question: "Question", plan: "Plan", permission: "Tool outside the plan" };
 
+/** What became of a request, for the run page's Decisions; a question is answered rather than approved. */
+export function decisionLabel({ kind, state }: Pick<Approval, "kind" | "state">): string {
+  return kind === "question" && state === "approved" ? "Answered" : approvalStateLabel[state];
+}
+const approvalStateLabel: Record<Approval["state"], string> = { pending: "Pending", approved: "Approved", rejected: "Rejected", expired: "Expired", canceled: "Canceled" };
+
 /** Agent profiles of the workspace: every member may read them, a guest may not (P12-014). */
 export function useAgentProfiles(enabled = true) {
-  const { workspace } = useScope();
-  const key = useKey();
-  return useQuery({
-    queryKey: key("agent-profiles"), enabled,
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/agent-profiles", { params: { path: { workspace } }, signal })).items,
-  });
+  return useQuery({ ...agentProfilesRead(useScope()), enabled });
 }
 
 /** Pipelines of a project; contributors and managers may read them. */
@@ -40,14 +42,22 @@ export const stageStateLabel: Record<NonNullable<AgentRun["stages"]>[number]["st
   pending: "Pending", running: "Running", succeeded: "Succeeded", failed: "Failed", canceled: "Canceled",
 };
 
-/** How a run or stage state reads at a glance: a status category's lozenge pair and icon, or danger for a failure. */
-export type RunTone = "backlog" | "todo" | "active" | "done" | "canceled" | "failed";
+/**
+ * How a run or stage state reads at a glance: a status category's lozenge pair and icon, danger for a failure, or a warning
+ * for a run nobody hears from any more. Runs that wait for someone keep the to-do tone: their names say who is waited for,
+ * and a warning on every row would be no signal.
+ */
+export type RunTone = "backlog" | "todo" | "active" | "done" | "canceled" | "failed" | "warn";
 export const runTone: Record<AgentRun["state"], RunTone> = {
   queued: "todo", ready: "todo", waiting_approval: "todo", leased: "active", running: "active", cancel_requested: "active",
-  succeeded: "done", failed: "failed", canceled: "canceled", unknown: "backlog",
+  succeeded: "done", failed: "failed", canceled: "canceled", unknown: "warn",
 };
 export const stageTone: Record<keyof typeof stageStateLabel, RunTone> = {
   pending: "todo", running: "active", succeeded: "done", failed: "failed", canceled: "canceled",
+};
+
+export const decisionTone: Record<Approval["state"], RunTone> = {
+  pending: "todo", approved: "done", rejected: "failed", expired: "canceled", canceled: "canceled",
 };
 
 /** A run's length in words: "45s", "12 min", "2 h 5 min". */
@@ -76,6 +86,19 @@ export function approvalExpiry(expiresAt: string, now: number = Date.now()): { t
   return { text: `Expires in ${String(Math.floor(hours / 24))} days`, soon: false };
 }
 
+/** Requests in the order they run out, soonest first; those already expired at `now`, which nobody can decide, come last. */
+export function byExpiry<T extends Pick<Approval, "expiresAt">>(requests: readonly T[], now: number): T[] {
+  const at = (request: T) => Date.parse(request.expiresAt);
+  return [...requests].sort((a, b) => Number(at(a) <= now) - Number(at(b) <= now) || at(a) - at(b));
+}
+
+/** What cancelling a run in this state does, for the question before it. */
+export function cancelEffect(state: AgentRun["state"]): string {
+  if (state === "queued" || state === "ready") return "It ends without starting.";
+  if (state === "unknown") return "The agent stopped reporting. Cancelling ends the run; work it already pushed stays.";
+  return "The agent is asked to stop. Work it has not reported or pushed is lost.";
+}
+
 /** When the run's work began: its first stage start, else when it was requested. */
 export function runStart(run: AgentRun): string {
   return (run.stages ?? []).map((s) => s.startedAt).filter((t) => t !== undefined).sort()[0] ?? run.createdAt;
@@ -87,7 +110,8 @@ export function runOutcome(run: AgentRun, waits: "answer" | "decide" | "wait" = 
   switch (run.state) {
     case "succeeded": return took ? `Finished in ${took}.` : "Finished.";
     case "failed": return `Stopped${took ? ` after ${took}` : ""}${run.error ? `: ${run.error}` : " with an error."}`;
-    case "canceled": return took ? `Stopped after ${took}.` : "Stopped before it started.";
+    // A cancelled run always has an end; only one whose work began has a length.
+    case "canceled": return took && (run.stages ?? []).some((s) => s.startedAt) ? `Stopped after ${took}.` : "Stopped before it started.";
     case "queued": return "It starts once someone approves it.";
     case "ready": return "Waiting for an agent to pick it up.";
     case "leased": return "An agent picked it up and is getting started.";
@@ -174,9 +198,13 @@ export function useIssuesAwaitingApproval() {
   });
 }
 
-/** What the Approvals page lists, for its count in the navigator (P04-004): `more` when issues beyond the first page wait too. */
+/**
+ * What the Approvals page lists, for its count in the navigator (P04-004): `more` when issues beyond the first page wait too.
+ * Nothing until both lists have answered or failed, so the first number shown is the whole one.
+ */
 export function useApprovalCount(): { count: number; more: boolean } {
-  const requests = usePendingApprovals().data?.length ?? 0;
+  const requests = usePendingApprovals();
   const issues = useIssuesAwaitingApproval();
-  return { count: requests + (issues.data?.pages.flatMap((page) => page.items).length ?? 0), more: issues.hasNextPage };
+  if (requests.isPending || issues.isPending) return { count: 0, more: false };
+  return { count: (requests.data?.length ?? 0) + (issues.data?.pages.flatMap((page) => page.items).length ?? 0), more: issues.hasNextPage };
 }

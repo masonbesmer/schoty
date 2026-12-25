@@ -1,17 +1,18 @@
 import type { IssuePatch } from "@schoty/sdk";
 import { labelOptions } from "./labels.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { announce } from "./announce.tsx";
 import { focusAfter, focusOn, pageHeading } from "./focus.ts";
-import { fit, isShown, onResize, visibleArea } from "./overlay.ts";
+import { clearOf, fit, isShown, onResize, typeAhead, visibleArea } from "./overlay.ts";
 import { isDay, notADay } from "./dates.ts";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { untouched } from "./conflict.ts";
 import { formatDay } from "./time.ts";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
+import { approvalsRead, childrenRead } from "./issueReads.ts";
 import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
@@ -22,9 +23,10 @@ import { ruleReasons } from "./rules.ts";
 import { Transitions, useTransitions } from "./Transitions.tsx";
 
 type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "start" | "due" | "parent" | "relation" | "files" | "move" | "trash";
-/** `checked` makes the item a menuitemcheckbox (Watch issue). */
-export type Item = { label: string; kind?: Kind; run?: () => void; href?: string; checked?: boolean };
-type Opened = { x: number; y: number; origin: HTMLElement | null };
+/** `checked` makes the item a menuitemcheckbox (Watch issue); `danger` draws it in the danger colour (Move to trash…). */
+export type Item = { label: string; kind?: Kind; run?: () => void; href?: string; checked?: boolean; danger?: boolean };
+/** `anchored`: opened from the "…" button (not at the pointer), so the menu must not cover that button. */
+type Opened = { x: number; y: number; origin: HTMLElement | null; anchored?: boolean };
 /** A dialog keeps the issue as it was when opened, so If-Match names the version the user saw. */
 type Open = { kind: Kind; origin: HTMLElement | null; issue: Issue };
 
@@ -63,8 +65,8 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
   const [opened, setOpened] = useState<Opened>();
   const [dialog, setDialog] = useState<Open>();
   const button = useRef<HTMLButtonElement>(null);
-  const open = (x: number, y: number, origin: Element | null) => {
-    setOpened({ x, y, origin: origin instanceof HTMLElement ? origin : null });
+  const open = (x: number, y: number, origin: Element | null, anchored = false) => {
+    setOpened({ x, y, origin: origin instanceof HTMLElement ? origin : null, anchored });
   };
   const close = (focus: boolean) => {
     if (focus && issue) focusOn(back(opened?.origin ?? null, issue.id));
@@ -91,11 +93,13 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
       open(rect.left, rect.bottom, event.target as Element);
     },
   };
-  const trigger = issue && <button ref={button} type="button" className="quiet menu-button" aria-label={`Actions for ${issue.key}`} data-tooltip="More actions" aria-haspopup="menu"
+  // While the issue is not known yet the button is drawn disabled, so it holds its place from the first paint (R03-1).
+  const trigger = issue ? <button ref={button} type="button" className="quiet menu-button" aria-label={`Actions for ${issue.key}`} data-tooltip="More actions" aria-haspopup="menu"
     aria-expanded={Boolean(opened)} data-issue-menu={issue.id} onClick={(event) => {
       const rect = event.currentTarget.getBoundingClientRect();
-      if (opened) close(false); else open(rect.left, rect.bottom, event.currentTarget);
-    }}>…</button>;
+      if (opened) close(false); else open(rect.left, rect.bottom, event.currentTarget, true);
+    }}>…</button>
+    : <button type="button" className="quiet menu-button" aria-label="More actions" aria-haspopup="menu" disabled>…</button>;
   const element = issue && <>
     {opened && <IssueActions issue={issue} extra={extra} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }} />}
     {dialog && createPortal(<ActionDialog issue={dialog.issue} kind={dialog.kind} returnFocus={() => back(dialog.origin, dialog.issue.id)}
@@ -106,19 +110,13 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
 
 /** Copies text and announces `done`; the clipboard API exists only on secure origins (https or localhost). */
 export function copy(text: string, done: string) {
-  if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${text}`); return; }
-  navigator.clipboard.writeText(text).then(() => { announce(done); }, () => { announce(`Could not copy. ${text}`); });
+  if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${text}`, { failure: true }); return; }
+  navigator.clipboard.writeText(text).then(() => { announce(done); }, () => { announce(`Could not copy. ${text}`, { failure: true }); });
 }
 
 /** Who approved the issue's current status (ADR 0055). */
 export function useApprovals(issue: Issue | undefined) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const id = issue?.id ?? "";
-  return useQuery({
-    queryKey: key("issue", id, "approvals"), enabled: Boolean(issue),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/approvals", { params: { path: { workspace, issue: id } }, signal })).items,
-  });
+  return useQuery({ ...approvalsRead(useScope(), issue?.id ?? ""), enabled: Boolean(issue) });
 }
 
 /**
@@ -139,7 +137,7 @@ export function useFollowItems(issue: Issue | undefined, canApprove: boolean): I
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/watch", { params: { path: { workspace, issue: id } }, signal })).watching,
   });
   if (!issue) return [];
-  const fail = (error: unknown) => { announce(message(error)); };
+  const fail = (error: unknown) => { announce(message(error), { failure: true }); };
   const approve = async (yes: boolean) => {
     const params = { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } };
     const result = yes ? await api.POST("/workspaces/{workspace}/issues/{issue}/approvals", { params }) : await api.DELETE("/workspaces/{workspace}/issues/{issue}/approvals/mine", { params });
@@ -164,15 +162,28 @@ export function useFollowItems(issue: Issue | undefined, canApprove: boolean): I
   ];
 }
 
+/**
+ * Where a Menu opens: its top left corner, or with `end` its top right corner (the menu then extends towards the start).
+ * `anchored` says the point is the lower edge of the menu's own button: a menu that does not fit below it then opens above
+ * the button, or beside it, instead of sliding up over it (R02b-22). A menu opened at the pointer leaves it out.
+ */
+export type MenuPoint = { x: number; y: number; end?: boolean; anchored?: boolean };
+
 /** A button that opens a Menu under itself; closing with focus returns it to the button (account, workspace, project and board menus). */
-/** `beside` opens the menu to the right of the button, bottom-aligned (the rail's account menu, ADR 0086), instead of below it. */
-export function useMenuButton(beside = false) {
+/**
+ * `beside` (or `true`) opens the menu to the right of the button, bottom-aligned (the rail's account menu, ADR 0086), instead
+ * of below it. `end` opens it below the button ending at the button's end edge, for a button at the right end of a column,
+ * whose menu would otherwise hang over what is beside the column. The default starts at the button's start edge.
+ */
+export function useMenuButton(how: boolean | { beside?: boolean; end?: boolean } = false) {
+  const { beside = false, end = false } = typeof how === "boolean" ? { beside: how } : how;
   const button = useRef<HTMLButtonElement>(null);
-  const [at, setAt] = useState<{ x: number; y: number }>();
+  const [at, setAt] = useState<MenuPoint>();
   const close = (focus: boolean) => { setAt(undefined); if (focus) button.current?.focus(); };
   const toggle = () => {
     const rect = button.current?.getBoundingClientRect();
-    setAt(at || !rect ? undefined : beside ? { x: rect.right + 8, y: rect.bottom } : { x: rect.left, y: rect.bottom + 4 });
+    setAt(at || !rect ? undefined : beside ? { x: rect.right + 8, y: rect.bottom } : end ? { x: rect.right, y: rect.bottom + 4, end: true, anchored: true }
+      : { x: rect.left, y: rect.bottom + 4, anchored: true });
   };
   return { button, at, close, toggle, props: { ref: button, type: "button", "aria-haspopup": "menu", "aria-expanded": Boolean(at), onClick: toggle } as const };
 }
@@ -187,7 +198,7 @@ async function download(workspace: string, issue: Issue) {
     anchor.download = `${issue.key}.md`;
     anchor.click();
     URL.revokeObjectURL(url);
-  } catch (error) { announce(`Could not download ${issue.key}: ${message(error)}`); }
+  } catch (error) { announce(`Could not download ${issue.key}: ${message(error)}`, { failure: true }); }
 }
 
 function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
@@ -198,49 +209,63 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
   const project = projects.find((item) => item.id === issue.projectId);
   const editable = project?.capabilities.mutateIssues ?? false;
   const link = new URL(href({ workspace, issue: issue.key }), location.origin).href;
-  const items: Item[] = [
-    // Not from the issue's own view: it would only add a step to go Back over (P12-019).
-    ...(route.issue === issue.key || route.issue === issue.id ? [] : [{ label: "Open", run: () => { navigate({ ...route, issue: issue.key }); } }]),
-    { label: "Open in new tab", href: link },
-    ...(editable ? ([
+  // Five groups with a rule between them (R02-16): open, the properties, this place's own actions with copy and export,
+  // structure and files, then moving away and the trash. A group with nothing in it draws no rule.
+  const groups: Item[][] = [
+    [
+      // Not from the issue's own view: it would only add a step to go Back over (P12-019).
+      ...(route.issue === issue.key || route.issue === issue.id ? [] : [{ label: "Open", run: () => { navigate({ ...route, issue: issue.key }); } }]),
+      { label: "Open in new tab", href: link },
+    ],
+    editable ? [
       { label: "Change status…", kind: "status" }, { label: "Priority…", kind: "priority" }, { label: "Assignees…", kind: "assignees" },
       { label: "Labels…", kind: "labels" }, { label: "Milestone…", kind: "milestone" },
       { label: "Start date…", kind: "start" }, { label: "Due date…", kind: "due" },
-    ] satisfies Item[]) : []),
-    ...extra,
-    { label: "Copy key", run: () => { copy(issue.key, `Copied ${issue.key}.`); } },
-    { label: "Copy link", run: () => { copy(link, `Copied the link to ${issue.key}.`); } },
-    // Export sits in the issue's menu (ADR 0089).
-    { label: "Download as Markdown", run: () => { void download(workspace, issue); } },
-    ...(editable ? ([
+    ] : [],
+    [
+      ...extra,
+      { label: "Copy key", run: () => { copy(issue.key, `Copied ${issue.key}.`); } },
+      { label: "Copy link", run: () => { copy(link, `Copied the link to ${issue.key}.`); } },
+      // Export sits in the issue's menu (ADR 0089).
+      { label: "Download as Markdown", run: () => { void download(workspace, issue); } },
+    ],
+    editable ? [
       { label: issue.parentId ? "Change or clear parent…" : "Set parent…", kind: "parent" },
       { label: "Add relation…", kind: "relation" }, { label: "Attach files…", kind: "files" },
-      { label: "Move to project…", kind: "move" }, { label: "Move to trash…", kind: "trash" },
-    ] satisfies Item[]) : []),
+    ] : [],
+    editable ? [{ label: "Move to project…", kind: "move" }, { label: "Move to trash…", kind: "trash", danger: true }] : [],
   ];
 
   return <Menu label={`Actions for ${issue.key}`} at={at} trigger={trigger} onClose={onClose}>
-    {items.map((item) => item.href
-      ? <a key={item.label} role="menuitem" tabIndex={-1} href={item.href} target="_blank" rel="noopener noreferrer" draggable={false}
-        onClick={() => { onClose(true); }}>{item.label}</a>
-      : <button key={item.label} type="button" role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={item.checked} tabIndex={-1} onClick={() => {
-        if (item.kind) { onChoose(item.kind); return; }
-        onClose(true);
-        item.run?.();
-      }}>{item.label}</button>)}
+    {groups.filter((group) => group.length > 0).map((group, index) => <Fragment key={group[0]?.label}>
+      {index > 0 && <div role="separator" />}
+      {group.map((item) => item.href
+        ? <a key={item.label} role="menuitem" tabIndex={-1} href={item.href} target="_blank" rel="noopener noreferrer" draggable={false}
+          onClick={() => { onClose(true); }}>{item.label}</a>
+        : <button key={item.label} type="button" role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={item.checked} tabIndex={-1}
+          className={item.danger ? "danger" : undefined} onClick={() => {
+            if (item.kind) { onChoose(item.kind); return; }
+            onClose(true);
+            item.run?.();
+          }}>{item.label}</button>)}
+    </Fragment>)}
   </Menu>;
 }
 
 /**
  * A menu at a point (V12-5): kept on screen with its first item focused. Arrow keys, Home and End move through its
- * menuitem, menuitemradio and menuitemcheckbox children, Space picks one; Escape and Tab close it with `onClose(true)`
- * (the caller gives focus back) and a press outside it with `onClose(false)`. A press on `trigger` is left to the trigger.
+ * menuitem, menuitemradio and menuitemcheckbox children, a letter goes to the next item that starts with it, Space picks
+ * one; Escape and Tab close it with `onClose(true)` (the caller gives focus back) and a press outside it with
+ * `onClose(false)`. A press on `trigger` is left to the trigger. `className` is added to the menu's own `menu` class.
  */
-export function Menu({ label, at, trigger, onClose, children }: {
-  label: string; at: { x: number; y: number }; trigger: RefObject<HTMLElement | null>; onClose: (focus: boolean) => void; children: ReactNode;
+export function Menu({ label, at, trigger, onClose, className, children }: {
+  label: string; at: MenuPoint; trigger: RefObject<HTMLElement | null>; onClose: (focus: boolean) => void; className?: string; children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: at.x, top: at.y });
+  // A menu opened from inside a modal dialog belongs to it: the page behind is inert and painted under the top layer, so a
+  // menu in the body could be neither seen nor used there (request F4-2). Fixed positioning still measures from the window.
+  const [host] = useState<Element>(() => trigger.current?.closest("dialog[open]") ?? document.body);
 
   useLayoutEffect(() => {
     const menu = ref.current;
@@ -252,10 +277,15 @@ export function Menu({ label, at, trigger, onClose, children }: {
     const keep = () => {
       const now = button?.getBoundingClientRect();
       const area = visibleArea();
-      setPlace({
-        left: fit(at.x + (now && from ? now.left - from.left : 0), menu.offsetWidth, area.left + 4, area.right - 4),
-        top: fit(at.y + (now && from ? now.top - from.top : 0), menu.offsetHeight, area.top + 4, area.bottom - 4),
-      });
+      const width = menu.offsetWidth;
+      const height = menu.offsetHeight;
+      let left = at.x - (at.end ? width : 0) + (now && from ? now.left - from.left : 0);
+      let top = at.y + (now && from ? now.top - from.top : 0);
+      // A menu under its own button that would run past the bottom opens above the button, else beside it, so the button
+      // and the pointer on it stay uncovered (R02b-22).
+      const clear = at.anchored && now && top + height > area.bottom - 4 ? clearOf(now, width, height, area) : undefined;
+      if (clear) { left = clear.left ?? left; top = clear.top; }
+      setPlace({ left: fit(left, width, area.left + 4, area.right - 4), top: fit(top, height, area.top + 4, area.bottom - 4) });
     };
     keep();
     menu.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
@@ -290,14 +320,20 @@ export function Menu({ label, at, trigger, onClose, children }: {
       case " ": all[current]?.click(); break;
       // Tab leaves the menu from where it was opened, so the next stop follows the card or row.
       case "Tab": onClose(true); return;
-      default: return;
+      default: {
+        // Type-ahead: one printable key, no modifier, not typed into a field inside the menu.
+        if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
+        const found = typeAhead(all.map((item) => item.textContent), current, event.key);
+        if (found < 0) return;
+        go(found);
+      }
     }
     event.preventDefault();
     event.stopPropagation();
   }
 
-  return createPortal(<div ref={ref} role="menu" aria-label={label} className="menu" style={place} onKeyDown={keys}
-    onContextMenu={(event) => { event.preventDefault(); }}>{children}</div>, document.body);
+  return createPortal(<div ref={ref} role="menu" aria-label={label} className={className ? `menu ${className}` : "menu"} style={place} onKeyDown={keys}
+    onContextMenu={(event) => { event.preventDefault(); }}>{children}</div>, host);
 }
 
 const titles: Record<Kind, string> = {
@@ -384,7 +420,7 @@ function AssigneesForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   return <FieldForm issue={issue} onDone={onDone} now={(on) => listed(on.assigneeIds, people, "someone without access")} change={(on) => Promise.resolve(same(assignees, on.assigneeIds) ? undefined
     : [{ assigneeIds: assignees }, `Updated the assignees of ${issue.key}.`])}>
-    <Picker label="Assignees" options={people} selected={assignees} nameOf={() => "Person without access"} onChange={setAssignees} />
+    <Picker inline label="Assignees" options={people} selected={assignees} nameOf={() => "Person without access"} onChange={setAssignees} />
   </FieldForm>;
 }
 
@@ -393,7 +429,7 @@ function LabelsForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const options = labelOptions(useProjectLabels(issue.projectId).data);
   return <FieldForm issue={issue} onDone={onDone} now={(on) => listed(on.labelIds, options, "another label")} change={(on) => Promise.resolve(same(labels, on.labelIds) ? undefined
     : [{ labelIds: labels }, `Updated the labels of ${issue.key}.`])}>
-    <Picker label="Labels" options={options} selected={labels} onChange={setLabels} />
+    <Picker inline label="Labels" options={options} selected={labels} onChange={setLabels} />
   </FieldForm>;
 }
 
@@ -487,18 +523,15 @@ function Trash({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
  * by the move), the workflow it will follow, the status it keeps and what it loses (labels, milestone).
  */
 function Move({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
-  const { workspace, projects } = useScope();
-  const key = useKey();
+  const scope = useScope();
+  const { workspace, projects } = scope;
   const { issue, renew } = useCurrent(opened);
   const leave = useLeave(issue);
   const action = useAction();
   const targets = projects.filter((item) => item.id !== issue.projectId && item.capabilities.mutateIssues && !item.archivedAt);
   const [target, setTarget] = useState(targets[0]?.id ?? "");
   // A parent or children cannot come along: said before the move is confirmed, not after a refusal (P12-005).
-  const children = useQuery({
-    queryKey: key("issue", issue.id, "children"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: issue.id } }, signal })).items,
-  });
+  const children = useQuery(childrenRead(scope, issue.id));
   const [refused, setRefused] = useState(false);
   const detach = refused || Boolean(issue.parentId) || (children.data?.length ?? 0) > 0;
   const project = projects.find((item) => item.id === target);

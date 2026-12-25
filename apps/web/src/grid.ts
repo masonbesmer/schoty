@@ -27,3 +27,18 @@ export function adjust<T extends Box>(boxes: T[], index: number, delta: Partial<
   const next = { ...box, x: box.x + (delta.x ?? 0), y: box.y + (delta.y ?? 0), w: box.w + (delta.w ?? 0), h: box.h + (delta.h ?? 0) };
   return fits(boxes, index, next) ? boxes.with(index, next) : undefined;
 }
+
+/**
+ * Where the widget at `index` would land after the given deltas, for the marker shown while it is dragged: the same box as
+ * `adjust` gives when that place is free, else the nearest one inside the grid, marked as refused.
+ */
+export function landing(boxes: Box[], index: number, delta: Partial<Box>): { box: Box; free: boolean } | undefined {
+  const box = boxes[index];
+  if (!box) return undefined;
+  const moved = adjust(boxes, index, delta)?.[index];
+  if (moved) return { box: moved, free: true };
+  const between = (low: number, value: number, high: number) => Math.min(Math.max(value, low), high);
+  const w = between(1, box.w + (delta.w ?? 0), COLUMNS - box.x);
+  const h = between(1, box.h + (delta.h ?? 0), MAX_H);
+  return { box: { x: between(0, box.x + (delta.x ?? 0), COLUMNS - w), y: between(0, box.y + (delta.y ?? 0), MAX_Y), w, h }, free: false };
+}

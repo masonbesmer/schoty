@@ -136,7 +136,7 @@ test("P05-013, P05-016, P01-005, P06-009: an error is at its field, takes focus 
   const label = page.getByLabel("New label");
   for (const attempt of ["added", "refused"]) {
     await label.fill(`Focus ${run}`);
-    await page.getByRole("button", { name: "Add label" }).click();
+    await page.getByRole("button", { name: "Create label" }).click();
     if (attempt === "added") {
       await expect(page.locator("#announcer")).toContainText(`Added label Focus ${run}`);
       await expect(label).toBeFocused();
@@ -201,7 +201,9 @@ test("P07-012, P10-003, P09-015, P02-005: focus moves on when an action takes it
   await expect(page.locator("#announcer")).toHaveText(`Restored ${key}.`);
   await expect(restore).toBeFocused();
   await restore.click();
-  await expect(page.getByText("Trash is empty.")).toBeFocused();
+  // The empty state is one block (icon, the line, a sentence): focus goes to the block.
+  await expect(page.locator("#trash-empty")).toBeFocused();
+  await expect(page.locator("#trash-empty")).toContainText("Trash is empty.");
 
   await call(page, "POST", `/workspaces/${workspace}/projects/${project}/milestones`, { name: `Out ${run}` }, 201);
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=milestones`);
@@ -212,7 +214,7 @@ test("P07-012, P10-003, P09-015, P02-005: focus moves on when an action takes it
   await expect(milestone.getByRole("link")).toBeFocused();
 
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&filter=${encodeURIComponent(JSON.stringify({ kind: "priority", value: "high" }))}`);
-  await page.getByRole("button", { name: "Clear filters" }).click();
+  await page.locator(".view-head").getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("button", { name: "Filter", exact: true })).toBeFocused();
 
   // The phone's menu closes on the page chosen in it; focus goes to that page's heading.

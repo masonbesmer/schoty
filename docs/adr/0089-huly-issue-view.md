@@ -2,6 +2,7 @@
 
 - Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-13
+- Amended by — ADR 0191 (§7: transitions stay off until the blockers box is ticked; Create issue 32px)
 
 ## Context
 

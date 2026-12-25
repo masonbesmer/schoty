@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blank, plainText, sameDoc, sameText } from "./richtext.ts";
+import { blank, plainText, sameDoc, sameText, trimmed } from "./richtext.ts";
 
 const doc = (...content: object[]) => ({ type: "doc", content });
 
@@ -40,5 +40,19 @@ describe("plainText", () => {
       { type: "paragraph", content: [{ type: "text", text: "Hi " }, { type: "mention", attrs: { label: "Ava" } }, { type: "text", text: ", see " }, { type: "issueRef", attrs: { key: "ATL-1" } }] },
       { type: "codeBlock", content: [{ type: "text", text: "go test" }] },
     ))).toBe("Hi @Ava, see ATL-1\ngo test");
+  });
+});
+
+describe("trimmed", () => {
+  const p = (text?: string) => ({ type: "paragraph", ...(text !== undefined && { content: [{ type: "text", text }] }) });
+  it("drops the empty paragraphs at the end, which Enter or the editor left there (A17-4, R09b-3)", () => {
+    const list = { type: "bulletList", content: [{ type: "listItem", content: [p("One")] }] };
+    expect(trimmed(doc(p("Hi"), list, p(), { type: "paragraph", content: [{ type: "hardBreak" }] })).content).toEqual([p("Hi"), list]);
+    expect(sameText(trimmed(doc(p("Hi"), list, p())), trimmed(doc(p("Hi"), list)))).toBe(true);
+  });
+  it("keeps empty paragraphs between text, a last paragraph with text, and the document's other keys", () => {
+    expect(trimmed(doc(p("a"), p(), p("b"))).content).toEqual([p("a"), p(), p("b")]);
+    expect(trimmed({ type: "doc", schemaVersion: 1, content: [p("a"), p()] })).toEqual({ type: "doc", schemaVersion: 1, content: [p("a")] });
+    expect(trimmed(doc(p(), p())).content).toEqual([]);
   });
 });

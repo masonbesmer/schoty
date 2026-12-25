@@ -3,7 +3,8 @@
 - Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 - Amends — ADR 0005 (sanitizing: how a stored image is shown), ADR 0086 (the insert row's Attach)
-- Amended by — ADR 0117 (another issue's image pasted into text becomes its file name)
+- Amended by — ADR 0117 (another issue's image pasted into text becomes its file name); ADR 0191 (attachment rows: a 42
+  by 31.5px picture or a file tile)
 
 ## Context
 

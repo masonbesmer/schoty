@@ -16,10 +16,13 @@
 .issue-list .issue-rows > .issue-row:last-child { border-block-end: 0; }
 .issue-list .group-head { position: sticky; inset-block-start: 0; z-index: 1; min-block-size: 2.75rem; padding-inline: .5rem; border-radius: 0;
   background: var(--panel); border-block-end: 1px solid var(--line); }
-.issue-list .group-head h3 { margin: 0; font-size: var(--text-base); font-weight: 600; }
+.issue-list .group-head h3 { margin: 0; font-size: var(--text-lg); font-weight: 600; }
 .issue-list .group-toggle { gap: .5rem; min-block-size: max(2rem, var(--target)); padding-inline: .25rem .5rem; color: var(--ink); font-weight: 600; }
 .issue-list .group-toggle > .icon:first-child { inline-size: 14px; block-size: 14px; color: var(--faint); transition: rotate var(--fast) var(--ease); }
-.issue-list .group-toggle .count { color: var(--faint); font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
+.issue-list .group-toggle .count { color: var(--faint); font-size: var(--text-base); font-weight: 500; font-variant-numeric: tabular-nums; }
+/* A priority group's icon, in the colours of the rows: only urgent stands out (One Signal Rule). */
+.issue-list .group-toggle > .group-mark { flex: none; display: inline-grid; place-items: center; inline-size: 16px; color: var(--muted); }
+.issue-list .group-toggle > .group-mark.priority-urgent { color: var(--danger); }
 .issue-list .group-add { min-inline-size: max(1.75rem, var(--target)); min-block-size: max(1.75rem, var(--target)); margin-inline-start: auto; color: var(--faint); }
 .issue-list .group-add:hover { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) {
@@ -42,56 +45,84 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
    does not stretch a row's few properties across the screen. The header's dividers still span the panel; its contents and
    the list share the column's edges, so the row checkbox (shown on hover) lines up with the first toolbar button. Below the
    measure, both sit 16px from the panel's edges (the header's own inset) instead of the page's 2.5rem. Narrow pages match. */
+/* A page of issues says so itself (`data-list` on its section: "rows", or "table" for the wider measure below), so the
+   column is there from the first frame and stays through loading, a failure and an empty list; the header never moves. */
 @media (min-width: 651px) {
-  section:is(:has(> .view-head ~ :is(.issue-list, .skeleton-rows)), .epics-page, .milestones-page) {
+  section:is(:has(> .view-head ~ :is(.issue-list, .skeleton-rows)), [data-list], .epics-page, .milestones-page) {
     --list-measure: 72rem;
     /* Percentages resolve against this section (the containing block of the header and the list) where they are used. */
     --list-edge: max(calc(16rem / 14 - 2.5rem), calc((100% - var(--list-measure)) / 2));
   }
-  section:is(:has(> .view-head ~ :is(.issue-list, .skeleton-rows)), .epics-page, .milestones-page) > :not(.view-head, .bulk-dock, dialog, [popover]) { margin-inline: var(--list-edge); }
-  section:is(:has(> .view-head ~ :is(.issue-list, .skeleton-rows)), .epics-page, .milestones-page) > .view-head { padding-inline: calc(2.5rem + var(--list-edge)); }
+  section:is(:has(> .view-head ~ :is(.issue-list, .skeleton-rows)), [data-list], .epics-page, .milestones-page) > :not(.view-head, .bulk-dock, dialog, [popover]) { margin-inline: var(--list-edge); }
+  section:is(:has(> .view-head ~ :is(.issue-list, .skeleton-rows)), [data-list], .epics-page, .milestones-page) > .view-head { padding-inline: calc(2.5rem + var(--list-edge)); }
 }
 
 /* Rows (ADR 0165): two lines, roomy. The priority mark, then the title over a quieter line of key, status, type, the
-   title's context, labels and fields; dates and avatars sit flush right in fixed slots so they line up down the list. */
+   title's context, labels and fields; dates and avatars sit flush right in fixed slots so they line up down the list.
+   Text is at ADR 0186's sizes in every issue list (decision on R02-13): titles --text-lg, everything else --text-base,
+   and nothing in --faint. Each list keeps its own layout. */
+.issue-list { --faint: var(--muted); }
+/* Each row is its own stacking context: what it raises (its controls, over the title's stretched link) stays under the
+   sticky group and column headers instead of painting over them (R12-3). Menus and tooltips are in the top layer. */
+.issue-list .issue-row { isolation: isolate; }
 /* The title's link is the row's: it covers it, under the checkbox, the buttons and what has a tooltip of its own. */
 .issue-list .issue-row { position: relative; flex-wrap: nowrap; gap: .75rem; min-block-size: 3.75rem; padding: .625rem .75rem .625rem .5rem; }
 .issue-list .row-priority { inline-size: 1.25rem; }
 .issue-list .row-main { flex: 1 1 0; min-inline-size: 0; display: grid; gap: .1875rem; }
 .issue-list .row-title { display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; min-inline-size: 0; }
 .issue-list .row-title > a { display: block; min-inline-size: 0; min-block-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--ink); font-size: var(--text-base); font-weight: 500; line-height: 1.375rem; }
+  color: var(--ink); font-size: var(--text-lg); font-weight: 500; line-height: 1.5714rem; }
 .issue-list .row-title > a::after { content: ""; position: absolute; z-index: 1; inset: 0; }
 .issue-list .row-title > a:focus-visible { outline: none; }
 .issue-list .row-title > a:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -2px; }
 .issue-list .issue-row :is(.row-check, button) { position: relative; z-index: 2; }
 @media (hover: hover) { .issue-list .issue-row [data-tooltip]:not(a) { position: relative; z-index: 2; } }
 .issue-list .row-title > :not(a) { flex: none; }
+/* A selected row is tinted and edged (R02b-19); its checkbox is the cue that is not colour. Hover still shows, over the tint. */
+.issue-list .issue-row:has(> .row-check input:checked) { background: var(--accent-subtle); box-shadow: var(--current-bar); }
+@media (hover: hover) { .issue-list .issue-row:has(> .row-check input:checked):hover { background: linear-gradient(var(--hover), var(--hover)) var(--accent-subtle); } }
+@media (forced-colors: active) { .issue-list .issue-row:has(> .row-check input:checked) { outline: 1px solid Highlight; outline-offset: -1px; } }
+/* How to reorder the backlog: neither dragging nor Alt and an arrow key is there on a touch screen, so it is not shown. */
+@media (hover: none) { #backlog-help { display: none; } }
+/* Reordering the backlog by drag (R02b-11): the dragged row dims, and the row under the pointer shows a line at the edge
+   the drop goes to. A background image, so it survives forced colours and adds nothing to the row's size. */
+.issue-list .issue-row[data-dragging] { opacity: .5; }
+.issue-list .issue-row[data-drop] { background-image: linear-gradient(var(--accent), var(--accent)); background-repeat: no-repeat; background-size: 100% 2px; }
+.issue-list .issue-row[data-drop="before"] { background-position: 0 0; }
+.issue-list .issue-row[data-drop="after"] { background-position: 0 100%; }
+@media (forced-colors: active) { .issue-list .issue-row[data-drop] { background-image: linear-gradient(Highlight, Highlight); } }
 /* The sub line keeps to one line: items that do not fit drop whole onto a clipped second line instead of being cut. */
-.issue-list .row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .875rem; min-inline-size: 0; max-block-size: 1.25rem; overflow: hidden; position: relative; /* clips its hidden labels too */
-  color: var(--faint); font-size: var(--text-sm); line-height: 1.25rem; white-space: nowrap; }
-.issue-list .row-sub > * { flex: none; display: inline-flex; align-items: center; }
-.issue-list .issue-row .row-key { min-inline-size: 0; color: var(--muted); font-size: var(--text-sm); }
+.issue-list .row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .875rem; min-inline-size: 0; max-block-size: 1.4286rem; overflow: hidden; position: relative; /* clips its hidden labels too */
+  color: var(--faint); font-size: var(--text-base); line-height: 1.4286rem; white-space: nowrap; }
+/* Each a full line tall, so the key stays on the dates' line whether or not a label chip stands beside it. */
+.issue-list .row-sub > * { flex: none; display: inline-flex; align-items: center; min-block-size: 1.4286rem; }
+.issue-list .issue-row .row-key { min-inline-size: 0; color: var(--muted); font-size: var(--text-base); }
 .issue-list .row-type { gap: .25rem; color: var(--faint); }
 .issue-list .row-type .icon { inline-size: 14px; block-size: 14px; }
 .issue-list .row-lozenge .lozenge { line-height: 1.25; }
 .issue-list :is(.row-parent, .row-children) { color: var(--faint); font-variant-numeric: tabular-nums; }
 /* Labels are their colour dot and name, no outline: a row of pills read as clutter. */
 .issue-list .row-labels .label-chips { flex-wrap: nowrap; gap: .75rem; }
-.issue-list .row-labels .label-chip { padding: 0; border: 0; color: var(--faint); line-height: 1.25rem; }
+.issue-list .row-labels .label-chip { padding: 0; border: 0; color: var(--faint); line-height: 1.4286rem; }
+/* Labels the line has no room for stand in its "+n" (labelFit.ts); out of the flow and unseen, they can still be measured. */
+.issue-list .row-labels .label-chip.folded { position: absolute; visibility: hidden; }
+/* With no label before it the "+n" has their dot, so it does not read as more of the type or the key. */
+.issue-list .row-labels .label-chips:not(:has(.label-chip:not(.folded, .more))) > .label-chip.more::before { content: ""; }
 /* A custom field shown as a property (QA A17-4): its value, named for the tooltip and assistive tech. */
 .issue-list .row-field { max-inline-size: 12rem; overflow: hidden; text-overflow: ellipsis; }
 .row-field { white-space: nowrap; }
 /* Only urgent keeps the danger colour in a row; the other priorities are told apart by their icon (One Signal Rule). */
 .issue-list .row-priority > :is(.priority-high, .priority-medium, .priority-low) { color: var(--muted); }
-.issue-list .row-meta { flex: none; gap: 1rem; margin-inline-start: 0; font-size: var(--text-sm); color: var(--muted); }
+.issue-list .row-meta { flex: none; gap: 1rem; margin-inline-start: 0; font-size: var(--text-base); color: var(--muted); }
+.issue-list :is(.row-parent, .row-children, .blocked, .checklist, .lozenge, .label-chip, .row-move) { font-size: var(--text-base); }
 .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 5.5rem; text-align: end; font-variant-numeric: tabular-nums; }
+/* A date slot as wide as its text at this size. */
+.issue-list .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 6.5rem; }
 .row-meta .row-due.overdue { color: var(--danger); }
 .row-due.overdue .icon { inline-size: 14px; block-size: 14px; margin-inline-end: .25rem; vertical-align: -2px; }
 /* Wide enough for three overlapping avatars and a "+n", so a row with several assignees does not push its dates left. */
 .row-meta > :is(.avatars, .row-people) { min-inline-size: 5rem; justify-content: flex-end; }
 .row-people { display: inline-block; }
-.issue-list .avatar { inline-size: 1.75rem; block-size: 1.75rem; font-size: .7rem; }
 /* A row with no value in any slot keeps the slots' space but draws (and reads) nothing. */
 .row-meta:not(:has(> :not(:empty))) { visibility: hidden; }
 .row-meta .row-start:has(+ .row-due:empty)::after, .row-meta .row-start:empty::after { content: none; }
@@ -130,8 +161,9 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
   .issue-list[data-dates] .row-meta > :empty { display: none; }
   .issue-list[data-dates] .row-meta > :is(.avatars, .row-people) { min-inline-size: 0; margin-inline-start: auto; }
   .issue-list[data-dates] .row-meta:not(:has(> :not(:empty))) { display: none; }
-  /* Side by side the dates look alike, so here each says which it is. */
-  .issue-list[data-dates] .row-date-name { position: static; inline-size: auto; block-size: auto; overflow: visible; clip: auto; clip-path: none; color: var(--faint); }
+  /* Side by side the dates look alike, so here each says which it is; a late one by its clock and colour (its words stay for
+     assistive tech), which leaves the avatars room on a phone's line (REV2-9). */
+  .issue-list[data-dates] .row-meta > :not(.overdue) > .row-date-name { position: static; inline-size: auto; block-size: auto; overflow: visible; clip: auto; clip-path: none; color: var(--faint); }
   .issue-list[data-dates] .row-start::after { content: none; }
 }
 /* On a folded phone the title may take a second line before its ellipsis. */
@@ -166,12 +198,18 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .home-bucket-icon { display: inline-grid; place-items: center; color: var(--muted); }
 .home-bucket.overdue > h3, .home-bucket.overdue .home-bucket-icon { color: var(--danger); }
 .home-bucket.today .home-bucket-icon { color: var(--accent); }
-.home-bucket .issue-list .issue-rows > .issue-row:last-child { border-block-end: 0; }
+.home-bucket > .issue-list { margin-block-end: 0; }
 /* The side column is for recall, not triage: title and key only, so a row stays two lines. */
 .home-side .issue-list .row-meta { display: none; }
 
 /* Planning pages (ADR 0166): Epics and Milestones open with a one-line summary, then bordered groups with a lane head. */
-.plan-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding-block-start: .25rem; }
+.plan-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+/* The grid's gap is the space under the header, as on the Issues page. The header's pull into the page's padding (board.css,
+   `.view-head.top`) is the page's here: a grid keeps its children's margins inside, so its box would start lower than an
+   issue page's, which counts as a layout shift from tab to tab although nothing on it moves. */
+.plan-page > :is(.view-head, .view-head.top) { margin-block: 0; }
+.plan-page:has(> .view-head) { margin-block-start: -1.5rem; }
+@media (max-width: 650px) { .plan-page:has(> .view-head) { margin-block-start: -1rem; } }
 .plan-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.5rem; max-width: none; margin: 0; color: var(--muted); font-size: var(--text-md); font-variant-numeric: tabular-nums; }
 .plan-summary > span { display: inline-flex; align-items: center; gap: .375rem; }
 .plan-summary strong { color: var(--ink); font-weight: 600; }
@@ -185,7 +223,7 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .plan-group[open] > .plan-group-head { border-block-end: 1px solid var(--line); }
 .plan-group-head > .icon:first-child { inline-size: 14px; block-size: 14px; color: var(--faint); transition: rotate var(--fast) var(--ease); }
 .plan-group[open] > .plan-group-head > .icon:first-child { rotate: 90deg; }
-.plan-group-head .count { color: var(--faint); font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
+.plan-group-head .count { color: var(--muted); font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
 .plan-group-head:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .plan-group-head > .icon:first-child { transition: none; } }
 /* Settings › Projects draws the milestones in a panel, not the grid page: the same rhythm by margins. */
@@ -193,33 +231,36 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .panel > .plan-group + :is(.plan-group, button) { margin-block-start: 1rem; }
 .plan-empty { display: grid; justify-items: start; gap: .75rem; max-inline-size: 34rem; padding: 2rem 0; color: var(--muted); }
 .plan-empty p { margin: 0; }
-.plan-empty strong { display: block; margin-block-end: .25rem; color: var(--ink); font-size: var(--text-base); }
+.plan-empty strong { display: block; margin-block-end: .25rem; color: var(--ink); font-size: var(--text-base); font-weight: 600; }
 .plan-empty-icon { display: grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; border-radius: var(--radius-md); background: var(--lane); color: var(--muted); }
 
 /* Epics (ADR 0166): two-line rows, the whole row the title's link; progress at the right as a percentage, a bar and "done/total". */
 .epic-rows { container-type: inline-size; list-style: none; margin: 0; padding: 0; }
 .epic-row { position: relative; display: flex; align-items: center; gap: 1.5rem; min-block-size: 3.75rem; padding: .625rem 1rem; border-block-end: 1px solid var(--divider); }
 .epic-row:last-child { border-block-end: 0; }
-@media (hover: hover) { .epic-row:hover { background: var(--hover); --faint: var(--muted); } }
+@media (hover: hover) { .epic-row:hover { background: var(--hover); } }
 .epic-main { display: grid; gap: .25rem; flex: 1; min-inline-size: 0; }
-.epic-title { overflow: hidden; color: var(--ink); font-size: var(--text-base); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+.epic-title { overflow: hidden; color: var(--ink); font-size: var(--text-lg); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 .epic-title::after { content: ""; position: absolute; inset: 0; }
 .epic-title:hover { text-decoration: underline; }
 .epic-title:focus-visible { outline: none; }
 .epic-title:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -2px; }
-.epic-sub { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .75rem; margin: 0; color: var(--faint); font-size: var(--text-sm); }
-.epic-key { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.epic-sub { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .75rem; margin: 0; color: var(--muted); font-size: var(--text-base); }
+.epic-key { font-weight: 500; font-variant-numeric: tabular-nums; }
 .epic-due { display: inline-flex; align-items: center; gap: .25rem; font-variant-numeric: tabular-nums; }
 .epic-due.late { color: var(--danger); font-weight: 500; }
 .epic-due .icon { inline-size: 14px; block-size: 14px; }
 .epic-measure { display: grid; grid-template-columns: 3rem 11rem; align-items: center; column-gap: .75rem; flex: none; }
-.epic-percent { color: var(--ink); font-size: var(--text-md); font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
-.epic-progress { display: flex; align-items: center; gap: .625rem; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.epic-bar { flex: 1; block-size: 6px; border-radius: 999px; background: var(--divider); overflow: hidden; }
+.epic-percent { color: var(--ink); font-size: var(--text-base); font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
+/* The count keeps room for five characters ("12/20"), so every bar in a column has one length and one scale. */
+.epic-progress { display: grid; grid-template-columns: minmax(0, 1fr) minmax(5ch, max-content); align-items: center; column-gap: .625rem; color: var(--muted); text-align: end; font-size: var(--text-base); font-variant-numeric: tabular-nums; }
+/* The track of a progress bar: a light fill, so the done part stands out on it, inside an edge that shows how long it is. */
+.epic-bar, .milestone-track { background: var(--divider); box-shadow: inset 0 0 0 1px var(--control-line); }
+.epic-bar { block-size: 6px; border-radius: 999px; overflow: hidden; }
 .epic-bar > span { display: block; block-size: 100%; border-radius: inherit; background: var(--cat-done); }
-.epic-progress-none { flex: none; inline-size: 14.75rem; color: var(--faint); font-size: var(--text-sm); text-align: end; }
+.epic-progress-none { flex: none; inline-size: 14.75rem; color: var(--muted); font-size: var(--text-base); text-align: end; }
 @container (max-width: 40rem) { .epic-measure { grid-template-columns: 3rem 6.5rem; } .epic-progress-none { inline-size: auto; } }
-@container (max-width: 28rem) { .epic-row { gap: .75rem; } .epic-bar { display: none; } .epic-measure { grid-template-columns: auto auto; } }
+@container (max-width: 28rem) { .epic-row { gap: .75rem; } .epic-bar { display: none; } .epic-measure { grid-template-columns: 3rem minmax(5ch, max-content); } .epic-row .epic-progress { grid-template-columns: minmax(0, 1fr); } }
 
 /* One epic's page: the way back, then its name over the same facts as its row, and its progress. */
 .epic-back { margin: 0; }
@@ -238,23 +279,26 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 /* Milestones (ADR 0166): rows in an Open and a Released and closed group. Each row's name (a link to its issues) and dates,
    a bar of done and canceled issues with a marker at today and the days left, then quiet actions. The rows share the list's
    three columns (subgrid), so bars and actions line up down the list (A15-7, A17-14 g); below 44rem each row stacks. */
-.milestone-list { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 21rem); column-gap: 2rem; margin: 0; padding: 0;
+.milestone-list { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 2fr) minmax(13rem, 1fr) minmax(0, 21rem); column-gap: 2rem; margin: 0; padding: 0;
   list-style: none; border: 0; border-radius: 0; background: none; }
 .milestone-list > li.milestone-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: .5rem 2rem;
   min-block-size: 4.25rem; margin: 0; padding: .875rem 1rem; border: 0; border-block-end: 1px solid var(--divider); border-radius: 0; background: none; }
 .milestone-list > li.milestone-row:last-child { border-block-end: 0; }
-@media (hover: hover) { .milestone-list > li.milestone-row:hover { background: var(--hover); --faint: var(--muted); } }
+@media (hover: hover) { .milestone-list > li.milestone-row:hover { background: var(--hover); } }
 .milestone-list li.milestone-row p { margin: 0; }
 .milestone-head { display: grid; gap: .25rem; min-inline-size: 0; }
-.milestone-name { overflow: hidden; color: var(--ink); font-size: var(--text-base); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.milestone-name a { color: inherit; text-decoration: none; }
-.milestone-name a:hover { text-decoration: underline; }
+/* A long name (at most 100 characters) wraps rather than being cut: the row has the height, and nothing clips the link's focus
+   ring or its hit area (styles.css, .milestone-name). The link is a box of its own so that both follow every line of it.
+   `ul.milestone-list` outweighs the underline of links in `.records`. */
+.milestone-name { overflow-wrap: anywhere; color: var(--ink); font-size: var(--text-base); font-weight: 600; }
+ul.milestone-list .milestone-name a { display: inline-block; color: inherit; text-decoration: none; }
+ul.milestone-list .milestone-name a:hover { text-decoration: underline; }
 .milestone-name .muted { font-weight: 400; }
-.milestone-list li.milestone-row p.milestone-when { display: flex; flex-wrap: wrap; gap: .125rem .75rem; color: var(--faint); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.milestone-list li.milestone-row p.milestone-when { display: flex; flex-wrap: wrap; gap: .125rem .75rem; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .milestone-progress { display: grid; gap: .375rem; min-inline-size: 0; }
-.milestone-track { position: relative; display: flex; block-size: 8px; border-radius: 999px; background: var(--divider); }
-.milestone-track > span:not(.milestone-today) { block-size: 100%; }
-.milestone-track > span:first-child { border-start-start-radius: 999px; border-end-start-radius: 999px; }
+.milestone-track { position: relative; display: flex; block-size: 8px; border-radius: 999px; }
+/* What is done and canceled, cut to the track's rounded ends; the marker at today stands out of the track. */
+.milestone-parts { display: flex; inline-size: 100%; border-radius: inherit; overflow: hidden; }
 .milestone-done { background: var(--cat-done); }
 /* Canceled work counts toward closing but is not done: the done colour, faded. */
 .milestone-canceled { background: color-mix(in srgb, var(--cat-done) 35%, var(--divider)); }
@@ -266,22 +310,21 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .milestone-left .icon { inline-size: 14px; block-size: 14px; }
 /* Released and closed milestones are history: quieter names, no hover lift, a thinner bar. */
 .milestone-row.finished .milestone-name { color: var(--muted); font-weight: 500; }
-.milestone-row.finished .milestone-track { block-size: 4px; }
+.milestone-row.finished .milestone-track { block-size: 4px; background: color-mix(in srgb, var(--ink) 14%, transparent); box-shadow: none; /* too thin for an edge */ }
 .actions.milestone-actions { flex-wrap: nowrap; align-self: center; justify-content: flex-end; gap: .125rem; margin: 0; white-space: nowrap; }
 .milestone-actions :is(.milestone-release, .milestone-reopen) { justify-content: flex-start; min-inline-size: 5.75rem; }
-.milestone-actions :is(a, button) { display: inline-flex; align-items: center; min-block-size: 1.75rem; padding: 0 .5rem; border: 0; border-radius: var(--radius);
+.milestone-actions :is(a, button) { display: inline-flex; align-items: center; min-block-size: var(--target); padding: 0 .5rem; border: 0; border-radius: var(--radius);
   background: transparent; color: var(--muted); font-size: var(--text-md); font-weight: 500; text-decoration: none; cursor: pointer; }
 .milestone-actions :is(a, button):not(:disabled):hover { background: var(--hover); color: var(--ink); filter: none; }
 /* Release… takes the accent once every issue is done or canceled: the milestone is ready. */
-.milestone-actions .milestone-release.ready { color: var(--accent); }
-.milestone-actions .milestone-release.ready:not(:disabled):hover { background: var(--accent-subtle); color: var(--accent); }
-.milestone-actions .danger { color: var(--muted); }
-.milestone-actions .danger:not(:disabled):hover { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.milestone-actions .milestone-release.ready { color: var(--accent-text); }
+.milestone-actions .milestone-release.ready:not(:disabled):hover { background: var(--accent-subtle); color: var(--accent-text); }
+.milestone-actions .danger:is(:hover, :focus-visible):enabled { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 /* Edit and Delete wait for the row under a mouse; they keep their place, so nothing moves when they appear. */
 @media (hover: hover) and (pointer: fine) {
   .milestone-row:not(:hover, :focus-within) .milestone-more { opacity: 0; }
 }
-@media (pointer: coarse) { .milestone-actions :is(a, button) { min-block-size: var(--target); min-inline-size: var(--target); justify-content: center; } }
+@media (pointer: coarse) { .milestone-actions :is(a, button) { min-inline-size: var(--target); justify-content: center; } }
 @container (max-width: 44rem) {
   .milestone-list > li.milestone-row { grid-template-columns: minmax(0, 1fr); }
   .actions.milestone-actions { flex-wrap: wrap; justify-content: flex-start; margin-inline-start: -.5rem; }
@@ -289,17 +332,11 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 
 /* Table layout (ADR 0183, the project's Issues page): one line of properties a row, one column a property, named by a
    header row; the description's first words sit under the title. The page column widens to hold the columns.
-   Text is a step larger here than in other lists (ADR 0186): titles --text-lg, everything else --text-base, and nothing
-   in --faint. The layout is ADR 0183's; the columns are as much wider as their text. */
-@media (min-width: 651px) { section:has(> .view-head ~ :is(.issue-list, .skeleton-rows)[data-layout="table"]) { --list-measure: 104rem; } }
-.issue-list[data-layout="table"] { --faint: var(--muted); }
+   The text sizes are ADR 0186's, which every issue list now has (above). The layout is ADR 0183's; the columns are as
+   much wider as their text. */
+@media (min-width: 651px) { section:is([data-list="table"], :has(> .view-head ~ :is(.issue-list, .skeleton-rows)[data-layout="table"])) { --list-measure: 104rem; } }
 .issue-list[data-layout="table"] .issue-row { min-block-size: 2.75rem; padding-block: .375rem; }
-.issue-list[data-layout="table"] .issue-row .row-key { font-size: var(--text-base); }
 .issue-list[data-layout="table"] .issue-row > .row-key { flex: none; inline-size: 5.5rem; min-inline-size: 0; }
-.issue-list[data-layout="table"] .row-title > a { font-size: var(--text-lg); line-height: 1.5714rem; }
-.issue-list[data-layout="table"] .group-head h3 { font-size: var(--text-lg); }
-.issue-list[data-layout="table"] :is(.row-meta, .row-parent, .row-children, .blocked, .checklist, .lozenge, .label-chip, .row-move, .group-toggle .count) { font-size: var(--text-base); }
-.issue-list[data-layout="table"] .row-labels .label-chip { line-height: 1.4286rem; }
 .issue-list[data-layout="table"] .row-main { flex: 1 1 16rem; min-inline-size: 12rem; gap: 0; }
 .issue-list .row-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--faint); font-size: var(--text-base); line-height: 1.4286rem; }
 .issue-list .t-cell { flex: none; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-base); }
@@ -311,24 +348,57 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .issue-list .t-milestone { inline-size: 9.25rem; }
 .issue-list .t-field { inline-size: 9.25rem; }
 .issue-list .t-age { inline-size: 4.75rem; text-align: end; font-variant-numeric: tabular-nums; }
+/* The milestone and custom field columns give up width, down to 5rem each, before a row grows wider than its list: several
+   field columns beside every other column do not fit even a 1920px window at full width (seen with R02-1). */
+.issue-list :is(.t-milestone, .t-field) { flex: 0 1 auto; min-inline-size: 5rem; }
 .issue-list[data-layout="table"] .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 6.5rem; }
 .issue-list[data-layout="table"] .row-move { inline-size: 8.75rem; }
 .issue-list :is(.row-move-slot) { flex: none; inline-size: 8.75rem; }
 .issue-list .t-menu { flex: none; inline-size: var(--target); }
-/* The header row: column names over the cells, above the groups, staying in view with the group header under it. */
-.issue-list .row-table-head { position: sticky; inset-block-start: 0; z-index: 3; min-block-size: 2rem; padding-block: 0; border: 0 solid transparent; border-inline-width: 1px; background: var(--bg, var(--panel)); }
+/* The header row: column names over the cells, above the groups, staying in view with the group header under it. Its
+   height is one number, --table-head-size (on :root, so the page's scroll padding can use it too): the group headers stick
+   exactly under it, also on touch, where the row holds no control and so keeps its height (R02-2). */
+:root { --table-head-size: 2.75rem; }
+.issue-list .row-table-head { position: sticky; inset-block-start: 0; z-index: 3; block-size: var(--table-head-size); min-block-size: 0; padding-block: 0; border: 0 solid transparent; border-inline-width: 1px; background: var(--bg, var(--panel)); }
+.issue-list .row-table-head > .row-check { min-block-size: 0; }
+/* A flat list's rows have no group border to line up with (R02-10). */
+.issue-list:not(:has(.issue-group)) .row-table-head { border-inline-width: 0; }
 .issue-list .row-table-head:hover { background: var(--bg, var(--panel)); }
 .issue-list .row-table-head :is(.row-key, .row-main, .t-cell, .row-meta > *) { color: var(--faint); font: 600 var(--text-base) var(--body); letter-spacing: 0; }
 .issue-list .row-table-head .row-meta { visibility: visible; }
-.issue-list[data-layout="table"] .group-head { inset-block-start: 2rem; }
+.issue-list[data-layout="table"]:has(> .row-table-head) .group-head { inset-block-start: var(--table-head-size); }
 .bulk-bar:not(.bulk-dock) ~ .issue-list[data-layout="table"] .row-table-head { inset-block-start: var(--bulk-bar-size, 0px); }
-.bulk-bar:not(.bulk-dock) ~ .issue-list[data-layout="table"] .group-head { inset-block-start: calc(var(--bulk-bar-size, 0px) + 2rem); }
+.bulk-bar:not(.bulk-dock) ~ .issue-list[data-layout="table"]:has(> .row-table-head) .group-head { inset-block-start: calc(var(--bulk-bar-size, 0px) + var(--table-head-size)); }
+/* Keyboard focus is scrolled clear of the stuck column and group headers (R02b-9); with the bulk bar on top: styles.css. */
+html:has(.issue-list > .issue-group) { scroll-padding-block-start: calc(2.75rem + .5rem); }
+html:has(.issue-list[data-layout="table"] > .row-table-head) { scroll-padding-block-start: calc(var(--table-head-size) + 2.75rem + .5rem); }
+/* A column's lozenge and label chips sit on the row's text line (R02-17). */
+.issue-list .t-status .lozenge, .issue-list .t-labels .label-chip { vertical-align: middle; }
+/* The Updated age gives way while the Updated date property is shown: one value, one column (R02-19). */
+.issue-list[data-layout="table"][data-updated] .t-age:not(.t-created) { display: none; }
 /* Narrower lists drop columns from the least needed, a little sooner than at ADR 0183's text size so the title keeps its
    room; at the width where rows fold (52rem) the header goes too. */
 @container (max-width: 100rem) { .issue-list :is(.t-milestone, .t-field) { display: none; } }
 @container (max-width: 86rem) { .issue-list :is(.t-parent, .t-type) { display: none; } }
 @container (max-width: 72rem) { .issue-list :is(.t-labels, .t-created) { display: none; } }
 @container (max-width: 52rem) { .issue-list :is(.t-cell, .row-table-head) { display: none; } }
+/* A list that shows the start or updated date as well has 15rem more of dates in each row, so its columns go that much
+   sooner and the row never grows wider than the list (R02-1). */
+@container (max-width: 116rem) { .issue-list[data-dates] :is(.t-milestone, .t-field) { display: none; } }
+@container (max-width: 102rem) { .issue-list[data-dates] :is(.t-parent, .t-type) { display: none; } }
+@container (max-width: 88rem) { .issue-list[data-dates] :is(.t-labels, .t-created) { display: none; } }
+/* Custom fields shown as properties (R02b-10): where their columns are dropped, a row's values take the description's
+   two lines, each after its name, so a ticked property is never without effect. Rows without a value keep their description. */
+.issue-list .row-fields { display: none; flex-wrap: wrap; gap: 0 .875rem; min-inline-size: 0; max-block-size: 2.8571rem; overflow: hidden; color: var(--muted); font-size: var(--text-base); line-height: 1.4286rem; white-space: nowrap; }
+.issue-list .row-fields > .row-field { flex: none; max-inline-size: 100%; }
+@container (max-width: 100rem) {
+  .issue-list .row-fields { display: flex; }
+  .issue-list .row-fields ~ .row-excerpt { display: none; }
+}
+@container (max-width: 116rem) {
+  .issue-list[data-dates] .row-fields { display: flex; }
+  .issue-list[data-dates] .row-fields ~ .row-excerpt { display: none; }
+}
 /* Where the rows fold (52rem), the columns give way to ADR 0165's shape: the title leads, then one line (`.row-fold`,
    hidden while there are columns) of the key and what is set, with the dates and avatars at its end, then the
    description. No checkbox gutter: the row menu's Select starts a selection, and the checkboxes show while one is on. */
@@ -336,19 +406,21 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .issue-list .row-milestone { gap: .25rem; }
 .issue-list .row-milestone .icon { inline-size: 12px; block-size: 12px; }
 @container (max-width: 52rem) {
+  /* No column header here, so the group headers stick at the top (under the bulk bar, where that is at the top). */
+  .issue-list[data-layout="table"]:has(> .row-table-head) .group-head { inset-block-start: 0; }
+  .bulk-bar:not(.bulk-dock) ~ .issue-list[data-layout="table"]:has(> .row-table-head) .group-head { inset-block-start: var(--bulk-bar-size, 0px); }
   .issue-list[data-layout="table"] .issue-row > .row-key, .issue-list[data-layout="table"] .issue-row > .row-meta { display: none; }
   .issue-list[data-layout="table"] .row-fold { display: flex; align-items: center; gap: .75rem; min-inline-size: 0; }
-  .issue-list[data-layout="table"] .row-fold > .row-sub { flex: 1 1 0; max-block-size: 1.4286rem; font-size: var(--text-base); line-height: 1.4286rem; }
+  .issue-list[data-layout="table"] .row-fold > .row-sub { flex: 1 1 0; }
   .issue-list[data-layout="table"] .row-fold-meta { flex: none; display: inline-flex; align-items: center; gap: .625rem; color: var(--muted); font-size: var(--text-base); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .issue-list[data-layout="table"] .row-fold-meta .row-date-name { color: var(--faint); }
-  .issue-list[data-layout="table"] .row-fold-meta .avatar { inline-size: 1.25rem; block-size: 1.25rem; font-size: .6rem; }
+  .issue-list[data-layout="table"] .row-fold-meta .avatar { --avatar-size: var(--avatar-sm); }
   .issue-list[data-layout="table"] .row-main { flex: 1 1 0; min-inline-size: 0; gap: .125rem; }
   .issue-list[data-layout="table"] .issue-row { align-items: start; padding-block: .5rem; padding-inline: .75rem .25rem; }
   /* Every title starts at the row's edge: the priority mark sits after it, beside the row menu. */
   .issue-list[data-layout="table"] .issue-row > .row-check { order: -3; }
   .issue-list[data-layout="table"] .row-main { order: -2; }
   .issue-list[data-layout="table"] .row-priority { order: -1; margin-block-start: .1875rem; }
-  .issue-list[data-layout="table"] .row-priority:empty { display: none; }
   .issue-list[data-layout="table"] .row-fold-meta .row-due.overdue { color: var(--danger); }
   .issue-list[data-layout="table"]:not([data-selecting]) :is(.issue-row, .group-head) > .row-check { display: none; }
   .issue-list[data-layout="table"][data-moves] .row-move, .issue-list[data-layout="table"][data-moves] .row-check ~ .row-move { margin-inline-start: 0; }

@@ -43,8 +43,8 @@ export function emojiFor(query: string) {
   return wanted ? [...found.filter(whole), ...found.filter((emoji) => !whole(emoji))] : found;
 }
 
-/** Cells per row of the grid; insert-row.css draws the same number of columns. */
-const COLUMNS = 8;
+/** Cells per row of the grid as it is drawn: insert-row.css gives touch screens fewer, wider ones (R03b-19). */
+const columns = (grid: HTMLElement | null) => grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 1;
 
 /**
  * Search by name and a grid of emoji buttons. ArrowDown from the search goes into the grid, where the arrows, Home
@@ -61,7 +61,7 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
     grid.current?.querySelectorAll("button")[next]?.focus();
   };
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    const moves: Record<string, number> = { ArrowLeft: active - 1, ArrowRight: active + 1, ArrowUp: active - COLUMNS, ArrowDown: active + COLUMNS, Home: 0, End: shown.length - 1 };
+    const moves: Record<string, number> = { ArrowLeft: active - 1, ArrowRight: active + 1, ArrowUp: active - columns(grid.current), ArrowDown: active + columns(grid.current), Home: 0, End: shown.length - 1 };
     const target = moves[event.key];
     if (target === undefined) return;
     event.preventDefault();

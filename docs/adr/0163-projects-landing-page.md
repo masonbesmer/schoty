@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-20
+- Amended by — ADR 0189 (§1: New project is outlined; the page has a 72rem column)
 - Amends — ADR 0091 (rows: All projects), ADR 0133 (one design language)
 - Evidence — operator review of the workspace root ("needs polish"), 2026-12-20: four designs rendered on the dev
   fixture (a ledger table, richer cards, a keyboard launcher, and your work first); the operator chose "your work first"

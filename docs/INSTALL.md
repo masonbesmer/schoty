@@ -274,7 +274,7 @@ Any issue can also be downloaded as Markdown from its detail panel.
 Workspace owners and admins connect Git hosts under **Settings › Git**. Schoty reads from them; it writes only to create a branch when an administrator turns that on for a connection.
 
 1. GitHub: create a fine-grained personal access token limited to the repositories you want, with read-only **Contents**, **Pull requests**, and **Commit statuses** (Metadata is added automatically). A GitHub App installation with the same read permissions also works. GitLab: create a personal, group, or project access token with the `read_api` scope (Reporter role or higher on the projects).
-2. Under **Git connections**, choose the provider, paste the token and choose **Add connection**. For GitHub Enterprise Server enter its API URL (`https://ghe.example.lan/api/v3`); for self-managed GitLab, `https://gitlab.example.lan/api/v4`. The webhook URL and secret are shown once.
+2. Under **Git connections**, choose the provider, paste the token and choose **Create connection**. For GitHub Enterprise Server enter its API URL (`https://ghe.example.lan/api/v3`); for self-managed GitLab, `https://gitlab.example.lan/api/v4`. The webhook URL and secret are shown once.
 3. Under **Repositories**, add `owner/repo` (GitHub) or `group/subgroup/project` (GitLab), then tick the projects whose issues it should link to.
 
 The same steps are available over the API (`/api/v4/workspaces/{workspace}/git/…`, see the OpenAPI contract).

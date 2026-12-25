@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useDeferredValue, useRef, useState, type KeyboardEvent } from "react";
+import { useDeferredValue, useId, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { api, data } from "./api.ts";
-import { addDays, addMonths, dateAfter, isDay, monthPager } from "./dates.ts";
+import { addDays, addMonths, dateAfter, isDay, monthPager, outside } from "./dates.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { SelectPopup } from "./SelectPopup.tsx";
@@ -25,23 +25,41 @@ function weeksOf(month: string) {
  * The due date picker (ADR 0088): a 584px card over the dialog with a title and close button,
  * "Needs to be completed by this date" over a typed date, two months side by side (Sunday first, the second with the
  * month arrows; one month on a phone or in a short window) and Save. A click or Enter on a day picks it and closes; arrows move by day and week, Page Up/Down by
- * month; Save takes the typed date.
+ * month, Home and End to the ends of the week; Save takes the typed date.
+ *
+ * `min` and `max` are the other end of the issue's dates (R03c-9): the start date for a due date card, the due date for a
+ * start date card (`minName` / `maxName` say which, for the line under the typed date). Days outside them are muted and
+ * `aria-disabled` (still reachable with the arrow keys, and they say why), the typed field carries the bounds, and
+ * neither a day nor Save takes a date the server would refuse.
  */
-export function DuePopup({ value, onPick, close, title = "Due date", caption = "Needs to be completed by this date" }: {
+export function DuePopup({ value, onPick, close, title = "Due date", caption = "Needs to be completed by this date", min = "", max = "", minName = "start date", maxName = "due date" }: {
   value: string; onPick: (day: string) => void; close: () => void; title?: string; caption?: string;
+  min?: string | undefined; max?: string | undefined; minName?: string; maxName?: string;
 }) {
   const today = dateAfter(0);
-  const [focus, setFocus] = useState(value || today);
-  const [shownMonth, setShownMonth] = useState(firstOf(value || today));
+  const id = useId();
+  // The card opens on the value, else on today, else (today being out of bounds) on the nearest day that can be picked.
+  const start = value || (outside(today, min, max) === "before" ? min : outside(today, min, max) === "after" ? max : today);
+  const [focus, setFocus] = useState(start);
+  const [shownMonth, setShownMonth] = useState(firstOf(start));
   const [typed, setTyped] = useState(value);
+  // The day last pressed although it cannot be picked: its reason shows until another date is typed or pressed.
+  const [refused, setRefused] = useState("");
+  const wrong = outside(isDay(typed) ? typed : "", min, max) ?? outside(refused, min, max);
   // A date field hands over a five-digit year as typed (A04-1): the months follow, and Save takes, only a real date.
-  const valid = isDay(typed);
+  const valid = isDay(typed) && !outside(typed, min, max);
+  const bounds = [min && `No earlier than the ${minName}, ${formatDay(min)}`, max && `No later than the ${maxName}, ${formatDay(max)}`].filter(Boolean).join(". ");
+  const reason = wrong === "before" ? `Before the ${minName}, ${formatDay(min)}` : wrong === "after" ? `After the ${maxName}, ${formatDay(max)}` : bounds;
   const grid = useRef<HTMLDivElement>(null);
   const [page] = useState(monthPager);
   // One month where two do not fit side by side, or not in the height (P11-007).
   const single = useMedia("(max-width: 40rem), (max-height: 34rem)");
   const months = single ? [shownMonth] : [shownMonth, addMonths(shownMonth, 1)];
-  const pick = (day: string) => { onPick(day); close(); };
+  const pick = (day: string) => {
+    if (outside(day, min, max)) { setRefused(day); return; }
+    onPick(day);
+    close();
+  };
   const move = (day: string) => {
     // A day outside the months shown brings its month into view first, then takes focus.
     flushSync(() => {
@@ -53,7 +71,11 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
   };
   const keys = (event: KeyboardEvent) => {
     const paged = { PageUp: -1, PageDown: 1 }[event.key];
-    const next = paged ? page(focus, paged) : ({ ArrowLeft: addDays(focus, -1), ArrowRight: addDays(focus, 1), ArrowUp: addDays(focus, -7), ArrowDown: addDays(focus, 7) } as Record<string, string>)[event.key];
+    const weekday = new Date(`${focus}T00:00:00Z`).getUTCDay();
+    const next = paged ? page(focus, paged) : ({
+      ArrowLeft: addDays(focus, -1), ArrowRight: addDays(focus, 1), ArrowUp: addDays(focus, -7), ArrowDown: addDays(focus, 7),
+      Home: addDays(focus, -weekday), End: addDays(focus, 6 - weekday),
+    } as Record<string, string>)[event.key];
     if (!next) return;
     event.preventDefault();
     move(next);
@@ -64,11 +86,14 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
       <button type="button" className="due-close" aria-label="Close" title="Close" onClick={close}><CloseIcon /></button>
     </div>
     <div className="due-body">
-      <label className="due-label"><span>{caption}</span>
-        <input type="date" className="due-input" value={typed} max="9999-12-31" aria-invalid={typed !== "" && !valid}
-          onChange={(event) => { setTyped(event.target.value); if (isDay(event.target.value)) setShownMonth(firstOf(event.target.value)); }}
+      <div className="due-entry"><label className="due-label"><span>{caption}</span>
+        <input type="date" className="due-input" value={typed} min={min || undefined} max={max || "9999-12-31"} aria-invalid={typed !== "" && !valid}
+          aria-describedby={reason ? `${id}-reason` : undefined}
+          onChange={(event) => { setTyped(event.target.value); setRefused(""); if (isDay(event.target.value)) setShownMonth(firstOf(event.target.value)); }}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (valid) pick(typed); } }} />
       </label>
+      {/* One line, there from the start when the card has bounds, so saying why a date is refused moves nothing. */}
+      {reason && <p id={`${id}-reason`} className={wrong ? "due-reason refused" : "due-reason"} role="status">{reason}</p>}</div>
       <div className="due-months" ref={grid} onKeyDown={keys}>
         {months.map((month, at) => <div key={month} className="due-month">
           <div className="due-month-head">
@@ -81,11 +106,13 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
           <table role="grid" className="due-grid" aria-label={monthName(month)}>
             <thead><tr>{weekdays.map((day) => <th key={day} scope="col">{day}</th>)}</tr></thead>
             <tbody>{weeksOf(month).map((week) => <tr key={week[0]}>{week.map((day) => {
-              const outside = day.slice(0, 7) !== month.slice(0, 7);
-              return <td key={day}><button type="button" data-day={day} className={outside ? "other-month" : undefined}
-                tabIndex={!outside && day === focus ? 0 : -1} data-autofocus={!outside && day === focus ? true : undefined}
-                aria-label={longDate(day)} aria-pressed={day === value} aria-current={day === today ? "date" : undefined}
-                onFocus={() => { if (day !== focus) setFocus(day); }} onClick={() => { pick(day); }}>{Number(day.slice(8))}</button></td>;
+              const other = day.slice(0, 7) !== month.slice(0, 7);
+              const barred = outside(day, min, max);
+              return <td key={day}><button type="button" data-day={day} className={other ? "other-month" : undefined}
+                tabIndex={!other && day === focus ? 0 : -1} data-autofocus={!other && day === focus ? true : undefined}
+                aria-label={barred ? `${longDate(day)}, ${barred} the ${barred === "before" ? minName : maxName}` : longDate(day)} aria-disabled={barred ? true : undefined}
+                aria-pressed={day === value} aria-current={day === today ? "date" : undefined}
+                onFocus={() => { if (day !== focus) setFocus(day); }} onClick={() => { setRefused(""); pick(day); }}>{Number(day.slice(8))}</button></td>;
             })}</tr>)}</tbody>
           </table>
         </div>)}

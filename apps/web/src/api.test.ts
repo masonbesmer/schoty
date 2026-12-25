@@ -1,6 +1,6 @@
 import type { Problem } from "@schoty/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { APIError, message, safeNext, keepaliveFits } from "./api.ts";
+import { APIError, isRefusal, message, safeNext, keepaliveFits } from "./api.ts";
 
 const refused = (fieldErrors: Problem["fieldErrors"], title = "Check the issue fields.") =>
   new APIError(new Response(null, { status: 422 }), { type: "about:blank", title, status: 422, code: "validation_failed", requestId: "r", ...(fieldErrors && { fieldErrors }) });
@@ -34,6 +34,15 @@ describe("refusals name the field (A04-4)", () => {
   });
   it("falls back to the detail or title without field errors", () => {
     expect(message(refused(undefined, "Malformed request."))).toBe("Malformed request.");
+  });
+});
+
+describe("isRefusal (R03c-9)", () => {
+  it("is true only for what the server refuses as invalid", () => {
+    expect(isRefusal(new APIError(new Response(null, { status: 422 })))).toBe(true);
+    expect(isRefusal(new APIError(new Response(null, { status: 503 })))).toBe(false);
+    expect(isRefusal(new APIError(new Response(null, { status: 412 })))).toBe(false);
+    expect(isRefusal(new TypeError("Failed to fetch"))).toBe(false);
   });
 });
 

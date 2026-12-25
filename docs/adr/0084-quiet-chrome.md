@@ -2,6 +2,7 @@
 
 - Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-11
+- Amended by — ADR 0189 (a backlog drop lands on the drawn line; Save as view… is the foot of View options)
 
 ## Context
 

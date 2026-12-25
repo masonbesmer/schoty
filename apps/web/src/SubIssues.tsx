@@ -2,14 +2,15 @@ import { NavIcon, PriorityIcon, StatusIcon } from "@schoty/design-tokens";
 import { formatDateTime } from "./time.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState, type ReactNode } from "react";
-import { api, data, message } from "./api.ts";
-import { Avatars, DateText, TypeLabel } from "./Badges.tsx";
+import { Avatars, DateText, labelTone, TypeLabel } from "./Badges.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { shortDate } from "./dates.ts";
-import { Alert } from "./forms.tsx";
 import { StatusMark } from "./IssueRows.tsx";
 import { useNames } from "./IssueTable.tsx";
-import { priorityLabel, typeName, useKey, useMilestones, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
+import { childrenRead } from "./issueReads.ts";
+import { useLate } from "./late.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
+import { priorityLabel, typeName, useMilestones, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
 import { Popover } from "./Popover.tsx";
 import { usePreference } from "./prefs.ts";
 import { href, useRoute, type Route, follow } from "./route.ts";
@@ -30,7 +31,7 @@ function ToolPopover({ label, tooltip, icon, wide = false, children }: { label: 
   const button = useRef<HTMLButtonElement>(null);
   return <>
     <button ref={button} type="button" className="quiet subissues-tool" aria-label={label} {...tip(tooltip)} popoverTarget={`${id}-pop`}>{icon}</button>
-    <Popover id={`${id}-pop`} anchor={button} label={label} className={`head-pop${wide ? " wide" : ""}`}>{children}</Popover>
+    <Popover id={`${id}-pop`} anchor={button} label={label} className={`head-pop${wide ? " wide" : ""}`} align="end">{children}</Popover>
   </>;
 }
 
@@ -52,7 +53,7 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
     {props.has("type") && child.type !== "task" && <TypeLabel types={types} type={child.type} iconOnly />}
     <a className="subissue-title" href={href(target)} {...tip(child.title)} onClick={(event) => { follow(event, target); }}>{child.title}</a>
     <span className="subissue-props">
-      {props.has("labels") && child.labelIds.slice(0, 2).map((label) => <span key={label} className="subissue-pill subissue-label" {...tip(names.label(label))}>
+      {props.has("labels") && child.labelIds.slice(0, 2).map((label) => <span key={label} className="subissue-pill subissue-label" data-tone={labelTone(names.label(label))} {...tip(names.label(label))}>
         <span className="visually-hidden">Label: </span><span className="subissue-pill-text">{names.label(label)}</span></span>)}
       {props.has("labels") && extraLabels && <span className="subissue-pill subissue-label-more" {...tip(extraLabels)}>
         +{child.labelIds.length - 2}<span className="visually-hidden"> more labels: {extraLabels}</span></span>}
@@ -97,8 +98,8 @@ function GroupHead({ group, open, colors, controls, onToggle }: { group: SubGrou
  * device. While there are no children, editors get an "+ Add sub-issue" row (ADR 0089) and readers nothing.
  */
 export function SubIssues({ issue, project }: { issue: Issue; project?: Project | undefined }) {
-  const { workspace } = useScope();
-  const key = useKey();
+  const scope = useScope();
+  const { workspace } = scope;
   const id = useId();
   const add = useRef<HTMLButtonElement>(null);
   const [creating, setCreating] = useState(false);
@@ -111,17 +112,17 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   const order = parseOrder(orderPref);
   const grouping = parseGrouping(groupingPref);
   const props = parseProps(propsPref || undefined);
-  const children = useQuery({
-    queryKey: key("issue", issue.id, "children"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: issue.id } }, signal })).items,
-  });
+  const children = useQuery(childrenRead(scope, issue.id));
   const items = children.data ?? [];
   const names = useNames(items);
   const milestones = useMilestones(issue.projectId).data ?? [];
   const own = workflowStatus(useProjectTypes(issue.projectId).data, issue);
   const refresh = useRefresh();
   const dialog = creating && project && <CreateIssue project={project} parent={issue} returnFocus={() => add.current} onClose={() => { setCreating(false); }} />;
-  if (children.error && !children.data) return <Alert>{message(children.error)}</Alert>;
+  // An editor's empty list is the "Add sub-issue" row, which is as high as the line it takes over from.
+  const late = useLate("sub-issues", children, items.length === 0);
+  if (late && (children.isPending || children.isError || items.length > 0 || !project)) return late;
+  if (children.error && !children.data) return <LoadFailed inline what="The sub-issues" error={children.error} busy={children.isFetching} onRetry={() => children.refetch()} />;
   // With no children, one "+ Add sub-issue" row for editors (ADR 0089); nothing for readers.
   if (items.length === 0) return children.isPending || !project ? null : <div className="add-subissue">
     <button ref={add} type="button" className="quiet" onClick={() => { setCreating(true); }}><NavIcon name="plus" />Add sub-issue</button>

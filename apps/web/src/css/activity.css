@@ -5,7 +5,7 @@
 .activity-head h3 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: var(--text-base); font-weight: 600; }
 .activity-head h3 .icon { color: var(--muted); }
 /* The filter is a ghost button (BRD-12): muted text and a small chevron, shaded on hover; it keeps its name. */
-.activity-filter { display: inline-flex; align-items: center; gap: 6px; min-height: max(28px, var(--target)); min-inline-size: var(--hit); padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius);
+.activity-filter { display: inline-flex; align-items: center; gap: 6px; min-height: var(--target); min-inline-size: var(--hit); padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius);
   font-size: var(--text-md); font-weight: 500; color: var(--muted); }
 .activity-filter::after { content: ""; inline-size: 5px; block-size: 5px; margin-block-start: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
 .activity-filter[aria-expanded="true"] { background: var(--pressed); color: var(--ink); }
@@ -21,29 +21,36 @@
 .composer-box:has(.ProseMirror[data-keyboard-focus]:focus) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .composer-box > [role="status"] { margin: 0; padding: 12px 16px; }
 /* On a phone the icons keep to one line beside Send (P13-015). */
-@media (max-width: 30em) { .composer-box .insert-row { gap: 0; padding-inline-start: 4px; } .composer-box .insert-divider { margin-inline: 1px; } }
+@media (max-width: 30em) { .composer-box .insert-row { gap: 0; } .composer-box .insert-divider { margin-inline: 1px; } }
 /* The insert row sits at the bottom of the box; the send button ends that row. In a narrow column (a folded phone, or
    the issue's column beside an open sidebar) the icons wrap onto a second line rather than push the box wider than
    its column, and Send stays pinned to the box's last corner. */
-.composer-box .insert-row { flex-wrap: wrap; margin: 0; padding: 4px 48px 8px 12px; }
-.composer-send { position: absolute; inset-block-end: 8px; inset-inline-end: 8px; }
+.composer-box .insert-row { flex-wrap: wrap; margin: 0; padding: 4px calc(var(--target-lg) + 16px) 8px calc(16px - var(--insert-inset)); }
+.composer-end { position: absolute; inset-block-end: 8px; inset-inline-end: 8px; display: flex; align-items: center; gap: 4px; }
+.composer-end > .quiet { min-height: var(--target-lg); }
+/* A reply's Cancel stands beside its Send (R03b-17): the icons leave room for both, or, where the box is a phone's
+   width, for a row of their own under them. */
+.composer[data-reply] .composer-box .insert-row { padding-inline-end: calc(var(--target-lg) + 5.5rem); }
+@media (max-width: 30em) { .composer[data-reply] .composer-box .insert-row { padding-inline-end: 8px; padding-block-end: calc(var(--target-lg) + 8px); } }
 
-.icon-button { display: inline-grid; place-items: center; min-width: max(32px, var(--target)); min-height: max(32px, var(--target)); padding: 0; }
+.icon-button { display: inline-grid; place-items: center; min-width: var(--target-lg); min-height: var(--target-lg); padding: 0; }
 .icon-button:not(:disabled):is(:hover, :focus-visible) { color: var(--ink); }
 .composer-send:not(:disabled) { color: var(--accent); }
 
 .activity-list, .activity-list .replies, .activity-list .changes { list-style: none; margin: 0; padding: 0; }
 .activity-list .entry { position: relative; display: flex; gap: 12px; padding: 8px 12px; border-radius: var(--radius); }
 @media (hover: hover) { .activity-list .entry:hover:not(:has(.entry:hover)) { background: var(--hover); } }
-/* The author: the shared round .avatar at 28px, level with the name line (BRD-12). */
-.activity-list .entry-avatar { width: 28px; height: 28px; font-size: var(--text-xs); box-shadow: none; margin-block-start: -4px; }
+/* The author: the shared round avatar at its 28px size (.avatar.lg), level with the name line (BRD-12). */
+.activity-list .entry-avatar { box-shadow: none; margin-block-start: -4px; }
 .entry-main { flex: 1; min-width: 0; }
-.entry-head { margin: 0 0 4px; font-size: var(--text-sm); line-height: 20px; }
+/* The name line runs as wide as the text under it, not to the 65ch of a paragraph (R03-21). */
+.entry-head { max-width: none; margin: 0 0 4px; font-size: var(--text-sm); line-height: 20px; }
 /* A phone's name line keeps the name and the time (P13-015). */
 @media (max-width: 30em) { .entry-head .entry-said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .entry-head strong { margin-inline-end: 4px; font-size: var(--text-base); font-weight: 600; }
-.activity-list .changes li { display: flex; align-items: center; gap: 8px; min-height: 24px; }
-.activity-list .changes .icon { flex: none; color: var(--muted); }
+/* A change is 24px with its icon on the text's centre; when the text wraps the icon stays on its first line (R03b-26). */
+.activity-list .changes li { display: flex; align-items: flex-start; gap: 8px; min-height: 24px; padding-block: 2px; }
+.activity-list .changes .icon { flex: none; margin-block-start: calc((1lh - 16 * var(--px)) / 2); color: var(--muted); }
 /* An edit's changes read as one sentence that wraps like text, beside the icon (A04-1). */
 .activity-list .changes .change-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .activity-list .replies { margin-block-start: 8px; margin-inline-start: -12px; }
@@ -53,7 +60,7 @@
 .entry-tools { position: absolute; inset-block-start: calc(-12 * var(--px, 1px)); inset-inline-end: calc(12 * var(--px, 1px)); z-index: 1; display: flex; gap: 0;
   padding: calc(2 * var(--px, 1px)); border-radius: var(--radius); background: var(--raised-bg); box-shadow: var(--shadow-1); opacity: 0; }
 .entry:focus-within > .entry-tools, .entry:hover:not(:has(.entry:hover)) > .entry-tools, .entry-tools:has([aria-expanded="true"]) { opacity: 1; }
-.entry-tool { display: inline-grid; place-items: center; inline-size: max(calc(32 * var(--px, 1px)), var(--target)); min-width: 0; min-height: max(calc(32 * var(--px, 1px)), var(--target));
+.entry-tool { display: inline-grid; place-items: center; inline-size: var(--target-lg); min-width: 0; min-height: var(--target-lg);
   padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); }
 .entry-tool:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--ink); }
 .entry-tool:is(:hover, [aria-expanded="true"]) { background: var(--hover); filter: none; }
@@ -64,15 +71,18 @@
    room for them; the text below keeps the entry's full width (A15-10). */
 @media (hover: none) {
   .entry-tools { inset-block-start: calc(4 * var(--px, 1px)); inset-inline-end: calc(4 * var(--px, 1px)); opacity: 1; box-shadow: none; background: none; }
-  .entry:has(> .entry-tools) > .entry-main > .entry-head { min-height: calc(max(calc(32 * var(--px, 1px)), var(--target)) - 4px);
-    padding-inline-end: max(calc(32 * var(--px, 1px)), var(--target)); }
-  .entry:has(> .entry-tools > .entry-tool + .entry-tool) > .entry-main > .entry-head { padding-inline-end: calc(2 * max(calc(32 * var(--px, 1px)), var(--target))); }
+  .entry:has(> .entry-tools) > .entry-main > .entry-head { min-height: calc(var(--target-lg) - 4px);
+    padding-inline-end: var(--target-lg); }
+  .entry:has(> .entry-tools > .entry-tool + .entry-tool) > .entry-main > .entry-head { padding-inline-end: calc(2 * var(--target-lg)); }
 }
+
+/* Edit comment (R03b-16): as wide as a comment is read, so a table in it can be worked on. */
+.dialog.edit-comment { width: min(46rem, calc(100vw - 2rem)); }
 
 .clamp { position: relative; }
 .clamp-body:not([data-open]) { max-height: 12em; overflow: hidden; }
 .clamp[data-faded] .clamp-body { mask-image: linear-gradient(#000 50%, transparent); }
-.clamp-toggle { display: block; margin: -1.5rem auto 0; position: relative; padding: 4px 16px; border: 1px solid var(--control-line); border-radius: 16px;
+.clamp-toggle { display: block; margin: -1.5rem auto 0; position: relative; padding: 4px 16px; border: 1px solid var(--control-line); border-radius: var(--radius);
   background: var(--panel); color: var(--ink); font-size: var(--text-md); font-weight: 500; }
 .clamp:not([data-faded]) .clamp-toggle { margin-block-start: 4px; }
 /* The comment's More actions menu: a 16px icon, 8px, the label. */

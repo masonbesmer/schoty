@@ -1,10 +1,14 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import { APIError, api, check, data, message, pages, versionTag } from "../api.ts";
+import { announce } from "../announce.tsx";
+import { APIError, api, check, data, pages, versionTag } from "../api.ts";
 import { focusNext, focusSoon } from "../focus.ts";
-import { Alert, Form, FormError, val } from "../forms.tsx";
+import { Alert, CopyButton, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
+import { LoadFailed } from "../LoadFailed.tsx";
+import { PageLoading } from "../loading.tsx";
+import { ShownOnce } from "../ShownOnce.tsx";
 import { navigate, useRoute } from "../route.ts";
 import { Forbidden, StoredSelect, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
@@ -63,7 +67,7 @@ export const manifestProblems = (errors: { field: string; code: string; message?
 });
 /** A refusal of a whole project list empty or not: installing with no project means the plugin reads and receives nothing (A10-7). */
 const noProjectQuestion = (name: string, action: string) => ({ title: `${action} with no project?`,
-  detail: `${name} will not be able to read any project, and no events will be sent to it, until you give it a project.`, action });
+  detail: `${name} will not be able to read any project, and no events will be sent to it, until you give it a project.`, action, tone: "primary" as const });
 
 /** Field errors of a 422 answer, keyed by field (`config.name`, `projects`, `grant`, `endpoint`, …). */
 function fieldErrors(error: unknown): FieldErrors {
@@ -115,22 +119,25 @@ function ConfigFields({ schema, values, errors }: { schema: ConfigSchema; values
       if (property.type === "boolean") {
         input = <label className="check"><input type="checkbox" {...common} defaultChecked={current === true} /> {property.title}</label>;
       } else {
+        // The help sits in the label's grid, close under the control; the name comes from the title alone.
+        const named = { ...common, "aria-labelledby": `${fieldId}-label` };
         const control = property.enum
-          ? <StoredSelect {...common} required={required} defaultValue={typeof current === "string" ? current : ""}>
+          ? <StoredSelect {...named} required={required} defaultValue={typeof current === "string" ? current : ""}>
             {!required && <option value="">Not set</option>}
             {required && current === undefined && <option value="" disabled>Choose…</option>}
             {property.enum.map((option) => <option key={option} value={option}>{option}</option>)}
           </StoredSelect>
           : property.type === "number"
-            ? <input {...common} type="number" step="any" required={required} min={property.minimum} max={property.maximum}
+            ? <input {...named} type="number" step="any" required={required} min={property.minimum} max={property.maximum}
               defaultValue={typeof current === "number" ? current : ""} />
-            : <input {...common} required={required} minLength={property.minLength} maxLength={property.maxLength ?? 1000}
+            : <input {...named} required={required} minLength={property.minLength} maxLength={property.maxLength ?? 1000}
               defaultValue={typeof current === "string" ? current : ""} />;
-        input = <div className="field"><label htmlFor={fieldId}>{property.title}{required ? "" : " (optional)"}</label>{control}</div>;
+        input = <label className="field"><span id={`${fieldId}-label`}>{property.title}{required ? "" : " (optional)"}</span>{control}
+          {property.description && <span id={`${fieldId}-hint`} className="hint">{property.description}</span>}</label>;
       }
       return <div key={name}>
         {input}
-        {property.description && <p id={`${fieldId}-hint`} className="muted">{property.description}</p>}
+        {property.type === "boolean" && property.description && <p id={`${fieldId}-hint`} className="hint">{property.description}</p>}
         {error && <p id={`${fieldId}-error`} className="notice error">{error}</p>}
       </div>;
     })}
@@ -164,25 +171,20 @@ const chosenProjects = (fields: FormData) => fields.getAll("project").filter((v)
 const chosenGrant = (fields: FormData): Grant => val(fields, "grant") === "contributor" ? "contributor" : "viewer";
 
 function Secret({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState("");
   return <div>
     <p><strong>{label}</strong></p>
     <code className="one-time">{value}</code>
-    <button type="button" className="secondary" onClick={() => {
-      void navigator.clipboard.writeText(value).then(() => { setCopied("Copied"); }, () => { setCopied("Could not copy. Select the text and copy it."); });
-    }}>Copy {label.replace("Webhook", "webhook")}</button> {copied && <span>{copied}</span>}
+    <div className="actions"><CopyButton text={value}>Copy {label.replace("Webhook", "webhook")}</CopyButton></div>
   </div>;
 }
 
 /** One-time secrets after install or rotation. */
 function Secrets({ token, secret, onDone }: { token?: string | undefined; secret: string; onDone: () => void }) {
-  const ref = useFocusOnMount<HTMLDivElement>();
-  return <div className="notice" role="status" tabIndex={-1} ref={ref}>
-    <p><strong>Copy {token ? "these secrets" : "this secret"} into the plugin’s configuration now. {token ? "They" : "It"} won’t be shown again.</strong> Anyone who has {token ? "them" : "it"} can act as this plugin.</p>
+  return <ShownOnce key={secret} says={<><strong>Copy {token ? "these secrets" : "this secret"} into the plugin’s configuration now. {token ? "They" : "It"} won’t be shown again.</strong> Anyone who has {token ? "them" : "it"} can act as this plugin.</>}>
     {token && <Secret label="API token" value={token} />}
     <Secret label="Webhook secret" value={secret} />
-    <div className="actions"><button type="button" onClick={onDone}>Done, I stored {token ? "them" : "it"}</button></div>
-  </div>;
+    <div className="actions"><button type="button" className="secondary" onClick={onDone}>Done, I stored {token ? "them" : "it"}</button></div>
+  </ShownOnce>;
 }
 
 function ManifestFacts({ manifest, endpointHost }: { manifest: Manifest; endpointHost: string }) {
@@ -224,7 +226,8 @@ export function Plugins() {
     <section className="panel" aria-labelledby="plugins-title">
       <h2 id="plugins-title" tabIndex={-1}>Plugins</h2>
       <p className="muted">Plugins are external services. Each install gets its own service identity and API token, limited to the scopes and projects you approve, and receives signed webhooks with ids only.</p>
-      {list.error && <Alert>{message(list.error)}</Alert>}
+      {list.isPending && <PageLoading>Loading plugins…</PageLoading>}
+      {list.error && <LoadFailed inline what="The plugins" error={list.error} busy={list.isFetching} onRetry={() => list.refetch()} />}
       {installed && <Secrets token={installed.token} secret={installed.webhookSecret} onDone={() => {
         navigate({ workspace, settings: "plugins", item: installed.install.id });
         setInstalled(undefined);
@@ -243,8 +246,11 @@ export function Plugins() {
             onClick={() => { navigate({ workspace, settings: "plugins", item: item.id }); focusSoon("plugin-detail-title"); }}>Manage<span className="visually-hidden"> {item.manifest.name}</span></button></td>
         </tr>)}</tbody>
       </table></TableScroll>}
+      {/* One thing to finish at a time (R07b-9): an open plugin's settings are the page's forms, not the install. */}
+      {selected && !pasted && !installed && <button type="button" className="secondary" onClick={() => { navigate({ workspace, settings: "plugins" }); focusSoon("plugin-manifest"); }}>Install a plugin</button>}
     </section>
-    {!pasted && !installed && <section className="panel" aria-labelledby="plugin-install-title">
+    {/* Hidden, not gone, so that a pasted manifest is still there after a look at a plugin or a cancelled review (REV1-4). */}
+    {list.data && !installed && <section hidden={Boolean(selected ?? pasted)} className="panel" aria-labelledby="plugin-install-title">
       <h3 id="plugin-install-title">Install a plugin</h3>
       <Form action={action} submit={(fields) => {
         const text = val(fields, "manifest");
@@ -268,7 +274,7 @@ export function Plugins() {
         <label className="field"><span>Plugin manifest (JSON)</span>
           <textarea id="plugin-manifest" name="manifest" rows={10} required spellCheck={false} aria-describedby="plugin-manifest-help"
             aria-invalid={pasteError.text ? true : undefined} /></label>
-        <p id="plugin-manifest-help" className="muted">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
+        <p id="plugin-manifest-help" className="hint">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
         {pasteError.text && <div className="notice error" role="alert"><p>{pasteError.text}</p>
           {pasteError.problems.length > 0 && <ul>{pasteError.problems.map((text) => <li key={text}>{text}</li>)}</ul>}</div>}
         <FormError />
@@ -296,6 +302,7 @@ export function Plugins() {
             setPasted(undefined);
             setErrors({});
             setInstalled(created);
+            announce(`${review.manifest.name} installed.`);
             await refresh();
           } catch (error) {
             const refused = fieldErrors(error);
@@ -371,6 +378,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     setStale(true);
     throw new Error(`${name} was changed in another tab or by someone else, so nothing was done. Check it and try again.`);
   };
+  const configurable = Object.keys(install.manifest.configSchema.properties).length > 0;
   const patch = (body: components["schemas"]["PluginInstallPatch"], done: string) => {
     setNotice("");
     action.run(async () => {
@@ -432,19 +440,19 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     }}>
       <ConfigFields schema={install.manifest.configSchema} values={install.config} errors={errors} />
       <FormError />
-      {Object.keys(install.manifest.configSchema.properties).length > 0 && <button type="submit">Save settings</button>}
+      {configurable && <button type="submit" className="secondary">Save settings</button>}
     </Form>
     <Form key={`projects-${String(round)}`} action={action} submit={(fields) => {
       const save = () => { patch({ projects: chosenProjects(fields), grant: chosenGrant(fields) }, "Project access saved."); };
       if (chosenProjects(fields).length === 0) ask(noProjectQuestion(name, "Save project access"), save); else save();
     }}>
-      {projects.error && <Alert>{message(projects.error)}</Alert>}
+      {projects.error && <LoadFailed inline what="The projects" error={projects.error} busy={projects.isFetching} onRetry={() => projects.refetch()} />}
       <ProjectPicker projects={grantable} chosen={install.projects.map((p) => p.id)} grant={install.grant} errors={errors} />
       <FormError />
-      <button type="submit">Save project access</button>
+      <button type="submit" className={configurable ? "secondary" : undefined}>Save project access</button>
     </Form>
     <h4>Recent deliveries</h4>
-    {deliveries.error && <Alert>{message(deliveries.error)}</Alert>}
+    {deliveries.error && <LoadFailed inline what="The recent deliveries" error={deliveries.error} busy={deliveries.isFetching} onRetry={() => deliveries.refetch()} />}
     {deliveries.data?.length === 0 && <p className="muted">No deliveries yet.</p>}
     {deliveries.data && deliveries.data.length > 0 && <TableScroll label="Deliveries" cards><table className="issues">
       <caption className="visually-hidden">Recent deliveries of {name}</caption>

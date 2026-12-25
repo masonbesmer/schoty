@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agenda, datesText, isDay, shortDate } from "./dates.ts";
+import { agenda, datesText, isDay, outside, shortDate } from "./dates.ts";
 import { formatDay } from "./time.ts";
 
 describe("shortDate", () => {
@@ -85,5 +85,18 @@ describe("agenda (narrow calendar)", () => {
   it("keeps today and milestone days in the period even when empty, and skips the rest", () => {
     expect(days(agenda([], december, "2026-12-20", ["2026-12-24", "2027-01-02"]))).toEqual(["2026-12-20:", "2026-12-24:"]);
     expect(agenda([{ key: "F", dueDate: "2027-02-01" }], december, "2027-01-02")).toEqual([]);
+  });
+});
+
+describe("outside (the date card's bounds, R03c-9)", () => {
+  it("says on which side of the allowed days a day lies", () => {
+    expect(outside("2026-12-30", "2026-12-31", "")).toBe("before");
+    expect(outside("2027-01-15", "", "2026-12-31")).toBe("after");
+    expect(outside("2026-12-31", "2026-12-31", "2026-12-31")).toBeUndefined();
+  });
+  it("has no bound where none is given, and never refuses an empty date (Clear)", () => {
+    expect(outside("2026-12-30")).toBeUndefined();
+    expect(outside("2026-12-30", "", "")).toBeUndefined();
+    expect(outside("", "2026-12-31", "2027-01-01")).toBeUndefined();
   });
 });

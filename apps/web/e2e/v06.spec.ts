@@ -340,10 +340,10 @@ test("keyboard-only plugin install through the review screen; token and secret s
 
   const reviewed = page.getByRole("region", { name: "Review Hello plugin" });
   await expect(reviewed.getByRole("heading", { name: "Review Hello plugin" })).toBeFocused();
-  // Cancel returns to the manifest field; review again.
+  // Cancel returns to the manifest field, which keeps what was pasted; review again.
   await pressOn(page, reviewed.getByRole("button", { name: "Cancel" }));
   await expect(page.getByLabel("Plugin manifest (JSON)")).toBeFocused();
-  await page.keyboard.insertText(JSON.stringify(manifest));
+  await expect(page.getByLabel("Plugin manifest (JSON)")).toHaveValue(JSON.stringify(manifest));
   await pressOn(page, page.getByRole("button", { name: "Review plugin" }));
   await expect(reviewed.getByRole("heading", { name: "Review Hello plugin" })).toBeFocused();
   for (const fact of ["Example Publisher", "com.example.hello", "hello.example.com", "issues:read", "issues:write", "issue.created", "plugin.ping",

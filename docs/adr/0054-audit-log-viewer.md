@@ -2,6 +2,7 @@
 
 - Status — Accepted; actor naming amended by ADR 0098: instance administrators who are not members are named and marked on the organization route; ADR 0180 adds `targetName` and leaves refused sign-ins without an actor
 - Date — 2026-12-04
+- Amended by — ADR 0193 (audit rows: one line where there is room, shortened ids)
 
 ## Context
 

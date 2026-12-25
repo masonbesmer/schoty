@@ -138,6 +138,9 @@ export const namedLeaf = (node: IssueFilter): IssueFilter | undefined => node.ch
   ? node.children.map(namedLeaf).find(Boolean)
   : ["status", "type", "assignee", "label", "milestone", "epic", "custom-field"].includes(node.kind) ? node : undefined;
 
+/** What the conditions of a filter are about: the kinds of its leaves. */
+export const kindsIn = (node: IssueFilter): string[] => node.children ? node.children.flatMap(kindsIn) : [node.kind];
+
 const children = (node: IssueFilter) => node.kind === "and" ? node.children ?? [] : [node];
 
 /** Both filters, flattened into one "and" while it stays within the server's limit. */
@@ -175,6 +178,20 @@ export function chipsFromParam(param: string | undefined): Chip[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * A React key for each chip: its field and which one of that field it is, not its place in the bar. A new chip so keeps its
+ * open popover when its first value moves it into the URL, and an Epic chip, which the URL lists first, renames no other.
+ */
+export function chipKeys(chips: Pick<Chip, "field" | "id">[]): string[] {
+  const seen = new Map<string, number>();
+  return chips.map(({ field, id }) => {
+    const name = `${field}:${id ?? ""}`;
+    const nth = seen.get(name) ?? 0;
+    seen.set(name, nth + 1);
+    return `${name}:${String(nth)}`;
+  });
 }
 
 export function paramFromChips(chips: Chip[]): string | undefined {

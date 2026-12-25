@@ -4,29 +4,32 @@ import { flushSync } from "react-dom";
 import { Fragment, Suspense, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import "./css/activity.css";
 import "./css/code.css";
-import { CodeBlock } from "./CodeBlock.tsx";
 import { ActivityIcon, type ActivityIconName } from "./icons/activity.tsx";
-import { api, data, message, requestKey, versionTag } from "./api.ts";
+import { api, data, requestKey, versionTag } from "./api.ts";
 import { LazyEditor as CommentEditor } from "./chunk.tsx";
+import { UnknownAvatar } from "./Badges.tsx";
 import { ask } from "./confirm.tsx";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
 import { atLatest, imageSource, NotAttached, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
+import { activityRead, commentsRead, issueRead } from "./issueReads.ts";
+import { useLate } from "./late.tsx";
 import { priorityLabel, statusName, textDoc, useKey, useMentionable, useMilestones, usePeople, useProjectTypes, useScope, useUnnamed, type Issue } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
-import { formatDateTime, formatDay } from "./time.ts";
+import { dayIn, formatDateTime, formatDay, today } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
-import { blank, plainText, sameText } from "./richtext.ts";
+import { foldEdits } from "./historyLines.ts";
+import { blank, plainText, sameText, trimmed } from "./richtext.ts";
+import { RichView } from "./RichView.tsx";
 import { Loading } from "./loading.tsx";
-import { textColorName } from "@schoty/editor/colors";
+import { LoadFailed } from "./LoadFailed.tsx";
+import { initials } from "./initials.ts";
 
 type Comment = components["schemas"]["IssueComment"];
 type Entry = components["schemas"]["IssueActivity"];
-type ActivityPage = components["schemas"]["IssueActivityPage"];
-type CommentPage = components["schemas"]["CommentPage"];
 /** `attach`: the reader may change the issue, so the comment box offers Attach (A17-20). */
 type Capabilities = { comment: boolean; administer: boolean; attach?: boolean };
 type Filter = "all" | "comments" | "changes";
@@ -42,84 +45,12 @@ const phrases: Record<string, string> = {
   "attachment.canceled": "canceled an upload", "attachment.deleted": "deleted an attachment",
 };
 
-type Node = { type?: string; text?: string; attrs?: Record<string, unknown>; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: Node[] };
-const text = (value: unknown) => typeof value === "string" ? value : undefined;
-/** The editor's rule (isSafeHref), kept here so reading a comment does not load the editor. */
-const safeHref = (value: unknown) => {
-  if (typeof value !== "string" || value.length > 2048) return undefined;
-  try { return ["https:", "http:", "mailto:"].includes(new URL(value).protocol) ? value : undefined; } catch { return undefined; }
-};
-const UNAVAILABLE = "Unavailable reference";
-
-/**
- * Renders a stored comment without an editor: text with its marks, mentions as "@Name", and issue
- * references as chips with the title and status the server added for readers who may see them.
- */
-/** ADR 0085 alignment; anything but center or right is the default. */
-const align = (node: Node) => {
-  const side = node.attrs?.textAlign;
-  return side === "center" || side === "right" ? { textAlign: side } as const : undefined;
-};
-
-/** `issue`: whose attachments the document's images are (ADR 0108); without it they show as placeholders. */
+/** Stored rich text as read (RichView.tsx), with the workspace's addresses: `issue` is whose attachments its images are (ADR 0108). */
 export function RichText({ doc, issue }: { doc: RichTextDoc; issue?: string }) {
   const { workspace } = useScope();
-  const source = issue ? imageSource(workspace, issue) : () => undefined;
   const route = useRoute();
-  const render = (node: Node, at: number, code = false): ReactNode => {
-    const children = node.content?.map((child, index) => render(child, index, code || node.type === "codeBlock"));
-    switch (node.type) {
-      case "text": if (!code && node.text === UNAVAILABLE && !node.marks?.length) return <span key={at} className="issue-ref unavailable">{UNAVAILABLE}</span>;
-        return <Fragment key={at}>{(node.marks ?? []).reduce<ReactNode>((inner, mark) => {
-        if (mark.type === "bold") return <strong>{inner}</strong>;
-        if (mark.type === "italic") return <em>{inner}</em>;
-        if (mark.type === "strike") return <s>{inner}</s>;
-        if (mark.type === "code") return <code>{inner}</code>;
-        if (mark.type === "underline") return <u>{inner}</u>;
-        if (mark.type === "highlight") return <mark>{inner}</mark>;
-        if (mark.type === "subscript") return <sub>{inner}</sub>;
-        if (mark.type === "superscript") return <sup>{inner}</sup>;
-        const color = mark.type === "textStyle" ? text(mark.attrs?.color) : undefined;
-        if (color && /^#[0-9a-f]{6}$/iu.test(color)) return <span style={{ color }} data-text-color={textColorName(color)}>{inner}</span>;
-        const link = mark.type === "link" ? safeHref(mark.attrs?.href) : undefined;
-        return link ? <a href={link} target="_blank" rel="noopener noreferrer nofollow">{inner}</a> : inner;
-      }, node.text ?? "")}</Fragment>;
-      case "paragraph": return <p key={at} style={align(node)}>{children}</p>;
-      // A heading reads as one in the comment box and once posted, without entering the page's outline (A05-1).
-      case "heading": return <p key={at} style={align(node)} className="rich-heading" data-level={typeof node.attrs?.level === "number" ? node.attrs.level : 1}>{children}</p>;
-      case "inlineMath": return <code key={at}>{text(node.attrs?.latex) ?? ""}</code>;
-      case "blockMath": return <pre key={at}><code>{text(node.attrs?.latex) ?? ""}</code></pre>;
-      case "bulletList": return <ul key={at}>{children}</ul>;
-      case "orderedList": return <ol key={at}>{children}</ol>;
-      case "taskList": return <ul key={at} className="task-list">{children}</ul>;
-      case "listItem": return <li key={at}>{children}</li>;
-      case "taskItem": return <li key={at}><input type="checkbox" disabled checked={node.attrs?.checked === true} aria-label="Task item" /> {children}</li>;
-      case "blockquote": return <blockquote key={at}>{children}</blockquote>;
-      case "codeBlock": return <CodeBlock key={at} code={(node.content ?? []).map((child) => child.text ?? "").join("")} language={node.attrs?.language} />;
-      case "hardBreak": return <br key={at} />;
-      case "horizontalRule": return <hr key={at} />;
-      case "mention": return <span key={at} className="mention">@{text(node.attrs?.label) ?? "someone"}</span>;
-      case "issueRef": {
-        const key = text(node.attrs?.key) ?? "";
-        const title = text(node.attrs?.title);
-        const status = text(node.attrs?.statusName);
-        return <a key={at} className="issue-ref" href={href({ workspace, issue: key })} onClick={(event) => { follow(event, { ...route, issue: key }); }}>
-          <span className="issue-ref-key">{key}</span>{title && <> <span className="issue-ref-title">{title}</span></>}{status && <> <span className="issue-ref-status">{status}</span></>}
-        </a>;
-      }
-      case "image": {
-        // As the editor draws it (ADR 0108): the issue's attachment image, an https image as a link that is not loaded (A05-11).
-        const src = text(node.attrs?.src);
-        const alt = text(node.attrs?.alt);
-        const url = src === undefined ? undefined : source(src);
-        if (url) return <img key={at} className="schoty-image" src={url} alt={alt ?? ""} />;
-        if (src && /^https:/iu.test(src)) return <span key={at} className="image-placeholder">External image (not loaded) <a href={src} target="_blank" rel="noopener noreferrer nofollow">{src}</a></span>;
-        return <span key={at} className="muted">[Image{alt ? `: ${alt}` : ""}]</span>;
-      }
-      default: return children ? <Fragment key={at}>{children}</Fragment> : <span key={at} className="muted">[Unsupported content]</span>;
-    }
-  };
-  return <div className="rich-text">{(doc.content as Node[]).map((node, at) => render(node, at))}</div>;
+  return <RichView doc={doc} image={issue ? imageSource(workspace, issue) : undefined}
+    issueLink={(key) => ({ href: href({ workspace, issue: key }), onClick: (event) => { follow(event, { ...route, issue: key }); } })} />;
 }
 
 /** The author's own comment can be edited; the author or a project manager can delete it (as the server rules). */
@@ -135,7 +66,11 @@ const needsText = "A comment needs some text. To remove it, close this and choos
 const commentEdits = new Map<string, { doc: RichTextDoc; version: number; label: string; issue: string }>();
 holdUnsaved(() => commentEdits.size > 0, () => [...commentEdits.values()].map(({ doc, label, issue }) => ({ label, text: plainText(doc), issue })));
 
-function EditComment({ issue, comment, onClose, returnFocus }: { issue: Issue; comment: Comment; onClose: () => void; returnFocus: () => Element | null }) {
+/**
+ * The comment in the comment box's editor, with "@" suggestions of `people` and the insert row (without Attach: a file
+ * joins the issue, not an edit), in a dialog as wide as a comment is read (R03b-16).
+ */
+function EditComment({ issue, comment, people, onClose, returnFocus }: { issue: Issue; comment: Comment; people: Option[]; onClose: () => void; returnFocus: () => Element | null }) {
   const { workspace } = useScope();
   const resolveIssueKey = useIssueKeys();
   const ownsAttachment = useOwnImages(issue.id);
@@ -157,7 +92,7 @@ function EditComment({ issue, comment, onClose, returnFocus }: { issue: Issue; c
     if (action.busy || !commentEdits.has(comment.id)) { onClose(); return; }
     ask({ title: "Discard your changes?", detail: "What you changed in this comment is not saved.", action: "Discard" }, () => { commentEdits.delete(comment.id); onClose(); });
   };
-  return <Dialog title="Edit comment" returnFocus={returnFocus} onClose={close}>
+  return <Dialog title="Edit comment" className="edit-comment" returnFocus={returnFocus} onClose={close}>
     <Form onKeyDownCapture={enterSends} action={action} fieldset={false} submit={() => {
       void action.run(async () => {
         if (!body) { onClose(); return; }
@@ -181,7 +116,7 @@ function EditComment({ issue, comment, onClose, returnFocus }: { issue: Issue; c
     }}>
       <div className="field"><span>Comment</span>
         <Suspense fallback={<Loading>Loading editor…</Loading>}>
-          <CommentEditor doc={kept?.doc ?? comment.body ?? textDoc("")} label="Comment" autoFocus busy={action.busy} onChange={change} imageSource={imageSource(workspace, issue.id)}
+          <CommentEditor doc={kept?.doc ?? comment.body ?? textDoc("")} label="Comment" autoFocus insert people={people} busy={action.busy} onChange={change} imageSource={imageSource(workspace, issue.id)}
             ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey} />
         </Suspense>
       </div>
@@ -259,13 +194,6 @@ function enterSends(event: KeyboardEvent<HTMLFormElement>) {
   event.currentTarget.requestSubmit();
 }
 
-/** The document without the empty paragraphs at its end, which only Enter left there (A17-4). */
-const trimmed = (doc: RichTextDoc): RichTextDoc => {
-  const content = [...doc.content] as Node[];
-  while (content.length > 0 && content.at(-1)?.type === "paragraph" && (content.at(-1)?.content ?? []).every((node) => node.type === "hardBreak")) content.pop();
-  return { ...doc, content: content as RichTextDoc["content"] };
-};
-
 /**
  * The comment box (ADR 0086): the description editor with its insert row and a send button in one bordered box.
  * Enter sends and Shift+Enter breaks the line (`enterSends`). `parent` makes it a reply; with `onDone`, Cancel and posting close
@@ -294,7 +222,8 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
     if (blank(doc)) commentDrafts.delete(draft);
     else { commentDrafts.set(draft, doc); commentLabels.set(draft, `${parent ? "Reply" : "Comment"} on ${issue.key}`); }
   };
-  return <form className="composer" onKeyDownCapture={enterSends} onKeyDown={(event) => {
+  const cancel = onDone && (() => { commentDrafts.delete(draft); onDone(); });
+  return <form className="composer" data-reply={cancel && ""} onKeyDownCapture={enterSends} onKeyDown={(event) => {
     // Escape closes an empty reply box; with text it does nothing, so typed text is never lost. An IME composition keeps its Escape.
     if (event.key !== "Escape" || !onDone || !empty || event.nativeEvent.isComposing || document.querySelector(":popover-open:not(.tooltip, .toast)")) return;
     event.preventDefault();
@@ -324,24 +253,38 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
             imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
             issueRoute={(issueKey) => ({ ...route, issue: issueKey })} />
         </Suspense>
-        <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} aria-keyshortcuts="Enter" {...tip("Send (Enter)")}
-          disabled={empty || files.uploading}><ActivityIcon name="send" /></button>
+        {/* Cancel stands beside Send, the two ways to end a reply in one place (R03b-17). */}
+        <div className="composer-end">
+          {cancel && <button type="button" className="quiet" onClick={cancel}>Cancel</button>}
+          <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} aria-keyshortcuts="Enter"
+            {...tip(files.uploading ? "Send once the file is uploaded" : "Send (Enter)")} disabled={empty || files.uploading}><ActivityIcon name="send" /></button>
+        </div>
       </div>
-      {files.uploading && <p className="muted" role="status">Uploading. You can send the comment once the file is in it.</p>}
+      {/* The Attach button shows the upload (a spinner in place of its icon); the words are for a screen reader, so that
+          nothing under the box moves while a file is on its way (R03b-12). */}
+      <p className="visually-hidden" role="status">{files.uploading ? "Uploading. You can send the comment once the file is in it." : ""}</p>
       <NotAttached files={files.failed} />
       <Alert>{action.error}</Alert>
-      {onDone && <div className="actions"><button type="button" className="secondary" onClick={() => { commentDrafts.delete(draft); onDone(); }}>Cancel</button></div>}
     </fieldset>
   </form>;
 }
 
-const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "?";
-/** The author's initials in the shared round avatar (BRD-12), at the entry's 28px size; the name is beside it. */
+/** Names that stand for nobody the reader may be told of: a deleted comment's, the client's and the server's placeholders. */
+const UNNAMED = new Set(["", "Someone", "Name not shown"]);
+/**
+ * The author's initials in the shared round avatar (BRD-12), at the entry's 28px size; the name is beside it. A hidden
+ * author and a deleted comment get the person glyph, not initials made from a placeholder ("NN", "?": R03b-25).
+ */
 function Avatar({ name }: { name: string }) {
-  return <span className="avatar entry-avatar" aria-hidden="true">{initials(name)}</span>;
+  if (UNNAMED.has(name)) return <UnknownAvatar size="lg" className="entry-avatar" />;
+  return <span className="avatar lg entry-avatar" aria-hidden="true">{initials(name) || "?"}</span>;
 }
+/** "Dec 24, 6:05 AM", with the year when it is not this one, as the issue view writes its other dates (R03-16); the tooltip has the full date. */
 const stamp = (at: string) => <time dateTime={at} {...tip(formatDateTime(at))}>
-  {formatDateTime(at, { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</time>;
+  {formatDateTime(at, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(dayIn(at).slice(0, 4) !== today().slice(0, 4) && { year: "numeric" }) })}</time>;
+
+/** When a folded run of edits was made: its first and last minute, or the one minute they share. */
+const between = (first: string, last: string) => { const from = formatDateTime(first), to = formatDateTime(last); return from === to ? from : `${from} to ${to}`; };
 
 /** Long text stops at about eight lines under a fade, with "Show more" to read the rest. */
 function Clamp({ children }: { children: ReactNode }) {
@@ -351,7 +294,8 @@ function Clamp({ children }: { children: ReactNode }) {
   useEffect(() => {
     const element = body.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => { if (!element.hasAttribute("data-open")) setLong(element.scrollHeight > element.clientHeight + 1); });
+    // Before the paint of the frame it was measured in: the button would else appear a frame after the text.
+    const observer = new ResizeObserver(() => { if (!element.hasAttribute("data-open")) flushSync(() => { setLong(element.scrollHeight > element.clientHeight + 1); }); });
     observer.observe(element);
     return () => { observer.disconnect(); };
   }, []);
@@ -368,16 +312,7 @@ type Open = { kind: "edit" | "delete"; comment: Comment } | undefined;
  * the comment just posted included, is always there, and older pages are added on request. `items` are oldest first.
  */
 function useComments(issue: string, parent?: string, enabled = true) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const query = useInfiniteQuery({
-    queryKey: parent ? key("issue", issue, "comments", parent) : key("issue", issue, "comments"), enabled,
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page: CommentPage) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<CommentPage> => data(await api.GET("/workspaces/{workspace}/issues/{issue}/comments", {
-      params: { path: { workspace, issue }, query: { order: "newest", limit: 50, ...(parent && { parentId: parent }), ...(pageParam && { cursor: pageParam }) } }, signal,
-    })),
-  });
+  const query = useInfiniteQuery({ ...commentsRead(useScope(), issue, parent), enabled });
   return { ...query, items: (query.data?.pages.flatMap((page) => page.items) ?? []).reverse() };
 }
 
@@ -395,10 +330,12 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
   const allowed = rights(comment, user, can);
   const reply = replies && can.comment && !comment.deletedAt;
   const thread = useComments(issue.id, comment.id, replies);
+  const late = useLate("replies", thread, thread.items.length === 0);
   // A deleted comment keeps its place but not its author (ADR 0018): it is not "Someone left a comment".
   const name = comment.deletedAt ? "" : comment.authorName ?? "Someone";
   const author = comment.deletedAt ? "the deleted comment" : comment.authorId === user ? "You" : name;
-  const more = useMenuButton();
+  // The button ends the entry: its menu opens from that end, inside the column (R03b-27).
+  const more = useMenuButton({ end: true });
   const anchor = `comment-${comment.id}`;
   // A copied comment link (#comment-…) scrolls its comment into view once it is drawn, replies included.
   const self = useRef<HTMLLIElement>(null);
@@ -411,9 +348,10 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
         ? <p className="entry-head"><strong>Deleted comment</strong> <span className="muted">first left at {stamp(comment.createdAt)}; its text and author are no longer kept</span></p>
         : <p className="entry-head"><strong>{author}</strong> <span className="muted"><span className="entry-said">left a comment at </span>{stamp(comment.createdAt)}{comment.version > 1 && " · edited"}</span></p>}
       {!comment.deletedAt && comment.body && <Clamp><RichText doc={comment.body} issue={issue.id} /></Clamp>}
-      {thread.error && <Alert>{message(thread.error)}</Alert>}
-      {replies && thread.hasNextPage && <Older busy={thread.isFetchingNextPage} onClick={() => void thread.fetchNextPage()}>Show older replies<span className="visually-hidden"> to {author}</span></Older>}
-      {replies && thread.items.length > 0 && <ol className="replies" aria-label={`Replies to ${author}`}>
+      {late}
+      {!late && thread.error && <LoadFailed inline what="The replies" error={thread.error} onRetry={() => thread.refetch()} busy={thread.isFetching} />}
+      {replies && !late && thread.hasNextPage && <Older busy={thread.isFetchingNextPage} onClick={() => void thread.fetchNextPage()}>Show older replies<span className="visually-hidden"> to {author}</span></Older>}
+      {replies && !late && thread.items.length > 0 && <ol className="replies" aria-label={`Replies to ${author}`}>
         {thread.items.map((item) => <CommentItem key={item.id} issue={issue} comment={item} can={can} people={people} onOpen={onOpen} replies={false} />)}
       </ol>}
       {replying && <CommentForm issue={issue} parent={comment.id} label={`Reply to ${author}`} people={people} attach={can.attach}
@@ -430,7 +368,8 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
           <ActivityIcon name="edit" />Edit</button>}
         <button type="button" role="menuitem" tabIndex={-1} onClick={() => { more.close(true); copy(link, "Copied the link to the comment."); }}>
           <ActivityIcon name="link" />Copy link</button>
-        {allowed.remove && <button type="button" role="menuitem" tabIndex={-1} onClick={() => { more.close(false); onOpen({ kind: "delete", comment }); }}>
+        {allowed.remove && <div role="separator" />}
+        {allowed.remove && <button type="button" role="menuitem" tabIndex={-1} className="danger" onClick={() => { more.close(false); onOpen({ kind: "delete", comment }); }}>
           <ActivityIcon name="trash" />Delete</button>}
       </Menu>}
     </div>}
@@ -450,12 +389,7 @@ const fieldLabel: Record<string, string> = {
 
 /** The key of the issue an edit made the parent, from the cache the issue view shares; one the reader can't open stays unnamed. */
 function ParentKey({ id }: { id: string }) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const parent = useQuery({
-    queryKey: key("issue", id), retry: false,
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: id } }, signal })),
-  });
+  const parent = useQuery({ ...issueRead(useScope(), id), retry: false });
   return parent.data ? <strong>{parent.data.key}</strong> : <>another issue</>;
 }
 
@@ -497,25 +431,18 @@ const FIVE_MINUTES = 5 * 60_000;
  * issue events, so they match the audit log; one person's changes within five minutes share one header.
  */
 export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
-  const { workspace, user } = useScope();
-  const key = useKey();
+  const scope = useScope();
+  const { user } = scope;
   const id = useId();
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<Open>();
-  const menu = useMenuButton();
+  const menu = useMenuButton({ end: true });
   const people = usePeople([issue.projectId]);
   const unnamed = useUnnamed(issue.projectId);
   const types = useProjectTypes(issue.projectId).data;
   const options = useMentionable(issue.projectId);
   const comments = useComments(issue.id);
-  const history = useInfiniteQuery({
-    queryKey: key("issue", issue.id, "activity"),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page: ActivityPage) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<ActivityPage> => data(await api.GET("/workspaces/{workspace}/issues/{issue}/activity", {
-      params: { path: { workspace, issue: issue.id }, query: { order: "newest", limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
-    })),
-  });
+  const history = useInfiniteQuery(activityRead(scope, issue.id));
   const entries = (history.data?.pages.flatMap((page) => page.items) ?? []).reverse();
   const authors = new Map(comments.items.filter((c) => c.authorId && c.authorName).map((c) => [c.authorId ?? "", c.authorName ?? ""]));
   const fullName = (actor: string) => people.get(actor) ?? authors.get(actor) ?? unnamed("Someone");
@@ -579,7 +506,8 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
       </Menu>}
     </div>
     {can.comment && <CommentForm key={issue.id} issue={issue} label="Add a comment" people={options} attach={can.attach} />}
-    {error && <Alert>{message(error)}</Alert>}
+    {error && <LoadFailed inline what="Activity" error={error} busy={comments.isFetching || history.isFetching}
+      onRetry={() => { if (comments.error) void comments.refetch(); if (history.error) void history.refetch(); }} />}
     {(comments.isPending || history.isPending) && <Loading className="muted">Loading activity…</Loading>}
     <ol ref={list} className="activity-list" aria-label={label}>
       {shown.map((row) => "comment" in row
@@ -587,10 +515,14 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
         : <li key={row.id} className="entry change-group">
           <Avatar name={fullName(row.group.actorId)} />
           <div className="entry-main">
-            <p className="entry-head"><strong>{row.group.actorId === user ? "You" : fullName(row.group.actorId)}</strong> <span className="muted"><span className="entry-said">at </span>{stamp(row.at)}</span></p>
+            <p className="entry-head"><strong>{row.group.actorId === user ? "You" : fullName(row.group.actorId)}</strong> <span className="muted"><span className="entry-said">made changes at </span>{stamp(row.at)}</span></p>
             <ul className="changes">
-              {row.group.entries.map((entry) => <li key={entry.id} className="history" data-kind={entry.kind} data-version={entry.version} data-actor={entry.actorId}
-                data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} /><span className="change-text">{change(entry, names)}</span></li>)}
+              {/* A run of description saves is one line (R03b-15): the newest save, with how many it stands for in data-count. */}
+              {foldEdits(row.group.entries).map(({ entry, count, first }) => <li key={entry.id} className="history" data-kind={entry.kind} data-version={entry.version}
+                data-actor={entry.actorId} data-at={entry.occurredAt} data-count={count > 1 ? count : undefined}>
+                <ActivityIcon name={changeIcon(entry.kind)} />
+                <span className="change-text">{change(entry, names)}{count > 1 && <span className="muted" {...tip(between(first, entry.occurredAt))}> · {count} times</span>}</span>
+              </li>)}
             </ul>
           </div>
         </li>)}
@@ -599,9 +531,9 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
       focusFrom.current = shown.length;
       for (const load of more) void load();
     }}>Show older {filter === "comments" ? "comments" : filter === "changes" ? "changes" : "activity"}</Older>}
-    {filter === "changes" && entries.length === 0 && !history.isPending && <p className="muted">No changes yet.</p>}
+    {filter === "changes" && entries.length === 0 && !history.isPending && !history.error && <p className="muted">No changes yet.</p>}
     {filter === "comments" && comments.data && comments.items.length === 0 && <p className="muted">No comments yet.</p>}
-    {open?.kind === "edit" && <EditComment issue={issue} comment={open.comment} onClose={close} returnFocus={returnFocus} />}
+    {open?.kind === "edit" && <EditComment issue={issue} comment={open.comment} people={options} onClose={close} returnFocus={returnFocus} />}
     {open?.kind === "delete" && <DeleteComment issue={issue} comment={open.comment} onClose={close} returnFocus={returnFocus} />}
   </section>;
 }

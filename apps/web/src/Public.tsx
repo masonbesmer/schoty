@@ -20,6 +20,10 @@ export function publicSource(path: string): string | undefined {
   return token ? `/api/v4/public/boards/${token}` : undefined;
 }
 
+/** The browser tab of a public page: the board, or what came of the link (R08b-4). */
+export const publicTitle = (state: { kind: "ok"; board: Pick<Board, "name"> } | { kind: Exclude<State["kind"], "ok"> }) =>
+  `${state.kind === "ok" ? state.board.name : state.kind === "not-found" ? "Board not found" : "Public board"} · Schoty`;
+
 /**
  * Anonymous public board (ADR 0052). No app shell, session, realtime or cookies:
  * the only request is the public projection, sent without credentials.
@@ -40,7 +44,8 @@ export function PublicBoardPage({ source }: { source: string | undefined }) {
     }).catch(() => { if (!request.signal.aborted) setState({ kind: "error" }); });
     return () => { request.abort(); };
   }, [source, retry]);
-  useEffect(() => { document.title = state.kind === "ok" ? `${state.board.name} · Schoty` : "Schoty"; }, [state]);
+  const title = publicTitle(state);
+  useEffect(() => { document.title = title; }, [title]);
 
   const again = () => {
     setState({ kind: "loading" });
@@ -63,7 +68,9 @@ export function PublicBoardPage({ source }: { source: string | undefined }) {
         state.board.layout === "board" ? <Columns board={state.board} /> : <List board={state.board} />}
     </>;
   }
-  return <main className="public-page" id="main-content">{content}{state.kind === "ok" && <p className="muted public-foot">Shared read-only with Schoty.</p>}</main>;
+  return <main className="public-page" id="main-content">{content}{state.kind === "ok" && <p className="muted public-foot">Shared read-only with Schoty.</p>}
+    {/* Whose page this is, for a reader without the board: at the foot, where the board says it, so the heading stays in place. */}
+    {state.kind !== "ok" && state.kind !== "loading" && <p className="public-foot"><span className="brand"><span className="mark" aria-hidden="true">S</span>Schoty</span></p>}</main>;
 }
 
 const label: Record<string, string> = { key: "Key", status: "Status", priority: "Priority", labels: "Labels", startDate: "Start", dueDate: "Due", assignees: "Assignees" };

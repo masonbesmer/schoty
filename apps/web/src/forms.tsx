@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type SubmitEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { APIError, message } from "./api.ts";
+import { whenHere } from "./route.ts";
 import { actionRuns, around, focusLost, settle, trigger } from "./focus.ts";
 
 /** Why an action failed: the text, the fields it is about (names, or the control itself) and the form it was run from. */
@@ -64,7 +65,8 @@ export function useAction() {
     setBusy(true);
     setFailure(undefined);
     try { await action(); } catch (reason) { setFailure(failureOf(reason, form)); }
-    finally { ended(); setBusy(false); }
+    // A page that opens with this action's end is not there yet: the form it was sent from stays till then, and must not be sent twice (Y3-C2).
+    finally { ended(); whenHere(() => { setBusy(false); }); }
   }
   return {
     id, busy, failure, error: failure && !failure.form ? failure.text : "", run,

@@ -58,9 +58,9 @@ function useCardSave(issue: Issue) {
           return heading;
         });
       }
-      if ("conflict" in outcome) { announce(`Someone else changed ${issue.key}, so its ${what} was not saved. The board has been refreshed.`); void refresh(); }
+      if ("conflict" in outcome) { announce(`Someone else changed ${issue.key}, so its ${what} was not saved. The board has been refreshed.`, { failure: true }); void refresh(); }
       else announce(`Saved the ${what} of ${issue.key}.`);
-    }, (error: unknown) => { announce(`Could not save the ${what} of ${issue.key}: ${message(error)}`); });
+    }, (error: unknown) => { announce(`Could not save the ${what} of ${issue.key}: ${message(error)}`, { failure: true }); });
   };
 }
 
@@ -109,12 +109,12 @@ export function CardButtons({ issue, editable, priority, milestone: showMileston
       <NavIcon name="milestones" /><span className="card-button-text">{milestone ?? "Milestone"}</span>
     </PopButton>}
     {dates && issue.startDate && <PopButton issue={issue.key} name="Start date" textNamed className="card-button card-date" editable={editable}
-      popup={(close) => <DuePopup title="Start date" caption="Work starts on this date" value={issue.startDate ?? ""} close={close}
+      popup={(close) => <DuePopup title="Start date" caption="Work starts on this date" value={issue.startDate ?? ""} max={issue.dueDate ?? ""} close={close}
         onPick={(value) => { if (value !== issue.startDate) send({ startDate: { value: value || null } }, "start date"); }} />}>
       <DateIcon /><DateText prefix="Start " value={issue.startDate} />
     </PopButton>}
     {dates && issue.dueDate && <PopButton issue={issue.key} name="Due date" textNamed className={late ? "card-button card-date overdue" : "card-button card-date"} editable={editable}
-      popup={(close) => <DuePopup value={issue.dueDate ?? ""} close={close}
+      popup={(close) => <DuePopup value={issue.dueDate ?? ""} min={issue.startDate ?? ""} close={close}
         onPick={(value) => { if (value !== issue.dueDate) send({ dueDate: { value: value || null } }, "due date"); }} />}>
       {late ? <NavIcon name="clock" /> : <DateIcon />}<DateText prefix={late ? "Overdue, " : "Due "} tooltip={late ? "Overdue, due" : undefined} value={issue.dueDate} />
     </PopButton>}

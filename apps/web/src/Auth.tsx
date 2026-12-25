@@ -63,7 +63,7 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
   return <AuthFrame title={mfa ? "Verify your sign-in" : "Sign in"}>
     <Alert>{ssoError && (Object.hasOwn(ssoErrors, ssoError) ? ssoErrors[ssoError] : "Single sign-on could not be completed.")}</Alert>
     <Alert>{action.error}</Alert>
-    {query.get("reset") === "1" && <p role="status">Password updated. Sign in with your new password.</p>}
+    {query.get("reset") === "1" && <p role="status" className="notice">Password updated. Sign in with your new password.</p>}
     {!mfa && Object.hasOwn(loginNotices, query.get("notice") ?? "") && <p role="status" className="notice">{loginNotices[query.get("notice") ?? ""]}</p>}
     {user && <p><a href={next}>Continue as {user.displayName}</a></p>}
     {mfa ? <>

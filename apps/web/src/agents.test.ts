@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalExpiry, repeatsCall, runDuration, runOutcome, runStart, visibleText, type AgentRun, type Approval } from "./agents.ts";
+import { approvalExpiry, byExpiry, cancelEffect, decisionLabel, repeatsCall, runDuration, runOutcome, runStart, runTone, visibleText, type AgentRun, type Approval } from "./agents.ts";
 
 const run = (over: Partial<AgentRun>): AgentRun => ({
   id: "r", projectId: "p", issueId: "i", issueKey: "ATL-120", issueTitle: "Search", agentProfileId: "a", agentName: "Coder", avatarColor: "#000",
@@ -30,11 +30,53 @@ describe("runOutcome", () => {
     expect(runOutcome(run({ state: "failed" }))).toBe("Stopped with an error.");
     expect(runOutcome(run({ state: "canceled" }))).toBe("Stopped before it started.");
   });
+  it("gives a cancelled run a length only when its work began", () => {
+    const stage = { id: "s1", name: "Stage", capability: "coding", approval: false, attempts: 0 } as const;
+    const canceled = { state: "canceled", finishedAt: "2026-12-18T17:40:08Z" } as const;
+    expect(runOutcome(run({ ...canceled, stages: [{ ...stage, state: "pending" }] }))).toBe("Stopped before it started.");
+    expect(runOutcome(run({ ...canceled, stages: [{ ...stage, state: "canceled", startedAt: "2026-12-18T17:40:03Z" }] }))).toBe("Stopped after 5s.");
+  });
   it("tells a waiting run what it waits for", () => {
     expect(runOutcome(run({ state: "waiting_approval" }))).toContain("answers below");
     expect(runOutcome(run({ state: "waiting_approval" }), "decide")).toContain("decides below");
     expect(runOutcome(run({ state: "waiting_approval" }), "wait")).toBe("Paused until a project contributor decides.");
     expect(runOutcome(run({ state: "unknown" }))).toContain("Requeue");
+  });
+});
+
+describe("cancelEffect", () => {
+  it("says that a run nobody claimed ends without starting", () => {
+    expect(cancelEffect("queued")).toBe("It ends without starting.");
+    expect(cancelEffect("ready")).toBe("It ends without starting.");
+  });
+  it("says that a claimed run is asked to stop", () => {
+    for (const state of ["leased", "running", "waiting_approval"] as const) expect(cancelEffect(state)).toContain("asked to stop");
+  });
+  it("does not say that a lost run never started", () => {
+    expect(cancelEffect("unknown")).toBe("The agent stopped reporting. Cancelling ends the run; work it already pushed stays.");
+  });
+});
+
+it("marks only a lost run as a warning", () => {
+  expect(Object.entries(runTone).filter(([, tone]) => tone === "warn").map(([state]) => state)).toEqual(["unknown"]);
+});
+
+it("words what became of a request; a question is answered, not approved", () => {
+  expect(decisionLabel({ kind: "start", state: "approved" })).toBe("Approved");
+  expect(decisionLabel({ kind: "question", state: "approved" })).toBe("Answered");
+  expect(decisionLabel({ kind: "question", state: "canceled" })).toBe("Canceled");
+});
+
+describe("byExpiry", () => {
+  const now = Date.parse("2026-12-20T12:00:00Z");
+  const at = (id: string, expiresAt: string) => ({ id, expiresAt });
+  it("puts what runs out first on top and what has expired last", () => {
+    const requests = [at("days", "2026-12-23T12:00:00Z"), at("gone", "2026-12-20T11:55:00Z"), at("soon", "2026-12-20T12:07:00Z"), at("now", "2026-12-20T12:00:00Z"), at("hours", "2026-12-20T17:00:00Z")];
+    expect(byExpiry(requests, now).map((r) => r.id)).toEqual(["soon", "hours", "days", "gone", "now"]);
+    expect(requests[0]?.id).toBe("days");
+  });
+  it("keeps the order of requests that run out together", () => {
+    expect(byExpiry([at("a", "2026-12-21T12:00:00Z"), at("b", "2026-12-21T12:00:00Z")], now).map((r) => r.id)).toEqual(["a", "b"]);
   });
 });
 

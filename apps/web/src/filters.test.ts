@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { chipsFromParam, combine, filterProjects, fits, fromFilter, invalidValue, joinFilter, paramFromChips, ruleText, savedFilter, splitFilter, toFilter, type Chip, type IssueFilter } from "./filters.ts";
+import { chipKeys, chipsFromParam, combine, filterProjects, fits, fromFilter, invalidValue, joinFilter, paramFromChips, ruleText, savedFilter, splitFilter, toFilter, type Chip, type IssueFilter } from "./filters.ts";
+import { summary } from "./FilterBar.tsx";
+import { formatDay } from "./time.ts";
 
 const project: IssueFilter = { kind: "project", id: "p1" };
 
@@ -19,6 +21,18 @@ describe("filter chips", () => {
       { kind: "due-date", operator: "lt", value: "2026-12-31" },
       { kind: "custom-field", id: "f1", operator: "contains", value: "o1" },
     ] });
+  });
+
+  it("keys a chip by its field, so adding another one renames none", () => {
+    const status: Chip = { field: "status", values: ["todo"] };
+    const due: Chip = { field: "due-date", operator: "gt", values: ["2026-01-01"] };
+    const field: Chip = { field: "custom-field", id: "f1", values: ["o1"] };
+    expect(chipKeys([status, due, field])).toEqual(["status::0", "due-date::0", "custom-field:f1:0"]);
+    // The draft of a new chip (no value yet) and the chip it becomes; an Epic chip goes first in the URL.
+    expect(chipKeys([status, { field: "label", values: [] }]).at(-1)).toBe(chipKeys([status, { field: "label", values: ["l1"] }]).at(-1));
+    expect(chipKeys([{ field: "epic", values: ["e1"] }, status, due]).slice(1)).toEqual(chipKeys([status, due]));
+    // Two dates of one field stay two.
+    expect(chipKeys([due, due])).toEqual(["due-date::0", "due-date::1"]);
   });
 
   it("turns the Epic chip into an epic leaf, which stays out of the filter= chips", () => {
@@ -123,5 +137,14 @@ describe("savedFilter (A17-14 e)", () => {
     expect(savedFilter(filter)).toEqual({ chips: [{ field: "type", values: ["bug"] }, { field: "milestone", values: ["m1"] }], other: [{ kind: "not", children: [{ kind: "label", id: "l1" }] }] });
     expect(savedFilter({ kind: "or", children: [project, { kind: "project", id: "p2" }] })).toEqual({ chips: [], other: [] });
     expect(savedFilter(undefined)).toEqual({ chips: [], other: [] });
+  });
+});
+
+describe("a chip's text", () => {
+  it("writes dates as the rest of the app does, not as they are stored", () => {
+    const due = { field: "due-date" as const, label: "Due date", input: "date" as const, operators: ["lte" as const] };
+    expect(summary(due, { field: "due-date", operator: "lte", values: ["2027-06-30"] })).toBe(`Due date on or before ${formatDay("2027-06-30")}`);
+    const points = { field: "custom-field" as const, id: "p", label: "Points", input: "number" as const, operators: ["eq" as const] };
+    expect(summary(points, { field: "custom-field", id: "p", operator: "eq", values: ["3"] })).toBe("Points = 3");
   });
 });

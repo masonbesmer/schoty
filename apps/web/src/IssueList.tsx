@@ -2,11 +2,11 @@ import { useMilestones } from "./Milestones.tsx";
 import { LabelOptions, labelOptions } from "./labels.tsx";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
 import { ProjectHeader, ReadOnlyNote, ViewOptions } from "./ProjectHeader.tsx";
-import { SaveAsView } from "./SaveView.tsx";
+import { ExportHint, SaveAsView } from "./SaveView.tsx";
 import { MAX_VALUES, combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQueries, useQuery, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ask } from "./confirm.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { CreateIssue, setCreated, useCreated } from "./CreateIssue.tsx";
@@ -14,27 +14,31 @@ import { focusAfter, focusSoon, nextRow } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedMessage, blockedText } from "./rules.ts";
-import { APIError, api, data, message, problemCode, problemText, requestKey, versionTag } from "./api.ts";
+import { APIError, api, data, problemCode, problemText, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { TransitionChoice } from "./Board.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { priorities, priorityLabel, statusesOf, statusName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
+import { priorities, priorityLabel, statusesOf, statusName, useAssignable, useKey, useMilestonesOf, useProjectLabels, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
 import { isDay, shortDate } from "./dates.ts";
 import { follow, href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
+import { useOnce, useStands } from "./settled.ts";
+import { Stays, useOnScreen, useStill } from "./keep.tsx";
 import { useLeaveGuard } from "./leave.ts";
 import { useRestore } from "./trash.ts";
 import { useMedia } from "./swipe.ts";
 import { DateText } from "./Badges.tsx";
 import { dayIn } from "./time.ts";
 import { may } from "./may.ts";
-import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
+import { ColumnChoices, GroupBy, useNamesSettled } from "./IssueTable.tsx";
 import { IssueRows, type BacklogRows } from "./IssueRows.tsx";
 import { fieldGone, groupableFields, projectFields, type FieldDefinition } from "./grouping.ts";
 import { FieldInput, fieldText } from "./CustomFields.tsx";
 import { columnsParam, groupParam, parseColumns, parseFieldColumns, parseFieldSort, parseGroup, parseSort, rowColumns, sortLabel, sortableKinds, sorts } from "./display.ts";
 import { issueCount } from "./naming.ts";
 import { childrenFirst, readPages } from "./lists.ts";
-import { PageLoading, SkeletonRows } from "./loading.tsx";
+import { Loading, PageLoading, SkeletonRows } from "./loading.tsx";
+import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
+import { EmptyState, focusFilter } from "./EmptyState.tsx";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
 
@@ -258,10 +262,10 @@ function BulkBar({ project, issues, hidden, onAll, outcome, onDone }: {
   const folded = hidden > 0 && <span className="muted">{hidden === issues.length ? "in collapsed groups" : `${String(hidden)} in collapsed groups`}</span>;
   const progress = <p role="status" className="bulk-progress">{action.busy && issues.length > 0 && `Updating ${issueCount(issues.length)}…${applied > 0 ? ` ${String(applied)} done.` : ""}`}</p>;
   if (!compact) return <section ref={bar} className="bulk-bar" aria-label="Bulk edit">
-    <p className="bulk-head"><strong>{count}</strong>{folded}{selectAll}</p>
+    {/* Clear selection ends the head row, away from Move to trash, which ends the fields (R02-20). */}
+    <p className="bulk-head"><strong>{count}</strong>{folded}{selectAll}<button type="button" className="secondary" disabled={action.busy} onClick={clear}>Clear selection</button></p>
     <fieldset disabled={action.busy || issues.length === 0} className="row">
       {controls}
-      <button type="button" className="secondary" onClick={clear}>Clear selection</button>
     </fieldset>
     {pendingBlock("bulk-pending")}
     {progress}
@@ -352,11 +356,12 @@ function Trash({ project }: { project: Project }) {
       params: { path: { workspace }, query: { projectId: project.id, trashed: true, limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
     })),
   });
-  if (list.error) return <Alert>{message(list.error)}</Alert>;
+  if (list.error && !list.data) return <LoadFailed what="The trash" error={list.error} onRetry={() => list.refetch()} busy={list.isFetching} />;
   if (!list.data) return <PageLoading>Loading trash…</PageLoading>;
   const trashed = list.data.pages.flatMap((page) => page.items);
-  if (trashed.length === 0) return <p id="trash-empty">Trash is empty.</p>;
+  if (trashed.length === 0) return <EmptyState id="trash-empty" icon="issues" title="Trash is empty.">Issues moved to the trash wait here and can be restored.</EmptyState>;
   return <>
+    {list.error && <LoadFailed what="The trash" error={list.error} onRetry={() => list.refetch()} busy={list.isFetching} />}
     <Alert>{action.error}</Alert>
     <ul className="records">{trashed.map((issue) => {
       // A sub-issue whose parent is in the trash too waits for its parent (ADR 0016); the row and the refusal name it (A04-4).
@@ -393,12 +398,16 @@ export const modeFilter: Record<Mode, IssueFilter | undefined> = {
 export function ModeSwitch({ mode }: { mode: Mode }) {
   const route = useRoute();
   const box = useRef<HTMLFieldSetElement>(null);
-  const placed = useRef<{ mode: Mode; left: number }>(undefined);
+  const placed = useRef<{ mode: Mode; left: number; rest?: boolean }>(undefined);
   // On a phone the switches scroll sideways, so the page would not say which mode it is in when that one starts out of view.
-  // Placed again as the row fills, until the person scrolls it.
-  useEffect(() => {
+  // Placed again as the row fills, until the person scrolls it. A page that opens in the default mode stays at the row's
+  // start, so the view switch, View options and Filter are in reach before any chips (R02b-13); once the mode changes, it is followed.
+  const on = useOnScreen();
+  useLayoutEffect(() => {
     const row = box.current?.closest(".view-head-row");
-    if (!row || (placed.current?.mode === mode && placed.current.left !== row.scrollLeft)) return;
+    if (!row || !on) return;
+    if (!placed.current && mode === "all") { placed.current = { mode, left: row.scrollLeft, rest: true }; return; }
+    if (placed.current?.mode === mode && (placed.current.rest || placed.current.left !== row.scrollLeft)) return;
     // Only the row moves: scrollIntoView would scroll the page too, away from what the person reads.
     const label = box.current?.querySelector("label:has(:checked)")?.getBoundingClientRect();
     if (label) {
@@ -558,7 +567,37 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   // The issues whose rows are on the page now, not folded away in a collapsed group.
   const [shownIds, setShownIds] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
+  // The bulk bar comes and goes above the list on a wide, tall window (R02-3): the row the person is on is held where it
+  // is by scrolling the page as far as the list moved. Its place is noted before the selection changes and compared after
+  // the bar is laid out, and once more a frame later, in case the browser's own scroll anchoring has already made up for it. At the top of a list too
+  // short to scroll, and where the bar is docked to the bottom, nothing can or need be done. Once focus has gone elsewhere
+  // since the note, the page has scrolled to what has it, which is no move to make up for (E1-2).
+  const compact = useCompact();
+  const hold = useRef<{ row: Element; top: number; focus: Element | null }>(undefined);
+  const keepPlace = () => {
+    const floor = document.querySelector(".bulk-bar:not(.bulk-dock)")?.getBoundingClientRect().bottom ?? 0;
+    const row = document.activeElement?.closest(".issue-list .issue-row, .issue-list .group-head")
+      ?? [...document.querySelectorAll(".issue-list .issue-row[data-issue]")].find((item) => item.getBoundingClientRect().top >= floor);
+    hold.current = row ? { row, top: row.getBoundingClientRect().top, focus: document.activeElement } : undefined;
+  };
+  const barShown = selected.size > 0;
+  useLayoutEffect(() => {
+    const held = hold.current;
+    if (!held || compact) return undefined;
+    const settle = () => {
+      const focus = document.activeElement;
+      if (!held.row.isConnected || (focus !== held.focus && focus !== document.body)) return;
+      const moved = held.row.getBoundingClientRect().top - held.top;
+      if (Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: "instant" });
+    };
+    settle();
+    const frame = requestAnimationFrame(settle);
+    return () => { cancelAnimationFrame(frame); };
+  }, [barShown, compact]);
+  // A place noted for a change that did not show or hide the bar is forgotten.
+  useEffect(() => { hold.current = undefined; });
   const select = (ids: string[], on: boolean) => {
+    keepPlace();
     setSelected((current) => {
       const next = new Set(current);
       for (const id of ids) { if (on) next.add(id); else next.delete(id); }
@@ -566,12 +605,17 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     });
   };
   const types = useProjectTypes(project.id).data;
+  // Rows are drawn once the names they are grouped and labelled by are known, so nothing is renamed or re-sorted after (R02-4).
+  const visit = JSON.stringify([project.id, mode, route.sort, route.group, filter]);
+  const { settled, missing } = useNamesSettled([project.id], visit);
+  // The rows name milestones and would ask for them once they are drawn: a round trip more.
+  useMilestonesOf([project.id]);
   // Grouped by status, each status group pages on its own and has its own "Show more" at its foot, so a long Backlog never
   // hides the In progress issues behind one Load more at the bottom of the page. Statuses no active type's workflow names
   // (an issue left on a retired workflow) share one more query; their last group has its "Show more" (P18-017).
-  const perStatus = !backlogMode && grouping === "status";
+  const byStatus = !backlogMode && grouping === "status";
   const scope = combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter);
-  const modeStatuses = perStatus && types ? [...new Map(types.filter((type) => type.active).flatMap((type) => type.statuses ?? [])
+  const modeStatuses = byStatus && types ? [...new Map(types.filter((type) => type.active).flatMap((type) => type.statuses ?? [])
     .filter((status) => mode === "all" || status.category === "todo" || status.category === "active").map((status) => [status.id, status])).values()] : [];
   const buckets: { id: string; filter: IssueFilter }[] = modeStatuses.length === 0 ? [] : [
     ...modeStatuses.map((status) => ({ id: status.id, filter: { kind: "status" as const, value: status.id } })),
@@ -582,8 +626,10 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   // an issue that moves in or out of the group never falls between two pages.
   const [wanted] = useState(() => new Map<string, number>());
   const groupKey = (id: string) => key("issues", project.id, mode, route.sort ?? sort, filter, "status", id);
+  // The trash and the import show no list, so none is read for them.
+  const listing = !trash && !csv;
   const groupLists = useQueries({ queries: buckets.map((bucket) => ({
-    queryKey: groupKey(bucket.id),
+    queryKey: groupKey(bucket.id), enabled: listing,
     queryFn: ({ signal, client, queryKey }: { signal: AbortSignal; client: QueryClient; queryKey: QueryKey }) => {
       const drawn = client.getQueryData<IssuePage[]>(queryKey)?.length ?? 1;
       return readPages(() => Math.max(drawn, wanted.get(JSON.stringify(queryKey)) ?? 1), async (cursor) => data(await api.POST("/workspaces/{workspace}/issues/query", {
@@ -592,6 +638,14 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       })));
     },
   })) });
+  // Without the issue types there are no groups to ask for: the issues show as one list. When the types do come (a later try, a
+  // refresh), that list stays until every group has its issues, so nothing is taken away for a loader (REV1-3).
+  const grouped = types !== undefined && groupLists.every((group) => group.data);
+  const [asOne, setAsOne] = useState(false);
+  const typesMissing = settled && types === undefined;
+  if (typesMissing && !asOne) setAsOne(true);
+  if (asOne && grouped) setAsOne(false);
+  const perStatus = byStatus && !typesMissing && (!asOne || grouped);
   const [growing, setGrowing] = useState<string[]>([]);
   const bucketState = buckets.map((bucket, at) => {
     const pages = groupLists[at]?.data ?? [];
@@ -604,7 +658,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     void refetch?.({ cancelRefetch: false }).finally(() => { setGrowing((current) => current.filter((item) => item !== id)); });
   };
   const issues = useInfiniteQuery({
-    enabled: !perStatus,
+    enabled: !perStatus && listing,
     queryKey: ranked ? key("backlog", project.id, route.epic ?? "") : key("issues", project.id, mode, route.sort ?? sort, filter),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
@@ -618,21 +672,31 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       })),
   });
   const list = perStatus ? {
-    ready: types !== undefined && groupLists.every((group) => group.data),
-    pending: types === undefined || groupLists.some((group) => group.isPending),
+    ready: grouped,
     error: groupLists.find((group) => group.error)?.error ?? null,
     items: [...new Map(bucketState.flatMap((state) => state.pages.flatMap((page) => page.items)).map((issue) => [issue.id, issue])).values()],
     total: bucketState.reduce((sum, state) => sum + (state.total ?? 0), 0),
     more: bucketState.some((state) => state.next),
   } : {
     ready: issues.data !== undefined,
-    pending: issues.isPending,
     error: issues.error,
     items: issues.data?.pages.flatMap((page) => page.items) ?? [],
     total: issues.data?.pages[0]?.total ?? 0,
     more: issues.hasNextPage,
   };
   const { items, total } = list;
+  // Under the header: the skeleton until the list and its names are known, then the rows. A failure takes the skeleton's place.
+  // Once drawn it stays: a status added to the workflow brings a group that has yet to load, which must not take the others away.
+  const drawn = useOnce(list.ready && settled, visit);
+  const waiting = !list.error && !drawn;
+  // Rows that are there stay while another mode, sort, filter or grouping is read: the skeleton is for a list that shows nothing yet.
+  const stands = useStands(drawn, list.error !== null);
+  const retry = () => {
+    for (const group of groupLists) if (group.isError) void group.refetch();
+    if (issues.isError) void issues.refetch();
+  };
+  const clearFilters = () => { setChips([]); focusFilter(); };
+  const retrying = groupLists.some((group) => group.isFetching) || issues.isFetching;
   // The page's own Load more: every page of an ungrouped or otherwise grouped list.
   const other = bucketState.find((state) => state.bucket.id === "other");
   const retired = (other?.pages ?? []).flatMap((page) => page.items).map((issue) => `${project.id}:${issue.status}`);
@@ -687,7 +751,8 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     : filter ? "Filtered: clear the filters to reorder the backlog." : "Sorted: choose Backlog order to reorder the backlog.");
   const keys = new Map(items.map((issue) => [issue.id, issue.key]));
   // The tab names the page; the project name is the page heading (V12-10). Trash and Import CSV have their own heading.
-  return <section aria-labelledby={trash ? "trash-title" : csv ? "import-title" : "tab-issues"}>
+  // `data-list` puts the header and the list in the table's page column from the first frame, whatever is under the header (lists.css).
+  return <section aria-labelledby={trash ? "trash-title" : csv ? "import-title" : "tab-issues"} data-list="table" {...useStill(waiting && stands)}>
     {trash || csv ? <ProjectTabs project={project} current={trash ? "trash" : "csv"} /> : <ProjectHeader project={project} current="issues"
       tools={<>
         <ViewOptions>
@@ -707,30 +772,42 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           <ColumnChoices legend="Display properties" fixed={["key", "title"]} columns={properties} onChange={(next) => { show({ columns: columnsParam(next, rowColumns, fieldColumns) }); }}
             fields={customFields} fieldColumns={fieldColumns} onFields={(ids) => { show({ columns: columnsParam(properties, rowColumns, ids) }); }}
             blocked={route.blocked !== "hide"} onBlocked={(on) => { show({ blocked: on ? undefined : "hide" }); }} />
+          <ExportHint />
           {/* A list view of what the page shows now: mode, filter, Epic chip, sort, grouping and properties (V21-9). */}
-          <SaveAsView project={project.id} save={async (target) => data(await api.POST("/workspaces/{workspace}/views", {
+          {/* Its own block, so the popover can keep it in view under the long list of properties (R02b-27). */}
+          <div className="view-options-foot"><SaveAsView project={project.id} save={async (target) => data(await api.POST("/workspaces/{workspace}/views", {
             params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
             body: { ...target,
               query: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), ...(!(backlogMode && !sorted) && { sort: sortBody }) },
               display: { layout: "list", grouping: backlogMode ? "status" : grouping, ...(grouping === "field" && !backlogMode && { groupFieldId: fieldId }),
                 columns: columnsParam(properties, rowColumns) ? properties : [], ...(fieldColumns.length > 0 && { fieldColumns }) } },
-          }))} />
+          }))} /></div>
         </ViewOptions>
       </>}
       actions={editable && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New issue</button>}>
       <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id} />
-      {list.ready && <span className="muted view-count">{/* Grouped by status, each group counts and loads its own; the page says how many there are (P07-013). */}
-        {!perStatus && items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
+      <Stays ready={!waiting || !stands}>{drawn && <span className="muted view-count">{/* Grouped by status, each group counts and loads its own; the page says how many there are (P07-013). */}
+        {!perStatus && items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}</Stays>
       <ModeSwitch mode={mode} />
     </ProjectHeader>}
-    {csv ? editable ? <CsvImport project={project} /> : <><h2 id="import-title">Import CSV</h2><ReadOnlyNote project={project} /></>
+    {csv ? editable ? <CsvImport project={project} /> : <><h2 id="import-title" className="visually-hidden">Import CSV</h2><ReadOnlyNote project={project} /></>
       : trash ? <><h2 id="trash-title" className="visually-hidden">Trash</h2>{editable ? <Trash project={project} /> : <p className="notice">Only people who can change issues in {project.name} see its trash and restore from it.{project.archivedAt && " An archived project has to be restored first."}</p>}</> : <>
+      {/* The group heads are its h3. Not "Issues": the header's page name says that already (R10-2). */}
+      <h2 className="visually-hidden">Issue list</h2>
       <ReadOnlyNote project={project} />
+      <Stays ready={!waiting || !stands}>
       {reorderOff && <p className="muted view-note">{reorderOff}</p>}
       {groupGone && <p className="muted view-note">Not grouped: this page groups by {groupGone}.</p>}
-      {list.error && <Alert>{message(list.error)}</Alert>}
+      {/* Said for sighted readers too (R02b-11), where there is something to reorder and a mouse or keys to do it with (lists.css);
+          the rows' titles are described by it. */}
+      {backlog.reorder && !(drawn && listed.length === 0) && <p id="backlog-help" className="muted view-note">Drag a row to reorder the backlog, or press Alt+Up or Alt+Down on it.</p>}
+      {drawn && <NamesMissing missing={missing} />}
+      </Stays>
+      {list.error && <LoadFailed what="The issues" error={list.error} onRetry={retry} busy={retrying} />}
       <Alert>{actions.error}</Alert>
-      {list.pending && <SkeletonRows label="Loading issues…" table />}
+      {waiting && (stands ? <Loading className="visually-hidden">Loading issues…</Loading> : <SkeletonRows label="Loading issues…" table grouped={backlogMode || grouping !== "none"} />)}
+      {/* The bar goes with the rows it counts: over rows that stay it would count those that have come so far (Y3-C5). */}
+      <Stays ready={!waiting || !stands}>
       {bulk && selected.size === 0 && <BulkSummary outcome={bulk} keys={keys} />}
       {selected.size > 0 && <BulkBar project={project} issues={chosen} hidden={list.ready ? chosen.filter((issue) => !shownIds.includes(issue.id)).length : 0}
         onAll={shownIds.some((id) => !selected.has(id)) ? () => { select(shownIds, true); } : undefined}
@@ -738,6 +815,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
         onDone={(outcome) => {
           const results = outcome?.result.results ?? [];
           const failed = results.filter((r) => r.outcome === "failed").map((r) => r.id);
+          keepPlace();
           setSelected(new Set(failed));
           setBulk(failed.length > 0 ? outcome : undefined);
           if (!outcome) { focusAfter(() => rowLink(chosen.map((issue) => issue.id))); return; }
@@ -748,12 +826,20 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
             : `Updated ${String(results.length)} of ${String(results.length)}. Applied: ${outcome.changes.join("; ")}.`);
           focusAfter(() => rowLink(results.map((r) => r.id)));
         }} />}
-      {list.ready && !backlogMode && items.length === 0 && (filter || !statuses || grouping !== "status") && <p>{filter ? "No issues match these filters." : "No issues yet."}</p>}
-      {list.ready && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows layout="table" issues={listed} properties={properties} fieldColumns={fieldColumns}
+      {/* One empty state for every mode and grouping (R02b-5); the empty groups of a status grouping stay under it, with their "+". */}
+      {drawn && !list.error && listed.length === 0 && (filter
+        ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>
+          Change the filters, or clear them to see every issue.</EmptyState>
+        : mode === "active" ? <EmptyState icon="issues" title="No active issues.">Issues in a To do or In progress status show here.</EmptyState>
+        : mode === "backlog" ? <EmptyState icon="backlog" title="The backlog is empty.">New issues wait here until they are moved to the board.</EmptyState>
+        : <EmptyState icon="issues" title="No issues yet." action={editable && <button type="button" className="secondary" onClick={() => { setCreating(true); }}>New issue</button>}>
+          Issues are the tasks, bugs and stories this project tracks.</EmptyState>)}
+      {drawn && (backlogMode || listed.length > 0 || (statuses && grouping === "status")) && <IssueRows layout="table" issues={listed} properties={properties} fieldColumns={fieldColumns}
         grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={editable ? { selected, onSelect: select } : undefined} onShown={setShownIds} blocked={route.blocked !== "hide"}
         project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts}
         more={perStatus ? groupMore : undefined} notes={retiredNotes} partial={list.more} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
-      {!perStatus && <LoadMore query={issues} rows=".issue-rows .row-title > a" />}
+      {!perStatus && drawn && <LoadMore query={issues} rows=".issue-rows .row-title > a" />}
+      </Stays>
       {creating && <CreateIssue project={project} onClose={() => { setCreating(false); }} />}
       {actions.choice}
     </>}

@@ -22,3 +22,6 @@ export function detailLines(details: Details, names: Map<string, string>): strin
 /** Who did it, when the event cannot name them: nobody signed in, somebody who is gone, or the server itself (P21-011). */
 export const unnamedActor = (event: { actorId?: string | undefined; clientIp?: string | undefined }, scope: "workspace" | "instance") =>
   event.actorId ? scope === "instance" ? "Deleted account" : "Former member" : event.clientIp ? "Anonymous" : "System";
+
+/** What is shown of a long id: its end, which tells ids made close together apart. Names that serve as ids stay whole. */
+export const shortId = (id: string) => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/iu.test(id) ? id.slice(-8) : id;

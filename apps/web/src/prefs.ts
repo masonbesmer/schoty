@@ -30,6 +30,7 @@ export function usePreference(key: string, fallback: string, shared = false): [s
 
 export type Theme = "system" | "light" | "dark";
 
+/** Puts the theme on <html>. public/theme.js does the same before the first paint, from the same key: keep them in step. */
 export function applyTheme(theme: string) {
   if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;

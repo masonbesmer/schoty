@@ -106,7 +106,7 @@ test("board and issue panel", async ({ page }) => {
     for (const theme of themes) {
       await page.emulateMedia({ colorScheme: theme });
       await page.goto(list + query);
-      await expect(page.locator(".issue-row")).toHaveCount(4);
+      await expect(page.locator(".issue-row[data-issue]")).toHaveCount(4);
       await expect(page.locator(".issue-list")).toHaveScreenshot(`list-fields-${name}-${theme}.png`);
     }
   }

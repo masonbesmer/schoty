@@ -2,7 +2,7 @@ import { CreateWorkspace } from "./Workspaces.tsx";
 import { ProjectsHome } from "./ProjectsHome.tsx";
 import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, queryOptions, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { memo, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { AuthFrame, type Me } from "./Auth.tsx";
 import { leaveSession } from "./session.ts";
@@ -27,23 +27,29 @@ import { commandsKey, SearchBox, SearchResults } from "./Search.tsx";
 import { ExportCsv } from "./CsvImport.tsx";
 import { RealtimeProvider, StreamIndicator, trackFetchStarts, useStreamStatus } from "./realtime.tsx";
 import { CommandPalette, usePaletteShortcut } from "./CommandPalette.tsx";
-import { CreateIssue } from "./CreateIssue.tsx";
+import { CreateIssue, useNewIssueAhead } from "./CreateIssue.tsx";
 import { ariaKeys, ShortcutList, useShortcuts, type ShortcutAction } from "./shortcuts.tsx";
 import { Resizer } from "./Resizer.tsx";
 import { DRAWER_QUERY } from "./drawer.ts";
 import { applyTheme, readPreference, usePreference, writePreference, type Theme } from "./prefs.ts";
-import { APIError, api, check, data, message, pages, safeNext } from "./api.ts";
+import { APIError, api, check, data, pages, safeNext } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useProject, useScope, useViews, viewsQuery, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
-import { href, navigate, useRoute, type Route, follow } from "./route.ts";
+import { entry, href, isAhead, navigate, PageRoute, pageOf, uncovered, useAhead, useRoute, type Route, follow } from "./route.ts";
+import { useHeldRoute, useWarmIssues } from "./opening.ts";
+import { ISSUE_FRESH_MS } from "./issueReads.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
 import "./css/navigator.css";
-import { focusAfter, pageHeading } from "./focus.ts";
-import { PageLoading } from "./loading.tsx";
+import { focusAfter, focusLost, focusOn, pageHeading } from "./focus.ts";
+import { initials } from "./initials.ts";
+import { LoadFailed } from "./LoadFailed.tsx";
+import { booting, PageLoading } from "./loading.tsx";
 import { LazyEditor, lazyComponent } from "./chunk.tsx";
+import { PageLayer, type Code } from "./PageLayer.tsx";
 import { Elsewhere, NotAvailable } from "./NotAvailable.tsx";
 import { useTitle } from "./title.ts";
+import { keepFailures, keepLeaving } from "./retry.ts";
 import { cut, tip } from "./tooltip.ts";
 
 // Pages away from the board and lists load when first opened, so the first page downloads less (ADR 0164).
@@ -52,6 +58,24 @@ const Calendar = lazyComponent(() => import("./Schedule.tsx").then((m) => m.Cale
 const Timeline = lazyComponent(() => import("./Schedule.tsx").then((m) => m.Timeline));
 const Dashboards = lazyComponent(() => import("./Dashboards.tsx").then((m) => m.Dashboards));
 const Settings = lazyComponent(() => import("./admin/Settings.tsx").then((m) => m.Settings));
+
+/** The page a route opens that has code of its own. */
+const codeOf = (route: Route): Code | undefined => route.settings ? Settings : route.page === "dashboards" ? Dashboards : route.page === "agents" ? Agents
+  : route.view && route.as === "calendar" ? Calendar : route.view && route.as === "timeline" ? Timeline : undefined;
+
+/** Fetches the code of the other pages once a page is on screen and the browser has nothing to do, so that opening one waits only for its data (Y2-13). */
+function usePreloads(on: boolean) {
+  useEffect(() => {
+    if (!on || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return undefined;
+    let next: ReturnType<typeof setTimeout>;
+    const left = [LazyEditor, Settings, Dashboards, Agents, Calendar];
+    // One after another, so that what the person opens meanwhile does not wait behind them.
+    // Without a connection the rest would fail too: they are then fetched when they are opened.
+    const load = () => { const page = left.shift(); if (page) void page.preload().then((here) => { if (here) next = setTimeout(load, 100); }); };
+    next = setTimeout(load, 500);
+    return () => { clearTimeout(next); };
+  }, [on]);
+}
 
 type Workspace = components["schemas"]["Workspace"];
 type Notice = components["schemas"]["UpgradeNotice"];
@@ -70,8 +94,6 @@ function Link({ to, current, icon, label, children }: {
 const NavCount = ({ count, more = false, what }: { count: number; more?: boolean; what: string }) => count > 0 && <>
   <span className="visually-hidden"> {count}{more && "+"} {what}</span><span className="nav-count" aria-hidden="true">{count}{more && "+"}</span></>;
 
-const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
-
 /** The workspace select in the top bar, shown when no navigator is (no workspace open, or two-step verification refused). */
 function WorkspaceSwitcher({ workspaces, current }: { workspaces: Workspace[]; current: Workspace | undefined }) {
   return <label className="switcher"><span>Workspace</span>
@@ -82,6 +104,21 @@ function WorkspaceSwitcher({ workspaces, current }: { workspaces: Workspace[]; c
   </label>;
 }
 
+/** An address that names a workspace the reader cannot open: NotAvailable's shape (which needs a workspace), and the ones they can (R01-9). */
+function WorkspaceNotAvailable({ workspaces }: { workspaces: Workspace[] }) {
+  const link = (item: Workspace, label: string, className?: string) =>
+    <a className={className} href={href({ workspace: item.id })} onClick={(event) => { follow(event, { workspace: item.id }); }}>{label}</a>;
+  const [only, more] = workspaces;
+  return <div className="not-available">
+    <h1>Workspace not available</h1>
+    <p className="muted" role="status">This workspace is not available. It was deleted, or you are not a member of it.</p>
+    {only && !more ? <p>{link(only, `Open ${only.name}`, "button")}</p> : <>
+      <p>Your workspaces:</p>
+      <ul>{workspaces.map((item) => <li key={item.id}>{link(item, item.name)}</li>)}</ul>
+    </>}
+  </div>;
+}
+
 /** The workspace at the top of the navigator (ADR 0168): its initials and name, opening the workspaces as a menu. */
 function WorkspaceBadge({ workspaces, current }: { workspaces: Workspace[]; current: Workspace }) {
   const menu = useMenuButton();
@@ -89,9 +126,10 @@ function WorkspaceBadge({ workspaces, current }: { workspaces: Workspace[]; curr
     <button {...menu.props} className="workspace-badge" title={current.name}>
       <span className="workspace-tile" aria-hidden="true">{initials(current.name)}</span>
       <span className="workspace-name"><span className="visually-hidden">Workspace: </span>{current.name}</span><NavIcon name="expand" /></button>
-    {menu.at && <Menu label="Workspaces" at={menu.at} trigger={menu.button} onClose={menu.close}>
+    {menu.at && <Menu label="Workspaces" at={menu.at} trigger={menu.button} onClose={menu.close} className="workspace-menu">
       {workspaces.map((item) => <button key={item.id} type="button" role="menuitemradio" tabIndex={-1} aria-checked={item.id === current.id}
         onClick={() => { menu.close(true); if (item.id !== current.id) navigate({ workspace: item.id }); }}>{item.name}</button>)}
+      <hr />
       {/* Any active person can create a workspace (ADR 0081); the form is on the Account page (A03-6). */}
       <a role="menuitem" tabIndex={-1} href={"/account?" + new URLSearchParams({ next: location.pathname + location.search }).toString() + "#new-workspace"}>Create workspace…</a>
     </Menu>}
@@ -101,7 +139,8 @@ function WorkspaceBadge({ workspaces, current }: { workspaces: Workspace[]; curr
 const themes = [["system", "Match system"], ["light", "Light"], ["dark", "Dark"]] as const;
 
 /**
- * The account menu on the person's initials (ADR 0084): Account page, Theme, Commands and Sign out. It sits at the bottom of the
+ * The account menu on the person's initials (ADR 0084): Account page, Theme, Commands, Instance administration for those who
+ * have it (R08-15) and Sign out. It sits at the bottom of the
  * navigator (ADR 0168), and in the top bar on narrow screens, with the navigator hidden, and where there is no navigator.
  */
 function AccountMenu({ user, theme, setTheme, openPalette, signOut, busy, beside }: {
@@ -121,6 +160,7 @@ function AccountMenu({ user, theme, setTheme, openPalette, signOut, busy, beside
       </div>
       {openPalette && <button type="button" role="menuitem" tabIndex={-1} aria-keyshortcuts="Control+K Meta+K" onClick={() => { menu.close(true); openPalette(); }}>
         Commands <kbd>{commandsKey}</kbd></button>}
+      {user.isInstanceAdmin && <a role="menuitem" tabIndex={-1} href="/admin">Instance administration</a>}
       <button type="button" role="menuitem" tabIndex={-1} disabled={busy} onClick={() => { menu.close(false); signOut(); }}>Sign out</button>
     </Menu>}
   </>;
@@ -194,6 +234,12 @@ const byName = (projects: Project[]) => [...projects].sort((a, b) => a.name.loca
 const shortVersion = (version: string) => { const [release, build] = version.split("+"); return build ? `${release ?? ""} · ${build.slice(0, 7)}` : version; };
 
 /**
+ * Whether Your projects starts unfolded. In the phone menu it starts folded, except on a project's page: unfolded, a dozen
+ * projects put the rest of the menu a screen away, and All projects lists them (P02-022).
+ */
+const projectsStartOpen = (route: Route) => !matchMedia("(max-width: 650px)").matches || Boolean(route.project);
+
+/**
  * The navigator (ADR 0168), one column: the workspace (opens the workspaces), the split New issue button, the areas with
  * the unread count on Inbox and the pending count on Approvals, the issue pages, then the projects with their pages and
  * saved views, and the other views. At the bottom: Settings, the account menu and the server's version.
@@ -205,10 +251,9 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
 }) {
   const { workspace, role, projects } = useScope();
   const route = useRoute();
+  const ahead = useNewIssueAhead();
   const views = useViews();
-  // In the phone menu the projects start folded, except on a project's page: unfolded, a dozen of them put the rest of the
-  // menu a screen away, and All projects lists them (P02-022).
-  const [projectsOpen, setProjectsOpen] = useState(() => !matchMedia("(max-width: 650px)").matches || Boolean(route.project));
+  const [projectsOpen, setProjectsOpen] = useState(() => projectsStartOpen(route));
   // A project's default board is its Board page; other views tied to one project are listed under it, the rest under Views.
   const saved = views.data?.filter((item) => !item.projectDefault) ?? [];
   const readable = new Set(projects.map((item) => item.id));
@@ -237,7 +282,7 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
     <div className="nav-panel" id="nav-panel">
       <div className="nav-head">{badge}</div>
       {creates && <div className="new-issue-split">
-        <button type="button" className="new-issue" aria-keyshortcuts={ariaKeys("new-issue")} title="New issue (C)" onClick={onNewIssue}>
+        <button type="button" className="new-issue" aria-keyshortcuts={ariaKeys("new-issue")} title="New issue (C)" onPointerEnter={ahead} onFocus={ahead} onClick={onNewIssue}>
           <NavIcon name="plus" />New issue</button>
         {newProject && <CreateMenu to={newProject} />}
       </div>}
@@ -270,9 +315,10 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
             {byName(projects).map((item) => <ProjectLink key={item.id} project={item} views={saved.filter((view) => owner(view) === item.id)} />)}
           </div>}
         </nav>
-        {views.error && <Alert>{message(views.error)}</Alert>}
+        {views.error && <LoadFailed inline what="Saved views" error={views.error} onRetry={() => views.refetch()} busy={views.isFetching} />}
         {loose.length > 0 && <nav aria-labelledby="nav-views">
-          <h2 id="nav-views" className="nav-group-label">Views</h2>
+          {/* A caption like Your projects, not a heading: it stands before the page's own h1 (R09b-10). */}
+          <div id="nav-views" className="nav-group-label">Views</div>
           {loose.map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon={item.display.layout === "list" ? "issues" : "boards"} label={item.name} />)}
         </nav>}
       </div>
@@ -307,12 +353,15 @@ const RowOutline = ({ icon, label }: { icon: NavIconName; label: string }) => <s
  * (inert) until then; the content card says what is loading.
  */
 function NavigatorOutline({ open, collapsed, badge, account, version, failed = false }: {
-  open: boolean; collapsed: boolean; badge?: ReactNode; account?: ReactNode; version: string | undefined;
-  /** The projects could not be read: the workspace and account menus work. While loading they are drawn but do not open, since
-      the navigator that replaces this one would close them (P02-013). */
-  failed?: boolean;
+  open: boolean; collapsed: boolean;
+  /** The projects could not be read: the workspace and account menus are here and work. While loading their places are empty:
+      what is known first would come one after another (Y2-18), and the navigator that replaces this one would close them (P02-013). */
+  failed?: boolean; badge?: ReactNode; account?: ReactNode; version?: string | undefined;
 }) {
   const shape = navigatorShape();
+  const route = useRoute();
+  // As Sidebar will start, so no placeholder rows show that then vanish. The failure is said in the unfolded group.
+  const projectsOpen = failed || projectsStartOpen(route);
   return <aside className="navigator" id="workspace-nav" aria-label="Workspace navigation" data-open={open} data-collapsed={collapsed}>
     <div className="nav-panel" id="nav-panel">
       <div className="nav-head" inert={!failed}>{badge ?? <button type="button" className="workspace-badge" inert><span className="workspace-tile" /><span className="skeleton-line" /></button>}</div>
@@ -326,17 +375,20 @@ function NavigatorOutline({ open, collapsed, badge, account, version, failed = f
         <hr className="nav-divider" />
         <RowOutline icon="projects" label="All projects" /><RowOutline icon="labels" label="Labels" />
         <hr className="nav-divider" />
-        <div className="nav-group-head"><button type="button" className="nav-group-toggle" aria-expanded="true"><NavIcon name="expand" /><span className="nav-pill">Your projects</span></button>
+        <div className="nav-group-head"><button type="button" className="nav-group-toggle" aria-expanded={projectsOpen}><NavIcon name="expand" /><span className="nav-pill">Your projects</span></button>
           {shape.project && <span className="nav-tool"><NavIcon name="plus" /></span>}</div>
-        {[70, 55, 62].map((width) => <div key={width} className="nav-project-row"><span className="project-tile" /><span className="skeleton-line" style={{ inlineSize: `${String(width)}%` }} /></div>)}
+        {failed ? <p className="muted nav-empty">Projects could not be loaded.</p> : projectsOpen && [70, 55, 62].map((width) => <div key={width} className="nav-project-row"><span className="project-tile" /><span className="skeleton-line" style={{ inlineSize: `${String(width)}%` }} /></div>)}
       </div>
       <div className="nav-foot">
         <span inert><RowOutline icon="settings" label="Settings" /></span>
-        <div className="nav-foot-row" inert={!failed}>{account ?? <button type="button" className="quiet account-button"><span className="avatar" /></button>}<Version version={version} /></div>
+        <div className="nav-foot-row" inert={!failed}>{account ?? <AccountOutline />}<Version version={version} /></div>
       </div>
     </div>
   </aside>;
 }
+
+/** The account button's place before the name in it is drawn. */
+const AccountOutline = () => <button type="button" className="quiet account-button" inert><span className="avatar" /></button>;
 
 /** The splitter's place while the navigator loads, so the content card does not move when it arrives. */
 const SplitterOutline = () => <div className="resizer" />;
@@ -349,25 +401,26 @@ const ContentOutline = ({ children }: { children: ReactNode }) =>
  * The whole shell before the session or the workspace list is known (ADR 0164): the top bar, navigator and content card
  * where they will be, sized from the stored navigator preferences, instead of a centred card or a page without a navigator.
  */
-export function ShellOutline({ account, label, version }: { account?: ReactNode; label: string; version?: string | undefined }) {
+export function ShellOutline() {
   const [sidebar] = usePreference("sidebar-width", "280");
   const [collapsedPreference] = usePreference("sidebar-collapsed", "false");
   const collapsed = useMedia(DRAWER_QUERY) || collapsedPreference === "true";
   useTitle("");
+  const searched = useRoute().q;
   const inNav = !useMedia("(max-width: 650px)") && !collapsed;
   return <div className="shell">
     <header className="toolbar">
       <button type="button" className="quiet menu-toggle" inert><NavIcon name="menu" />Menu</button>
       <button type="button" className="quiet nav-collapse" inert><MenuIcon /></button>
       <a className="brand" href="/"><span className="mark" aria-hidden="true">S</span>Schoty</a>
-      <div className="search" inert><span className="search-icon"><NavIcon name="search" /></span><input type="search" placeholder="Search issues, projects, people" />
+      <div className="search" inert><span className="search-icon"><NavIcon name="search" /></span><input type="search" placeholder="Search issues, projects, people" defaultValue={searched} />
         <span className="search-commands"><kbd>{commandsKey}</kbd></span></div>
-      <div className="toolbar-actions" inert>{!inNav && account}</div>
+      <div className="toolbar-actions" inert>{!inNav && <div className="toolbar-account"><AccountOutline /></div>}</div>
     </header>
     <div className="workspace-layout" style={{ "--navigator-width": collapsed ? "0px" : `${sidebar}px` } as CSSProperties}>
-      <NavigatorOutline open={false} collapsed={collapsed} account={inNav ? account : undefined} version={version} />
+      <NavigatorOutline open={false} collapsed={collapsed} />
       {!collapsed && <SplitterOutline />}
-      <ContentOutline><PageLoading>{label}</PageLoading></ContentOutline>
+      <ContentOutline><PageLoading>{booting}</PageLoading></ContentOutline>
     </div>
   </div>;
 }
@@ -384,7 +437,11 @@ const viewQuery = (user: string, workspace: string, id: string | undefined) => q
 
 function useView(id: string | undefined) {
   const { user, workspace } = useScope();
-  return useQuery(viewQuery(user, workspace, id));
+  const client = useQueryClient();
+  // The navigator's list holds the same views, so a view opened from it is known at the click (Y2-6). It is read again all the same.
+  const listed = viewsQuery(user, workspace).queryKey;
+  return useQuery({ ...viewQuery(user, workspace, id), initialData: () => client.getQueryData(listed)?.find((view) => view.id === id),
+    initialDataUpdatedAt: () => client.getQueryState(listed)?.dataUpdatedAt });
 }
 
 function ViewPage({ id }: { id: string }) {
@@ -393,7 +450,8 @@ function ViewPage({ id }: { id: string }) {
   const view = useView(id);
   if (view.error) {
     return view.error instanceof APIError && view.error.status === 404
-      ? <NotAvailable title="View not available"><Alert>This view is not available. It was deleted, or you can no longer see it.</Alert></NotAvailable> : <Alert>{message(view.error)}</Alert>;
+      ? <NotAvailable title="View not available"><p className="muted" role="status">This view is not available. It was deleted, or you can no longer see it.</p></NotAvailable>
+      : <LoadFailed what="This view" error={view.error} onRetry={() => view.refetch()} busy={view.isFetching} />;
   }
   if (!view.data) return <PageLoading>Loading view…</PageLoading>;
   const modes = [{ as: undefined, label: view.data.display.layout === "list" ? "List" : "Board" }, { as: "calendar", label: "Calendar" }, { as: "timeline", label: "Timeline" }] as const;
@@ -414,52 +472,114 @@ function ViewPage({ id }: { id: string }) {
   return view.data.display.layout === "list" ? <ViewList key={view.data.id} view={view.data} chrome={chrome} /> : <Board key={view.data.id} view={view.data} chrome={chrome} />;
 }
 
+/** The controls that one page can share with the next, and what makes two of them the same. */
+const SHARED = "nav a[href], nav button, .view-head a[href], .view-head button";
+const sameIn = (control: Element) => `${control.tagName} ${control.getAttribute("href") ?? control.getAttribute("aria-label") ?? control.textContent}`;
+
 /**
- * The page behind an open issue (docs/26, V12-6). It stays mounted but hidden, so its filters, sort and
- * loaded rows are kept; its scroll position is remembered, and closing the issue scrolls back and focuses
- * the issue just closed (or what had focus before).
+ * Where the page stands while an issue is open over it (docs/26, V12-6). It stays mounted but hidden, so its filters, sort and
+ * loaded rows are kept; its scroll position is remembered, and closing the issue scrolls back and focuses the issue just closed
+ * (or what had focus before). Areas in it that scroll by themselves put their own back (`uncovered`).
+ * It also places a page that takes the place of another (`arrive`, once it is drawn): at its top, or where it was left if the
+ * browser's Back or Forward leads to it, and with focus on the control that was used where the new page has it too: a link of a
+ * menu (the sections of Settings, the pages of a project) or a button of the header. `held`: the address is ahead of what is on screen.
  */
-function Behind({ issue, children }: { issue: string | undefined; children: ReactNode }) {
-  const page = useRef<HTMLDivElement>(null);
+function useStand(route: Route, held: boolean) {
+  const { issue } = route;
+  const name = pageOf(route);
+  const box = useRef<HTMLDivElement>(null);
   const scroll = useRef(0);
   const focus = useRef<HTMLElement | null>(null);
-  const shown = useRef(issue);
+  const shown = useRef({ issue, name, held, entry: entry.now() });
+  /** The page drawn last, and the control in a menu or header of the page before it that had focus. */
+  const drawn = useRef<string>(undefined);
+  const followed = useRef<string>(undefined);
   const client = useQueryClient();
   const key = useKey();
   useEffect(() => {
-    const record = () => { if (!shown.current) scroll.current = scrollY; };
+    const record = () => {
+      if (shown.current.issue || shown.current.held) return;
+      scroll.current = scrollY;
+      entry.leave(shown.current.entry, scrollY);
+    };
     addEventListener("scroll", record, { passive: true });
     return () => { removeEventListener("scroll", record); };
   }, []);
   useLayoutEffect(() => {
+    const control = held ? document.activeElement : null;
+    if (held) followed.current = control && box.current?.contains(control) && control.matches(SHARED) ? sameIn(control) : undefined;
+  }, [held]);
+  useLayoutEffect(() => {
     const before = shown.current;
-    shown.current = issue;
-    if (Boolean(issue) === Boolean(before)) return;
+    shown.current = { issue, name, held, entry: held ? before.entry : entry.now() };
+    if (issue === before.issue && name === before.name) return;
+    // Also from one issue to the next, which takes its place without an empty page in between: on a phone the page scrolls.
     if (issue) { scrollTo(0, 0); return; }
+    // Another page: at its top with its loader, until it is drawn (`arrive`, which runs before this when it is already).
+    if (name !== before.name) { if (drawn.current !== name) scrollTo(0, 0); return; }
     scrollTo(0, scroll.current);
-    const id = before ? client.getQueryData<Issue>(key("issue", before))?.id : undefined;
+    for (const back of uncovered) back();
+    const id = before.issue ? client.getQueryData<Issue>(key("issue", before.issue))?.id : undefined;
     const last = focus.current?.isConnected ? focus.current : null;
-    const mine = id ? page.current?.querySelector<HTMLElement>(`[data-issue="${id}"]`) : null;
+    const mine = id ? box.current?.querySelector<HTMLElement>(`[data-issue="${id}"]`) : null;
     // What had focus if it belongs to the closed issue, else that issue's first link, else what had focus.
     const target = last && (!mine || mine.contains(last)) ? last : mine?.querySelector<HTMLElement>("a[href]") ?? last;
     target?.focus({ preventScroll: true });
-  }, [issue, client, key]);
-  return <div ref={page} hidden={Boolean(issue)} onFocus={(event) => { focus.current = event.target; }}>{children}</div>;
+  }, [issue, name, held, route, client, key]);
+  const arrive = () => {
+    const first = drawn.current === undefined;
+    drawn.current = name;
+    if (first) return;
+    scroll.current = entry.place();
+    if (issue) return;
+    scrollTo(0, scroll.current);
+    const control = followed.current;
+    if (control && focusLost()) focusOn([...box.current?.querySelectorAll(SHARED) ?? []].find((item) => sameIn(item) === control), { preventScroll: true });
+  };
+  return { box: { ref: box, hidden: Boolean(issue), onFocus: (event: { target: HTMLElement }) => { focus.current = event.target; } }, arrive };
 }
 
 const pageTitles = { home: "My work", inbox: "Inbox", approvals: "Approvals", agents: "Agents", dashboards: "Dashboards", "my-issues": "My issues", issues: "All issues", labels: "Labels" };
+// The pages drawn in the feeds' centred column (feeds.css): their title stands in it from the first frame, whatever is under it (R06-7).
+const feedPages = new Set(["inbox", "approvals", "agents"]);
 const tabTitles = { board: "Board", issues: "Issues", epics: "Epics", milestones: "Milestones" };
 
-function Main({ workspace }: { workspace: Workspace }) {
-  const scope = useScope();
-  const { projects } = scope;
-  const route = useRoute();
+/** What the address names on the page: its project and its saved view. */
+function usePlace(route: Route) {
   // The address names a project by id; an archived one is not in the workspace's list and is read on its own (P19-002).
   const named = useProject(route.project);
-  const { project } = named;
+  return { named, project: named.project, viewed: useView(route.view) };
+}
+
+/** An archived project joins the scope of its own pages only: the navigator, New issue and the pickers list active ones. */
+function OwnScope({ children }: { children: ReactNode }) {
+  const scope = useScope();
+  const { project } = useProject(useRoute().project);
+  const archived = project?.archivedAt ? project : undefined;
+  const own = useMemo(() => archived ? { ...scope, projects: [...scope.projects, archived] } : scope, [scope, archived]);
+  return <ScopeContext value={own}>{children}</ScopeContext>;
+}
+
+/** The one loader of a page that takes longer than the page before it stays. */
+function loadingOf(route: Route): string {
+  const what = route.settings ? "settings" : route.page ? { home: "your work", inbox: "notifications", approvals: "approvals", agents: route.item ? "run" : "runs", dashboards: route.item ? "dashboard" : "dashboards", "my-issues": "issues", issues: "issues", labels: "labels" }[route.page]
+    : route.view ? "view" : !route.project ? "your work" : route.trash ? "trash" : route.csv ? "import" : route.tab === "epics" && route.item ? "epic" : route.tab ?? "board";
+  return route.q ? "Searching…" : `Loading ${what}…`;
+}
+
+/** What the tab is called while a page that names it itself is on its way: not still the page before it (Y3-C10). */
+const ownTitle = (route: Route): string | undefined => route.settings ? "Settings" : !route.item ? undefined
+  : route.page === "dashboards" ? "Dashboard" : route.page === "agents" ? "Agent run" : route.project && route.tab === "epics" ? "Epic" : undefined;
+
+/** The page of the address, without the issue open over it: opening and closing one does not draw it again (`PageRoute`). */
+const Page = memo(function Page({ workspace }: { workspace: Workspace }) {
+  const { projects } = useScope();
+  const route = useRoute();
+  const client = useQueryClient();
+  const key = useKey();
+  const { named, project, viewed } = usePlace(route);
   const onProject = Boolean(route.project && !route.settings && !route.page && !route.q && !route.view);
   // A board or view is titled by its project, as trackers title a board by its project.
-  const viewed = useView(route.view);
   const view = viewed.data;
   const viewProjectId = view && projectOfView(view);
   const viewProject = route.view && viewProjectId ? projects.find((item) => item.id === viewProjectId) : undefined;
@@ -487,9 +607,9 @@ function Main({ workspace }: { workspace: Workspace }) {
   else if (project && route.tab === "milestones") content = <ProjectMilestones key={project.id} project={project} />;
   else if (project) content = <ProjectBoard key={project.id} project={project} />;
   else if (route.project && named.pending) content = <PageLoading>Loading project…</PageLoading>;
-  else if (route.project && named.error && !(named.error instanceof APIError && named.error.status === 404)) content = <Alert>{message(named.error)}</Alert>;
+  else if (route.project && named.error && !(named.error instanceof APIError && named.error.status === 404)) content = <LoadFailed what="This project" error={named.error} busy={named.fetching} onRetry={() => client.refetchQueries({ queryKey: key("project", route.project ?? "") })} />;
   else if (route.project) content = <NotAvailable title="Project not available">
-    <Alert>This project is not available. It was deleted, it is in another workspace, or you have no access to it.</Alert>
+    <p className="muted" role="status">This project is not available. It was deleted, it is in another workspace, or you have no access to it.</p>
     <Elsewhere project={route.project} />
   </NotAvailable>;
   // The workspace's landing page names itself (ADR 0163).
@@ -504,35 +624,87 @@ function Main({ workspace }: { workspace: Workspace }) {
       : <p>No projects are available to this account. Ask a workspace owner or admin to give you access.</p>}
   </>; }
   const heading = route.settings ? "Settings" : route.q ? "Search" : route.page ? pageTitles[route.page] : titled?.name ?? workspace.name;
-  // The tab's name says what the heading leaves to its place on the page: the project's tab, the words searched for.
-  // An open issue, a dashboard and an agent run name the tab themselves.
-  useTitle(route.issue || (route.item && (route.page === "dashboards" || route.page === "agents")) ? undefined
-    : route.settings ? "Settings" : route.q ? `Search: ${route.q}` : route.page ? pageTitles[route.page] : route.view ? view?.name ?? (viewed.error ? "View not available" : "View")
-    : project ? `${route.trash ? "Trash" : route.csv ? "Import CSV" : tabTitles[route.tab ?? "board"]} · ${project.name}` : route.project ? named.error ? "Project not available" : "Project" : "Projects");
-  const page = <div className="content">
-    <main className="workspace-main" id="main-content">
-      <Behind issue={route.issue}>
+  return <>
       {/* A project page names the project in its own header (ADR 0091); a search covers the workspace, whatever project its address names (P02-018). */}
       {titled && !projectPage && !route.q && <nav className="crumbs" aria-label="Breadcrumb"><ol>
         <li><a href={href({ workspace: workspace.id })} onClick={(event) => { follow(event, { workspace: workspace.id }); }}>Projects</a></li>
         <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ workspace: workspace.id, project: titled.id })}
           onClick={(event) => { follow(event, { workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
       </ol></nav>}
-      {!projectPage && !landing && route.page !== "dashboards" && <div className="page-title"><h1>{heading}</h1></div>}
+      {/* A dashboard and an agent run are headed by their own name (R09b-6). */}
+      {!projectPage && !landing && route.page !== "dashboards" && !(route.page === "agents" && route.item)
+        && <div className={route.page && feedPages.has(route.page) ? "page-title feed" : "page-title"}><h1>{heading}</h1></div>}
       {/* A page loaded on first use (ADR 0164) shows its loading state here, under the page title. */}
       <Suspense fallback={<PageLoading>Loading page…</PageLoading>}>{content}</Suspense>
-      </Behind>
-      {route.issue && <IssueView key={route.issue} reference={route.issue} />}
+  </>;
+});
+
+/** The route of a page, without the issue open over it: the same object for as long as nothing in it changes. */
+function useOwnRoute(route: Route): Route {
+  const own = { ...route, issue: undefined };
+  const [page, setPage] = useState(own);
+  if (href(own) === href(page)) return page;
+  setPage(own);
+  return own;
+}
+
+/** One page of the workspace in its layer (PageLayer.tsx), drawn for its own route: the one on screen, or the one that gets ready. */
+function PageOf({ workspace, route, ...layer }: { workspace: Workspace; route: Route } & Omit<Parameters<typeof PageLayer>[0], "name" | "code" | "title" | "loading" | "children">) {
+  const own = useOwnRoute(route);
+  return <PageLayer {...layer} name={pageOf(route)} code={codeOf(route)} title={route.issue ? undefined : ownTitle(route)} loading={layer.first ? booting : loadingOf(route)}>
+    <PageRoute value={own}><OwnScope><Page workspace={workspace} /></OwnScope></PageRoute>
+  </PageLayer>;
+}
+
+/** Names the tab after the page on screen. Keyed by it: a hook that goes from one page to the next would ask once more for one that is gone (Y3-C11). */
+function PageName({ route }: { route: Route }) {
+  const { named, project, viewed } = usePlace(route);
+  const view = viewed.data;
+  // The tab's name says what the heading leaves to its place on the page: the project's tab, the words searched for.
+  // An open issue, a dashboard, an agent run, an epic and a settings section name the tab themselves (R09b-5, R09b-6).
+  // Until such a page is drawn its loader does (`ownTitle`).
+  useTitle(route.issue || (ownTitle(route) && (route.settings || route.page || project)) ? undefined
+    : route.q ? `Search: ${route.q}` : route.page ? pageTitles[route.page] : route.view ? view ? `${view.name}${route.as === "calendar" ? " · Calendar" : route.as === "timeline" ? " · Timeline" : ""}` : (viewed.error ? "View not available" : "View")
+    : project ? `${route.trash ? "Trash" : route.csv ? "Import CSV" : tabTitles[route.tab ?? "board"]} · ${project.name}` : route.project ? named.error ? "Project not available" : "Project" : "Projects");
+  return null;
+}
+
+/** `onWhole`: the first page, or the issue the address names, is drawn. */
+function Main({ workspace, onWhole }: { workspace: Workspace; onWhole: () => void }) {
+  // While a view is being opened, everything here is still the one before it (ADR 0188 §3 and §6).
+  const { route, opening, show } = useHeldRoute();
+  const live = useRoute();
+  const issuePlace = useRef<HTMLDivElement>(null), pagePlace = useRef<HTMLDivElement>(null);
+  useWarmIssues();
+  const { box, arrive } = useStand(route, opening !== undefined);
+  const [whole, setWhole] = useState(false);
+  const drawn = () => { setWhole(true); onWhole(); };
+  // The page on screen and the one that gets ready; the same for the issue over it. Each keeps its place in the tree, and so all
+  // it has read and drawn, when it is shown. A page that an issue is opened over from elsewhere is made once the issue is there.
+  const pages = [route, ...opening !== undefined && live.issue === undefined ? [live] : []];
+  const issues = [route, ...opening !== undefined ? [live] : []].filter((item) => item.issue !== undefined);
+  return <div className="content">
+    <main className="workspace-main" id="main-content">
+      <PageName key={pageOf(route)} route={route} />
+      <div {...box}>
+        <div ref={pagePlace} className="view-slot" />
+        {pages.map((item) => <PageOf key={pageOf(item)} workspace={workspace} route={item} first={!whole} shown={item === route} place={pagePlace} onReady={show}
+          onDrawn={() => { arrive(); if (!route.issue) drawn(); }} />)}
+      </div>
+      <div ref={issuePlace} className="view-slot" />
+      {issues.map((item) => <PageRoute key={item.issue} value={item === live ? undefined : item}><OwnScope>
+        <IssueView reference={item.issue ?? ""} place={issuePlace} shown={item === route} first={!whole} onReady={show} onDrawn={drawn} />
+      </OwnScope></PageRoute>)}
       <Announcer />
     </main>
   </div>;
-  // An archived project joins the scope of its own pages only: the navigator, New issue and the pickers list active ones.
-  return <ScopeContext value={project?.archivedAt ? { ...scope, projects: [...projects, project] } : scope}>{page}</ScopeContext>;
 }
 
 type Layout = {
   navOpen: boolean; collapsed: boolean; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
   sidebar: number; setSidebar: (width: number) => void; badge: ReactNode; account: ReactNode; signOut: () => void; theme: string; version: string;
+  /** The shell and the first page are on screen, all of them. */
+  onFilled: () => void;
   /** Closes the drawer, while it is open. */
   dismiss: (() => void) | undefined;
   /** Mid-width screens (DRAWER_QUERY): the panel opens over the content, so it has no splitter. */
@@ -540,6 +712,7 @@ type Layout = {
 };
 
 function ShellContents({ user, workspace, layout }: { user: Me; workspace: Workspace; layout: Layout }) {
+  const { onFilled } = layout;
   // A query, so access changes reported by the event stream refetch the project list.
   const projects = useQuery({
     queryKey: ["schoty", user.id, workspace.id, "projects"],
@@ -556,10 +729,24 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
   // Only the first answer is waited for, whatever it is: a view that is gone shows as gone (P02-001).
   const [answered, setAnswered] = useState(firstView === undefined);
   if (!answered && !opened.isPending) setAnswered(true);
-  const waiting = !projects.data || views.isPending || !answered;
-  // The editor is the chunk most visits need next (an issue's description): fetched once the workspace shows, an issue
-  // opened later draws its description at once instead of a loading line that grows into the editor.
-  useEffect(() => { if (!waiting) LazyEditor.preload(); }, [waiting]);
+  // The same for the list of views: a failed read that is asked again is pending again, and must not take the page away.
+  const [listed, setListed] = useState(false);
+  if (!listed && !views.isPending) setListed(true);
+  const waiting = !projects.data || !listed || !answered;
+  const { role } = workspace;
+  // One object until something in it changes: everything on the page reads it.
+  const scope = useMemo<Scope>(() => ({ user: user.id, workspace: workspace.id, role, projects: projects.data ?? [], instanceAdmin: user.isInstanceAdmin }),
+    [user.id, user.isInstanceAdmin, workspace.id, role, projects.data]);
+  // The navigator keeps its outline until the first page is drawn, so that both come in one step, for FILL_MS at most: then it
+  // comes first, to be used (ADR 0188 §12). The names in the top bar come with it.
+  const [filled, setFilled] = useState(false);
+  const fill = useCallback(() => { setFilled(true); onFilled(); }, [onFilled]);
+  useEffect(() => {
+    if (waiting) return undefined;
+    const timer = setTimeout(fill, FILL_MS);
+    return () => { clearTimeout(timer); };
+  }, [waiting, fill]);
+  usePreloads(filled);
 
   const stream = useStreamStatus();
   if (stream === "revoked") {
@@ -572,18 +759,28 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
   }
   if (waiting) {
     return <>
-      <NavigatorOutline open={layout.navOpen} collapsed={layout.collapsed} badge={layout.badge} account={layout.account} version={layout.version} failed={Boolean(projects.error)} />
+      {projects.error ? <NavigatorOutline open={layout.navOpen} collapsed={layout.collapsed} badge={layout.badge} account={layout.account} version={layout.version} failed />
+        : <NavigatorOutline open={layout.navOpen} collapsed={layout.collapsed} />}
       {!layout.collapsed && !layout.overlay && <SplitterOutline />}
-      <ContentOutline>{projects.error ? <><Alert>{message(projects.error)}</Alert><button onClick={() => void projects.refetch()}>Retry</button></> :
-        <PageLoading>Loading projects…</PageLoading>}</ContentOutline>
+      <ContentOutline>{projects.error ? <><h1>{workspace.name}</h1><LoadFailed what="The projects" error={projects.error} onRetry={() => projects.refetch()} busy={projects.isFetching} /></> :
+        <PageLoading>{booting}</PageLoading>}</ContentOutline>
     </>;
   }
-  const scope: Scope = { user: user.id, workspace: workspace.id, role: workspace.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
   return <ScopeContext value={scope}>
-    <Shortcuts workspace={workspace.id} layout={layout} />
+    {filled ? <Shortcuts workspace={workspace.id} layout={layout} /> : <><NavigatorOutline open={layout.navOpen} collapsed={layout.collapsed} /><CountsAhead /></>}
     {!layout.collapsed && !layout.overlay && <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />}
-    <Main workspace={workspace} />
+    <Main workspace={workspace} onWhole={fill} />
   </ScopeContext>;
+}
+
+/** How long a navigator that is ready waits for the first page. */
+const FILL_MS = 1000;
+
+/** Reads the navigator's counts while it still has its outline, so that they are in it from the start. */
+function CountsAhead() {
+  useUnread();
+  useApprovalCount();
+  return null;
 }
 
 /**
@@ -594,8 +791,15 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
 function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout }) {
   const { projects } = useScope();
   const [open, setOpen] = useState<"new-issue" | "help">();
+  const ahead = useEffectEvent(useNewIssueAhead());
   const creatable = projects.some((item) => item.capabilities.mutateIssues);
   const here = useRoute().project;
+  // What New issue shows in this project is read a moment after its page, for the C key and a finger, which do not point first (Y2-16).
+  useEffect(() => {
+    if (!creatable) return undefined;
+    const timer = setTimeout(ahead, 1_000);
+    return () => { clearTimeout(timer); };
+  }, [here, creatable]);
   const run = useCallback((action: ShortcutAction) => {
     if (action === "new-issue" ? creatable : action === "help") setOpen(action as "new-issue" | "help");
     else if (action === "home" || action === "inbox") navigate({ workspace, page: action });
@@ -629,9 +833,26 @@ function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout })
 function UpgradeNotice({ notices, workspace }: { notices: UseQueryResult<Notice[]>; workspace: string | undefined }) {
   const action = useAction();
   const notice = notices.data?.find((item) => item.key === "workspaces-2.0");
+  // The room the notice takes above the layout, for the panels that fill the window under the top bar (the navigator, the
+  // board, an open issue): they subtract it with the bar's height (--toolbar-size, styles.css), so the page is no taller
+  // than the window and the navigator's foot stays in view (R01-25).
+  const box = useRef<HTMLElement>(null);
+  const shown = Boolean(notice);
+  useLayoutEffect(() => {
+    const section = box.current, shell = section?.parentElement;
+    if (!section || !shell) return;
+    const measure = () => {
+      const { marginBlockStart, marginBlockEnd } = getComputedStyle(section);
+      shell.style.setProperty("--notice-size", `${String(section.getBoundingClientRect().height + parseFloat(marginBlockStart) + parseFloat(marginBlockEnd))}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(section);
+    return () => { observer.disconnect(); shell.style.removeProperty("--notice-size"); };
+  }, [shown]);
   if (!notice) return null;
   const settings = workspace && { workspace, settings: "projects" } as const;
-  return <section className="notice upgrade-notice" aria-labelledby="upgrade-notice-title">
+  return <section ref={box} className="notice upgrade-notice" aria-labelledby="upgrade-notice-title">
     {/* Not a heading: it stands above the page's own (P02-020). */}
     <p id="upgrade-notice-title" className="upgrade-title">Schoty 2.0</p>
     <details open={!matchMedia("(max-width: 650px)").matches}><summary>What changed</summary><ul>
@@ -654,8 +875,10 @@ const retry = (count: number, error: Error) => count < 1 && !(error instanceof A
 
 export function Shell({ user, version }: { user: Me; version: string }) {
   const [client] = useState(() => {
-    const created = new QueryClient({ defaultOptions: { queries: { retry, refetchOnWindowFocus: true } } });
+    const created = new QueryClient({ defaultOptions: { queries: { retry, refetchOnWindowFocus: true, staleTime: (query) => query.queryKey[3] === "issue" ? ISSUE_FRESH_MS : 0 } } });
     trackFetchStarts(created);
+    keepFailures(created);
+    keepLeaving(created);
     return created;
   });
   // A query, so workspace and access events refresh the caller's role and two-factor state (realtime.tsx).
@@ -666,15 +889,19 @@ export function Shell({ user, version }: { user: Me; version: string }) {
     refetchInterval: (query) => query.state.data?.some((item) => item.requireTwoFactor === true && item.callerCompliant === false) ? 15_000 : false,
   }, client);
   const workspaces = workspaceList.data;
-  const error = workspaceList.error && !workspaces ? message(workspaceList.error) : "";
   // The upgrade notice sits above the content, so the shell waits for it rather than push the page down when it lands.
   const notices = useQuery({
     queryKey: ["schoty", user.id, "notices"],
     queryFn: async ({ signal }) => data(await api.GET("/me/notices", { signal })).items,
   }, client);
-  const pending = (!workspaces && !error) || notices.isPending;
+  const pending = (!workspaces && !workspaceList.error) || notices.isPending;
   const action = useAction();
   const route = useRoute();
+  // The code of the page the address opens is fetched beside the workspace's data, not after it: one wait less on a first load (R11-2).
+  const [first] = useState(route);
+  useEffect(() => { void codeOf(first)?.preload(); }, [first]);
+  const [arrived, setArrived] = useState(false);
+  const onFilled = useCallback(() => { setArrived(true); }, []);
   const workspace = route.workspace ? workspaces?.find((item) => item.id === route.workspace) : workspaces?.[0];
   const refused = workspace?.requireTwoFactor === true && workspace.callerCompliant === false;
   // The event stream ended because access did (P02-007): the workspace's page then has no navigator, as for a refused person.
@@ -688,8 +915,12 @@ export function Shell({ user, version }: { user: Me; version: string }) {
   const [sidebar, setSidebar] = usePreference("sidebar-width", "280");
   // Wide screens only: on narrow screens the Menu button shows the whole navigator instead (V12-10).
   const [collapsedPreference, setCollapsed] = usePreference("sidebar-collapsed", "false");
-  // The narrow-screen menu stays open only on the page where it was opened.
-  const here = href(route);
+  // The narrow-screen menu stays open only on the page where it was opened: it goes in the frame the next one comes, not
+  // before it, when the page that is left would show once more (ADR 0188 §3).
+  const [here, setHere] = useState(href(route));
+  const held = useAhead();
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- before the paint: whether the page is held is known once it was asked for
+  useLayoutEffect(() => { if (!isAhead()) setHere(href(route)); }, [route, held]);
   // On mid-width screens the panel is a drawer over the content (DRAWER_QUERY). It starts closed whatever the stored
   // preference says, opens only from the top bar's toggle, closes when a destination is chosen, and never changes the
   // preference, which belongs to wide screens. Crossing the breakpoint closes it again.
@@ -756,7 +987,7 @@ export function Shell({ user, version }: { user: Me; version: string }) {
     };
     // Choosing a link closes the menu, also when it is the page already shown (P02-004).
     const chosen = (event: MouseEvent) => {
-      if (event.defaultPrevented && event.target instanceof Element && event.target.closest("#nav-panel a[href]")) setNavOpenAt(undefined);
+      if (event.defaultPrevented && event.target instanceof Element && event.target.closest("#nav-panel a[href]") && !isAhead()) setNavOpenAt(undefined);
     };
     document.addEventListener("keydown", escape);
     document.addEventListener("click", chosen);
@@ -779,7 +1010,7 @@ export function Shell({ user, version }: { user: Me; version: string }) {
       setDrawerAt(undefined);
     };
     const chosen = (event: MouseEvent) => {
-      if (event.defaultPrevented && event.target instanceof Element && event.target.closest("#nav-panel a[href]")) setDrawerAt(undefined);
+      if (event.defaultPrevented && event.target instanceof Element && event.target.closest("#nav-panel a[href]") && !isAhead()) setDrawerAt(undefined);
     };
     document.addEventListener("keydown", escape);
     document.addEventListener("pointerdown", outside);
@@ -794,8 +1025,8 @@ export function Shell({ user, version }: { user: Me; version: string }) {
   // goes, so the button stays in the top bar there (P28-020).
   const accountInNav = (Boolean(workspace) || pending) && !bare && !narrow && !overlay && !collapsed;
   const account = <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !bare ? openPalette : undefined} signOut={signOut} busy={action.busy} beside={accountInNav} />;
-  useTitle(workspace && !bare ? undefined : workspace?.name ?? "");
-  if (pending) return <ShellOutline account={account} label="Loading workspaces…" version={version} />;
+  useTitle(workspace && !bare ? undefined : workspace?.name ?? (!workspaces ? "" : workspaces.length === 0 ? "Get started" : "Workspace not available"));
+  if (pending) return <ShellOutline />;
 
   const shell = <div className="shell">
     <header className="toolbar" ref={toolbar}>
@@ -810,22 +1041,19 @@ export function Shell({ user, version }: { user: Me; version: string }) {
       {workspace && !bare && <ScopeContext value={{ user: user.id, workspace: workspace.id, role: workspace.role, projects: [] }}><SearchBox key={workspace.id} onCommands={openPalette} /></ScopeContext>}
       <nav aria-label="Account" className="toolbar-actions">
         {workspace && !refused && <StreamIndicator />}
-        {!accountInNav && <div className="toolbar-account">{account}</div>}
+        {!accountInNav && <div className="toolbar-account">{!workspace || bare || arrived ? account : <AccountOutline />}</div>}
       </nav>
     </header>
     <Alert>{action.error}</Alert>
     <UpgradeNotice notices={notices} workspace={workspace?.id} />
     <div className="workspace-layout" style={{ "--navigator-width": collapsed ? "0px" : `${sidebar}px` } as CSSProperties}>
       {workspace && refused ? <TwoFactorRequired user={user.id} workspace={workspace} recheck={() => workspaceList.refetch()} /> : workspace ? <ShellContents key={`${user.id}:${workspace.id}`} user={user} workspace={workspace}
-        layout={{ navOpen, collapsed, overlay, palette, closePalette, theme, setTheme, version, dismiss: drawerOpen ? () => { setDrawerAt(undefined); } : undefined, sidebar: Number(sidebar),
+        layout={{ onFilled, navOpen, collapsed, overlay, palette, closePalette, theme, setTheme, version, dismiss: drawerOpen ? () => { setDrawerAt(undefined); } : undefined, sidebar: Number(sidebar),
           setSidebar: (next) => { setSidebar(String(next)); }, badge: <WorkspaceBadge workspaces={workspaces ?? []} current={workspace} />, account: accountInNav && account, signOut }} /> :
         <main className="workspace-main" id="main-content">
-          <h1>{workspaces?.length === 0 ? "Get started" : "Workspace"}</h1>
-          <Alert>{error}</Alert>
-          {error ? <button onClick={() => void workspaceList.refetch()}>Retry</button> :
-            !workspaces ? <PageLoading>Loading workspaces…</PageLoading> :
-            workspaces.length === 0 ? <><p>You haven’t joined a workspace. Create one below, or <a href="/invite">accept an invitation</a>.</p><CreateWorkspace /></> :
-              <p>This workspace is unavailable. Choose another workspace to continue.</p>}
+          {!workspaces ? <><h1>Workspaces</h1><LoadFailed what="Your workspaces" error={workspaceList.error} onRetry={() => workspaceList.refetch()} busy={workspaceList.isFetching} /></> :
+            workspaces.length === 0 ? <><h1>Get started</h1><p>You haven’t joined a workspace. Create one below, or <a href="/invite">accept an invitation</a>.</p><CreateWorkspace /></> :
+              <WorkspaceNotAvailable workspaces={workspaces} />}
         </main>}
     </div>
   </div>;

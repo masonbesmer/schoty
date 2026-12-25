@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, login, viewAction, openBacklogGroups } from "./helpers.ts";
+import { base, login, viewAction, openBacklogGroups, issueSettled } from "./helpers.ts";
 
 // v0.8 journeys (docs/21-v0.8.md, V8-4): checklist progress, reference chips and "Referenced by",
 // board background images. Names carry a per-run suffix so the file can run again on one stack.
@@ -11,6 +11,7 @@ const run = Date.now().toString(36).slice(-6);
 
 /** axe in light and dark; the page is left in light. */
 async function noViolations(page: Page, name: string) {
+  await issueSettled(page);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     const result = await new AxeBuilder({ page }).withTags(wcag).analyze();

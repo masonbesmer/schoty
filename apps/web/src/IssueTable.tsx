@@ -2,11 +2,12 @@ import { Fragment } from "react";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { Checklist } from "./forms.tsx";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, PriorityLabel, TypeLabel } from "./Badges.tsx";
-import { groupIssues, groupableFields, projectFields, type FieldDefinition, type Grouping, type Names } from "./grouping.ts";
+import { groupIssues, groupableFields, projectFields, type FieldDefinition, type Group, type Grouping, type Names } from "./grouping.ts";
 import { fieldText } from "./CustomFields.tsx";
 import { cardFieldLabel, columnLabel, defaultColumns, type CardField, type Column } from "./display.ts";
-import { statusName, useLabelsOf, usePeople, useScope, useTypesOf, useUnnamed, type Issue, type ProjectIssueType } from "./issues.ts";
+import { statusName, statusUnread, useAssignableOf, useDirectory, useLabelsOf, usePeople, useScope, useTypesOf, useUnnamed, type Issue, type ProjectIssueType } from "./issues.ts";
 import { href, useRoute, follow } from "./route.ts";
+import { useLookups } from "./settled.ts";
 import { TableScroll } from "./Table.tsx";
 
 /** Display names for the issues' projects, types, labels and people, and the fields they can be grouped by. */
@@ -30,6 +31,35 @@ export function useNames(issues: Issue[]) {
 }
 
 type TableNames = ReturnType<typeof useNames>;
+
+/**
+ * Whether the names a list of these projects' issues is drawn with have settled: the issue types (statuses, their
+ * categories, custom fields), the labels and the people. Until then a list would be grouped and named by placeholders and
+ * rearrange when the names arrive (R02-4, R02-5), so its page keeps the skeleton up; for how long, and what is `missing`
+ * then, is `useLookups`' rule. `projects` is undefined while the issues are not there to name them; `visit` is the list the
+ * page shows (its mode, filter and sort): another list may have to wait for the names of other projects.
+ * The queries are the ones `useNames` reads, so nothing is asked twice.
+ */
+export function useNamesSettled(projects: string[] | undefined, visit = "") {
+  const ids = [...new Set(projects)];
+  // The directory names nobody else to a guest; the assignable people of a project they work in do (ADRs 0059, 0143).
+  // The rows read them for everyone, so they are asked for here in any case, together with the rest.
+  const assignable = useAssignableOf(ids);
+  const people = useScope().role === "guest" ? assignable : [];
+  const names = [...["types", "labels", ...people.length > 0 ? ["people"] : []].flatMap((what) => ids.map((id) => `${what} ${id}`)), "directory"];
+  return useLookups([...useTypesOf(ids), ...useLabelsOf(ids), ...people, useDirectory()], projects !== undefined, visit, names);
+}
+
+/**
+ * Groups issues as the view says. By status, the issues of a project whose workflows could not be read stand together at the
+ * end, or in no group when that is all of them: their ids would make groups without a name.
+ */
+export function groupsOf(issues: Issue[], grouping: Grouping, names: TableNames, field?: FieldDefinition): Group[] {
+  const unread = grouping === "status" ? issues.filter((issue) => !names.typesOf(issue.projectId)) : [];
+  if (unread.length === 0) return groupIssues(issues, grouping, names, field);
+  const rest = groupIssues(issues.filter((issue) => names.typesOf(issue.projectId)), grouping, names, field);
+  return [...rest, { key: "unread", label: rest.length > 0 ? statusUnread : "", order: "", issues: unread }];
+}
 
 /** An issue's value of a custom field as text, "" when it has none (list columns, QA A17-4). */
 export function fieldValueText(issue: Issue, fieldId: string, names: TableNames): string {
@@ -91,7 +121,7 @@ export function IssueTable({ issues, columns = defaultColumns, fieldColumns, gro
 }) {
   const names = useNames(issues);
   const fields = shownFields(fieldColumns, names);
-  const groups = groupIssues(issues, grouping, names, names.fields.find((field) => field.id === groupFieldId));
+  const groups = groupsOf(issues, grouping, names, names.fields.find((field) => field.id === groupFieldId));
   return groups.map((group) => {
     const all = selection !== undefined && group.issues.every((issue) => selection.selected.has(issue.id));
     // A table with many columns scrolls sideways in its own focusable area rather than past the page (A15-4).
@@ -107,7 +137,7 @@ export function IssueTable({ issues, columns = defaultColumns, fieldColumns, gro
     </table></TableScroll>;
     if (!group.label && !label) return <Fragment key={group.key}>{table}</Fragment>;
     return <section key={group.key} className="view-group" aria-label={group.label || label}>
-      {group.label && <h3 aria-level={2}>{group.label} <span className="muted">{group.issues.length}{partial && " loaded"}</span></h3>}
+      {group.label && <h3>{group.label} <span className="muted">{group.issues.length}{partial && " loaded"}</span></h3>}
       {table}
     </section>;
   });

@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-19
+- Amended by — ADR 0191 (§5: the panel stands beside the text from 840px, not 720px; "Status history")
 - Amends — ADR 0086 (properties column), ADR 0089 (issue view layout), ADR 0133 (one design language)
 - Evidence — operator review of the full-page issue view (MKT-3 on the dev fixture), 2026-12-19: "sparse and flat",
   "can't tell what is clickable, can't tell what is changeable", "colorless"; variants chosen in Impeccable Live

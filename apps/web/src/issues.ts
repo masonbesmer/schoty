@@ -1,5 +1,5 @@
 import type { components, Issue, RichTextDoc } from "@schoty/sdk";
-import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { api, data, pages } from "./api.ts";
 import { filterProjects } from "./filters.ts";
@@ -92,8 +92,11 @@ export function workflowStatus(types: ProjectIssueType[] | undefined, issue: Pic
 export const isLate = (issue: Pick<Issue, "dueDate">, status: WorkflowStatus | undefined) =>
   Boolean(issue.dueDate && issue.dueDate < today()) && status !== undefined && status.category !== "done" && status.category !== "canceled";
 
+/** Stands in for a status whose name has not been read; its id says nothing to a reader. */
+export const statusUnread = "Status not loaded";
+
 export function statusName(types: ProjectIssueType[] | undefined, issue: Pick<Issue, "type" | "status">): string {
-  return workflowStatus(types, issue)?.name ?? issue.status;
+  return workflowStatus(types, issue)?.name ?? (types ? issue.status : statusUnread);
 }
 
 export function typeName(types: ProjectIssueType[] | undefined, key: string): string {
@@ -139,9 +142,11 @@ export function useProject(id: string | undefined) {
   const listed = projects.find((item) => item.id === id);
   const read = useQuery({
     queryKey: key("project", id ?? ""), enabled: id !== undefined && isUUID(id) && !listed,
+    // Asked for by the page, its scope and the shell around it, one after another: one that is gone is asked for once (Y3-C11).
+    retryOnMount: false,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: id ?? "" } }, signal })),
   });
-  return { project: listed ?? (id === undefined ? undefined : read.data), pending: read.isLoading, error: read.error };
+  return { project: listed ?? (id === undefined ? undefined : read.data), pending: read.isLoading, fetching: read.isFetching, error: read.error };
 }
 
 /** Saved views the caller can read; the shell loads them beside the projects, so the navigator arrives whole. */
@@ -162,17 +167,18 @@ export function useViews() {
 
 export type IssueTemplate = components["schemas"]["IssueTemplate"];
 
+const templatesQuery = (workspace: string, key: Key, project: string | undefined) => ({
+  queryKey: key("templates", project),
+  queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/templates", {
+    params: { path: { workspace, project: project ?? "" }, query: cursor ? { cursor } : {} }, signal,
+  }))),
+});
+
 /** Templates of a project. Only people who can create issues there may list them. */
 export function useTemplates(project: string | undefined) {
   const { workspace } = useScope();
   const key = useKey();
-  return useQuery({
-    queryKey: key("templates", project),
-    enabled: Boolean(project),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/templates", {
-      params: { path: { workspace, project: project ?? "" }, query: cursor ? { cursor } : {} }, signal,
-    }))),
-  });
+  return useQuery({ ...templatesQuery(workspace, key, project), enabled: Boolean(project) });
 }
 
 export { dateAfter } from "./dates.ts";
@@ -213,6 +219,34 @@ export function useMilestones(project: string) {
   return useQuery(milestonesQuery(workspace, useKey(), project));
 }
 
+/**
+ * Reads what decides which chips the New issue dialog has in a project (types with their fields, templates, milestones), for
+ * when its button is pointed at or focused: a dialog that opens knowing them does not grow a row a moment later (REV2-18).
+ */
+export function useNewIssueReads() {
+  const { workspace } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  return (project: string | undefined) => {
+    if (!project) return;
+    const staleTime = 60_000;
+    client.query({ ...typesQuery(workspace, key, project), staleTime }).catch(() => undefined);
+    client.query({ ...templatesQuery(workspace, key, project), staleTime }).catch(() => undefined);
+    client.query({ ...milestonesQuery(workspace, key, project), staleTime }).catch(() => undefined);
+  };
+}
+
+/** Reads the names an issue of this project is drawn with, for a page that is about to open (issueReads.ts `warmIssue`). */
+export function warmNames(client: QueryClient, { user, workspace }: Pick<Scope, "user" | "workspace">, project: string) {
+  const key: Key = (...parts) => ["schoty", user, workspace, ...parts];
+  const staleTime = 60_000;
+  return Promise.allSettled([
+    client.query({ ...typesQuery(workspace, key, project), staleTime }), client.query({ ...labelsQuery(workspace, key, project), staleTime }),
+    client.query({ ...milestonesQuery(workspace, key, project), staleTime }), client.query({ ...assignableQuery(workspace, key, project), staleTime }),
+    client.query({ ...peopleQuery(workspace, key), staleTime }),
+  ]);
+}
+
 /** Milestones of several projects, sharing useMilestones' cache. */
 export function useMilestonesOf(projects: string[]) {
   const { workspace } = useScope();
@@ -234,16 +268,25 @@ export function useAssignable(project: string) {
   return useQuery(assignableQuery(workspace, useKey(), project));
 }
 
+/** The assignable people of several projects, sharing useAssignable's cache. */
+export function useAssignableOf(projects: string[]) {
+  const { workspace } = useScope();
+  const key = useKey();
+  return useQueries({ queries: projects.map((project) => assignableQuery(workspace, key, project)) });
+}
+
 /**
  * What to call a person whose name is not in the project's people list (A03-5): `meant` ("Former member", "Person
  * without access") for contributors and managers, who get the whole list (ADR 0059), so such a person has left or
- * lost access. Viewers and guests get at most themselves, so for them it only means the name is not shown to them.
+ * lost access. Viewers and guests get at most themselves, so for them it only means the name is not shown to them. While the
+ * people have not been read, or could not be, a missing name says nothing about who the person is.
  */
 export function useUnnamed(project: string): (meant: string) => string {
   const { projects, role } = useScope();
   // Members, admins and owners read every workspace member's name (ADR 0143), so a person still unnamed has left.
   const everyone = role !== "guest" || (projects.find((item) => item.id === project)?.capabilities.mutateIssues ?? false);
-  return (meant) => everyone ? meant : "Name not shown";
+  const read = useDirectory().data !== undefined;
+  return (meant) => !read ? "Name not loaded" : everyone ? meant : "Name not shown";
 }
 
 /** Shown after the name of a disabled account, whose assignments and field values stay (A12-2). */
@@ -258,21 +301,21 @@ export const personName = (person: { displayName: string; active: boolean }) => 
  */
 export function useDirectory() {
   const { workspace } = useScope();
-  return useQuery({
-    queryKey: useKey()("people"),
-    staleTime: 60_000,
-    queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/people", {
-      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
-    }))),
-  });
+  return useQuery(peopleQuery(workspace, useKey()));
 }
+
+const peopleQuery = (workspace: string, key: Key) => ({
+  queryKey: key("people"),
+  staleTime: 60_000,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/people", {
+    params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
+  }))),
+});
 
 /** Display names of the workspace's people and the assignable people of several projects, by user id. */
 export function usePeople(projects: string[]): Map<string, string> {
-  const { workspace } = useScope();
-  const key = useKey();
   const directory = useDirectory().data ?? [];
-  const lists = useQueries({ queries: projects.map((project) => assignableQuery(workspace, key, project)) });
+  const lists = useAssignableOf(projects);
   return new Map([
     ...lists.flatMap((list) => list.data ?? []).map((person): [string, string] => [person.id, person.displayName]),
     ...directory.map((person): [string, string] => [person.id, personName(person)]),

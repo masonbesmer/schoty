@@ -101,7 +101,7 @@ test("P17-002, P28-002: a guest reads no names but their own, and a kind's count
 
     await guest.goto(`/?workspace=${workspace}&page=inbox`);
     await expect(guest.locator(".plan-summary")).toContainText("1 unread");
-    await guest.getByLabel("Kind").selectOption("commented");
+    await guest.getByRole("combobox", { name: "Kind" }).selectOption("commented");
     await expect(guest.locator(".plan-summary")).toContainText("Nothing unread");
     await expect(guest.getByText("Nothing unread in", { exact: false }).last()).toBeVisible();
     await expect(guest.getByText("You’re all caught up.")).toHaveCount(0);

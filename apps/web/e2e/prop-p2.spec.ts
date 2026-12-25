@@ -128,7 +128,7 @@ test("A03-13: /admin says who deleted a workspace and asks for its name before p
   await expect(row).toContainText("Deleted");
   await expect(row).toContainText("by Workspace Owner");
   await row.getByRole("button", { name: "Delete permanently" }).click();
-  const dialog = page.getByRole("dialog", { name: `Permanently delete ${name}?` });
+  const dialog = page.getByRole("dialog", { name: "Permanently delete this workspace?" });
   const confirm = dialog.getByRole("button", { name: "Delete permanently" });
   await expect(confirm).toBeDisabled();
   await dialog.getByLabel(`Type ${name} to confirm`).fill(name.toLowerCase());

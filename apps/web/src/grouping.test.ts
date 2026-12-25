@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupIssues, groupableFields, type FieldDefinition, type Names } from "./grouping.ts";
+import { groupIssues, groupableFields, lowerFirst, type FieldDefinition, type Names } from "./grouping.ts";
 import type { Issue, ProjectIssueType } from "./issues.ts";
 
 const names: Names = { status: (i) => i.status, project: (id) => id, person: (id) => `P-${id}`, label: (id) => `L-${id}` };
@@ -13,21 +13,21 @@ const size = def("size", "single-select", true, [{ id: "s", name: "Small" }, { i
 const tags = def("tags", "multi-select", true, [{ id: "a", name: "Alpha" }, { id: "b", name: "Beta" }]);
 
 describe("groupIssues by custom field", () => {
-  it("groups a single-select in option order with None last", () => {
+  it("groups a single-select in option order with the empty bucket, named after the field, last", () => {
     const groups = groupIssues([issue("1", [{ fieldId: "size", value: { ids: ["l"] } }]), issue("2", [{ fieldId: "size", value: { ids: ["s"] } }]), issue("3")], "field", names, size);
-    expect(groups.map((g) => [g.label, g.issues.map((i) => i.id)])).toEqual([["Small", ["2"]], ["Large", ["1"]], ["None", ["3"]]]);
+    expect(groups.map((g) => [g.label, g.issues.map((i) => i.id)])).toEqual([["Small", ["2"]], ["Large", ["1"]], ["No field size", ["3"]]]);
   });
 
   it("lists an issue under each value of a multi-valued field", () => {
     const groups = groupIssues([issue("1", [{ fieldId: "tags", value: { ids: ["a", "b"] } }]), issue("2", [{ fieldId: "tags", value: { ids: [] } }])], "field", names, tags);
-    expect(groups.map((g) => [g.label, g.issues.map((i) => i.id)])).toEqual([["Alpha", ["1"]], ["Beta", ["1"]], ["None", ["2"]]]);
+    expect(groups.map((g) => [g.label, g.issues.map((i) => i.id)])).toEqual([["Alpha", ["1"]], ["Beta", ["1"]], ["No field tags", ["2"]]]);
   });
 
   it("names people and booleans", () => {
     const people = groupIssues([issue("1", [{ fieldId: "u", value: { ids: ["x", "y"] } }])], "field", names, def("u", "multi-user"));
     expect(people.map((g) => g.label)).toEqual(["P-x", "P-y"]);
     const flags = groupIssues([issue("1", [{ fieldId: "f", value: { boolean: false } }]), issue("2", [{ fieldId: "f", value: { boolean: true } }]), issue("3")], "field", names, def("f", "boolean"));
-    expect(flags.map((g) => g.label)).toEqual(["Yes", "No", "None"]);
+    expect(flags.map((g) => g.label)).toEqual(["Yes", "No", "No field f"]);
   });
 
   it("shows the view ungrouped when the field is not usable", () => {
@@ -55,5 +55,14 @@ describe("groupableFields", () => {
   });
   it("ignores unbound definitions", () => {
     expect(groupableFields([[type(true, [size], [])]])).toEqual([]);
+  });
+});
+
+describe("lowerFirst", () => {
+  it("lowers a leading capital and keeps an acronym", () => {
+    expect(lowerFirst("Story points")).toBe("story points");
+    expect(lowerFirst("SLA tier")).toBe("SLA tier");
+    expect(lowerFirst("severity")).toBe("severity");
+    expect(lowerFirst("")).toBe("");
   });
 });

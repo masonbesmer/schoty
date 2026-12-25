@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-22
+- Amended by — ADR 0193 (a page for an unknown workspace; `/account` and `/admin` wait in their own frame)
 - Amends — ADR 0011 (how archived projects are reached on the web), ADR 0023 and ADR 0155 (ended sessions), ADR 0072 (the
   phone top bar), ADR 0162 and ADR 0168 (the drawer), ADR 0164 §7 (the loading outline)
 

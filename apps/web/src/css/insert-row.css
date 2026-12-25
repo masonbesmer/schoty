@@ -1,9 +1,13 @@
-/* ADR 0086: the insert row under the description: 32px icon-only ghost buttons, 6px apart, with faint 1x24 dividers
-   between groups. */
-.insert-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-block-size: 44px; margin-inline: -.5rem; margin-block-start: 12px; }
-.insert-button { display: inline-grid; place-items: center; inline-size: var(--target); block-size: var(--target); padding: 0; border-radius: var(--radius);
+/* ADR 0086: the insert row under the description: 32px icon-only ghost buttons (44px on touch), 6px apart, with faint
+   1x24 dividers between groups. The row starts outside the text by what a button adds around its 20px glyph, so the
+   first glyph stands on the text's edge at either size (R03b-21). */
+.insert-row { --insert-inset: calc((var(--target-lg) - 20px) / 2);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-block-size: 44px; margin-inline: calc(-1 * var(--insert-inset)); margin-block-start: 12px; }
+.insert-button { display: inline-grid; place-items: center; inline-size: var(--target-lg); block-size: var(--target-lg); padding: 0; border-radius: var(--radius);
   color: var(--muted); }
 .insert-button:not(:disabled):is(:hover, :focus-visible) { color: var(--ink); }
+/* While a file uploads its button turns a spinner (R03b-12), at full strength: it is disabled, but it is what is happening. */
+.insert-button[aria-busy="true"] { opacity: 1; }
 .insert-divider { inline-size: 1px; block-size: 24px; margin: 0 3px; background: var(--divider); }
 /* Under the issue's description the row is quiet at rest so it does not read as a second composer (BRD-11): faded until
    the description is hovered or holds focus, then full. It stays in place, named and in the tab order; on touch, where
@@ -14,3 +18,5 @@
 .emoji-picker { display: grid; gap: .5rem; }
 .emoji-grid { display: grid; grid-template-columns: repeat(8, 2rem); gap: 2px; max-block-size: 16rem; overflow-y: auto; }
 .emoji-grid button { inline-size: 2rem; padding: 0; border-radius: var(--radius); font-size: 1.25rem; line-height: 1; }
+/* R03b-19: a full touch target each; six fit the popover at 320px. EmojiPicker reads the number of columns from here. */
+@media (pointer: coarse) { .emoji-grid { grid-template-columns: repeat(6, var(--target)); } .emoji-grid button { inline-size: var(--target); } }
