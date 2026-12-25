@@ -3419,3 +3419,13 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   against a real server (local and simulated self-hosted sessions); 519 web unit tests; browser specs `auth`, `v04` and `qa5-agents` on the disposable stack.
 - Not run: the other browser specs, a live follow-up in a self-hosted environment. The Swift SDK is not regenerated (freeze).
 - Next: upgrade the operator's adapter with the server, then a live follow-up.
+
+### 2026-12-25: why the tests take so long (SHOT-1, recon only)
+- Asked by the owner: find where test time goes before changing anything. Nothing in tests, helpers or workflows changed.
+- CI `backend-web` takes 20 to 21 min in one serial job; `test-integration` is ~9.5 min of it, bounded by `internal/httpserver` (541 s).
+- Main cause: `dbtest.New` migrates a fresh database for every test (~2.5 s) under a cluster-wide advisory lock. Locally, httpserver spent
+  751 of 1125 s building databases; 289 calls in all, 802 s migrating and 688 s waiting for the lock. Cloning a migrated template takes ~60 ms.
+- Ranked options (template database, parallel CI jobs, `t.Parallel()`, test-only timeouts, lint/build caching, browser suite isolation):
+  `docs/evidence/test-performance/2026-12-25-recon.md`.
+- Checks: full server integration suite locally (exit 0, 1202 s) with temporary timing, since removed.
+- Next: the template database in `dbtest` (option 1), then splitting the CI job.
