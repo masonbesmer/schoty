@@ -48,6 +48,7 @@ export function useKept<T>(wanted: T, name: string | undefined, { hold, pressed,
   const opening = name !== undefined && name !== last.name && hold(last.value) ? name : undefined;
   if (opening === undefined && (last.value !== wanted || last.name !== name)) setLast({ value: wanted, name });
   /** Of this hold: what lay over the page when it began, and whether it was called off (the address follows a moment later). */
+  const [own] = useState(() => ({}));
   const held = useRef<{ overlays: ReadonlySet<Element>; off: boolean }>(undefined);
   const cancel = () => {
     if (!held.current || !(callOff?.(last.value) ?? false)) return false;
@@ -62,8 +63,8 @@ export function useKept<T>(wanted: T, name: string | undefined, { hold, pressed,
   const late = useEffectEvent(show), off = useEffectEvent(cancel);
   const find = useEffectEvent((next: string) => pressed?.(next));
   useLayoutEffect(() => {
-    if (opening === undefined) { seen(); return; }
-    unseenYet();
+    if (opening === undefined) { seen(own); return; }
+    unseenYet(own);
     // Going forward, the browser puts back the scroll position of the entry it goes to, on the page that is still here.
     const at = scrollY;
     const frame = requestAnimationFrame(() => { if (scrollY !== at) scrollTo(0, at); });
@@ -92,7 +93,8 @@ export function useKept<T>(wanted: T, name: string | undefined, { hold, pressed,
       clearTimeout(timer);
       removeEventListener("keydown", escape, true);
     };
-  }, [opening]);
+  }, [opening, own]);
+  useLayoutEffect(() => () => { seen(own); }, [own]);
   return { shown: opening === undefined ? wanted : last.value, opening, show };
 }
 
@@ -125,6 +127,28 @@ function Placed({ host, place, shown }: { host: HTMLElement; place: RefObject<HT
 export function Staged({ host, place, shown, children }: { host: HTMLElement; place: RefObject<HTMLElement | null>; shown: boolean; children: ReactNode }) {
   useLayoutEffect(() => { if (shown) for (const look of placed) look(); }, [shown]);
   return <><Placed host={host} place={place} shown={shown} />{createPortal(<OnScreen value={shown}>{children}</OnScreen>, host)}</>;
+}
+
+/** What stays in a page that waits for other rows: they fade (styles.css), and take neither a press nor the keyboard. */
+const STILL = ".issue-list, .issues, .empty-state, .board, .board-foot, .feed-groups, .feed-page > .feed-group, .bulk-bar, [data-load-more]";
+/**
+ * For the element around a list: while it `waits` for the rows of another sort, filter or mode, the ones that are there are inert.
+ * A key on one would act on what the choice just made replaces, and take that choice back with the old route (Y3-C5). Focus that was
+ * in them comes back if they do.
+ */
+export function useStill(waits: boolean) {
+  const box = useRef<HTMLElement & HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!waits) return undefined;
+    const had = document.activeElement;
+    const still = [...box.current?.querySelectorAll<HTMLElement>(STILL) ?? []].filter((part) => !part.inert);
+    for (const part of still) part.inert = true;
+    return () => {
+      for (const part of still) part.inert = false;
+      if (had instanceof HTMLElement && had.isConnected && document.activeElement === document.body && still.some((part) => part.contains(had))) had.focus({ preventScroll: true });
+    };
+  }, [waits]);
+  return { ref: box, "data-waits-new": waits || undefined };
 }
 
 const Kept = memo(function Kept({ children }: { ready: boolean; children: ReactNode }) { return children; }, (_, next) => !next.ready);

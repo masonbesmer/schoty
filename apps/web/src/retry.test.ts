@@ -1,6 +1,8 @@
+// @vitest-environment jsdom
 import { notifyManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
-import { keepFailures, retryInPlace } from "./retry.ts";
+import { keepFailures, keepLeaving, retryInPlace } from "./retry.ts";
+import { seen, unseenYet } from "./route.ts";
 
 /** A query that failed, and what its page draws from then on. Told as `useQuery` tells React: batched, and it reads the result then. */
 async function failed(client: QueryClient, key: string, answer: () => Promise<string>) {
@@ -62,4 +64,24 @@ it("keeps the failure also when the read is asked again by itself, until a page 
   next.subscribe(() => undefined);
   expect(next.getCurrentResult().status).toBe("pending");
   await vi.waitFor(() => { expect(next.getCurrentResult()).toMatchObject({ status: "success", data: "here" }); });
+});
+
+it("does not say in a page that is being left that what it shows is gone, and asks again once it is left or stays (Y3-C3)", async () => {
+  const client = new QueryClient();
+  keepLeaving(client);
+  let gone = false;
+  const observer = new QueryObserver(client, { queryKey: ["view"], queryFn: () => gone ? Promise.reject(new Error("deleted")) : Promise.resolve("a view"), retry: false });
+  const states: string[] = [];
+  observer.subscribe(notifyManager.batchCalls(() => { states.push(observer.getCurrentResult().status); }));
+  await vi.waitFor(() => { expect(observer.getCurrentResult().data).toBe("a view"); });
+  gone = true;
+  states.length = 0;
+  const by = {};
+  unseenYet(by);
+  await client.invalidateQueries();
+  await new Promise((done) => { setTimeout(done, 5); });
+  expect(observer.getCurrentResult()).toMatchObject({ status: "success", data: "a view", error: null });
+  expect(states).not.toContain("error");
+  seen(by);
+  await vi.waitFor(() => { expect(observer.getCurrentResult().status).toBe("error"); });
 });

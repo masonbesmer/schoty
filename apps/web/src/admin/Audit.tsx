@@ -5,7 +5,7 @@ import { api, data, pages } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { useMembers } from "./Access.tsx";
-import { Stays } from "../keep.tsx";
+import { Stays, useStill } from "../keep.tsx";
 import { useStands } from "../settled.ts";
 import { useFirstLoad } from "./firstLoad.ts";
 import { detailLines, shortId, unnamedActor } from "./auditText.ts";
@@ -84,6 +84,7 @@ export function AuditLog() {
   const waits = useFirstLoad(events, members, users) || events.isPending;
   // The events that are there stay while those of another filter are read (ADR 0188 §11).
   const stands = useStands(!waits, events.error !== null);
+  const still = useStill(waits && stands);
   const items = events.data?.pages.flatMap((page) => page.items) ?? [];
   // People who are not in the list to choose from (they left) can be picked from the first event that shows them.
   const firstOf = new Map<string, string>();
@@ -93,7 +94,7 @@ export function AuditLog() {
   const targetTypes = [...new Set([...commonTargetTypes, ...items.map((item) => item.targetType).filter((type): type is string => Boolean(type))])].sort();
   if (!workspaceAdmin && !instanceAdmin) return <p className="notice">Only workspace owners and admins and instance administrators can read the audit log.</p>;
 
-  return <section className="panel" aria-labelledby="audit-title" data-waits-new={(waits && stands) || undefined}>
+  return <section className="panel" aria-labelledby="audit-title" {...still}>
     <h2 id="audit-title">Audit log</h2>
     {workspaceAdmin && instanceAdmin && <label className="field audit-scope"><span>Events of</span>
       <select value={scope} onChange={(event) => { setScope(event.target.value === "instance" ? "instance" : "workspace"); setFilters({}); setActor(""); form.current?.reset(); }}>

@@ -22,7 +22,7 @@ import { priorities, priorityLabel, statusesOf, statusName, useAssignable, useKe
 import { isDay, shortDate } from "./dates.ts";
 import { follow, href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
 import { useOnce, useStands } from "./settled.ts";
-import { Stays, useOnScreen } from "./keep.tsx";
+import { Stays, useOnScreen, useStill } from "./keep.tsx";
 import { useLeaveGuard } from "./leave.ts";
 import { useRestore } from "./trash.ts";
 import { useMedia } from "./swipe.ts";
@@ -757,7 +757,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const keys = new Map(items.map((issue) => [issue.id, issue.key]));
   // The tab names the page; the project name is the page heading (V12-10). Trash and Import CSV have their own heading.
   // `data-list` puts the header and the list in the table's page column from the first frame, whatever is under the header (lists.css).
-  return <section aria-labelledby={trash ? "trash-title" : csv ? "import-title" : "tab-issues"} data-list="table" data-waits-new={(waiting && stands) || undefined}>
+  return <section aria-labelledby={trash ? "trash-title" : csv ? "import-title" : "tab-issues"} data-list="table" {...useStill(waiting && stands)}>
     {trash || csv ? <ProjectTabs project={project} current={trash ? "trash" : "csv"} /> : <ProjectHeader project={project} current="issues"
       tools={<>
         <ViewOptions>
@@ -791,7 +791,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       </>}
       actions={editable && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New issue</button>}>
       <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id} />
-      <Stays ready={!waiting}>{drawn && <span className="muted view-count">{/* Grouped by status, each group counts and loads its own; the page says how many there are (P07-013). */}
+      <Stays ready={!waiting || !stands}>{drawn && <span className="muted view-count">{/* Grouped by status, each group counts and loads its own; the page says how many there are (P07-013). */}
         {!perStatus && items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}</Stays>
       <ModeSwitch mode={mode} />
     </ProjectHeader>}
@@ -800,7 +800,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       {/* The group heads are its h3. Not "Issues": the header's page name says that already (R10-2). */}
       <h2 className="visually-hidden">Issue list</h2>
       <ReadOnlyNote project={project} />
-      <Stays ready={!waiting}>
+      <Stays ready={!waiting || !stands}>
       {reorderOff && <p className="muted view-note">{reorderOff}</p>}
       {groupGone && <p className="muted view-note">Not grouped: this page groups by {groupGone}.</p>}
       {/* Said for sighted readers too (R02b-11), where there is something to reorder and a mouse or keys to do it with (lists.css);
@@ -811,6 +811,8 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       {list.error && <LoadFailed what="The issues" error={list.error} onRetry={retry} busy={retrying} />}
       <Alert>{actions.error}</Alert>
       {waiting && (stands ? <Loading className="visually-hidden">Loading issues…</Loading> : <SkeletonRows label="Loading issues…" table grouped={backlogMode || grouping !== "none"} />)}
+      {/* The bar goes with the rows it counts: over rows that stay it would count those that have come so far (Y3-C5). */}
+      <Stays ready={!waiting || !stands}>
       {bulk && selected.size === 0 && <BulkSummary outcome={bulk} keys={keys} />}
       {selected.size > 0 && <BulkBar project={project} issues={chosen} hidden={list.ready ? chosen.filter((issue) => !shownIds.includes(issue.id)).length : 0}
         onAll={shownIds.some((id) => !selected.has(id)) ? () => { select(shownIds, true); } : undefined}
@@ -829,7 +831,6 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
             : `Updated ${String(results.length)} of ${String(results.length)}. Applied: ${outcome.changes.join("; ")}.`);
           focusAfter(() => rowLink(results.map((r) => r.id)));
         }} />}
-      <Stays ready={!waiting}>
       {/* One empty state for every mode and grouping (R02b-5); the empty groups of a status grouping stay under it, with their "+". */}
       {drawn && !list.error && listed.length === 0 && (filter
         ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>

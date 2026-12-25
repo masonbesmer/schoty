@@ -160,14 +160,24 @@ export function useOnce(ready: boolean, visit = ""): boolean {
   return ready || shown === visit;
 }
 
+/** How long rows stay for others that do not come (a read that hangs, no connection): then the list has its skeleton, which says so. */
+export const STANDS_MS = 3000;
+
 /**
- * Whether something a list drew still stands there: from its first rows (`drawn`) on, until a read fails and its rows go. What
- * stands is kept while other rows are read (`Stays`); without it the list has its skeleton.
+ * Whether something a list drew still stands there: from its first rows (`drawn`) on, until a read fails and its rows go, or
+ * for STANDS_MS without the ones asked for now. What stands is kept while other rows are read (`Stays`); without it the list has
+ * its skeleton and draws what it has, so nothing can hold it for good (Y3-C1, Y3-C9).
  */
 export function useStands(drawn: boolean, failed: boolean): boolean {
   const [stands, setStands] = useState(false);
   const now = drawn || (stands && !failed);
   if (now !== stands) setStands(now);
+  const waits = now && !drawn;
+  useEffect(() => {
+    if (!waits) return undefined;
+    const timer = setTimeout(() => { setStands(false); }, STANDS_MS);
+    return () => { clearTimeout(timer); };
+  }, [waits]);
   return now;
 }
 

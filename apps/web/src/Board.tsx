@@ -22,7 +22,7 @@ import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
 import { href, navigate, uncovered, useRoute, follow } from "./route.ts";
 import { useLookups, useStands } from "./settled.ts";
-import { Stays, useOnScreen } from "./keep.tsx";
+import { Stays, useOnScreen, useStill } from "./keep.tsx";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
@@ -63,6 +63,8 @@ function useCardsRead() {
   const key = useKey();
   return (view: string, column: string) => infiniteQueryOptions({
     queryKey: key("board", view, "cards", column),
+    // What `useLanes` read is not read once more by the columns it was read for (Y3-C8). A change makes it old at once.
+    staleTime: 2_000,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: CardPage) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<CardPage> => data(await api.GET("/workspaces/{workspace}/views/{view}/cards", {
@@ -74,16 +76,20 @@ function useCardsRead() {
 
 /**
  * Whether the cards of every lane have been read, or could not be. Those that are `wanted` and not here are asked for together:
- * a board that shows something else meanwhile (a filter that was cleared) then takes them all in one frame.
+ * a board that shows something else meanwhile (a filter that was cleared) then takes them all in one frame. No column stands
+ * there to ask for them, so one whose read was dropped (a move cancels it, a column that goes too) is asked for again here (Y3-C1).
  */
 function useLanes(view: string, columns: string[], wanted: boolean): boolean {
   const client = useQueryClient();
   const read = useCardsRead();
-  const states = () => columns.map((column) => client.getQueryState(read(view, column).queryKey)?.status);
-  const here = useSyncExternalStore((changed) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)), () => states().every((status) => status === "success" || status === "error"));
-  const ask = useEffectEvent(() => { states().forEach((status, at) => { if (status === undefined) client.infiniteQuery(read(view, columns[at] ?? "")).catch(() => undefined); }); });
-  useEffect(() => { if (wanted && !here) ask(); }, [wanted, here]);
-  return here;
+  const lanes = () => columns.map((column) => {
+    const state = client.getQueryState(read(view, column).queryKey);
+    return state && state.status !== "pending" ? "here" : state?.fetchStatus === undefined || state.fetchStatus === "idle" ? "nobody asks" : "on its way";
+  });
+  const state = useSyncExternalStore((changed) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)), () => lanes().join());
+  const ask = useEffectEvent(() => { lanes().forEach((lane, at) => { if (lane === "nobody asks") client.infiniteQuery(read(view, columns[at] ?? "")).catch(() => undefined); }); });
+  useEffect(() => { if (wanted) ask(); }, [wanted, state]);
+  return !state.includes("nobody") && !state.includes("way");
 }
 
 /** Keeps the loaded card order of every column so keyboard moves can name neighbors. */
@@ -718,7 +724,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {canAdd && <button type="button" className="head-primary" onClick={() => { setEditing("issue"); }}>New issue</button>}
   </>;
   const projectPage = readable.find((item) => item.id === project);
-  return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap" data-waits-new={waits || undefined}>
+  return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap" {...useStill(waits)}>
     {projectPage ? <ProjectHeader project={projectPage} current="board" tools={tools} actions={actions}>{filters}</ProjectHeader>
       : <ViewHead top nav={chrome?.modes} tools={tools} actions={<>{chrome?.extra}{actions}</>} title={<h1 id="board-title" className="view-page-name">{view.name}</h1>}>{filters}</ViewHead>}
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>

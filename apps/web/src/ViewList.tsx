@@ -21,7 +21,7 @@ import { cardFieldsOf, listShape } from "./display.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter } from "./filters.ts";
 import { Loading, SkeletonRows } from "./loading.tsx";
-import { Stays } from "./keep.tsx";
+import { Stays, useStill } from "./keep.tsx";
 import { useStands } from "./settled.ts";
 import { focusAfter, pageHeading } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
@@ -131,21 +131,21 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
   const clearFilters = () => { setChips([]); focusFilter(); };
   // ADR 0091's header (A06-7): the name with List, Calendar and Timeline beside it, the view's actions on the right, the filter
   // bar and count below. The page is the Issues page's column from the first frame (`data-list`, lists.css).
-  return <section aria-labelledby="view-title" data-list="table" data-waits-new={(waiting && stands) || undefined}>
+  return <section aria-labelledby="view-title" data-list="table" {...useStill(waiting && stands)}>
     <ViewHead top nav={chrome?.modes} title={<h1 id="view-title" className="view-page-name">{view.name}</h1>}
       actions={<>{chrome?.extra}<ViewMenu view={view} onEdit={() => { setEditing(true); }} /></>}>
       <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects}
         unavailable={view.query ? undefined : "This view’s filter uses something you can’t see or a custom field that was turned off, so it can’t be filtered here."}>
         <SaveToView view={view} chips={usable} />
       </FilterBar>
-      <Stays ready={!waiting}>{drawn && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}</Stays>
+      <Stays ready={!waiting || !stands}>{drawn && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}</Stays>
     </ViewHead>
     <h2 className="visually-hidden">Issue list</h2>
     {groupGone && <p className="muted view-note">Not grouped: this view groups by {groupGone}.</p>}
-    <Stays ready={!waiting}>{drawn && <NamesMissing missing={missing} />}</Stays>
+    <Stays ready={!waiting || !stands}>{drawn && <NamesMissing missing={missing} />}</Stays>
     {results.error && <LoadFailed what="This view’s issues" error={results.error} onRetry={() => results.refetch()} busy={results.isFetching} />}
     {waiting && (stands ? <Loading className="visually-hidden">Loading view…</Loading> : <SkeletonRows label="Loading view…" table grouped={view.display.grouping !== "none"} />)}
-    <Stays ready={!waiting}>
+    <Stays ready={!waiting || !stands}>
     {drawn && !results.error && items.length === 0 && (filter
       ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>
         Change the filters, or clear them to see everything this view finds.</EmptyState>

@@ -15,7 +15,7 @@ import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
 import { ViewHead, ViewOptions } from "./ProjectHeader.tsx";
 import { follow, href, navigate, useRoute } from "./route.ts";
 import { useLookups, useStands } from "./settled.ts";
-import { Stays } from "./keep.tsx";
+import { Stays, useStill } from "./keep.tsx";
 import { tip } from "./tooltip.ts";
 import { parseSort, sortLabel, sorts } from "./display.ts";
 import "./css/board.css";
@@ -67,7 +67,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
   const stands = useStands(drawn, issues.error !== null);
   const clearFilters = () => { setChips([]); focusFilter(); };
   // `data-list` puts the header and the list in the page column from the first frame, whatever is under the header (lists.css).
-  return <section aria-labelledby="workspace-issues-title" data-list="table" data-waits-new={(waiting && stands) || undefined}>
+  return <section aria-labelledby="workspace-issues-title" data-list="table" {...useStill(waiting && stands)}>
     <ViewHead top title={<h1 id="workspace-issues-title" className="view-project">{title}</h1>}
       tools={!none && <ViewOptions>
         <label className="field"><span>Sort</span>
@@ -77,15 +77,15 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
         </label>
       </ViewOptions>}>
       {!none && <><FilterBar chips={chips} onChange={setChips} base={base} projects={projects.map((item) => item.id)} />
-      <Stays ready={!waiting}>{drawn && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}</Stays>
+      <Stays ready={!waiting || !stands}>{drawn && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}</Stays>
       <ModeSwitch mode={mode} /></>}
     </ViewHead>
     <h2 className="visually-hidden">Issue list</h2>
     {none && <NoProjects />}
-    <Stays ready={!waiting}>{drawn && <NamesMissing missing={missing} />}</Stays>
+    <Stays ready={!waiting || !stands}>{drawn && <NamesMissing missing={missing} />}</Stays>
     {issues.error && <LoadFailed what="The issues" error={issues.error} onRetry={() => issues.refetch()} busy={issues.isFetching} />}
     {waiting && (stands ? <Loading className="visually-hidden">Loading issues…</Loading> : <SkeletonRows label="Loading issues…" table />)}
-    <Stays ready={!waiting}>
+    <Stays ready={!waiting || !stands}>
     {drawn && !issues.error && items.length === 0 && (filter
       ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>
         Change the filters, or clear them to see every issue.</EmptyState>

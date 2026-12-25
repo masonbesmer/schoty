@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, viewOptions } from "./helpers.ts";
+import { base, login, viewAction, viewOptions } from "./helpers.ts";
 
 // ADR 0188 §3 (2026-12-25): every page change is one step, or two over one loader: the page that was there, then all of the next
 // one. What can be seen is written down after every painted frame, so a part that comes by itself is found however briefly.
@@ -256,4 +256,166 @@ test("Y1-C3: the inbox does not move under the pointer between the press and the
   expect([...new Set(await stages(page))]).toEqual([order]);
   await page.goBack();
   await expect(rows).toHaveCount(2);
+});
+
+/** The address a filter by priority gives. */
+const high = () => `filter=${encodeURIComponent(JSON.stringify({ kind: "priority", value: "high" }))}`;
+
+test("Y3-C1: a board whose lane reads were dropped by a move asks for them again when its filter is cleared", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await signIn(page);
+  const made = await call<Issue>(page, "POST", `${ws}/issues`, { projectId: id, title: `Moved ${run}`, priority: "high" });
+  const card = await call<Issue>(page, "POST", `${ws}/issues/${made.id}/transition`, { toStatus: "todo" }, { "If-Match": `"${String(made.version)}"` });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await go(page, `project=${id}&${high()}`);
+  const link = page.locator(`.board [data-issue="${card.id}"] .card-link`);
+  await expect(link).toBeVisible();
+  // The lanes were never read. Their first reads are under way when the move's answer drops them.
+  await page.route("**/api/v4/**", async (route) => {
+    await new Promise((resolve) => { setTimeout(resolve, route.request().url().includes("/cards") ? 640 : 400); });
+    await route.continue().catch(() => undefined);
+  });
+  await link.focus();
+  await page.keyboard.press("Alt+ArrowRight");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  // Before the rows are given up for good (3 seconds): the lanes were asked for again.
+  await expect(page.locator("[data-waits-new]")).toHaveCount(0, { timeout: 2_800 });
+  await expect(page.locator(`.board .column:nth-of-type(2) [data-issue="${card.id}"]`)).toBeVisible();
+  await expect(page.locator(".board .card")).toHaveCount(5);
+  expect(errors).toEqual([]);
+});
+
+test("Y3-C1: a board drawn without a slow lane is not held by it after a sort and back", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await signIn(page);
+  let slow = true, lanes = 0;
+  await page.route(/\/cards\?/u, async (route) => {
+    if (slow && lanes++ === 1) await new Promise((resolve) => { setTimeout(resolve, 15_000); });
+    await route.continue().catch(() => undefined);
+  });
+  await go(page, `project=${id}`);
+  await expect(page.locator(".board .card").first()).toBeVisible({ timeout: 10_000 });
+  const options = await viewOptions(page);
+  await options.getByLabel("Sort").selectOption("newest");
+  await expect(page.locator(".board-foot")).toBeVisible();
+  slow = false;
+  await options.getByLabel("Sort").selectOption("");
+  await expect(page.locator(".board-foot")).toHaveCount(0, { timeout: 2_500 });
+  await expect(page.locator("[data-waits-new], .board .skeleton-card")).toHaveCount(0);
+});
+
+test("Y3-C2: a form cannot be sent twice while the page it opens gets ready", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await signIn(page);
+  await go(page, `project=${id}&tab=issues`);
+  await expect(page.locator(".issue-list [data-issue]").first()).toBeVisible();
+  // Presses the button again as soon as it can be pressed.
+  const again = (button: string) => page.evaluate((selector) => {
+    let off = false;
+    const look = () => {
+      const now = document.querySelector<HTMLButtonElement>(selector);
+      if (!now) return;
+      if (now.matches(":disabled")) off = true;
+      else if (off) { now.click(); return; }
+      setTimeout(look, 4);
+    };
+    look();
+  }, button);
+  await page.route(/\/(?:results|query|data)(?:\?|$)/u, async (route) => {
+    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    await route.continue().catch(() => undefined);
+  });
+  await viewOptions(page);
+  await page.getByRole("button", { name: "Save as view…" }).click();
+  await page.getByLabel("View name").fill(`Once ${run}`);
+  await again("dialog[open] button[type=submit]");
+  await page.getByRole("button", { name: "Save view" }).click();
+  await expect(page.getByRole("heading", { name: `Once ${run}` })).toBeVisible();
+  await go(page, "page=dashboards");
+  await page.getByLabel("Dashboard name").fill(`Once ${run}`);
+  await again("[aria-labelledby=new-dashboard] button[type=submit]");
+  await page.getByRole("button", { name: "Create dashboard" }).click();
+  await expect(page.locator("#dashboard-title")).toHaveText(`Once ${run}`);
+  await page.waitForTimeout(800);
+  for (const kind of ["views", "dashboards"]) {
+    const all = (await call<{ items: { name: string }[] }>(page, "GET", `${ws}/${kind}?limit=100`)).items;
+    expect(all.filter((item) => item.name === `Once ${run}`), kind).toHaveLength(1);
+  }
+});
+
+test("Y3-C3: a deleted view or dashboard does not say that it is not available while its page is left", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await signIn(page);
+  const view = await call<{ id: string }>(page, "POST", `${ws}/views`, { name: `Gone ${run}`, scope: "personal", query: { filter: { kind: "project", id } }, display: { layout: "list", grouping: "none", columns: [] } });
+  const dashboard = await call<{ id: string }>(page, "POST", `${ws}/dashboards`, { name: `Gone ${run}`, scope: "personal", widgets: [] });
+  const complaints = () => page.evaluate(() => {
+    const said: string[] = [];
+    Object.assign(window, { stages: said });
+    const look = () => {
+      const now = /not available|could not be loaded/u.exec(document.querySelector("#main-content")?.textContent ?? "")?.[0];
+      if (now && said.at(-1) !== now) said.push(now);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  // The next page takes a moment, the news that it is gone does not.
+  await page.route(/\/issues\/query|\/dashboards(?:\?|$)/u, async (route) => {
+    await new Promise((resolve) => { setTimeout(resolve, 300); });
+    await route.continue().catch(() => undefined);
+  });
+  await go(page, `view=${view.id}`);
+  await expect(page.locator(".issue-list [data-issue]").first()).toBeVisible();
+  await complaints();
+  await viewAction(page, "Delete view");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.locator("#tab-issues")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await stages(page)).toEqual([]);
+  await go(page, `page=dashboards&item=${dashboard.id}`);
+  await page.getByRole("button", { name: "Edit dashboard" }).first().click();
+  await complaints();
+  await page.getByRole("button", { name: /^Delete/u }).first().click();
+  await page.getByRole("dialog", { name: "Delete dashboard" }).getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "New dashboard" })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await stages(page)).toEqual([]);
+});
+
+test("Y3-C4: a moment without a connection after loading does not break the pages whose code was fetched ahead", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await signIn(page);
+  let offline = false;
+  await page.route(/\/assets\/(?:Settings|Dashboards|AgentDashboard|Schedule|Editor)-[^/]*\.js/u, (route) => offline ? route.abort("internetdisconnected") : route.continue());
+  offline = true;
+  await go(page, "page=labels");
+  await expect(page.locator(".labels-group").first()).toBeVisible();
+  await page.waitForTimeout(2_500);
+  offline = false;
+  const nav = page.locator("#workspace-nav");
+  for (const [link, heading] of [["Settings", "Projects you manage"], ["Dashboards", "New dashboard"], ["Agents", "Agents"]] as const) {
+    await nav.getByRole("link", { name: link, exact: true }).click();
+    await expect(page.getByRole("heading", { name: heading, exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Schoty was updated")).toHaveCount(0);
+  }
+});
+
+test("Y3-C5: rows that wait for others take no key, so the choice just made stays", async ({ page }) => {
+  await page.setViewportSize(wide);
+  await signIn(page);
+  await go(page, `project=${id}&tab=issues`);
+  const rows = page.locator(".issue-list .row-title > a");
+  await expect(rows.first()).toBeVisible();
+  await page.route(/\/issues\/query/u, async (route) => {
+    await new Promise((resolve) => { setTimeout(resolve, 1_500); });
+    await route.continue().catch(() => undefined);
+  });
+  await page.locator(".mode-switch label", { hasText: "Active" }).click();
+  await expect(page.locator("[data-waits-new]")).toHaveCount(1);
+  await rows.first().evaluate((row) => { (row as HTMLElement).focus(); });
+  await expect(rows.first()).not.toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-waits-new]")).toHaveCount(0);
+  expect(page.url()).toContain("mode=active");
+  expect(page.url()).not.toContain("issue=");
 });
