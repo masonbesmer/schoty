@@ -3406,7 +3406,7 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - Asked by the owner after an agent's pull request failed CI: its session could run no check, and the web app had no way to have it fixed.
 - Server: follow-up runs, migration 00199. Adapter: works on the pull request's branch (both executors); code stages are asked to run the repository's checks.
   Web: "Fix pull request" on runs and beside failed CI.
-- Checks: server unit tests; integration tests of `db`, `tenancy`, `agentrun` and the agent, token and automation tests of `httpserver`; the whole adapter suite
-  against a real server (local and simulated self-hosted sessions); 519 web unit tests; browser specs `auth` and `qa5-agents` on a production build.
-- Not run: the other browser specs, the rest of `httpserver`'s integration tests, a live follow-up in a self-hosted environment. The Swift SDK is not regenerated (freeze).
+- Checks: server unit tests; integration tests of `db`, `tenancy`, `agentrun` and `httpserver`; the whole adapter suite
+  against a real server (local and simulated self-hosted sessions); 519 web unit tests; browser specs `auth`, `v04` and `qa5-agents` on the disposable stack.
+- Not run: the other browser specs, a live follow-up in a self-hosted environment. The Swift SDK is not regenerated (freeze).
 - Next: upgrade the operator's adapter with the server, then a live follow-up.
