@@ -16,7 +16,7 @@ export function lazyChunk<P extends object>(load: () => Promise<{ default: Compo
     const [Part] = useState<ComponentType<P>>(() => loaded ?? Lazy);
     return <Part {...props} />;
   }
-  return Object.assign(Chunk, { preload: () => { void fetch(); } });
+  return Object.assign(Chunk, { preload: async () => { await fetch(); }, isHere: () => loaded !== undefined });
 }
 
 /** The rich-text editor (descriptions, comments, templates): one chunk, warmed once the workspace has loaded (Shell.tsx). */

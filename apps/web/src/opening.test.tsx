@@ -5,9 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { knownIssue } from "./issueReads.ts";
 import { PartsDrawn, useLate } from "./late.tsx";
-import { HOLD_MS } from "./keep.tsx";
+import { HOLD_MAX_MS, HOLD_MS, Stays } from "./keep.tsx";
 import { useHeldRoute } from "./opening.ts";
-import { navigate } from "./route.ts";
+import { PageLayer } from "./PageLayer.tsx";
+import { navigate, pageOf } from "./route.ts";
 import { drawsIssue, readTook, stalledAfter, useReads, useSettled, waitFor } from "./settled.ts";
 
 const place = { user: "u", workspace: "w" };
@@ -130,7 +131,7 @@ it("knows an issue from the lists that hold all of it, in its newest version", (
 });
 
 describe("a part that comes after its issue was drawn", () => {
-  const part = { isPending: true, isError: false, isFetching: true, fetchStatus: "fetching" as const, refetch: () => undefined };
+  const part = { isPending: true, isError: false, isFetching: true, fetchStatus: "fetching" as "fetching" | "paused", refetch: () => undefined };
   const Links = ({ query, items }: { query: typeof part; items: string[] }) => useLate("plugin links", query, items.length === 0) ?? items.join(", ");
   const shown = (query: Partial<typeof part>, items: string[] = [], on = true) => { draw(<PartsDrawn value={on}><Links query={{ ...part, ...query }} items={items} /></PartsDrawn>); return box.textContent; };
   const landed = { isPending: false, isFetching: false };
@@ -147,6 +148,17 @@ describe("a part that comes after its issue was drawn", () => {
     shown({});
     expect(shown(landed)).toBe("No plugin links here.");
     expect(shown({ ...landed, isError: true })).toContain("Plugin links could not be loaded.");
+  });
+  it("draws what is added to it after it landed with nothing (Y1-C4)", () => {
+    shown({}, [], false);
+    shown({});
+    shown(landed);
+    expect(shown(landed, ["A"])).toBe("A");
+  });
+  it("is not late while there is no connection (Y1-C7)", () => {
+    shown({ fetchStatus: "paused" }, [], false);
+    expect(shown({ fetchStatus: "paused" })).toBe("");
+    expect(shown(landed, ["A"])).toBe("A");
   });
   it("draws itself when it was there in time, and when it comes to an issue already drawn", () => {
     shown({}, [], false);
@@ -169,7 +181,7 @@ describe("the page stays until the issue asked for is ready", () => {
   it("changes the address at once and the page when the issue is ready", () => {
     act(() => { navigate({ workspace: "w", project: "p", issue: "ATL-1" }); });
     expect(location.search).toContain("issue=ATL-1");
-    expect([held.route.issue, held.opening]).toEqual([undefined, "ATL-1"]);
+    expect([held.route.issue, held.opening]).toEqual([undefined, "issue ATL-1"]);
     act(() => { held.show(); });
     expect([held.route.issue, held.opening]).toEqual(["ATL-1", undefined]);
   });
@@ -182,25 +194,135 @@ describe("the page stays until the issue asked for is ready", () => {
     expect([held.route.issue, held.opening]).toEqual(["ATL-1", undefined]);
   });
 
+  it("stays a little longer while answers are still coming in, but not for good", async () => {
+    act(() => { navigate({ workspace: "w", project: "p", issue: "ATL-1" }); });
+    for (let at = 0; at < HOLD_MAX_MS - 100; at += 100) { await wait(100); readTook(10); }
+    expect(held.route.issue).toBeUndefined();
+    for (let at = 0; at < 200; at += 50) { await wait(50); readTook(10); }
+    expect(held.route.issue).toBe("ATL-1");
+  });
+
   it("leaves no entry in the history for an issue nobody saw", () => {
     const before = history.length;
     act(() => { navigate({ workspace: "w", project: "p", issue: "ATL-1" }); });
     act(() => { navigate({ workspace: "w", project: "p", issue: "ATL-2" }); });
     expect(history.length).toBe(before + 1);
-    expect(held.opening).toBe("ATL-2");
+    expect(held.opening).toBe("issue ATL-2");
     act(() => { held.show(); });
     act(() => { navigate({ workspace: "w", project: "p", issue: "ATL-3" }); });
     expect(history.length).toBe(before + 2);
     act(() => { navigate({ workspace: "w", page: "inbox" }); });
     expect(history.length).toBe(before + 2);
-    expect([held.route.page, held.opening]).toEqual(["inbox", undefined]);
+    expect([held.route.issue, held.route.page, held.opening]).toEqual(["ATL-2", undefined, "/?workspace=w&page=inbox"]);
+    act(() => { held.show(); });
+    expect([held.route.issue, held.route.page, held.opening]).toEqual([undefined, "inbox", undefined]);
   });
 
-  it("is called off with Escape", () => {
+  it("is called off with Escape", async () => {
     act(() => { navigate({ workspace: "w", project: "p", issue: "ATL-1" }); });
     const back = vi.spyOn(history, "back").mockImplementation(() => undefined);
     act(() => { dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })); });
     expect(back).toHaveBeenCalledOnce();
+    // A second press before the browser is back, or the end of the hold, does not go back once more.
+    act(() => { dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })); });
+    await wait(HOLD_MS);
+    expect(back).toHaveBeenCalledOnce();
+    expect(held.route.issue).toBeUndefined();
     back.mockRestore();
   });
+
+  it("goes back to the issue on screen when a step to its sibling is called off", () => {
+    act(() => { navigate({ workspace: "w", project: "p", issue: "ATL-1" }); });
+    act(() => { held.show(); });
+    act(() => { navigate({ workspace: "w", project: "p", issue: "ATL-2" }, true); });
+    act(() => { dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })); });
+    expect(location.search).toContain("issue=ATL-1");
+    expect([held.route.issue, held.opening]).toEqual(["ATL-1", undefined]);
+  });
+
+  it("is called off by a dialog opened from the page that stays: hidden with it, the dialog would still take every press (Y1-C1)", async () => {
+    const main = document.body.appendChild(document.createElement("main"));
+    main.id = "main-content";
+    // Open before the press, it is not the person going on to something else.
+    main.innerHTML = "<dialog open></dialog>";
+    const back = vi.spyOn(history, "back").mockImplementation(() => undefined);
+    act(() => { navigate({ workspace: "w", project: "p", issue: "ATL-1" }); });
+    act(() => { held.show(); });
+    expect([held.route.issue, back.mock.calls.length]).toEqual(["ATL-1", 0]);
+    act(() => { navigate({ workspace: "w", page: "inbox" }); });
+    main.append(Object.assign(document.createElement("dialog"), { open: true }));
+    // Neither the next view being ready nor the end of the hold takes the page away.
+    act(() => { held.show(); });
+    await wait(HOLD_MS);
+    expect(held.route.issue).toBe("ATL-1");
+    expect(back).toHaveBeenCalledOnce();
+    back.mockRestore();
+    main.remove();
+  });
+
+  it("holds every other page, and passes on at once what the page itself is asked for", async () => {
+    act(() => { navigate({ workspace: "w", project: "p", tab: "issues" }); });
+    expect([held.route.tab, held.opening]).toEqual([undefined, "/?workspace=w&project=p&tab=issues"]);
+    await wait(HOLD_MS);
+    expect(held.route.tab).toBe("issues");
+    act(() => { navigate({ workspace: "w", project: "p", tab: "issues", sort: "newest", mode: "active" }); });
+    expect([held.route.sort, held.route.mode, held.opening]).toEqual(["newest", "active", undefined]);
+    // An item of Settings opens under its list, where something may have been typed.
+    expect(pageOf({ workspace: "w", settings: "projects", item: "p" })).toBe(pageOf({ workspace: "w", settings: "projects" }));
+    expect(pageOf({ workspace: "w", project: "p", tab: "board" })).toBe(pageOf({ workspace: "w", project: "p" }));
+  });
+
+  it("closes an issue at once over the page that is under it", () => {
+    act(() => { navigate({ workspace: "w", project: "p", issue: "ATL-1" }); });
+    act(() => { held.show(); });
+    act(() => { navigate({ workspace: "w", project: "p" }, true); });
+    expect([held.route.issue, held.opening]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("a page that is made for itself (PageLayer)", () => {
+  it("waits for its own reads and its code, not for those of the page before it", async () => {
+    const own = read<string>(), code = read<undefined>();
+    const place = { current: box.appendChild(document.createElement("div")) };
+    const ready = vi.fn(), drawn = vi.fn();
+    const Rows = ({ name, from }: { name: string; from: Promise<string> }) => <>{useQuery({ queryKey: key(name), queryFn: () => from }).data ?? "…"}</>;
+    const page = (shown: boolean) => <><Rows name="former" from={new Promise(() => undefined)} />
+      <PageLayer name="next" code={{ isHere: () => false, preload: () => code.promise }} loading="Loading page…" first={false} shown={shown} place={place} onReady={ready} onDrawn={drawn}>
+        <Rows name="next" from={own.promise} /></PageLayer></>;
+    draw(page(false));
+    code.answer(undefined);
+    await wait(10);
+    expect(ready).not.toHaveBeenCalled();
+    own.answer("rows");
+    await wait(10);
+    expect(ready).toHaveBeenCalledOnce();
+    // Not in the document before it is shown, and then in the same frame.
+    expect(place.current.textContent).toBe("");
+    draw(page(true));
+    expect(place.current.textContent).toBe("rows");
+    expect(drawn).toHaveBeenCalledOnce();
+  });
+
+  it("is one loader when it is shown before it is complete, and is not taken away again by a later read", async () => {
+    const first = read<string>();
+    const place = { current: box.appendChild(document.createElement("div")) };
+    const Page = ({ what }: { what: string }) => <>{useQuery({ queryKey: key(what), queryFn: () => what === "a" ? first.promise : new Promise<string>(() => undefined) }).data ?? "none"}</>;
+    const layer = (what: string) => <PageLayer name="next" code={undefined} loading="Loading page…" first={false} shown place={place} onReady={() => undefined} onDrawn={() => undefined}><Page what={what} /></PageLayer>;
+    draw(layer("a"));
+    expect(box.querySelectorAll("[role=status]").length).toBe(1);
+    expect(place.current.textContent).toBe("");
+    first.answer("rows");
+    await wait(10);
+    expect(place.current.textContent).toBe("rows");
+    expect(box.querySelector("[role=status]")).toBeNull();
+    draw(layer("b"));
+    expect(place.current.textContent).toBe("none");
+  });
+});
+
+it("keeps the rows that are there until the ones asked for now are ready", () => {
+  const rows = (ready: boolean, text: string) => { draw(<Stays ready={ready}>{text}</Stays>); return box.textContent; };
+  expect(rows(true, "newest first")).toBe("newest first");
+  expect(rows(false, "")).toBe("newest first");
+  expect(rows(true, "oldest first")).toBe("oldest first");
 });

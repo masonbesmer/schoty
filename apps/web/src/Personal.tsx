@@ -11,11 +11,13 @@ import { announce } from "./announce.tsx";
 import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
-import { href, navigate, follow, plainClick, rowClick } from "./route.ts";
+import { href, navigate, follow, plainClick, rowClick, useAhead } from "./route.ts";
 import { NavIcon } from "@schoty/design-tokens";
 import { counted, issueCount } from "./naming.ts";
 import { formatDateTime, formatDay, formatWhen, useTimeZone } from "./time.ts";
 import { Loading, PageLoading } from "./loading.tsx";
+import { Stays } from "./keep.tsx";
+import { useStands } from "./settled.ts";
 import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 import "./css/feeds.css";
@@ -291,6 +293,11 @@ export function Inbox() {
     })),
   });
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
+  // The rows stay while the read ones, or those of another kind, are asked for.
+  const stands = useStands(list.data !== undefined, list.error !== null);
+  // Nor does the press that opens an issue change them while the inbox is still on screen: read, its notification leaves the
+  // list, and another would stand under the pointer (REV Y1-C3).
+  const steady = !useAhead();
   // The server's own counts: of every kind, and of the chosen one.
   const unreadCount = list.data?.pages[0]?.unreadCount ?? 0;
   const unreadShown = kind ? list.data?.pages[0]?.kindUnreadCount ?? 0 : unreadCount;
@@ -340,10 +347,10 @@ export function Inbox() {
       {unread.length > 0 ? "Mark read" : "Mark unread"}<span className="visually-hidden"> {context}</span></button>;
   };
   const when = (n: Notification) => <time className="feed-time" dateTime={n.createdAt} {...tip(formatDateTime(n.createdAt))}>{formatWhen(n.createdAt)}</time>;
-  return <div className="feed-page inbox">
+  return <div className="feed-page inbox" data-waits-new={(list.isPending && stands) || undefined}>
     <div className="feed-head">
-      <p className="plan-summary">{!list.data ? null : unreadShown > 0 ? <span><strong>{unreadShown}</strong> unread{kind && ` in ${kindLabel[kind]}`}</span> : <span>Nothing unread{kind && ` in ${kindLabel[kind]}`}</span>}
-        {mine > 0 && <span><strong>{mine}{list.hasNextPage ? "+" : ""}</strong> unread for you</span>}</p>
+      <Stays ready={!list.isPending && steady}><p className="plan-summary">{!list.data ? null : unreadShown > 0 ? <span><strong>{unreadShown}</strong> unread{kind && ` in ${kindLabel[kind]}`}</span> : <span>Nothing unread{kind && ` in ${kindLabel[kind]}`}</span>}
+        {mine > 0 && <span><strong>{mine}{list.hasNextPage ? "+" : ""}</strong> unread for you</span>}</p></Stays>
       <div className="feed-tools">
         <div className="segmented" role="group" aria-label="Show">
           <button type="button" aria-pressed={unreadOnly} onClick={() => { setUnreadOnly(true); }}>Unread</button>
@@ -362,7 +369,8 @@ export function Inbox() {
     </div>
     <Alert>{action.error}</Alert>
     {list.error && <LoadFailed what="Your notifications" error={list.error} busy={list.isFetching} onRetry={list.refetch} />}
-    {list.isPending && <PageLoading>Loading notifications…</PageLoading>}
+    {list.isPending && (stands ? <Loading className="visually-hidden">Loading notifications…</Loading> : <PageLoading>Loading notifications…</PageLoading>)}
+    <Stays ready={!list.isPending && steady}>
     {list.data && items.length === 0 && (kind
       ? <EmptyState icon="inbox" title={`${unreadOnly ? "Nothing unread" : "No notifications"} in ${kindLabel[kind]}.`}>
         {unreadOnly && unreadCount > 0 ? `${String(unreadCount)} of other kinds ${unreadCount === 1 ? "is" : "are"} unread: choose All kinds to see them.` : "Choose All kinds to see the rest."}</EmptyState>
@@ -409,6 +417,7 @@ export function Inbox() {
       </div>;
     })}</div>}
     <LoadMore className="secondary feed-more" query={list} rows=".inbox .feed-row > a, .inbox .feed-main > a, .inbox .feed-main > summary" />
+    </Stays>
     {/* With the list, not before it: one loader fills the page, and the panel does not move when the rows arrive. Hidden, not
         gone, while another filter's list loads: it stays open. */}
     <div hidden={list.isPending}><Preferences /></div>

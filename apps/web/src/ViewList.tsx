@@ -20,7 +20,9 @@ import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
 import { cardFieldsOf, defaultColumns, rowColumns } from "./display.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter } from "./filters.ts";
-import { SkeletonRows } from "./loading.tsx";
+import { Loading, SkeletonRows } from "./loading.tsx";
+import { Stays } from "./keep.tsx";
+import { useStands } from "./settled.ts";
 import { focusAfter, pageHeading } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
 import { announce } from "./announce.tsx";
@@ -122,11 +124,14 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
   // Rows wait for the names they are grouped and labelled by, so groups are not renamed and re-sorted after (R02-4).
   const { settled, missing } = useNamesSettled(results.data?.pages[0]?.items.map((issue) => issue.projectId), JSON.stringify([view.id, filter]));
   const drawn = results.data !== undefined && settled;
+  const waiting = !results.error && !drawn;
+  // The rows stay while another filter is read.
+  const stands = useStands(drawn, results.error !== null);
   const clearFilters = () => { setChips([]); focusFilter(); };
   // ADR 0091's header (A06-7): View options beside the name, the view's actions on the right, the filter bar and count below.
   // As rows the page is the list column from the first frame (`data-list`, lists.css); as a table it is the full width, and so
   // is its skeleton, which a wrapper keeps out of the column rule (R02-6).
-  return <section aria-labelledby="view-title" data-list={tabled ? undefined : "rows"}>
+  return <section aria-labelledby="view-title" data-list={tabled ? undefined : "rows"} data-waits-new={(waiting && stands) || undefined}>
     <ViewHead top nav={chrome?.modes} title={<h1 id="view-title" className="view-page-name">{view.name}</h1>}
       tools={<ViewOptions>
         <fieldset className="choices"><legend>Display</legend>
@@ -140,13 +145,14 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
         unavailable={view.query ? undefined : "This view’s filter uses something you can’t see or a custom field that was turned off, so it can’t be filtered here."}>
         <SaveToView view={view} chips={usable} />
       </FilterBar>
-      {results.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
+      <Stays ready={!waiting}>{drawn && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}</Stays>
     </ViewHead>
     <h2 className="visually-hidden">Issue list</h2>
     {groupGone && <p className="muted view-note">Not grouped: this view groups by {groupGone}.</p>}
-    {drawn && <NamesMissing missing={missing} />}
+    <Stays ready={!waiting}>{drawn && <NamesMissing missing={missing} />}</Stays>
     {results.error && <LoadFailed what="This view’s issues" error={results.error} onRetry={() => results.refetch()} busy={results.isFetching} />}
-    {!results.error && !drawn && (tabled ? <div><SkeletonRows label="Loading view…" /></div> : <SkeletonRows label="Loading view…" grouped={view.display.grouping !== "none"} />)}
+    {waiting && (stands ? <Loading className="visually-hidden">Loading view…</Loading> : tabled ? <div><SkeletonRows label="Loading view…" /></div> : <SkeletonRows label="Loading view…" grouped={view.display.grouping !== "none"} />)}
+    <Stays ready={!waiting}>
     {drawn && !results.error && items.length === 0 && (filter
       ? <EmptyState icon="issues" title="No issues match these filters." action={<button type="button" className="secondary" onClick={clearFilters}>Clear filters</button>}>
         Change the filters, or clear them to see everything this view finds.</EmptyState>
@@ -156,6 +162,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
       : <IssueRows issues={items} properties={view.display.columns.length > 0 ? view.display.columns : rowColumns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping}
         groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} partial={results.hasNextPage} />)}
     {drawn && <LoadMore query={results} rows=".issue-rows .row-title > a, .issues .title-cell a" />}
+    </Stays>
     {editing && <ViewSharing view={view} onClose={() => { setEditing(false); }} />}
   </section>;
 }

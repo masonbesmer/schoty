@@ -25,9 +25,13 @@ export function useLate(what: string, read: Read, empty: boolean): ReactNode {
   const [before, setBefore] = useState(drawn);
   if (before !== drawn) {
     setBefore(drawn);
-    if (drawn && read.isPending && read.fetchStatus !== "idle") setLate(true);
+    // One that waits for the connection is not late: it draws itself once there is one (REV Y1-C7).
+    if (drawn && read.isPending && read.fetchStatus === "fetching") setLate(true);
   }
-  if (!late || asked) return undefined;
+  // It landed with nothing in it: what comes later was added since, and draws itself (REV Y1-C4).
+  const [bare, setBare] = useState(false);
+  if (late && !bare && empty && !read.isPending && !read.isError) setBare(true);
+  if (!late || asked || (bare && !empty)) return undefined;
   if (read.isPending) return <p className="part-late" role="status"><span className="spinner" aria-hidden="true" />Loading {what}…</p>;
   if (read.isError) return <p className="part-late" role="status">{what.charAt(0).toUpperCase()}{what.slice(1)} could not be loaded.
     <button type="button" className="link" aria-disabled={read.isFetching || undefined} onClick={() => { if (!read.isFetching) retryInPlace(client, read.refetch); }}>{read.isFetching ? "Trying again…" : "Try again"}</button></p>;

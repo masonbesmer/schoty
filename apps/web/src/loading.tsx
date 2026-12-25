@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { waitClock } from "./waitClock.ts";
 
+/** What every stage before a page says, the words of index.html: they do not change under the spinner (R01-4). */
+export const booting = "Loading Schoty…";
+
 // index.html's loader started the first wait: its fade has run since then.
 const boot = typeof document === "undefined" ? undefined : document.querySelector(".boot > .loading")?.getAnimations()[0]?.currentTime;
 const clock = waitClock(typeof boot === "number" ? performance.now() - boot : undefined);

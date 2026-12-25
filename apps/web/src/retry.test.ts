@@ -1,6 +1,6 @@
 import { notifyManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
-import { retryInPlace } from "./retry.ts";
+import { keepFailures, retryInPlace } from "./retry.ts";
 
 /** A query that failed, and what its page draws from then on. Told as `useQuery` tells React: batched, and it reads the result then. */
 async function failed(client: QueryClient, key: string, answer: () => Promise<string>) {
@@ -47,4 +47,19 @@ it("just asks without a query client", () => {
   const ask = vi.fn();
   retryInPlace(undefined, ask);
   expect(ask).toHaveBeenCalledOnce();
+});
+
+it("keeps the failure also when the read is asked again by itself, until a page is opened anew (Y1-C2)", async () => {
+  const client = new QueryClient();
+  keepFailures(client);
+  const { observer, states } = await failed(client, "d", async () => { await new Promise((done) => { setTimeout(done, 5); }); throw new Error("no"); });
+  void client.invalidateQueries();
+  expect(observer.getCurrentResult()).toMatchObject({ status: "error", isFetching: true });
+  await vi.waitFor(() => { expect(observer.getCurrentResult()).toMatchObject({ status: "error", isFetching: false }); });
+  expect(states).not.toContain("pending asking");
+  observer.destroy();
+  const next = new QueryObserver(client, { queryKey: ["d"], queryFn: () => Promise.resolve("here"), retry: false });
+  next.subscribe(() => undefined);
+  expect(next.getCurrentResult().status).toBe("pending");
+  await vi.waitFor(() => { expect(next.getCurrentResult()).toMatchObject({ status: "success", data: "here" }); });
 });

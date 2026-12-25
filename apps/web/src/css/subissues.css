@@ -74,10 +74,11 @@
 .subissue-label:first-child { order: 4; }
 .subissue-label-more { order: 5; }
 /* Chips: the shared label chip's box (styles.css: 20px, 0 6px, a hairline, 12px muted text, 4px before the text), for the
-   milestone and the due date too, so the row's chips are one family (R13-25); a very long name ends in an ellipsis. A
+   milestone and the due date too, so the row's chips are one family (R13-25); with 2px above and below they fill the 24px
+   line and stand level with the row's text; a very long name ends in an ellipsis. A
    label's dot and its colour come from the shared rule (data-tone). */
 .subissue-pill { flex: none; display: inline-flex; align-items: center; gap: calc(4 * var(--px)); max-inline-size: calc(160 * var(--px)); block-size: calc(20 * var(--px));
-  padding: 0 calc(6 * var(--px)); border: 1px solid var(--line); border-radius: 999px; background: transparent;
+  margin-block: calc(2 * var(--px)); padding: 0 calc(6 * var(--px)); border: 1px solid var(--line); border-radius: 999px; background: transparent;
   font-size: var(--text-sm); color: var(--muted); white-space: nowrap; }
 /* A chip may shrink below its text only when it is the first on the line, where it cannot wrap away: with the row filled
    from the end, a lone due date wider than what the title leaves would otherwise stick out past the start of the line

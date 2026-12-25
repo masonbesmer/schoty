@@ -28,7 +28,7 @@ export const projectTabs = ["board", "issues", "epics", "milestones"] as const;
 export type ProjectTab = typeof projectTabs[number];
 
 const pages = ["home", "inbox", "approvals", "agents", "dashboards", "my-issues", "issues", "labels"] as const;
-const pageOf = (value: string | undefined) => pages.find((page) => page === value);
+const pageIn = (value: string | undefined) => pages.find((page) => page === value);
 
 function read(search = location.search): Route {
   const params = new URLSearchParams(search);
@@ -36,7 +36,7 @@ function read(search = location.search): Route {
   const tab = value("tab");
   // Links from Schoty 1 (bookmarks, sent emails) say org.
   return { workspace: value("workspace") ?? value("org"), project: value("project"), view: value("view"), issue: value("issue"), q: value("q"), trash: params.get("trash") === "1", csv: params.get("csv") === "1",
-    settings: value("settings"), item: value("item"), page: pageOf(value("page")), filter: value("filter"),
+    settings: value("settings"), item: value("item"), page: pageIn(value("page")), filter: value("filter"),
     group: value("group"), columns: value("columns"), sort: value("sort"), blocked: value("blocked") === "hide" ? "hide" : undefined,
     as: (["calendar", "timeline"] as const).find((mode) => mode === value("as")),
     // Schoty 1 links say tab=boards for the page that is now the Board; 2.0 links say tab=backlog for Issues in Backlog mode.
@@ -56,6 +56,16 @@ export function href(route: Route): string {
 }
 
 /**
+ * Which page a route shows, without the issue open over it: two routes with one name differ only in what the page is asked for (its
+ * filter, sort, mode…), which the page itself takes in place, with what is typed, chosen or open on it. So does an item of
+ * Settings, which opens under its list.
+ */
+export function pageOf({ workspace, project, view, q, trash, csv, settings, item, page, as, tab }: Route): string {
+  if (settings) return href({ workspace, settings });
+  return href({ workspace, project, view, q, trash, csv, item, page, as, tab: tab === "board" ? undefined : tab });
+}
+
+/**
  * With `replace`, the change takes no history entry (filter edits). A new entry remembers the page it was
  * opened from, so closing an issue can go back to that entry instead of adding another.
  */
@@ -70,16 +80,43 @@ export function navigate(route: Route, replace = false) {
 let unseen: string | undefined;
 /** The address of the entry the last navigation added, if it added one: one that was replaced had been seen. */
 let added: string | undefined;
+/** Whether the address is ahead of the page, for what goes by the page on screen: where focus goes, the menu that led there. */
+let ahead = false;
+/** Whether the address was gone to by the browser's Back or Forward. */
+let traversed = false;
+const waiters = new Set<() => void>();
+const setAhead = (value: boolean) => { if (ahead !== value) { ahead = value; for (const changed of [...waiters]) changed(); } };
+export const isAhead = () => ahead;
+export const useAhead = () => useSyncExternalStore((changed) => { waiters.add(changed); return () => { waiters.delete(changed); }; }, isAhead, isAhead);
 /** The view of this address is not on screen yet. */
-export const unseenYet = () => { unseen = added === location.href ? added : undefined; };
+export const unseenYet = () => { unseen = added === location.href ? added : undefined; setAhead(true); };
 /** The view asked for is on screen, or no longer wanted. */
-export const seen = () => { unseen = undefined; };
+export const seen = () => { unseen = undefined; setAhead(false); };
+/**
+ * Leaves a view that was asked for and is not on screen yet, for `shown`, the one that is: back over its own entry, or in the
+ * entry it took over (a step to a sibling). False where the browser's Back or Forward led to it: that entry is not the app's to change.
+ */
+export function callOff(shown: Route): boolean {
+  if (unseen === location.href) { history.back(); return true; }
+  if (traversed) return false;
+  go(shown, true);
+  return true;
+}
+
+/** Each entry of the history has a number, so that the page of an entry finds the scroll position it was left at (`entry`). */
+type Entry = { from?: string; entry?: number } | null;
+const entryNow = () => (history.state as Entry)?.entry ?? 0;
+let entries = typeof window === "undefined" ? 0 : entryNow();
+const places = new Map<number, number>();
+/** The history entry of the page on screen, and what became of it: `leave` keeps the scroll position it has, `place` is where a page that Back or Forward leads to was left. */
+export const entry = { now: entryNow, leave: (id: number, top: number) => { places.set(id, top); }, place: () => traversed ? places.get(entryNow()) ?? 0 : 0 };
 
 function go(route: Route, replace: boolean) {
   const hidden = unseen === location.href;
   if (replace || hidden) history.replaceState(history.state, "", href(route));
-  else history.pushState({ from: location.pathname + location.search }, "", href(route));
+  else history.pushState({ from: location.pathname + location.search, entry: ++entries } satisfies Entry, "", href(route));
   added = hidden || !replace ? location.href : undefined;
+  traversed = false;
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
@@ -112,13 +149,13 @@ if (typeof window !== "undefined") {
   window.addEventListener("popstate", (event) => {
     if (event.isTrusted) {
       const target = location.href;
-      if (held(read(), () => { go(readURL(target), false); })) {
+      if (held(read(), () => { go(routeOf(target), false); })) {
         event.stopImmediatePropagation();
         history.pushState(hereState, "", here);
         return;
       }
     }
-    if (event.isTrusted) added = unseen = undefined;
+    if (event.isTrusted) { added = unseen = undefined; traversed = true; }
     here = location.href;
     hereState = history.state;
     now = read();
@@ -127,7 +164,7 @@ if (typeof window !== "undefined") {
 }
 
 /** The route of an address of this app. */
-function readURL(url: string): Route {
+export function routeOf(url: string): Route {
   return read(new URL(url).search);
 }
 

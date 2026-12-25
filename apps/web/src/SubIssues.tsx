@@ -120,7 +120,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   const refresh = useRefresh();
   const dialog = creating && project && <CreateIssue project={project} parent={issue} returnFocus={() => add.current} onClose={() => { setCreating(false); }} />;
   // An editor's empty list is the "Add sub-issue" row, which is as high as the line it takes over from.
-  const late = useLate("sub-issues", children, items.length === 0 && !project);
+  const late = useLate("sub-issues", children, items.length === 0);
   if (late && (children.isPending || children.isError || items.length > 0 || !project)) return late;
   if (children.error && !children.data) return <LoadFailed inline what="The sub-issues" error={children.error} busy={children.isFetching} onRetry={() => children.refetch()} />;
   // With no children, one "+ Add sub-issue" row for editors (ADR 0089); nothing for readers.

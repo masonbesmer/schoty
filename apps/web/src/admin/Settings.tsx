@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { isWorkspaceAdmin, useScope } from "../issues.ts";
 import { href, navigate, useRoute } from "../route.ts";
 import { AgentProfiles } from "./AgentProfiles.tsx";
@@ -9,6 +9,7 @@ import { WorkspaceSettings } from "./Publications.tsx";
 import { Members } from "./Access.tsx";
 import { Backups } from "./Backups.tsx";
 import { DeleteWorkspace } from "../Workspaces.tsx";
+import { useOnScreen } from "../keep.tsx";
 import { useTitle } from "../title.ts";
 import { useWorkspace } from "./Publications.tsx";
 import { Forbidden } from "./common.tsx";
@@ -75,12 +76,13 @@ export function Settings({ section }: { section: string }) {
   }
   const current = sections.some((item) => item.id === route.settings) ? route.settings : "projects";
   const label = sections.find((item) => item.id === current)?.label ?? "Projects";
+  const on = useOnScreen();
   // In a narrow panel the list is one sideways-scrolling row (settings.css): keep the current section in view.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const strip = nav.current;
-    if (!strip || getComputedStyle(strip).flexDirection !== "row") return;
+    if (!on || !strip || getComputedStyle(strip).flexDirection !== "row") return;
     strip.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [current]);
+  }, [current, on]);
   return <section aria-label="Settings" className="settings">
     {current === "workflows" && !refused ? <WorkflowTitle label={label} item={route.item} />
       : current === "projects" ? <ProjectTitle label={label} item={route.item} /> : <Title label={label} />}

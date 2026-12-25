@@ -23,12 +23,22 @@ could sit on its loader for good, or fall back to one when it was asked for agai
    each loader that takes over (`waitClock.ts`). The words are the same through the first stages: "Loading Schoty…". The
    settings of a project opened by its address wait behind one loader too ("Loading project…"). Under reduced motion the
    delay stays and the fade goes.
-3. **A page drawn from several reads waits for them once.** It shows one `PageLoading` until each has answered or
-   failed, then draws whole. It does not go back to the loader later: a refresh, or a part asked for again, changes in
-   place, because a half-written answer may stand there. This now also holds for Account, Dashboards and a dashboard,
-   Approvals, a run, Labels, Milestones, Members, the Audit log, an open project's settings and `/admin`. A dashboard's
-   header waits as well, unless the list it was opened from has said its name already: a name and an Edit button that
-   arrive in a drawn header give it a second line on a phone.
+3. **Every page is painted whole, and the page before it stays till then** (revised 2026-12-25: before, a page drew its
+   header at the click and its content later, which is a step of its own). A page change is one step, or two when it is slow.
+   - *One mechanism for all pages* (`PageLayer`, `useHeldRoute`). The next page is made outside the document and takes its
+     place in the frame in which every first read it asked for has answered or failed, its code included. It has a query
+     client of its own over the shared cache, which knows what the page asked for, so a new page or part is waited for
+     without being listed. After 350 ms (600 while answers are still coming in) one loader stands for the whole page,
+     header included. A read that hangs ends the wait as in decision 6; the page is then drawn with its own loaders.
+   - *A page* is what `pageOf` (route.ts) names. Its filter, sort, mode and grouping are not a new page (decision 11), nor is
+     an item of Settings, which opens under its list, where something may be typed; it is held in the same way there.
+   - *What was answered at once still is*: the navigator marks the new row at the click, and the link pressed reads as
+     pressed. On a phone the menu goes together with the page, not before it.
+   - *Place and focus*: a new page starts at its top; Back and Forward lead to where it was left. Focus on a link of a menu
+     that the next page has too (sections of Settings, tabs of a project) stays on that link.
+   - *A page does not go back to its loader later*: a refresh, or a part asked for again, changes in place, because a
+     half-written answer may stand there. `/account` and `/admin` follow the same rule in their own frame.
+   - Code of other pages is fetched once the first page is drawn and the browser is idle, not with Save-Data.
 4. **Names count as data, and the wait for them ends once.** Issue rows and cards wait for the labels, types, milestones
    and people they name, so no row changes when a name arrives. The wait ends with the first answer or the first failure
    of each lookup, or after 8 seconds when one does not answer at all. In an issue list these count once for each lookup
@@ -40,7 +50,7 @@ could sit on its loader for good, or fall back to one when it was asked for agai
    ("Status not loaded", "Name not loaded"), not with an id and not with a claim about the person, and one quiet line
    above the list offers Try again (`NamesMissing`). Without its issue types a project's Issues page is one list; the
    groups take its place when the types arrive.
-5. **Skeletons are the real slots.** The Issues skeleton uses the row's own classes and draws the column names; the
+5. **Skeletons are the real slots.** They are for a list or board whose read hangs; a page on its way has one loader. The Issues skeleton uses the row's own classes and draws the column names; the
    board's has four lanes with the board's measures. A change to the columns therefore reaches its skeleton.
 6. **An issue is painted whole** (revised 2026-12-25, after the owner's review; before, its title and description came
    first and the rest was held back out of sight until the last read was in, which still looked like a page falling into
@@ -48,12 +58,13 @@ could sit on its loader for good, or fall back to one when it was asked for agai
    - *The page it is opened from stays.* The address changes at the press and the card, row, link or arrow pressed reads
      as pressed (`data-opening`); the board, list or issue stays on screen and in use (`useKept`, keep.tsx). The issue is
      made meanwhile outside the document (`Staged`), so the page there is not styled, searched or read out twice. When
-     everything is here it takes its place in one step. After 350 ms its frame does, with one loader, at once and not
-     after another delay. So there is one change, or two when it is slow. An address opened directly has the frame and
-     its loader from the start.
+     everything is here it takes its place in one step. After 350 ms (or 600, decision 3) its frame does, with one loader,
+     at once and not after another delay. So there is one change, or two when it is slow. An address opened directly has
+     the loader of the first page from the start.
    - *Until then it was never open.* The tab keeps the name of the page on screen; focus and scroll stay. Another issue
      or page asked for meanwhile takes the place of the entry in the history, so Back never leads to an issue nobody saw.
-     Escape calls it off.
+     Escape calls it off and leaves what is on screen, also an issue whose sibling was asked for. So does a dialog, menu or
+     popover opened from the page that stays: hidden with that page, a dialog would still take every press.
    - *What it waits for* is every first read that its page is drawn from, told by what is read (`drawsIssue`,
      settled.ts), so a new part is waited for without being listed; then the code and the fonts of the formulas and code
      blocks in it, without which they are blank or change their look a moment later. The path, the type, the parent and
@@ -70,14 +81,20 @@ could sit on its loader for good, or fall back to one when it was asked for agai
      seconds is not read again when the issue opens, unless a live event says that it changed. The workspace's AI
      providers and agent profiles are read once, a second after it opened, and count as new for a minute.
 7. **A failed read says what is missing and offers Try again**: `LoadFailed`, everywhere, `inline` in a lane, a panel
-   section or a dialog. The block stays, with focus on its button and "Trying again…", until the answer. Only names that
+   section or a dialog. The block stays, with focus on its button and "Trying again…", until the answer, also when a live
+   event or a return to the window asks again (`keepFailures`). Only names that
    are missing from a list that is there have the quiet line of decision 4 instead.
 8. **The theme chosen on the device is applied before the first paint**, by `public/theme.js`, a script of its own
    because the Content-Security-Policy refuses inline ones.
 9. **`/account` and `/admin` wait in their own frame**, title included, and the code of a lazy page is fetched beside
    the workspace's data instead of after it.
-10. **What decides the chips of New issue is asked for when the pointer or focus reaches its button**, so that the
-    dialog does not grow a row after it opens.
+10. **What decides the chips of New issue is asked for when the pointer or focus reaches its button**, and a second after a
+    project's page is there, for the C key and for touch, so that the dialog does not grow a row after it opens.
+11. **Rows stay until the next ones are here** (added 2026-12-25). A sort, filter, mode or grouping answers in its control at
+    once; the rows, cards and counts are replaced together when the new ones can be drawn (`Stays`, `useStands`). Meanwhile
+    they take no press, and fade after 350 ms. A board waits for all its lanes. The skeleton is for a list that shows nothing yet.
+12. **The first load is the outline, then everything** (added 2026-12-25). The navigator's names and counts, the account and the
+    first page come in one frame. After a second a navigator that is ready no longer waits for the page.
 
 ## Alternatives not taken
 
@@ -86,6 +103,8 @@ could sit on its loader for good, or fall back to one when it was asked for agai
   read of the issue page would have to be a suspending one, and they would then start one after another); making the
   issue inside the page but not visible (each change to it had the browser style the whole board again, and tests and
   assistive technology found two issues).
+- For decision 3: one gate in each page (a list of reads in every page, which the next part forgets to join); a title and a
+  skeleton at once (what was there: two steps on four first visits of five).
 - Placeholders with a guessed height for each part (a stage graph, a dashboard's widgets): the height depends on the
   data, so they jump anyway.
 - A longer delay of 250 to 300ms: the restarts were the defect, not the length.
@@ -95,13 +114,15 @@ could sit on its loader for good, or fall back to one when it was asked for agai
 
 ## Consequences
 
-- While an issue gets ready the address names it and the page is still the one before; a script or test that reads the
-  page right after the press has to wait for `.issue-view`.
+- While a page or an issue gets ready the address names it and the page on screen is still the one before; a script or test
+  that reads the page right after the press has to wait for something only the next one has.
+- Nothing on a page has a size before it is shown. What measures, scrolls or focuses when it is first drawn depends on
+  `useOnScreen()` or a `ResizeObserver` (keep.tsx).
 - The page under an open issue has the route without the issue (`PageRoute`), so opening and closing one does not draw it
   again; what has to act when it comes back registers in `uncovered`.
 - A page waits for its slowest read. When one read fails or is slow the rest shows later than before, but together. The
   limit of 8 seconds is for names and for the parts of a settings page; what a page is about has none.
-- With the C key on a slow connection New issue can still grow by a row once.
+- Within a second of a project's page, on a slow connection, New issue opened by the C key can still grow by a row once.
 - Specs wait for `.issue-list [data-issue]`, since `.issue-list` also exists while a list loads.
 - Still moving, and known: a calendar or timeline that steps to another period on a slow connection changes its height
   once the rows arrive; at 320px the filters of Agents move by one line once.

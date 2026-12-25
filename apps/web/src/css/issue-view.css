@@ -4,8 +4,8 @@
 /* The panel fills the content card edge to edge: a 56px header over a body of the scrolling main column and, beside
    it, the 400px properties panel behind a 1px line, each scrolling on its own. */
 .workspace-main:has(.issue-view) { padding: 0; }
-/* What IssueView hangs the view in and on; neither is a box. */
-.issue-slot, .issue-slot > div { display: contents; }
+/* What an issue and a page hang in and on (Staged, keep.tsx); neither is a box. */
+.view-slot, .view-slot > div { display: contents; }
 /* The panel colour (ADR 0092), so the sub-issue list's tinted rows and header read as their own surface. */
 .issue-view { --px: calc(1rem / 14); background: var(--panel); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0;
   /* dvh follows Safari's collapsing toolbar (svh where dvh is unknown), so no blank strip opens under the panel. The view

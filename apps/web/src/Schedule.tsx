@@ -1,7 +1,9 @@
 import type { components } from "@schoty/sdk";
 import { StatusIcon } from "@schoty/design-tokens";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { useOnScreen } from "./keep.tsx";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, problemCode } from "./api.ts";
 import { addDays, agenda, calendarRange, datesText, dayList, daysBetween, monthPager, resize, shift, span, step, timelineRange, weekStart,
@@ -248,6 +250,7 @@ const Hint = ({ id, fine, touch }: { id?: string; fine: string; touch: string })
 function useNarrow(rem: number) {
   const [narrow, setNarrow] = useState(false);
   const observer = useRef<ResizeObserver>(undefined);
+  const now = useRef<() => void>(undefined);
   const ref = useCallback((element: HTMLElement | null) => {
     observer.current?.disconnect();
     if (!element) return;
@@ -255,10 +258,14 @@ function useNarrow(rem: number) {
       const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       setNarrow(element.clientWidth <= rem * root);
     };
-    observer.current = new ResizeObserver(measure);
+    observer.current = new ResizeObserver(() => { flushSync(measure); });
     observer.current.observe(element);
     measure();
+    now.current = measure;
   }, [rem]);
+  // Made off screen (keep.tsx) it has its size only now, and would be the agenda first.
+  const on = useOnScreen();
+  useLayoutEffect(() => { if (on) now.current?.(); }, [on]);
   return [narrow, ref] as const;
 }
 
@@ -466,6 +473,7 @@ function shortWeek({ from, to }: Range) {
 function useTrackRoom() {
   const [room, setRoom] = useState(0);
   const observer = useRef<ResizeObserver>(undefined);
+  const now = useRef<() => void>(undefined);
   const ref = useCallback((element: HTMLDivElement | null) => {
     observer.current?.disconnect();
     if (!element) return;
@@ -473,10 +481,13 @@ function useTrackRoom() {
       const label = element.querySelector<HTMLElement>(".timeline-label");
       setRoom(Math.max(0, element.clientWidth - (label?.offsetWidth ?? 0)));
     };
-    observer.current = new ResizeObserver(measure);
+    observer.current = new ResizeObserver(() => { flushSync(measure); });
     observer.current.observe(element);
     measure();
+    now.current = measure;
   }, []);
+  const on = useOnScreen();
+  useLayoutEffect(() => { if (on) now.current?.(); }, [on]);
   return [room, ref] as const;
 }
 const ROW = 44;

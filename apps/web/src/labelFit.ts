@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
+import { placed } from "./keep.tsx";
 
 /** How wide "+n" is, in em of its text: a "+" and digits at weight 500 take at most this much each. */
 const CHARACTER = 0.66;
@@ -43,8 +44,11 @@ function measure(group: HTMLElement, total: number): number | undefined {
 /** The label groups on screen, by the line whose width decides what fits. One observer for all: every line is read before any is drawn anew. */
 const groups = new Map<Element, () => (() => void) | undefined>();
 let watcher: ResizeObserver | undefined;
+const changesOf = (lines: Iterable<Element>) => [...lines].flatMap((line) => groups.get(line)?.() ?? []);
+// A page made off screen had no widths to go by until now.
+placed.add(() => { for (const change of changesOf(groups.keys())) change(); });
 const refit = (lines: Iterable<Element>) => {
-  const changes = [...lines].flatMap((line) => groups.get(line)?.() ?? []);
+  const changes = changesOf(lines);
   // Drawn in the same frame, so a label that no longer fits is never seen cut.
   if (changes.length > 0) flushSync(() => { for (const change of changes) change(); });
 };

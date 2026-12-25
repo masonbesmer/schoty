@@ -27,7 +27,7 @@ import { AsideIcon, CloseIcon, LinkIcon } from "./icons/issue-chrome.tsx";
 import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import "./css/issue-chrome.css";
 import "./css/issue-view.css";
-import { PageLoading } from "./loading.tsx";
+import { booting, PageLoading } from "./loading.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { focusAfter, focusOn } from "./focus.ts";
 import { useRestore, useTrash } from "./trash.ts";
@@ -82,8 +82,8 @@ export function closeIssue(route: Route) {
   else navigate({ ...route, issue: undefined }, true);
 }
 
-/** Which arrow had focus when the user stepped to a sibling: the new view puts focus back on it. */
-let stepped: "previous" | "next" | undefined;
+/** The sibling the user stepped to and by which arrow: its view puts focus back on that arrow. Said of that issue only, so a step that was called off says nothing of the next one opened. */
+let stepped: { to: string; by: "previous" | "next" } | undefined;
 
 /** " (Task)" after the key in the breadcrumb: the issue's type. */
 function CrumbType({ issue }: { issue: Issue }) {
@@ -120,12 +120,12 @@ function ParentCard({ issue }: { issue: Issue }) {
   const types = useProjectTypes(parent.data?.projectId ?? issue.projectId).data;
   const siblings = useQuery({ ...childrenRead(useScope(), parentId), enabled: Boolean(issue.parentId) });
   useEffect(() => {
-    if (!stepped || !siblings.data || !drawn) return;
+    if (stepped?.to !== issue.key || !siblings.data || !drawn) return;
     const buttons = [...(arrows.current?.querySelectorAll("button") ?? [])];
-    const wanted = stepped === "previous" ? buttons[0] : buttons[1];
+    const wanted = stepped.by === "previous" ? buttons[0] : buttons[1];
     (wanted && !wanted.disabled ? wanted : buttons.find((button) => !button.disabled))?.focus();
     stepped = undefined;
-  }, [siblings.data, drawn]);
+  }, [issue.key, siblings.data, drawn]);
   if (!issue.parentId) return null;
   const list = siblings.data ?? [];
   const at = list.findIndex((item) => item.id === issue.id);
@@ -134,7 +134,7 @@ function ParentCard({ issue }: { issue: Issue }) {
   const status = parent.data && workflowStatus(types, parent.data);
   // Stepping replaces the history entry, so closing still returns to the page the view was opened from.
   const step = (to: (typeof list)[number], direction: "previous" | "next") => {
-    stepped = direction;
+    stepped = { to: to.key, by: direction };
     navigate({ ...route, issue: to.key }, true);
   };
   return <div className="parent-card" role="group" aria-label="Parent issue">
@@ -158,7 +158,7 @@ function ParentCard({ issue }: { issue: Issue }) {
  * In place of an issue the reader cannot open. When it was open here before (`last`), the text typed on it and not saved is
  * shown for copying, and someone who may restore it from the trash can do so (P14-004).
  */
-function Gone({ reference, last }: { reference: string; last: Pick<Issue, "id" | "projectId"> | undefined }) {
+function Gone({ reference, last, opened }: { reference: string; last: Pick<Issue, "id" | "projectId"> | undefined; opened: boolean }) {
   const { workspace } = useScope();
   const { project } = useProject(last?.projectId);
   const trash = useTrash(project?.capabilities.mutateIssues && !project.archivedAt ? project.id : undefined).data;
@@ -166,9 +166,9 @@ function Gone({ reference, last }: { reference: string; last: Pick<Issue, "id" |
   const restore = useRestore();
   const action = useAction();
   // The issue went away under the reader: focus moves to what replaced it, so a keyboard or a screen reader is not left
-  // on the page behind (R03b-29). A link to an issue that was never open here (no `last`) leaves focus alone.
+  // on the page behind (R03b-29). A link to an issue that was never open here leaves focus alone.
   const box = useRef<HTMLDivElement>(null);
-  const was = last?.id;
+  const was = opened ? last?.id : undefined;
   useEffect(() => { if (was) box.current?.focus({ preventScroll: true }); }, [was]);
   return <div className="issue-gone" ref={box} tabIndex={-1}>
     {/* What NotAvailable says and offers for a project or a view: nothing failed, so no red box (R08b-4). */}
@@ -210,11 +210,15 @@ function useEditorHere() {
  * The issue as a full view over the content area (docs/26, V12-6; ADR 0073, ADR 0086). It is drawn whole or not at all (ADR
  * 0188 §6). While another page is still on screen (not `shown`) it is made, and reads, outside the document: nothing of it is
  * styled with that page, found in it or read out. `onReady` asks for its `place` on screen. Shown before everything it is drawn
- * from has been read, it is its frame with one loader.
+ * from has been read, it is its frame with one loader, and before anything else was (`first`) the loader alone, as for a page.
  * The header bar holds close, the breadcrumb and icon buttons for actions, copy link and the properties toggle; the title and
  * description edit in place; properties, status first, sit in an aside that stacks under 650px.
  */
-export function IssueView({ reference, place, shown, onReady }: { reference: string; place: RefObject<HTMLElement | null>; shown: boolean; onReady: () => void }) {
+export function IssueView({ reference, place, shown, first, onReady, onDrawn }: {
+  reference: string; place: RefObject<HTMLElement | null>; shown: boolean; first: boolean; onReady: () => void;
+  /** It is on screen, whole (or why it cannot be shown is). */
+  onDrawn: () => void;
+}) {
   const scope = useScope();
   const { workspace, user } = scope;
   const client = useQueryClient();
@@ -223,12 +227,14 @@ export function IssueView({ reference, place, shown, onReady }: { reference: str
   // What the page it was opened from knows of the issue stands in until the server answers: its parts are read at once, beside it.
   const [known] = useState(() => knownIssue(client, scope, reference));
   const issue = useQuery({ ...issueRead(scope, reference), ...(known && { placeholderData: known }) });
+  // An older copy of it may be here from before: the page it was opened from can know better (REV Y1-C8).
+  const newest = issue.data && known && known.version > issue.data.version ? known : issue.data;
   // An issue someone trashed while it was open: its last data is not shown as if it could still be edited, with an
   // alert on every panel; the view says once that it is gone (A09-2).
   const gone = problemCode(issue.error) === "not_found";
   const editorHere = useEditorHere();
   // Its parts are mounted, and so read, once the issue and the editor for its description are both here.
-  const current = gone || !editorHere ? undefined : issue.data;
+  const current = gone || !editorHere ? undefined : newest;
   // A read that failed with nothing to show; a failed refresh keeps the issue on screen.
   const failed = !gone && issue.error !== null && issue.data === undefined;
   // Which issue it was, and no more of it: its data is dropped with the reader's access (realtime.tsx).
@@ -248,6 +254,8 @@ export function IssueView({ reference, place, shown, onReady }: { reference: str
   const answered = complete || gone || failed;
   // Before the paint, so that the page it takes over from goes in the same frame.
   useLayoutEffect(() => { if (!shown && answered) ready(); }, [shown, answered]);
+  const stands = useEffectEvent(onDrawn);
+  useLayoutEffect(() => { if (shown && answered) stands(); }, [shown, answered]);
   // A copied comment link: its comment was drawn while nothing had its place yet.
   useLayoutEffect(() => { if (drawn && location.hash.startsWith("#comment-")) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "center" }); }, [drawn]);
   // An issue of an archived project still names it and says why it cannot be changed (A03-19).
@@ -263,8 +271,8 @@ export function IssueView({ reference, place, shown, onReady }: { reference: str
   useEffect(() => {
     if (!drawn || focused.current) return;
     focused.current = true;
-    if (!stepped && !ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true });
-  }, [drawn]);
+    if (stepped?.to !== reference && !ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true });
+  }, [drawn, reference]);
   // The key it had, if this tab ever read it: an address can name an issue by id, which says nothing to people (P26-012).
   const name = current?.key ?? issue.data?.key ?? (isUUID(reference) ? "Issue" : reference);
   // The page still on screen names the tab until this one takes its place.
@@ -293,7 +301,8 @@ export function IssueView({ reference, place, shown, onReady }: { reference: str
     return () => { removeEventListener("keydown", keys); };
   }, [route, shown]);
 
-  return <Staged host={host} place={place} shown={shown}><PartsDrawn value={drawn}><section ref={ref} className="issue-view" tabIndex={-1} aria-labelledby="issue-heading" data-aside={aside}>
+  const framed = shown && (answered || !first);
+  return <>{shown && !framed && <PageLoading>{booting}</PageLoading>}<Staged host={host} place={place} shown={framed}><PartsDrawn value={drawn}><section ref={ref} className="issue-view" tabIndex={-1} aria-labelledby="issue-heading" data-aside={aside}>
     <header className="issue-head" {...menu.contextProps}>
       <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" data-tooltip="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
       {/* The path is drawn once the issue is known: its key alone, drawn first, moved when the project and parent came (R03-1). */}
@@ -316,7 +325,7 @@ export function IssueView({ reference, place, shown, onReady }: { reference: str
     </header>
     <h1 id="issue-heading" className="visually-hidden">{complete ? `${current.key} ${current.title}` : gone ? "Issue not available" : "Issue"}</h1>
     {gone || failed ? <div className="issue-column">
-      {gone ? shown && <Gone reference={reference} last={last} />
+      {gone ? shown && <Gone reference={reference} last={last} opened={firstDrawn !== undefined} />
         : <LoadFailed what="This issue" error={issue.error} onRetry={() => issue.refetch()} busy={issue.isFetching} />}
     </div> : <div className="issue-body" data-settling={complete ? undefined : ""}>
       {/* The one loader stands in the issue's own frame, the empty properties panel beside it (R03-1); what is laid out under it
@@ -347,5 +356,5 @@ export function IssueView({ reference, place, shown, onReady }: { reference: str
         ? <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />
         : <div className="issue-aside" />)}
     </div>}
-  </section></PartsDrawn></Staged>;
+  </section></PartsDrawn></Staged></>;
 }

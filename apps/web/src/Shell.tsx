@@ -2,7 +2,7 @@ import { CreateWorkspace } from "./Workspaces.tsx";
 import { ProjectsHome } from "./ProjectsHome.tsx";
 import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, queryOptions, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { memo, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { AuthFrame, type Me } from "./Auth.tsx";
 import { leaveSession } from "./session.ts";
@@ -36,18 +36,20 @@ import { APIError, api, check, data, pages, safeNext } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useProject, useScope, useViews, viewsQuery, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
-import { href, navigate, PageRoute, uncovered, useRoute, type Route, follow } from "./route.ts";
+import { entry, href, isAhead, navigate, PageRoute, pageOf, uncovered, useAhead, useRoute, type Route, follow } from "./route.ts";
 import { useHeldRoute, useWarmIssues } from "./opening.ts";
 import { ISSUE_FRESH_MS } from "./issueReads.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
 import "./css/navigator.css";
-import { focusAfter, pageHeading } from "./focus.ts";
+import { focusAfter, focusLost, focusOn, pageHeading } from "./focus.ts";
 import { initials } from "./initials.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
-import { PageLoading } from "./loading.tsx";
+import { booting, PageLoading } from "./loading.tsx";
 import { LazyEditor, lazyComponent } from "./chunk.tsx";
+import { PageLayer, type Code } from "./PageLayer.tsx";
 import { Elsewhere, NotAvailable } from "./NotAvailable.tsx";
 import { useTitle } from "./title.ts";
+import { keepFailures } from "./retry.ts";
 import { cut, tip } from "./tooltip.ts";
 
 // Pages away from the board and lists load when first opened, so the first page downloads less (ADR 0164).
@@ -57,11 +59,21 @@ const Timeline = lazyComponent(() => import("./Schedule.tsx").then((m) => m.Time
 const Dashboards = lazyComponent(() => import("./Dashboards.tsx").then((m) => m.Dashboards));
 const Settings = lazyComponent(() => import("./admin/Settings.tsx").then((m) => m.Settings));
 
-/** Fetches the code of the page an address opens beside the workspace's data, not after it: one wait less on a first load (R11-2). */
-function preloadPage(route: Route) {
-  const page = route.settings ? Settings : route.page === "dashboards" ? Dashboards : route.page === "agents" ? Agents
-    : route.view && route.as === "calendar" ? Calendar : route.view && route.as === "timeline" ? Timeline : undefined;
-  page?.preload();
+/** The page a route opens that has code of its own. */
+const codeOf = (route: Route): Code | undefined => route.settings ? Settings : route.page === "dashboards" ? Dashboards : route.page === "agents" ? Agents
+  : route.view && route.as === "calendar" ? Calendar : route.view && route.as === "timeline" ? Timeline : undefined;
+
+/** Fetches the code of the other pages once a page is on screen and the browser has nothing to do, so that opening one waits only for its data (Y2-13). */
+function usePreloads(on: boolean) {
+  useEffect(() => {
+    if (!on || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return undefined;
+    let next: ReturnType<typeof setTimeout>;
+    const left = [LazyEditor, Settings, Dashboards, Agents, Calendar];
+    // One after another, so that what the person opens meanwhile does not wait behind them.
+    const load = () => { const page = left.shift(); if (page) void page.preload().then(() => { next = setTimeout(load, 100); }); };
+    next = setTimeout(load, 500);
+    return () => { clearTimeout(next); };
+  }, [on]);
 }
 
 type Workspace = components["schemas"]["Workspace"];
@@ -336,10 +348,10 @@ const RowOutline = ({ icon, label }: { icon: NavIconName; label: string }) => <s
  * (inert) until then; the content card says what is loading.
  */
 function NavigatorOutline({ open, collapsed, badge, account, version, failed = false }: {
-  open: boolean; collapsed: boolean; badge?: ReactNode; account?: ReactNode; version: string | undefined;
-  /** The projects could not be read: the workspace and account menus work. While loading they are drawn but do not open, since
-      the navigator that replaces this one would close them (P02-013). */
-  failed?: boolean;
+  open: boolean; collapsed: boolean;
+  /** The projects could not be read: the workspace and account menus are here and work. While loading their places are empty:
+      what is known first would come one after another (Y2-18), and the navigator that replaces this one would close them (P02-013). */
+  failed?: boolean; badge?: ReactNode; account?: ReactNode; version?: string | undefined;
 }) {
   const shape = navigatorShape();
   return <aside className="navigator" id="workspace-nav" aria-label="Workspace navigation" data-open={open} data-collapsed={collapsed}>
@@ -361,17 +373,17 @@ function NavigatorOutline({ open, collapsed, badge, account, version, failed = f
       </div>
       <div className="nav-foot">
         <span inert><RowOutline icon="settings" label="Settings" /></span>
-        <div className="nav-foot-row" inert={!failed}>{account ?? <button type="button" className="quiet account-button"><span className="avatar" /></button>}<Version version={version} /></div>
+        <div className="nav-foot-row" inert={!failed}>{account ?? <AccountOutline />}<Version version={version} /></div>
       </div>
     </div>
   </aside>;
 }
 
+/** The account button's place before the name in it is drawn. */
+const AccountOutline = () => <button type="button" className="quiet account-button" inert><span className="avatar" /></button>;
+
 /** The splitter's place while the navigator loads, so the content card does not move when it arrives. */
 const SplitterOutline = () => <div className="resizer" />;
-
-/** What every stage before a page says, the words of index.html: they do not change under the spinner (R01-4). */
-export const booting = "Loading Schoty…";
 
 /** The content card while the shell loads: what is loading, or why it failed. */
 const ContentOutline = ({ children }: { children: ReactNode }) =>
@@ -381,23 +393,24 @@ const ContentOutline = ({ children }: { children: ReactNode }) =>
  * The whole shell before the session or the workspace list is known (ADR 0164): the top bar, navigator and content card
  * where they will be, sized from the stored navigator preferences, instead of a centred card or a page without a navigator.
  */
-export function ShellOutline({ account, version }: { account?: ReactNode; version?: string | undefined }) {
+export function ShellOutline() {
   const [sidebar] = usePreference("sidebar-width", "280");
   const [collapsedPreference] = usePreference("sidebar-collapsed", "false");
   const collapsed = useMedia(DRAWER_QUERY) || collapsedPreference === "true";
   useTitle("");
+  const searched = useRoute().q;
   const inNav = !useMedia("(max-width: 650px)") && !collapsed;
   return <div className="shell">
     <header className="toolbar">
       <button type="button" className="quiet menu-toggle" inert><NavIcon name="menu" />Menu</button>
       <button type="button" className="quiet nav-collapse" inert><MenuIcon /></button>
       <a className="brand" href="/"><span className="mark" aria-hidden="true">S</span>Schoty</a>
-      <div className="search" inert><span className="search-icon"><NavIcon name="search" /></span><input type="search" placeholder="Search issues, projects, people" />
+      <div className="search" inert><span className="search-icon"><NavIcon name="search" /></span><input type="search" placeholder="Search issues, projects, people" defaultValue={searched} />
         <span className="search-commands"><kbd>{commandsKey}</kbd></span></div>
-      <div className="toolbar-actions" inert>{!inNav && account}</div>
+      <div className="toolbar-actions" inert>{!inNav && <div className="toolbar-account"><AccountOutline /></div>}</div>
     </header>
     <div className="workspace-layout" style={{ "--navigator-width": collapsed ? "0px" : `${sidebar}px` } as CSSProperties}>
-      <NavigatorOutline open={false} collapsed={collapsed} account={inNav ? account : undefined} version={version} />
+      <NavigatorOutline open={false} collapsed={collapsed} />
       {!collapsed && <SplitterOutline />}
       <ContentOutline><PageLoading>{booting}</PageLoading></ContentOutline>
     </div>
@@ -416,7 +429,11 @@ const viewQuery = (user: string, workspace: string, id: string | undefined) => q
 
 function useView(id: string | undefined) {
   const { user, workspace } = useScope();
-  return useQuery(viewQuery(user, workspace, id));
+  const client = useQueryClient();
+  // The navigator's list holds the same views, so a view opened from it is known at the click (Y2-6). It is read again all the same.
+  const listed = viewsQuery(user, workspace).queryKey;
+  return useQuery({ ...viewQuery(user, workspace, id), initialData: () => client.getQueryData(listed)?.find((view) => view.id === id),
+    initialDataUpdatedAt: () => client.getQueryState(listed)?.dataUpdatedAt });
 }
 
 function ViewPage({ id }: { id: string }) {
@@ -447,39 +464,71 @@ function ViewPage({ id }: { id: string }) {
   return view.data.display.layout === "list" ? <ViewList key={view.data.id} view={view.data} chrome={chrome} /> : <Board key={view.data.id} view={view.data} chrome={chrome} />;
 }
 
+/** The controls that one page can share with the next, and what makes two of them the same. */
+const SHARED = "nav a[href], nav button, .view-head a[href], .view-head button";
+const sameIn = (control: Element) => `${control.tagName} ${control.getAttribute("href") ?? control.getAttribute("aria-label") ?? control.textContent}`;
+
 /**
- * The page behind an open issue (docs/26, V12-6). It stays mounted but hidden, so its filters, sort and
- * loaded rows are kept; its scroll position is remembered, and closing the issue scrolls back and focuses
- * the issue just closed (or what had focus before). Areas in it that scroll by themselves put their own back (`uncovered`).
+ * Where the page stands while an issue is open over it (docs/26, V12-6). It stays mounted but hidden, so its filters, sort and
+ * loaded rows are kept; its scroll position is remembered, and closing the issue scrolls back and focuses the issue just closed
+ * (or what had focus before). Areas in it that scroll by themselves put their own back (`uncovered`).
+ * It also places a page that takes the place of another (`arrive`, once it is drawn): at its top, or where it was left if the
+ * browser's Back or Forward leads to it, and with focus on the control that was used where the new page has it too: a link of a
+ * menu (the sections of Settings, the pages of a project) or a button of the header. `held`: the address is ahead of what is on screen.
  */
-function Behind({ issue, children }: { issue: string | undefined; children: ReactNode }) {
-  const page = useRef<HTMLDivElement>(null);
+function useStand(route: Route, held: boolean) {
+  const { issue } = route;
+  const name = pageOf(route);
+  const box = useRef<HTMLDivElement>(null);
   const scroll = useRef(0);
   const focus = useRef<HTMLElement | null>(null);
-  const shown = useRef(issue);
+  const shown = useRef({ issue, name, held, entry: entry.now() });
+  /** The page drawn last, and the control in a menu or header of the page before it that had focus. */
+  const drawn = useRef<string>(undefined);
+  const followed = useRef<string>(undefined);
   const client = useQueryClient();
   const key = useKey();
   useEffect(() => {
-    const record = () => { if (!shown.current) scroll.current = scrollY; };
+    const record = () => {
+      if (shown.current.issue || shown.current.held) return;
+      scroll.current = scrollY;
+      entry.leave(shown.current.entry, scrollY);
+    };
     addEventListener("scroll", record, { passive: true });
     return () => { removeEventListener("scroll", record); };
   }, []);
   useLayoutEffect(() => {
+    const control = held ? document.activeElement : null;
+    if (held) followed.current = control && box.current?.contains(control) && control.matches(SHARED) ? sameIn(control) : undefined;
+  }, [held]);
+  useLayoutEffect(() => {
     const before = shown.current;
-    shown.current = issue;
-    if (issue === before) return;
+    shown.current = { issue, name, held, entry: held ? before.entry : entry.now() };
+    if (issue === before.issue && name === before.name) return;
     // Also from one issue to the next, which takes its place without an empty page in between: on a phone the page scrolls.
     if (issue) { scrollTo(0, 0); return; }
+    // Another page: at its top with its loader, until it is drawn (`arrive`, which runs before this when it is already).
+    if (name !== before.name) { if (drawn.current !== name) scrollTo(0, 0); return; }
     scrollTo(0, scroll.current);
     for (const back of uncovered) back();
-    const id = before ? client.getQueryData<Issue>(key("issue", before))?.id : undefined;
+    const id = before.issue ? client.getQueryData<Issue>(key("issue", before.issue))?.id : undefined;
     const last = focus.current?.isConnected ? focus.current : null;
-    const mine = id ? page.current?.querySelector<HTMLElement>(`[data-issue="${id}"]`) : null;
+    const mine = id ? box.current?.querySelector<HTMLElement>(`[data-issue="${id}"]`) : null;
     // What had focus if it belongs to the closed issue, else that issue's first link, else what had focus.
     const target = last && (!mine || mine.contains(last)) ? last : mine?.querySelector<HTMLElement>("a[href]") ?? last;
     target?.focus({ preventScroll: true });
-  }, [issue, client, key]);
-  return <div ref={page} hidden={Boolean(issue)} onFocus={(event) => { focus.current = event.target; }}>{children}</div>;
+  }, [issue, name, held, route, client, key]);
+  const arrive = () => {
+    const first = drawn.current === undefined;
+    drawn.current = name;
+    if (first) return;
+    scroll.current = entry.place();
+    if (issue) return;
+    scrollTo(0, scroll.current);
+    const control = followed.current;
+    if (control && focusLost()) focusOn([...box.current?.querySelectorAll(SHARED) ?? []].find((item) => sameIn(item) === control), { preventScroll: true });
+  };
+  return { box: { ref: box, hidden: Boolean(issue), onFocus: (event: { target: HTMLElement }) => { focus.current = event.target; } }, arrive };
 }
 
 const pageTitles = { home: "My work", inbox: "Inbox", approvals: "Approvals", agents: "Agents", dashboards: "Dashboards", "my-issues": "My issues", issues: "All issues", labels: "Labels" };
@@ -492,6 +541,22 @@ function usePlace(route: Route) {
   // The address names a project by id; an archived one is not in the workspace's list and is read on its own (P19-002).
   const named = useProject(route.project);
   return { named, project: named.project, viewed: useView(route.view) };
+}
+
+/** An archived project joins the scope of its own pages only: the navigator, New issue and the pickers list active ones. */
+function OwnScope({ children }: { children: ReactNode }) {
+  const scope = useScope();
+  const { project } = useProject(useRoute().project);
+  const archived = project?.archivedAt ? project : undefined;
+  const own = useMemo(() => archived ? { ...scope, projects: [...scope.projects, archived] } : scope, [scope, archived]);
+  return <ScopeContext value={own}>{children}</ScopeContext>;
+}
+
+/** The one loader of a page that takes longer than the page before it stays. */
+function loadingOf(route: Route): string {
+  const what = route.settings ? "settings" : route.page ? { home: "your work", inbox: "notifications", approvals: "approvals", agents: route.item ? "run" : "runs", dashboards: route.item ? "dashboard" : "dashboards", "my-issues": "issues", issues: "issues", labels: "labels" }[route.page]
+    : route.view ? "view" : !route.project ? "your work" : route.trash ? "trash" : route.csv ? "import" : route.tab === "epics" && route.item ? "epic" : route.tab ?? "board";
+  return route.q ? "Searching…" : `Loading ${what}…`;
 }
 
 /** The page of the address, without the issue open over it: opening and closing one does not draw it again (`PageRoute`). */
@@ -562,8 +627,8 @@ const Page = memo(function Page({ workspace }: { workspace: Workspace }) {
   </>;
 });
 
-/** The route of the page an issue is opened over: the same object for as long as it is the same page. */
-function usePageRoute(route: Route): Route {
+/** The route of a page, without the issue open over it: the same object for as long as nothing in it changes. */
+function useOwnRoute(route: Route): Route {
   const own = { ...route, issue: undefined };
   const [page, setPage] = useState(own);
   if (href(own) === href(page)) return page;
@@ -571,12 +636,20 @@ function usePageRoute(route: Route): Route {
   return own;
 }
 
-function Main({ workspace }: { workspace: Workspace }) {
-  const scope = useScope();
-  const { projects } = scope;
-  // While an issue is being opened, everything here is still the page it is opened from (ADR 0188 §6).
+/** One page of the workspace in its layer (PageLayer.tsx), drawn for its own route: the one on screen, or the one that gets ready. */
+function PageOf({ workspace, route, ...layer }: { workspace: Workspace; route: Route } & Omit<Parameters<typeof PageLayer>[0], "name" | "code" | "loading" | "children">) {
+  const own = useOwnRoute(route);
+  return <PageLayer {...layer} name={pageOf(route)} code={codeOf(route)} loading={layer.first ? booting : loadingOf(route)}>
+    <PageRoute value={own}><OwnScope><Page workspace={workspace} /></OwnScope></PageRoute>
+  </PageLayer>;
+}
+
+/** `onWhole`: the first page, or the issue the address names, is drawn. */
+function Main({ workspace, onWhole }: { workspace: Workspace; onWhole: () => void }) {
+  // While a view is being opened, everything here is still the one before it (ADR 0188 §3 and §6).
   const { route, opening, show } = useHeldRoute();
-  const place = useRef<HTMLDivElement>(null);
+  const live = useRoute();
+  const issuePlace = useRef<HTMLDivElement>(null), pagePlace = useRef<HTMLDivElement>(null);
   useWarmIssues();
   const { named, project, viewed } = usePlace(route);
   const view = viewed.data;
@@ -585,27 +658,34 @@ function Main({ workspace }: { workspace: Workspace }) {
   useTitle(route.issue || route.settings || (route.item && (route.page === "dashboards" || route.page === "agents" || (project && route.tab === "epics"))) ? undefined
     : route.q ? `Search: ${route.q}` : route.page ? pageTitles[route.page] : route.view ? view ? `${view.name}${route.as === "calendar" ? " · Calendar" : route.as === "timeline" ? " · Timeline" : ""}` : (viewed.error ? "View not available" : "View")
     : project ? `${route.trash ? "Trash" : route.csv ? "Import CSV" : tabTitles[route.tab ?? "board"]} · ${project.name}` : route.project ? named.error ? "Project not available" : "Project" : "Projects");
-  const page = <div className="content">
+  const { box, arrive } = useStand(route, opening !== undefined);
+  const [whole, setWhole] = useState(false);
+  const drawn = () => { setWhole(true); onWhole(); };
+  // The page on screen and the one that gets ready; the same for the issue over it. Each keeps its place in the tree, and so all
+  // it has read and drawn, when it is shown. A page that an issue is opened over from elsewhere is made once the issue is there.
+  const pages = [route, ...opening !== undefined && live.issue === undefined ? [live] : []];
+  const issues = [route, ...opening !== undefined ? [live] : []].filter((item) => item.issue !== undefined);
+  return <div className="content">
     <main className="workspace-main" id="main-content">
-      <Behind issue={route.issue}><PageRoute value={usePageRoute(route)}><Page workspace={workspace} /></PageRoute></Behind>
-      <div ref={place} className="issue-slot" />
-      {/* The issue on screen, and the one that gets ready meanwhile: it keeps its place in the tree, and so all it has read and
-          drawn, when it is shown. */}
-      {[route.issue, opening].filter((issue) => issue !== undefined).map((issue) => <PageRoute key={issue} value={opening !== undefined && issue !== opening ? route : undefined}>
-        <IssueView reference={issue} place={place} shown={issue !== opening} onReady={show} />
-      </PageRoute>)}
+      <div {...box}>
+        <div ref={pagePlace} className="view-slot" />
+        {pages.map((item) => <PageOf key={pageOf(item)} workspace={workspace} route={item} first={!whole} shown={item === route} place={pagePlace} onReady={show}
+          onDrawn={() => { arrive(); if (!route.issue) drawn(); }} />)}
+      </div>
+      <div ref={issuePlace} className="view-slot" />
+      {issues.map((item) => <PageRoute key={item.issue} value={item === live ? undefined : item}><OwnScope>
+        <IssueView reference={item.issue ?? ""} place={issuePlace} shown={item === route} first={!whole} onReady={show} onDrawn={drawn} />
+      </OwnScope></PageRoute>)}
       <Announcer />
     </main>
   </div>;
-  // An archived project joins the scope of its own pages only: the navigator, New issue and the pickers list active ones.
-  const archived = project?.archivedAt ? project : undefined;
-  const own = useMemo(() => archived ? { ...scope, projects: [...projects, archived] } : scope, [scope, projects, archived]);
-  return <ScopeContext value={own}>{page}</ScopeContext>;
 }
 
 type Layout = {
   navOpen: boolean; collapsed: boolean; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
   sidebar: number; setSidebar: (width: number) => void; badge: ReactNode; account: ReactNode; signOut: () => void; theme: string; version: string;
+  /** The shell and the first page are on screen, all of them. */
+  onFilled: () => void;
   /** Closes the drawer, while it is open. */
   dismiss: (() => void) | undefined;
   /** Mid-width screens (DRAWER_QUERY): the panel opens over the content, so it has no splitter. */
@@ -613,6 +693,7 @@ type Layout = {
 };
 
 function ShellContents({ user, workspace, layout }: { user: Me; workspace: Workspace; layout: Layout }) {
+  const { onFilled } = layout;
   // A query, so access changes reported by the event stream refetch the project list.
   const projects = useQuery({
     queryKey: ["schoty", user.id, workspace.id, "projects"],
@@ -637,9 +718,16 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
   // One object until something in it changes: everything on the page reads it.
   const scope = useMemo<Scope>(() => ({ user: user.id, workspace: workspace.id, role, projects: projects.data ?? [], instanceAdmin: user.isInstanceAdmin }),
     [user.id, user.isInstanceAdmin, workspace.id, role, projects.data]);
-  // The editor is the chunk most visits need next (an issue's description): fetched once the workspace shows, an issue
-  // opened later draws its description at once instead of a loading line that grows into the editor.
-  useEffect(() => { if (!waiting) LazyEditor.preload(); }, [waiting]);
+  // The navigator keeps its outline until the first page is drawn, so that both come in one step, for FILL_MS at most: then it
+  // comes first, to be used (ADR 0188 §12). The names in the top bar come with it.
+  const [filled, setFilled] = useState(false);
+  const fill = useCallback(() => { setFilled(true); onFilled(); }, [onFilled]);
+  useEffect(() => {
+    if (waiting) return undefined;
+    const timer = setTimeout(fill, FILL_MS);
+    return () => { clearTimeout(timer); };
+  }, [waiting, fill]);
+  usePreloads(filled);
 
   const stream = useStreamStatus();
   if (stream === "revoked") {
@@ -652,17 +740,28 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
   }
   if (waiting) {
     return <>
-      <NavigatorOutline open={layout.navOpen} collapsed={layout.collapsed} badge={layout.badge} account={layout.account} version={layout.version} failed={Boolean(projects.error)} />
+      {projects.error ? <NavigatorOutline open={layout.navOpen} collapsed={layout.collapsed} badge={layout.badge} account={layout.account} version={layout.version} failed />
+        : <NavigatorOutline open={layout.navOpen} collapsed={layout.collapsed} />}
       {!layout.collapsed && !layout.overlay && <SplitterOutline />}
       <ContentOutline>{projects.error ? <><h1>{workspace.name}</h1><LoadFailed what="The projects" error={projects.error} onRetry={() => projects.refetch()} busy={projects.isFetching} /></> :
         <PageLoading>{booting}</PageLoading>}</ContentOutline>
     </>;
   }
   return <ScopeContext value={scope}>
-    <Shortcuts workspace={workspace.id} layout={layout} />
+    {filled ? <Shortcuts workspace={workspace.id} layout={layout} /> : <><NavigatorOutline open={layout.navOpen} collapsed={layout.collapsed} /><CountsAhead /></>}
     {!layout.collapsed && !layout.overlay && <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />}
-    <Main workspace={workspace} />
+    <Main workspace={workspace} onWhole={fill} />
   </ScopeContext>;
+}
+
+/** How long a navigator that is ready waits for the first page. */
+const FILL_MS = 1000;
+
+/** Reads the navigator's counts while it still has its outline, so that they are in it from the start. */
+function CountsAhead() {
+  useUnread();
+  useApprovalCount();
+  return null;
 }
 
 /**
@@ -673,8 +772,15 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
 function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout }) {
   const { projects } = useScope();
   const [open, setOpen] = useState<"new-issue" | "help">();
+  const ahead = useEffectEvent(useNewIssueAhead());
   const creatable = projects.some((item) => item.capabilities.mutateIssues);
   const here = useRoute().project;
+  // What New issue shows in this project is read a moment after its page, for the C key and a finger, which do not point first (Y2-16).
+  useEffect(() => {
+    if (!creatable) return undefined;
+    const timer = setTimeout(ahead, 1_000);
+    return () => { clearTimeout(timer); };
+  }, [here, creatable]);
   const run = useCallback((action: ShortcutAction) => {
     if (action === "new-issue" ? creatable : action === "help") setOpen(action as "new-issue" | "help");
     else if (action === "home" || action === "inbox") navigate({ workspace, page: action });
@@ -752,6 +858,7 @@ export function Shell({ user, version }: { user: Me; version: string }) {
   const [client] = useState(() => {
     const created = new QueryClient({ defaultOptions: { queries: { retry, refetchOnWindowFocus: true, staleTime: (query) => query.queryKey[3] === "issue" ? ISSUE_FRESH_MS : 0 } } });
     trackFetchStarts(created);
+    keepFailures(created);
     return created;
   });
   // A query, so workspace and access events refresh the caller's role and two-factor state (realtime.tsx).
@@ -770,8 +877,11 @@ export function Shell({ user, version }: { user: Me; version: string }) {
   const pending = (!workspaces && !workspaceList.error) || notices.isPending;
   const action = useAction();
   const route = useRoute();
+  // The code of the page the address opens is fetched beside the workspace's data, not after it: one wait less on a first load (R11-2).
   const [first] = useState(route);
-  useEffect(() => { preloadPage(first); }, [first]);
+  useEffect(() => { void codeOf(first)?.preload(); }, [first]);
+  const [arrived, setArrived] = useState(false);
+  const onFilled = useCallback(() => { setArrived(true); }, []);
   const workspace = route.workspace ? workspaces?.find((item) => item.id === route.workspace) : workspaces?.[0];
   const refused = workspace?.requireTwoFactor === true && workspace.callerCompliant === false;
   // The event stream ended because access did (P02-007): the workspace's page then has no navigator, as for a refused person.
@@ -785,8 +895,12 @@ export function Shell({ user, version }: { user: Me; version: string }) {
   const [sidebar, setSidebar] = usePreference("sidebar-width", "280");
   // Wide screens only: on narrow screens the Menu button shows the whole navigator instead (V12-10).
   const [collapsedPreference, setCollapsed] = usePreference("sidebar-collapsed", "false");
-  // The narrow-screen menu stays open only on the page where it was opened.
-  const here = href(route);
+  // The narrow-screen menu stays open only on the page where it was opened: it goes in the frame the next one comes, not
+  // before it, when the page that is left would show once more (ADR 0188 §3).
+  const [here, setHere] = useState(href(route));
+  const held = useAhead();
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- before the paint: whether the page is held is known once it was asked for
+  useLayoutEffect(() => { if (!isAhead()) setHere(href(route)); }, [route, held]);
   // On mid-width screens the panel is a drawer over the content (DRAWER_QUERY). It starts closed whatever the stored
   // preference says, opens only from the top bar's toggle, closes when a destination is chosen, and never changes the
   // preference, which belongs to wide screens. Crossing the breakpoint closes it again.
@@ -853,7 +967,7 @@ export function Shell({ user, version }: { user: Me; version: string }) {
     };
     // Choosing a link closes the menu, also when it is the page already shown (P02-004).
     const chosen = (event: MouseEvent) => {
-      if (event.defaultPrevented && event.target instanceof Element && event.target.closest("#nav-panel a[href]")) setNavOpenAt(undefined);
+      if (event.defaultPrevented && event.target instanceof Element && event.target.closest("#nav-panel a[href]") && !isAhead()) setNavOpenAt(undefined);
     };
     document.addEventListener("keydown", escape);
     document.addEventListener("click", chosen);
@@ -876,7 +990,7 @@ export function Shell({ user, version }: { user: Me; version: string }) {
       setDrawerAt(undefined);
     };
     const chosen = (event: MouseEvent) => {
-      if (event.defaultPrevented && event.target instanceof Element && event.target.closest("#nav-panel a[href]")) setDrawerAt(undefined);
+      if (event.defaultPrevented && event.target instanceof Element && event.target.closest("#nav-panel a[href]") && !isAhead()) setDrawerAt(undefined);
     };
     document.addEventListener("keydown", escape);
     document.addEventListener("pointerdown", outside);
@@ -892,7 +1006,7 @@ export function Shell({ user, version }: { user: Me; version: string }) {
   const accountInNav = (Boolean(workspace) || pending) && !bare && !narrow && !overlay && !collapsed;
   const account = <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !bare ? openPalette : undefined} signOut={signOut} busy={action.busy} beside={accountInNav} />;
   useTitle(workspace && !bare ? undefined : workspace?.name ?? (!workspaces ? "" : workspaces.length === 0 ? "Get started" : "Workspace not available"));
-  if (pending) return <ShellOutline account={account} version={version} />;
+  if (pending) return <ShellOutline />;
 
   const shell = <div className="shell">
     <header className="toolbar" ref={toolbar}>
@@ -907,14 +1021,14 @@ export function Shell({ user, version }: { user: Me; version: string }) {
       {workspace && !bare && <ScopeContext value={{ user: user.id, workspace: workspace.id, role: workspace.role, projects: [] }}><SearchBox key={workspace.id} onCommands={openPalette} /></ScopeContext>}
       <nav aria-label="Account" className="toolbar-actions">
         {workspace && !refused && <StreamIndicator />}
-        {!accountInNav && <div className="toolbar-account">{account}</div>}
+        {!accountInNav && <div className="toolbar-account">{!workspace || bare || arrived ? account : <AccountOutline />}</div>}
       </nav>
     </header>
     <Alert>{action.error}</Alert>
     <UpgradeNotice notices={notices} workspace={workspace?.id} />
     <div className="workspace-layout" style={{ "--navigator-width": collapsed ? "0px" : `${sidebar}px` } as CSSProperties}>
       {workspace && refused ? <TwoFactorRequired user={user.id} workspace={workspace} recheck={() => workspaceList.refetch()} /> : workspace ? <ShellContents key={`${user.id}:${workspace.id}`} user={user} workspace={workspace}
-        layout={{ navOpen, collapsed, overlay, palette, closePalette, theme, setTheme, version, dismiss: drawerOpen ? () => { setDrawerAt(undefined); } : undefined, sidebar: Number(sidebar),
+        layout={{ onFilled, navOpen, collapsed, overlay, palette, closePalette, theme, setTheme, version, dismiss: drawerOpen ? () => { setDrawerAt(undefined); } : undefined, sidebar: Number(sidebar),
           setSidebar: (next) => { setSidebar(String(next)); }, badge: <WorkspaceBadge workspaces={workspaces ?? []} current={workspace} />, account: accountInNav && account, signOut }} /> :
         <main className="workspace-main" id="main-content">
           {!workspaces ? <><h1>Workspaces</h1><LoadFailed what="Your workspaces" error={workspaceList.error} onRetry={() => workspaceList.refetch()} busy={workspaceList.isFetching} /></> :
