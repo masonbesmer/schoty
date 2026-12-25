@@ -26,6 +26,7 @@ type sessionSettings struct {
 	PermissionMode string         `json:"permissionMode"`
 	AllowedTools   []string       `json:"allowedTools"`
 	MCPServers     map[string]any `json:"mcpServers,omitempty"`
+	SettingSources string         `json:"settingSources,omitempty"` // claude's --setting-sources; "" keeps its default
 }
 
 // stopResult is what the Stop hook reports when the session stops.

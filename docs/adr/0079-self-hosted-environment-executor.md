@@ -2,6 +2,7 @@
 
 - Status — Accepted (operator, 2026-12-08)
 - Date — 2026-12-08
+- Amended by — ADR 0200 (stages without a repository need no `workspaceRepository`; long timeouts are shortened)
 
 ## Context
 

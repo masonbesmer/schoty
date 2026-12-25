@@ -200,17 +200,17 @@ func TestExecWrapperAndStopHook(t *testing.T) {
 		t.Fatalf("other session args: %q", args)
 	}
 	sess := a.sessions.dispatching(sessionSettings{Model: "claude-opus-5-5", PermissionMode: "acceptEdits",
-		AllowedTools: []string{"Bash(git push:*)"}, MCPServers: map[string]any{"schoty": map[string]any{"type": "http"}}})("session_01ABC")
+		AllowedTools: []string{"Bash(git push:*)"}, SettingSources: "user", MCPServers: map[string]any{"schoty": map[string]any{"type": "http"}}})("session_01ABC")
 	t.Setenv("CLAUDE_CODE_SESSION_ACCESS_TOKEN", is.token(sessionClaims("cse_01ABC")))
 	execWrapper([]string{"-callback", srv.URL, "-claude", claude, "--", "-p", "hi", "--allowed-tools", "Bash,Write", "--model", "x"}, io.Discard)
 	args, _ := os.ReadFile(filepath.Join(dir, "args"))
 	mark, _ := os.ReadFile(filepath.Join(dir, "mark"))
 	lines := strings.Split(strings.TrimSpace(string(args)), "\n")
-	if strings.Join(lines[:6], " ") != "-p hi --model claude-opus-5-5 --permission-mode acceptEdits" || lines[6] != "--mcp-config" ||
-		strings.Join(lines[8:], " ") != "--allowedTools Bash(git push:*)" || string(mark) != "1\n" {
+	if strings.Join(lines[:8], " ") != "-p hi --model claude-opus-5-5 --permission-mode acceptEdits --setting-sources user" || lines[8] != "--mcp-config" ||
+		strings.Join(lines[10:], " ") != "--allowedTools Bash(git push:*)" || string(mark) != "1\n" {
 		t.Fatalf("wrapped args %q, mark %q", lines, mark)
 	}
-	if _, err := os.Stat(lines[7]); !os.IsNotExist(err) {
+	if _, err := os.Stat(lines[9]); !os.IsNotExist(err) {
 		t.Fatal("the MCP config holding the run token is removed after the session")
 	}
 	// A session the adapter gave up on is refused, not run unchanged.

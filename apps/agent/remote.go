@@ -48,6 +48,11 @@ func (x *execution) remoteSettings(st stageDef, h stageHarness) sessionSettings 
 			s.AllowedTools = append(append([]string{}, remoteEditRules...), s.AllowedTools...)
 		}
 	}
+	if st.Workspace == workspaceNone {
+		// The checkout is there only because a session needs one: its CLAUDE.md, settings,
+		// hooks and MCP servers are not the stage's.
+		s.SettingSources = "user"
+	}
 	if st.Workspace == workspaceNone && x.mcpServers != nil && len(h.allowed) > 0 {
 		s.MCPServers = x.mcpServers
 	}
@@ -58,7 +63,9 @@ func (x *execution) remoteSettings(st stageDef, h stageHarness) sessionSettings 
 // the run's branch from an earlier stage.
 func remotePrompt(st stageDef, base, runBranch string) string {
 	switch {
-	case st.Plan || st.Workspace == workspaceNone:
+	case st.Workspace == workspaceNone:
+		return base + "\nYou run in a session of a self-hosted environment. Unlike the note above, your working directory is not empty: it is a checkout of a repository that has nothing to do with this issue, there only because a session needs one. Do not use or change its files (the files asked for above are fine), and do not commit or push anything.\n"
+	case st.Plan:
 		return base + "\nYou run in a session of a self-hosted environment. Do not commit or push anything.\n"
 	case runBranch != "":
 		return base + fmt.Sprintf("\nYou run in a session of a self-hosted environment, unlike the note above: first check out the existing branch %s (git fetch origin %s, then git checkout %s) and work there, whatever other branch this session was set up with: you may push to it. When you are done, commit your changes and push that branch to origin. Push no other branch and open no pull request. After pushing, end with the summary asked for above.\n", runBranch, runBranch, runBranch)
@@ -75,18 +82,15 @@ type dispatchResult struct {
 
 func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, repo *RepoConfig, base string, attempt int, h stageHarness) (*pullRequest, error) {
 	sh := x.cfg.SelfHosted
-	if st.TimeoutSeconds > maxRemoteTimeout {
-		return nil, fmt.Errorf("the self-hosted executor allows stage timeouts of at most %d seconds (the session token's lifetime)", maxRemoteTimeout)
-	}
-	dir, ref := sh.WorkspaceRepository, ""
+	dir, ref := x.cfg.workspaceClone(), ""
 	if st.Workspace != workspaceNone {
 		dir, ref = repo.Path, cmp.Or(x.remoteBranch, base)
 	}
 	if dir == "" {
-		return nil, errors.New("selfHosted.workspaceRepository is required for stages without a repository")
+		return nil, errors.New("a session needs a clone to start from, also for stages without a repository: map one in repositories or set selfHosted.workspaceRepository")
 	}
 	x.stage = st.ID
-	timeout := time.Duration(st.TimeoutSeconds) * time.Second
+	timeout := time.Duration(min(st.TimeoutSeconds, maxRemoteTimeout)) * time.Second
 	args := []string{"--environment", sh.Environment}
 	if ref != "" {
 		args = append(args, "--ref", ref)
@@ -100,6 +104,9 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 	sess := done(res.SessionID)
 	defer x.sessions.forget(res.SessionID)
 	ev := event{Message: "Stage " + st.ID + " runs in a self-hosted session: " + truncate(res.URL, 500)}
+	if st.TimeoutSeconds > maxRemoteTimeout {
+		ev.Message += fmt.Sprintf(" (its timeout is %s here, the most a self-hosted session allows)", timeout)
+	}
 	if strings.HasPrefix(res.URL, "https://") && len(res.URL) <= 2000 {
 		ev.Artifacts = []artifact{{Kind: "session", URL: res.URL, Label: "Claude Code session"}}
 	}

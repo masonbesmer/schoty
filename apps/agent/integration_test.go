@@ -1275,6 +1275,68 @@ printf '{"cwd":"%s","last_assistant_message":"Now green.","session_id":"local-2"
 	}
 }
 
+// ADR 0200: a stage without a repository needs no workspaceRepository. Its session starts from
+// a mapped clone, leaves that repository's settings out, and a timeout above what a session
+// allows is shortened, not refused.
+func TestSelfHostedStageWithoutRepository(t *testing.T) {
+	is := newTestIssuer(t)
+	callback := fmt.Sprintf("127.0.0.1:%d", freePort())
+	pipeline := publishStages("Operate", map[string]any{"id": "work", "name": "Work", "capability": "coding", "needs": []string{}, "timeoutSeconds": 21600,
+		"approval": false, "retries": 0, "inputs": []any{}, "outputs": []any{}, "workspace": "none"})
+	j := newJourney(t, "Rotate the log", pipeline, "exit 1\n", func(cfg map[string]any) {
+		dir := filepath.Dir(cfg["tokenFile"].(string))
+		dispatcher := filepath.Join(dir, "claude")
+		must(os.WriteFile(dispatcher, []byte(`#!/bin/sh
+pwd > "`+dir+`/dispatch.pwd"
+printf '%s\n' "$@" > "`+dir+`/dispatch.tmp"
+mv "`+dir+`/dispatch.tmp" "`+dir+`/dispatch.args"
+echo '{"ok":true,"session_id":"session_01NR","url":"https://claude.ai/code/session_01NR"}'
+`), 0o755))
+		cfg["executor"] = "self_hosted"
+		cfg["selfHosted"] = map[string]any{"environment": testPool, "organization": testOrg, "model": "claude-opus-5-5", "claude": dispatcher,
+			"callbackListen": callback, "jwksUrl": is.srv.URL}
+	})
+	script := filepath.Join(j.dir, "session.sh")
+	must(os.WriteFile(script, []byte(`#!/bin/sh
+set -e
+printf '%s\n' "$@" > "`+j.dir+`/session.args"
+echo scratch > notes.txt
+printf '{"cwd":"%s","last_assistant_message":"done","session_id":"local-1"}' "$PWD" | "$AGENT" hook stop -callback "$CALLBACK"
+`), 0o755))
+	j.start()
+	eventually(t, 60*time.Second, "dispatch", func() bool {
+		_, err := os.Stat(filepath.Join(j.dir, "dispatch.args"))
+		return err == nil
+	})
+	session := filepath.Join(j.dir, "session")
+	runGit(t, j.dir, "clone", "--quiet", j.bare, session)
+	cmd := exec.Command(env.agentBin, "exec-wrapper", "-callback", "http://"+callback, "-claude", script, "-strict", "--", "-p", "go")
+	cmd.Dir = session
+	cmd.Env = append(os.Environ(), "CLAUDE_CODE_SESSION_ACCESS_TOKEN="+is.token(sessionClaims("cse_01NR")), "CLAUDE_PROJECT_DIR="+session, "AGENT="+env.agentBin, "CALLBACK=http://"+callback)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("session: %v: %s", err, out)
+	}
+	j.wait(60 * time.Second)
+	if r := j.runState(); r["state"] != "succeeded" {
+		t.Fatalf("run: %v", r)
+	}
+	pwd, _ := os.ReadFile(filepath.Join(j.dir, "dispatch.pwd"))
+	args, _ := os.ReadFile(filepath.Join(j.dir, "dispatch.args"))
+	if strings.TrimSpace(string(pwd)) != j.clone || strings.Contains(string(args), "--ref") || !strings.Contains(string(args), "nothing to do with this issue") {
+		t.Fatalf("dispatch from %q:\n%s", pwd, args)
+	}
+	if wrapped, _ := os.ReadFile(filepath.Join(j.dir, "session.args")); !strings.Contains(string(wrapped), "--permission-mode\ndontAsk\n--setting-sources\nuser\n") {
+		t.Fatalf("wrapped session args:\n%s", wrapped)
+	}
+	var shortened bool
+	for _, e := range j.events() {
+		shortened = shortened || strings.Contains(fmt.Sprint(e["message"]), "its timeout is 4h0m0s here")
+	}
+	if !shortened {
+		t.Fatalf("events: %v", j.events())
+	}
+}
+
 // A session whose runner setup fails never asks for its settings: the stage fails at the
 // start timeout instead of the stage timeout (TestExecWrapperAndStopHook: a late start is refused).
 func TestSelfHostedSessionThatNeverStarts(t *testing.T) {

@@ -87,7 +87,8 @@ type SelfHosted struct {
 	Model        string `json:"model"`        // pinned by the exec wrapper
 	// Claude is the claude CLI that dispatches (default "claude").
 	Claude string `json:"claude,omitempty"`
-	// WorkspaceRepository is a clone to dispatch stages without a repository from.
+	// WorkspaceRepository is a clone to dispatch stages without a repository from (default
+	// the first of Repositories): dispatching needs one, and the session ignores it.
 	WorkspaceRepository string `json:"workspaceRepository,omitempty"`
 	// PermissionMode is the mode of code stages: acceptEdits (default) or auto. Allow adds
 	// rules to their allow list, which always has the git commands to commit and push.
@@ -419,6 +420,14 @@ func (c *Config) secrets() []string {
 }
 
 func refuseRedirect(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
+
+// workspaceClone is the clone to dispatch stages without a repository from, "" if none.
+func (c *Config) workspaceClone() string {
+	if c.SelfHosted.WorkspaceRepository != "" || len(c.Repositories) == 0 {
+		return c.SelfHosted.WorkspaceRepository
+	}
+	return c.Repositories[0].Path
+}
 
 // selectRepo picks the clone for a run: a configured repository the profile may use in the
 // issue's project, as the server lists them in the pipeline snapshot.

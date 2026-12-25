@@ -111,6 +111,9 @@ func execWrapper(args []string, stderr io.Writer) int {
 		switch {
 		case err == nil:
 			extra := []string{"--model", s.Model, "--permission-mode", s.PermissionMode}
+			if s.SettingSources != "" {
+				extra = append(extra, "--setting-sources", s.SettingSources)
+			}
 			if len(s.MCPServers) > 0 {
 				if mcpFile, err = writeMCPConfig(s.MCPServers); err != nil {
 					fmt.Fprintln(stderr, "schoty-agent exec-wrapper:", err)

@@ -225,6 +225,13 @@ type followUp struct {
 	instructions *string
 }
 
+// noProjectAccess refuses a profile whose service identity cannot edit the project's issues,
+// and says whose access is missing and where it is granted.
+func noProjectAccess(profile api.AgentProfile) error {
+	return IssueFieldError{Field: "agentProfileId", Code: "no_project_access",
+		Message: fmt.Sprintf("Its service identity, %s, needs Contributor access to this project. A project manager can grant it in the project's settings, under Access grants", profile.ServiceIdentityName)}
+}
+
 // planAgentRun applies every check of the queue operation as m.actor, without writing:
 // the actor contributes to the issue's project; the profile is enabled, has every
 // capability the pipeline needs, and its service identity can edit issues in the project;
@@ -253,7 +260,7 @@ func (m issueMutation) planAgentRun(ctx context.Context, issue, pipeline, profil
 	if ok, err := canEditIssuesAs(ctx, m.q, plan.profile.ServiceIdentityId, m.workspace, p.ID); err != nil {
 		return plan, err
 	} else if !ok {
-		return plan, IssueFieldError{Field: "agentProfileId", Code: "no_project_access"}
+		return plan, noProjectAccess(plan.profile)
 	}
 	var raw []byte
 	var version *int32
@@ -808,7 +815,7 @@ func (s *Service) RequeueAgentRun(ctx context.Context, actor, workspace, id uuid
 		if ok, err := canEditIssuesAs(ctx, q, profile.ServiceIdentityId, workspace, r.ProjectID); err != nil {
 			return err
 		} else if !ok {
-			return IssueFieldError{Field: "agentProfileId", Code: "no_project_access"}
+			return noProjectAccess(profile)
 		}
 		var status string
 		if r.Reservation != nil {
