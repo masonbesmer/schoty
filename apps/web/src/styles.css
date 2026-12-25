@@ -1188,6 +1188,15 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 /* The notification tables are as wide as they need: names take lines, so that the choices beside them stay on a phone's screen (R06-29). */
 .issues.levels { inline-size: auto; max-inline-size: 100%; }
 .issues.levels :is(th, td):first-child { min-inline-size: min(18rem, 40vw); white-space: normal; overflow-wrap: anywhere; }
+/* Why the last setting was refused (InstantTable): a line under the table whose room is always kept, partly the panel's own
+   end. It lies over the table, so that it stays in view while the table's end is below the window. */
+.instant { --said: 2.25rem; position: relative; margin-block-end: -.75rem; padding-block-end: calc(var(--said) + .5rem); }
+.instant-said { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: end; align-items: start; pointer-events: none; }
+.instant > .instant-said > .notice { position: sticky; inset-block-end: calc(.5rem + env(safe-area-inset-bottom)); max-inline-size: none; margin: 0; padding-block: .375rem; background: linear-gradient(var(--danger-subtle), var(--danger-subtle)), var(--panel); pointer-events: auto; }
+.instant:has(> .instant-said > .notice) :is(input, select) { scroll-margin-block-end: 5rem; }
+/* The longest usual reason (no connection) takes two lines there, and three on the narrowest screens. */
+@media (max-width: 900px) { .instant { --said: 3.5rem; } }
+@media (max-width: 350px) { .instant { --said: 4.75rem; } }
 /* The panel that opens under a person's row. */
 .table-scroll .detail-row.detail-row > td { position: static; display: table-cell; padding: 0 0 1rem; background: none; box-shadow: none; white-space: normal; font-weight: 400; }
 .table-scroll .detail-row.detail-row > td::before { content: none; }

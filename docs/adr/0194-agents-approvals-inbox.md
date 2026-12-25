@@ -28,8 +28,9 @@ run whose agent was lost looked like a finished one, and its page had no heading
 7. **Facts under a title are `--muted`**, not `--faint`; bold words among them are weight 500.
 8. **Inbox**: at 40rem or narrower a title takes two lines. Mark read moves focus to the next notification and says what
    it did. "Unread" is read out for an unread row. Notification settings appear together with the list they stand
-   beside. A refused setting goes back and is said once, in a message that stays: a second one above the table pushed it
-   down under the pointer.
+   beside. A refused setting goes back and the reason is said once, in a line under its table that stays until a later
+   change is saved. The line's room is always kept, so nothing moves under the pointer; while the table's end is out of
+   view, the line stands at the window's end.
 9. **The assistant's answer stands above the dialog's buttons**, and the last answer stays until the next one is here.
 
 ## Alternatives not taken

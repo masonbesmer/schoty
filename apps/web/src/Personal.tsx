@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { EmptyState } from "./EmptyState.tsx";
 import { focusAfter, nextRow, pageHeading } from "./focus.ts";
 import { IssueRows } from "./IssueRows.tsx";
@@ -150,13 +150,13 @@ function Preferences({ page = false }: { page?: boolean }) {
     {prefs.data && <>
       {!prefs.data.emailAvailable && <p className="muted">This server does not send email; email settings take effect once an administrator configures it.</p>}
       {push && <p className="muted">Push goes to the Schoty iOS app on devices where you allowed notifications. A kind is pushed only while “In Schoty” is also on for it.</p>}
-      <TableScroll label="Notification kinds"><table className="issues levels"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
+      <InstantTable label="Notification kinds" refused={saves.refused}><table className="issues levels"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
         <tbody>{prefs.data.items.map((p) => <tr key={p.kind}>
           <th scope="row">{kindLabel[p.kind]}</th>
           <td><label className="check-target"><input type="checkbox" aria-label={`${kindLabel[p.kind]} in Schoty`} checked={p.inApp} onChange={(e) => { set(p.kind, { inApp: e.target.checked }); }} /></label></td>
           <td><label className="check-target"><input type="checkbox" aria-label={`${kindLabel[p.kind]} by email`} checked={p.email} onChange={(e) => { set(p.kind, { email: e.target.checked }); }} /></label></td>
           {push && <td><label className="check-target"><input type="checkbox" aria-label={`${kindLabel[p.kind]} by push`} checked={p.push ?? false} onChange={(e) => { set(p.kind, { push: e.target.checked }); }} /></label></td>}
-        </tr>)}</tbody></table></TableScroll>
+        </tr>)}</tbody></table></InstantTable>
     </>}
   </>;
   return page ? <section className="panel" aria-labelledby="channels-title"><h2 id="channels-title">Notification channels</h2>{settings}</section>
@@ -166,26 +166,58 @@ function Preferences({ page = false }: { page?: boolean }) {
 /**
  * Settings saved one by one as they are picked (P22-008): a choice shows at once and nothing is disabled, so focus stays where
  * it is. Requests go out in order; when the last is done the server's own state replaces what was shown and "Saved." is said,
- * or the refused choice goes back and the reason is said in the place of an earlier "Saved." and stays until it is dismissed.
- * Only there: a message above the table would push it down under the pointer (REV2-23).
+ * or the refused choice goes back and `refused` holds the reason until later changes are saved. Its count tells two refusals
+ * with the same words apart, so that each is announced. The table's own line says it (InstantTable), not a toast as well.
  */
 function useInstantSaves<T>(queryKey: readonly unknown[], read: () => Promise<T>) {
   const client = useQueryClient();
   const queue = useRef({ waiting: 0, failed: false, last: Promise.resolve() });
+  const [refused, setRefused] = useState<Refused>();
+  const refuse = (reason: unknown) => {
+    queue.current.failed = true;
+    // An earlier "Saved." that is still up would contradict it, and on a phone stand over it.
+    document.getElementById("toast")?.togglePopover(false);
+    setRefused((before) => ({ text: `Not saved: ${message(reason)}`, count: (before?.count ?? 0) + 1 }));
+  };
   const save = (apply: (now: T) => T, send: () => Promise<void>) => {
     const own = queue.current;
     if (own.waiting === 0) own.failed = false;
     own.waiting++;
     void client.cancelQueries({ queryKey });
     client.setQueryData<T>(queryKey, (now) => now && apply(now));
-    own.last = own.last.then(send).catch((reason: unknown) => { own.failed = true; announce(`Not saved: ${message(reason)}`, { failure: true }); }).then(async () => {
+    own.last = own.last.then(send).catch(refuse).then(async () => {
       own.waiting--;
       if (own.waiting > 0) return;
       await read().then((now) => { if (own.waiting === 0) client.setQueryData<T>(queryKey, now); }, () => client.invalidateQueries({ queryKey }));
-      if (!own.failed) announce("Saved.");
+      if (own.failed) return;
+      setRefused(undefined);
+      announce("Saved.");
     });
   };
-  return { save };
+  return { save, refused };
+}
+
+interface Refused { text: string; count: number }
+
+/**
+ * A table of settings saved as they are picked, and the line under it that says why the last one was refused. The line's room
+ * is always there, so nothing moves when it comes or goes (REV2-23). While the table's end is below the window it stands at
+ * the window's end, or just above the row that was changed where it would cover that.
+ */
+function InstantTable({ label, refused, children }: { label: string; refused: Refused | undefined; children: ReactNode }) {
+  const row = useRef<Element | null>(null);
+  const line = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const said = line.current;
+    if (!said || !row.current) return;
+    const own = said.getBoundingClientRect();
+    const changed = row.current.getBoundingClientRect();
+    if (own.top < changed.bottom && own.bottom > changed.top) said.style.insetBlockEnd = `${String(parseFloat(getComputedStyle(said).bottom) + own.bottom - changed.top)}px`;
+  }, [refused]);
+  return <div className="instant" onChange={(event) => { row.current = (event.target as Element).closest("tr"); }}>
+    <TableScroll label={label}>{children}</TableScroll>
+    <div className="instant-said">{refused && <p key={refused.count} ref={line} className="notice error" role="alert">{refused.text}</p>}</div>
+  </div>;
 }
 
 type Level = components["schemas"]["NotificationLevel"];
@@ -218,7 +250,7 @@ function ProjectLevels() {
     {rules.error && <LoadFailed inline what="Project notifications" error={rules.error} busy={rules.isFetching} onRetry={rules.refetch} />}
     {rules.isPending && <PageLoading>Loading project notifications…</PageLoading>}
     {rules.data && (projects.length === 0 ? <p>No projects are available to this account.</p> :
-      <TableScroll label="Projects and levels"><table className="issues levels"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
+      <InstantTable label="Projects and levels" refused={saves.refused}><table className="issues levels"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
         <tbody>{projects.map((project) => <tr key={project.id}>
           <th scope="row">{project.name}</th>
           <td><select aria-label={`Notifications for ${project.name}`}
@@ -226,7 +258,7 @@ function ProjectLevels() {
             onChange={(event) => { set(project.id, event.target.value as Level); }}>
             {Object.entries(levelLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
           </select></td>
-        </tr>)}</tbody></table></TableScroll>)}
+        </tr>)}</tbody></table></InstantTable>)}
   </section>;
 }
 

@@ -45,6 +45,8 @@ test("P09-003, P09-008, P09-013: a view of one issue, its week and its dates", a
   await go(`view=${view.id}&as=calendar`);
   await page.getByRole("combobox", { name: "Show", exact: true }).selectOption("week");
   const calendar = page.getByRole("region", { name: new RegExp(`One ${run} · Calendar`, "u") });
+  // The frame stands before its days do.
+  await expect(calendar.locator("[data-day]").first()).toBeVisible();
   const [monday = "", sunday = ""] = await calendar.locator("[data-day]").evaluateAll((days) => [days[0], days.at(-1)].map((day) => day?.getAttribute("data-day") ?? ""));
   const day = (value: string) => String(Number(value.slice(8)));
   await expect(calendar).toContainText(new RegExp(`Jun ${day(monday)} – (?:Jun )?${day(sunday)}, ${String(year)}`, "u"));
