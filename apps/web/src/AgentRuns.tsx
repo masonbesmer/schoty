@@ -188,10 +188,10 @@ function BudgetLeft({ id }: { id: string }) {
 /** Opt-in: the agent stays with its pull request until the checks pass (ADR 0199). */
 function FollowCI({ on = false }: { on?: boolean }) {
   const hint = useId();
-  return <div className="field">
+  return <>
     <label className="check"><input type="checkbox" name="followCi" defaultChecked={on} aria-describedby={hint} /> Follow CI and fix failed checks</label>
     <p id={hint} className="muted">The same agent session waits for the pull request’s checks and is sent back to those that fail, a few times at most. The run stays open until then.</p>
-  </div>;
+  </>;
 }
 
 function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void }) {
