@@ -139,7 +139,7 @@ test("A06-1: a card moved into a column that hides it gives focus to that column
   await page.keyboard.press("Alt+ArrowRight");
   await expect(status).toHaveText(`Moved ${bravo.key} to In progress.`);
   await expect(card).toBeFocused();
-  // The announcement comes before the board's refresh; until that is done the board is busy and ignores a move.
+  // The board takes the next move once the answer is drawn; it is read again after that (ADR 0190 §4).
   await expect(columns).toHaveAttribute("aria-busy", "false");
   await page.keyboard.press("Alt+ArrowRight");
   await expect(page.locator(`[data-issue="${bravo.id}"]`)).toHaveCount(0);

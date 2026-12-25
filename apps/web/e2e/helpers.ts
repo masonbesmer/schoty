@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 export function requiredEnv(name: string) {
   const value = process.env[name];
@@ -24,6 +24,9 @@ export async function login(page: Page, email = ownerEmail, password = ownerPass
       page.getByRole("alert").first().waitFor({ timeout: 2_000 }),
     ]).catch(() => undefined);
     if (!await limited.isVisible()) return;
+    // The wait is the suite's own doing, so it does not count against the test's or the hook's time (a hook has 30 seconds).
+    const { timeout } = test.info();
+    if (attempt === 0 && timeout > 0) test.info().setTimeout(timeout + 90_000);
     await page.waitForTimeout(20_000);
     await submit.click();
   }
