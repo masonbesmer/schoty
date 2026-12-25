@@ -3306,7 +3306,9 @@ reviewers who had fixed nothing read the code and compared the pages before and 
 production build, and three more rounds of fixes (X1 to X3) took in what they found. A second code review read
 everything those rounds had changed, and a last round (X4) fixed its findings and what the first had left open. The
 same reviewer then read X4 and found one more small fault. X5 fixed that one and two that the browser suite's checks
-brought up: buttons over the title of a card with nothing set, and the line about Export CSV missing from View options.
+brought up: buttons over the title of a card with nothing set, and the line about Export CSV missing from View options. X7
+fixed another that those checks found: after a board move the next one was refused until the whole board had been read
+again.
 
 | Findings | Count |
 |---|---|
@@ -3323,7 +3325,7 @@ brought up: buttons over the title of a card with nothing set, and the line abou
 |---|---|
 | First code review | 7 (3 Major, 2 Minor, 2 Polish). All fixed |
 | Visual review | 26 (7 Minor, 19 Polish; 14 of them made worse by this pass). 24 fixed, 1 partly, 1 needed no change |
-| Browser suite | 5. 3 fixed, 1 corrected in the documentation, 1 needs the server |
+| Browser suite | 6. 4 fixed, 1 corrected in the documentation, 1 needs the server |
 | Second code review | 5 (3 Minor, 2 Polish; 1 Minor older than this pass). All fixed |
 
 The three Major ones of the first code review were made by the fixes themselves: one posted formula could blank the app for

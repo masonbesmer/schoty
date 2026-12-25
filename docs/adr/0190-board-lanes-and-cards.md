@@ -27,6 +27,9 @@ touch the two unset buttons took a line of their own on every card.
 4. **A moved card waits where it was, dimmed, and changes place with the server's answer**, in one step for both lanes.
    A reorder says the new position: "Moved KEY to position n of m in Column." One that is refused because the board is
    sorted or filtered says so in a message that stays.
+   One move is sent at a time, and the board takes the next one as soon as an answer is drawn, not after it has been read
+   again. A read that began before an answer is dropped, so it cannot put a card back. A move made while another is being
+   sent is refused in words. After a refusal because the board had changed, the board is read again before the next move.
 5. **More lanes sideways show as a faded edge**, as wide tables do. In a window 600px or shorter the board has no least
    height, so there is one scroller and not two.
 6. **Why cards cannot be reordered is said once**: a saved sort above the board, a filter or sort chosen now in the line
@@ -44,6 +47,8 @@ touch the two unset buttons took a line of their own on every card.
 - Hiding unset buttons on touch: they are in the menu, but ADR 0133 keeps them in view there.
 - A stronger lane, status icons only where a lane holds several statuses, or larger cards: each is a change of palette
   or scale that ADRs 0091 and 0133 decided, so they are questions for the operator.
+- A second move kept until the first is answered: its neighbours are those of a board that is about to change, and a refused
+  first move would leave it without a start.
 - A roving tab stop over the cards, and a direct "Move to <column>" in the touch menu: new behaviour, follow-ups.
 
 ## Consequences

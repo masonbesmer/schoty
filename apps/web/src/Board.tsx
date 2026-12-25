@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 import { APIError, api, data, message, pages, problemCode, requestKey, versionTag } from "./api.ts";
@@ -28,7 +28,7 @@ import { combine, withFilter, type IssueFilter } from "./filters.ts";
 import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort, type SortKey } from "./display.ts";
 import { cut, tip } from "./tooltip.ts";
 import { ColumnStrip, type ColumnHead } from "./ColumnStrip.tsx";
-import { withCard, withoutCard } from "./boardMoves.ts";
+import { drawAnswer, withHeld, type Held } from "./boardMoves.ts";
 import { useMedia } from "./swipe.ts";
 import { EmptyState } from "./EmptyState.tsx";
 import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
@@ -248,7 +248,7 @@ type ColumnProps = { column: string; columns: Column[]; name: string; order: Ord
   /** The names the cards show have settled (useBoardNames): until then the column keeps its placeholder cards. */
   ready: boolean;
   /** The card whose move is being sent, if any. */
-  moving: string | undefined;
+  moving: Held<Issue> | undefined;
   drag: Drag | undefined; onDrag: (drag: Drag | undefined) => void;
   onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void;
   /** Reports the column's count and category to the phone board's column strip (undefined once the column is gone). */
@@ -256,8 +256,10 @@ type ColumnProps = { column: string; columns: Column[]; name: string; order: Ord
 
 function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
   const cards = useCards(view, props.column);
-  const items = useMemo(() => cards.data?.pages.flatMap((page) => page.items) ?? [], [cards.data]);
-  return <BoardColumn {...props} cards={{ items, total: cards.data?.pages[0]?.total,
+  const { column, moving } = props;
+  const drawn = useMemo(() => cards.data && moving ? withHeld(cards.data, column, moving) : cards.data, [cards.data, column, moving]);
+  const items = useMemo(() => drawn?.pages.flatMap((page) => page.items) ?? [], [drawn]);
+  return <BoardColumn {...props} cards={{ items, total: drawn?.pages[0]?.total,
     failed: cards.error ? { error: cards.error, retry: cards.refetch, busy: cards.isFetching } : undefined,
     more: cards.hasNextPage ? () => void cards.fetchNextPage() : undefined }} />;
 }
@@ -265,7 +267,8 @@ function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
 function BoardColumn({ column, columns, name, order, manual, fields, ready, moving, drag, onDrag, onLoaded, onMove, onHead, cards }: ColumnProps & { cards: Cards }) {
   const { items, total } = cards;
   const failed = Boolean(cards.failed);
-  useEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
+  // Before the paint, so a key pressed as soon as a moved card stands here finds it among its new neighbours.
+  useLayoutEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
   // Where the dragged card would land, while it is over this column.
   const [over, setOver] = useState<number>();
   // On a sorted or filtered board a card has no place of its own to change, so its column takes no drop (P06-001).
@@ -321,7 +324,7 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
     {cards.failed && <LoadFailed inline what="These cards" error={cards.failed.error} onRetry={cards.failed.retry} busy={cards.failed.busy} />}
     <ol className="cards">{ready && items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
-      manual={manual} fields={fields} mark={markOf(issue)} saving={issue.id === moving} onDrag={onDrag} onMove={onMove} />)}</ol>
+      manual={manual} fields={fields} mark={markOf(issue)} saving={issue.id === moving?.card.id} onDrag={onDrag} onMove={onMove} />)}</ol>
     {/* An empty lane says so, so an empty board reads as "nothing here yet", not as a page that failed to load (IA-05). */}
     {(total === undefined || (!ready && total > 0)) && !failed && <SkeletonCards count={5} />}
     {total === 0 && !failed && <p className="column-empty">No issues</p>}
@@ -476,18 +479,14 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   const narrow = useMedia("(max-width: 650px)");
   // A card moved by keyboard or a dialog is drawn anew in its new column; focus goes to it once it is there (A06-1),
   // unless the user has put focus somewhere else meanwhile.
-  const refocus = useRef<{ id: string; column: string }>(undefined);
-  const focusCard = useCallback(() => {
-    const at = refocus.current;
-    // In the column it moved to: on a filtered or sorted board its old copy is drawn until the refetched issues arrive.
-    const link = at && document.getElementById(`col-${at.column}`)?.closest(".column")?.querySelector<HTMLElement>(`[data-issue="${at.id}"] .card-link`);
-    if (link && (!document.activeElement || document.activeElement === document.body)) link.focus();
-    return Boolean(link);
-  }, []);
+  const refocus = useRef<string>(undefined);
   const [drag, setDrag] = useState<Drag>();
   // The card whose move is on its way to the server: it stays where it was, marked, and moves with the answer (R04-9).
-  const [moving, setMoving] = useState<string>();
-  useEffect(() => { focusCard(); }, [order, focusCard]);
+  const [moving, setMoving] = useState<Held<Issue>>();
+  // With the card, in the same frame: another key can follow at once, and nothing else takes the focus the old copy left.
+  useLayoutEffect(() => {
+    if (refocus.current && (!document.activeElement || document.activeElement === document.body)) area.current?.querySelector<HTMLElement>(`[data-issue="${refocus.current}"] .card-link`)?.focus();
+  });
   const projects = useViewProjects(view);
   const settled = useBoardNames(view.id, projects);
   const { chips, usable, filter, setChips } = useURLFilter(projects, Boolean(project));
@@ -505,22 +504,30 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   const covered = Boolean(route.issue);
   useLayoutEffect(() => { if (!covered) area.current?.scrollTo(scrolled.current); }, [covered]);
 
-  // A card moved by keyboard or Move… that the board no longer shows once refreshed (ADR 0119 hides Done and Canceled
-  // cards of released milestones, or the board's filter leaves it out) cannot take focus: its column's heading does, and
-  // the announcement says the card is hidden (A06-1). The refetched columns may take a few frames to draw.
-  async function settleFocus(next: Pending, target: string, moved: boolean) {
-    let drawn = false;
-    // The copy drawn from the move's own answer may still go when the refetched issues are drawn, so it is looked at a few times.
-    for (let frame = 0; frame < 10 && !(drawn && frame > 3); frame++) {
-      await new Promise((resolve) => setTimeout(resolve, 16));
-      drawn = focusCard();
-    }
+  /** The keyboard and dialog moves (name of the card, column, its name) whose cards the board has not been read again for. */
+  const unread = useRef(new Map<string, { name: string; column: string; target: string }>());
+  const reads = useRef(0);
+  /** What a move has to wait for while the board is busy. */
+  const waiting = useRef("");
+
+  // Reads the board again after a move, while it already takes the next one. A card that it then no longer shows (ADR 0119
+  // hides Done and Canceled cards of released milestones, or the board's filter leaves it out) cannot keep focus: its
+  // column's heading gets it, and the announcement says the card is hidden (A06-1).
+  async function reread() {
+    const mine = ++reads.current;
+    await refresh();
+    const drawn = (id: string) => Boolean(area.current?.querySelector(`[data-issue="${id}"]`));
+    // The columns may take a few frames to draw what was read, and until then show the copy from the move's answer.
+    for (let frame = 0; frame < 10 && !(frame > 3 && [...unread.current.keys()].every(drawn)); frame++) await new Promise((resolve) => setTimeout(resolve, 16));
+    // A later move dropped this read and started its own, which settles this move's card too.
+    if (mine !== reads.current) return;
     refocus.current = undefined;
-    if (drawn || !moved) return;
-    setAnnouncement(`Moved ${next.issue.key} to ${target}. It is no longer shown on this board.${hidden ? ` ${hidden}` : ""}`);
-    if (!document.activeElement || document.activeElement === document.body) {
-      (document.getElementById(`col-${next.column}`) ?? area.current)?.focus();
-    }
+    const gone = [...unread.current].filter(([id]) => !drawn(id)).map(([, item]) => item);
+    unread.current.clear();
+    const last = gone.at(-1);
+    if (!last || !area.current) return;
+    setAnnouncement(`${gone.map((item) => `Moved ${item.name} to ${item.target}. It is no longer shown on this board.`).join(" ")}${hidden ? ` ${hidden}` : ""}`);
+    if (!document.activeElement || document.activeElement === document.body) (document.getElementById(`col-${last.column}`) ?? area.current).focus();
   }
 
   function move(next: Pending) {
@@ -530,14 +537,16 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     // Within its column a card only changes its place among the others, which a sorted or filtered board does not have. Sent
     // without neighbours the server would put it last in the shared order (P06-001).
     if (from === next.column && !next.previousId && !next.nextId) return;
-    // One move at a time: a second one says that it was not made, instead of dropping the card without a word.
-    if (action.busy) { announce(`${next.issue.key} was not moved: the last move is still being saved. Try again.`, { failure: true }); return; }
+    // One move at a time: a second one says that it was not made, instead of dropping the card without a word. The board is
+    // busy only until the answer is drawn, not until the board has been read again (ADR 0190 §4).
+    if (action.busy) { announce(`${next.issue.key} was not moved: ${waiting.current}. Try again.`, { failure: true }); return; }
     void action.run(async () => {
-      setMoving(next.issue.id);
-      // A transition or blocker prompt changed nothing, so it skips the refresh: the board stays busy (and ignores the
-      // user's answer) until the refresh is done.
+      waiting.current = "the last move is still being saved";
+      const at = from ? (order[from] ?? []).findIndex((item) => item.id === next.issue.id) : -1;
+      if (from) setMoving({ card: next.issue, column: from, place: { previousId: order[from]?.[at - 1]?.id, nextId: order[from]?.[at + 1]?.id } });
+      // A transition or blocker prompt changed nothing, so the board is not read again for it.
       let asked = false;
-      let moved = false;
+      let stale = false;
       try {
         const headers = { "If-Match": versionTag(next.issue.version), "Idempotency-Key": requestKey() };
         const anchors = { ...(next.previousId && { previousId: next.previousId }), ...(next.nextId && { nextId: next.nextId }) };
@@ -552,27 +561,18 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
           }));
         // The card as the answer gives it; what only the cards request reads (sub-issue counts) stays as it was drawn.
         const card = { ...next.issue, ...answer.issue };
-        // A filtered or sorted board places its cards by status: the card moves with the answer, not with the refetch after it.
-        client.setQueriesData<InfiniteData<IssuePage>>({ queryKey: key("board", view.id, "filtered") }, (old) => old && {
-          ...old, pages: old.pages.map((page) => ({ ...page, items: page.items.map((item) => item.id === card.id ? { ...item, ...answer.issue } : item) })),
-        });
-        // The columns refetch independently, so the card leaves its old column and enters its new one here, in one pass: it
-        // never shows twice, is never missing from the board while the refetch runs (ADR 0176 §2, R04-9), and keyboard moves
-        // never act on a stale copy.
-        if (from && from !== answer.columnId) {
-          client.setQueryData<InfiniteData<CardPage>>(key("board", view.id, "cards", from), (old) => old && withoutCard(old, card.id));
-          setOrder((current) => ({ ...current, [from]: (current[from] ?? []).filter((item) => item.id !== card.id) }));
-        }
-        client.setQueryData<InfiniteData<CardPage>>(key("board", view.id, "cards", answer.columnId), (old) => old && withCard(old, card, next));
+        // On the board in one pass: it never shows twice, is never missing while the board is read again (ADR 0176 §2,
+        // R04-9), and the next move of the card starts from this answer's version and place.
+        drawAnswer(client, key("board", view.id), card, answer.columnId, next);
         setMoving(undefined);
         setPending(undefined);
         acknowledged.current = false;
         // Within its column the card's new place is what changed, so that is what is said (R04-22).
-        const rest = (order[next.column] ?? []).filter((item) => item.id !== card.id);
-        const place = next.previousId ? rest.findIndex((item) => item.id === next.previousId) + 1 : next.nextId ? rest.findIndex((item) => item.id === next.nextId) : rest.length;
-        setAnnouncement(from === next.column ? `Moved ${next.issue.key} to position ${String(place + 1)} of ${String(heads[next.column]?.total ?? rest.length + 1)} in ${target}.`
+        const lane = client.getQueryData<InfiniteData<CardPage>>(key("board", view.id, "cards", answer.columnId))?.pages ?? [];
+        const place = lane.flatMap((page) => page.items).findIndex((item) => item.id === card.id) + 1;
+        setAnnouncement(from === next.column && place > 0 ? `Moved ${next.issue.key} to position ${String(place)} of ${String(lane[0]?.total ?? place)} in ${target}.`
           : `Moved ${next.issue.key} to ${target}.`);
-        moved = true;
+        if (next.focus) unread.current.set(card.id, { name: card.key, column: answer.columnId, target });
       } catch (error) {
         setMoving(undefined);
         const code = problemCode(error);
@@ -592,15 +592,17 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
             + "to a status in that column. Its Status menu lists where it can go next.", { cause: error });
         }
         if (code === "stale_board" || code === "stale_version" || code === "invalid_page") {
+          stale = true;
           throw new Error(`${next.issue.key} was not moved: the board changed meanwhile. It has been refreshed; try again.`, { cause: error });
         }
         // Any other failure names the card and the column too: "Internal error" alone says nothing about what was tried (R04-10).
         throw new Error(`${next.issue.key} was not moved to ${target}: ${message(error)}`, { cause: error });
       } finally {
         if (!asked) {
-          if (next.focus) refocus.current = { id: next.issue.id, column: moved ? next.column : from ?? next.column };
-          await refresh();
-          if (next.focus) await settleFocus(next, target, moved);
+          refocus.current = next.focus ? next.issue.id : undefined;
+          const read = reread();
+          // The same move would be refused again until the board shows what changed.
+          if (stale) { waiting.current = "the board is being refreshed"; await read; }
         }
       }
     });
