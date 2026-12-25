@@ -3402,6 +3402,14 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - Checks: 516 web unit tests. Browser suite on a production build, in parts: 220 passed until a changed test clashed with another one's label
   names; corrected, that test and all after it pass. One code review: 1 Major and 4 Minor findings, fixed.
 
+### 2026-12-25: the drawer covers the page's sticky heads (branch `fix/drawer-under-table-head`)
+- Reported by the owner on nightly 28bb7ab: from 651px to 1100px the issue table's column names painted over the open navigator and
+  covered its New issue button. Both had `z-index: 3`, and the page comes later. The content card is now its own stacking
+  context in that range, so nothing in a page can cover the drawer; the bulk dock had the same fault.
+- Checks: typecheck, lint of the changed spec, 516 web unit tests, production build. The built style sheet on matching markup in Chrome at 700,
+  1000 and 1100px: the heads and the dock covered the drawer before, nothing does after.
+- `qa5-shell` checks it (P02-003's journey). **Not run**: the browser suite needs the server, and `proxy.golang.org` was blocked there.
+
 ### 2026-12-25: an agent can be sent back to its pull request (ADR 0199)
 - Asked by the owner after an agent's pull request failed CI: its session could run no check, and the web app had no way to have it fixed.
 - Server: follow-up runs, migration 00199. Adapter: works on the pull request's branch (both executors); code stages are asked to run the repository's checks.

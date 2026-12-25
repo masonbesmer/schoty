@@ -125,8 +125,17 @@ test("P02-003, P02-004: closing the drawer does only that; the phone menu closes
   await page.setViewportSize({ width: 1000, height: 800 });
   await open(`&project=${project}&tab=issues`);
   const nav = page.locator("#nav-panel");
+  // The table's sticky column names are in the page, under the drawer: they covered its New issue button.
+  await expect(page.locator(".issue-list .row-table-head")).toBeVisible();
   await page.getByRole("button", { name: "Sidebar", exact: true }).click();
   await expect(nav).toBeVisible();
+  expect(await nav.evaluate((panel) => {
+    const head = document.querySelector(".issue-list .row-table-head")?.getBoundingClientRect();
+    const { left, right } = panel.getBoundingClientRect();
+    if (!head) return ["no table head"];
+    return [.1, .5, .9].map((part) => document.elementFromPoint(left + (right - left) * part, head.y + head.height / 2))
+      .filter((hit) => !panel.contains(hit)).map((hit) => hit?.className);
+  })).toEqual([]);
   const primary = await page.locator(".view-head .head-primary").boundingBox();
   await page.mouse.click((primary?.x ?? 0) + 10, (primary?.y ?? 0) + 10);
   await expect(nav).toBeHidden();
