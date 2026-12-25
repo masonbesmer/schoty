@@ -3,14 +3,17 @@ import { IssueAgentRuns } from "./AgentRuns.tsx";
 import { Assist } from "./Assist.tsx";
 import { GitLinks } from "./GitLinks.tsx";
 import { SubIssues } from "./SubIssues.tsx";
-import type { components } from "@schoty/sdk";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { api, data, message, problemCode } from "./api.ts";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useLayoutEffect, use, useRef, useState, type RefObject } from "react";
+import { formulaFonts } from "./Formula.tsx";
+import { Staged } from "./keep.tsx";
+import { message, problemCode } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { Attachments } from "./IssueLinks.tsx";
-import { isUUID, useKey, useProject, useProjectTypes, useScope, viewOnly, workflowStatus, type Issue } from "./issues.ts";
+import { backlinksRead, childrenRead, issueRead, knownIssue, pluginLinksRead } from "./issueReads.ts";
+import { PartsDrawn, useLate } from "./late.tsx";
+import { isUUID, useProject, useProjectTypes, useScope, viewOnly, workflowStatus, type Issue } from "./issues.ts";
 import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";
 import { usePreference } from "./prefs.ts";
 import { useSettled } from "./settled.ts";
@@ -24,7 +27,7 @@ import { AsideIcon, CloseIcon, LinkIcon } from "./icons/issue-chrome.tsx";
 import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import "./css/issue-chrome.css";
 import "./css/issue-view.css";
-import { Loading, PageLoading } from "./loading.tsx";
+import { PageLoading } from "./loading.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { focusAfter, focusOn } from "./focus.ts";
 import { useRestore, useTrash } from "./trash.ts";
@@ -33,19 +36,14 @@ import { unsentTexts } from "./unsaved.ts";
 import { cut } from "./tooltip.ts";
 import { LoadMore } from "./LoadMore.tsx";
 
-type IssueBacklinkPage = components["schemas"]["IssueBacklinkPage"];
-
 /** Links of installed plugins (ADR 0053), built by the server from ids only; opened in a new tab without referrer. */
 function PluginLinks({ issue }: { issue: Issue }) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const links = useQuery({
-    queryKey: key("issue", issue.id, "plugin-links"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/plugin-links", { params: { path: { workspace, issue: issue.id } }, signal })).items,
-  });
+  const links = useQuery(pluginLinksRead(useScope(), issue.id));
   // Only https links are rendered, whatever the server sends.
   const safe = (links.data ?? []).filter((link) => { try { return new URL(link.url).protocol === "https:"; } catch { return false; } });
-  if (safe.length === 0) return links.error ? <Alert>{message(links.error)}</Alert> : null;
+  const late = useLate("plugin links", links, safe.length === 0);
+  if (late) return late;
+  if (safe.length === 0) return links.error ? <LoadFailed inline what="The plugin links" error={links.error} busy={links.isFetching} onRetry={() => links.refetch()} /> : null;
   return <section aria-labelledby="plugin-links-title">
     <h3 aria-level={2} id="plugin-links-title">Plugin links</h3>
     <ul className="records">{safe.map((link) => <li key={`${link.installId}:${link.url}`}>
@@ -57,20 +55,12 @@ function PluginLinks({ issue }: { issue: Issue }) {
 
 /** Readable issues whose description or comments reference this one (ADR 0060), newest first. */
 function ReferencedBy({ issue }: { issue: Issue }) {
-  const { workspace } = useScope();
-  const key = useKey();
   const route = useRoute();
-  const sources = useInfiniteQuery({
-    queryKey: key("issue", issue.id, "referenced-by"),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page: IssueBacklinkPage) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<IssueBacklinkPage> => data(await api.GET("/workspaces/{workspace}/issues/{issue}/referenced-by", {
-      params: { path: { workspace, issue: issue.id }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
-    })),
-  });
+  const sources = useInfiniteQuery(backlinksRead(useScope(), issue.id));
   const items = sources.data?.pages.flatMap((page) => page.items) ?? [];
-  if (sources.isPending) return <Loading className="muted">Loading references…</Loading>;
-  if (items.length === 0) return sources.error ? <Alert>{message(sources.error)}</Alert> : null;
+  const late = useLate("references", sources, items.length === 0);
+  if (late) return late;
+  if (items.length === 0) return sources.error ? <LoadFailed inline what="The references" error={sources.error} busy={sources.isFetching} onRetry={() => sources.refetch()} /> : null;
   return <section aria-labelledby="referenced-by-title">
     <h3 aria-level={2} id="referenced-by-title">Referenced by</h3>
     <ul className="records">{items.map((item) => <li key={`${item.issueId}:${item.commentId ?? ""}`}>
@@ -103,23 +93,18 @@ function CrumbType({ issue }: { issue: Issue }) {
 
 /** The parent issue, loaded once for the breadcrumb and the parent card. */
 function useParent(issue: Issue) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const parentId = issue.parentId ?? "";
-  return useQuery({
-    queryKey: key("issue", parentId), enabled: Boolean(issue.parentId),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: parentId } }, signal })),
-  });
+  return useQuery({ ...issueRead(useScope(), issue.parentId ?? ""), enabled: Boolean(issue.parentId) });
 }
 
-/** The parent's key in the breadcrumb ("Project › PARENT / KEY"), a link to it. */
-function ParentCrumb({ issue }: { issue: Issue }) {
+/** The parent's key in the breadcrumb ("Project › PARENT / KEY"), a link to it. `first`: the issue was drawn with this parent. */
+function ParentCrumb({ issue, first }: { issue: Issue; first: boolean }) {
   const route = useRoute();
   const parent = useParent(issue);
+  // A parent that was not known when the issue was drawn stays "Parent" here, so that the issue's own key does not move (R03-1).
+  const [unnamed] = useState(first && parent.isPending);
   if (!issue.parentId) return null;
-  // Until the parent's key is known the path stays back (CSS), so the issue's own key does not move when it lands (R03-1).
-  return <li className="crumb-parent" data-pending={parent.isPending ? "" : undefined}><a className="parent-chip" href={href({ ...route, issue: parent.data?.key ?? issue.parentId })} data-tooltip={parent.data?.title}
-    onClick={(event) => { follow(event, { ...route, issue: parent.data?.key ?? issue.parentId ?? "" }); }}>{parent.data?.key ?? "Parent"}</a></li>;
+  return <li className="crumb-parent"><a className="parent-chip" href={href({ ...route, issue: parent.data?.key ?? issue.parentId })} data-tooltip={parent.data?.title}
+    onClick={(event) => { follow(event, { ...route, issue: parent.data?.key ?? issue.parentId ?? "" }); }}>{unnamed ? "Parent" : parent.data?.key ?? "Parent"}</a></li>;
 }
 
 /**
@@ -128,23 +113,19 @@ function ParentCrumb({ issue }: { issue: Issue }) {
  */
 function ParentCard({ issue }: { issue: Issue }) {
   const arrows = useRef<HTMLDivElement>(null);
-  const { workspace } = useScope();
-  const key = useKey();
   const route = useRoute();
+  const drawn = use(PartsDrawn);
   const parentId = issue.parentId ?? "";
   const parent = useParent(issue);
   const types = useProjectTypes(parent.data?.projectId ?? issue.projectId).data;
-  const siblings = useQuery({
-    queryKey: key("issue", parentId, "children"), enabled: Boolean(issue.parentId),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: parentId } }, signal })).items,
-  });
+  const siblings = useQuery({ ...childrenRead(useScope(), parentId), enabled: Boolean(issue.parentId) });
   useEffect(() => {
-    if (!stepped || !siblings.data) return;
+    if (!stepped || !siblings.data || !drawn) return;
     const buttons = [...(arrows.current?.querySelectorAll("button") ?? [])];
     const wanted = stepped === "previous" ? buttons[0] : buttons[1];
     (wanted && !wanted.disabled ? wanted : buttons.find((button) => !button.disabled))?.focus();
     stepped = undefined;
-  }, [siblings.data]);
+  }, [siblings.data, drawn]);
   if (!issue.parentId) return null;
   const list = siblings.data ?? [];
   const at = list.findIndex((item) => item.id === issue.id);
@@ -164,10 +145,10 @@ function ParentCard({ issue }: { issue: Issue }) {
       <span className="parent-card-title">{parent.data?.title}</span>
     </a>
     {at >= 0 && list.length > 1 && <div className="siblings" ref={arrows}>
-      <button type="button" className="quiet" disabled={!previous} aria-label={previous ? `Previous sibling: ${previous.key}` : "No previous sibling"} data-tooltip={previous ? `Previous: ${previous.key} ${previous.title}` : undefined}
+      <button type="button" className="quiet" disabled={!previous} data-opens={previous?.key} aria-label={previous ? `Previous sibling: ${previous.key}` : "No previous sibling"} data-tooltip={previous ? `Previous: ${previous.key} ${previous.title}` : undefined}
         onClick={() => { if (previous) step(previous, "previous"); }}><ChevronLeft /></button>
       <span><span className="visually-hidden">Sibling </span>{at + 1}<span aria-hidden="true">/</span><span className="visually-hidden"> of </span>{list.length}</span>
-      <button type="button" className="quiet" disabled={!next} aria-label={next ? `Next sibling: ${next.key}` : "No next sibling"} data-tooltip={next ? `Next: ${next.key} ${next.title}` : undefined}
+      <button type="button" className="quiet" disabled={!next} data-opens={next?.key} aria-label={next ? `Next sibling: ${next.key}` : "No next sibling"} data-tooltip={next ? `Next: ${next.key} ${next.title}` : undefined}
         onClick={() => { if (next) step(next, "next"); }}><ChevronRight /></button>
     </div>}
   </div>;
@@ -226,26 +207,27 @@ function useEditorHere() {
 }
 
 /**
- * The issue as a full view over the content area (docs/26, V12-6; ADR 0073, ADR 0086). The header bar holds close,
- * the breadcrumb and icon buttons for actions, copy link and the properties toggle; the title and description edit
- * in place; properties, status first, sit in an aside that stacks under 650px.
+ * The issue as a full view over the content area (docs/26, V12-6; ADR 0073, ADR 0086). It is drawn whole or not at all (ADR
+ * 0188 §6). While another page is still on screen (not `shown`) it is made, and reads, outside the document: nothing of it is
+ * styled with that page, found in it or read out. `onReady` asks for its `place` on screen. Shown before everything it is drawn
+ * from has been read, it is its frame with one loader.
+ * The header bar holds close, the breadcrumb and icon buttons for actions, copy link and the properties toggle; the title and
+ * description edit in place; properties, status first, sit in an aside that stacks under 650px.
  */
-export function IssueView({ reference }: { reference: string }) {
-  const { workspace, user } = useScope();
-  const key = useKey();
+export function IssueView({ reference, place, shown, onReady }: { reference: string; place: RefObject<HTMLElement | null>; shown: boolean; onReady: () => void }) {
+  const scope = useScope();
+  const { workspace, user } = scope;
+  const client = useQueryClient();
   const route = useRoute();
   const action = useAction();
-  const issue = useQuery({
-    queryKey: key("issue", reference),
-    queryFn: async ({ signal }) => isUUID(reference)
-      ? data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: reference } }, signal }))
-      : data(await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: reference } }, signal })),
-  });
+  // What the page it was opened from knows of the issue stands in until the server answers: its parts are read at once, beside it.
+  const [known] = useState(() => knownIssue(client, scope, reference));
+  const issue = useQuery({ ...issueRead(scope, reference), ...(known && { placeholderData: known }) });
   // An issue someone trashed while it was open: its last data is not shown as if it could still be edited, with an
   // alert on every panel; the view says once that it is gone (A09-2).
   const gone = problemCode(issue.error) === "not_found";
   const editorHere = useEditorHere();
-  // Drawn once the issue and the editor for its description are both here; until then the view says it is loading.
+  // Its parts are mounted, and so read, once the issue and the editor for its description are both here.
   const current = gone || !editorHere ? undefined : issue.data;
   // A read that failed with nothing to show; a failed refresh keeps the issue on screen.
   const failed = !gone && issue.error !== null && issue.data === undefined;
@@ -253,8 +235,21 @@ export function IssueView({ reference }: { reference: string }) {
   const [last, setLast] = useState<Pick<Issue, "id" | "projectId">>();
   if (issue.data && (last?.id !== issue.data.id || last.projectId !== issue.data.projectId)) setLast({ id: issue.data.id, projectId: issue.data.projectId });
   const viewers = usePresence(current?.id, user);
-  // A copied comment link scrolls to its comment as soon as that is drawn, so it does not wait for the other parts.
-  const settled = useSettled(current) || location.hash.startsWith("#comment-");
+  const [host] = useState(() => document.createElement("div"));
+  const settled = useSettled(current, () => formulaFonts(host));
+  /** Everything is here: all of it is drawn in this frame. */
+  const complete = current !== undefined && settled;
+  const drawn = shown && complete;
+  const [firstDrawn, setFirstDrawn] = useState<{ parentId: string | undefined }>();
+  if (complete && !firstDrawn) setFirstDrawn({ parentId: current.parentId });
+  /** Another page was on screen while this one began to load: the wait has run for as long as that page was held. */
+  const [held] = useState(!shown);
+  const ready = useEffectEvent(onReady);
+  const answered = complete || gone || failed;
+  // Before the paint, so that the page it takes over from goes in the same frame.
+  useLayoutEffect(() => { if (!shown && answered) ready(); }, [shown, answered]);
+  // A copied comment link: its comment was drawn while nothing had its place yet.
+  useLayoutEffect(() => { if (drawn && location.hash.startsWith("#comment-")) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "center" }); }, [drawn]);
   // An issue of an archived project still names it and says why it cannot be changed (A03-19).
   const { project } = useProject(current?.projectId);
   const archived = Boolean(project?.archivedAt);
@@ -266,13 +261,14 @@ export function IssueView({ reference }: { reference: string }) {
   // Focus moves into the view once, so the next Tab starts here and screen readers announce the issue.
   const focused = useRef(false);
   useEffect(() => {
-    if (!current || focused.current) return;
+    if (!drawn || focused.current) return;
     focused.current = true;
     if (!stepped && !ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true });
-  }, [current]);
+  }, [drawn]);
   // The key it had, if this tab ever read it: an address can name an issue by id, which says nothing to people (P26-012).
   const name = current?.key ?? issue.data?.key ?? (isUUID(reference) ? "Issue" : reference);
-  useTitle(current ? `${current.key} ${current.title}` : gone ? "Issue not available" : name);
+  // The page still on screen names the tab until this one takes its place.
+  useTitle(!shown ? undefined : complete ? `${current.key} ${current.title}` : gone ? "Issue not available" : name);
   const link = current ? new URL(href({ workspace, issue: current.key }), location.origin).href : "";
   // Closing once: a second × or a repeated Escape before the history moves must not go back twice.
   const closing = useRef(false);
@@ -281,8 +277,10 @@ export function IssueView({ reference }: { reference: string }) {
     closing.current = true;
     closeIssue(route);
   };
-  // Escape closes the view unless something inside it (a field with edits, menu, popover or dialog) is using the key.
-  useEffect(() => {
+  // Escape closes the view unless something inside it (a field with edits, menu, popover or dialog) is using the key. From the
+  // frame it is shown in: until then the page it took over from listened (`useKept`).
+  useLayoutEffect(() => {
+    if (!shown) return;
     const keys = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.repeat || event.defaultPrevented || document.querySelector("dialog[open], :popover-open:not(.tooltip, .toast), .menu")) return;
       const target = event.target as HTMLElement;
@@ -293,22 +291,22 @@ export function IssueView({ reference }: { reference: string }) {
     };
     addEventListener("keydown", keys);
     return () => { removeEventListener("keydown", keys); };
-  }, [route]);
+  }, [route, shown]);
 
-  return <section ref={ref} className="issue-view" tabIndex={-1} aria-labelledby="issue-heading" data-aside={aside}>
+  return <Staged host={host} place={place} shown={shown}><PartsDrawn value={drawn}><section ref={ref} className="issue-view" tabIndex={-1} aria-labelledby="issue-heading" data-aside={aside}>
     <header className="issue-head" {...menu.contextProps}>
       <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" data-tooltip="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
       {/* The path is drawn once the issue is known: its key alone, drawn first, moved when the project and parent came (R03-1). */}
       <nav className="crumbs" aria-label="Issue path"><ol>
-        {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>
+        {complete && project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>
           <NavIcon name="boards" /><span className="crumb-project" {...cut(project.name)}>{project.name}</span></a></li>}
-        {current && <ParentCrumb issue={current} />}
-        {(current !== undefined || gone || failed) && <li aria-current="page"><span className="crumb-key">{name}</span>{current && <CrumbType issue={current} />}</li>}
+        {complete && <ParentCrumb key={current.parentId} issue={current} first={firstDrawn?.parentId === current.parentId} />}
+        {answered && <li aria-current="page"><span className="crumb-key">{name}</span>{complete && <CrumbType issue={current} />}</li>}
       </ol></nav>
       <span className="issue-tools">
         {menu.trigger}
         {!gone && <>
-          <button type="button" className="quiet icon-button" disabled={!current} aria-label="Copy link" data-tooltip="Copy issue URL to clipboard"
+          <button type="button" className="quiet icon-button" disabled={!complete} aria-label="Copy link" data-tooltip="Copy issue URL to clipboard"
             onClick={() => { copy(link, `Copied the link to ${current?.key ?? ""}.`); }}><LinkIcon /></button>
           <button type="button" className="quiet icon-button" aria-label="Properties" data-tooltip={aside === "shown" ? "Hide properties" : "Show properties"} aria-pressed={aside === "shown"}
             aria-controls={current && aside === "shown" ? "issue-aside" : undefined} onClick={() => { setAside(aside === "shown" ? "hidden" : "shown"); }}><AsideIcon /></button>
@@ -316,15 +314,15 @@ export function IssueView({ reference }: { reference: string }) {
       </span>
       {menu.element}
     </header>
-    <h1 id="issue-heading" className="visually-hidden">{current ? `${current.key} ${current.title}` : gone ? "Issue not available" : "Issue"}</h1>
+    <h1 id="issue-heading" className="visually-hidden">{complete ? `${current.key} ${current.title}` : gone ? "Issue not available" : "Issue"}</h1>
     {gone || failed ? <div className="issue-column">
-      {gone ? <Gone reference={reference} last={last} />
+      {gone ? shown && <Gone reference={reference} last={last} />
         : <LoadFailed what="This issue" error={issue.error} onRetry={() => issue.refetch()} busy={issue.isFetching} />}
-    </div> : <div className="issue-body" data-settling={current && !settled ? "" : undefined}>
+    </div> : <div className="issue-body" data-settling={complete ? undefined : ""}>
+      {/* The one loader stands in the issue's own frame, the empty properties panel beside it (R03-1); what is laid out under it
+          meanwhile is not visible (CSS). */}
+      {shown && !complete && <PageLoading held={held}>Loading issue…</PageLoading>}
       <div className="issue-main">
-        {/* Loading is drawn inside the issue's own frame, the column and the empty properties panel beside it, so nothing
-            changes place when the issue lands (R03-1, ADR 0164 §8). */}
-        {!current && <div className="issue-column"><PageLoading>Loading issue…</PageLoading></div>}
         {current && <div className="issue-column">
           {/* The properties stand beside the title but come after the text and its comments in the Tab order (P12-017). */}
           {aside === "shown" && <a className="skip-to-properties" href="#issue-aside" onClick={(event) => { event.preventDefault(); focusOn("issue-aside"); }}>Skip to the properties</a>}
@@ -334,7 +332,6 @@ export function IssueView({ reference }: { reference: string }) {
           <ParentCard issue={current} />
           <TitleField key={`title-${current.id}`} issue={current} save={save} editable={editable} />
           <DescriptionField key={`description-${current.id}`} issue={current} save={save} editable={editable} />
-          {!settled && <Loading className="issue-settling">Loading issue details…</Loading>}
           <SubIssues issue={current} project={editable ? project : undefined} />
           <Attachments issue={current} can={{ mutate: editable, administer: !archived && (project?.capabilities.administer ?? false) }} />
           <ReferencedBy issue={current} />
@@ -350,5 +347,5 @@ export function IssueView({ reference }: { reference: string }) {
         ? <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />
         : <div className="issue-aside" />)}
     </div>}
-  </section>;
+  </section></PartsDrawn></Staged>;
 }

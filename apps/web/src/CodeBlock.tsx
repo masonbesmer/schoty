@@ -1,5 +1,6 @@
 import { languageLabel } from "@schoty/editor/languages";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useState, type ReactNode } from "react";
+import { waitFor } from "./settled.ts";
 
 type Highlighter = typeof import("@schoty/editor/highlight");
 type HighlightNode = ReturnType<Highlighter["highlightCode"]>["nodes"][number];
@@ -19,10 +20,13 @@ const render = (nodes: readonly HighlightNode[]): ReactNode[] => nodes.map((node
  */
 export function CodeBlock({ code, language }: { code: string; language: unknown }) {
   const [module, setModule] = useState(highlighter);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (module) return;
     let live = true;
-    load().then((loaded) => { if (live) setModule(loaded); }, () => undefined);
+    const loaded = load();
+    loaded.then((now) => { if (live) setModule(now); }, () => undefined);
+    // Its colours and its language belong to the first sight of it.
+    waitFor(loaded);
     return () => { live = false; };
   }, [module]);
   const result = module?.highlightCode(code, language);

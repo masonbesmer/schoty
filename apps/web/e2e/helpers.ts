@@ -92,10 +92,14 @@ export async function quickAdd(page: Page, title: string, group = "Backlog") {
 }
 
 /**
- * Waits for the parts of an open issue: they are laid out but hidden until their reads are in (ADR 0188 §6). An audit
- * before that finds the empty panel. Passes at once where no issue is open.
+ * Waits for an open issue to be drawn: until everything it shows has been read, it is one loader in its frame (ADR 0188 §6). An
+ * audit before that finds the empty panel. Until then the page it is opened from may still be there. Passes at once where the
+ * address names no issue.
  */
-export const issueSettled = (page: Page) => expect(page.locator(".issue-body[data-settling]")).toHaveCount(0);
+export async function issueSettled(page: Page) {
+  if (new URL(page.url()).searchParams.has("issue")) await expect(page.locator(".issue-view")).toHaveCount(1);
+  await expect(page.locator(".issue-body[data-settling]")).toHaveCount(0);
+}
 
 /** The key an issue row shows: a table row holds it twice, in its column and in the folded line that replaces the columns on a narrow list (ADR 0183). */
 export const rowKey = (row: Locator) => row.locator("code").filter({ visible: true });

@@ -1559,6 +1559,10 @@ a.key-title { gap: .35em; }
 @media (hover: hover) { .issue-row:hover { background: var(--hover); --faint: var(--muted); } }
 /* The row whose menu is open stays filled while the pointer is in the menu, so it is clear which row the menu is for (R02b-22). */
 .issue-row:has(.menu-button[aria-expanded="true"]) { background: var(--hover); --faint: var(--muted); }
+/* The card, row or link whose issue is being opened, for as long as this page stays (opening.ts): it reads as pressed. */
+.card[data-opening] { --card-bg: color-mix(in srgb, var(--card-rest), var(--ink) 9%); }
+#main-content [data-opening]:not(.card) { background: var(--pressed); --faint: var(--muted); }
+@media (forced-colors: active) { #main-content [data-opening] { outline: 2px solid Highlight; outline-offset: -2px; } }
 /* The checkbox's label is its target (--hit). */
 .row-check { flex: none; display: inline-grid; place-items: center; min-width: var(--hit); min-height: var(--hit); cursor: pointer; }
 .row-check input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }

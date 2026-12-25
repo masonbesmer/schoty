@@ -4,10 +4,12 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { AttachedLink } from "./Editor.tsx";
 import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
 import { announce } from "./announce.tsx";
-import { api, data, message, pages, requestKey, versionTag } from "./api.ts";
+import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
+import { attachmentsRead, relationsRead } from "./issueReads.ts";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
+import { useLate } from "./late.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { counted } from "./naming.ts";
 import { href, useRoute, follow } from "./route.ts";
@@ -71,13 +73,7 @@ export const imageSource = (workspace: string, issue: string) => (src: string) =
 
 /** The issue's attachments, shared by the Attachments list and the editors' paste check. */
 function useAttachmentList(issue: string) {
-  const { workspace } = useScope();
-  const key = useKey();
-  return useQuery({
-    queryKey: key("issue", issue, "attachments"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/attachments", {
-      params: { path: { workspace, issue }, query: { limit: 100, ...(cursor && { cursor }) } }, signal }))),
-  });
+  return useQuery(attachmentsRead(useScope(), issue));
 }
 
 /**
@@ -145,6 +141,8 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
   const [removing, setRemoving] = useState<Attachment>();
   const files = useAttachmentList(issue.id);
   const items = files.data ?? [];
+  const late = useLate("attachments", files, items.length === 0);
+  if (late) return late;
   const failure = files.error && <LoadFailed inline what="The attachments" error={files.error} onRetry={() => files.refetch()} busy={files.isFetching} />;
   if (items.length === 0) return failure || null;
   return <section aria-labelledby={`${id}-title`} className="attachments">
@@ -330,19 +328,16 @@ const rowLabel = (kind: RelationKind) => kind === "relates" ? "Related" : kindLa
  * Changing a `blocks` relation can change `Issue.blocked` (ADR 0074), so the issue is refetched.
  */
 export function Relations({ issue, editable }: { issue: Issue; editable: boolean }) {
-  const { workspace, projects } = useScope();
-  const key = useKey();
+  const scope = useScope();
+  const { workspace, projects } = scope;
   const route = useRoute();
   const refresh = useRefresh();
   const id = useId();
   const writable = (project: string) => projects.find((item) => item.id === project)?.capabilities.mutateIssues ?? false;
   const action = useAction();
-  const relations = useQuery({
-    queryKey: key("issue", issue.id, "relations"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/relations", {
-      params: { path: { workspace, issue: issue.id }, query: { limit: 100, ...(cursor && { cursor }) } }, signal }))),
-  });
+  const relations = useQuery(relationsRead(scope, issue.id));
   const items = relations.data ?? [];
+  const late = useLate("relations", relations, items.length === 0);
   const remove = (relation: Relation) => void action.run(async () => {
     // Focus then moves to the next relation's Remove, else the previous one's, else the "…" button. The neighbour is
     // found first: a live update may redraw the list before the request returns. Remove is only aria-disabled while
@@ -357,6 +352,7 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
     announce(`Removed “${kindLabel(relation.kind)} ${relation.issue.key}”.`);
     (document.querySelector<HTMLElement>(`[data-relation="${neighbour ?? ""}"] button`) ?? opener("relation"))?.focus();
   });
+  if (late) return late;
   const failure = relations.error && <LoadFailed inline what="The relations" error={relations.error} onRetry={() => relations.refetch()} busy={relations.isFetching} />;
   if (items.length === 0) return failure || null;
   return <div className="prop-row relations" role="group" aria-label="Relations">

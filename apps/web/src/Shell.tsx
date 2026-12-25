@@ -2,7 +2,7 @@ import { CreateWorkspace } from "./Workspaces.tsx";
 import { ProjectsHome } from "./ProjectsHome.tsx";
 import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, queryOptions, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { AuthFrame, type Me } from "./Auth.tsx";
 import { leaveSession } from "./session.ts";
@@ -36,7 +36,9 @@ import { APIError, api, check, data, pages, safeNext } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useProject, useScope, useViews, viewsQuery, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
-import { href, navigate, useRoute, type Route, follow } from "./route.ts";
+import { href, navigate, PageRoute, uncovered, useRoute, type Route, follow } from "./route.ts";
+import { useHeldRoute, useWarmIssues } from "./opening.ts";
+import { ISSUE_FRESH_MS } from "./issueReads.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
 import "./css/navigator.css";
 import { focusAfter, pageHeading } from "./focus.ts";
@@ -448,7 +450,7 @@ function ViewPage({ id }: { id: string }) {
 /**
  * The page behind an open issue (docs/26, V12-6). It stays mounted but hidden, so its filters, sort and
  * loaded rows are kept; its scroll position is remembered, and closing the issue scrolls back and focuses
- * the issue just closed (or what had focus before).
+ * the issue just closed (or what had focus before). Areas in it that scroll by themselves put their own back (`uncovered`).
  */
 function Behind({ issue, children }: { issue: string | undefined; children: ReactNode }) {
   const page = useRef<HTMLDivElement>(null);
@@ -465,9 +467,11 @@ function Behind({ issue, children }: { issue: string | undefined; children: Reac
   useLayoutEffect(() => {
     const before = shown.current;
     shown.current = issue;
-    if (Boolean(issue) === Boolean(before)) return;
+    if (issue === before) return;
+    // Also from one issue to the next, which takes its place without an empty page in between: on a phone the page scrolls.
     if (issue) { scrollTo(0, 0); return; }
     scrollTo(0, scroll.current);
+    for (const back of uncovered) back();
     const id = before ? client.getQueryData<Issue>(key("issue", before))?.id : undefined;
     const last = focus.current?.isConnected ? focus.current : null;
     const mine = id ? page.current?.querySelector<HTMLElement>(`[data-issue="${id}"]`) : null;
@@ -483,18 +487,22 @@ const pageTitles = { home: "My work", inbox: "Inbox", approvals: "Approvals", ag
 const feedPages = new Set(["inbox", "approvals", "agents"]);
 const tabTitles = { board: "Board", issues: "Issues", epics: "Epics", milestones: "Milestones" };
 
-function Main({ workspace }: { workspace: Workspace }) {
-  const scope = useScope();
-  const { projects } = scope;
+/** What the address names on the page: its project and its saved view. */
+function usePlace(route: Route) {
+  // The address names a project by id; an archived one is not in the workspace's list and is read on its own (P19-002).
+  const named = useProject(route.project);
+  return { named, project: named.project, viewed: useView(route.view) };
+}
+
+/** The page of the address, without the issue open over it: opening and closing one does not draw it again (`PageRoute`). */
+const Page = memo(function Page({ workspace }: { workspace: Workspace }) {
+  const { projects } = useScope();
   const route = useRoute();
   const client = useQueryClient();
   const key = useKey();
-  // The address names a project by id; an archived one is not in the workspace's list and is read on its own (P19-002).
-  const named = useProject(route.project);
-  const { project } = named;
+  const { named, project, viewed } = usePlace(route);
   const onProject = Boolean(route.project && !route.settings && !route.page && !route.q && !route.view);
   // A board or view is titled by its project, as trackers title a board by its project.
-  const viewed = useView(route.view);
   const view = viewed.data;
   const viewProjectId = view && projectOfView(view);
   const viewProject = route.view && viewProjectId ? projects.find((item) => item.id === viewProjectId) : undefined;
@@ -539,14 +547,7 @@ function Main({ workspace }: { workspace: Workspace }) {
       : <p>No projects are available to this account. Ask a workspace owner or admin to give you access.</p>}
   </>; }
   const heading = route.settings ? "Settings" : route.q ? "Search" : route.page ? pageTitles[route.page] : titled?.name ?? workspace.name;
-  // The tab's name says what the heading leaves to its place on the page: the project's tab, the words searched for.
-  // An open issue, a dashboard, an agent run, an epic and a settings section name the tab themselves (R09b-5, R09b-6).
-  useTitle(route.issue || route.settings || (route.item && (route.page === "dashboards" || route.page === "agents" || (project && route.tab === "epics"))) ? undefined
-    : route.q ? `Search: ${route.q}` : route.page ? pageTitles[route.page] : route.view ? view ? `${view.name}${route.as === "calendar" ? " · Calendar" : route.as === "timeline" ? " · Timeline" : ""}` : (viewed.error ? "View not available" : "View")
-    : project ? `${route.trash ? "Trash" : route.csv ? "Import CSV" : tabTitles[route.tab ?? "board"]} · ${project.name}` : route.project ? named.error ? "Project not available" : "Project" : "Projects");
-  const page = <div className="content">
-    <main className="workspace-main" id="main-content">
-      <Behind issue={route.issue}>
+  return <>
       {/* A project page names the project in its own header (ADR 0091); a search covers the workspace, whatever project its address names (P02-018). */}
       {titled && !projectPage && !route.q && <nav className="crumbs" aria-label="Breadcrumb"><ol>
         <li><a href={href({ workspace: workspace.id })} onClick={(event) => { follow(event, { workspace: workspace.id }); }}>Projects</a></li>
@@ -558,13 +559,48 @@ function Main({ workspace }: { workspace: Workspace }) {
         && <div className={route.page && feedPages.has(route.page) ? "page-title feed" : "page-title"}><h1>{heading}</h1></div>}
       {/* A page loaded on first use (ADR 0164) shows its loading state here, under the page title. */}
       <Suspense fallback={<PageLoading>Loading page…</PageLoading>}>{content}</Suspense>
-      </Behind>
-      {route.issue && <IssueView key={route.issue} reference={route.issue} />}
+  </>;
+});
+
+/** The route of the page an issue is opened over: the same object for as long as it is the same page. */
+function usePageRoute(route: Route): Route {
+  const own = { ...route, issue: undefined };
+  const [page, setPage] = useState(own);
+  if (href(own) === href(page)) return page;
+  setPage(own);
+  return own;
+}
+
+function Main({ workspace }: { workspace: Workspace }) {
+  const scope = useScope();
+  const { projects } = scope;
+  // While an issue is being opened, everything here is still the page it is opened from (ADR 0188 §6).
+  const { route, opening, show } = useHeldRoute();
+  const place = useRef<HTMLDivElement>(null);
+  useWarmIssues();
+  const { named, project, viewed } = usePlace(route);
+  const view = viewed.data;
+  // The tab's name says what the heading leaves to its place on the page: the project's tab, the words searched for.
+  // An open issue, a dashboard, an agent run, an epic and a settings section name the tab themselves (R09b-5, R09b-6).
+  useTitle(route.issue || route.settings || (route.item && (route.page === "dashboards" || route.page === "agents" || (project && route.tab === "epics"))) ? undefined
+    : route.q ? `Search: ${route.q}` : route.page ? pageTitles[route.page] : route.view ? view ? `${view.name}${route.as === "calendar" ? " · Calendar" : route.as === "timeline" ? " · Timeline" : ""}` : (viewed.error ? "View not available" : "View")
+    : project ? `${route.trash ? "Trash" : route.csv ? "Import CSV" : tabTitles[route.tab ?? "board"]} · ${project.name}` : route.project ? named.error ? "Project not available" : "Project" : "Projects");
+  const page = <div className="content">
+    <main className="workspace-main" id="main-content">
+      <Behind issue={route.issue}><PageRoute value={usePageRoute(route)}><Page workspace={workspace} /></PageRoute></Behind>
+      <div ref={place} className="issue-slot" />
+      {/* The issue on screen, and the one that gets ready meanwhile: it keeps its place in the tree, and so all it has read and
+          drawn, when it is shown. */}
+      {[route.issue, opening].filter((issue) => issue !== undefined).map((issue) => <PageRoute key={issue} value={opening !== undefined && issue !== opening ? route : undefined}>
+        <IssueView reference={issue} place={place} shown={issue !== opening} onReady={show} />
+      </PageRoute>)}
       <Announcer />
     </main>
   </div>;
   // An archived project joins the scope of its own pages only: the navigator, New issue and the pickers list active ones.
-  return <ScopeContext value={project?.archivedAt ? { ...scope, projects: [...projects, project] } : scope}>{page}</ScopeContext>;
+  const archived = project?.archivedAt ? project : undefined;
+  const own = useMemo(() => archived ? { ...scope, projects: [...projects, archived] } : scope, [scope, projects, archived]);
+  return <ScopeContext value={own}>{page}</ScopeContext>;
 }
 
 type Layout = {
@@ -597,6 +633,10 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
   const [listed, setListed] = useState(false);
   if (!listed && !views.isPending) setListed(true);
   const waiting = !projects.data || !listed || !answered;
+  const { role } = workspace;
+  // One object until something in it changes: everything on the page reads it.
+  const scope = useMemo<Scope>(() => ({ user: user.id, workspace: workspace.id, role, projects: projects.data ?? [], instanceAdmin: user.isInstanceAdmin }),
+    [user.id, user.isInstanceAdmin, workspace.id, role, projects.data]);
   // The editor is the chunk most visits need next (an issue's description): fetched once the workspace shows, an issue
   // opened later draws its description at once instead of a loading line that grows into the editor.
   useEffect(() => { if (!waiting) LazyEditor.preload(); }, [waiting]);
@@ -618,7 +658,6 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
         <PageLoading>{booting}</PageLoading>}</ContentOutline>
     </>;
   }
-  const scope: Scope = { user: user.id, workspace: workspace.id, role: workspace.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
   return <ScopeContext value={scope}>
     <Shortcuts workspace={workspace.id} layout={layout} />
     {!layout.collapsed && !layout.overlay && <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />}
@@ -711,7 +750,7 @@ const retry = (count: number, error: Error) => count < 1 && !(error instanceof A
 
 export function Shell({ user, version }: { user: Me; version: string }) {
   const [client] = useState(() => {
-    const created = new QueryClient({ defaultOptions: { queries: { retry, refetchOnWindowFocus: true } } });
+    const created = new QueryClient({ defaultOptions: { queries: { retry, refetchOnWindowFocus: true, staleTime: (query) => query.queryKey[3] === "issue" ? ISSUE_FRESH_MS : 0 } } });
     trackFetchStarts(created);
     return created;
   });

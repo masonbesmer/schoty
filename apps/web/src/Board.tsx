@@ -20,7 +20,7 @@ import { categoryRank, isLate, projectOfView, useAssignableOf, useDirectory, use
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
-import { href, navigate, useRoute, follow } from "./route.ts";
+import { href, navigate, uncovered, useRoute, follow } from "./route.ts";
 import { useLookups } from "./settled.ts";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
@@ -501,8 +501,11 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   // The board scrolls in its own area, which forgets its position while an open issue hides the page: put it back on close.
   const area = useRef<HTMLDivElement>(null);
   const scrolled = useRef({ left: 0, top: 0 });
-  const covered = Boolean(route.issue);
-  useLayoutEffect(() => { if (!covered) area.current?.scrollTo(scrolled.current); }, [covered]);
+  useLayoutEffect(() => {
+    const back = () => { area.current?.scrollTo(scrolled.current); };
+    uncovered.add(back);
+    return () => { uncovered.delete(back); };
+  }, []);
 
   /** The keyboard and dialog moves (name of the card, column, its name) whose cards the board has not been read again for. */
   const unread = useRef(new Map<string, { name: string; column: string; target: string }>());
@@ -693,7 +696,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {board && board.columns.length > 0 && settled.types && !unanswered && narrow && <ColumnStrip board={area} heads={[...board.columns, ...heads[UNMAPPED] ? [{ id: UNMAPPED, name: "Unmapped" }] : []]
       .map(({ id, name }) => ({ id, name, total: heads[id]?.total, category: heads[id]?.category, failed: heads[id]?.failed }))} />}
     {board && board.columns.length > 0 && settled.types && !unanswered && <BoardArea area={area}
-      onScroll={(event) => { if (!covered) scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} aria-busy={action.busy} data-background={view.display.background}
+      onScroll={(event) => { if (event.currentTarget.checkVisibility()) scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
       style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(workspace, view)}")` } as CSSProperties : undefined}>
       {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} ready={settled.names} moving={moving} drag={drag} onDrag={setDrag} onMove={move} onLoaded={loaded} onHead={head} /> : <>

@@ -5,7 +5,9 @@ import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, requestKey } from "./api.ts";
 import { assistFields, money } from "./admin/AI.tsx";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
-import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
+import { useRefresh, useScope, type Issue } from "./issues.ts";
+import { assistProvidersRead } from "./issueReads.ts";
+import { useLate } from "./late.tsx";
 import { useMay } from "./may.ts";
 
 type Field = components["schemas"]["AssistField"];
@@ -17,15 +19,12 @@ type Mode = "summary" | "subtasks";
  * workspace's budget on something only people who can create issues there can use, so only they are offered it (P17-003, P23-025).
  */
 export function Assist({ issue }: { issue: Issue }) {
-  const { workspace } = useScope();
-  const key = useKey();
   const [mode, setMode] = useState<Mode>();
   const { edit } = useMay(issue.projectId);
-  const providers = useQuery({
-    queryKey: key("assist-providers"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/assist-providers", { params: { path: { workspace } }, signal })).items,
-  });
+  const providers = useQuery(assistProvidersRead(useScope()));
   const usable = (providers.data ?? []).filter((p) => p.allowedFields.length > 0);
+  const late = useLate("AI assist", providers, usable.length === 0);
+  if (late) return late;
   if (usable.length === 0) return null;
   return <section aria-labelledby="assist-title">
     <h3 aria-level={2} id="assist-title">AI assist</h3>

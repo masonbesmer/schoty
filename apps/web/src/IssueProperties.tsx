@@ -9,13 +9,14 @@ import { newer, untouched } from "./conflict.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { FieldInputs, fieldChanges, fieldText, namedFields, refusedValues, type FieldValues } from "./CustomFields.tsx";
 import { Value } from "./DatePicker.tsx";
-import { Alert } from "./forms.tsx";
 import { announce } from "./announce.tsx";
 import { CONTROLS } from "./focus.ts";
 import { LazyEditor as DescriptionEditor } from "./chunk.tsx";
 import { imageSource, NotAttached, Relations, trackSave, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
 import { priorityLabel, useAssignable, useKey, useMentionable, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
+import { useLate } from "./late.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { Popover } from "./Popover.tsx";
 import { ActivityIcon } from "./icons/activity.tsx";
 import { CalendarIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
@@ -408,7 +409,9 @@ holdUnsaved(() => fieldDrafts.size > 0, () => [...fieldDrafts.values()].map(({ e
  * edited row shows its new value and "Not saved" until Save fields or Discard, also after the properties or the issue were closed.
  */
 function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
-  const config = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
+  const types = useProjectTypes(issue.projectId);
+  const config = types.data?.find((item) => item.type.key === issue.type);
+  const late = useLate("fields", types, types.isSuccess && !config?.fields.length);
   // Names of everyone a value may hold, a disabled account included (A12-2).
   const people = [...usePeople([issue.projectId])].map(([person, label]) => ({ id: person, label }));
   const nameless = useUnnamed(issue.projectId)("Person without access");
@@ -441,6 +444,7 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
       if (Object.keys(rest).length === 0) document.getElementById(`${id}-pop`)?.hidePopover();
     }, (error: unknown) => { setProblem({ error: message(namedFields(error, config?.definitions)) }); }).finally(() => { setBusy(false); });
   };
+  if (late) return late;
   if (!config || config.fields.length === 0) return null;
   return <>
     {config.fields.map((binding) => {
@@ -509,7 +513,9 @@ function Static({ label, children }: { label: string; children: ReactNode }) {
 function ApprovalsRow({ issue }: { issue: Issue }) {
   const { user } = useScope();
   const list = useApprovals(issue);
-  if (list.error && !list.data) return <Alert>{message(list.error)}</Alert>;
+  const late = useLate("approvals", list, list.data?.length === 0);
+  if (late) return late;
+  if (list.error && !list.data) return <LoadFailed inline what="The approvals" error={list.error} busy={list.isFetching} onRetry={() => list.refetch()} />;
   if (!list.data?.length) return null;
   return <Static label="Approvals"><ul className="prop-list" aria-label="Approved by">{list.data.map((item) =>
     <li key={item.userId} title={formatDateTime(item.approvedAt)}>{item.userId === user ? "You" : item.displayName}</li>)}</ul></Static>;
@@ -551,7 +557,9 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const unnamed = useUnnamed(issue.projectId);
   const known = usePeople([issue.projectId]);
   const labels = labelOptions(useProjectLabels(issue.projectId).data);
-  const milestones = useMilestones(issue.projectId).data?.filter((m) => m.state === "open" || m.id === issue.milestoneId) ?? [];
+  const milestonesRead = useMilestones(issue.projectId);
+  const milestones = milestonesRead.data?.filter((m) => m.state === "open" || m.id === issue.milestoneId) ?? [];
+  const lateMilestones = useLate("milestones", milestonesRead, milestones.length === 0 && !issue.milestoneId);
   const priority = useProperty<Issue["priority"]>(issue, save, (value) => ({ priority: value }));
   const assignees = useProperty<Toggles>(issue, save, (value) => ({ assigneeIds }) => ({ assigneeIds: toggled(assigneeIds, value) }));
   const labelIds = useProperty<Toggles>(issue, save, (value) => ({ labelIds: ids }) => ({ labelIds: toggled(ids, value) }));
@@ -605,7 +613,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
           onPick={(value) => { labelIds.send({ ...labelIds.pending?.value, [value]: !shownLabels.includes(value) }); }} />} />
       {labelIds.trouble("labels")}
     </Row>
-    {(milestones.length > 0 || issue.milestoneId) && <>
+    {lateMilestones ?? ((milestones.length > 0 || issue.milestoneId) && <>
       <hr className="prop-divider" />
       <Row>
         <Chip label="Milestone" text={shownMilestone ? milestoneItems.find((item) => item.id === shownMilestone)?.label ?? "" : ""} placeholder={editable ? "Add milestone" : "None"} disabled={!editable}
@@ -614,7 +622,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
             onPick={(value) => { close(); if (value !== shownMilestone) milestone.send(value); }} />} />
         {milestone.trouble("milestone")}
       </Row>
-    </>}
+    </>)}
     <hr className="prop-divider" />
     <Static label="Type"><TypeLabel types={types} type={issue.type} /></Static>
     <Row>

@@ -10,14 +10,17 @@ const clock = waitClock(typeof boot === "number" ? performance.now() - boot : un
  * reads as one loader and not as a row of blinks. styles.css reads `--loading-delay`; `Loading`, for a part of a page, has
  * its own delay.
  */
-function oneWait(element: HTMLElement | null) {
+const waitSince = (waited: number) => (element: HTMLElement | null) => {
   if (!element) return undefined;
-  element.style.setProperty("--loading-delay", `${String(clock.begin(performance.now()))}ms`);
+  element.style.setProperty("--loading-delay", `${String(clock.begin(performance.now(), waited))}ms`);
   return () => {
     clock.end();
     requestAnimationFrame(() => { clock.frame(); });
   };
-}
+};
+const oneWait = waitSince(0);
+/** A page that comes on screen with its loader, after the page before it stayed for a while (ADR 0188 §6): the loader is there at once. */
+const longWait = waitSince(1000);
 
 /**
  * A part of the page waiting for its data (ADR 0164): a spinner beside the text that names what is loading. It stays a
@@ -34,8 +37,8 @@ export function Loading({ children, className, inline = false }: { children: Rea
  * A whole page waiting for its data (ADR 0185): the status centred in the content area, which it fills, with a large
  * spinner over text at reading size. Page loaders that follow each other fade in once (`oneWait`). Pages whose shape is known before their data show `SkeletonRows` or `SkeletonBoard`.
  */
-export function PageLoading({ children }: { children: ReactNode }) {
-  return <div ref={oneWait} className="page-loading"><p role="status" className="loading"><span className="spinner" aria-hidden="true" />{children}</p></div>;
+export function PageLoading({ children, held = false }: { children: ReactNode; held?: boolean }) {
+  return <div ref={held ? longWait : oneWait} className="page-loading"><p role="status" className="loading"><span className="spinner" aria-hidden="true" />{children}</p></div>;
 }
 
 const lines = (count: number) => Array.from({ length: count }, (_, i) => i);

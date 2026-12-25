@@ -3,7 +3,9 @@
 
 /* The panel fills the content card edge to edge: a 56px header over a body of the scrolling main column and, beside
    it, the 400px properties panel behind a 1px line, each scrolling on its own. */
-.workspace-main:has(> .issue-view) { padding: 0; }
+.workspace-main:has(.issue-view) { padding: 0; }
+/* What IssueView hangs the view in and on; neither is a box. */
+.issue-slot, .issue-slot > div { display: contents; }
 /* The panel colour (ADR 0092), so the sub-issue list's tinted rows and header read as their own surface. */
 .issue-view { --px: calc(1rem / 14); background: var(--panel); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0;
   /* dvh follows Safari's collapsing toolbar (svh where dvh is unknown), so no blank strip opens under the panel. The view
@@ -22,7 +24,6 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
    parent's key, so it is drawn once and does not move (R03-1). */
 .issue-view .issue-head .crumbs li { display: inline-flex; align-items: center; min-block-size: var(--hit); }
 .issue-view .issue-head .crumbs { min-block-size: var(--hit); }
-.issue-view .issue-head .crumbs ol:has(> .crumb-parent[data-pending]) { visibility: hidden; }
 .issue-view .issue-head .crumbs li + li::before { content: "/"; margin-inline: calc(4 * var(--px)); color: var(--muted); }
 .issue-view .issue-head .crumbs li:nth-child(2)::before { content: "›"; margin-inline: calc(8 * var(--px)); color: var(--ink); }
 .issue-view .issue-head .crumbs a { gap: calc(6 * var(--px)); color: var(--ink); }
@@ -44,13 +45,20 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-column > * { min-width: 0; }
 .issue-column .presence { margin: 0; }
 
-/* While an issue's parts load (ADR 0164 §8): title and description show, the parts below them and the properties appear
-   together, so none pushes another down. They are mounted, and so read, meanwhile. !important: the short sections' own
-   display rule below names their contents, which outranks any plain selector. */
-.issue-body[data-settling] .description-field ~ :not(.issue-settling) { display: none !important; }
-/* The panel's rows wait, not the panel: its lane colour and its line are there from the first paint (R03-2), as they
-   are while the issue itself loads (the empty panel beside "Loading issue…", R03-1). */
-.issue-body[data-settling] > .issue-aside > * { visibility: hidden; }
+/* An issue is drawn whole (ADR 0188 §6): until everything it is drawn from is here its frame holds one loader, in the middle of
+   the main column, and what is laid out meanwhile, title and description included, is not visible. The panel's lane colour
+   and its line are the frame's (R03-2). */
+.issue-view .issue-body[data-settling] { overflow: hidden; }
+/* Where the page scrolls instead of the columns (a phone, a short window) the frame is one screen high meanwhile. */
+@media (max-width: 45em), (max-height: 40em) {
+  .issue-view .issue-body[data-settling] { block-size: calc(100svh - var(--toolbar-size) - .5rem - 2px - 56 * var(--px)); }
+}
+.issue-body[data-settling] > :is(.issue-main, .issue-aside) { overflow: hidden; }
+.issue-body[data-settling] > .issue-main, .issue-body[data-settling] > .issue-aside > * { visibility: hidden; }
+.issue-body > .page-loading { position: absolute; z-index: 1; inset: 0 calc(400 * var(--px)) 0 0; min-block-size: 0; }
+.issue-view[data-aside="hidden"] .issue-body > .page-loading { inset-inline-end: 0; }
+/* A part that was not here when the issue was drawn (late.tsx) keeps one line of its own, whatever comes of it. */
+.part-late { display: flex; align-items: center; gap: calc(8 * var(--px)); min-block-size: var(--target); margin: 0; color: var(--muted); font-size: var(--text-md); }
 /* Parent card: one 35px box (1px line, the control radius) of the parent (status icon, 8px, key, 8px, title) and the siblings,
    each 6px 12px with a 21px line; 24px under it. */
 .parent-card { display: inline-flex; justify-self: start; max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--text-base); line-height: calc(21 * var(--px)); }
@@ -252,6 +260,8 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 @container (max-width: 59.99rem) {
   .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
   .issue-main, .issue-view .issue-aside { overflow: visible; }
+  .issue-view .issue-body > .page-loading { inset-inline-end: 0; }
+  .issue-body[data-settling] > .issue-aside { visibility: hidden; }
   .issue-view .issue-aside { border-inline-start: 0; border-block-start: 1px solid var(--divider); }
   /* RSP-02: stacked, the properties (status first, the most common edit) come straight after the title and description
      instead of after every section. CSS only: the column's parts become the body's grid items and the panel is ordered

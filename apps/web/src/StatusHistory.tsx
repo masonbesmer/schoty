@@ -1,10 +1,12 @@
 import { StatusIcon } from "@schoty/design-tokens";
 import { formatDateTime } from "./time.ts";
 import { tip } from "./tooltip.ts";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
-import { api, data } from "./api.ts";
-import { useKey, useScope, type Issue } from "./issues.ts";
+import { statusHistoryRead } from "./issueReads.ts";
+import { useScope, type Issue } from "./issues.ts";
+import { useLate } from "./late.tsx";
+import { LoadFailed } from "./LoadFailed.tsx";
 import { MINUTE, spent } from "./durations.ts";
 import "./css/status-history.css";
 
@@ -23,22 +25,15 @@ function useNow() {
  * first, each its category icon and name with the time spent there on the right; the current status counts up to now.
  */
 export function StatusHistory({ issue }: { issue: Issue }) {
-  const { workspace } = useScope();
-  const key = useKey();
   const id = useId();
   const now = useNow();
-  const history = useQuery({
-    queryKey: key("issue", issue.id, "status-history", issue.version),
-    // A new version asks again; the rows it replaces stay meanwhile, so the section does not blink away on every edit.
-    placeholderData: keepPreviousData,
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/status-history", {
-      params: { path: { workspace, issue: issue.id } }, signal,
-    })),
-  });
-  // While the first read is on its way the section keeps its place with one row, which every issue has (its current
-  // status): stacked under the description, a section that came late pushed the sub-issues and the activity down (R03-1).
+  const history = useQuery(statusHistoryRead(useScope(), issue));
+  const late = useLate("status history", history, history.data?.items.length === 0);
+  if (late) return late;
+  // In a panel shown again the section keeps its place with one row, which every issue has (its current status).
   if (history.isPending) return <div className="status-history" aria-hidden="true"><p className="status-history-label">Status history</p><ul><li /></ul></div>;
-  if (!history.data || history.data.items.length === 0) return null;
+  if (!history.data) return <LoadFailed inline what="The status history" error={history.error} busy={history.isFetching} onRetry={() => history.refetch()} />;
+  if (history.data.items.length === 0) return null;
   return <section className="status-history" aria-labelledby={`${id}-label`}>
     <h3 id={`${id}-label`} className="status-history-label">Status history</h3>
     <ul>

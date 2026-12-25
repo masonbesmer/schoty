@@ -1,6 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api, data } from "./api.ts";
+import { agentProfilesRead } from "./issueReads.ts";
 import { useKey, useScope } from "./issues.ts";
 
 export type AgentProfile = components["schemas"]["AgentProfile"];
@@ -23,12 +24,7 @@ const approvalStateLabel: Record<Approval["state"], string> = { pending: "Pendin
 
 /** Agent profiles of the workspace: every member may read them, a guest may not (P12-014). */
 export function useAgentProfiles(enabled = true) {
-  const { workspace } = useScope();
-  const key = useKey();
-  return useQuery({
-    queryKey: key("agent-profiles"), enabled,
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/agent-profiles", { params: { path: { workspace } }, signal })).items,
-  });
+  return useQuery({ ...agentProfilesRead(useScope()), enabled });
 }
 
 /** Pipelines of a project; contributors and managers may read them. */

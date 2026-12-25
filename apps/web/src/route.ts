@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { createContext, use, useSyncExternalStore, type MouseEvent } from "react";
 
 /** Workspace location lives in the query string of "/" so sign-in redirects keep it. */
 export type Route = {
@@ -64,9 +64,22 @@ export function navigate(route: Route, replace = false) {
   go(route, replace);
 }
 
+/**
+ * The address of a view that was asked for and is not on screen yet (ADR 0188 §6): the one that was open stays until it is ready (`useKept`). Going elsewhere from it meanwhile takes the place of that entry, so Back never leads to a page nobody has seen.
+ */
+let unseen: string | undefined;
+/** The address of the entry the last navigation added, if it added one: one that was replaced had been seen. */
+let added: string | undefined;
+/** The view of this address is not on screen yet. */
+export const unseenYet = () => { unseen = added === location.href ? added : undefined; };
+/** The view asked for is on screen, or no longer wanted. */
+export const seen = () => { unseen = undefined; };
+
 function go(route: Route, replace: boolean) {
-  if (replace) history.replaceState(history.state, "", href(route));
+  const hidden = unseen === location.href;
+  if (replace || hidden) history.replaceState(history.state, "", href(route));
   else history.pushState({ from: location.pathname + location.search }, "", href(route));
+  added = hidden || !replace ? location.href : undefined;
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
@@ -86,6 +99,11 @@ export function guardLeave(guard: LeaveGuard): () => void {
 /** Whether a guard kept the page (and will call `leave` itself). */
 export const held = (to: Route, leave: () => void) => [...guards].some((guard) => guard(to, leave));
 
+/** The address as a route: one object until the address changes, for `useRoute`. */
+let now: Route | undefined;
+const readers = new Set<() => void>();
+const watch = (changed: () => void) => { readers.add(changed); return () => { readers.delete(changed); }; };
+
 // The browser's Back and Forward change the address before the app hears of it: a guarded page puts its own address back
 // and asks, and only an agreed leave goes on to the place chosen. This listener is added before any page's, so it can stop them.
 if (typeof window !== "undefined") {
@@ -100,8 +118,11 @@ if (typeof window !== "undefined") {
         return;
       }
     }
+    if (event.isTrusted) added = unseen = undefined;
     here = location.href;
     hereState = history.state;
+    now = read();
+    for (const changed of [...readers]) changed();
   });
 }
 
@@ -145,12 +166,17 @@ export function samePlace(a: string, b: string): boolean {
 /** The route of the address now, for work that ends after the page it began on may have gone. */
 export const currentRoute = (): Route => read();
 
+/**
+ * The route a part of the page is drawn for when that is not the address (ADR 0188 §6): the page under an open issue, which goes on
+ * as if no issue were open, and the page that stays while the issue asked for gets ready.
+ */
+export const PageRoute = createContext<Route | undefined>(undefined);
+
 export function useRoute(): Route {
-  const [route, setRoute] = useState(read);
-  useEffect(() => {
-    const update = () => { setRoute(read()); };
-    window.addEventListener("popstate", update);
-    return () => { window.removeEventListener("popstate", update); };
-  }, []);
-  return route;
+  const page = use(PageRoute);
+  const get = () => page ?? (now ??= read());
+  return useSyncExternalStore(watch, get, get);
 }
+
+/** What parts of the page do when the issue that covered it closes. */
+export const uncovered = new Set<() => void>();
