@@ -3,7 +3,7 @@ import { approvalExpiry, byExpiry, canFollowUp, cancelEffect, decisionLabel, new
 
 const run = (over: Partial<AgentRun>): AgentRun => ({
   id: "r", projectId: "p", issueId: "i", issueKey: "ATL-120", issueTitle: "Search", agentProfileId: "a", agentName: "Coder", avatarColor: "#000",
-  pipelineId: "pl", pipelineName: "Fix the issue", pipelineVersion: 1, state: "queued", stale: false, requestedBy: "u", budgetBreached: false,
+  pipelineId: "pl", pipelineName: "Fix the issue", pipelineVersion: 1, state: "queued", stale: false, requestedBy: "u", followCi: false, budgetBreached: false,
   costUnknown: false, createdAt: "2026-12-18T17:40:00Z", updatedAt: "2026-12-18T17:40:00Z", version: 1, ...over,
 });
 

@@ -322,5 +322,5 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 
 ## 2026-12-25 — Follow-up runs (ADR 0199)
 
-- **Server/web now:** `POST …/agent-runs/{agentRun}/follow-ups`, `AgentRun.followUpOf` and `instructions`; 409 `no_pull_request` and `pull_request_closed`.
+- **Server/web now:** `POST …/agent-runs/{agentRun}/follow-ups`, `AgentRun.followUpOf`, `instructions` and `followCi`, `followCi` when queueing a run; 409 `no_pull_request` and `pull_request_closed`.
 - **iOS needs:** regenerate the Swift SDK; optional: "Fix pull request" on a run and the instructions on the run's page.

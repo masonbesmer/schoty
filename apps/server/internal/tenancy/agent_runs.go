@@ -213,6 +213,7 @@ type queuePlan struct {
 	estimateMinor, estimateToks int64
 	currency                    *string
 	followUp                    followUp
+	followCI                    bool
 }
 
 // followUp is the earlier run whose pull request a run goes on with, and what the person
@@ -316,10 +317,10 @@ func (m issueMutation) queueAgentRun(ctx context.Context, plan queuePlan, automa
 	def, _ := json.Marshal(plan.def)
 	var id uuid.UUID
 	if err := m.q.tx.QueryRow(ctx, `INSERT INTO agent_runs (workspace_id, project_id, issue_id, profile_id, agent_user_id, pipeline_id, pipeline_version, definition,
-		requested_by, automation_run_id, state, reservation_id, currency, estimate_minor, estimate_tokens, follow_up_of, instructions, pull_request_url, pull_request_number)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
+		requested_by, automation_run_id, state, reservation_id, currency, estimate_minor, estimate_tokens, follow_up_of, instructions, pull_request_url, pull_request_number, follow_ci)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
 		m.workspace, plan.project.ID, plan.issue.ID, plan.profile.Id, agent, plan.pipelineID, plan.version, def, m.actor, automationRun, state, reservation,
-		currency, plan.estimateMinor, plan.estimateToks, plan.followUp.of, plan.followUp.instructions, plan.followUp.prURL, plan.followUp.prNumber).Scan(&id); err != nil {
+		currency, plan.estimateMinor, plan.estimateToks, plan.followUp.of, plan.followUp.instructions, plan.followUp.prURL, plan.followUp.prNumber, plan.followCI).Scan(&id); err != nil {
 		return uuid.Nil, err
 	}
 	for i, st := range plan.def.Stages {
@@ -335,19 +336,22 @@ func (m issueMutation) queueAgentRun(ctx context.Context, plan queuePlan, automa
 	}
 	return id, runChanged(ctx, m.q, &m.actor, meta, m.workspace, id, "agent_run.queued", map[string]any{"issueId": plan.issue.ID, "pipelineId": plan.pipelineID,
 		"pipelineVersion": plan.version, "agentProfileId": plan.profile.Id, "state": state, "automationRunId": automationRun,
-		"estimateMinor": plan.estimateMinor, "estimateTokens": plan.estimateToks, "currency": currency, "followUpOf": plan.followUp.of})
+		"estimateMinor": plan.estimateMinor, "estimateTokens": plan.estimateToks, "currency": currency, "followUpOf": plan.followUp.of, "followCi": plan.followCI})
 }
 
 func startApproval(ctx context.Context, q *tenantTx, workspace, run, project, requester, pipeline uuid.UUID, version int32, profile uuid.UUID, key, pipelineName, agentName string) error {
 	payload := map[string]any{"pipelineId": pipeline, "pipelineVersion": version, "agentProfileId": profile, "issueKey": key}
-	var follows bool
+	var follows, followCI bool
 	var pr, instructions *string
-	if err := q.tx.QueryRow(ctx, `SELECT follow_up_of IS NOT NULL, pull_request_url, instructions FROM agent_runs WHERE workspace_id = $1 AND id = $2`,
-		workspace, run).Scan(&follows, &pr, &instructions); err != nil {
+	if err := q.tx.QueryRow(ctx, `SELECT follow_up_of IS NOT NULL, pull_request_url, instructions, follow_ci FROM agent_runs WHERE workspace_id = $1 AND id = $2`,
+		workspace, run).Scan(&follows, &pr, &instructions, &followCI); err != nil {
 		return err
 	}
 	if follows { // what the approver lets the agent go on with (ADR 0199)
 		payload["pullRequest"], payload["instructions"] = pr, instructions
+	}
+	if followCI {
+		payload["followCi"] = true
 	}
 	_, err := insertApproval(ctx, q, workspace, run, project, nil, "start", "Start "+pipelineName+" by "+agentName+" on "+key, payload, requester)
 	return err
@@ -392,6 +396,7 @@ func (s *Service) QueueAgentRun(ctx context.Context, actor, workspace, issue uui
 			return err
 		}
 		plan.estimateMinor, plan.estimateToks, plan.currency = deref(est.Minor), deref(est.Tokens), est.Currency
+		plan.followCI = deref(in.FollowCi)
 		id, err := m.queueAgentRun(ctx, plan, nil, meta)
 		if err != nil {
 			return err
@@ -448,6 +453,7 @@ func (s *Service) FollowUpAgentRun(ctx context.Context, actor, workspace, id uui
 			return ErrFollowUpActive
 		}
 		plan.estimateMinor, plan.estimateToks, plan.currency, plan.followUp = r.EstimateMinor, r.EstimateTokens, &r.Currency, next
+		plan.followCI = deref(in.FollowCi)
 		run, err := m.queueAgentRun(ctx, plan, nil, meta)
 		if err != nil {
 			return err
@@ -470,7 +476,7 @@ const runGroup = `CASE WHEN r.state IN ('queued', 'waiting_approval', 'failed', 
 const runSummaryColumns = `r.id, r.project_id, r.issue_id, p.key || '-' || i.number, i.title, r.profile_id, ap.display_name, ap.avatar_color,
 	r.pipeline_id, pl.name, r.pipeline_version, r.state,
 	` + runStale + `,
-	r.requested_by, r.automation_run_id, r.follow_up_of, r.instructions, r.pull_request_url, r.pull_request_number, r.budget_breached,
+	r.requested_by, r.automation_run_id, r.follow_up_of, r.instructions, r.follow_ci, r.pull_request_url, r.pull_request_number, r.budget_breached,
 	EXISTS (SELECT 1 FROM agent_run_usage u WHERE u.workspace_id = r.workspace_id AND u.run_id = r.id AND u.cost_minor IS NULL), r.error, r.created_at, r.updated_at, r.finished_at, r.version ` + runTables
 
 const runTables = `FROM agent_runs r JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_id, r.issue_id) JOIN projects p ON (p.workspace_id, p.id) = (i.workspace_id, i.project_id)
@@ -479,7 +485,7 @@ const runTables = `FROM agent_runs r JOIN issues i ON (i.workspace_id, i.id) = (
 func scanRunSummary(row pgx.CollectableRow) (api.AgentRun, error) {
 	var v api.AgentRun
 	err := row.Scan(&v.Id, &v.ProjectId, &v.IssueId, &v.IssueKey, &v.IssueTitle, &v.AgentProfileId, &v.AgentName, &v.AvatarColor, &v.PipelineId,
-		&v.PipelineName, &v.PipelineVersion, &v.State, &v.Stale, &v.RequestedBy, &v.AutomationRunId, &v.FollowUpOf, &v.Instructions, &v.PullRequestUrl, &v.PullRequestNumber,
+		&v.PipelineName, &v.PipelineVersion, &v.State, &v.Stale, &v.RequestedBy, &v.AutomationRunId, &v.FollowUpOf, &v.Instructions, &v.FollowCi, &v.PullRequestUrl, &v.PullRequestNumber,
 		&v.BudgetBreached, &v.CostUnknown, &v.Error, &v.CreatedAt, &v.UpdatedAt, &v.FinishedAt, &v.Version)
 	return v, err
 }

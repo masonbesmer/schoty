@@ -27,6 +27,8 @@ func TestAgentRunFollowUp(t *testing.T) {
 		"budgetEstimate": fieldObject{"tokens": 700}}, "", "")["id"].(string)
 	if first := runState(t, dev, workspace, first); first["followUpOf"] != nil {
 		t.Fatalf("a first run follows nothing: %v", first)
+	} else if first["followCi"] != false {
+		t.Fatalf("following CI is opt-in: %v", first)
 	}
 
 	const pr = "https://github.com/acme/app/pull/7"
@@ -73,9 +75,9 @@ func TestAgentRunFollowUp(t *testing.T) {
 	refused(dev, 422, first, fieldObject{"instructions": strings.Repeat("x", 8001)}, "")
 	refused(dev, 422, first, fieldObject{"agentProfileId": writer["id"]}, "agentProfileId:missing_capability")
 
-	next := issueBody(t, dev, 201, "POST", runs+first+"/follow-ups", fieldObject{"instructions": "  Run prettier.  "}, "", "")
+	next := issueBody(t, dev, 201, "POST", runs+first+"/follow-ups", fieldObject{"instructions": "  Run prettier.  ", "followCi": true}, "", "")
 	id := next["id"].(string)
-	if next["state"] != "ready" || next["followUpOf"] != first || next["instructions"] != "Run prettier." || next["pullRequestUrl"] != pr || next["pullRequestNumber"] != 7.0 ||
+	if next["state"] != "ready" || next["followUpOf"] != first || next["instructions"] != "Run prettier." || next["followCi"] != true || next["pullRequestUrl"] != pr || next["pullRequestNumber"] != 7.0 ||
 		next["agentProfileId"] != profile["id"] || next["requestedBy"] != devID || next["usage"].(map[string]any)["estimateTokens"] != 700.0 {
 		t.Fatalf("follow-up: %v", next)
 	}
@@ -89,8 +91,8 @@ func TestAgentRunFollowUp(t *testing.T) {
 	if input["pullRequest"].(map[string]any)["url"] != pr || input["instructions"] != "Run prettier." || len(checks) != 1 || checks[0].(map[string]any)["name"] != "prettier" {
 		t.Fatalf("what the agent gets: %v", input)
 	}
-	if out := issueBody(t, coder, 200, "GET", runs+first+"/pipeline", nil, "", ""); out["followUp"] != nil {
-		t.Fatalf("a first run has no follow-up input: %v", out["followUp"])
+	if input["requeued"] != false {
+		t.Fatalf("a follow-up was asked for: %v", input)
 	}
 	finish(coder, id, false) // no changes: the pull request stays on the run, which can be followed up again
 
@@ -108,6 +110,22 @@ func TestAgentRunFollowUp(t *testing.T) {
 
 	// A run that opened no pull request leaves nothing to go on with.
 	plain := issueBody(t, dev, 201, "POST", workspace+"/issues/"+issue+"/agent-runs", fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")["id"].(string)
-	finish(coder, plain, false)
+	if out := issueBody(t, coder, 200, "GET", runs+plain+"/pipeline", nil, "", ""); out["followUp"] != nil || out["followCi"] != false {
+		t.Fatalf("a first run has nothing to go on with: %v", out["followUp"])
+	}
+	l := claim(t, coder, workspace, plain)
+	ci := func(c *client, status int, proof fieldObject, code string) {
+		t.Helper()
+		if out := issueBody(t, c, status, "POST", runs+plain+"/ci", proof, "", ""); out["code"] != code {
+			t.Fatalf("reading CI: %v, want %s", out, code)
+		}
+	}
+	ci(dev, 403, l.with(fieldObject{}), "agent_token_required")
+	ci(second, 404, l.with(fieldObject{}), "not_found")
+	ci(coder, 409, fieldObject{"fence": l.fence, "leaseSecret": "wrong"}, "stale_lease")
+	ci(coder, 409, l.with(fieldObject{}), "no_pull_request")
+	issueBody(t, coder, 200, "POST", runs+plain+"/events", l.with(fieldObject{"seq": 1, "stageId": "code", "stageState": "running"}), "", "")
+	issueBody(t, coder, 200, "POST", runs+plain+"/events", l.with(fieldObject{"seq": 2, "stageId": "code", "stageState": "succeeded"}), "", "")
+	issueBody(t, coder, 200, "POST", runs+plain+"/complete", l.with(fieldObject{"outcome": "succeeded"}), "", "")
 	refused(dev, 409, plain, fieldObject{}, "no_pull_request")
 }

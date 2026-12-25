@@ -110,6 +110,14 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 	// startTimeout to ask for its settings. Follow-ups may resume a process that is running.
 	startTimeout := time.Duration(sh.StartTimeoutSeconds) * time.Second
 	started, startBy := sess.started, time.After(startTimeout)
+	send := func(prompt string) error {
+		for len(sess.stops) > 0 { // late duplicates of the stop just handled
+			<-sess.stops
+		}
+		_, err := x.dispatch(ctx, dir, prompt, res.SessionID, []string{"--cloud", "{session}"})
+		return err
+	}
+	questions := 0
 	for turn := 0; ; turn++ {
 		x.reportUsage(ctx, usageID(st.ID, x.lease.Fence, attempt, turn), &usage{}) // charged to the Claude organization; unknown here
 		var stop stopResult
@@ -132,19 +140,28 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 			return nil, errors.New(truncate(x.red.redact(stop.Error), 500))
 		}
 		if stop.Question == "" {
-			return x.finishRemote(ctx, st, snap, repo, base, stop)
+			pr, err := x.finishRemote(ctx, st, snap, repo, base, stop)
+			if err != nil || !x.followsCI(st) {
+				return pr, err
+			}
+			failed, err := x.awaitCI(ctx)
+			if err != nil || len(failed) == 0 {
+				return x.pr, err
+			}
+			questions = 0
+			if err := send(ciPrompt(failed, true, x.red)); err != nil {
+				return nil, err
+			}
+			continue
 		}
-		if turn >= x.cfg.MaxQuestions {
+		if questions++; questions > x.cfg.MaxQuestions {
 			return nil, errors.New("too many questions")
 		}
 		answer, err := x.ask(ctx, st, stop.Question)
 		if err != nil {
 			return nil, err
 		}
-		for len(sess.stops) > 0 { // late duplicates of the stop just answered
-			<-sess.stops
-		}
-		if _, err := x.dispatch(ctx, dir, answerPrompt(answer, x.red), res.SessionID, []string{"--cloud", "{session}"}); err != nil {
+		if err := send(answerPrompt(answer, x.red)); err != nil {
 			return nil, err
 		}
 	}
@@ -216,12 +233,10 @@ func (x *execution) finishRemote(ctx context.Context, st stageDef, snap *snapsho
 		return nil, fmt.Errorf("%s on %s is not the commit the session reported", stop.Branch, repo.Remote)
 	}
 	x.remoteBranch = stop.Branch
-	if x.followUp != nil {
-		if stop.Head == x.head {
-			return nil, nil // the pull request is as it was
-		}
-		x.head = stop.Head
+	if stop.Head == x.head && (x.followUp != nil || x.ciFixes > 0) {
+		return nil, nil // the pull request is as it was
 	}
+	x.head = stop.Head
 	pr, err := x.openPR(ctx, repo, stop.Branch, base, snap.Issue.Key, snap.Issue.Title, stop.Message)
 	if pr != nil && pr.branch == "" {
 		pr.branch = stop.Branch

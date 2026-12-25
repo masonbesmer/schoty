@@ -93,6 +93,7 @@ type AgentRun struct {
 	FinishedAt        *time.Time
 	Version           int64
 	FollowUpOf        *uuid.UUID
+	FollowCi          bool
 	Instructions      *string
 }
 

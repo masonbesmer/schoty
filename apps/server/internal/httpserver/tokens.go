@@ -50,6 +50,7 @@ var tokenOperations = map[string]string{
 	"POST /api/v4/workspaces/{workspace}/agent-runs/{agentRun}/claim":              tenancy.ScopeAgent,
 	"POST /api/v4/workspaces/{workspace}/agent-runs/{agentRun}/heartbeat":          tenancy.ScopeAgent,
 	"POST /api/v4/workspaces/{workspace}/agent-runs/{agentRun}/run-token":          tenancy.ScopeAgent,
+	"POST /api/v4/workspaces/{workspace}/agent-runs/{agentRun}/ci":                 tenancy.ScopeAgent,
 	"POST /api/v4/workspaces/{workspace}/agent-runs/{agentRun}/events":             tenancy.ScopeAgent,
 	"POST /api/v4/workspaces/{workspace}/agent-runs/{agentRun}/usage":              tenancy.ScopeAgent,
 	"POST /api/v4/workspaces/{workspace}/agent-runs/{agentRun}/approval-requests":  tenancy.ScopeAgent,

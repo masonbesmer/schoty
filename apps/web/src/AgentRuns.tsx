@@ -3,7 +3,7 @@ import { AgentCall, hasRedacted } from "./AgentCall.tsx";
 import { ask } from "./confirm.tsx";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { EmptyState } from "./EmptyState.tsx";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { approvalExpiry, approvalKindLabel, byExpiry, canFollowUp, cancelEffect, isHttps, newestRunOn, planOf, questionOf, repeatsCall, runStateLabel, runTone, visibleText, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type Plan, type PlanGrant, type RunTone } from "./agents.ts";
 import { announce } from "./announce.tsx";
@@ -12,7 +12,7 @@ import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
 import { focusAfter, nextRow } from "./focus.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
-import { agentRunsRead, gitLinksRead } from "./issueReads.ts";
+import { agentRunsRead, gitLinksRead, repositoriesRead } from "./issueReads.ts";
 import { useLate } from "./late.tsx";
 import { isWorkspaceAdmin, statusName, useKey, useRefresh, useScope, useTypesOf, type Issue } from "./issues.ts";
 import { money } from "./admin/AI.tsx";
@@ -144,7 +144,7 @@ function FixDialog({ run, onClose }: { run: AgentRun; onClose: () => void }) {
       void action.run(async () => {
         const instructions = val(f, "instructions").trim();
         const result = await api.POST("/workspaces/{workspace}/agent-runs/{agentRun}/follow-ups", { params: { path: { workspace, agentRun: run.id } },
-          body: { agentProfileId: val(f, "agentProfileId"), ...(instructions && { instructions }) } });
+          body: { agentProfileId: val(f, "agentProfileId"), ...(instructions && { instructions }), followCi: f.has("followCi") } });
         setRefusedBy(result.error?.budgetId);
         data(result);
         await refresh();
@@ -163,6 +163,7 @@ function FixDialog({ run, onClose }: { run: AgentRun; onClose: () => void }) {
         {profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.startApproval ? " (needs start approval)" : ""}</option>)}</select></label>}
       <label className="field"><span>Instructions{failed.length > 0 && " (optional)"}</span>
         <textarea name="instructions" rows={4} maxLength={8000} required={failed.length === 0} data-autofocus /></label>
+      <FollowCI on={run.followCi} />
       <FormError />
       {refusedBy && isWorkspaceAdmin(role) && <BudgetLeft id={refusedBy} />}
       <DialogActions><button type="submit" disabled={profiles.length === 0}>Start agent</button></DialogActions>
@@ -184,8 +185,20 @@ function BudgetLeft({ id }: { id: string }) {
   ].join(" and ")}, open reservations included. </>}<a href={href(to)} onClick={(event) => { follow(event, to); }}>Open Settings › Budgets</a></p>;
 }
 
+/** Opt-in: the agent stays with its pull request until the checks pass (ADR 0199). */
+function FollowCI({ on = false }: { on?: boolean }) {
+  const hint = useId();
+  return <div className="field">
+    <label className="check"><input type="checkbox" name="followCi" defaultChecked={on} aria-describedby={hint} /> Follow CI and fix failed checks</label>
+    <p id={hint} className="muted">The same agent session waits for the pull request’s checks and is sent back to those that fail, a few times at most. The run stays open until then.</p>
+  </div>;
+}
+
 function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void }) {
-  const { workspace, role } = useScope();
+  const scope = useScope();
+  const { workspace, role } = scope;
+  // Without a repository there is no pull request to follow.
+  const repositories = useQuery(repositoriesRead(scope, issue.projectId)).data ?? [];
   const [refusedBy, setRefusedBy] = useState<string>();
   const refresh = useRefresh();
   const action = useAction();
@@ -197,7 +210,7 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
     <Form action={action} submit={(f) => {
       void action.run(async () => {
         const result = await api.POST("/workspaces/{workspace}/issues/{issue}/agent-runs", { params: { path: { workspace, issue: issue.id } },
-          body: { agentProfileId: val(f, "profile"), pipelineId: val(f, "pipeline") } });
+          body: { agentProfileId: val(f, "profile"), pipelineId: val(f, "pipeline"), followCi: f.has("followCi") } });
         setRefusedBy(result.error?.budgetId);
         data(result);
         await refresh();
@@ -212,6 +225,7 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
         {profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.startApproval ? " (needs start approval)" : ""}</option>)}</select></label>
       <label className="field"><span>Pipeline</span><select name="pipeline" required>
         {pipelines.map((p) => <option key={p.id} value={p.id}>{p.name} (version {p.publishedVersion})</option>)}</select></label>
+      {repositories.length > 0 && <FollowCI />}
       <p className="muted">The agent reads this issue as untrusted input and acts as its service identity.</p>
       <FormError />
       {refusedBy && isWorkspaceAdmin(role) && <BudgetLeft id={refusedBy} />}

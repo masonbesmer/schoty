@@ -18,6 +18,7 @@ import (
 	"schoty/internal/agentrun"
 	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
+	"schoty/internal/git"
 	"schoty/internal/richtext"
 
 	"github.com/google/uuid"
@@ -43,6 +44,7 @@ var (
 	ErrStageNotRunning  = errors.New("agent: a question needs its stage running")
 	ErrPlanNotReady     = errors.New("agent: the plan stage has not succeeded")
 	ErrPlanNotApproved  = errors.New("agent: the run's plan is not approved")
+	ErrCIUnavailable    = errors.New("agent: no Git connection can read the pull request's checks")
 )
 
 // SeqGapError reports the sequence number the server expects next.
@@ -783,7 +785,8 @@ func (s *Service) AgentRunPipeline(ctx context.Context, actor, workspace, id uui
 		if err := json.Unmarshal(def, &out.Definition); err != nil {
 			return err
 		}
-		if err := q.tx.QueryRow(ctx, `SELECT merge_policy FROM agent_profiles WHERE workspace_id = $1 AND id = $2`, workspace, r.ProfileID).Scan(&out.MergePolicy); err != nil {
+		if err := q.tx.QueryRow(ctx, `SELECT ap.merge_policy, r.follow_ci FROM agent_runs r JOIN agent_profiles ap ON (ap.workspace_id, ap.id) = (r.workspace_id, r.profile_id)
+			WHERE r.workspace_id = $1 AND r.id = $2`, workspace, id).Scan(&out.MergePolicy, &out.FollowCi); err != nil {
 			return err
 		}
 		out.RunId, out.State, out.PipelineVersion, out.Currency = id, api.AgentRunState(r.State), r.PipelineVersion, r.Currency
@@ -792,12 +795,14 @@ func (s *Service) AgentRunPipeline(ctx context.Context, actor, workspace, id uui
 	return out, err
 }
 
-// followUpInput is the pull request a follow-up run goes on with, what the person asked for
-// and the checks last seen failing on it (ADR 0199); nil for any other run.
+// followUpInput is the pull request a run goes on with (a follow-up's, or a requeued run's
+// own), what the person asked for and the checks last seen failing on it (ADR 0199); nil
+// for a run without one.
 func followUpInput(ctx context.Context, q *tenantTx, workspace, run uuid.UUID) (*api.AgentFollowUpInput, error) {
 	out := &api.AgentFollowUpInput{}
-	err := q.tx.QueryRow(ctx, `SELECT pull_request_url, pull_request_number, instructions FROM agent_runs
-		WHERE workspace_id = $1 AND id = $2 AND follow_up_of IS NOT NULL`, workspace, run).Scan(&out.PullRequest.Url, &out.PullRequest.Number, &out.Instructions)
+	err := q.tx.QueryRow(ctx, `SELECT pull_request_url, pull_request_number, instructions, follow_up_of IS NULL FROM agent_runs
+		WHERE workspace_id = $1 AND id = $2 AND pull_request_url IS NOT NULL AND pull_request_number IS NOT NULL`, workspace, run).
+		Scan(&out.PullRequest.Url, &out.PullRequest.Number, &out.Instructions, &out.Requeued)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	} else if err != nil {
@@ -816,6 +821,104 @@ func followUpInput(ctx context.Context, q *tenantTx, workspace, run uuid.UUID) (
 	})
 	if out.FailedChecks == nil {
 		out.FailedChecks = []api.GitCheck{}
+	}
+	return out, err
+}
+
+// CheckAgentRunCI reads the state and checks of the run's pull request from the Git host for
+// an agent that follows CI (ADR 0199), and stores them on the issue's link as a refresh by
+// a person does. Only a repository that the profile may use in the project is read.
+func (s *Service) CheckAgentRunCI(ctx context.Context, actor, workspace, id uuid.UUID, proof LeaseProof) (api.AgentRunCI, error) {
+	out := api.AgentRunCI{Checks: []api.GitCheck{}}
+	var conn gitConnection
+	var repository uuid.UUID
+	var providerID, number int64
+	var address string
+	err := s.inAgentRun(ctx, actor, workspace, id, false, func(q *tenantTx, _ Workspace, r *agentRun) error {
+		if err := checkLease(r, proof); err != nil {
+			return err
+		}
+		if ok, err := canEditIssuesAs(ctx, q, actor, workspace, r.ProjectID); err != nil {
+			return err
+		} else if !ok {
+			return ErrForbidden
+		}
+		var url *string
+		var n *int64
+		if err := q.tx.QueryRow(ctx, `SELECT pull_request_url, pull_request_number FROM agent_runs WHERE workspace_id = $1 AND id = $2`, workspace, id).Scan(&url, &n); err != nil {
+			return err
+		}
+		if url == nil || n == nil {
+			return ErrNoPullRequest
+		}
+		address, number = *url, *n
+		err := q.tx.QueryRow(ctx, `SELECT g.id FROM agent_profiles ap
+			JOIN project_repositories pr ON pr.workspace_id = ap.workspace_id AND pr.project_id = $3 AND pr.repository_id = ANY(ap.repository_ids)
+			JOIN git_repositories g ON (g.workspace_id, g.id) = (pr.workspace_id, pr.repository_id)
+			WHERE ap.workspace_id = $1 AND ap.id = $2 AND starts_with(lower($4), lower(g.html_url) || '/') ORDER BY g.id LIMIT 1`,
+			workspace, r.ProfileID, r.ProjectID, address).Scan(&repository)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrCIUnavailable
+		} else if err != nil {
+			return err
+		}
+		conn, providerID, err = connectionForRepository(ctx, q, workspace, repository, r.ProjectID)
+		return err
+	})
+	if err != nil {
+		return out, err
+	}
+	if s.git == nil {
+		return out, ErrCIUnavailable
+	}
+	if !s.git.refresh.Allow("agent-run-ci:" + id.String()) {
+		return out, ErrGitRefreshBusy
+	}
+	unavailable := func(err error) error {
+		slog.Warn("agent run CI", "workspace", workspace, "run", id, "err", err)
+		return ErrCIUnavailable
+	}
+	if conn.Paused {
+		return out, ErrCIUnavailable
+	}
+	gc, err := s.git.client(conn)
+	if err != nil {
+		return out, unavailable(err)
+	}
+	l, err := gc.PullRequest(ctx, providerID, number)
+	if err != nil {
+		return out, unavailable(err)
+	}
+	if !conn.remoteURL(l.URL) || !strings.EqualFold(cleanURL(l.URL), address) {
+		return out, ErrCIUnavailable
+	}
+	if l.Checks, err = gc.Checks(ctx, providerID, l.HeadSHA); err != nil {
+		return out, unavailable(err)
+	}
+	l.CIStatus = git.CombineChecks(l.Checks)
+	err = s.inAgentRun(ctx, actor, workspace, id, false, func(q *tenantTx, _ Workspace, r *agentRun) error {
+		if err := checkLease(r, proof); err != nil {
+			return err
+		}
+		if _, _, err := connectionForRepository(ctx, q, workspace, repository, r.ProjectID); err != nil {
+			return err // unmapped, or the issue moved, meanwhile
+		}
+		if _, err := upsertLink(ctx, q, workspace, r.IssueID, repository, l, "key", nil); err != nil {
+			return err
+		}
+		if _, err := storeChecks(ctx, q, workspace, repository, l.HeadSHA, l.Checks, true); err != nil {
+			return err
+		}
+		return linksChanged(ctx, q, workspace, r.IssueID)
+	})
+	if errors.Is(err, ErrGitUnmapped) {
+		return out, ErrCIUnavailable
+	}
+	out.State, out.HeadSha = api.AgentRunCIState(l.State), l.HeadSHA
+	for _, c := range l.Checks {
+		if status := api.GitCheckStatus(git.CombineCI(c.Status)); c.Name != "" && status != "" {
+			out.Checks = append(out.Checks, api.GitCheck{Name: c.Name, Status: status, Url: safeCheckURL(c.URL), UpdatedAt: c.UpdatedAt})
+		}
 	}
 	return out, err
 }

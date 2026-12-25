@@ -37,23 +37,28 @@ var harnessFileRules = []string{"Edit(./" + questionFile + ")", "Write(./" + que
 
 // Config is the adapter's JSON configuration file. Secrets are only read from files.
 type Config struct {
-	Server              string       `json:"server"`
-	WorkspaceID         string       `json:"workspaceId"`
-	TokenFile           string       `json:"tokenFile"`
-	ProfileID           string       `json:"profileId,omitempty"`
-	CAFile              string       `json:"caFile,omitempty"`
-	PollIntervalSeconds int          `json:"pollIntervalSeconds,omitempty"`
-	MaxConcurrentRuns   int          `json:"maxConcurrentRuns,omitempty"`
-	Harness             []string     `json:"harness,omitempty"`
-	ResumeHarness       []string     `json:"resumeHarness,omitempty"`
-	PlanHarness         []string     `json:"planHarness,omitempty"`
-	AutonomousHarness   []string     `json:"autonomousHarness,omitempty"`
-	Autonomy            Autonomy     `json:"autonomy,omitzero"`
-	MaxQuestions        int          `json:"maxQuestions,omitempty"`
-	BranchTemplate      string       `json:"branchTemplate,omitempty"`
-	CommitEmail         string       `json:"commitEmail,omitempty"`
-	WorkDir             string       `json:"workDir,omitempty"`
-	Repositories        []RepoConfig `json:"repositories"`
+	Server              string   `json:"server"`
+	WorkspaceID         string   `json:"workspaceId"`
+	TokenFile           string   `json:"tokenFile"`
+	ProfileID           string   `json:"profileId,omitempty"`
+	CAFile              string   `json:"caFile,omitempty"`
+	PollIntervalSeconds int      `json:"pollIntervalSeconds,omitempty"`
+	MaxConcurrentRuns   int      `json:"maxConcurrentRuns,omitempty"`
+	Harness             []string `json:"harness,omitempty"`
+	ResumeHarness       []string `json:"resumeHarness,omitempty"`
+	PlanHarness         []string `json:"planHarness,omitempty"`
+	AutonomousHarness   []string `json:"autonomousHarness,omitempty"`
+	Autonomy            Autonomy `json:"autonomy,omitzero"`
+	MaxQuestions        int      `json:"maxQuestions,omitempty"`
+	// Following CI (ADR 0199): how often to read the checks, how long to wait for them after
+	// each push, and how many times the agent may try to fix them.
+	CIPollSeconds    int          `json:"ciPollSeconds,omitempty"`
+	CITimeoutSeconds int          `json:"ciTimeoutSeconds,omitempty"`
+	MaxCIFixes       int          `json:"maxCiFixes,omitempty"`
+	BranchTemplate   string       `json:"branchTemplate,omitempty"`
+	CommitEmail      string       `json:"commitEmail,omitempty"`
+	WorkDir          string       `json:"workDir,omitempty"`
+	Repositories     []RepoConfig `json:"repositories"`
 	// Executor is where stages run: local (the harness on this host) or self_hosted (a
 	// Claude Code self-hosted environment, ADR 0079).
 	Executor   string      `json:"executor,omitempty"`
@@ -308,6 +313,22 @@ func loadConfig(path string) (*Config, error) {
 	}
 	if c.MaxQuestions < 1 || c.MaxQuestions > 10 {
 		bad("maxQuestions", errors.New("must be 1 to 10"))
+	}
+	for _, v := range []struct {
+		field             string
+		value             *int
+		def, least, limit int
+	}{
+		{"ciPollSeconds", &c.CIPollSeconds, 60, 1, 600},
+		{"ciTimeoutSeconds", &c.CITimeoutSeconds, 3600, 60, 6 * 3600},
+		{"maxCiFixes", &c.MaxCIFixes, 3, 1, 10},
+	} {
+		if *v.value == 0 {
+			*v.value = v.def
+		}
+		if *v.value < v.least || *v.value > v.limit {
+			bad(v.field, fmt.Errorf("must be %d to %d", v.least, v.limit))
+		}
 	}
 	if c.BranchTemplate == "" {
 		c.BranchTemplate = "{key}-{title}"

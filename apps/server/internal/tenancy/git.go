@@ -66,7 +66,7 @@ type GitConfig struct {
 type gitState struct {
 	GitConfig
 	apps    sync.Map           // connection id + version -> *github.AppInstallation (token cache)
-	refresh *ratelimit.Limiter // manual refreshes per user: each spends the workspace's GitHub quota
+	refresh *ratelimit.Limiter // manual refreshes per user, and CI reads per agent run: each spends the workspace's GitHub quota
 }
 
 // EnableGit turns on the Git integration.

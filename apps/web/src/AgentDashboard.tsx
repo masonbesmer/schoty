@@ -295,6 +295,7 @@ function RunDetail({ id }: { id: string }) {
           <dt>Requested by</dt><dd>{requester(run)}</dd>
           <dt>Requested</dt><dd>{when(run.createdAt)}</dd>
           {run.followUpOf && <><dt>Follows up</dt><dd><Go to={{ workspace, page: "agents", item: run.followUpOf }}>The earlier run</Go> on pull request #{run.pullRequestNumber}</dd></>}
+          {run.followCi && <><dt>After the pull request</dt><dd>Follows CI and fixes failed checks</dd></>}
           {run.instructions && <><dt>Instructions</dt><dd className="run-instructions">{run.instructions}</dd></>}
           {run.finishedAt && <><dt>Finished</dt><dd>{when(run.finishedAt)}</dd></>}
           {!run.finishedAt && run.state === "running" && <><dt>Last update</dt><dd>{when(run.updatedAt)}</dd></>}

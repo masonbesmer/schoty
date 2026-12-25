@@ -313,6 +313,8 @@ test("ADR 0199: a finished run's pull request with failed checks is handed back 
   await expect(dialog.getByLabel("Agent")).toHaveValue(profile);
   await expect(dialog.getByLabel("Instructions (optional)")).toBeFocused();
   await dialog.getByLabel("Instructions (optional)").fill("Run yarn prettier and push.");
+  await expect(dialog.getByLabel("Follow CI and fix failed checks")).not.toBeChecked(); // as the run before it
+  await dialog.getByLabel("Follow CI and fix failed checks").check();
   if (process.env.SCHOTY_E2E_SHOTS) await page.screenshot({ path: `${process.env.SCHOTY_E2E_SHOTS}/dialog.png` });
   await dialog.getByRole("button", { name: "Start agent" }).click();
   await expect(dialog).toHaveCount(0);
@@ -325,6 +327,7 @@ test("ADR 0199: a finished run's pull request with failed checks is handed back 
   await rows.first().getByRole("link", { name: /^Details/u }).click();
   const facts = page.getByRole("complementary", { name: "Details" });
   await expect(facts).toContainText("Run yarn prettier and push.");
+  await expect(facts).toContainText("Follows CI and fixes failed checks");
   if (process.env.SCHOTY_E2E_SHOTS) await page.screenshot({ path: `${process.env.SCHOTY_E2E_SHOTS}/run.png` });
   await page.getByRole("button", { name: /^Cancel run/u }).click();
   await page.getByRole("button", { name: "Cancel run", exact: true }).click();
@@ -338,4 +341,29 @@ test("ADR 0199: a finished run's pull request with failed checks is handed back 
   await page.reload();
   await expect(page.getByRole("link", { name: "Review pull request #874" })).toBeVisible();
   await expect(fix).toHaveCount(0);
+});
+
+test("ADR 0199: a first run can follow CI, when the project has a repository", async ({ page }) => {
+  const issue = await call<{ id: string; key: string }>(page, "POST", `${ws}/issues`, { projectId: project, title: `Follow ${run}` });
+  await go(page, `project=${project}&tab=issues&issue=${issue.key}`);
+  const open = page.getByRole("button", { name: "Run agent" });
+  const dialog = page.getByRole("dialog", { name: "Run agent" });
+  await open.click();
+  await expect(dialog.getByLabel("Agent")).toBeVisible();
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0); // no repository, no pull request to follow
+  await page.keyboard.press("Escape");
+
+  await page.route((address) => address.pathname.endsWith(`/projects/${project}/repositories`), (route) => route.fulfill({ json: { items: [
+    { id: crypto.randomUUID(), fullName: "acme/app", htmlUrl: "https://github.com/acme/app" }] } }));
+  await page.reload();
+  await open.click();
+  const follow = dialog.getByRole("checkbox", { name: "Follow CI and fix failed checks" });
+  await expect(follow).not.toBeChecked();
+  await expect(follow).toHaveAccessibleDescription(/same agent session/u);
+  await follow.check();
+  if (process.env.SCHOTY_E2E_SHOTS) await page.screenshot({ path: `${process.env.SCHOTY_E2E_SHOTS}/follow.png` });
+  await dialog.getByRole("button", { name: "Queue run" }).click();
+  await expect(dialog).toHaveCount(0);
+  const runs = await call<{ items: { followCi: boolean }[] }>(page, "GET", `${ws}/issues/${issue.id}/agent-runs`);
+  expect(runs.items.map((item) => item.followCi)).toEqual([true]);
 });
