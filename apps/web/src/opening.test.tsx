@@ -8,7 +8,7 @@ import { PartsDrawn, useLate } from "./late.tsx";
 import { HOLD_MAX_MS, HOLD_MS, Stays, useKept, useStill } from "./keep.tsx";
 import { useHeldRoute } from "./opening.ts";
 import { PageLayer } from "./PageLayer.tsx";
-import { isAhead, navigate, pageOf, whenHere } from "./route.ts";
+import { isAhead, navigate, PageRoute, pageOf, whenHere, type Route } from "./route.ts";
 import { drawsIssue, readTook, stalledAfter, STANDS_MS, useReads, useSettled, useStands, waitFor } from "./settled.ts";
 
 const place = { user: "u", workspace: "w" };
@@ -371,4 +371,21 @@ it("keeps the rows that are there until the ones asked for now are ready", () =>
   expect(rows(true, "newest first")).toBe("newest first");
   expect(rows(false, "")).toBe("newest first");
   expect(rows(true, "oldest first")).toBe("oldest first");
+});
+
+describe("the navigator while the app loads", () => {
+  it("starts Your projects as the navigator will: folded in the phone menu, except on a project's page", async () => {
+    let phone = true;
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: phone && query === "(max-width: 650px)", addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const { ShellOutline } = await import("./Shell.tsx");
+    const starts = (route: Route) => {
+      draw(<PageRoute value={route}><ShellOutline /></PageRoute>);
+      return [box.querySelector(".nav-group-toggle")?.getAttribute("aria-expanded"), box.querySelectorAll(".nav-project-row").length];
+    };
+    expect(starts({})).toEqual(["false", 0]);
+    expect(starts({ workspace: "w", page: "home" })).toEqual(["false", 0]);
+    expect(starts({ workspace: "w", project: "p" })).toEqual(["true", 3]);
+    phone = false;
+    expect(starts({})).toEqual(["true", 3]);
+  });
 });
