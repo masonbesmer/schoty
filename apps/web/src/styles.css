@@ -40,7 +40,7 @@ a:hover, p a, .muted a, .records a:not(.button), .auth-card > a, .back { text-de
 /* A heading that focus moves to keeps some room above it. */
 :is(h1, h2, h3, h4)[tabindex="-1"] { scroll-margin-block-start: 1rem; }
 /* Tabular figures for keys, counts and dates, so columns of them line up. */
-.count, .row-key, .card-key, .date, time { font-variant-numeric: tabular-nums; }
+.count, .row-key, .card-key, time { font-variant-numeric: tabular-nums; }
 button, input, select, textarea { font: inherit; }
 button, select { min-height: var(--target); }
 /* Two button heights: --target (28px, 44px for touch) and --target-lg (32px: the view header, the navigator's New issue,
@@ -254,18 +254,7 @@ button.danger:not(:disabled):hover { color: var(--danger); }
 .issues { width: 100%; border-collapse: collapse; }
 .issues th, .issues td { text-align: start; padding: .4rem .5rem; border-bottom: 1px solid var(--divider); vertical-align: middle; }
 .issues th { color: var(--muted); font-weight: 500; font-size: var(--text-sm); border-bottom-color: var(--line); white-space: nowrap; }
-/* Headers and dates never break mid-value (V12-3); titles take the remaining width. */
-.issues td.date { white-space: nowrap; }
-/* An issue's title in a table reads as the row's text, not as a link in a sentence. */
-table.issues td.title-cell > a { color: var(--ink); }
-table.issues td.title-cell > a > code { color: var(--muted); }
-/* The title column keeps room to read a title in a line or two, however many columns the table shows (A15-4). */
-.issues .title-cell { min-inline-size: min(18rem, 60vw); }
-/* So do names and labels: the table scrolls sideways before they break word by word. */
-.issues .people-cell .avatars > span:last-child { display: block; inline-size: max-content; max-inline-size: 9.5rem; }
-.issues .title-cell > :is(.blocked, .checklist) { vertical-align: middle; }
-.issues :is(.people-cell, .labels-cell):not(:empty) { min-inline-size: 11rem; }
-.issues :is(.status, .type, .priority) { white-space: nowrap; }
+.issues :is(.status, .type) { white-space: nowrap; }
 /* ADR 0084: one toolbar row per view (Filter, View options, the view's "…" menu and primary action). */
 .view-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: 0 .75rem; }
 .view-toolbar .filter-bar { flex: 1 1 16rem; margin-block: 0; }
@@ -384,8 +373,7 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .status-active { --status-bg: var(--status-active-bg); --status-fg: var(--status-active-fg); }
 .status-done { --status-bg: var(--status-done-bg); --status-fg: var(--status-done-fg); }
 .status-canceled { --status-bg: var(--status-canceled-bg); --status-fg: var(--status-canceled-fg); }
-.priority, .type { display: inline-flex; align-items: center; gap: .25rem; }
-.priority { font-weight: 600; }
+.type { display: inline-flex; align-items: center; gap: .25rem; }
 .priority-urgent, .priority-high { color: var(--danger); }
 .priority-medium { color: var(--warn); }
 .hint { margin-block: 0; color: var(--muted); font-size: var(--text-sm); }

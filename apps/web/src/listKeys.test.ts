@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { beyond, followKey, level, wayOf } from "./listKeys.ts";
+import { busy } from "./shortcuts.tsx";
 
 // jsdom draws nothing: every element counts as visible, and scrolling does nothing.
 Element.prototype.checkVisibility = () => true;
@@ -56,6 +57,14 @@ describe("the keys that move through lists and boards (ADR 0198)", () => {
     document.getElementById("a-check")?.focus();
     press("j");
     expect(at()).toBe("b-check");
+  });
+
+  it("work on a row's checkbox, where other shortcuts do not, and in no field", () => {
+    page(`<div class="issue-list"><ul>${row("a")}</ul></div><input id="field"><input type="radio" id="radio">`);
+    const check = document.getElementById("a-check");
+    expect(busy(check, true)).toBe(false);
+    expect(busy(check)).toBe(true);
+    for (const id of ["field", "radio"]) expect(busy(document.getElementById(id), true)).toBe(true);
   });
 
   it("leave the arrows to the page from elsewhere, where J goes to the list", () => {

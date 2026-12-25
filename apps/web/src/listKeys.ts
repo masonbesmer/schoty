@@ -12,11 +12,11 @@ export type Way = "up" | "down" | "left" | "right";
 const ways: Partial<Record<string, Way>> = { arrowup: "up", arrowdown: "down", arrowleft: "left", arrowright: "right", k: "up", j: "down", h: "left", l: "right" };
 export const wayOf = (event: KeyboardEvent): Way | undefined => event.shiftKey ? undefined : ways[shortcutKey(event)];
 
-/** A row of an issue list, of the 2.0 table or of the Epics page. */
-const ROW = ".issue-list .issue-row[data-issue], table.issues tr[data-issue], .epic-row";
+/** A row of an issue list or of the Epics page. */
+const ROW = ".issue-list .issue-row[data-issue], .epic-row";
 /** What Up and Down stop at: the rows, a folded group's button (its rows are not there), and what loads more of them. */
 const STOP = `${ROW}, .issue-list .issue-group[data-folded] .group-toggle, .issue-list .group-more, [data-load-more]`;
-const TITLE = ".row-title > a, .title-cell > a, .epic-title";
+const TITLE = ".row-title > a, .epic-title";
 const CARD = ".board .card[data-issue]";
 
 const all = (root: ParentNode, selector: string) => [...root.querySelectorAll<HTMLElement>(selector)];
@@ -92,7 +92,7 @@ function onBoard(board: HTMLElement, target: Element, way: Way, letter: boolean)
 }
 
 /** The focus is in a list or among the cards: there these letters are keys, not the end of a sentence typed elsewhere. */
-export const inItems = (target: EventTarget | null) => target instanceof Element && target.closest(`.issue-list, table.issues, .epic-rows, ${CARD}`) !== null;
+export const inItems = (target: EventTarget | null) => target instanceof Element && target.closest(`.issue-list, .epic-rows, ${CARD}`) !== null;
 
 /**
  * Follows a key; false when it leads nowhere, and is then left to the browser (an arrow past the last row scrolls the page). The

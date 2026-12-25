@@ -3,7 +3,7 @@
 - Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-11
 - Amended by — ADR 0189 (a backlog drop lands on the drawn line; Save as view… is the foot of View options);
-  ADR 0198 (saved list views are the Issues page's table; the row menu opens property popups)
+  ADR 0198 (saved list views are the Issues page's table; the Table display is gone; the row menu opens property popups)
 
 ## Context
 

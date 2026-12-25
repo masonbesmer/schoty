@@ -45,7 +45,7 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
    does not stretch a row's few properties across the screen. The header's dividers still span the panel; its contents and
    the list share the column's edges, so the row checkbox (shown on hover) lines up with the first toolbar button. Below the
    measure, both sit 16px from the panel's edges (the header's own inset) instead of the page's 2.5rem. Narrow pages match. */
-/* A page of issues says so itself (`data-list` on its section: "rows", or "table" for the wider measure below), so the
+/* A page of issues says so itself (`data-list` on its section: "table", with the wider measure below), so the
    column is there from the first frame and stays through loading, a failure and an empty list; the header never moves. */
 @media (min-width: 651px) {
   section:is(:has(> .view-head ~ :is(.issue-list, .skeleton-rows)), [data-list], .epics-page, .milestones-page) {

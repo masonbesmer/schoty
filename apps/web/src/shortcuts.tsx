@@ -18,10 +18,13 @@ export const shortcutOf = (action: ShortcutAction) => shortcuts.find((item) => i
 /** For `aria-keyshortcuts`, which has no key sequences: single keys only. */
 export const ariaKeys = (action: ShortcutAction) => { const keys = shortcutOf(action); return keys?.length === 1 ? keys[0] : undefined; };
 
-/** Typing in a field, or a dialog, popover or menu that is open, owns the keyboard. */
-function busy(target: EventTarget | null) {
+/**
+ * Typing in a field, or a dialog, popover or menu that is open, owns the keyboard. A row's checkbox takes no text, so the keys that
+ * go from row to row (`moving`) work on it too.
+ */
+export function busy(target: EventTarget | null, moving = false) {
   const element = target instanceof Element ? target : null;
-  if (element?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox']")) return true;
+  if (!(moving && element?.matches(".row-check input")) && element?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox']")) return true;
   // A tooltip (ADR 0092) is a manual popover too, but it never owns the keyboard.
   return document.querySelector("dialog[open], :popover-open:not(.tooltip, .toast), [role='menu']") !== null;
 }
@@ -46,8 +49,9 @@ export function useShortcuts(run: (action: ShortcutAction) => void) {
       // Shift on its way to a capital, or Caps Lock, is no key of its own: G keeps waiting (P03-016).
       if (event.key === "Shift" || event.key === "CapsLock") return;
       const printable = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
-      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || busy(event.target)) { leader = 0; return; }
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) { leader = 0; return; }
       const way = leader ? undefined : wayOf(event);
+      if (busy(event.target, way !== undefined)) { leader = 0; return; }
       const among = way !== undefined && inItems(event.target);
       const sentence = printable && !leader && !among && Date.now() - typed < typingPause;
       if (way && !sentence && followKey(event, way)) { event.preventDefault(); return; }

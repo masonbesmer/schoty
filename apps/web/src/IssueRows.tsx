@@ -61,6 +61,9 @@ const ago = (value: string) => { const text = age(value); return text === "today
 const excerptOf = (issue: Issue) => docText(issue.description).replace(/\s+/gu, " ").trim().slice(0, 400);
 export const categoryLabel: Record<Category, string> = { backlog: "Backlog", todo: "To do", active: "In progress", done: "Done", canceled: "Canceled" };
 
+/** Whether a saved list's Backlog starts folded: only where work to do or in progress stays in view without it. */
+export const foldsBacklog = (categories: readonly (Category | undefined)[]) => categories.some((category) => category === "todo" || category === "active");
+
 /** A status as its category icon, named for assistive tech and the tooltip: the group or column header names it (ADR 0084). */
 export function StatusMark({ status }: { status: WorkflowStatus }) {
   return <span className={`row-status status-${status.category}`} {...tip(status.name)}><StatusIcon category={status.category} /><span className="visually-hidden">{status.name}</span></span>;

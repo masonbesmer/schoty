@@ -12,7 +12,7 @@ import { untouched } from "./conflict.ts";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { approvalsRead, childrenRead } from "./issueReads.ts";
 import { useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
-import { withHeldValue, type Held } from "./fieldSave.ts";
+import { held, heldAs, unheld, withHeld, type Held, type Hold } from "./fieldSave.ts";
 import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
 import { AttachForm, RelationForm } from "./IssueLinks.tsx";
 import { Picker } from "./Picker.tsx";
@@ -70,7 +70,11 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
   const [opened, setOpened] = useState<Opened>();
   const [dialog, setDialog] = useState<Open>();
   const [editing, setEditing] = useState<Editing>();
-  const [held, setHeld] = useState<Held>();
+  const [chosen, setChosen] = useState<Held>({});
+  const hold: Hold = {
+    show: (values) => { setChosen((now) => held(now, values)); }, saved: (values, version) => { setChosen((now) => heldAs(now, values, version)); },
+    refused: (values) => { setChosen((now) => unheld(now, values)); },
+  };
   const popup = useId();
   const button = useRef<HTMLButtonElement>(null);
   const open = (x: number, y: number, origin: Element | null, anchored = false) => {
@@ -118,12 +122,12 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
   const element = issue && <>
     {opened && <IssueActions issue={issue} extra={extra} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }}
       onEdit={(property) => { edit(property, opened.anchored && button.current ? button.current : { x: opened.x, y: opened.y }, opened.origin); }} />}
-    {editing && createPortal(<PropertyPopup key={`${editing.property}:${String(editing.place instanceof HTMLElement)}`} id={popup} issue={withHeldValue(issue, held)} property={editing.property} place={editing.place}
-      returnFocus={() => back(editing.origin, issue.id)} hold={setHeld} onClosed={() => { setEditing(undefined); }} />, document.body)}
+    {editing && createPortal(<PropertyPopup key={`${editing.property}:${String(editing.place instanceof HTMLElement)}`} id={popup} issue={withHeld(issue, chosen)} property={editing.property} place={editing.place}
+      returnFocus={() => back(editing.origin, issue.id)} hold={hold} onClosed={() => { setEditing(undefined); }} />, document.body)}
     {dialog && createPortal(<ActionDialog issue={dialog.issue} kind={dialog.kind} returnFocus={() => back(dialog.origin, dialog.issue.id)}
       onClose={() => { setDialog(undefined); }} />, document.body)}
   </>;
-  return { trigger, element, contextProps, edit, editing: editing?.property, popup, shown: issue && withHeldValue(issue, held) };
+  return { trigger, element, contextProps, edit, editing: editing?.property, popup, shown: issue && withHeld(issue, chosen) };
 }
 
 /** Copies text and announces `done`; the clipboard API exists only on secure origins (https or localhost). */

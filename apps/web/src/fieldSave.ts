@@ -36,6 +36,19 @@ function beside(row: Element): HTMLElement[] {
 }
 
 /**
+ * Where focus goes when the row or card of an issue goes while something of it has the focus: in a list the row that is at the
+ * place then, on a board the card where it is now, else its column. Read before it goes.
+ */
+export function whenGone(id: string): (() => Element | null | undefined)[] {
+  const card = shown(`.board [data-issue="${id}"]`);
+  const heading = card?.closest(".column")?.querySelector("h2, h3");
+  if (card) return [() => document.querySelector(`.board [data-issue="${id}"] .card-link`), () => heading];
+  const row = shown(`.issue-list [data-issue="${id}"]`);
+  const next = row ? beside(row) : [];
+  return [() => next.find((item) => item.isConnected)];
+}
+
+/**
  * Follows an issue through a change made on its card or in its row: call it before the change is sent, and what it returns
  * once the change is saved, with what to say. The words get a sentence more when the issue is then somewhere else or gone, and
  * keyboard focus does not go with a row that leaves: it stays at the place, on the row that is there now, since the next
@@ -70,17 +83,33 @@ export function useSaid(issue: Issue) {
   };
 }
 
-/** A value just chosen, shown until the list has the version that holds it: `version` is known once the change is saved. */
 type Values = { [Field in keyof Issue]?: Issue[Field] | undefined };
-export type Held = { patch: Values; version?: number };
-export const withHeldValue = (issue: Issue, held: Held | undefined): Issue => held && !(held.version !== undefined && issue.version >= held.version) ? { ...issue, ...held.patch } as Issue : issue;
+/** Values just chosen, field by field, shown until the list has the version that holds them: `version` is known once a value is saved. */
+export type Held = Partial<Record<keyof Issue, { value: unknown; version?: number }>>;
+const fieldsOf = (values: Values) => Object.entries(values) as [keyof Issue, unknown][];
+/** Shows these values beside those of other changes still on their way. */
+export const held = (now: Held, values: Values): Held => ({ ...now, ...Object.fromEntries(fieldsOf(values).map(([field, value]) => [field, { value }])) });
+/** They are saved, as `version`. A field that was changed again meanwhile keeps the newer choice. */
+export const heldAs = (now: Held, values: Values, version: number): Held =>
+  ({ ...now, ...Object.fromEntries(fieldsOf(values).filter(([field, value]) => now[field]?.value === value && now[field]).map(([field, value]) => [field, { value, version }])) });
+/** They were not saved: these fields, and no others, go back to what the list has. */
+export const unheld = (now: Held, values: Values): Held => {
+  const refused = new Map(fieldsOf(values));
+  return Object.fromEntries(Object.entries(now).filter(([field, item]) => !(refused.has(field as keyof Issue) && refused.get(field as keyof Issue) === item.value)));
+};
+export const withHeld = (issue: Issue, now: Held): Issue => {
+  const waiting = Object.entries(now).filter(([, { version }]) => version === undefined || issue.version < version);
+  return waiting.length === 0 ? issue : { ...issue, ...Object.fromEntries(waiting.map(([field, { value }]) => [field, value])) };
+};
+/** Keeps the held values of a row or card. */
+export type Hold = { show: (values: Values) => void; saved: (values: Values, version: number) => void; refused: (values: Values) => void };
 
 /**
  * Saves one field of an issue from its card, its row or its menu, with If-Match. `from` is the issue as it was when the
  * choice was offered: someone's change to another field meanwhile is kept, and to the same field is not overwritten, but said
- * with the value it has now (`now`), so choosing again replaces it (P12-006). `hold` gets the value to show until the list has it.
+ * with the value it has now (`now`), so choosing again replaces it (P12-006). `hold` shows the value until the list has it.
  */
-export function useFieldSave(issue: Issue, hold?: (held: Held | undefined) => void) {
+export function useFieldSave(issue: Issue, hold?: Hold) {
   const save = useSave(issue, issue.key);
   const refresh = useRefresh();
   const client = useQueryClient();
@@ -90,20 +119,20 @@ export function useFieldSave(issue: Issue, hold?: (held: Held | undefined) => vo
     what: string; done: string; now?: ((issue: Issue) => string) | undefined; from?: Issue | undefined; shows?: Values | undefined;
   }) => {
     const said = follow();
-    if (shows) hold?.({ patch: shows });
+    if (shows) hold?.show(shows);
     save(patch, from).then((outcome) => {
       if ("saved" in outcome) {
-        if (shows) hold?.({ patch: shows, version: outcome.saved.version });
+        if (shows) hold?.saved(shows, outcome.saved.version);
         void said(done);
         return;
       }
-      hold?.(undefined);
+      if (shows) hold?.refused(shows);
       const latest = client.getQueryData<Issue>(key("issue", issue.key));
       announce(now && latest ? `Someone changed the ${what} of ${issue.key} meanwhile. It is now: ${now(latest)}. Choose again to replace it.`
         : `Someone else changed ${issue.key}, so its ${what} was not saved. What is shown has been refreshed.`, { failure: true });
       void refresh();
     }, (error: unknown) => {
-      hold?.(undefined);
+      if (shows) hold?.refused(shows);
       announce(`Could not save the ${what} of ${issue.key}: ${message(error)}`, { failure: true });
     });
   };

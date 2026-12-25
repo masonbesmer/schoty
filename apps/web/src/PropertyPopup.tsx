@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { useFieldSave, useSaid, type Held } from "./fieldSave.ts";
-import { focusOn, type Target } from "./focus.ts";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useFieldSave, useSaid, whenGone, type Hold } from "./fieldSave.ts";
+import { focusAfter, focusOn, pageHeading, type Target } from "./focus.ts";
 import { priorityLabel, useMilestones, type Issue } from "./issues.ts";
 import { DuePopup } from "./NewIssuePopups.tsx";
 import { Popover } from "./Popover.tsx";
@@ -26,7 +26,7 @@ const WAIT_MS = 350;
  * the statuses are those the issue can go to now.
  */
 export function PropertyPopup({ id, issue: current, property, place, returnFocus, hold, onClosed }: {
-  id: string; issue: Issue; property: Property; place: PopupPlace; returnFocus: Target; hold: (held: Held | undefined) => void; onClosed: () => void;
+  id: string; issue: Issue; property: Property; place: PopupPlace; returnFocus: Target; hold: Hold; onClosed: () => void;
 }) {
   const [issue] = useState(current);
   const [element] = useState(() => place instanceof HTMLElement ? place : undefined);
@@ -41,7 +41,17 @@ export function PropertyPopup({ id, issue: current, property, place, returnFocus
   const [waited, setWaited] = useState(false);
   useEffect(() => { const timer = setTimeout(() => { setWaited(true); }, WAIT_MS); return () => { clearTimeout(timer); }; }, []);
   const open = waited || !(property === "status" ? transitions.isPending : property === "milestone" && naming);
-  const close = () => { focusOn(returnFocus, { preventScroll: true }); document.getElementById(id)?.hidePopover(); };
+  const close = () => {
+    const layer = document.getElementById(id);
+    // Its row went meanwhile and took it along: the focus has gone on from there.
+    if (!layer) return;
+    focusOn(returnFocus, { preventScroll: true });
+    layer.hidePopover();
+  };
+  // The issue left the list or the board while the popup was open (someone else moved it, or a filter): the row is still there
+  // at this moment, so what stands beside it can be found.
+  const { id: gone } = issue;
+  useLayoutEffect(() => () => { if (document.getElementById(id)?.matches(":popover-open")) focusAfter(...whenGone(gone), pageHeading); }, [id, gone]);
   const date = (field: "startDate" | "dueDate", what: string) => (value: string) => {
     if (value !== (issue[field] ?? "")) send({ [field]: { value: value || null } }, { what, from: issue, shows: { [field]: value || undefined },
       done: value ? `Set the ${what} of ${issue.key} to ${formatDay(value)}.` : `Cleared the ${what} of ${issue.key}.`, now: (on) => on[field] ? formatDay(on[field]) : "no date" });
@@ -51,7 +61,8 @@ export function PropertyPopup({ id, issue: current, property, place, returnFocus
       case "status": return <StatusChoices issue={current} onClose={close} onPick={async (run, to) => {
         const follow = said();
         const moved = await run();
-        hold({ patch: { status: moved.status }, version: moved.version });
+        hold.show({ status: moved.status });
+        hold.saved({ status: moved.status }, moved.version);
         close();
         void follow(`Changed the status of ${issue.key} to ${to.name}.`);
       }} />;

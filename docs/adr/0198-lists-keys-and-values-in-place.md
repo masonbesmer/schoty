@@ -18,9 +18,13 @@ phone a card moved only by a dialog, the tenth item of its menu.
 1. **Saved list views, My issues and All issues are the Issues page's table**: the same columns, header row, page column and
    checkbox gutter (empty, since nothing is selected there). A list that may hold several projects has a Project column, which
    goes at 64rem, where the key's prefix still names the project; the other columns go 10rem sooner beside it. A saved list grouped by status
-   starts with Backlog folded, as the page does, unless its first page holds nothing else. The view's columns, custom fields,
-   grouping and sort hold as before. My work and an epic's children keep the rows of ADR 0165. "Table" under View options stays: it
-   shows every chosen column at any width and scrolls sideways, which the list does not.
+   starts with Backlog folded, as the page does, but only when its first page has issues to do or in progress, so that
+   a list never opens with every row folded. The view's columns, custom fields,
+   grouping and sort hold as before. My work and an epic's children keep the rows of ADR 0165.
+   **The "Table" display of ADR 0084 is gone** (the owner, 2026-12-25: remove "Table", "List" stays). It was a choice in the address
+   (`display=table`), never stored with a view, so no view changes: every list view opens as the list, with its columns, sort,
+   grouping and filter, and an address that still says `display=table` opens it too. It was the only thing under a saved list's
+   View options, so that button is gone there; List, Calendar and Timeline beside the name say what is shown.
 2. **Status, priority, start and due date are changed in their cells.** The value is a button that takes exactly the room of its text,
    with a hit area of 24px (44px on touch) behind it, filled only while pointed at or open. It opens the popup of the issue's properties and
    choosing saves. An empty cell shows how to set it while the row has the pointer or the focus, never at rest and
@@ -33,7 +37,8 @@ phone a card moved only by a dialog, the tenth item of its menu.
 5. **What a change says.** The new value shows at once. A message confirms it, and adds where the row went when that is
    another group, a folded one, or out of the list. Focus stays at the place, on the row that is there now, as after
    Move to board: the next thing to do in a list is the next row. When someone changed the same property since the popup opened, theirs
-   stays and the message says what it is; choosing again replaces it. Another field changed meanwhile is no conflict.
+   stays and the message says what it is; choosing again replaces it. Another field changed meanwhile is no conflict; a status
+   change is then sent once more, if the status is still the one it was chosen from. A row that leaves while its popup is open hands the focus on in the same way.
 6. **Arrow keys and J, K, H, L.** Up and Down go from row to row and from card to card; a folded group and a "more" button are
    stops, and Enter works them. Left and Right go to the lane beside, to the card at the same height, past empty lanes; in a table row they go through
    the title and the values that can be changed, and Up and Down then keep to that value (or the checkbox). J and K also enter the list or

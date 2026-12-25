@@ -31,13 +31,28 @@ type IssueTransitions = components["schemas"]["WorkflowTransitionPage"];
 /** A status change: a defined transition, or a direct move to a status (open transitions, ADR 0093). */
 type Move = { transitionId: string } | { toStatus: string };
 
+/**
+ * Sends a status change for the version shown. When the issue has a newer one it is read again, and the change is sent once more
+ * if the status is still the one it was chosen from: something else changed, often by this reader a moment ago. Another status is
+ * someone's choice, and what can follow it is not what was offered.
+ */
+export async function fromSameStatus<T>(issue: Issue, send: (version: number) => Promise<T>, read: () => Promise<Issue>): Promise<T> {
+  try { return await send(issue.version); } catch (error) {
+    if (problemCode(error) !== "stale_version") throw error;
+    const latest = await read();
+    if (latest.status !== issue.status || latest.type !== issue.type) throw error;
+    return send(latest.version);
+  }
+}
+
 /** Runs one transition or direct move and gives the issue as it is then; a workflow rule or a stale version becomes a message that says so. */
 async function transition(workspace: string, issue: Issue, move: Move, warned: boolean, fields?: FieldValues) {
+  const params = { path: { workspace, issue: issue.id } };
   try {
-    return data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
-      params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+    return await fromSameStatus(issue, async (version) => data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
+      params: { ...params, header: { "If-Match": versionTag(version), "Idempotency-Key": requestKey() } },
       body: { ...move, ...(warned && "transitionId" in move && { acknowledgedWarnings: ["blocked"] }), ...(fields && { fields: fieldChanges(fields) }) },
-    }));
+    })), async () => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params })));
   } catch (error) {
     const blocked = blockedMessage(error);
     if (blocked) throw new Error(blocked, { cause: error });
