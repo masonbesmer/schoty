@@ -4772,6 +4772,11 @@ export interface components {
             key: string;
             name: string;
             visibility: components["schemas"]["ProjectVisibility"];
+            /**
+             * Format: uuid
+             * @description Who gets a new issue when its request and template name no assignees (ADR 0204); absent when nobody does. Someone who can no longer be assigned in the project stays here but gets no issues.
+             */
+            defaultAssigneeId?: string;
             /** Format: int64 */
             version: number;
             /** Format: date-time */
@@ -4791,6 +4796,11 @@ export interface components {
         ProjectUpdate: {
             name?: string;
             visibility?: components["schemas"]["ProjectVisibility"];
+            /**
+             * Format: uuid
+             * @description Someone who can be assigned issues in this project (`assignable-users`). Omitted keeps the default assignee; null means none.
+             */
+            defaultAssigneeId?: string | null;
         };
         ProjectGrant: {
             /** Format: uuid */
@@ -6526,6 +6536,7 @@ export interface components {
              */
             dueDate?: string | null;
             description?: components["schemas"]["RichTextDoc"];
+            /** @description Left out, the template's assignees apply, else the project's default assignee (ADR 0204); an empty list assigns nobody. */
             assigneeIds?: components["schemas"]["IssueReferenceIDs"];
             labelIds?: components["schemas"]["IssueReferenceIDs"];
         };

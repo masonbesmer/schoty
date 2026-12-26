@@ -10,7 +10,7 @@ import (
 
 func projectValue(p tenancy.Project) api.Project {
 	return api.Project{Id: p.ID, Slug: p.Slug, Key: p.Key, Name: p.Name,
-		Visibility: api.ProjectVisibility(p.Visibility), Version: p.Version, ArchivedAt: p.ArchivedAt,
+		Visibility: api.ProjectVisibility(p.Visibility), Version: p.Version, ArchivedAt: p.ArchivedAt, DefaultAssigneeId: p.DefaultAssigneeID,
 		Capabilities: api.ProjectCapabilities{Administer: p.Policy.CanAdminister(), MutateIssues: p.Policy.CanMutateIssues(), Comment: p.Policy.CanComment()},
 	}
 }
@@ -79,8 +79,14 @@ func (h *handlers) UpdateProject(ctx context.Context, req api.UpdateProjectReque
 		return api.UpdateProjectdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	input := tenancy.ProjectUpdate{Name: req.Body.Name, Visibility: (*string)(req.Body.Visibility)}
+	// Omitted keeps the default assignee; null clears it (ADR 0204).
+	if user := req.Body.DefaultAssigneeId; user.IsNull() {
+		input.DefaultAssignee = &tenancy.DefaultAssigneeChange{}
+	} else if id, err := user.Get(); err == nil {
+		input.DefaultAssignee = &tenancy.DefaultAssigneeChange{ID: &id}
+	}
 	row, err := h.tenancy.UpdateProject(ctx, p.UserID, req.Workspace, req.Project, tenancyMeta(ctx), input, req.Params.IfMatch)
-	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
+	if code, problem := h.fieldsProblem(ctx, err, "Check the project settings."); code != 0 {
 		return api.UpdateProjectdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err

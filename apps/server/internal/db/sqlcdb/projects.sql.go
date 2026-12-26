@@ -97,7 +97,7 @@ func (q *Queries) InsertProjectGrant(ctx context.Context, arg InsertProjectGrant
 }
 
 const listAssigneeCandidates = `-- name: ListAssigneeCandidates :many
-SELECT m.user_id, u.display_name, m.role, p.workspace_id, p.id, p.key, p.name, p.created_at, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
+SELECT m.user_id, u.display_name, m.role, p.workspace_id, p.id, p.key, p.name, p.created_at, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at, p.default_assignee_id,
   COALESCE(direct.role, '') AS user_grant
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
@@ -159,6 +159,7 @@ func (q *Queries) ListAssigneeCandidates(ctx context.Context, arg ListAssigneeCa
 			&i.Project.Version,
 			&i.Project.DeletedAt,
 			&i.Project.PurgedAt,
+			&i.Project.DefaultAssigneeID,
 			&i.UserGrant,
 		); err != nil {
 			return nil, err
@@ -257,7 +258,7 @@ func (q *Queries) ListGrantableUsers(ctx context.Context, arg ListGrantableUsers
 }
 
 const listNotificationRecipients = `-- name: ListNotificationRecipients :many
-SELECT m.user_id, m.role, u.status = 'active' AS active, u.kind = 'person' AS person, p.workspace_id, p.id, p.key, p.name, p.created_at, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
+SELECT m.user_id, m.role, u.status = 'active' AS active, u.kind = 'person' AS person, p.workspace_id, p.id, p.key, p.name, p.created_at, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at, p.default_assignee_id,
   COALESCE(direct.role, '') AS user_grant,
   EXISTS (SELECT FROM plugin_installs pi WHERE pi.workspace_id = p.workspace_id AND pi.user_id = m.user_id) AS grants_only,
   COALESCE(r.level = 'mute', false)::boolean AS muted, pref.in_app, pref.email, pref.push,
@@ -328,6 +329,7 @@ func (q *Queries) ListNotificationRecipients(ctx context.Context, arg ListNotifi
 			&i.Project.Version,
 			&i.Project.DeletedAt,
 			&i.Project.PurgedAt,
+			&i.Project.DefaultAssigneeID,
 			&i.UserGrant,
 			&i.GrantsOnly,
 			&i.Muted,
@@ -347,7 +349,7 @@ func (q *Queries) ListNotificationRecipients(ctx context.Context, arg ListNotifi
 }
 
 const listProjectAccess = `-- name: ListProjectAccess :many
-SELECT p.workspace_id, p.id, p.key, p.name, p.created_at, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
+SELECT p.workspace_id, p.id, p.key, p.name, p.created_at, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at, p.default_assignee_id,
   COALESCE(direct.role, '') AS user_grant,
   -- A plugin's service identity reaches only projects granted to it directly (ADR 0053).
   EXISTS (SELECT FROM plugin_installs pi WHERE pi.workspace_id = p.workspace_id AND pi.user_id = $1) AS grants_only
@@ -403,6 +405,7 @@ func (q *Queries) ListProjectAccess(ctx context.Context, arg ListProjectAccessPa
 			&i.Project.Version,
 			&i.Project.DeletedAt,
 			&i.Project.PurgedAt,
+			&i.Project.DefaultAssigneeID,
 			&i.UserGrant,
 			&i.GrantsOnly,
 		); err != nil {
@@ -509,7 +512,7 @@ func (q *Queries) RestoreProject(ctx context.Context, arg RestoreProjectParams) 
 const setProjectArchiveState = `-- name: SetProjectArchiveState :one
 UPDATE projects SET archived_at = CASE WHEN $3::boolean THEN statement_timestamp() ELSE NULL END,
   version = version + 1
-WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, key, name, created_at, slug, visibility, archived_at, version, deleted_at, purged_at
+WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, key, name, created_at, slug, visibility, archived_at, version, deleted_at, purged_at, default_assignee_id
 `
 
 type SetProjectArchiveStateParams struct {
@@ -533,6 +536,7 @@ func (q *Queries) SetProjectArchiveState(ctx context.Context, arg SetProjectArch
 		&i.Version,
 		&i.DeletedAt,
 		&i.PurgedAt,
+		&i.DefaultAssigneeID,
 	)
 	return i, err
 }
@@ -586,15 +590,16 @@ func (q *Queries) UpdateProjectGrantRole(ctx context.Context, arg UpdateProjectG
 }
 
 const updateProjectSettings = `-- name: UpdateProjectSettings :one
-UPDATE projects SET name = $3, visibility = $4, version = version + 1
-WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, key, name, created_at, slug, visibility, archived_at, version, deleted_at, purged_at
+UPDATE projects SET name = $3, visibility = $4, default_assignee_id = $5, version = version + 1
+WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, key, name, created_at, slug, visibility, archived_at, version, deleted_at, purged_at, default_assignee_id
 `
 
 type UpdateProjectSettingsParams struct {
-	WorkspaceID uuid.UUID
-	ID          uuid.UUID
-	Name        string
-	Visibility  string
+	WorkspaceID       uuid.UUID
+	ID                uuid.UUID
+	Name              string
+	Visibility        string
+	DefaultAssigneeID *uuid.UUID
 }
 
 func (q *Queries) UpdateProjectSettings(ctx context.Context, arg UpdateProjectSettingsParams) (Project, error) {
@@ -603,6 +608,7 @@ func (q *Queries) UpdateProjectSettings(ctx context.Context, arg UpdateProjectSe
 		arg.ID,
 		arg.Name,
 		arg.Visibility,
+		arg.DefaultAssigneeID,
 	)
 	var i Project
 	err := row.Scan(
@@ -617,6 +623,7 @@ func (q *Queries) UpdateProjectSettings(ctx context.Context, arg UpdateProjectSe
 		&i.Version,
 		&i.DeletedAt,
 		&i.PurgedAt,
+		&i.DefaultAssigneeID,
 	)
 	return i, err
 }

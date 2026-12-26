@@ -175,6 +175,9 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 		if err := m.applyTemplate(ctx, &input); err != nil {
 			return row, p, p.ID, err
 		}
+		if err := m.applyDefaultAssignee(ctx, p, &input.Changes.IssueReferences); err != nil {
+			return row, p, p.ID, err
+		}
 		parent, err := m.parent(ctx, p.ID, input.ParentID)
 		if err != nil {
 			return row, p, p.ID, err

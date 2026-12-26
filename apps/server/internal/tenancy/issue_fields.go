@@ -107,6 +107,25 @@ func (m issueMutation) validateAssignees(ctx context.Context, project uuid.UUID,
 	return nil
 }
 
+func (m issueMutation) assignable(ctx context.Context, project, user uuid.UUID) (bool, error) {
+	found, _, err := m.assignees(ctx, project, uuid.Nil, []uuid.UUID{user}, 1)
+	return len(found) == 1, err
+}
+
+// applyDefaultAssignee gives a new issue to the project's default assignee when neither the request nor its template says
+// who gets it (ADR 0204); an empty list says nobody. Someone who can no longer be assigned is left out: the setting must
+// not stop issues from being made.
+func (m issueMutation) applyDefaultAssignee(ctx context.Context, p Project, refs *IssueReferences) error {
+	if refs.AssigneeIDs != nil || p.DefaultAssigneeID == nil {
+		return nil
+	}
+	ok, err := m.assignable(ctx, p.ID, *p.DefaultAssigneeID)
+	if ok {
+		refs.AssigneeIDs = &[]uuid.UUID{*p.DefaultAssigneeID}
+	}
+	return err
+}
+
 // assignees applies the assignee rule (ADR 0059): active members, not guests and not plugin
 // identities, who can read the project. It returns, in id order after `after`, at most
 // limit of them (only those in ids when ids is not nil) and whether more follow.

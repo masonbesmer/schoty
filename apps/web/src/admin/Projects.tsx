@@ -4,7 +4,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } fro
 import { api, check, data, pages, versionTag } from "../api.ts";
 import { focusOn, focusSoon } from "../focus.ts";
 import { Alert, fieldError, Form, FormError, useSuggested, val } from "../forms.tsx";
-import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
+import { isWorkspaceAdmin, useAssignable, useKey, usePeople, useScope, type Project } from "../issues.ts";
 import { callOff, follow, href, navigate, useRoute } from "../route.ts";
 import { useMembers } from "./Access.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
@@ -56,7 +56,8 @@ function ProjectSettings({ project }: { project: Project }) {
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
   const tag = versionTag(project.version);
-  const edits = useEdits(project.version, { name: project.name, visibility: project.visibility });
+  const settingsOf = (item: Project) => ({ name: item.name, visibility: item.visibility, defaultAssigneeId: item.defaultAssigneeId ?? "" });
+  const edits = useEdits(project.version, settingsOf(project));
   const route = useRoute();
   useLeaveGuard(edits.dirty, { title: "Leave without saving?", detail: `Your changes to ${project.name} are not saved.` },
     (to) => to.workspace === route.workspace && to.settings === route.settings && to.item === route.item);
@@ -64,11 +65,11 @@ function ProjectSettings({ project }: { project: Project }) {
     action.run(async () => {
       const result = await api.PATCH("/workspaces/{workspace}/projects/{project}", {
         params: { path: { workspace, project: project.id }, header: { "If-Match": versionTag(version) } },
-        body: { name: edits.value.name.trim(), visibility: edits.value.visibility },
+        body: { name: edits.value.name.trim(), visibility: edits.value.visibility, defaultAssigneeId: edits.value.defaultAssigneeId || null },
       });
       if (result.response.status === 412) { await refresh(); edits.refused(version, "This project"); return; }
       const saved = data(result);
-      edits.saved(saved.version, { name: saved.name, visibility: saved.visibility });
+      edits.saved(saved.version, settingsOf(saved));
       await refresh();
       announce(`${saved.name} saved.`);
     });
@@ -81,7 +82,9 @@ function ProjectSettings({ project }: { project: Project }) {
         <div className="row">
           <label className="field"><span>Project name</span><input name="name" value={edits.value.name} onChange={(event) => { edits.set({ ...edits.value, name: event.target.value }); }} required maxLength={200} /></label>
           <VisibilityField value={edits.value.visibility} onChange={(visibility) => { edits.set({ ...edits.value, visibility }); }} />
+          <DefaultAssigneeField project={project} value={edits.value.defaultAssigneeId} onChange={(defaultAssigneeId) => { edits.set({ ...edits.value, defaultAssigneeId }); }} />
         </div>
+        <p id="default-assignee-hint" className="hint">New issues go to the default assignee unless someone else, or nobody, is chosen. Imported issues keep the assignees of the file.</p>
         <FormError />
         <Behind edits={edits} what="This project" busy={action.busy} onOverwrite={() => { save(project.version); }} onLoad={edits.load} />
         <button type="submit" disabled={edits.behind}>Save project</button>
@@ -128,6 +131,20 @@ function VisibilityField({ value, onChange }: { value?: Project["visibility"]; o
   // Workspace visibility makes members viewers (ADR 0083): editing needs a project grant (A17-3).
   return <label className="field"><span>Visibility</span><select name="visibility" {...(value ? { value } : { defaultValue: "private" })} onChange={(event) => { onChange?.(event.target.value as Project["visibility"]); }}>
     <option value="private">Private to people with access</option><option value="workspace">Everyone in the workspace can view</option>
+  </select></label>;
+}
+
+/** Who gets the project's new issues when nobody is chosen (ADR 0204): the people who can be assigned in it. */
+function DefaultAssigneeField({ project, value, onChange }: { project: Project; value: string; onChange: (value: string) => void }) {
+  const assignable = useAssignable(project.id);
+  const names = usePeople([project.id]);
+  const people = assignable.data ?? [];
+  // The one who is set stays in the list while the others load, and when they can no longer be assigned: they then get nothing.
+  const missing = value !== "" && !people.some((person) => person.id === value);
+  return <label className="field"><span>Default assignee</span><select name="defaultAssignee" aria-describedby="default-assignee-hint" value={value} onChange={(event) => { onChange(event.target.value); }}>
+    <option value="">No one</option>
+    {missing && <option value={value}>{names.get(value) ?? "Unknown person"}{assignable.data && " (can’t be assigned any more)"}</option>}
+    {people.map((person) => <option key={person.id} value={person.id}>{person.displayName}</option>)}
   </select></label>;
 }
 

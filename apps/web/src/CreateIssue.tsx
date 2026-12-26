@@ -165,7 +165,11 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
   const fieldsChip = useRef<HTMLDivElement>(null);
   const template = templates?.find((item) => item.id === templateId);
   const day = (offset: number | undefined) => offset === undefined ? "" : dateAfter(offset);
-  const { priority, assigneeIds: assignees, labelIds, startDate, dueDate } = { priority: template?.priority ?? "none", assigneeIds: template?.assigneeIds ?? [], labelIds: template?.labelIds ?? [],
+  // Nobody chosen, here or by the template: the project's default assignee gets the issue, if they can still be assigned (ADR 0204).
+  const fallback = people.filter((person) => person.id === project.defaultAssigneeId).map((person) => person.id);
+  const named = own.assigneeIds ?? (template?.assigneeIds.length ? template.assigneeIds : undefined);
+  const assignees = named ?? fallback;
+  const { priority, labelIds, startDate, dueDate } = { priority: template?.priority ?? "none", labelIds: template?.labelIds ?? [],
     startDate: day(template?.startOffsetDays), dueDate: day(template?.dueOffsetDays), ...own };
   const config = types?.find((item) => item.type.key === (template?.type ?? typeKey)) ?? types?.find((item) => item.type.key === "task") ?? types?.[0];
   // The template's field values show in the Fields chip with the user's own over them (P11-003); only fields of the type count.
@@ -203,8 +207,9 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
           // Null keeps a template's date off the issue: its chip was cleared (ADR 0034, P11-002).
           priority, ...((template || startDate) && { startDate: startDate || null }), ...((template || dueDate) && { dueDate: dueDate || null }), ...(milestone && { milestoneId: milestone }),
           ...(!isEmpty(draft.description) && { description: draft.description }),
-          // With a template the lists are always sent: the chips show its values, and an emptied chip wins (ADR 0034, A04-5).
-          ...((template || assignees.length > 0) && { assigneeIds: assignees }), ...((template || labelIds.length > 0) && { labelIds }),
+          // An emptied chip wins over the template's list and the default assignee (ADR 0034, A04-5, ADR 0204). An untouched one
+          // is left out, so that the server gives the issue to the default assignee, also before their name is read here.
+          ...(named && { assigneeIds: named }), ...((template || labelIds.length > 0) && { labelIds }),
         },
       });
       if (!result.response.ok) throw namedFields(new APIError(result.response, result.error), config?.definitions);

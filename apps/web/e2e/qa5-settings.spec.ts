@@ -380,6 +380,44 @@ test("ws 15: a reader is offered nothing the server refuses", async () => {
   expect(refused).toEqual([]);
 });
 
+test("ADR 0204: a project's default assignee gets the issues nobody is chosen for", async () => {
+  await settings();
+  const field = page.getByRole("combobox", { name: "Default assignee", exact: true });
+  await expect(field).toHaveValue("");
+  await expect(field.locator("option")).not.toHaveCount(1);
+  const person = (await field.locator("option").nth(1).textContent()) ?? "";
+  await field.selectOption({ label: person });
+  await page.getByRole("button", { name: "Save project" }).click();
+  await said(`${name} saved.`);
+  await settings();
+  await expect(field.locator("option:checked")).toHaveText(person);
+
+  // The dialog says who gets the issue before it is made; taking them off makes it nobody's.
+  const make = async (title: string, change?: () => Promise<void>) => {
+    await go(page, `project=${id}&tab=issues`);
+    await page.getByRole("button", { name: "New issue", exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: /^New issue/u });
+    await expect(dialog.getByRole("button", { name: /^Assignees/u })).toContainText(person);
+    await change?.();
+    await dialog.getByRole("textbox", { name: "Title" }).fill(title);
+    const made = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/issues"));
+    await dialog.getByRole("button", { name: "Create issue" }).click();
+    return (await (await made).json() as { assigneeIds: string[] }).assigneeIds;
+  };
+  expect(await make(`Default ${run}`)).toHaveLength(1);
+  expect(await make(`Nobody ${run}`, async () => {
+    await page.getByRole("dialog").getByRole("button", { name: /^Assignees/u }).click();
+    await page.getByRole("option", { name: person }).click();
+    await page.keyboard.press("Escape");
+  })).toEqual([]);
+
+  await settings();
+  await field.selectOption("");
+  await page.getByRole("button", { name: "Save project" }).click();
+  await said(`${name} saved.`);
+  expect((await call<{ assigneeIds: string[] }>(page, "POST", `${ws}/issues`, { projectId: id, title: `After ${run}` })).assigneeIds).toEqual([]);
+});
+
 test("P19-003, P19-016: an archived project's settings are read-only, and erasing one asks for its name", async () => {
   await call(page, "POST", `${ws}/projects/${id}/archive`, undefined, await projectTag());
   await settings();

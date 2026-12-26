@@ -524,6 +524,12 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 			case "workspaces":
 				row["slug"], _ = json.Marshal(slug)
 				row["name"], _ = json.Marshal(name)
+			case "projects":
+				// A service identity's placeholder is no member, so it cannot be the default assignee (ADR 0204).
+				var id *string
+				if json.Unmarshal(row["default_assignee_id"], &id) == nil && id != nil && placeholders[*id] {
+					row["default_assignee_id"] = []byte("null")
+				}
 			case "recurrence_rules":
 				row["state"], row["pause_reason"], row["next_date"], row["next_at"] = []byte(`"paused"`), []byte(`"manual"`), []byte("null"), []byte("null")
 			case "dashboards":

@@ -1045,7 +1045,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 		})
 
 	addTool(s, tenancy.ScopeIssuesWrite, &mcp.Tool{Name: "create_issue", Title: "Create issue", Annotations: hints(false, false, true),
-		Description: "Creates an issue in a project through the project's workflow. Retrying with the same idempotencyKey and input returns the original issue. Needs the issues:write scope."},
+		Description: "Creates an issue in a project through the project's workflow. Without assigneeIds it goes to the project's default assignee, if there is one; an empty list assigns nobody. Retrying with the same idempotencyKey and input returns the original issue. Needs the issues:write scope."},
 		map[string]func(*jsonschema.Schema){"title": length(1, 500), "priority": enum(priorities...), "idempotencyKey": pattern(keyPattern), "dueDate": pattern(datePattern)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in createIssueIn) (*mcp.CallToolResult, mcpIssue, error) {
 			ctx, p, err := t.begin(ctx, req, true)

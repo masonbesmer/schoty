@@ -31,7 +31,7 @@ LEFT JOIN notification_preferences pref ON pref.workspace_id = m.workspace_id AN
 WHERE m.workspace_id = sqlc.arg(workspace_id) AND m.user_id = ANY(sqlc.arg(user_ids)::uuid[]);
 
 -- name: UpdateProjectSettings :one
-UPDATE projects SET name = $3, visibility = $4, version = version + 1
+UPDATE projects SET name = $3, visibility = $4, default_assignee_id = sqlc.narg(default_assignee_id), version = version + 1
 WHERE workspace_id = $1 AND id = $2 RETURNING *;
 
 -- name: SetProjectArchiveState :one
