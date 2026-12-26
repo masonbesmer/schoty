@@ -3437,5 +3437,8 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - Contract: `WorkspaceInviteCreated.token` is optional, absent for a caller with an API token. The server embeds the contract (4 more modules in the binary).
 - Fixed on the way: invitations made with an API token are audited with the token's id.
 - Checks: server unit tests and vet; integration tests of `httpserver`, `tenancy`, `identity`, `db` and `api` on PostgreSQL 18, among them a plan-then-code pipeline made and published over MCP, each password-confirmed group for an owner and refused for a member, the closed list, and admission over all 319 operations; typecheck, lint, 519 web unit tests; regenerating changes nothing; licenses.
-- Not run: the browser suite (the changed lines in `v04.spec.ts` are unproven), `task test-mcp-client`, a live Claude Code session. The Swift SDK is not regenerated (freeze).
-- Next: the browser suite; after the upgrade a token with the scope, then the pipeline of a real project by request.
+- Browser suite on this branch, in parts, screenshots not compared: every test passes but `qa5-agents` "a first run can follow CI", which
+  fails the same way on develop 90de30b in the same shortened run ("Agent profile has no access to this project"). `visual` and `qa5-pages` Y1-C1 failed once while other tests
+  loaded the machine and passed when run again.
+- Not run: `task test-mcp-client`, a live Claude Code session. The Swift SDK is not regenerated (freeze).
+- Next: that `qa5-agents` test; after the upgrade a token with the scope, then the pipeline of a real project by request.
