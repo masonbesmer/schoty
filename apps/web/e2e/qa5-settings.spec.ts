@@ -382,7 +382,7 @@ test("ws 15: a reader is offered nothing the server refuses", async () => {
 
 test("ADR 0204: a project's default assignee gets the issues nobody is chosen for", async () => {
   await settings();
-  const field = page.getByLabel("Default assignee", { exact: true });
+  const field = page.getByRole("combobox", { name: "Default assignee", exact: true });
   await expect(field).toHaveValue("");
   await expect(field.locator("option")).not.toHaveCount(1);
   const person = (await field.locator("option").nth(1).textContent()) ?? "";
