@@ -2022,6 +2022,16 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentRun" }
         default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteAgentRun
+      tags: [agents]
+      description: >-
+        Project managers. Deletes a failed or canceled run for good, with its stages, activity, approvals and usage
+        (409 agent_run_state in any other state: cancel it first). What it spent stays in the budgets; its pull request
+        and issue are left alone.
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/agent-runs/{agentRun}/events:
     parameters:
       - { $ref: "#/components/parameters/WorkspaceID" }

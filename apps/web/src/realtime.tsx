@@ -33,6 +33,7 @@ const eventKeys: Record<string, Set<string>> = {
   "project.template_created": new Set(["templates"]), "project.template_updated": new Set(["templates"]), "project.template_deleted": new Set(["templates"]),
   "project.recurrence_created": new Set(["recurrences"]), "project.recurrence_updated": new Set(["recurrences"]), "project.recurrence_deleted": new Set(["recurrences"]),
   "project.recurrence_paused": new Set(["recurrences"]), "project.recurrence_resumed": new Set(["recurrences"]),
+  "project.agent_runs_changed": new Set(["agent-runs", "approvals"]),
   "project.pipelines_changed": new Set(["pipelines", "pipeline-versions"]),
   "project.automations_changed": new Set(["automations"]),
   "workflow.created": new Set(["admin"]), "workflow.draft_updated": new Set(["admin"]), "workflow.draft_cloned": new Set(["admin"]), "workflow.draft_discarded": new Set(["admin"]),

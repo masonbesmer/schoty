@@ -346,6 +346,12 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, workspace, user uuid.UUI
 		}
 		policy, err := deliveryProject(ctx, q, workspace, user, project, current)
 		return policy.CanRead(), err
+	case "project.agent_runs_changed": // a run is gone (ADR 0203), so its project decides who hears of it
+		if event.ResourceType != "project" {
+			return false, nil
+		}
+		policy, err := deliveryProject(ctx, q, workspace, user, event.ResourceID, current)
+		return policy.CanRead(), err
 	case "project.pipelines_changed":
 		if event.ResourceType != "project" {
 			return false, nil

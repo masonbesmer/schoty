@@ -108,6 +108,13 @@ func loadRun(ctx context.Context, q *tenantTx, workspace, id uuid.UUID, lock boo
 
 // runChanged audits an action on a run and tells readers of its project to refetch it.
 func runChanged(ctx context.Context, q *tenantTx, actor *uuid.UUID, meta AuditMeta, workspace, run uuid.UUID, action string, details map[string]any) error {
+	if err := runAudited(ctx, q, actor, meta, workspace, run, action, details); err != nil {
+		return err
+	}
+	return q.writer.Append(ctx, q.tx, appendEvent(workspace, "agent_run.changed", "agent_run", run))
+}
+
+func runAudited(ctx context.Context, q *tenantTx, actor *uuid.UUID, meta AuditMeta, workspace, run uuid.UUID, action string, details map[string]any) error {
 	raw := []byte("{}")
 	if details != nil {
 		raw, _ = json.Marshal(details)
@@ -115,10 +122,7 @@ func runChanged(ctx context.Context, q *tenantTx, actor *uuid.UUID, meta AuditMe
 	target, resource := run.String(), "agent_run"
 	row := sqlcdb.InsertAuditParams{ActorUserID: actor, WorkspaceID: &workspace, Action: action, TargetType: &resource, TargetID: &target, Details: raw}
 	meta.apply(&row)
-	if err := q.InsertAudit(ctx, row); err != nil {
-		return err
-	}
-	return q.writer.Append(ctx, q.tx, appendEvent(workspace, "agent_run.changed", "agent_run", run))
+	return q.InsertAudit(ctx, row)
 }
 
 // moveRun changes a run's state along the state machine. Ending a run settles or releases
@@ -787,6 +791,39 @@ func (s *Service) CancelAgentRun(ctx context.Context, actor, workspace, id uuid.
 		return err
 	})
 	return out, err
+}
+
+// DeleteAgentRun removes a failed or canceled run and everything stored under it (ADR 0203). Its reservation was settled
+// when it ended, so what it spent still counts. The audit log keeps what the run was.
+func (s *Service) DeleteAgentRun(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta) error {
+	return s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		r, err := loadRun(ctx, q, workspace, id, true)
+		if err != nil {
+			return err
+		}
+		p, err := getProject(ctx, q, actor, workspace, r.ProjectID, current.policy())
+		if err != nil {
+			return err
+		}
+		if !p.Policy.CanAdminister() {
+			return ErrForbidden
+		}
+		if r.State != agentrun.Failed && r.State != agentrun.Canceled {
+			return ErrAgentRunState
+		}
+		var deleted bool
+		if err := q.tx.QueryRow(ctx, `SELECT delete_agent_run($1, $2)`, workspace, id).Scan(&deleted); err != nil {
+			return err
+		} else if !deleted {
+			return ErrAgentRunState
+		}
+		details := map[string]any{"state": r.State, "issueId": r.IssueID, "projectId": r.ProjectID, "agentProfileId": r.ProfileID, "requestedBy": r.RequestedBy}
+		if err := runAudited(ctx, q, &actor, meta, workspace, id, "agent_run.deleted", details); err != nil {
+			return err
+		}
+		// Not agent_run.changed: who may receive that is read from the run.
+		return q.writer.Append(ctx, q.tx, appendEvent(workspace, "project.agent_runs_changed", "project", r.ProjectID))
+	})
 }
 
 // RequeueAgentRun puts a failed or unknown run back in the queue under a new fence. The

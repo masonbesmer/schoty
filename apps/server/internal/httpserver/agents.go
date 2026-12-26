@@ -346,6 +346,14 @@ func (h *handlers) ListAgentRunEvents(ctx context.Context, req api.ListAgentRunE
 	})
 }
 
+func (h *handlers) DeleteAgentRun(ctx context.Context, req api.DeleteAgentRunRequestObject) (api.DeleteAgentRunResponseObject, error) {
+	return agentCall(h, ctx, anyPrincipal, func(user uuid.UUID) (api.DeleteAgentRunResponseObject, error) {
+		return api.DeleteAgentRun204Response{}, h.tenancy.DeleteAgentRun(ctx, user, req.Workspace, req.AgentRun, tenancyMeta(ctx))
+	}, func(c int, pb api.Problem) api.DeleteAgentRunResponseObject {
+		return api.DeleteAgentRundefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
 func (h *handlers) CancelAgentRun(ctx context.Context, req api.CancelAgentRunRequestObject) (api.CancelAgentRunResponseObject, error) {
 	return agentCall(h, ctx, anyPrincipal, func(user uuid.UUID) (api.CancelAgentRunResponseObject, error) {
 		v, err := h.tenancy.CancelAgentRun(ctx, user, req.Workspace, req.AgentRun, tenancyMeta(ctx))

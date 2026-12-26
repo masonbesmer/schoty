@@ -1689,7 +1689,8 @@ export interface paths {
         get: operations["getAgentRun"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** @description Project managers. Deletes a failed or canceled run for good, with its stages, activity, approvals and usage (409 agent_run_state in any other state: cancel it first). What it spent stays in the budgets; its pull request and issue are left alone. */
+        delete: operations["deleteAgentRun"];
         options?: never;
         head?: never;
         patch?: never;
@@ -11223,6 +11224,28 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AgentRun"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

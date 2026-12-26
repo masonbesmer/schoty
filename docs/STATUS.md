@@ -3466,3 +3466,9 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   (the `smoke` job is not the slowest). The browser suite is SHOT-3.
 - Checks: `go vet` (with and without `-tags integration`) and `go test -short` for server and adapter; the integration suite three
   times with the template (twice plain, once with `-race`) and once without; `task test-agent`; actionlint on `ci.yml`; CI run above.
+
+### 2026-12-26: failed and canceled agent runs can be deleted (ADR 0203)
+- Asked by the owner: a failed run stayed under Needs attention for good. `DELETE …/agent-runs/{agentRun}`, project managers, failed or canceled runs only
+  (migration 00201); Delete on the run's page and in the issue's Agent runs, which asks first. Spending stays in the budgets; the audit log keeps the deletion.
+- Checks: server unit tests, vet; integration tests of `httpserver`, `outbox` and `db`; typecheck, lint, 520 web unit tests; the browser spec `qa5-agents`.
+- Next: the operator's review of ADR 0203.

@@ -175,6 +175,17 @@ test("P23-008, P23-017: a run that waits for its start approval needs attention,
   await page.getByRole("button", { name: /^Cancel run of/u }).click();
   await dialog.getByRole("button", { name: "Cancel run", exact: true }).click();
   await expect(page.locator(".run-outcome")).toContainText("Canceled");
+
+  // ADR 0203: a canceled run can be deleted, which asks first and goes back to the list without it.
+  await page.getByRole("button", { name: /^Delete run of/u }).click();
+  const remove = page.getByRole("dialog", { name: `Delete the run of Tidy ${run} on ${issue.key}?` });
+  if (process.env.SCHOTY_E2E_SHOTS) await page.screenshot({ path: `${process.env.SCHOTY_E2E_SHOTS}/delete.png` });
+  await remove.getByRole("button", { name: "Keep it" }).click();
+  await expect(page.locator(".run-outcome")).toContainText("Canceled");
+  await page.getByRole("button", { name: /^Delete run of/u }).click();
+  await remove.getByRole("button", { name: "Delete run", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Agent runs" })).toBeAttached();
+  await expect(page.locator(".run-row").filter({ hasText: issue.key })).toHaveCount(0);
 });
 
 test("P04-002, P04-018: Mark all read marks the kind shown, and a run of notifications is one request", async ({ page, browser }) => {

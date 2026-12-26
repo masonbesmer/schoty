@@ -330,3 +330,8 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 
 - **Server/web now:** `POST …/agent-runs/{agentRun}/follow-ups`, `AgentRun.followUpOf`, `instructions` and `followCi`, `followCi` when queueing a run; 409 `no_pull_request` and `pull_request_closed`.
 - **iOS needs:** regenerate the Swift SDK; optional: "Fix pull request" on a run and the instructions on the run's page.
+
+## 2026-12-26 — Deleting agent runs (ADR 0203)
+
+- **Server/web now:** `DELETE …/agent-runs/{agentRun}` for failed and canceled runs; event `project.agent_runs_changed`.
+- **iOS needs:** read a project's runs again on that event; optional: Delete on a failed or canceled run.
