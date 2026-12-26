@@ -945,17 +945,18 @@ type PluginInstall struct {
 }
 
 type Project struct {
-	WorkspaceID uuid.UUID
-	ID          uuid.UUID
-	Key         string
-	Name        string
-	CreatedAt   time.Time
-	Slug        string
-	Visibility  string
-	ArchivedAt  *time.Time
-	Version     int64
-	DeletedAt   *time.Time
-	PurgedAt    *time.Time
+	WorkspaceID       uuid.UUID
+	ID                uuid.UUID
+	Key               string
+	Name              string
+	CreatedAt         time.Time
+	Slug              string
+	Visibility        string
+	ArchivedAt        *time.Time
+	Version           int64
+	DeletedAt         *time.Time
+	PurgedAt          *time.Time
+	DefaultAssigneeID *uuid.UUID
 }
 
 type ProjectCounter struct {

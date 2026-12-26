@@ -44,7 +44,11 @@ type ProjectCreate struct {
 
 type ProjectUpdate struct {
 	Name, Visibility *string
+	// DefaultAssignee, if set, replaces the default assignee; nil inside means none (ADR 0204).
+	DefaultAssignee *DefaultAssigneeChange
 }
+
+type DefaultAssigneeChange struct{ ID *uuid.UUID }
 
 func (s *Service) ListProjects(ctx context.Context, actor, workspace uuid.UUID, cursor *string, limit int32, includeArchived bool) (ProjectPage, error) {
 	after, err := pageStart(cursor, limit)
@@ -141,10 +145,10 @@ func (s *Service) UpdateProject(ctx context.Context, actor, workspace, project u
 		if err := manageProject(current, tag); err != nil {
 			return err
 		}
-		if input.Name == nil && input.Visibility == nil {
+		if input.Name == nil && input.Visibility == nil && input.DefaultAssignee == nil {
 			return ErrEmptyProjectPatch
 		}
-		name, visibility := current.Name, current.Visibility
+		name, visibility, assignee := current.Name, current.Visibility, current.DefaultAssigneeID
 		if input.Name != nil {
 			var err error
 			name, err = normalizeName(*input.Name, current.Name)
@@ -158,19 +162,35 @@ func (s *Service) UpdateProject(ctx context.Context, actor, workspace, project u
 				return ErrInvalidVisibility
 			}
 		}
+		if input.DefaultAssignee != nil {
+			assignee = input.DefaultAssignee.ID
+		}
+		reassigned := !sameID(assignee, current.DefaultAssigneeID)
 		result = current
-		if name == current.Name && visibility == current.Visibility {
+		if name == current.Name && visibility == current.Visibility && !reassigned {
 			return nil
 		}
-		row, err := q.UpdateProjectSettings(ctx, sqlcdb.UpdateProjectSettingsParams{WorkspaceID: workspace, ID: project, Name: name, Visibility: visibility})
+		row, err := q.UpdateProjectSettings(ctx, sqlcdb.UpdateProjectSettingsParams{WorkspaceID: workspace, ID: project, Name: name, Visibility: visibility, DefaultAssigneeID: assignee})
 		if err != nil {
-			return err
+			return defaultAssigneeError(err)
+		}
+		if reassigned && assignee != nil {
+			// After the update, so that a visibility changed with it counts; an error undoes both.
+			m := issueMutation{q: q, actor: actor, workspace: workspace}
+			if ok, err := m.assignable(ctx, project, *assignee); err != nil {
+				return err
+			} else if !ok {
+				return errDefaultAssignee
+			}
 		}
 		result.Project = row
 		result.Policy.WorkspaceVisible = visibility == workspaceProject
 		details := map[string]any{"name": name != current.Name}
 		if visibility != current.Visibility {
 			details["visibility"] = map[string]string{"from": current.Visibility, "to": visibility}
+		}
+		if reassigned {
+			details["defaultAssignee"] = map[string]*uuid.UUID{"from": current.DefaultAssigneeID, "to": assignee}
 		}
 		return recordDetails(ctx, q, actor, meta, workspace, "project.updated", "project", project, &row.Version, details)
 	})
@@ -241,6 +261,17 @@ func manageProject(p Project, tag *string) error {
 
 func validVisibility(v string) bool {
 	return v == privateProject || v == workspaceProject
+}
+
+var errDefaultAssignee = IssueFieldError{Field: "defaultAssigneeId", Code: "invalid_assignee", Message: "Choose someone who can be assigned issues in this project."}
+
+// defaultAssigneeError names the field when the person is no member of the workspace at all.
+func defaultAssigneeError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "projects_default_assignee_fkey" {
+		return errDefaultAssignee
+	}
+	return err
 }
 
 func projectCreateError(err error) error {

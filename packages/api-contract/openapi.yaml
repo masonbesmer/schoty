@@ -6674,6 +6674,12 @@ components:
         key: { type: string, pattern: '^[A-Z][A-Z0-9]{1,9}$' }
         name: { type: string, minLength: 1, maxLength: 200 }
         visibility: { $ref: "#/components/schemas/ProjectVisibility" }
+        defaultAssigneeId:
+          type: string
+          format: uuid
+          description: >-
+            Who gets a new issue when its request and template name no assignees (ADR 0204); absent when nobody does. Someone
+            who can no longer be assigned in the project stays here but gets no issues.
         version: { type: integer, format: int64 }
         archivedAt: { type: string, format: date-time }
         capabilities: { $ref: "#/components/schemas/ProjectCapabilities" }
@@ -6696,6 +6702,10 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
         visibility: { $ref: "#/components/schemas/ProjectVisibility" }
+        defaultAssigneeId:
+          description: Someone who can be assigned issues in this project (`assignable-users`). Omitted keeps the default assignee; null means none.
+          type: [string, "null"]
+          format: uuid
     ProjectGrant:
       type: object
       required: [id, userId, role]
@@ -8669,7 +8679,9 @@ components:
           format: date
           description: From 1900 to 2200. Left out, the template's due date applies; null means no due date whatever the template says.
         description: { $ref: "#/components/schemas/RichTextDoc" }
-        assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
+        assigneeIds:
+          allOf: [{ $ref: "#/components/schemas/IssueReferenceIDs" }]
+          description: Left out, the template's assignees apply, else the project's default assignee (ADR 0204); an empty list assigns nobody.
         labelIds: { $ref: "#/components/schemas/IssueReferenceIDs" }
     IssueMove:
       type: object

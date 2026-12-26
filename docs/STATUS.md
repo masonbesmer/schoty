@@ -3472,3 +3472,10 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   (migration 00201); Delete on the run's page and in the issue's Agent runs, which asks first. Spending stays in the budgets; the audit log keeps the deletion.
 - Checks: server unit tests, vet; integration tests of `httpserver`, `outbox` and `db`; typecheck, lint, 520 web unit tests; the browser spec `qa5-agents`.
 - Next: the operator's review of ADR 0203.
+
+### 2026-12-26: a project's default assignee (ADR 0204)
+- Asked by the owner: new issues should be theirs, set per project. `projects.default_assignee_id` (migration 00202), `defaultAssigneeId` in `Project` and `ProjectUpdate`;
+  Default assignee in the project's General settings and in the New issue dialog's Assignees chip. The server applies it to every issue whose request and template name
+  nobody (web, API, MCP, rules, recurrences); CSV imports keep the file's assignees.
+- Checks: server vet, unit and integration tests (new `TestProjectDefaultAssignee`, `TestDefaultAssigneeImport`); typecheck, lint, 520 web unit tests; a journey in the browser spec `qa5-settings`.
+- Next: the operator's review of ADR 0204.

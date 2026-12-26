@@ -335,3 +335,8 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 
 - **Server/web now:** `DELETE …/agent-runs/{agentRun}` for failed and canceled runs; event `project.agent_runs_changed`.
 - **iOS needs:** read a project's runs again on that event; optional: Delete on a failed or canceled run.
+
+## 2026-12-26 — A project's default assignee (ADR 0204)
+
+- **Server/web now:** `Project.defaultAssigneeId`, also in `ProjectUpdate` (null clears it). An issue made without `assigneeIds` goes to that person; an empty list means nobody.
+- **iOS needs:** show the default in New issue and send an empty list when it is taken off; optional: the setting in the project's settings.

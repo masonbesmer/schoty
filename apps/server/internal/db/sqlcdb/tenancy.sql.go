@@ -45,7 +45,7 @@ func (q *Queries) CompleteWorkspaceInvite(ctx context.Context, arg CompleteWorks
 
 const createProject = `-- name: CreateProject :one
 INSERT INTO projects (workspace_id, slug, key, name, visibility)
-VALUES ($1, $2, $3, $4, $5) RETURNING workspace_id, id, key, name, created_at, slug, visibility, archived_at, version, deleted_at, purged_at
+VALUES ($1, $2, $3, $4, $5) RETURNING workspace_id, id, key, name, created_at, slug, visibility, archived_at, version, deleted_at, purged_at, default_assignee_id
 `
 
 type CreateProjectParams struct {
@@ -77,6 +77,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.Version,
 		&i.DeletedAt,
 		&i.PurgedAt,
+		&i.DefaultAssigneeID,
 	)
 	return i, err
 }

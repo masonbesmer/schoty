@@ -72,6 +72,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | Agents, approvals, inbox | ADR 0194 (amends ADR 0045, 0046, 0056, 0162, 0167, 0178): requests in order of expiry, the lost run as a warning, a graph only where stages depend on each other | Accepted 2026-12-24 (QA and design pass; not reviewed by the operator yet) |
 | Accessibility modes | ADR 0195 (amends ADR 0169, 0170): the new page's name is read out, 44px touch areas, forced colours, heading levels, focus after slow actions | Accepted 2026-12-24 (QA and design pass; not reviewed by the operator yet) |
 | Dialog buttons, keys in the palette, relation titles | ADR 0196 (amends ADR 0088, 0089, 0169, 0175, 0187): every dialog ends at the right, Cancel then the action; a typed key opens its issue; a relation shows its title | Accepted 2026-12-25 (operator's answers; details not reviewed by the operator yet) |
+| A project's default assignee | ADR 0204 (amends ADR 0034, 0059): a project setting the server applies to new issues that name nobody | Accepted 2026-12-26 (asked for by the operator; details not reviewed by the operator yet) |
 
 ## Critical proofs of concept (do not treat as done)
 1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.
