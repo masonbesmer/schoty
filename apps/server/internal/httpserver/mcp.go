@@ -45,8 +45,9 @@ const (
 type mcpCallerKey struct{}
 
 type mcpCaller struct {
-	p    identity.Principal
-	meta identity.Meta
+	p     identity.Principal
+	meta  identity.Meta
+	token string // the request's bearer token, for the settings tools' own REST requests
 }
 
 // mcpSessions remembers which token (by SHA-256) opened each session, to cap open
@@ -118,7 +119,7 @@ type mcpTools struct {
 
 func mcpHandler(h *handlers) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: "schoty", Version: h.Version}, &mcp.ServerOptions{
-		Instructions: "Schoty issues and agent runs in the token's workspace." + mcpUntrusted,
+		Instructions: "Schoty issues, agent runs and settings in the token's workspace." + mcpUntrusted,
 		// tools/list depends on the token (ADR 0098), so no shared cache may keep it (QA A11-3).
 		SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) { c.CacheScope = "private" },
 	})
@@ -149,7 +150,7 @@ func mcpHandler(h *handlers) http.Handler {
 		}
 		// UserID binds an MCP session to the token that opened it.
 		return &auth.TokenInfo{Scopes: p.Scopes, UserID: p.TokenID.String(),
-			Extra: map[string]any{"caller": mcpCaller{p: p, meta: metaFrom(r.Context())}}}, nil
+			Extra: map[string]any{"caller": mcpCaller{p: p, meta: metaFrom(r.Context()), token: token}}}, nil
 	}
 	// New sessions are rate-limited and capped per token; the session id the SDK returns
 	// is remembered with the token that opened it.
@@ -369,7 +370,8 @@ func (t *mcpTools) begin(ctx context.Context, req *mcp.CallToolRequest, write bo
 // --- schemas ---
 
 var mcpTypeSchemas = map[reflect.Type]*jsonschema.Schema{
-	reflect.TypeFor[uuid.UUID](): {Type: "string", Format: "uuid"},
+	reflect.TypeFor[uuid.UUID]():       {Type: "string", Format: "uuid"},
+	reflect.TypeFor[json.RawMessage](): {}, // any JSON
 }
 
 func schemaFor[T any](patch func(map[string]*jsonschema.Schema)) *jsonschema.Schema {
@@ -847,6 +849,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 	s := mcpRegistry{Server: server, uuidArgs: map[string][]string{}, scopes: map[string]string{}}
 	t.scopes = s.scopes
 	defer server.AddReceivingMiddleware(checkUUIDs(s.uuidArgs), explainArguments, t.listCallable)
+	t.registerSettings(s)
 	addTool(s, tenancy.ScopeIssuesRead, &mcp.Tool{Name: "list_projects", Title: "List projects", Annotations: hints(true, false, true),
 		Description: "Lists the projects the token's user can read. Needs the issues:read scope."},
 		nil, func(ctx context.Context, req *mcp.CallToolRequest, in listProjectsIn) (*mcp.CallToolResult, listProjectsOut, error) {

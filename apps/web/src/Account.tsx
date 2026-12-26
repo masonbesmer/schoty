@@ -422,13 +422,13 @@ function APITokens({ workspaces }: { workspaces: Workspace[] }) {
   const name = workspaces.find((item) => item.id === workspace)?.name ?? "";
   return <section className="panel" aria-labelledby="api-tokens-title">
     <h2 id="api-tokens-title">API tokens</h2>
-    <p>A personal token acts as you in one workspace, limited to its scopes. It cannot change your account or workspace settings.</p>
+    <p>A personal token acts as you in one workspace, limited to its scopes. It cannot change your account, and it changes workspace settings only with the scope for them.</p>
     {workspaces.length === 0 && <p className="notice">You are in no workspace yet. Join or <a href="#new-workspace">create one</a> to make a token for it.</p>}
     {workspaces.length > 1 && <label className="field"><span>Workspace</span>
       <select value={workspace} onChange={(event) => { setWorkspace(event.target.value); }}>
         {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>}
-    {workspace && <Tokens key={workspace} owner={name} load={load}
+    {workspace && <Tokens key={workspace} owner={name} personal load={load}
       create={async (body: TokenInput) => data(await api.POST("/workspaces/{workspace}/me/api-tokens", { params: { path: { workspace } }, body }))}
       revoke={async (token) => { check(await api.DELETE("/workspaces/{workspace}/me/api-tokens/{token}", { params: { path: { workspace, token } } })); }} />}
   </section>;

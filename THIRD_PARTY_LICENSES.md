@@ -18,8 +18,10 @@ Not listed: the runtime base image `gcr.io/distroless/static-debian13` (Debian p
 | github.com/coreos/go-oidc/v3 | v3.21.0 | Apache-2.0 | https://pkg.go.dev/github.com/coreos/go-oidc/v3@v3.21.0 |
 | github.com/dustin/go-humanize | v1.1.0 | MIT | https://pkg.go.dev/github.com/dustin/go-humanize@v1.1.0 |
 | github.com/fxamacker/cbor/v2 | v2.9.4 | MIT | https://pkg.go.dev/github.com/fxamacker/cbor/v2@v2.9.4 |
+| github.com/getkin/kin-openapi | v0.153.0 | MIT | https://pkg.go.dev/github.com/getkin/kin-openapi@v0.153.0 |
 | github.com/go-chi/chi/v5 | v5.5.0 | MIT | https://pkg.go.dev/github.com/go-chi/chi/v5@v5.5.0 |
 | github.com/go-jose/go-jose/v4 | v4.1.9 | Apache-2.0 | https://pkg.go.dev/github.com/go-jose/go-jose/v4@v4.1.9 |
+| github.com/go-openapi/jsonpointer | v1.0.2 | Apache-2.0 | https://pkg.go.dev/github.com/go-openapi/jsonpointer@v1.0.2 |
 | github.com/go-viper/mapstructure/v2 | v2.5.0 | MIT | https://pkg.go.dev/github.com/go-viper/mapstructure/v2@v2.5.0 |
 | github.com/go-webauthn/webauthn | v0.18.2 | BSD-3-Clause | https://pkg.go.dev/github.com/go-webauthn/webauthn@v0.18.2 |
 | github.com/go-webauthn/x | v0.3.1 | BSD-3-Clause | https://pkg.go.dev/github.com/go-webauthn/x@v0.3.1 |
@@ -54,6 +56,7 @@ Not listed: the runtime base image `gcr.io/distroless/static-debian13` (Debian p
 | github.com/riverqueue/river/rivershared | v0.51.2 | MPL-2.0 | https://pkg.go.dev/github.com/riverqueue/river/rivershared@v0.51.2 |
 | github.com/riverqueue/river/rivertype | v0.51.2 | MPL-2.0 | https://pkg.go.dev/github.com/riverqueue/river/rivertype@v0.51.2 |
 | github.com/rs/xid | v1.6.0 | MIT | https://pkg.go.dev/github.com/rs/xid@v1.6.0 |
+| github.com/santhosh-tekuri/jsonschema/v6 | v6.0.3 | Apache-2.0 | https://pkg.go.dev/github.com/santhosh-tekuri/jsonschema/v6@v6.0.3 |
 | github.com/segmentio/asm | v1.2.1 | MIT | https://pkg.go.dev/github.com/segmentio/asm@v1.2.1 |
 | github.com/segmentio/encoding | v0.5.4 | MIT | https://pkg.go.dev/github.com/segmentio/encoding@v0.5.4 |
 | github.com/tidwall/gjson | v1.20.0 | MIT | https://pkg.go.dev/github.com/tidwall/gjson@v1.20.0 |
@@ -66,6 +69,7 @@ Not listed: the runtime base image `gcr.io/distroless/static-debian13` (Debian p
 | github.com/zeebo/xxh3 | v1.1.0 | BSD-2-Clause | https://pkg.go.dev/github.com/zeebo/xxh3@v1.1.0 |
 | go.uber.org/multierr | v1.11.0 | MIT | https://pkg.go.dev/go.uber.org/multierr@v1.11.0 |
 | go.yaml.in/yaml/v3 | v3.0.6 | Apache-2.0 AND MIT | https://pkg.go.dev/go.yaml.in/yaml/v3@v3.0.6 |
+| go.yaml.in/yaml/v4 | v4.0.0 | Apache-2.0 | https://pkg.go.dev/go.yaml.in/yaml/v4@v4.0.0 |
 | golang.org/x/crypto | v0.60.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/crypto@v0.60.0 |
 | golang.org/x/image | v0.48.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/image@v0.48.0 |
 | golang.org/x/net | v0.64.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/net@v0.64.0 |

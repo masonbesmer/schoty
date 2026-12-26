@@ -4581,7 +4581,8 @@ export interface components {
         };
         WorkspaceInviteCreated: {
             invite: components["schemas"]["WorkspaceInvite"];
-            token: string;
+            /** @description The one-time token. Absent for a caller with an API token (ADR 0201), which gets no secret; renew the invitation in a signed-in session to get one. */
+            token?: string;
         };
         WorkspaceInviteRedeem: {
             token: string;
@@ -5085,8 +5086,11 @@ export interface components {
         PluginIssueLinkList: {
             items: components["schemas"]["PluginIssueLink"][];
         };
-        /** @enum {string} */
-        APITokenScope: "issues:read" | "issues:write" | "agent" | "mcp";
+        /**
+         * @description `settings` reads and changes the workspace's settings with exactly the role and project permissions of the person whose token it is (ADR 0201). Only a person's own token can have it; service identities and plugins cannot.
+         * @enum {string}
+         */
+        APITokenScope: "issues:read" | "issues:write" | "agent" | "mcp" | "settings";
         APIToken: {
             /** Format: uuid */
             id: string;

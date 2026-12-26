@@ -28,6 +28,7 @@ const scopes: { id: Scope; label: string }[] = [
   { id: "issues:write", label: "Create and edit issues, transitions and comments" },
   { id: "agent", label: "Agent protocol" },
   { id: "mcp", label: "MCP server" },
+  { id: "settings", label: "Read and change workspace settings, members and roles included" },
 ];
 const lifetimes = [30, 90, 365];
 const mcpURL = `${window.location.origin}/mcp`;
@@ -44,10 +45,10 @@ function Expiry({ token }: { token: Token }) {
 /**
  * API tokens of one owner: list, create (secret shown once) and revoke. load must keep its
  * identity while the owner stays the same. Tokens that no longer work are out of the way until asked for: they can't be
- * removed, and the audit log has them too.
+ * removed, and the audit log has them too. Only a person's own tokens can have the settings scope (ADR 0201).
  */
-export function Tokens({ owner, load, create, revoke }: {
-  owner: string; load: () => Promise<Token[]>; create: (input: TokenInput) => Promise<TokenCreated>; revoke: (id: string) => Promise<void>;
+export function Tokens({ owner, personal = false, load, create, revoke }: {
+  owner: string; personal?: boolean; load: () => Promise<Token[]>; create: (input: TokenInput) => Promise<TokenCreated>; revoke: (id: string) => Promise<void>;
 }) {
   const action = useAdminAction();
   const id = useId();
@@ -124,9 +125,10 @@ export function Tokens({ owner, load, create, revoke }: {
       <fieldset ref={scopesField} aria-describedby={`${id}-scopes`}>
         <legend>Scopes</legend>
         <p id={`${id}-scopes`} className="muted">A token can only use the operations its scopes allow.</p>
-        <div className="check-row">{scopes.map((scope) => <label key={scope.id} className="check">
+        <div className="check-row">{scopes.filter((scope) => personal || scope.id !== "settings").map((scope) => <label key={scope.id} className="check">
           <input type="checkbox" name="scope" value={scope.id} defaultChecked={scope.id === "issues:read"} /> <span>{scope.label} (<code>{scope.id}</code>)</span>
         </label>)}</div>
+        {personal && <p className="muted">With <code>settings</code>, whoever has the token can change everything in the workspace’s settings that you can, without your password. Tokens, passwords, secrets, stored credentials and deleting the workspace stay out of its reach.</p>}
         <p className="muted">MCP clients connect to <code>{mcpURL}</code> with a token that has <code>mcp</code> plus the scopes its tools need. The token is a secret wherever it is stored; for Claude Code, keep it in the <code>SCHOTY_MCP_TOKEN</code> environment variable and add this to the project’s <code>.mcp.json</code>:</p>
         <code className="command">{mcpConfig(mcpURL)}</code>
       </fieldset>

@@ -17,6 +17,15 @@ var (
 	ErrInviteCredentials = errors.New("identity: supply account details only when signed out")
 )
 
+// inviteMeta is what the audit log keeps of the request, the API token that made it included.
+func inviteMeta(m Meta, p Principal) tenancy.AuditMeta {
+	meta := tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID}
+	if p.TokenID != uuid.Nil {
+		meta.TokenID = &p.TokenID
+	}
+	return meta
+}
+
 func (s *Service) CreateWorkspaceInvite(ctx context.Context, m Meta, p Principal, workspace uuid.UUID, email, role string) (tenancy.Invite, string, error) {
 	if err := s.RequireRecentAuth(p); err != nil {
 		return tenancy.Invite{}, "", err
@@ -31,7 +40,7 @@ func (s *Service) CreateWorkspaceInvite(ctx context.Context, m Meta, p Principal
 	token, hash := NewSecret()
 	invite, err := s.tenant.CreateWorkspaceInvite(ctx, sqlcdb.InsertWorkspaceInviteParams{
 		WorkspaceID: workspace, TokenHash: hash, EmailNormalized: normalized, Role: role, CreatedBy: p.UserID, ExpiresAt: s.now().Add(InviteTTL),
-	}, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID})
+	}, inviteMeta(m, p))
 	if err != nil {
 		return tenancy.Invite{}, "", err
 	}
@@ -50,7 +59,7 @@ func (s *Service) RenewWorkspaceInvite(ctx context.Context, m Meta, p Principal,
 	token, hash := NewSecret()
 	renewed, err := s.tenant.RenewWorkspaceInvite(ctx, invite, sqlcdb.InsertWorkspaceInviteParams{
 		WorkspaceID: workspace, TokenHash: hash, CreatedBy: p.UserID, ExpiresAt: s.now().Add(InviteTTL),
-	}, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID})
+	}, inviteMeta(m, p))
 	if err != nil {
 		return tenancy.Invite{}, "", err
 	}
