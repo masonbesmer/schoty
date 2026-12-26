@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
 )
 
 const testPassword = "correct horse battery staple"
@@ -38,9 +39,9 @@ func check(t *testing.T, err error) {
 	}
 }
 
-func runQueue(t *testing.T, d *dbtest.DB) {
+func runQueue(t *testing.T, d *dbtest.DB, register ...func(*river.Config)) {
 	t.Helper()
-	queue, err := outbox.NewQueue(d.App, slog.New(slog.DiscardHandler))
+	queue, err := outbox.NewQueue(d.App, slog.New(slog.DiscardHandler), register...)
 	check(t, err)
 	check(t, queue.Start(t.Context()))
 	t.Cleanup(func() {
@@ -103,6 +104,7 @@ func recipient(p identity.Principal) outbox.Recipient {
 }
 
 func TestOutboxProductionWriteRollsBackWithRiverJob(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ids := identity.New(d.App)
 	ctx := t.Context()
@@ -161,6 +163,7 @@ func appendProjectEvent(t *testing.T, d *dbtest.DB, workspace, project uuid.UUID
 }
 
 func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ws := bootstrap(t, d, identity.New(d.App))
@@ -169,7 +172,10 @@ func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
 	// PostgreSQL fails just one dispatch. The River job must transition to retryable
 	// and recover automatically once the staging write can succeed.
 	check(t, exec(ctx, d, fmt.Sprintf("ALTER TABLE outbox_dispatches ADD CONSTRAINT block_early_test CHECK (event_seq <> %d)", earlySeq)))
-	runQueue(t, d)
+	// Test-only retry delay (ADR 0202): River's default waits 1 s, then 16 s. It must stay above
+	// River's 5 s scheduler interval, below which a failed job is made available at once instead
+	// of retryable, the state this test waits for.
+	runQueue(t, d, func(c *river.Config) { c.RetryPolicy = fixedRetry(5500 * time.Millisecond) })
 	var attempt int
 	waitFor(t, "failed River attempt and a later committed event", func() bool {
 		var state string
@@ -220,6 +226,11 @@ func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
 	}
 }
 
+// fixedRetry retries every failed job after the same delay.
+type fixedRetry time.Duration
+
+func (f fixedRetry) NextRetry(*rivertype.JobRow) time.Time { return time.Now().Add(time.Duration(f)) }
+
 func collect(t *testing.T, d *dbtest.DB, workspace uuid.UUID, target outbox.Recipient, after int64) (int64, []outbox.Event, error) {
 	t.Helper()
 	var events []outbox.Event
@@ -235,6 +246,7 @@ func containsID(events []outbox.Event, id uuid.UUID) bool {
 }
 
 func TestOutboxDeliveryRechecksGrantMembershipAndSession(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -320,6 +332,7 @@ func TestOutboxDeliveryRechecksGrantMembershipAndSession(t *testing.T) {
 }
 
 func TestOutboxDeliveryChecksNativeCredentialDeadline(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -359,6 +372,7 @@ func TestOutboxDeliveryChecksNativeCredentialDeadline(t *testing.T) {
 }
 
 func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -451,6 +465,7 @@ func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
 }
 
 func TestRelationOutboxRedactsBothEndpointsAfterMoveAndRevocation(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -536,6 +551,7 @@ func TestRelationOutboxRedactsBothEndpointsAfterMoveAndRevocation(t *testing.T) 
 // V4-8 L8: workspace.agent_profiles_changed reaches only members who may list agent
 // profiles, never guests.
 func TestAgentProfilesEventSkipsGuests(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -577,6 +593,7 @@ func TestAgentProfilesEventSkipsGuests(t *testing.T) {
 }
 
 func TestDashboardEventFollowsScope(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -649,6 +666,7 @@ func TestDashboardEventFollowsScope(t *testing.T) {
 // Publication events reach workspace owners and admins and whoever may publish in the
 // project under the current setting (V6-1).
 func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ids := identity.New(d.App)
@@ -729,6 +747,7 @@ func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
 // QA A13-2: a deleted workspace's dispatch jobs finish at once instead of being retried, and
 // restoring the workspace stages the events they left unstaged, in order.
 func TestDeletedWorkspaceDispatchFinishesAndRestoreStages(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ws := bootstrap(t, d, identity.New(d.App))

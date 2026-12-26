@@ -64,6 +64,7 @@ func leafID(path string) string {
 }
 
 func TestTwoWorkspacePermissionMatrix(t *testing.T) {
+	t.Parallel()
 	db, owner, a, b, _ := bootMembershipServer(t)
 	admin, _ := registerWorkspaceMember(t, owner, a, "workspace-admin@example.com", "admin")
 	creator, creatorID := registerWorkspaceMember(t, owner, a, "creator@example.com", "admin")
@@ -251,6 +252,7 @@ func TestTwoWorkspacePermissionMatrix(t *testing.T) {
 }
 
 func TestProjectArchiveRestoreAndConcurrentPreconditions(t *testing.T) {
+	t.Parallel()
 	db, owner, workspace, _, _ := bootMembershipServer(t)
 	project := createProjectFixture(t, owner, workspace, "engine", "ENG", "Engine")
 	ctx := context.Background()

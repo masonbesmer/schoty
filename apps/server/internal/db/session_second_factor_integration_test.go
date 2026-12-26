@@ -17,6 +17,7 @@ import (
 // V9-5a: migration 00051 backfills sessions.second_factor only where it is provable (a
 // passkey sign-in, or a second-factor step in the audit trail of the same user), and rolls back.
 func TestSessionSecondFactorMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

@@ -19,6 +19,7 @@ import (
 )
 
 func TestTenantAccessSchemaRejectsCrossWorkspaceRelationships(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	f := seed(t, d)
 	ctx := context.Background()
@@ -67,6 +68,7 @@ func TestTenantAccessSchemaRejectsCrossWorkspaceRelationships(t *testing.T) {
 }
 
 func TestWorkspaceAccessMigrationPreservesExistingProjects(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := context.Background()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)
@@ -111,6 +113,7 @@ func TestWorkspaceAccessMigrationPreservesExistingProjects(t *testing.T) {
 }
 
 func TestWorkspaceInviteMigrationPreservesPendingInstanceInvites(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := context.Background()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)
@@ -148,6 +151,7 @@ func TestWorkspaceInviteMigrationPreservesPendingInstanceInvites(t *testing.T) {
 }
 
 func TestOutboxDispatchMigrationStagesExistingEvents(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)
@@ -191,6 +195,7 @@ func TestOutboxDispatchMigrationStagesExistingEvents(t *testing.T) {
 }
 
 func TestInstanceIdentitySurvivesMigrationAndSetup(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)
@@ -227,6 +232,7 @@ func TestInstanceIdentitySurvivesMigrationAndSetup(t *testing.T) {
 }
 
 func TestIssueFoundationUpgradeBackfillsKeysAndCounters(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)
@@ -291,6 +297,7 @@ func TestIssueFoundationUpgradeBackfillsKeysAndCounters(t *testing.T) {
 }
 
 func TestCustomFieldMigrationBackfillsTenantIssueTypes(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)
@@ -337,6 +344,7 @@ func TestCustomFieldMigrationBackfillsTenantIssueTypes(t *testing.T) {
 }
 
 func TestIssueGraphMigrationPreservesIssuesAndConstrainsReferences(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)
@@ -394,6 +402,7 @@ func TestIssueGraphMigrationPreservesIssuesAndConstrainsReferences(t *testing.T)
 }
 
 func TestSearchMigrationBackfillsAuthoredTextAndPreservesLegacyViews(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)
@@ -468,6 +477,7 @@ func TestSearchMigrationBackfillsAuthoredTextAndPreservesLegacyViews(t *testing.
 }
 
 func TestBoardMigrationKeepsProofRanksAndRollsBack(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)
@@ -524,6 +534,7 @@ func TestBoardMigrationKeepsProofRanksAndRollsBack(t *testing.T) {
 // V4-8 L6: rolling back service identities leaves service users without memberships or
 // grants, so after the next upgrade they are not disabled persons holding roles.
 func TestServiceIdentityRollbackRemovesServiceUsersAccess(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	f := seed(t, d)

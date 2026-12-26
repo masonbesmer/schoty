@@ -17,6 +17,7 @@ func titles(v any) []string {
 }
 
 func TestPersonalDashboard(t *testing.T) {
+	t.Parallel()
 	_, owner, a, b, _ := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")

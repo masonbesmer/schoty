@@ -167,6 +167,7 @@ func lastDelivery(t *testing.T, d *dbtest.DB) string {
 // identity, signed IDs-only webhooks with retry and dedup, SSRF policy, disable and
 // uninstall, links, isolation and audit.
 func TestPlugins(t *testing.T) {
+	t.Parallel()
 	recv := startReceiver(t)
 	cfg := pluginConfig(recv, "127.0.0.1")
 	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{Plugins: cfg})
@@ -627,6 +628,7 @@ func fmtJSON(v any) string {
 
 // Without the instance master key no secret can be sealed, so installs are refused.
 func TestPluginsNeedMasterKey(t *testing.T) {
+	t.Parallel()
 	recv := startReceiver(t)
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	manifest := testManifest(recv.URL+"/hook", []string{"issues:read"}, nil)
@@ -640,6 +642,7 @@ func TestPluginsNeedMasterKey(t *testing.T) {
 
 // A manifest without events installs (it may subscribe to none, ADR 0053) instead of a 500.
 func TestPluginInstallWithoutEvents(t *testing.T) {
+	t.Parallel()
 	recv := startReceiver(t)
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Plugins: pluginConfig(recv, "127.0.0.1")})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
@@ -655,6 +658,7 @@ func TestPluginInstallWithoutEvents(t *testing.T) {
 // delivery for each of 4 installs, every delivery completes promptly instead of every job
 // holding a connection for its lock while it waits for another.
 func TestPluginWebhooksSmallPool(t *testing.T) {
+	t.Parallel()
 	recv := startReceiver(t)
 	cfg := pluginConfig(recv, "127.0.0.1")
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Plugins: cfg})
@@ -704,6 +708,7 @@ func TestPluginWebhooksSmallPool(t *testing.T) {
 // caused; beyond 1,000 unfinished deliveries an install's events are recorded dropped
 // with reason backlog_full, without a job, and audited at most once an hour.
 func TestPluginWebhookBacklog(t *testing.T) {
+	t.Parallel()
 	recv := startReceiver(t)
 	cfg := pluginConfig(recv, "127.0.0.1")
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Plugins: cfg})
@@ -762,6 +767,7 @@ func TestPluginWebhookBacklog(t *testing.T) {
 // A plugin installed for an earlier API version cannot be enabled again (ADR 0083, ADR 0182): it calls an API
 // path that is gone, and must be installed again with an apiVersion 4 manifest.
 func TestPluginBuiltForAnEarlierAPICannotBeEnabled(t *testing.T) {
+	t.Parallel()
 	recv := startReceiver(t)
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Plugins: pluginConfig(recv, "127.0.0.1")})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")

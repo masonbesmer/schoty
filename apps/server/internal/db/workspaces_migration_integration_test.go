@@ -18,6 +18,7 @@ import (
 // Migration 00060 (ADR 0083) renames organizations to workspaces and rewrites the stored
 // values that named them; data written before it survives under the new names.
 func TestWorkspacesMigrationRenamesStoredValues(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

@@ -33,6 +33,7 @@ func code(t *testing.T, secretB32 string, at time.Time) string {
 }
 
 func TestTOTPLifecycle(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := context.Background()
 	offset := time.Duration(0)

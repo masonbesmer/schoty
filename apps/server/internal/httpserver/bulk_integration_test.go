@@ -18,6 +18,7 @@ func bulkResults(t *testing.T, body map[string]any) map[string]map[string]any {
 }
 
 func TestBulkEdit(t *testing.T) {
+	t.Parallel()
 	_, owner, a, b, ownerID := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")

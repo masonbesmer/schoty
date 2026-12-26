@@ -91,6 +91,7 @@ func runRetention(t *testing.T, store backup.Store) {
 }
 
 func TestScheduledJobLocalRetention(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := backup.OpenStore(backup.StoreConfig{Target: dir})
 	if err != nil {
@@ -109,6 +110,7 @@ func TestScheduledJobLocalRetention(t *testing.T) {
 }
 
 func TestScheduledJobS3Retention(t *testing.T) {
+	t.Parallel()
 	store, err := backup.OpenStore(s3Config(t))
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +122,7 @@ func TestScheduledJobS3Retention(t *testing.T) {
 // target never held (restored from another installation), is noted and no longer counts
 // as the last successful backup.
 func TestRunsNoteMissingArchives(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	store, err := backup.OpenStore(backup.StoreConfig{Target: t.TempDir()})
@@ -174,6 +177,7 @@ func TestRunsNoteMissingArchives(t *testing.T) {
 // archives are not in this target, so they do not count, and the first tick takes the
 // day's backup (A12-2, ADR 0116).
 func TestRestoredRunsDoNotFillTheScheduledSlot(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	store, err := backup.OpenStore(backup.StoreConfig{Target: t.TempDir()})

@@ -21,6 +21,7 @@ import (
 // registered GitHub App installed on that repository only: app.json with appId and
 // installationId, and key.pem).
 func TestGitHubLive(t *testing.T) {
+	t.Parallel()
 	repoName := os.Getenv("SCHOTY_LIVE_GITHUB_REPO")
 	if repoName == "" {
 		t.Fatal("set SCHOTY_LIVE_GITHUB_REPO")

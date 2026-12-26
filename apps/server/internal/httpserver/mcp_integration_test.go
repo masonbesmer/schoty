@@ -127,6 +127,7 @@ func serviceToken(t *testing.T, owner *client, workspace, bot string, scopes []s
 
 // The MCP endpoint (V4-4, ADR 0047) through the SDK client over the full handler.
 func TestMCPServer(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{})
 	srv := owner.srv
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
@@ -373,6 +374,7 @@ func TestMCPServer(t *testing.T) {
 
 // The agent protocol through MCP with an agent profile's token (ADR 0046).
 func TestMCPAgentProtocol(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	botID, _ := agentToken(t, owner, workspace, "Triager", []string{"agent"}, eng)
@@ -477,6 +479,7 @@ func TestMCPAgentProtocol(t *testing.T) {
 // MCP review fixes (ADR 0047): session caps and rates per token, a proxied public Host on
 // loopback, and get_issue reading only the latest comments.
 func TestMCPSessionLimits(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	srv := owner.srv
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
@@ -556,6 +559,7 @@ func TestMCPSessionLimits(t *testing.T) {
 // What get_issue reads, update_issue writes back unchanged: formatting, mentions and issue
 // references survive, and literal Markdown characters gain no escapes (QA A11-1, ADR 0140).
 func TestMCPDescriptionRoundTrip(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, ownerID := bootServer(t, httpserver.Deps{})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	bot, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": "Assistant"}, "", "")

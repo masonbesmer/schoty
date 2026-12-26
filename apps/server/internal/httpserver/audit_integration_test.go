@@ -16,6 +16,7 @@ import (
 )
 
 func TestAuditViewer(t *testing.T) {
+	t.Parallel()
 	d, owner, a, b, ownerID := bootServer(t, httpserver.Deps{})
 	ctx := context.Background()
 	workspaceA, workspaceB := strings.TrimPrefix(a, "/api/v4/workspaces/"), strings.TrimPrefix(b, "/api/v4/workspaces/")
@@ -312,6 +313,7 @@ func TestAuditViewer(t *testing.T) {
 // lost which grant, the visibility change, and the project's key and name for archive,
 // delete, undelete and purge; undeleting is not logged as unarchiving.
 func TestAuditDetailsOfAccessChanges(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, _ := bootServer(t, httpserver.Deps{})
 	ctx := t.Context()
 	_, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")

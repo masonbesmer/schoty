@@ -32,6 +32,7 @@ func kinds(items []map[string]any) []string {
 }
 
 func TestNotifications(t *testing.T) {
+	t.Parallel()
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	_, owner, a, b, ownerID := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 300 * time.Millisecond})

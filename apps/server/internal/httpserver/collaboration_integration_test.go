@@ -37,6 +37,7 @@ func paragraph(nodes ...fieldObject) fieldObject {
 func richText(text string) fieldObject { return fieldObject{"type": "text", "text": text} }
 
 func TestIssueCommentsRichTextActivity(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, otherWorkspace, ownerID := bootMembershipServer(t)
 	guest, guestID := registerWorkspaceMember(t, owner, workspace, "guest@example.test", "guest")
 	viewer, viewerID := registerWorkspaceMember(t, owner, workspace, "viewer@example.test", "member")
@@ -158,6 +159,7 @@ func downloadFixture(t *testing.T, c *client, path string, want int) (http.Heade
 }
 
 func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
+	t.Parallel()
 	const payloadSize = 1200000
 	storage, err := attachment.Open(t.TempDir(), payloadSize, 2*payloadSize-1)
 	if err != nil {
@@ -334,6 +336,7 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 // Unfinished reservations are capped per uploader, and uploads are rate limited per
 // caller, both with a 429 problem (V9 FS-3).
 func TestAttachmentReservationAndUploadLimits(t *testing.T) {
+	t.Parallel()
 	storage, err := attachment.Open(t.TempDir(), 1<<20, 1<<30)
 	if err != nil {
 		t.Fatal(err)

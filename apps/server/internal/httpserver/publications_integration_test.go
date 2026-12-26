@@ -70,6 +70,7 @@ func publicTitles(body map[string]any) []string {
 }
 
 func TestPublicBoards(t *testing.T) {
+	t.Parallel()
 	logs := &lockedBuffer{}
 	loopback := []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
 	storage, err := attachment.Open(t.TempDir(), 1<<20, 10<<20)

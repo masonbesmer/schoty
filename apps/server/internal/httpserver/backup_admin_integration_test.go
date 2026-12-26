@@ -39,6 +39,7 @@ func backupAdminRequest(t *testing.T, c *client, want int, method, path, body st
 }
 
 func TestBackupAdministration(t *testing.T) {
+	t.Parallel()
 	files := t.TempDir()
 	storage, err := attachment.Open(files, 1<<20, 8<<20)
 	if err != nil {
@@ -184,6 +185,7 @@ func TestBackupAdministration(t *testing.T) {
 // (V6-7 F3). Automation rules are disabled, pending email dropped and outbound jobs
 // deleted (V9 FS-2).
 func TestRestoreClosesActiveBackupRuns(t *testing.T) {
+	t.Parallel()
 	f := seedBackupFixture(t)
 	// A plugin with a pending delivery and a live publication, through a server that
 	// allows both on the same database.
@@ -317,6 +319,7 @@ func rewriteManifest(t *testing.T, archive []byte, edit func(map[string]any)) []
 // The manifest is authenticated with the master key: a modified manifest is rejected,
 // and an archive without the MAC restores only when explicitly allowed.
 func TestRestoreChecksManifestAuthentication(t *testing.T) {
+	t.Parallel()
 	f := seedBackupFixture(t)
 	archive, _ := createArchive(t, f.source())
 	restore := func(b []byte, allow bool) error {

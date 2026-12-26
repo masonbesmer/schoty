@@ -281,7 +281,9 @@ func TestMain(m *testing.M) {
 	env.gatedPipeline, env.plainPipeline = publish("Implement with approval", true), publish("Implement", false)
 
 	env.agentBin = filepath.Join(tmp, "schoty-agent")
-	build := exec.Command("go", "build", "-o", env.agentBin, ".")
+	// The test-only tag lowers the start-timeout floor to 2 s (ADR 0202), so
+	// TestSelfHostedSessionThatNeverStarts waits seconds, not a minute.
+	build := exec.Command("go", "build", "-tags", "schoty_test_short_timeouts", "-o", env.agentBin, ".")
 	build.Stdout, build.Stderr = os.Stderr, os.Stderr
 	must(build.Run())
 	code = m.Run()
@@ -1287,16 +1289,16 @@ echo '{"ok":true,"session_id":"session_01NS","url":"https://claude.ai/code/sessi
 `), 0o755))
 		cfg["executor"] = "self_hosted"
 		cfg["selfHosted"] = map[string]any{"environment": testPool, "organization": testOrg, "model": "claude-opus-5-5", "claude": dispatcher,
-			"callbackListen": callback, "jwksUrl": is.srv.URL, "startTimeoutSeconds": 60}
+			"callbackListen": callback, "jwksUrl": is.srv.URL, "startTimeoutSeconds": 3}
 	})
 	j.start()
-	j.wait(150 * time.Second)
+	j.wait(90 * time.Second)
 	if r := j.runState(); r["state"] != "failed" {
 		t.Fatalf("run: %v", r)
 	}
 	var saw bool
 	for _, e := range j.events() {
-		saw = saw || strings.Contains(fmt.Sprint(e["message"]), "did not start within 1m0s")
+		saw = saw || strings.Contains(fmt.Sprint(e["message"]), "did not start within 3s")
 	}
 	if !saw {
 		t.Fatalf("events: %v", j.events())

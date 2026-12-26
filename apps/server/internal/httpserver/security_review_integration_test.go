@@ -9,6 +9,7 @@ import (
 // Security review (2026-12-02): admin account actions need a recent sign-in, and a
 // password reset ends every other way back into the account.
 func TestAdminActionsAndResetHardening(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	_, memberID := registerWorkspaceMember(t, owner, workspace, "target@example.com", "member")
 
@@ -46,6 +47,7 @@ func TestAdminActionsAndResetHardening(t *testing.T) {
 
 // Users see and remove their own single sign-on link; unlinking needs a recent sign-in.
 func TestSSOLinkVisibleAndRemovable(t *testing.T) {
+	t.Parallel()
 	d, owner, _, _, ownerID := bootMembershipServer(t)
 	if out, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/me/sso", nil, nil); out["linked"] != false {
 		t.Fatalf("initial: %v", out)
@@ -71,6 +73,7 @@ func TestSSOLinkVisibleAndRemovable(t *testing.T) {
 
 // A guest without any project grant does not see workspace label names.
 func TestGuestWithoutProjectsSeesNoWorkspaceLabels(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	issueRequest(t, owner, 201, "POST", workspace+"/labels", map[string]string{"name": "Acquisition-target"}, "", "")
 	guest, _ := registerWorkspaceMember(t, owner, workspace, "guest@example.com", "guest")

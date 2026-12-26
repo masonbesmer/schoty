@@ -16,6 +16,7 @@ import (
 // ADR 0201: existing tokens keep their scopes; going back takes the settings scope away and removes a token that had
 // nothing else.
 func TestSettingsTokenScopeMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

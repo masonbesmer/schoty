@@ -88,6 +88,7 @@ func createIssue(ctx context.Context, tx pgx.Tx, workspace, project uuid.UUID, t
 }
 
 func TestCrossWorkspaceForeignKeyRejected(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	f := seed(t, d)
 	// Owner bypasses RLS: the composite FK alone must reject workspace B pointing at workspace A's project.
@@ -99,6 +100,7 @@ func TestCrossWorkspaceForeignKeyRejected(t *testing.T) {
 }
 
 func TestRowLevelSecurityScopesAndDoesNotLeakAcrossPooledConns(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	f := seed(t, d)
 	ctx := context.Background()
@@ -165,6 +167,7 @@ type dispatchOutboxArgs struct{ Seq int64 }
 func (dispatchOutboxArgs) Kind() string { return "outbox_dispatch" }
 
 func TestRollbackEmitsNoEventsOrJobs(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	f := seed(t, d)
 	ctx := context.Background()
@@ -218,6 +221,7 @@ func TestRollbackEmitsNoEventsOrJobs(t *testing.T) {
 }
 
 func TestConcurrentKeyAllocationIsUnique(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	f := seed(t, d)
 	ctx := context.Background()
@@ -253,6 +257,7 @@ func TestConcurrentKeyAllocationIsUnique(t *testing.T) {
 // Concurrent "insert after card X" on one board: the view row lock serializes rank
 // computation, so every key is unique and the final order is consistent.
 func TestConcurrentRankInsertsUnique(t *testing.T) {
+	// Serial (ADR 0202): contends on row locks on purpose.
 	d := dbtest.New(t)
 	f := seed(t, d)
 	ctx := context.Background()
@@ -320,6 +325,7 @@ func TestConcurrentRankInsertsUnique(t *testing.T) {
 
 // Perf smoke (not a benchmark gate): 10k issues, RLS-scoped first page p95.
 func TestPerfSmokeListPage(t *testing.T) {
+	// Serial (ADR 0202): asserts a p95 latency.
 	if testing.Short() {
 		t.Skip("perf smoke")
 	}

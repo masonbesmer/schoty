@@ -20,6 +20,7 @@ import (
 
 // ADR 0082: permanent purge of a deleted project and a deleted workspace, their rows and files.
 func TestPurgeDeletedProjectAndWorkspace(t *testing.T) {
+	t.Parallel()
 	f := seedBackupFixture(t)
 	d, owner, ctx := f.d, f.owner, t.Context()
 	workspace := f.issuePath[:strings.Index(f.issuePath, "/issues/")]

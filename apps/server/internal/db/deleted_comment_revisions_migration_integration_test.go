@@ -18,6 +18,7 @@ import (
 // ADR 0173: migration 00142 blanks the revisions of comments deleted before it and leaves every other
 // revision as it was, and its Down takes only the grant back.
 func TestDeletedCommentRevisionsMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

@@ -11,6 +11,7 @@ import (
 // ADR 0179 (P18-003, P18-004): a transition says which field or how many approvals it still needs, before and after it is
 // tried, and `to` gives the way to a status through the defined transitions, or what stops the caller on it.
 func TestUnmetRulesAndTransitionRoute(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "unm", "UNM", "Unmet")
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
@@ -103,6 +104,7 @@ func TestUnmetRulesAndTransitionRoute(t *testing.T) {
 
 // ADR 0179 (P18-012): a published workflow's draft can be discarded by its administrators; one never published keeps it.
 func TestDiscardWorkflowDraft(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("done", "done")}

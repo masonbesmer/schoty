@@ -23,6 +23,7 @@ func createGraphIssue(t *testing.T, owner *client, workspace, project, title str
 }
 
 func TestConcurrentIssueParentAndBlockerCycles(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")
 	var issues []string
@@ -92,6 +93,7 @@ func TestConcurrentIssueParentAndBlockerCycles(t *testing.T) {
 }
 
 func TestIssueParentRulesAndLifecycle(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
 	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")
 	target := createProjectFixture(t, owner, workspace, "product", "PROD", "Product")
@@ -188,6 +190,7 @@ func TestIssueParentRulesAndLifecycle(t *testing.T) {
 }
 
 func TestInaccessibleIssueRelationRedaction(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
 	project := createProjectFixture(t, owner, workspace, "visible", "VIS", "Visible")
@@ -292,6 +295,7 @@ func TestInaccessibleIssueRelationRedaction(t *testing.T) {
 
 // Cards and rows mark an issue blocked only by an open, live blocker the reader can read (ADR 0074).
 func TestIssueBlockedFlag(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "blocked@example.test", "member")
 	project := createProjectFixture(t, owner, workspace, "visible", "VIS", "Visible")

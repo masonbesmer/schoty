@@ -12,6 +12,7 @@ import (
 // ADR 0111 (A17-16): issue.updated activity entries list what the edit changed, with values only
 // where they are not content; the audit details name the fields.
 func TestIssueActivityChanges(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
 	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")

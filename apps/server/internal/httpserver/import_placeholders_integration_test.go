@@ -24,6 +24,7 @@ func slugOf(t *testing.T, c *client, workspace string) string {
 // those: not while another copy stands, not one somebody took into use, not one with access elsewhere, and never
 // an ordinary account, disabled or not.
 func TestPurgeImportPlaceholders(t *testing.T) {
+	t.Parallel()
 	storage, err := attachment.Open(t.TempDir(), 1<<20, 8<<20)
 	if err != nil {
 		t.Fatal(err)

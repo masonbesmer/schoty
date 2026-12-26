@@ -12,6 +12,7 @@ import (
 
 // QA A17-4: custom field values come in through CSV import and bulk edit, and saved list views keep custom field columns.
 func TestCustomFieldsInCSVImportBulkEditAndViews(t *testing.T) {
+	t.Parallel()
 	_, owner, a, b, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	writer, writerID := registerWorkspaceMember(t, owner, a, "writer@example.test", "member")
 	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")

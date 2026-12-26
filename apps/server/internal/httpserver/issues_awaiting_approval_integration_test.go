@@ -11,6 +11,7 @@ import (
 // approval: an outgoing defined transition with an approvals rule the caller's role counts for,
 // fewer approvals than it needs, not yet approved by the caller.
 func TestIssuesAwaitingApproval(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, workspaceB, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")

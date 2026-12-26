@@ -12,6 +12,7 @@ import (
 // workspace's people; a guest reads only their own. Disabled accounts are listed as inactive and
 // keep their assignments and person-field values.
 func TestWorkspacePeople(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, otherWorkspace, ownerID := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	guest, guestID := registerWorkspaceMember(t, owner, workspace, "guest@example.test", "guest")

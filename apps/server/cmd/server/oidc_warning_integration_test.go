@@ -15,6 +15,7 @@ import (
 // A13-3: the server warns at start when accounts are linked to an identity provider but
 // single sign-on is not configured, and stays quiet otherwise.
 func TestWarnOIDCUnconfigured(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	logged := func(cfg *config.Config) string {
 		var buf bytes.Buffer

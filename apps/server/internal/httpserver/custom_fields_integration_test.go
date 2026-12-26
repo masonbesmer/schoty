@@ -59,6 +59,7 @@ func filterIssueFixture(t *testing.T, actor *client, workspace, project, field, 
 }
 
 func TestTypedCustomFieldsValidationAndBindings(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, otherWorkspace, ownerID := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	_, outsiderID := registerWorkspaceMember(t, owner, otherWorkspace, "outsider@example.test", "member")
@@ -147,6 +148,7 @@ func TestTypedCustomFieldsValidationAndBindings(t *testing.T) {
 }
 
 func TestTypedCustomFieldsFilteringAndDeactivation(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, otherWorkspace, ownerID := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "viewer@example.test", "member")
 	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")
@@ -230,6 +232,7 @@ func TestTypedCustomFieldsFilteringAndDeactivation(t *testing.T) {
 }
 
 func TestCustomFieldMigrationPreviewAndMappings(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")
 	scoreDef := fieldObject{"name": "Score", "kind": "integer", "active": true}

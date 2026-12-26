@@ -19,6 +19,7 @@ import (
 // the todo, active and done statuses of the Task type's workflow. Down soft-deletes the
 // boards it cannot express and drops the column.
 func TestProjectViewsMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

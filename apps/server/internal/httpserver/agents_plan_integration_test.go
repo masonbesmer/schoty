@@ -14,6 +14,7 @@ import (
 // ADR 0078: a plan stage, a person's approval of the plan as the gate of the stages that
 // need it, and out-of-plan permission requests.
 func TestAgentPlanApproval(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
 	dev, devID := registerWorkspaceMember(t, owner, workspace, "dev@example.com", "member")

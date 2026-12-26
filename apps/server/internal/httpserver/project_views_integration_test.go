@@ -45,6 +45,7 @@ func viewInput(view fieldObject) fieldObject {
 // ADR 0083: every project gets a default board in its creation transaction; it cannot be
 // deleted while it is the project's only board, and it stays a board of its project.
 func TestProjectDefaultBoard(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
 	stranger, _ := registerWorkspaceMember(t, owner, workspace, "stranger@example.test", "member")
@@ -123,6 +124,7 @@ func TestProjectDefaultBoard(t *testing.T) {
 // ADR 0083: the backlog lists backlog-category issues in rank; reordering and Move to board
 // go through the board rules, with authorization and invalid transitions refused.
 func TestBacklogReorderAndMoveToBoard(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, foreign, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
@@ -229,6 +231,7 @@ func TestBacklogReorderAndMoveToBoard(t *testing.T) {
 // ADR 0083: childCounts only when asked, counting live direct children in the done
 // category; the epic and status-category filters.
 func TestChildCountsAndEpicFilter(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
 	project := createProjectFixture(t, owner, workspace, "delivery", "DEL", "Delivery")
@@ -311,6 +314,7 @@ func TestChildCountsAndEpicFilter(t *testing.T) {
 // row by row, NULL included: an issue whose status its workflow lacks is in no category, so
 // neither a category nor its negation selects it.
 func TestStatusCategoryFilterMatchesFunction(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	project := createProjectFixture(t, owner, workspace, "cats", "CAT", "Categories")
 	var issues []fieldObject

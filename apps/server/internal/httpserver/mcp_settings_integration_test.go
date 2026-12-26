@@ -38,6 +38,7 @@ func refuseSettings(t *testing.T, cs *mcp.ClientSession, want string, args map[s
 
 // ADR 0201: an agent changes a pipeline over MCP, from the agent profile to the published stages.
 func TestMCPSettingsPipeline(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	tokenID, rest := settingsToken(t, owner, workspace, "mcp", "settings")
@@ -119,6 +120,7 @@ func TestMCPSettingsPipeline(t *testing.T) {
 
 // ADR 0201: who gets the scope, what it never reaches, and that other tokens stay as they were.
 func TestSettingsTokenBounds(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, workspaceB, ownerID := bootServer(t, httpserver.Deps{})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	_, rest := settingsToken(t, owner, workspace, "mcp", "settings")
@@ -210,6 +212,7 @@ func TestSettingsTokenBounds(t *testing.T) {
 // ADR 0201: the owner decided that a settings token may write what needs a confirmed password of a session. Each group
 // works for an owner, over MCP, and is refused for a member whose role does not allow it.
 func TestSettingsTokenConfirmedGroups(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, ownerID := bootServer(t, httpserver.Deps{})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")

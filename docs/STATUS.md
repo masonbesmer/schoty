@@ -3442,3 +3442,27 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   loaded the machine and passed when run again.
 - Not run: `task test-mcp-client`, a live Claude Code session. The Swift SDK is not regenerated (freeze).
 - Next: that `qa5-agents` test; after the upgrade a token with the scope, then the pipeline of a real project by request.
+
+### 2026-12-25: faster tests, none weaker (SHOT-1, ADR 0202)
+- Asked by the owner ("tests take way too long"); the recon is in SHOT-1. Every test and assertion stays.
+- `dbtest.New` clones a template database migrated once per cluster (`schoty_tmpl_<hash of the migrations>`) instead of migrating
+  each test's database; `SCHOTY_TEST_NO_TEMPLATE=1` brings back the old path as a cross-check. `TestTemplateCloneMatchesMigratedDatabase`
+  compares a clone with a migrated database object by object.
+- Test-only short waits, production values unchanged and still asserted: the backup worker's `lock_timeout` (30 s checked, 1 s used),
+  the outbox retry test's River retry delay, and the adapter's start-timeout floor (build tag `schoty_test_short_timeouts`, only in
+  the adapter's integration `TestMain`; `TestStartTimeoutFloor` and a `task lint` check keep it out of release builds).
+- `t.Parallel()` in the DB-backed integration tests of `httpserver`, `db`, `identity`, `outbox`, `backup` and `cmd/server` (278), except
+  16 that stay serial with a `// Serial (ADR 0202)` reason (timing bounds, deliberate lock contention, process-wide state). The test
+  PostgreSQL allows 400 connections.
+- CI: `backend-web` is split into the parallel jobs `generate-lint`, `unit-build`, `integration`, `agent`, `smoke` (compose-smoke,
+  restore drill) and `scan`; a last job named `backend-web` (the required check) passes only when all of them succeeded.
+- Timings. CI, whole workflow: 20 to 21 min on develop (runs 51833698006, 51818981532, 51517513334) → 3 min 51 s (run 51863004912;
+  slowest jobs `agent` and `generate-lint`, 3 min 43 s each). `task test-integration` step 564 / 563 / 581 s → 121 s; `httpserver`
+  541 s → 78 s, `db` 188 s → 31 s, `identity` 96 s → 5 s, `cmd/server` 69 s → 11 s, `outbox` 65 s → 12 s. Adapter's
+  `TestSelfHostedSessionThatNeverStarts` 60 s → 3 s. Local (4 vCPU box shared with another session's browser suite, so noisy):
+  whole integration suite 1202 s → 673 s with the template alone → 455 s and 408 s with `t.Parallel()` as well; with
+  `SCHOTY_TEST_NO_TEMPLATE=1` 1402 s, green. `TestBackupWorkerLockTimeout` 34 s → 1.5 s, the outbox retry test 24 s → 9 s.
+- Not done: ESLint's cache in CI (type-aware rules could miss a finding in an unchanged file), a Docker layer cache for compose-smoke
+  (the `smoke` job is not the slowest). The browser suite is SHOT-3.
+- Checks: `go vet` (with and without `-tags integration`) and `go test -short` for server and adapter; the integration suite three
+  times with the template (twice plain, once with `-race`) and once without; `task test-agent`; actionlint on `ci.yml`; CI run above.

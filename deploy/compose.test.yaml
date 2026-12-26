@@ -9,6 +9,8 @@ services:
       POSTGRES_DB: schoty_test
     ports: ["127.0.0.1:55432:5432"]
     tmpfs: [/var/lib/postgresql]
+    # Parallel integration tests (ADR 0202): up to 4 packages × 4 tests, each with several pools.
+    command: ["postgres", "-c", "max_connections=400"]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "schoty_test"]
       interval: 1s

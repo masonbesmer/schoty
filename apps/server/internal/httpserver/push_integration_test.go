@@ -181,6 +181,7 @@ func tokenCount(t *testing.T, d *dbtest.DB, where string, args ...any) int {
 
 // Device registration, ownership, session lifecycle and caps (V5-3, D04).
 func TestPushDevices(t *testing.T) {
+	t.Parallel()
 	sandbox, production := startFakeAPNs(t), startFakeAPNs(t)
 	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{Push: testSender(t, sandbox, production)})
 	if inst, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/instance", nil, nil); inst["pushEnabled"] != true {
@@ -298,6 +299,7 @@ func TestPushDevices(t *testing.T) {
 
 // Notification pushes: routing, payload, rechecks at delivery and APNs outcomes.
 func TestPushDelivery(t *testing.T) {
+	t.Parallel()
 	sandbox, production := startFakeAPNs(t), startFakeAPNs(t)
 	sender := testSender(t, sandbox, production)
 	const metricsToken = "push-metrics-token-for-tests-only"
@@ -506,6 +508,7 @@ func TestPushDelivery(t *testing.T) {
 
 // Live Activity tokens and run state pushes.
 func TestLiveActivityPush(t *testing.T) {
+	t.Parallel()
 	sandbox, production := startFakeAPNs(t), startFakeAPNs(t)
 	sender := testSender(t, sandbox, production)
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Push: sender})
@@ -650,6 +653,7 @@ func TestLiveActivityPush(t *testing.T) {
 // Without APNs credentials registration is refused with a clear problem, the instance
 // says push is off, and leftover push jobs are cancelled.
 func TestPushDisabled(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	if inst, _ := workspaceRequest(t, owner, 200, "GET", "/api/v4/instance", nil, nil); inst["pushEnabled"] != false {
 		t.Fatalf("instance: %v", inst)

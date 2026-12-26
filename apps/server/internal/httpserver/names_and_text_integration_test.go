@@ -28,6 +28,7 @@ func fieldCode(body map[string]any) string {
 // ADR 0172 (P25-001, P26-007, P08-013): one rule for one-line text on every way in. Text stored before
 // the rule keeps working until somebody changes it.
 func TestOneLineTextRule(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	ctx := t.Context()
@@ -128,6 +129,7 @@ func issueBody(t *testing.T, c *client, want int, method, path string, body any,
 // ADR 0143 as applied by ADR 0173 (P17-002): a guest reads no name but their own, on every path a
 // name could take. A member reads them all on the same paths.
 func TestGuestsReadNoNames(t *testing.T) {
+	t.Parallel()
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	d, owner, workspace, _, ownerID := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 300 * time.Millisecond})
@@ -232,6 +234,7 @@ func TestGuestsReadNoNames(t *testing.T) {
 
 // ADR 0173 (P24-001): deleting a comment blanks its earlier versions, and an export carries none.
 func TestDeletedCommentTextIsGone(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	issue := issueBody(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Talk"}, "", "i")
@@ -264,6 +267,7 @@ func TestDeletedCommentTextIsGone(t *testing.T) {
 
 // P18-010, P19-009: pickers show statuses and templates by name alone, so one list holds each name once.
 func TestNamesInOneListAreUnique(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")

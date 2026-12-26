@@ -13,6 +13,7 @@ import (
 // gets 401 and a person outside the workspace (or a made-up workspace) 404, whatever the
 // body or query says; members still get the validation answer.
 func TestCallerCheckedBeforeInput(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	outsider, outsiderID := registerWorkspaceMember(t, owner, workspace, "outsider@example.com", "member")
 	workspaceRequest(t, owner, 204, "DELETE", workspace+"/members/"+outsiderID, nil, workspacePrecondition(workspaceVersion(t, owner, workspace)))

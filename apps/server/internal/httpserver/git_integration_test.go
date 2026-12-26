@@ -159,6 +159,7 @@ func gitLinks(t *testing.T, c *client, issuePath string) []map[string]any {
 }
 
 func TestGitHubIntegration(t *testing.T) {
+	t.Parallel()
 	fake := &fakeGitHub{ci: map[string]string{}, calls: map[string]int{}}
 	gh := httptest.NewTLSServer(fake)
 	defer gh.Close()
@@ -462,6 +463,7 @@ func TestGitHubIntegration(t *testing.T) {
 // Branch creation is opt-in per connection, for contributors, from the default branch,
 // with templated names (V3-3, B03).
 func TestGitBranchCreation(t *testing.T) {
+	t.Parallel()
 	fake := &fakeGitHub{ci: map[string]string{}, calls: map[string]int{}}
 	gh := httptest.NewTLSServer(fake)
 	defer gh.Close()
@@ -528,6 +530,7 @@ func TestGitBranchCreation(t *testing.T) {
 
 // Failed deliveries are limited per client address before any database work.
 func TestGitWebhookRateLimit(t *testing.T) {
+	t.Parallel()
 	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: http.DefaultClient}
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
 	path := workspace + "/git/connections/01a20000-0000-7000-8000-000000000000/webhook"

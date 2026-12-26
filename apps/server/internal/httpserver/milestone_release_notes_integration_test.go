@@ -12,6 +12,7 @@ import (
 // and placed verbatim under the title; "->" in a title stays as typed; every heading follows a blank line; canceled
 // issues get their own section. Only project administrators write the introduction; a viewer reads it.
 func TestReleaseNotesIntroduction(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	eng := createProjectFixture(t, owner, workspace, "rel", "REL", "Releases")
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")

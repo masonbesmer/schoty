@@ -24,6 +24,7 @@ import (
 //     (owners and admins; TestMoveIntoClosedWorkflowFollowsItsRules), workspace import and backup restore (owners);
 //   - trash and restore keep project and status; an issue's type never changes.
 func TestEveryWayIntoAClosedWorkflowStatus(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	cora, coraID := registerWorkspaceMember(t, owner, workspace, "cora@example.test", "member")
 	dan, danID := registerWorkspaceMember(t, owner, workspace, "dan@example.test", "member")

@@ -16,6 +16,7 @@ import (
 // move_status_unreachable naming the failed rules. An open destination keeps the status as before. issue.moved is audited
 // with both projects, both keys and the status; a manual open-transitions change with the old and new value (A07-2).
 func TestMoveIntoClosedWorkflowFollowsItsRules(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "mover@example.test", "member")
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")

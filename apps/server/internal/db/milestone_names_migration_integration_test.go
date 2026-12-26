@@ -19,6 +19,7 @@ import (
 // shortened to 100 characters) and a new version. Other projects and unique names are untouched. Afterwards a name
 // differing only in case is refused by the index; Down restores the exact constraint and keeps the new names.
 func TestMilestoneNamesMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

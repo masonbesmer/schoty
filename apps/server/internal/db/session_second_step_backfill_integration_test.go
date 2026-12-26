@@ -17,6 +17,7 @@ import (
 // ADR 0127 (A13-1): migration 00092 names the second step of sessions that finished it before 00085,
 // from their mfa.verified audit row, and leaves every other session as it was.
 func TestSessionSecondStepBackfillMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

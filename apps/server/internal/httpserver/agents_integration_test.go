@@ -77,6 +77,7 @@ func runState(t *testing.T, c *client, workspace, run string) map[string]any {
 
 // Agent profiles, pipelines, runs, the agent protocol and approvals (V4-3, ADR 0046).
 func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
@@ -557,6 +558,7 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 
 // The automation action agent.queue queues through the same checks, once per trigger.
 func TestAutomationQueuesAgentRun(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")

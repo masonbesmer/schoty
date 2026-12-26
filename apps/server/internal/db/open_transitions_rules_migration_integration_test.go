@@ -17,6 +17,7 @@ import (
 // version a project type is bound to, has a transition with a condition or a validator. Rule-free workflows, rules only
 // in a draft or in an old unbound version, and workflows already closed stay as they were. Down changes nothing.
 func TestOpenTransitionsRulesMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

@@ -17,6 +17,7 @@ import (
 // in each state: a defined transition's rules apply to its own pair, a direct move needs open transitions. Refusals
 // name the failed rules (A11-9, A10-1, A10-2), and a publication without Idempotency-Key names the header (A07-8).
 func TestOpenTransitionsOffWhereRules(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")

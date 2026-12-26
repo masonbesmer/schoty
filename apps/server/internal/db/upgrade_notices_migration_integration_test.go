@@ -17,6 +17,7 @@ import (
 // Migration 00061 (ADR 0083) gives the 2.0 notice to active instance administrators and to
 // owners and admins of a workspace that is not deleted, and nobody else; Down drops it.
 func TestUpgradeNoticesMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

@@ -101,6 +101,7 @@ func roles(t *testing.T, ctx context.Context, owner *pgxpool.Pool, teams bool) m
 // anyone's effective role, notifies former team leads, makes team views personal and
 // drops the teams; Down recreates the structure with one General team per workspace.
 func TestRemoveTeamsMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

@@ -14,6 +14,7 @@ func resultTitles(t *testing.T, c *client, path string) []string {
 }
 
 func TestSavedViewRefinements(t *testing.T) {
+	t.Parallel()
 	_, owner, a, _, ownerID := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	other, _ := registerWorkspaceMember(t, owner, a, "other@example.test", "member")

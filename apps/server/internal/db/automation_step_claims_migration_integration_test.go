@@ -16,6 +16,7 @@ import (
 // ADR 0131 (A10-1, A10-2): migration 00096 gives automation steps the job that claimed them and the
 // canceled status; rolling back turns canceled steps into failed ones and drops the claims.
 func TestAutomationStepClaimsMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)

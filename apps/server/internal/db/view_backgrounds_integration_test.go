@@ -18,6 +18,7 @@ import (
 // V8-2: migration 00050 lets an attachment belong to exactly one issue or saved view of its
 // own workspace (ADR 0061), under the table's RLS, and rolls back.
 func TestViewBackgroundMigration(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := t.Context()
 	f := seed(t, d)

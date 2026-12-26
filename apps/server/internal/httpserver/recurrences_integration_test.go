@@ -39,6 +39,7 @@ func (f recurrenceFixture) issuesTitled(project, title string) []map[string]any 
 }
 
 func TestRecurringIssues(t *testing.T) {
+	t.Parallel()
 	db, owner, a, b, _ := bootMembershipServer(t)
 	f := recurrenceFixture{t: t, svc: tenancy.New(db.App), owner: owner, workspace: a}
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
@@ -168,6 +169,7 @@ func TestRecurringIssues(t *testing.T) {
 // Across the spring-forward gap the 02:30 occurrence moves to 03:30 daylight time, and
 // every local day gets exactly one occurrence.
 func TestRecurrenceDaylightSaving(t *testing.T) {
+	t.Parallel()
 	db, owner, a, _, _ := bootMembershipServer(t)
 	f := recurrenceFixture{t: t, svc: tenancy.New(db.App), owner: owner, workspace: a}
 	project := createProjectFixture(t, owner, a, "home", "HOME", "Home")

@@ -53,6 +53,7 @@ func issueTag(t *testing.T, c *client, path string) string {
 }
 
 func TestBoardColumnsMovesAndRanks(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
@@ -230,6 +231,7 @@ func TestBoardColumnsMovesAndRanks(t *testing.T) {
 }
 
 func TestBoardEditorKeepsHiddenMappings(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	lead, leadID := registerWorkspaceMember(t, owner, workspace, "lead@example.test", "member")
 	alpha := createProjectFixture(t, owner, workspace, "alpha", "ALP", "Alpha")
@@ -266,6 +268,7 @@ func TestBoardEditorKeepsHiddenMappings(t *testing.T) {
 }
 
 func TestBoardConcurrentMovesKeepUniqueRanks(t *testing.T) {
+	t.Parallel()
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	project := createProjectFixture(t, owner, workspace, "alpha", "ALP", "Alpha")
 	view, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Board", "scope": "personal", "query": fieldObject{}}, "", "board")
@@ -301,6 +304,7 @@ func TestBoardConcurrentMovesKeepUniqueRanks(t *testing.T) {
 }
 
 func TestBoardMappingsFollowWorkflowPublication(t *testing.T) {
+	t.Parallel()
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	project := createProjectFixture(t, owner, workspace, "alpha", "ALP", "Alpha")
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("review", "active"), workflowStatus("done", "done")}

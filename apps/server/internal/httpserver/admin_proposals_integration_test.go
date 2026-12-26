@@ -11,6 +11,7 @@ import (
 // A17-3: a change to a project the caller can only view says which role to ask for;
 // everything else forbidden keeps the generic text.
 func TestViewOnlyProjectAnswer(t *testing.T) {
+	t.Parallel()
 	_, owner, a, _, _ := bootMembershipServer(t)
 	member, _ := registerWorkspaceMember(t, owner, a, "member@example.com", "member")
 	viewer, viewerID := registerWorkspaceMember(t, owner, a, "viewer@example.com", "member")
@@ -42,6 +43,7 @@ func TestViewOnlyProjectAnswer(t *testing.T) {
 // ADR 0102 (A02-7, A01-8): counting and replacing recovery codes, renaming a passkey and signing
 // out every other session, with their refusals.
 func TestAccountSecuritySelfService(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, ownerID := bootMembershipServer(t)
 	member, _ := registerWorkspaceMember(t, owner, a, "member@example.com", "member")
 	ctx := t.Context()
@@ -163,6 +165,7 @@ func TestAccountSecuritySelfService(t *testing.T) {
 // ADR 0103 (A03-1, A03-10): a project manager who is not a workspace owner or admin sees whom they
 // may grant (no email), and changes a grant's role in place with the project version.
 func TestProjectGrantRoleInPlaceAndGrantableUsers(t *testing.T) {
+	t.Parallel()
 	d, owner, a, _, ownerID := bootMembershipServer(t)
 	ctx := t.Context()
 	manager, managerID := registerWorkspaceMember(t, owner, a, "manager@example.com", "member")
@@ -238,6 +241,7 @@ func TestProjectGrantRoleInPlaceAndGrantableUsers(t *testing.T) {
 // ADR 0104 (A03-13): the instance's workspace list says when and by whom a workspace was deleted,
 // and forgets it on restore.
 func TestAdminWorkspaceListNamesWhoDeleted(t *testing.T) {
+	t.Parallel()
 	_, owner, a, b, ownerID := bootMembershipServer(t)
 	member, _ := registerWorkspaceMember(t, owner, a, "member@example.com", "member")
 	row := func(id string) map[string]any {

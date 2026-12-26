@@ -15,6 +15,7 @@ import (
 // ADR 0120 (A02-9): a session records how its second step was completed; sessions still waiting for it
 // are not listed.
 func TestSessionListNamesSecondStepAndHidesPending(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := context.Background()
 	offset := time.Duration(0)
@@ -96,6 +97,7 @@ func TestSessionListNamesSecondStepAndHidesPending(t *testing.T) {
 
 // ADR 0120 (A02-11): turning on the first second factor ends the person's other sessions; the acting one stays.
 func TestSecondFactorChangesEndOtherSessions(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := context.Background()
 	s := identity.New(d.App, identity.WithMasterKey(make([]byte, 32)))
@@ -154,6 +156,7 @@ func TestSecondFactorChangesEndOtherSessions(t *testing.T) {
 
 // A03-16: one open instance invitation per address, whatever its case; one whose address has an account is not listed.
 func TestInstanceInviteIsUniquePerAddress(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
 	ctx := context.Background()
 	s := identity.New(d.App)
