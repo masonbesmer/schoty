@@ -247,7 +247,7 @@ function RunDetail({ id }: { id: string }) {
       </div>
       {(pullRequest || contributor) && <div className="run-actions">
         {pullRequest && <a className="button" href={pullRequest} target="_blank" rel="noreferrer">Review pull request #{run.pullRequestNumber}</a>}
-        {contributor && <RunControls run={run} />}
+        {contributor && <RunControls run={run} onDeleted={() => { navigate({ workspace, page: "agents" }, true); }} />}
       </div>}
     </header>
 

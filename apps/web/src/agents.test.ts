@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalExpiry, byExpiry, canFollowUp, cancelEffect, decisionLabel, newestRunOn, repeatsCall, runDuration, runOutcome, runStart, runTone, visibleText, type AgentRun, type Approval } from "./agents.ts";
+import { approvalExpiry, byExpiry, canDelete, canFollowUp, cancelEffect, decisionLabel, newestRunOn, repeatsCall, runDuration, runOutcome, runStart, runTone, visibleText, type AgentRun, type Approval } from "./agents.ts";
 
 const run = (over: Partial<AgentRun>): AgentRun => ({
   id: "r", projectId: "p", issueId: "i", issueKey: "ATL-120", issueTitle: "Search", agentProfileId: "a", agentName: "Coder", avatarColor: "#000",
@@ -55,6 +55,10 @@ describe("cancelEffect", () => {
   it("does not say that a lost run never started", () => {
     expect(cancelEffect("unknown")).toBe("The agent stopped reporting. Cancelling ends the run; work it already pushed stays.");
   });
+});
+
+it("deletes only a run that failed or was canceled", () => {
+  expect(Object.keys(runTone).filter((state) => canDelete({ state: state as AgentRun["state"] })).sort()).toEqual(["canceled", "failed"]);
 });
 
 it("marks only a lost run as a warning", () => {

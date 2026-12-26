@@ -5,9 +5,9 @@ import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { EmptyState } from "./EmptyState.tsx";
 import { useEffect, useId, useState } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
-import { approvalExpiry, approvalKindLabel, byExpiry, canFollowUp, cancelEffect, isHttps, newestRunOn, planOf, questionOf, repeatsCall, runStateLabel, runTone, visibleText, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type Plan, type PlanGrant, type RunTone } from "./agents.ts";
+import { approvalExpiry, approvalKindLabel, byExpiry, canDelete, canFollowUp, cancelEffect, isHttps, newestRunOn, planOf, questionOf, repeatsCall, runStateLabel, runTone, visibleText, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type Plan, type PlanGrant, type RunTone } from "./agents.ts";
 import { announce } from "./announce.tsx";
-import { api, data, versionTag } from "./api.ts";
+import { api, check, data, versionTag } from "./api.ts";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
 import { focusAfter, nextRow } from "./focus.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
@@ -80,9 +80,9 @@ export function RunState({ run, cost = true }: { run: AgentRun; cost?: boolean }
 
 /**
  * For people who can edit issues in the run's project: Fix pull request (with `fix`), Requeue, what a failed or lost run needs,
- * and then Cancel, a little apart.
+ * and then Cancel, a little apart; once it failed or was canceled, Delete for those who manage the project (ADR 0203).
  */
-export function RunControls({ run, fix = true }: { run: AgentRun; fix?: boolean }) {
+export function RunControls({ run, fix = true, onDeleted }: { run: AgentRun; fix?: boolean; onDeleted?: () => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
@@ -94,10 +94,21 @@ export function RunControls({ run, fix = true }: { run: AgentRun; fix?: boolean 
       await refresh();
     });
   };
+  const remove = (from: Element) => {
+    const next = nextRow(from);
+    void action.run(async () => {
+      check(await api.DELETE("/workspaces/{workspace}/agent-runs/{agentRun}", { params: { path: { workspace, agentRun: run.id } } }));
+      announce("Run deleted.");
+      if (onDeleted) onDeleted();
+      else focusAfter(next, "agent-runs-title");
+      await refresh();
+    });
+  };
+  const deletable = useMay(run.projectId).manage && canDelete(run);
   const cancelable = run.state === "queued" || run.state === "ready" || run.state === "unknown" || holdsLease(run.state);
   const requeueable = run.state === "failed" || run.state === "unknown";
   const fixable = useFixable(run) && fix;
-  if (!cancelable && !requeueable && !fixable) return null;
+  if (!cancelable && !requeueable && !fixable && !deletable) return null;
   return <span className="actions">
     {fixable && <FixPullRequest run={run} />}
     {requeueable && <button className="secondary" disabled={action.busy} onClick={() => { control("requeue"); }}>Requeue<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
@@ -105,6 +116,11 @@ export function RunControls({ run, fix = true }: { run: AgentRun; fix?: boolean 
       ask({ title: `Cancel the run of ${run.pipelineName} on ${run.issueKey}?`, action: "Cancel run", dismiss: "Keep it",
         detail: cancelEffect(run.state) }, () => { control("cancel"); });
     }}>Cancel<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
+    {deletable && <button className="quiet danger run-cancel" disabled={action.busy} onClick={(event) => {
+      const from = event.currentTarget;
+      ask({ title: `Delete the run of ${run.pipelineName} on ${run.issueKey}?`, action: "Delete run", dismiss: "Keep it",
+        detail: "Its activity, decisions and usage are deleted for good. The issue, any pull request and what it counted against budgets stay." }, () => { remove(from); });
+    }}>Delete<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
     <Alert>{action.error}</Alert>
   </span>;
 }

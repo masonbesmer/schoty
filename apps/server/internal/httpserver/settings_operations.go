@@ -99,7 +99,7 @@ var settingsClosed = map[string][]string{
 	closedAudit:   {"listWorkspaceAuditEvents"},
 	closedFile:    {"getViewBackgroundImage", "uploadViewBackgroundImage", "exportSavedViewCsv"},
 	closedAgents: {
-		"listIssueAgentRuns", "queueAgentRun", "listAgentRuns", "getAgentRun", "listAgentRunEvents", "reportAgentRunEvent", "cancelAgentRun", "requeueAgentRun",
+		"listIssueAgentRuns", "queueAgentRun", "listAgentRuns", "getAgentRun", "listAgentRunEvents", "reportAgentRunEvent", "cancelAgentRun", "deleteAgentRun", "requeueAgentRun",
 		"followUpAgentRun", "getAgentRunPipeline", "claimAgentRun", "heartbeatAgentRun", "checkAgentRunCI", "reportAgentRunUsage", "requestAgentApproval", "completeAgentRun",
 	},
 	closedIssues: {

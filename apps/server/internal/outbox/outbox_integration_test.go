@@ -268,18 +268,25 @@ func TestOutboxDeliveryRechecksGrantMembershipAndSession(t *testing.T) {
 	}, meta, &tag)
 	check(t, err)
 	_, update := appendProjectEvent(t, d, ws.workspace, ws.project, version+1)
+	// A deleted agent run is announced on its project (ADR 0203).
+	check(t, db.InWorkspaceTx(ctx, d.App, ws.workspace, func(tx pgx.Tx) error {
+		return outbox.NewWriter().Append(ctx, tx, sqlcdb.AppendTenantEventParams{WorkspaceID: ws.workspace, Type: "project.agent_runs_changed", ResourceType: "project", ResourceID: ws.project})
+	}))
 	// A valid workspace member cannot use a session borrowed from a different user.
 	_, events, err := collect(t, d, ws.workspace, outbox.Recipient{UserID: viewer.UserID, SessionID: ws.owner.SessionID}, 0)
 	if !errors.Is(err, outbox.ErrDeliveryDenied) || len(events) != 0 {
 		t.Fatalf("mismatched session delivery: %v", err)
 	}
 	runQueue(t, d)
-	staged(t, d, 7) // setup (2), invite/create + redeem and membership (3), grant and update (2)
+	staged(t, d, 8) // setup (2), invite/create + redeem and membership (3), grant, update and deleted run (3)
 
 	_, events, err = collect(t, d, ws.workspace, subscription, 0)
 	check(t, err)
 	if !containsID(events, update) {
 		t.Fatal("authorized viewer did not receive project update")
+	}
+	if !slices.ContainsFunc(events, func(event outbox.Event) bool { return event.Type == "project.agent_runs_changed" }) {
+		t.Fatal("authorized viewer did not hear that a run was deleted")
 	}
 	for _, event := range events {
 		if event.Type == "project.grant_created" || strings.HasPrefix(event.Type, "workspace.invite_") || strings.HasPrefix(event.Type, "workspace.member_") {

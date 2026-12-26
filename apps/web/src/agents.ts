@@ -108,6 +108,9 @@ export function canFollowUp(run: AgentRun, runs: readonly AgentRun[], links: rea
 /** The newest run that worked on a pull request; `runs` are newest first. */
 export const newestRunOn = (url: string | undefined, runs: readonly AgentRun[]) => runs.find((run) => url !== undefined && run.pullRequestUrl === url);
 
+/** Whether a run can be deleted (ADR 0203): it failed or was canceled. A succeeded one is the record of its work. */
+export const canDelete = (run: Pick<AgentRun, "state">) => run.state === "failed" || run.state === "canceled";
+
 /** What cancelling a run in this state does, for the question before it. */
 export function cancelEffect(state: AgentRun["state"]): string {
   if (state === "queued" || state === "ready") return "It ends without starting.";
