@@ -473,6 +473,8 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await expect(grants.getByRole("row", { name: /update_issue/u })).not.toContainText("Broad");
   await expect(planApproval.getByRole("note")).toContainText("merge automatically");
   await axe("#main-content");
+  // This agent did not say that it can change its plan, so nobody is offered to ask for changes (ADR 0205).
+  await expect(planApproval.getByRole("button", { name: /^Request changes/u })).toHaveCount(0);
   await planApproval.getByRole("button", { name: /^Approve/u }).click();
   await expect(planApproval).toHaveCount(0);
   await act("heartbeat", proof2);

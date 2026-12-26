@@ -104,6 +104,8 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 		return conflict("plan_not_ready", "The plan stage has not succeeded yet.")
 	case errors.Is(err, tenancy.ErrPlanNotApproved):
 		return conflict("plan_not_approved", "The run's plan is not approved.")
+	case errors.Is(err, tenancy.ErrPlanNotRevisable):
+		return conflict("plan_not_revisable", "This agent cannot change what it asked. Approve or reject it.")
 	case errors.Is(err, tenancy.ErrAnswerRequired):
 		return fail(422, h.prob(ctx, 422, "answer_required", "Approving a question needs an answer.")), nil
 	case errors.Is(err, tenancy.ErrAnswerNotAllowed):
@@ -491,6 +493,15 @@ func (h *handlers) RejectApproval(ctx context.Context, req api.RejectApprovalReq
 		return api.RejectApproval200JSONResponse(v), err
 	}, func(c int, pb api.Problem) api.RejectApprovalResponseObject {
 		return api.RejectApprovaldefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) RequestApprovalChanges(ctx context.Context, req api.RequestApprovalChangesRequestObject) (api.RequestApprovalChangesResponseObject, error) {
+	return agentCall(h, ctx, anyPrincipal, func(user uuid.UUID) (api.RequestApprovalChangesResponseObject, error) {
+		v, err := h.tenancy.RequestPlanChanges(ctx, user, req.Workspace, req.Approval, tenancyMeta(ctx), req.Body.Changes)
+		return api.RequestApprovalChanges200JSONResponse(v), err
+	}, func(c int, pb api.Problem) api.RequestApprovalChangesResponseObject {
+		return api.RequestApprovalChangesdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
 }
 

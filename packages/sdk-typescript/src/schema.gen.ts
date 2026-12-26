@@ -1996,6 +1996,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace}/approvals/{approval}/request-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                approval: components["parameters"]["ApprovalID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sends a plan back to the agent with what should change (ADR 0205), by the people who may approve it. The run goes on, its plan stage running again; the agent reads the changes from its heartbeat, revises the plan and asks for approval again. 409 plan_not_revisable unless the approval is a plan with `revisable`, 409 agent_run_state when the run no longer waits for it. */
+        post: operations["requestApprovalChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace}/model-providers": {
         parameters: {
             query?: never;
@@ -8002,9 +8022,9 @@ export interface components {
             /** @enum {string} */
             kind: "start" | "stage" | "merge" | "custom" | "question" | "plan" | "permission";
             /** @enum {string} */
-            state: "pending" | "approved" | "rejected" | "expired" | "canceled";
+            state: "pending" | "approved" | "rejected" | "expired" | "canceled" | "changes_requested";
             stageId?: string;
-            /** @description The person's answer; present only for an approved question. */
+            /** @description The person's answer to an approved question */
             answer?: string;
         };
         AgentEventInput: {
@@ -8061,6 +8081,8 @@ export interface components {
             payload?: {
                 [key: string]: unknown;
             };
+            /** @description For kind plan only: the agent can revise this plan (ADR 0205), so people may also ask for changes. The approval then ends as changes_requested, the plan stage is running again, and the heartbeat's `answer` holds the changes; report the stage succeeded and request a new approval for the revised plan. */
+            revisable?: boolean;
         };
         AgentCompletion: {
             /** Format: int64 */
@@ -8096,7 +8118,7 @@ export interface components {
             /** @description SHA-256 (hex) of the stored payload. */
             payloadHash: string;
             /** @enum {string} */
-            state: "pending" | "approved" | "rejected" | "expired" | "canceled";
+            state: "pending" | "approved" | "rejected" | "expired" | "canceled" | "changes_requested";
             /** Format: uuid */
             requestedBy: string;
             /** Format: date-time */
@@ -8106,13 +8128,19 @@ export interface components {
             /** Format: date-time */
             decidedAt?: string;
             comment?: string;
-            /** @description The answer to an approved question. */
+            /** @description The answer to an approved question */
             answer?: string;
+            /** @description The agent can revise this plan: a person may ask for changes. */
+            revisable?: boolean;
             /** Format: date-time */
             createdAt: string;
         };
         ApprovalList: {
             items: components["schemas"]["Approval"][];
+        };
+        ApprovalChanges: {
+            /** @description What the agent should change in its plan. */
+            changes: string;
         };
         ApprovalDecision: {
             comment?: string;
@@ -11611,7 +11639,7 @@ export interface operations {
     listApprovals: {
         parameters: {
             query?: {
-                state?: "pending" | "approved" | "rejected" | "expired" | "canceled";
+                state?: "pending" | "approved" | "rejected" | "expired" | "canceled" | "changes_requested";
                 runId?: string;
             };
             header?: never;
@@ -11675,6 +11703,34 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ApprovalDecision"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    requestApprovalChanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                approval: components["parameters"]["ApprovalID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalChanges"];
             };
         };
         responses: {

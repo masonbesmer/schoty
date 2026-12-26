@@ -20,7 +20,7 @@ export const approvalKindLabel: Record<Approval["kind"], string> = { start: "Sta
 export function decisionLabel({ kind, state }: Pick<Approval, "kind" | "state">): string {
   return kind === "question" && state === "approved" ? "Answered" : approvalStateLabel[state];
 }
-const approvalStateLabel: Record<Approval["state"], string> = { pending: "Pending", approved: "Approved", rejected: "Rejected", expired: "Expired", canceled: "Canceled" };
+const approvalStateLabel: Record<Approval["state"], string> = { pending: "Pending", approved: "Approved", rejected: "Rejected", expired: "Expired", canceled: "Canceled", changes_requested: "Changes requested" };
 
 /** Agent profiles of the workspace: every member may read them, a guest may not (P12-014). */
 export function useAgentProfiles(enabled = true) {
@@ -57,7 +57,7 @@ export const stageTone: Record<keyof typeof stageStateLabel, RunTone> = {
 };
 
 export const decisionTone: Record<Approval["state"], RunTone> = {
-  pending: "todo", approved: "done", rejected: "failed", expired: "canceled", canceled: "canceled",
+  pending: "todo", approved: "done", rejected: "failed", expired: "canceled", canceled: "canceled", changes_requested: "todo",
 };
 
 /** A run's length in words: "45s", "12 min", "2 h 5 min". */
@@ -118,6 +118,10 @@ export function cancelEffect(state: AgentRun["state"]): string {
   return "The agent is asked to stop. Work it has not reported or pushed is lost.";
 }
 
+/** Whether the agent is changing its plan (ADR 0205): its newest plan was sent back, and it has not asked again. `approvals` are oldest first. */
+export const revisesPlan = (run: Pick<AgentRun, "state" | "approvals">): boolean =>
+  run.state === "running" && (run.approvals ?? []).filter((a) => a.kind === "plan").at(-1)?.state === "changes_requested";
+
 /** When the run's work began: its first stage start, else when it was requested. */
 export function runStart(run: AgentRun): string {
   return (run.stages ?? []).map((s) => s.startedAt).filter((t) => t !== undefined).sort()[0] ?? run.createdAt;
@@ -134,7 +138,7 @@ export function runOutcome(run: AgentRun, waits: "answer" | "decide" | "wait" = 
     case "queued": return "It starts once someone approves it.";
     case "ready": return "Waiting for an agent to pick it up.";
     case "leased": return "An agent picked it up and is getting started.";
-    case "running": return "The agent is working on it.";
+    case "running": return revisesPlan(run) ? "The agent is changing its plan. It asks again when it is done." : "The agent is working on it.";
     case "waiting_approval": return waits === "wait" ? "Paused until a project contributor decides." : `Paused until someone ${waits === "answer" ? "answers" : "decides"} below.`;
     case "cancel_requested": return "Stopping: the agent was asked to cancel.";
     case "unknown": return "The agent stopped reporting. Requeue the run to try again, or cancel it.";

@@ -9,7 +9,7 @@ Instance admin manages workspace lifecycle, accounts and backups in the app; doe
 | Workspace membership/policies | No | Yes | No | No | No | No |
 | Project config/grants | No | Yes | Yes | No | No | No |
 | Issue mutation/upload | No | Yes | Yes | Yes | No | No |
-| Approve an agent's plan or tool call, or a status change that needs approvals | No | Yes | Yes | Yes | No | No |
+| Approve an agent's plan or tool call, or ask for changes to the plan, or a status change that needs approvals | No | Yes | Yes | Yes | No | No |
 | Read permitted project | No | Yes | Yes | Yes | Yes | Yes |
 | Comment | No | Yes | Yes | Yes | No | If granted |
 | Public publish | No | Yes | If delegated | No | No | No |

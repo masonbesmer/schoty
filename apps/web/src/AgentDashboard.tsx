@@ -282,8 +282,11 @@ function RunDetail({ id }: { id: string }) {
               <dt>Question</dt><dd><pre className="release-notes" tabIndex={0}>{questionOf(a) ?? a.summary}</pre></dd>
               {a.answer !== undefined && <><dt>Answer</dt><dd><pre className="release-notes" tabIndex={0}>{a.answer}</pre></dd></>}
             </dl>}
+            {/* Only the newest plan is shown: one that was sent back is replaced by the next (ADR 0205). */}
+            {a.state === "changes_requested" ? <dl className="run-facts"><dt>Changes</dt><dd><pre className="release-notes" tabIndex={0}>{a.answer}</pre></dd></dl> : <>
             {a.kind === "plan" && <PlanDetails approval={a} label={run.issueKey} />}
             {(a.kind === "permission" || a.kind === "stage" || a.kind === "merge" || a.kind === "custom" || unreadable(a)) && <AgentCall approval={a} label={run.issueKey} />}
+            </>}
           </li>)}</ul>
         </section>}
       </div>

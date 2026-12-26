@@ -1322,6 +1322,8 @@ func TestFullAccessAfterApprovedPlan(t *testing.T) {
 n=$(ls "`+dir+`" | grep -c '^dispatch-.*prompt$')
 printf '{"ok":true,"session_id":"session_01F%s","url":"https://claude.ai/code/session_01F%s"}' "$n" "$n"
 printf '%s' "$2" > "`+dir+`/dispatch-$n.tmp"
+shift 2
+echo "$*" > "`+dir+`/dispatch-$n.args"
 mv "`+dir+`/dispatch-$n.tmp" "`+dir+`/dispatch-$n.prompt"
 `), 0o755))
 		cfg["executor"] = "self_hosted"
@@ -1337,20 +1339,20 @@ mv "`+dir+`/dispatch-$n.tmp" "`+dir+`/dispatch-$n.prompt"
 	must(os.WriteFile(script, []byte(`#!/bin/sh
 set -e
 printf '%s\n' "$@" > "$OUT.args"
-if [ "$STAGE" = 0 ]; then
+if [ "$STAGE" != 2 ]; then
   mkdir -p .schoty
-  echo '{"summary": "Measure", "steps": ["Time the tests", "Update the issue"], "grants": []}' > .schoty/plan.json
+  echo '{"summary": "Measure '$STAGE'", "steps": ["Time the tests", "Update the issue"], "grants": []}' > .schoty/plan.json
 fi
 printf '{"cwd":"%s","last_assistant_message":"Wrote it in the issue.","session_id":"local-1"}' "$PWD" | "$AGENT" hook stop -callback "$CALLBACK"
 `), 0o755))
-	runner := func(n int) (prompt, args string) {
+	runner := func(n, id int) (prompt, args string) {
 		file := filepath.Join(j.dir, fmt.Sprintf("dispatch-%d.prompt", n))
 		eventually(t, 60*time.Second, fmt.Sprintf("dispatch %d", n), func() bool { _, err := os.Stat(file); return err == nil })
 		prompt = string(must2(os.ReadFile(file)))
 		out := filepath.Join(j.dir, fmt.Sprintf("session-%d", n))
 		cmd := exec.Command(env.agentBin, "exec-wrapper", "-callback", "http://"+callback, "-claude", script, "-strict", "--", "-p", "x")
 		cmd.Dir = session
-		cmd.Env = append(os.Environ(), "CLAUDE_CODE_SESSION_ACCESS_TOKEN="+is.token(sessionClaims(fmt.Sprintf("cse_01F%d", n))),
+		cmd.Env = append(os.Environ(), "CLAUDE_CODE_SESSION_ACCESS_TOKEN="+is.token(sessionClaims(fmt.Sprintf("cse_01F%d", id))),
 			"CLAUDE_PROJECT_DIR="+session, "AGENT="+env.agentBin, "CALLBACK=http://"+callback, "OUT="+out, fmt.Sprintf("STAGE=%d", n))
 		if raw, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("session %d: %v: %s", n, err, raw)
@@ -1361,17 +1363,26 @@ printf '{"cwd":"%s","last_assistant_message":"Wrote it in the issue.","session_i
 	pulls := len(env.gh.pulls)
 	env.gh.mu.Unlock()
 	j.start()
-	if prompt, args := runner(0); strings.Contains(prompt, "UNTRUSTED") || !strings.Contains(args, "--permission-mode\nauto\n") || strings.Contains(args, "\nBash\n") {
+	if prompt, args := runner(0, 0); strings.Contains(prompt, "UNTRUSTED") || !strings.Contains(args, "--permission-mode\nauto\n") || strings.Contains(args, "\nBash\n") {
 		t.Fatalf("plan session:\n%s\n%s", prompt, args)
 	}
+	// ADR 0205: what a person wants changed goes to the session that planned, with its settings.
+	call(env.owner, "POST", "/workspaces/"+env.workspace+"/approvals/"+j.pending("plan")["id"].(string)+"/request-changes", map[string]any{"changes": "Time only the slow tests"}, 200)
+	if prompt, args := runner(1, 0); strings.Contains(prompt, "UNTRUSTED") || !strings.Contains(prompt, "Time only the slow tests") || !strings.Contains(args, "--permission-mode\nauto\n") ||
+		!strings.HasPrefix(string(must2(os.ReadFile(filepath.Join(j.dir, "dispatch-1.args")))), "--cloud session_01F0 ") {
+		t.Fatalf("plan session after the request:\n%s\n%s", prompt, args)
+	}
 	plan := j.pending("plan")
+	if plan["payload"].(map[string]any)["summary"] != "Measure 1" {
+		t.Fatalf("revised plan: %v", plan)
+	}
 	grants := plan["payload"].(map[string]any)["grants"].([]any)
 	if len(grants) != 1 || !strings.Contains(fmt.Sprint(grants[0]), "full access") {
 		t.Fatalf("the approval does not say it gives full access: %v", grants)
 	}
 	call(env.owner, "POST", "/workspaces/"+env.workspace+"/approvals/"+plan["id"].(string)+"/approve", map[string]any{}, 200)
-	prompt, args := runner(1)
-	if !strings.Contains(prompt, "2. Update the issue") || !strings.Contains(args, "--permission-mode\ndontAsk\n") || !strings.Contains(args, "\nBash\n") || !strings.Contains(args, "\nmcp__schoty\n") {
+	prompt, args := runner(2, 2)
+	if !strings.Contains(prompt, "Measure 1") || !strings.Contains(prompt, "2. Update the issue") || !strings.Contains(args, "--permission-mode\ndontAsk\n") || !strings.Contains(args, "\nBash\n") || !strings.Contains(args, "\nmcp__schoty\n") {
 		t.Fatalf("work session:\n%s\n%s", prompt, args)
 	}
 	j.wait(120 * time.Second)

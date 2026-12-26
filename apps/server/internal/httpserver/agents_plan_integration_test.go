@@ -146,3 +146,106 @@ func TestAgentPlanApproval(t *testing.T) {
 		t.Fatalf("run token after the run was canceled: %d", resp.StatusCode)
 	}
 }
+
+// ADR 0205: a person sends a plan back with what should change; the plan stage runs again and
+// the agent asks for approval of the revised plan.
+func TestAgentPlanChanges(t *testing.T) {
+	t.Parallel()
+	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
+	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
+	dev, devID := registerWorkspaceMember(t, owner, workspace, "dev@example.com", "member")
+	grantFixture(t, owner, ops, devID, "contributor")
+	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.com", "member")
+	grantFixture(t, owner, ops, readerID, "viewer")
+	botID, bot := agentToken(t, owner, workspace, "Planner", []string{"agent"}, ops)
+	profile, _ := issueRequest(t, owner, 201, "POST", workspace+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Planner",
+		"avatarColor": "#336699", "capabilities": []string{"ops"}, "startApproval": false}, "", "")
+	planStage := stage("plan", "ops", nil, false, nil, nil)
+	planStage["plan"] = true
+	pipeline := publishedPipeline(t, owner, ops, "Plan", pipelineDef(planStage, stage("act", "ops", []string{"plan"}, true, nil, nil)))
+	issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(ops), "title": "Tidy"}, "", "p1")
+	run, _ := issueRequest(t, dev, 201, "POST", workspace+"/issues/"+issue["id"].(string)+"/agent-runs",
+		fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")
+	runPath := workspace + "/agent-runs/" + run["id"].(string)
+	l := claim(t, bot, workspace, run["id"].(string))
+	seq := 0
+	report := func(status int, stageID, state string) {
+		t.Helper()
+		body := l.with(fieldObject{"seq": seq + 1, "stageId": stageID, "stageState": state})
+		issueRequest(t, bot, status, "POST", runPath+"/events", body, "", "")
+		if status == 200 {
+			seq++
+		}
+	}
+	ask := func(status int, kind string, payload fieldObject, revisable bool) string {
+		t.Helper()
+		stageID := "act"
+		if kind == "question" {
+			stageID = "plan"
+		}
+		out, _ := issueRequest(t, bot, status, "POST", runPath+"/approval-requests", l.with(fieldObject{"kind": kind, "stageId": stageID,
+			"summary": "Decide", "payload": payload, "revisable": revisable}), "", "")
+		id, _ := out["id"].(string)
+		return id
+	}
+	plan := func(summary string) fieldObject {
+		return fieldObject{"summary": summary, "steps": []string{"One"}}
+	}
+	send := func(c *client, status int, id, changes string) map[string]any {
+		t.Helper()
+		out, _ := issueRequest(t, c, status, "POST", workspace+"/approvals/"+id+"/request-changes", fieldObject{"changes": changes}, "", "")
+		return out
+	}
+	report(200, "plan", "running")
+	ask(422, "question", fieldObject{"question": "Which?"}, true) // only a plan is revised
+	report(200, "plan", "succeeded")
+
+	first := ask(201, "plan", plan("First"), true)
+	send(dev, 422, first, " ")
+	send(dev, 422, first, strings.Repeat("x", 8001))
+	send(reader, 403, first, "No")
+	send(bot, 403, first, "No")
+	out := send(dev, 200, first, "Leave the labels alone")
+	if out["state"] != "changes_requested" || out["answer"] != "Leave the labels alone" || out["revisable"] != true || out["decidedBy"] != devID {
+		t.Fatalf("changes requested: %v", out)
+	}
+	if again := send(dev, 409, first, "More"); again["code"] != "approval_decided" {
+		t.Fatalf("a second request: %v", again)
+	}
+	beat, _ := issueRequest(t, bot, 200, "POST", runPath+"/heartbeat", l.with(fieldObject{}), "", "")
+	if a, _ := beat["approval"].(map[string]any); beat["state"] != "running" || a["state"] != "changes_requested" || a["answer"] != "Leave the labels alone" {
+		t.Fatalf("heartbeat: %v", beat)
+	}
+	detail, _ := issueRequest(t, dev, 200, "GET", runPath, nil, "", "")
+	if s := detail["stages"].([]any)[0].(map[string]any); s["state"] != "running" || s["finishedAt"] != nil {
+		t.Fatalf("plan stage while the plan is revised: %v", s)
+	}
+	if count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'approval.changes_requested' AND details->>'answerLength' = '22' AND details::text NOT LIKE '%labels%'`) != 1 {
+		t.Fatal("the request is audited without its text")
+	}
+
+	// The plan sent back approves nothing, and the agent may ask while it revises.
+	report(409, "act", "running")
+	if ask(409, "plan", plan("Too early"), true) != "" {
+		t.Fatal("a plan before the plan stage succeeded again")
+	}
+	question := ask(201, "question", fieldObject{"question": "Which labels?"}, false)
+	if refused := send(dev, 409, question, "x"); refused["code"] != "plan_not_revisable" {
+		t.Fatalf("changes to a question: %v", refused)
+	}
+	issueRequest(t, dev, 200, "POST", workspace+"/approvals/"+question+"/approve", fieldObject{"answer": "All"}, "", "")
+	report(200, "plan", "succeeded")
+	report(409, "act", "running")
+
+	// An agent that cannot revise its plan does not offer it.
+	second := ask(201, "plan", plan("Second"), false)
+	if refused := send(dev, 409, second, "x"); refused["code"] != "plan_not_revisable" {
+		t.Fatalf("changes to a plan that is not revisable: %v", refused)
+	}
+	pending, _ := issueRequest(t, dev, 200, "GET", workspace+"/approvals?state=pending", nil, "", "")
+	if items := pending["items"].([]any); len(items) != 1 || items[0].(map[string]any)["id"] != second {
+		t.Fatalf("only the newest plan waits: %v", items)
+	}
+	issueRequest(t, dev, 200, "POST", workspace+"/approvals/"+second+"/approve", fieldObject{}, "", "")
+	report(200, "act", "running")
+}

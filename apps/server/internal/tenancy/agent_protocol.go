@@ -44,6 +44,7 @@ var (
 	ErrStageNotRunning  = errors.New("agent: a question needs its stage running")
 	ErrPlanNotReady     = errors.New("agent: the plan stage has not succeeded")
 	ErrPlanNotApproved  = errors.New("agent: the run's plan is not approved")
+	ErrPlanNotRevisable = errors.New("agent: the agent cannot revise what it asks approval for")
 	ErrCIUnavailable    = errors.New("agent: no Git connection can read the pull request's checks")
 )
 
@@ -577,6 +578,8 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, workspace, id
 		return out, IssueFieldError{Field: "stageId", Code: "invalid"}
 	case question && !(validQuestion(payload["question"]) && agentrun.OnlyKeys(payload, "question")):
 		return out, IssueFieldError{Field: "payload.question", Code: "invalid"}
+	case deref(in.Revisable) && !plan:
+		return out, IssueFieldError{Field: "revisable", Code: "invalid"}
 	case permission && !validPermission(payload):
 		return out, IssueFieldError{Field: "payload", Code: "invalid"}
 	}
@@ -627,7 +630,7 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, workspace, id
 				return ErrStageNotRunning
 			}
 		}
-		approval, err := insertApproval(ctx, q, workspace, id, r.ProjectID, in.StageId, string(in.Kind), agentrun.Redact(summary), redacted.(map[string]any), actor)
+		approval, err := insertApproval(ctx, q, workspace, id, r.ProjectID, in.StageId, string(in.Kind), agentrun.Redact(summary), redacted.(map[string]any), deref(in.Revisable), actor)
 		if err != nil {
 			return err
 		}

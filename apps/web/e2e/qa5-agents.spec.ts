@@ -151,6 +151,56 @@ test("a request that is not in the form of its kind is shown as it was sent, and
   await page.unroute(pending);
 });
 
+test("ADR 0205: a plan is sent back with changes, and the changed plan takes its place", async ({ page }) => {
+  const stage = (id: string, needs: string[], more: object) => ({ id, name: id, capability: "coding", needs, timeoutSeconds: 600, approval: false, retries: 0, inputs: [], outputs: [], workspace: "none", ...more });
+  const draft = await call<{ id: string; version: number }>(page, "POST", `${ws}/projects/${project}/pipelines`, { name: `Plan first ${run}`,
+    draft: { schemaVersion: 1, stages: [stage("plan", [], { plan: true }), stage("act", ["plan"], { approval: true })] } });
+  await call(page, "POST", `${ws}/projects/${project}/pipelines/${draft.id}/publish`, undefined, tag(draft.version));
+  const issue = await call<{ id: string; key: string }>(page, "POST", `${ws}/issues`, { projectId: project, title: `Quick create ${run}` });
+  const queued = await call<{ id: string; approvals: { id: string }[] }>(page, "POST", `${ws}/issues/${issue.id}/agent-runs`, { agentProfileId: profile, pipelineId: draft.id });
+  await call(page, "POST", `${ws}/approvals/${queued.approvals[0]?.id ?? ""}/approve`, {});
+  const agent = async (path: string, body: object) => {
+    const response = await fetch(`${base}/api/v4${ws}/agent-runs/${queued.id}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` }, body: JSON.stringify(body) });
+    expect(response.ok, `${path}: ${String(response.status)}`).toBe(true);
+    return await response.json() as { fence: number; leaseSecret: string; approval?: { state: string; answer?: string } };
+  };
+  const lease = await agent("claim", {});
+  const proof = { fence: lease.fence, leaseSecret: lease.leaseSecret };
+  const plan = async (summary: string) => agent("approval-requests", { ...proof, kind: "plan", stageId: "act", revisable: true, summary: "Approve the plan",
+    payload: { summary, steps: ["Add the button", "Test it"], grants: [{ tool: "Bash", why: "Run the tests" }] } });
+  await agent("events", { ...proof, seq: 1, stageId: "plan", stageState: "running" });
+  await agent("events", { ...proof, seq: 2, stageId: "plan", stageState: "succeeded" });
+  await plan("The first plan");
+
+  await go(page, `page=agents&item=${queued.id}`);
+  const card = page.getByRole("article", { name: `Plan approval for ${issue.key}` });
+  await expect(card).toContainText("The first plan");
+  await card.getByRole("button", { name: /^Request changes/u }).click();
+  const dialog = page.getByRole("dialog", { name: "Request changes" });
+  await dialog.getByRole("textbox", { name: "What should change?" }).fill("Leave the list view alone");
+  await dialog.getByRole("button", { name: "Send to agent" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await expect(page.locator("#main-content")).toContainText("The agent is changing its plan.");
+  const decisions = page.getByRole("list", { name: "Decided approvals" });
+  await expect(decisions).toContainText("Plan for act: Changes requested");
+  await expect(decisions).toContainText("Leave the list view alone");
+  expect((await agent("heartbeat", proof)).approval).toMatchObject({ state: "changes_requested", answer: "Leave the list view alone" });
+
+  await agent("events", { ...proof, seq: 3, stageId: "plan", stageState: "succeeded" });
+  await plan("The second plan");
+  await expect(card).toContainText("The second plan", { timeout: 30_000 });
+  await expect(page.getByText("The first plan")).toHaveCount(0);
+
+  // The three buttons fit on a phone.
+  await page.setViewportSize(phone);
+  await expect(card.getByRole("button", { name: /^Request changes/u })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await card.getByRole("button", { name: /^Approve/u }).click();
+  await expect(card).toHaveCount(0);
+  await agent("events", { ...proof, seq: 4, stageId: "act", stageState: "running" });
+});
+
 test("a run page keeps a typed answer while the server is away", async ({ page }) => {
   const issue = await queue(page, `Asks ${run}`, { kind: "question", stageId: "act", summary: "Which?", payload: { question: "Which region?" } });
   await go(page, `page=agents&item=${issue.run}`);

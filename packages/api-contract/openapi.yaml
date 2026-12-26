@@ -2311,7 +2311,7 @@ paths:
       tags: [agents]
       description: Approvals of runs in projects where the caller is a contributor, newest first.
       parameters:
-        - { name: state, in: query, required: false, schema: { type: string, enum: [pending, approved, rejected, expired, canceled] } }
+        - { name: state, in: query, required: false, schema: { type: string, enum: [pending, approved, rejected, expired, canceled, changes_requested] } }
         - { name: runId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
         "200":
@@ -2357,6 +2357,30 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/ApprovalDecision" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Approval" }
+        default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/approvals/{approval}/request-changes:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+      - { $ref: "#/components/parameters/ApprovalID" }
+    post:
+      operationId: requestApprovalChanges
+      tags: [agents]
+      description: >-
+        Sends a plan back to the agent with what should change (ADR 0205), by the people who may approve it. The
+        run goes on, its plan stage running again; the agent reads the changes from its heartbeat, revises the plan
+        and asks for approval again. 409 plan_not_revisable unless the approval is a plan with `revisable`,
+        409 agent_run_state when the run no longer waits for it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApprovalChanges" }
       responses:
         "200":
           description: Operation completed.
@@ -10126,9 +10150,9 @@ components:
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [start, stage, merge, custom, question, plan, permission] }
-        state: { type: string, enum: [pending, approved, rejected, expired, canceled] }
+        state: { type: string, enum: [pending, approved, rejected, expired, canceled, changes_requested] }
         stageId: { type: string }
-        answer: { type: string, description: The person's answer; present only for an approved question. }
+        answer: { type: string, description: The person's answer to an approved question, or what they want changed in a plan (changes_requested). }
     AgentEventInput:
       type: object
       required: [fence, leaseSecret, seq]
@@ -10182,6 +10206,12 @@ components:
             `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most
             50 of `tool`, optional `pattern`, `why`), names in this letter case; anything else is 422
             invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
+        revisable:
+          type: boolean
+          description: >-
+            For kind plan only: the agent can revise this plan (ADR 0205), so people may also ask for changes. The
+            approval then ends as changes_requested, the plan stage is running again, and the heartbeat's `answer`
+            holds the changes; report the stage succeeded and request a new approval for the revised plan.
     AgentCompletion:
       type: object
       required: [fence, leaseSecret, outcome]
@@ -10212,19 +10242,25 @@ components:
           type: object
           additionalProperties: true
         payloadHash: { type: string, description: SHA-256 (hex) of the stored payload. }
-        state: { type: string, enum: [pending, approved, rejected, expired, canceled] }
+        state: { type: string, enum: [pending, approved, rejected, expired, canceled, changes_requested] }
         requestedBy: { type: string, format: uuid }
         expiresAt: { type: string, format: date-time }
         decidedBy: { type: string, format: uuid }
         decidedAt: { type: string, format: date-time }
         comment: { type: string }
-        answer: { type: string, description: The answer to an approved question. }
+        answer: { type: string, description: The answer to an approved question, or the changes asked for in a plan (changes_requested). }
+        revisable: { type: boolean, description: "The agent can revise this plan: a person may ask for changes." }
         createdAt: { type: string, format: date-time }
     ApprovalList:
       type: object
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Approval" } }
+    ApprovalChanges:
+      type: object
+      required: [changes]
+      properties:
+        changes: { type: string, minLength: 1, maxLength: 8000, description: What the agent should change in its plan. }
     ApprovalDecision:
       type: object
       properties:

@@ -358,6 +358,7 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
   const action = useAction();
   const [comment, setComment] = useState("");
   const [answer, setAnswer] = useState("");
+  const [changing, setChanging] = useState<HTMLElement>();
   const now = useNow();
   const question = a.kind === "question" ? questionOf(a) ?? a.summary : undefined;
   const permission = a.kind === "permission";
@@ -418,11 +419,37 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
           {question !== undefined
             ? <button disabled={action.busy || answer.trim() === ""} onClick={(event) => { decide(true, event.currentTarget); }}>Send answer<span className="visually-hidden"> to {label}</span></button>
             : <button disabled={action.busy} onClick={(event) => { decide(true, event.currentTarget); }}>{permission ? "Allow once" : "Approve"}<span className="visually-hidden"> {label}</span></button>}
+          {a.revisable && <button className="secondary" disabled={action.busy} onClick={(event) => { setChanging(event.currentTarget); }}>Request changes<span className="visually-hidden"> to {label}</span></button>}
           <button className="secondary danger" disabled={action.busy} onClick={(event) => { decide(false, event.currentTarget); }}>{question !== undefined ? "Stop the run" : permission ? "Deny" : "Reject"}<span className="visually-hidden"> {label}</span></button>
         </div>
       </div>}
     </article>
+    {changing && <ChangesDialog approval={a} draft={comment} button={changing} onClose={() => { setChanging(undefined); }} />}
   </li>;
+}
+
+/** Sends a plan back to the agent that wrote it, which then asks for approval of the changed plan (ADR 0205). */
+function ChangesDialog({ approval: a, draft, button, onClose }: { approval: Approval; draft: string; button: HTMLElement; onClose: () => void }) {
+  const { workspace } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  return <Dialog title="Request changes" onClose={onClose}>
+    <Form action={action} submit={(f) => {
+      const next = nextRow(button, ".approval-card", ".approval-headline");
+      void action.run(async () => {
+        data(await api.POST("/workspaces/{workspace}/approvals/{approval}/request-changes", { params: { path: { workspace, approval: a.id } }, body: { changes: val(f, "changes").trim() } }));
+        await refresh();
+        announce(`Asked for changes to the plan for ${a.issueKey}.`);
+        onClose();
+        focusAfter(next, "approvals-title");
+      });
+    }}>
+      <p>{a.agentName ?? "The agent"} changes its plan in the same session. The new plan replaces this one and waits for your approval again.</p>
+      <label className="field"><span>What should change?</span><textarea name="changes" rows={6} maxLength={8000} required defaultValue={draft} data-autofocus /></label>
+      <FormError />
+      <DialogActions><button type="submit">Send to agent</button></DialogActions>
+    </Form>
+  </Dialog>;
 }
 
 const cutEnd = (text: string, end: string) => text.endsWith(end) ? text.slice(0, -end.length) : text;
