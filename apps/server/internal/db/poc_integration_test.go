@@ -257,7 +257,7 @@ func TestConcurrentKeyAllocationIsUnique(t *testing.T) {
 // Concurrent "insert after card X" on one board: the view row lock serializes rank
 // computation, so every key is unique and the final order is consistent.
 func TestConcurrentRankInsertsUnique(t *testing.T) {
-	// Serial (ADR 0200): contends on row locks on purpose.
+	// Serial (ADR 0202): contends on row locks on purpose.
 	d := dbtest.New(t)
 	f := seed(t, d)
 	ctx := context.Background()
@@ -325,7 +325,7 @@ func TestConcurrentRankInsertsUnique(t *testing.T) {
 
 // Perf smoke (not a benchmark gate): 10k issues, RLS-scoped first page p95.
 func TestPerfSmokeListPage(t *testing.T) {
-	// Serial (ADR 0200): asserts a p95 latency.
+	// Serial (ADR 0202): asserts a p95 latency.
 	if testing.Short() {
 		t.Skip("perf smoke")
 	}

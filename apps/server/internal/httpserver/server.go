@@ -187,6 +187,7 @@ func New(d Deps) http.Handler {
 			metrics.ServeHTTP(w, req)
 		})
 	}
+	h.root = r
 	return r
 }
 
@@ -314,6 +315,7 @@ type handlers struct {
 	Deps
 	tenancy *tenancy.Service
 	inputs  map[string]operationInput // what each route takes (checkInput)
+	root    http.Handler              // the whole router, for the MCP settings tools (ADR 0201)
 }
 
 func (h *handlers) GetHealth(context.Context, api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {

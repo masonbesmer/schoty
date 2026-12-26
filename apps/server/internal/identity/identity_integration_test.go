@@ -238,7 +238,7 @@ func TestLoginRateLimitDoesNotLockOutVictim(t *testing.T) {
 }
 
 func TestPasswordHashCost(t *testing.T) {
-	// Serial (ADR 0200): measures how long a hash takes.
+	// Serial (ADR 0202): measures how long a hash takes.
 	start := time.Now()
 	h, _ := identity.HashPassword(pw)
 	cost := time.Since(start)

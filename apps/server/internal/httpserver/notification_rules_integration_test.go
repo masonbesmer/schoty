@@ -325,7 +325,7 @@ func got(t *testing.T, c *client, workspace string) []string {
 // notification (row, outbox event, its job) plus a few lookups per issue, not per-recipient
 // lookups.
 func TestNotificationFanOutQueries(t *testing.T) {
-	// Serial (ADR 0200): sets bootTracer, which every bootServer reads.
+	// Serial (ADR 0202): sets bootTracer, which every bootServer reads.
 	counter := &queryCounter{}
 	bootTracer = counter
 	t.Cleanup(func() { bootTracer = nil })

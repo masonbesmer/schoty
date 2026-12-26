@@ -214,7 +214,7 @@ func TestEventStreamSessionRevocationAndForeignWorkspace(t *testing.T) {
 }
 
 func TestEventStreamPresence(t *testing.T) {
-	// Serial (ADR 0200): asserts presence drops within 900 ms.
+	// Serial (ADR 0202): asserts presence drops within 900 ms.
 	owner, workspace := bootRealtimeServer(t, 1200*time.Millisecond)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
 	project := createProjectFixture(t, owner, workspace, "visible", "VIS", "Visible")
@@ -290,7 +290,7 @@ func TestEventStreamPresence(t *testing.T) {
 // A03-14 (ADR 0098): deleting a workspace ends its members' open streams at once, as
 // removing a member does, not at the next heartbeat.
 func TestEventStreamEndsWhenWorkspaceDeleted(t *testing.T) {
-	// Serial (ADR 0200): asserts the stream ends within 2 s.
+	// Serial (ADR 0202): asserts the stream ends within 2 s.
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	d, owner, a, b, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 30 * time.Second})
@@ -382,7 +382,7 @@ func TestEventStreamReportsAccessChangedWhileAway(t *testing.T) {
 // P01-019, P21-018: revoking a session, signing out everywhere and an administrator disabling the account end the person's
 // open streams at once, not at the next heartbeat; another person's stream goes on.
 func TestEventStreamEndsWithItsSession(t *testing.T) {
-	// Serial (ADR 0200): asserts the stream ends within 2 s.
+	// Serial (ADR 0202): asserts the stream ends within 2 s.
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 30 * time.Second})

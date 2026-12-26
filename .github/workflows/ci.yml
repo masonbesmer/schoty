@@ -9,7 +9,7 @@ permissions:
 
 jobs:
 
-  # The checks run as parallel jobs (ADR 0200); `backend-web` at the end aggregates them, because it is
+  # The checks run as parallel jobs (ADR 0202); `backend-web` at the end aggregates them, because it is
   # the required status check on develop. Each job repeats the setup it needs (about a minute).
 
   generate-lint:

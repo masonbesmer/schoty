@@ -27,8 +27,9 @@ import (
 const (
 	ScopeIssuesRead  = "issues:read"
 	ScopeIssuesWrite = "issues:write"
-	ScopeAgent       = "agent" // agent protocol (V4-3)
-	ScopeMCP         = "mcp"   // MCP endpoint (V4-4)
+	ScopeAgent       = "agent"    // agent protocol (V4-3)
+	ScopeMCP         = "mcp"      // MCP endpoint (V4-4)
+	ScopeSettings    = "settings" // workspace settings, only for a person's own token (ADR 0201)
 )
 
 // TokenPrefix starts every API token secret.
@@ -294,9 +295,12 @@ func (s *Service) CreateAPIToken(ctx context.Context, actor, workspace, owner uu
 	}
 	scopes = slices.Compact(slices.Sorted(slices.Values(scopes)))
 	if len(scopes) == 0 || slices.ContainsFunc(scopes, func(sc string) bool {
-		return sc != ScopeIssuesRead && sc != ScopeIssuesWrite && sc != ScopeAgent && sc != ScopeMCP
+		return sc != ScopeIssuesRead && sc != ScopeIssuesWrite && sc != ScopeAgent && sc != ScopeMCP && sc != ScopeSettings
 	}) {
-		return APIToken{}, "", IssueFieldError{Field: "scopes", Code: "invalid", Message: "Choose at least one scope: issues:read, issues:write, agent or mcp."}
+		return APIToken{}, "", IssueFieldError{Field: "scopes", Code: "invalid", Message: "Choose at least one scope: issues:read, issues:write, agent, mcp or settings."}
+	}
+	if service && slices.Contains(scopes, ScopeSettings) {
+		return APIToken{}, "", IssueFieldError{Field: "scopes", Code: "not_allowed", Message: "Only a person's own token can have the settings scope."}
 	}
 	if expiresAt != nil && (!expiresAt.After(time.Now()) || expiresAt.After(time.Now().Add(MaxTokenLifetime))) {
 		return APIToken{}, "", IssueFieldError{Field: "expiresAt", Code: "out_of_range", Message: "Choose an expiry in the future, at most a year away."}

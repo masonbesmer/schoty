@@ -335,7 +335,7 @@ func TestTwoFactorPolicyCoversEveryWorkspaceRoute(t *testing.T) {
 
 // An open stream learns of the policy from the workspace event, not the heartbeat.
 func TestTwoFactorPolicyClosesStreamPromptly(t *testing.T) {
-	// Serial (ADR 0200): asserts the stream closes within 2 s.
+	// Serial (ADR 0202): asserts the stream closes within 2 s.
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	_, owner, a, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 30 * time.Second})

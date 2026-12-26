@@ -56,6 +56,9 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 		status, code, message = http.StatusForbidden, "forbidden", "You don't have permission to do that."
 	case errors.Is(err, identity.ErrRecentAuthRequired):
 		status, code, message = http.StatusForbidden, "recent_auth_required", "Confirm your password again to continue."
+		if p, ok := principalFrom(ctx); ok && p.TokenID != uuid.Nil {
+			message = "This change needs your password confirmed, which an API token cannot do. Make it in the Schoty web app."
+		}
 	case errors.Is(err, tenancy.ErrInvalidAuditQuery):
 		status, code, message = http.StatusUnprocessableEntity, "invalid_audit_query", "Use a valid cursor, a limit from 1 to 200, and filters of 1 to 100 characters."
 	case errors.Is(err, tenancy.ErrInvalidPage):

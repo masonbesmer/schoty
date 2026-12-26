@@ -6,7 +6,7 @@ import (
 )
 
 // The default build (what releases ship) keeps the one-minute floor on the start timeout;
-// only the schoty_test_short_timeouts tag lowers it (ADR 0200).
+// only the schoty_test_short_timeouts tag lowers it (ADR 0202).
 func TestStartTimeoutFloor(t *testing.T) {
 	if minStartTimeoutSeconds != 60 {
 		t.Fatalf("default build: floor %d, want 60", minStartTimeoutSeconds)

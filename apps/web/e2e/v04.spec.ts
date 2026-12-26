@@ -43,6 +43,8 @@ test("create a service identity and a token shown once (V4-1, C01)", async ({ pa
 
   const tokens = page.getByRole("region", { name: "Tokens of Build bot" });
   await expect(tokens).toBeVisible();
+  // Settings are for people's own tokens (ADR 0201).
+  await expect(tokens.getByRole("checkbox", { name: /\(settings\)/u })).toHaveCount(0);
   const { shown, secret } = await createToken(page, "issues:read");
   const result = await new AxeBuilder({ page }).include(".settings").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
@@ -72,8 +74,12 @@ test("create and revoke a personal API token (V4-1)", async ({ page }) => {
   const mcpURL = new URL("/mcp", page.url()).href;
   await expect(section).toContainText(JSON.stringify({ mcpServers: { schoty: { type: "http", url: mcpURL, headers: { Authorization: "Bearer ${SCHOTY_MCP_TOKEN}" } } } }));
   const { shown, secret } = await createToken(page, "issues:write");
+  // This one has no settings scope, which the form offers and explains (ADR 0201).
+  await expect(section.getByRole("checkbox", { name: /\(settings\)/u })).not.toBeChecked();
+  await expect(section).toContainText("Tokens, passwords, secrets, stored credentials and deleting the workspace stay out of its reach.");
   const auth = { headers: { Authorization: `Bearer ${secret}` } };
   expect((await page.request.get(`/api/v4/workspaces/${workspace}`, auth)).status()).toBe(200);
+  expect((await page.request.get(`/api/v4/workspaces/${workspace}/workflows`, auth)).status()).toBe(403);
   await shown.getByRole("button", { name: "Done" }).click();
   const result = await new AxeBuilder({ page }).include(".tokens").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);

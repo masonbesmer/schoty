@@ -1,4 +1,4 @@
-# ADR 0200 — Faster tests without weaker ones: template databases, shorter test-only waits, parallel CI jobs
+# ADR 0202 — Faster tests without weaker ones: template databases, shorter test-only waits, parallel CI jobs
 
 - Status — Accepted (SHOT-1; the owner approved the plan on 2026-12-25)
 - Date — 2026-12-25
@@ -38,7 +38,7 @@ every suite one after another. Every test and assertion had to stay.
      `TestStartTimeoutFloor` checks that the default build rejects 59 and accepts 60, and `task lint` fails when the tag appears
      anywhere in `Taskfile.yml`, `scripts/`, `deploy/`, `.github/` or `packages/`.
 3. **Parallel tests inside a package.** DB-backed integration tests that share no process state call `t.Parallel()`. Sixteen stay
-   serial, each with a `// Serial (ADR 0200): why` line: they change process-wide state (`os.Stdout`, the query tracer every test
+   serial, each with a `// Serial (ADR 0202): why` line: they change process-wide state (`os.Stdout`, the query tracer every test
    server reads, every Argon2id slot), contend on purpose (advisory locks, the backup barrier, row and table locks) or assert a
    duration. Go runs serial tests before the parallel ones, never beside them. `dbtest.Empty` makes sure the cluster-wide app role
    exists before a parallel test migrates its own database, and the test PostgreSQL allows 400 connections.

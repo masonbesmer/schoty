@@ -325,7 +325,7 @@ func TestScheduledBackupsWaitForSetup(t *testing.T) {
 // The app role locking backup_runs stalls a worker tick for lock_timeout, not for the
 // 6-hour run timeout (V10S-10).
 func TestBackupWorkerLockTimeout(t *testing.T) {
-	// Serial (ADR 0200): contends on a table lock on purpose.
+	// Serial (ADR 0202): contends on a table lock on purpose.
 	d := dbtest.New(t)
 	o := d.Owner.Config().ConnConfig
 	prod, err := db.ConnectApp(t.Context(), db.WorkerApplicationName, o.Host, strconv.Itoa(int(o.Port)), o.Database, "disable", o.User, o.Password, 2)
@@ -334,7 +334,7 @@ func TestBackupWorkerLockTimeout(t *testing.T) {
 	}
 	defer prod.Close()
 	// The worker's connections wait at most 30 s for a lock in production. The tick below runs
-	// on a copy of that configuration with 1 s, so the test does not wait half a minute (ADR 0200).
+	// on a copy of that configuration with 1 s, so the test does not wait half a minute (ADR 0202).
 	var shown string
 	if err := prod.QueryRow(t.Context(), `SHOW lock_timeout`).Scan(&shown); err != nil || shown != "30s" {
 		t.Fatalf("worker lock_timeout %q, %v; want 30s", shown, err)
@@ -366,7 +366,7 @@ func TestBackupWorkerLockTimeout(t *testing.T) {
 // The backup barrier held by another session fails the backup instead of stalling it
 // (V10S-9; the wait is 10 minutes, cut short here by the context).
 func TestBackupBarrierHeldElsewhere(t *testing.T) {
-	// Serial (ADR 0200): holds the backup barrier on purpose.
+	// Serial (ADR 0202): holds the backup barrier on purpose.
 	d := dbtest.New(t)
 	conn, err := d.Owner.Acquire(t.Context())
 	if err != nil {
@@ -425,7 +425,7 @@ func TestRestoreRefusesWhileBackupWorkerConnected(t *testing.T) {
 // A13-3: `admin upgrade check` names as last verified backup only a run whose archive is
 // still in the target, not one retention pruned or one restored from another installation.
 func TestUpgradeCheckNamesOnlyArchivesInTarget(t *testing.T) {
-	// Serial (ADR 0200): replaces os.Stdout.
+	// Serial (ADR 0202): replaces os.Stdout.
 	d := dbtest.New(t)
 	cfg := testConfig(t, d.Owner, d.App)
 	kept, pruned := "schoty-backup-20261214T190000Z.tar.gz", "schoty-backup-20261214T191000Z.tar.gz"

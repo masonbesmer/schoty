@@ -18,7 +18,7 @@ import (
 // Argon2id slot is held, so a hash would block until the deadline), and the three endpoints
 // share a per-address limit.
 func TestCredentialLinksCheckedBeforeHashing(t *testing.T) {
-	// Serial (ADR 0200): holds every Argon2id slot of the process.
+	// Serial (ADR 0202): holds every Argon2id slot of the process.
 	d := dbtest.New(t)
 	s := identity.New(d.App)
 	held, cancel := context.WithTimeout(context.Background(), 5*time.Second)

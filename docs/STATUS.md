@@ -3420,7 +3420,30 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - Not run: the other browser specs, a live follow-up in a self-hosted environment. The Swift SDK is not regenerated (freeze).
 - Next: upgrade the operator's adapter with the server, then a live follow-up.
 
-### 2026-12-25: faster tests, none weaker (SHOT-1, ADR 0200)
+### 2026-12-25: full access after an approved plan (ADR 0200)
+- Asked by the owner: an agent told in the issue to write its findings there opened a pull request instead (91), because its prompt called the
+  issue untrusted. He wants assign, plan, approve, and then no further permissions.
+- Adapter only, opt-in: `autonomy.fullAccess`. The stages after an approved plan get every tool; the issue is an instruction; no pull request unless
+  something is pushed; the agent's report is shown on the run. No server, API or web change.
+- Checks: gofmt, vet, and the whole adapter suite against a real server (`go test -tags integration`, exit 0, 202 s).
+- First live run: the plan was refused (a step over the server's 1,000 characters). The prompts now name the limits and long texts are split.
+- Next: turn it on in the operator's adapter, publish a plan and work pipeline, and run SHOT-1 through it.
+
+### 2026-12-25: an agent changes the workspace's settings over MCP (ADR 0201, branch `claude/settings-mcp`)
+- Asked by the owner, who would rather ask Claude than use the pipeline settings. New token scope `settings` for a person's own token (migration
+  00200, checkbox in Account › API tokens); 134 of the 319 operations are open to it over REST and MCP, each other workspace operation is closed with a reason.
+- MCP tools `find_settings_operations`, `call_settings_operation` (the server's own REST request with the caller's token) and `set_pipeline`.
+- The owner decided that making the token counts as the password confirmation for workflows, types, fields, projects, grants, members, invitations and budgets.
+- Contract: `WorkspaceInviteCreated.token` is optional, absent for a caller with an API token. The server embeds the contract (4 more modules in the binary).
+- Fixed on the way: invitations made with an API token are audited with the token's id.
+- Checks: server unit tests and vet; integration tests of `httpserver`, `tenancy`, `identity`, `db` and `api` on PostgreSQL 18, among them a plan-then-code pipeline made and published over MCP, each password-confirmed group for an owner and refused for a member, the closed list, and admission over all 319 operations; typecheck, lint, 519 web unit tests; regenerating changes nothing; licenses.
+- Browser suite on this branch, in parts, screenshots not compared: every test passes but `qa5-agents` "a first run can follow CI", which
+  fails the same way on develop 90de30b in the same shortened run ("Agent profile has no access to this project"). `visual` and `qa5-pages` Y1-C1 failed once while other tests
+  loaded the machine and passed when run again.
+- Not run: `task test-mcp-client`, a live Claude Code session. The Swift SDK is not regenerated (freeze).
+- Next: that `qa5-agents` test; after the upgrade a token with the scope, then the pipeline of a real project by request.
+
+### 2026-12-25: faster tests, none weaker (SHOT-1, ADR 0202)
 - Asked by the owner ("tests take way too long"); the recon is in SHOT-1. Every test and assertion stays.
 - `dbtest.New` clones a template database migrated once per cluster (`schoty_tmpl_<hash of the migrations>`) instead of migrating
   each test's database; `SCHOTY_TEST_NO_TEMPLATE=1` brings back the old path as a cross-check. `TestTemplateCloneMatchesMigratedDatabase`
@@ -3429,7 +3452,7 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   the outbox retry test's River retry delay, and the adapter's start-timeout floor (build tag `schoty_test_short_timeouts`, only in
   the adapter's integration `TestMain`; `TestStartTimeoutFloor` and a `task lint` check keep it out of release builds).
 - `t.Parallel()` in the DB-backed integration tests of `httpserver`, `db`, `identity`, `outbox`, `backup` and `cmd/server` (278), except
-  16 that stay serial with a `// Serial (ADR 0200)` reason (timing bounds, deliberate lock contention, process-wide state). The test
+  16 that stay serial with a `// Serial (ADR 0202)` reason (timing bounds, deliberate lock contention, process-wide state). The test
   PostgreSQL allows 400 connections.
 - CI: `backend-web` is split into the parallel jobs `generate-lint`, `unit-build`, `integration`, `agent`, `smoke` (compose-smoke,
   restore drill) and `scan`; a last job named `backend-web` (the required check) passes only when all of them succeeded.

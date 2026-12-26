@@ -115,7 +115,7 @@ func bindClosedBuiltIn(t *testing.T, owner *client, workspace, project string) {
 }
 
 func TestCSVImport(t *testing.T) {
-	// Serial (ADR 0200): holds the import advisory lock on purpose.
+	// Serial (ADR 0202): holds the import advisory lock on purpose.
 	d, owner, a, b, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	lead, leadID := registerWorkspaceMember(t, owner, a, "lead@example.test", "member")
 	writer, writerID := registerWorkspaceMember(t, owner, a, "writer@example.test", "member")

@@ -13,7 +13,7 @@ import (
 
 // MigrationsFingerprint identifies the schema Migrate builds: the name and content of
 // every embedded migration, River's migrations and the grants Migrate adds after them.
-// The integration tests name their migrated template database after it (dbtest, ADR 0200),
+// The integration tests name their migrated template database after it (dbtest, ADR 0202),
 // so any change to the migrations builds a new template instead of reusing a stale one.
 func MigrationsFingerprint() (string, error) {
 	h := sha256.New()

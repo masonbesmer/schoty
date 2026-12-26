@@ -314,7 +314,7 @@ func TestBackupAndRestoreFailSafely(t *testing.T) {
 }
 
 func TestBackupBarrierDefersAttachmentDeletion(t *testing.T) {
-	// Serial (ADR 0200): holds the backup barrier on purpose.
+	// Serial (ADR 0202): holds the backup barrier on purpose.
 	d := dbtest.New(t)
 	ctx := context.Background()
 	conn, err := d.Owner.Acquire(ctx)

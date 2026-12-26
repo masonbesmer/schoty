@@ -71,7 +71,11 @@ type Config struct {
 // Autonomy bounds plan-approved stages (ADR 0078). Allow is the ceiling, in Claude Code
 // permission-rule syntax, on what any plan may grant; PlanTools are the read-only tools
 // the plan stage may use besides WebSearch and WebFetch (e.g. read-only MCP tools).
+// FullAccess (ADR 0200) makes the approval of the plan the only gate: the stages that need
+// the plan get every built-in tool and all of Allow, whatever the plan grants.
 type Autonomy struct {
+	FullAccess bool `json:"fullAccess,omitempty"`
+
 	Allow     []string `json:"allow,omitempty"`
 	PlanTools []string `json:"planTools,omitempty"`
 	OutOfPlan string   `json:"outOfPlan,omitempty"`
@@ -109,7 +113,7 @@ type SelfHosted struct {
 // minStartTimeoutSeconds is the lowest selfHosted.startTimeoutSeconds a config may set.
 // Only an adapter built with the test-only tag schoty_test_short_timeouts lowers it
 // (testfloor_schotytest.go), so its integration tests need not wait a minute; release
-// builds never pass that tag (ADR 0200, checked by task lint).
+// builds never pass that tag (ADR 0202, checked by task lint).
 var minStartTimeoutSeconds = 60
 
 var (
@@ -314,6 +318,9 @@ func loadConfig(path string) (*Config, error) {
 		}
 	}
 	c.checkSelfHosted(bad)
+	if c.Autonomy.FullAccess && c.Executor != "self_hosted" {
+		bad("autonomy.fullAccess", errors.New(`only with executor "self_hosted"`))
+	}
 	if c.MaxQuestions == 0 {
 		c.MaxQuestions = 3
 	}

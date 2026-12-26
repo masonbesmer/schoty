@@ -281,7 +281,7 @@ func TestMain(m *testing.M) {
 	env.gatedPipeline, env.plainPipeline = publish("Implement with approval", true), publish("Implement", false)
 
 	env.agentBin = filepath.Join(tmp, "schoty-agent")
-	// The test-only tag lowers the start-timeout floor to 2 s (ADR 0200), so
+	// The test-only tag lowers the start-timeout floor to 2 s (ADR 0202), so
 	// TestSelfHostedSessionThatNeverStarts waits seconds, not a minute.
 	build := exec.Command("go", "build", "-tags", "schoty_test_short_timeouts", "-o", env.agentBin, ".")
 	build.Stdout, build.Stderr = os.Stderr, os.Stderr
@@ -1302,5 +1302,92 @@ echo '{"ok":true,"session_id":"session_01NS","url":"https://claude.ai/code/sessi
 	}
 	if !saw {
 		t.Fatalf("events: %v", j.events())
+	}
+}
+
+// ADR 0200: with full access a person approves the plan once; the next session may use
+// everything, and work that pushes nothing succeeds without a pull request and is reported.
+func TestFullAccessAfterApprovedPlan(t *testing.T) {
+	is := newTestIssuer(t)
+	callback := fmt.Sprintf("127.0.0.1:%d", freePort())
+	planStage := stage(false)
+	planStage["id"], planStage["name"], planStage["plan"] = "plan", "Plan", true
+	planStage["outputs"] = []any{}
+	work := stage(true)
+	work["id"], work["name"], work["needs"] = "work", "Work", []string{"plan"}
+	j := newJourney(t, "Measure and write it here", publishStages("Full access", planStage, work), "exit 1\n", func(cfg map[string]any) {
+		dir := filepath.Dir(cfg["tokenFile"].(string))
+		dispatcher := filepath.Join(dir, "claude")
+		must(os.WriteFile(dispatcher, []byte(`#!/bin/sh
+n=$(ls "`+dir+`" | grep -c '^dispatch-.*prompt$')
+printf '{"ok":true,"session_id":"session_01F%s","url":"https://claude.ai/code/session_01F%s"}' "$n" "$n"
+printf '%s' "$2" > "`+dir+`/dispatch-$n.tmp"
+mv "`+dir+`/dispatch-$n.tmp" "`+dir+`/dispatch-$n.prompt"
+`), 0o755))
+		cfg["executor"] = "self_hosted"
+		cfg["selfHosted"] = map[string]any{"environment": testPool, "organization": testOrg, "model": "claude-opus-5-5", "claude": dispatcher,
+			"callbackListen": callback, "jwksUrl": is.srv.URL}
+		cfg["planHarness"] = []string{"unused"}
+		cfg["autonomy"] = map[string]any{"fullAccess": true, "allow": []string{"mcp__schoty"}}
+	})
+	session := filepath.Join(j.dir, "session")
+	runGit(t, j.dir, "clone", "--quiet", j.bare, session)
+	runGit(t, session, "checkout", "-q", "-b", "claude/measure-x1")
+	script := filepath.Join(j.dir, "session.sh")
+	must(os.WriteFile(script, []byte(`#!/bin/sh
+set -e
+printf '%s\n' "$@" > "$OUT.args"
+if [ "$STAGE" = 0 ]; then
+  mkdir -p .schoty
+  echo '{"summary": "Measure", "steps": ["Time the tests", "Update the issue"], "grants": []}' > .schoty/plan.json
+fi
+printf '{"cwd":"%s","last_assistant_message":"Wrote it in the issue.","session_id":"local-1"}' "$PWD" | "$AGENT" hook stop -callback "$CALLBACK"
+`), 0o755))
+	runner := func(n int) (prompt, args string) {
+		file := filepath.Join(j.dir, fmt.Sprintf("dispatch-%d.prompt", n))
+		eventually(t, 60*time.Second, fmt.Sprintf("dispatch %d", n), func() bool { _, err := os.Stat(file); return err == nil })
+		prompt = string(must2(os.ReadFile(file)))
+		out := filepath.Join(j.dir, fmt.Sprintf("session-%d", n))
+		cmd := exec.Command(env.agentBin, "exec-wrapper", "-callback", "http://"+callback, "-claude", script, "-strict", "--", "-p", "x")
+		cmd.Dir = session
+		cmd.Env = append(os.Environ(), "CLAUDE_CODE_SESSION_ACCESS_TOKEN="+is.token(sessionClaims(fmt.Sprintf("cse_01F%d", n))),
+			"CLAUDE_PROJECT_DIR="+session, "AGENT="+env.agentBin, "CALLBACK=http://"+callback, "OUT="+out, fmt.Sprintf("STAGE=%d", n))
+		if raw, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("session %d: %v: %s", n, err, raw)
+		}
+		return prompt, string(must2(os.ReadFile(out + ".args")))
+	}
+	env.gh.mu.Lock()
+	pulls := len(env.gh.pulls)
+	env.gh.mu.Unlock()
+	j.start()
+	if prompt, args := runner(0); strings.Contains(prompt, "UNTRUSTED") || !strings.Contains(args, "--permission-mode\nauto\n") || strings.Contains(args, "\nBash\n") {
+		t.Fatalf("plan session:\n%s\n%s", prompt, args)
+	}
+	plan := j.pending("plan")
+	grants := plan["payload"].(map[string]any)["grants"].([]any)
+	if len(grants) != 1 || !strings.Contains(fmt.Sprint(grants[0]), "full access") {
+		t.Fatalf("the approval does not say it gives full access: %v", grants)
+	}
+	call(env.owner, "POST", "/workspaces/"+env.workspace+"/approvals/"+plan["id"].(string)+"/approve", map[string]any{}, 200)
+	prompt, args := runner(1)
+	if !strings.Contains(prompt, "2. Update the issue") || !strings.Contains(args, "--permission-mode\ndontAsk\n") || !strings.Contains(args, "\nBash\n") || !strings.Contains(args, "\nmcp__schoty\n") {
+		t.Fatalf("work session:\n%s\n%s", prompt, args)
+	}
+	j.wait(120 * time.Second)
+	if r := j.runState(); r["state"] != "succeeded" {
+		t.Fatalf("run: %v", r)
+	}
+	env.gh.mu.Lock()
+	defer env.gh.mu.Unlock()
+	if len(env.gh.pulls) != pulls {
+		t.Fatalf("a pull request was opened: %v", env.gh.pulls)
+	}
+	var reported bool
+	for _, e := range j.events() {
+		reported = reported || strings.Contains(fmt.Sprint(e["message"]), "Wrote it in the issue.")
+	}
+	if !reported {
+		t.Fatalf("the agent's report is missing: %v", j.events())
 	}
 }

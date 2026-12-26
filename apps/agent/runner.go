@@ -96,6 +96,7 @@ type execution struct {
 	stage      string // the running stage
 
 	planApproved bool // a person approved the plan under this claim
+	full         bool // the running stage plans or works with full access (ADR 0200)
 
 	remoteBranch string // the claude/… branch of the run's pull request (ADR 0079)
 
@@ -378,6 +379,7 @@ func (x *execution) stages(ctx context.Context) error {
 			continue
 		}
 		needsPlan := planStage != "" && slices.Contains(st.Needs, planStage)
+		x.full = x.cfg.Autonomy.FullAccess && (st.Plan || needsPlan)
 		switch {
 		case needsPlan:
 			if err := x.awaitPlan(ctx, st, snap.Issue.Key); err != nil {
@@ -388,7 +390,7 @@ func (x *execution) stages(ctx context.Context) error {
 				return err
 			}
 		}
-		if needsPlan && st.Workspace == workspaceNone {
+		if needsPlan && st.Workspace == workspaceNone && !x.full {
 			if err := x.prepareAutonomy(ctx, st); err != nil {
 				return err
 			}
@@ -607,7 +609,7 @@ type stageHarness struct {
 func (x *execution) harnessFor(st stageDef, snap *snapshot, repo *RepoConfig, needsPlan bool) (stageHarness, error) {
 	h, err := x.stageHarness(st, snap, repo, needsPlan)
 	if err == nil && x.followUp != nil && st.Workspace != workspaceNone {
-		h.prompt = followUpPrompt(h.prompt, x.followUp, x.red)
+		h.prompt = followUpPrompt(h.prompt, x.followUp, x.full, x.red)
 	}
 	return h, err
 }
@@ -629,8 +631,22 @@ func (x *execution) stageHarness(st stageDef, snap *snapshot, repo *RepoConfig, 
 			name = repo.ProviderRepo
 		}
 		allowed := append([]string{"WebSearch", "WebFetch", "Edit(./" + planFile + ")", "Write(./" + planFile + ")"}, harnessFileRules...)
-		return stageHarness{argv: x.cfg.PlanHarness, resume: resumable(x.cfg.PlanHarness), prompt: planPrompt(st, snap.Issue, name, x.red),
+		prompt := planPrompt(st, snap.Issue, name, x.red)
+		if x.full {
+			prompt = fullPlanPrompt(st, snap.Issue, name, x.red)
+		}
+		return stageHarness{argv: x.cfg.PlanHarness, resume: resumable(x.cfg.PlanHarness), prompt: prompt,
 			allowed: append(allowed, x.cfg.Autonomy.PlanTools...)}, nil
+	case x.full: // only the self-hosted executor, which takes no argv
+		if x.plan == nil {
+			return stageHarness{}, errPlanFile
+		}
+		name := ""
+		if st.Workspace != workspaceNone {
+			name = repo.ProviderRepo
+		}
+		return stageHarness{prompt: fullWorkPrompt(st, snap.Issue, x.plan, name, x.red),
+			allowed: slices.Concat(fullAccessRules, x.cfg.Autonomy.Allow)}, nil
 	case st.Workspace == workspaceNone && needsPlan:
 		h := stageHarness{argv: x.cfg.AutonomousHarness, resume: resumable(x.cfg.AutonomousHarness), prompt: actPrompt(st, snap.Issue, x.plan, x.red),
 			allowed: x.allowed, mcpConfig: x.mcpConfig}
@@ -737,7 +753,7 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 		}
 		asked = append(asked, exchange{question, answer})
 		if parseSessionID(stdout) != "" && len(h.resume) > 0 {
-			argv, vars.Prompt, vars.Session = h.resume, answerPrompt(answer, x.red), session
+			argv, vars.Prompt, vars.Session = h.resume, answerPrompt(answer, false, x.red), session
 		} else {
 			argv, vars.Prompt, vars.Session = h.argv, conversationPrompt(h.prompt, asked, x.red), ""
 		}
@@ -762,7 +778,7 @@ func (x *execution) deliver(ctx context.Context, st stageDef, snap *snapshot, re
 	if err != nil {
 		return nil, err
 	}
-	if err := x.report(ctx, summary); err != nil {
+	if err := x.report(ctx, summary, false); err != nil {
 		return nil, err
 	}
 	head, err := w.git(ctx, "rev-parse", "HEAD")

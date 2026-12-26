@@ -172,7 +172,7 @@ func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
 	// PostgreSQL fails just one dispatch. The River job must transition to retryable
 	// and recover automatically once the staging write can succeed.
 	check(t, exec(ctx, d, fmt.Sprintf("ALTER TABLE outbox_dispatches ADD CONSTRAINT block_early_test CHECK (event_seq <> %d)", earlySeq)))
-	// Test-only retry delay (ADR 0200): River's default waits 1 s, then 16 s. It must stay above
+	// Test-only retry delay (ADR 0202): River's default waits 1 s, then 16 s. It must stay above
 	// River's 5 s scheduler interval, below which a failed job is made available at once instead
 	// of retryable, the state this test waits for.
 	runQueue(t, d, func(c *river.Config) { c.RetryPolicy = fixedRetry(5500 * time.Millisecond) })

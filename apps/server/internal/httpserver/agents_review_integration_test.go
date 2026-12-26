@@ -271,7 +271,7 @@ func TestAgentRunReviewFixes(t *testing.T) {
 // A decision checked against the old project while a move of the run is in flight is
 // rechecked against the project the locked approval is in (V9 OB-1).
 func TestApprovalDecisionRechecksProjectAfterLock(t *testing.T) {
-	// Serial (ADR 0200): waits for a lock wait to show in pg_stat_activity.
+	// Serial (ADR 0202): waits for a lock wait to show in pg_stat_activity.
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")

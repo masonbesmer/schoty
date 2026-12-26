@@ -5,7 +5,7 @@
 // New clones each test database from a template database that is migrated once per
 // cluster and named after db.MigrationsFingerprint (schoty_tmpl_<hash>), so a test pays
 // for a CREATE DATABASE … TEMPLATE (about 0.1 s) instead of the whole migration chain
-// (about 2.8 s; ADR 0200). SCHOTY_TEST_NO_TEMPLATE=1 restores the old path, migrating
+// (about 2.8 s; ADR 0202). SCHOTY_TEST_NO_TEMPLATE=1 restores the old path, migrating
 // every test database from scratch, as a cross-check that both give the same schema.
 // Empty, and every test that migrates a database itself, never use the template.
 package dbtest

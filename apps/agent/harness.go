@@ -32,7 +32,7 @@ func planPrompt(st stageDef, issue issueInput, repo string, red *redactor) strin
 		where = "a git working tree of the repository " + repo
 	}
 	return issuePrompt(fmt.Sprintf(`You are planning the pipeline stage %q (%s) for the issue below, in %s. Read and research only; change nothing.
-Write the plan as JSON to %s: {"summary": "what will be done", "steps": ["…"], "grants": [{"tool": "…", "pattern": "…", "why": "…"}]}, with at most 50 steps and 50 grants.
+Write the plan as JSON to %s: {"summary": "what will be done", "steps": ["…"], "grants": [{"tool": "…", "pattern": "…", "why": "…"}]}, with a summary of at most 1,500 characters, at most 50 steps of at most 800 characters each, and at most 50 grants.
 A grant lets the next stages use one tool without asking: a Claude Code tool name such as Bash, or an MCP tool mcp__<server>__<tool> (Schoty's issue tools are mcp__schoty__<tool>); pattern is optional, the tool's permission-rule argument such as the command prefix "gh issue list:*". Grant only what the plan needs: a person reviews it, and other tool calls will be refused.`,
 		st.Name, st.ID, where, planFile), issue, red)
 }

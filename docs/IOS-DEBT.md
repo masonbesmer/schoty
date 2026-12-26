@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-25 — Settings token scope (ADR 0201)
+
+- **Server/web now:** the API token scope `settings`; `WorkspaceInviteCreated.token` is optional, absent only for a caller with an API token.
+- **iOS today:** the app makes no API tokens and signs in with a session, so it always gets the invitation's token.
+- **iOS needs:** regenerate the Swift SDK; if the app ever lists or makes API tokens, the fifth scope.
+
 ## 2026-12-25 — Values changed in the list, Move to Done (ADR 0198)
 
 - **Web now:** status, priority and dates are changed in a list's cells; a card's menu on touch screens has Move to Done; saved lists, My issues and All issues name the project. No contract change.

@@ -14,7 +14,7 @@ import (
 
 // A database cloned from the template is the database Migrate builds: same versions,
 // tables, columns, constraints, indexes, policies, functions, triggers and grants
-// (ADR 0200). This is what lets New skip the migrations.
+// (ADR 0202). This is what lets New skip the migrations.
 func TestTemplateCloneMatchesMigratedDatabase(t *testing.T) {
 	t.Parallel()
 	if !UseTemplate() {

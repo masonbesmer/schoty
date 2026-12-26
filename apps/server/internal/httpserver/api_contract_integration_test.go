@@ -532,7 +532,7 @@ func TestUnfinishedUploadsCanBeFound(t *testing.T) {
 
 // P26-013: a client that floods the stream is read slowly, not served faster than people type.
 func TestEventStreamInboundPace(t *testing.T) {
-	// Serial (ADR 0200): asserts a minimum duration.
+	// Serial (ADR 0202): asserts a minimum duration.
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 10 * time.Second})
