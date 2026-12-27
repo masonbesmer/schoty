@@ -1,8 +1,8 @@
 import { NavIcon, PriorityIcon, StatusIcon } from "@schoty/design-tokens";
+import { flushSync } from "react-dom";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { announce } from "./announce.tsx";
-import { api, data, message, requestKey, versionTag } from "./api.ts";
-import { Checklist, Form, FormError, useAction } from "./forms.tsx";
+import { Checklist } from "./forms.tsx";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, TypeLabel } from "./Badges.tsx";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { ListPlaces, type Place } from "./fieldSave.ts";
@@ -13,8 +13,8 @@ import type { Property } from "./PropertyPopup.tsx";
 import { fieldValueText, groupsOf, shownFields, useNames, type Selection } from "./IssueTable.tsx";
 import type { FieldDefinition, Grouping } from "./grouping.ts";
 import { rowColumns, type Column } from "./display.ts";
-import { categoryRank, docText, isLate, priorityLabel, statusName, statusUnread, useMilestonesOf, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
-import { ruleReasons } from "./rules.ts";
+import { categoryRank, docText, isLate, priorityLabel, statusUnread, useMilestonesOf, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
+import { QuickCreate } from "./QuickCreate.tsx";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, rowClick, useRoute, follow } from "./route.ts";
 import { cut, tip } from "./tooltip.ts";
@@ -263,77 +263,23 @@ function Row({ issue: listed, index, names, properties, fields, blocked, grouped
   </li>;
 }
 
-/**
- * Creates an issue in the project and brings it to `target` by the route the server gives (ADR 0179): a direct move with
- * open transitions, else the shortest run of defined transitions whose rules pass, which enters Done and Canceled only at
- * its end. Without a route the issue stays where it was made. Returns the issue and, when it did not get there, why.
- */
-async function createIn(workspace: string, project: Project, title: string, target: WorkflowStatus) {
-  let issue = data(await api.POST("/workspaces/{workspace}/issues", {
-    params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } }, body: { projectId: project.id, title },
-  }));
-  const go = async (move: { toStatus: string } | { transitionId: string }) => {
-    issue = data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
-      params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } }, body: move,
-    }));
-  };
-  try {
-    if (issue.status === target.id) return { issue, stopped: undefined };
-    const offered = data(await api.GET("/workspaces/{workspace}/issues/{issue}/transitions", { params: { path: { workspace, issue: issue.id }, query: { to: target.id } } }));
-    if (offered.directStatuses?.includes(target.id)) {
-      await go({ toStatus: target.id });
-      return { issue, stopped: undefined };
-    }
-    const { steps, unmetRules } = offered.route ?? { steps: [] };
-    for (const step of steps) await go({ transitionId: step.id });
-    if (steps.length > 0) return { issue, stopped: undefined };
-    const reasons = ruleReasons({ ...(unmetRules && { unmetRules }) });
-    return { issue, stopped: reasons ? `it can’t go on to ${target.name} yet: ${reasons}.` : `no transition of its workflow leads from there to ${target.name}.` };
-  } catch (error) {
-    return { issue, stopped: `it can’t go on to ${target.name}: ${message(error)}` };
-  }
-}
-
-/** The inline title field of a group's "+" (ADR 0084): Enter creates the issue in the group's status, Escape closes. */
-function QuickAdd({ project, group, onClose, onCreated }: {
-  project: Project; group: RowGroup & { status: WorkflowStatus }; onClose: () => void; onCreated?: ((issue: Issue) => void) | undefined;
-}) {
-  const { workspace } = useScope();
-  const refresh = useRefresh();
-  const action = useAction();
-  const [title, setTitle] = useState("");
-  // The project's own, not the names of the issues shown: there are none in a new project.
-  const types = useProjectTypes(project.id).data;
-  return <Form className="row-add" action={action} fieldset={false} submit={() => {
-    void action.run(async () => {
-      const { issue, stopped } = await createIn(workspace, project, title.trim(), group.status);
-      onCreated?.(issue);
-      await refresh();
-      const where = statusName(types, issue);
-      announce(stopped ? `Created ${issue.key} in ${where}; ${stopped}` : `Created ${issue.key} in ${where}.`, { failure: Boolean(stopped) });
-      onClose();
-    });
-  }}>
-    <input aria-label={`New issue in ${group.label}`} placeholder="Issue title" value={title} required maxLength={500} autoFocus disabled={action.busy}
-      onChange={(event) => { setTitle(event.target.value); }}
-      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }} />
-    <FormError />
-  </Form>;
-}
-
 /** A status group's own next page (the Issues page): how many issues it has not loaded yet, and how to load them. */
 export type GroupMore = { remaining: number; page: number; busy: boolean; load: () => void };
 
-function Group({ group, grouping, count, loadedOnly = false, collapsed, onToggle, project, children, selection, gutter, onCreated, more, note }: {
+function Group({ group, grouping, count, loadedOnly = false, collapsed, onToggle, project, children, selection, gutter, foot = false, onCreated, more, note }: {
   /** The slot of the checkboxes is there although nothing can be selected (the table layout). */
   gutter: boolean;
+  /** The Backlog mode's group (ADR 0206): a "Create issue" row at its foot, where the composer opens and new issues land. */
+  foot?: boolean | undefined;
   group: RowGroup; grouping: Grouping; count: number; loadedOnly?: boolean | undefined; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
   onCreated?: ((issue: Issue) => void) | undefined; more?: GroupMore | undefined; note?: string | undefined;
 }) {
   const id = useId();
   const add = useRef<HTMLButtonElement>(null);
+  const create = useRef<HTMLButtonElement>(null);
   const rows = useRef<HTMLUListElement>(null);
-  const [adding, setAdding] = useState(false);
+  // The composer is open, and which button opened it: the header's "+" or the foot's "Create issue" (ADR 0206).
+  const [adding, setAdding] = useState<"head" | "foot">();
   // After Show more, focus moves to the first issue it loaded, since the button may be gone (nothing left to load).
   const next = useRef<{ from: number; focus: () => void }>(undefined);
   const loaded = group.issues.length;
@@ -347,6 +293,13 @@ function Group({ group, grouping, count, loadedOnly = false, collapsed, onToggle
   const category = group.category;
   const byStatus = grouping === "status";
   const priority = grouping === "priority" ? group.key as Issue["priority"] : undefined;
+  // Escape gives focus back to the button that opened the composer; in the Backlog mode it opens at the foot, where new issues land.
+  const composer = adding && project && status && <QuickCreate project={project} target={status} label={group.label} onCreated={onCreated}
+    onClose={(escaped) => {
+      const from = adding === "foot" && foot ? create : add;
+      flushSync(() => { setAdding(undefined); });
+      if (escaped) from.current?.focus();
+    }} />;
   return <section className="view-group issue-group" aria-label={group.label} data-folded={collapsed && count > 0 ? "" : undefined}>
     <div className="group-head">
       {selection && group.issues.length > 0 && <label className="row-check"><input type="checkbox" aria-label={`Select all in ${group.label}`} checked={all}
@@ -369,11 +322,10 @@ function Group({ group, grouping, count, loadedOnly = false, collapsed, onToggle
           : <span className="count">{count}</span>}
         {note && <> <span className="count">({note})</span></>}
       </button></h3>
-      {project && status && !note && <button ref={add} type="button" className="quiet group-add" {...tip(`New issue in ${group.label}`)} aria-expanded={adding}
-        onClick={() => { if (!adding && collapsed) onToggle(); setAdding(!adding); }}><NavIcon name="plus" /><span className="visually-hidden">New issue in {group.label}</span></button>}
+      {project && status && !note && <button ref={add} type="button" className="quiet group-add" data-opens-composer="" {...tip(`New issue in ${group.label}`)} aria-expanded={adding !== undefined}
+        onClick={() => { if (!adding && collapsed) onToggle(); setAdding(adding ? undefined : "head"); }}><NavIcon name="plus" /><span className="visually-hidden">New issue in {group.label}</span></button>}
     </div>
-    {adding && project && status && <QuickAdd project={project} group={{ ...group, status }} onCreated={onCreated}
-      onClose={() => { setAdding(false); add.current?.focus(); }} />}
+    {!foot && composer}
     {!collapsed && <ul ref={rows} id={id} className="issue-rows">{children}</ul>}
     {!collapsed && more && more.remaining > 0 && <button type="button" className="quiet group-more" disabled={more.busy}
       onClick={() => {
@@ -381,6 +333,8 @@ function Group({ group, grouping, count, loadedOnly = false, collapsed, onToggle
         more.load();
       }}>
       {more.busy ? "Loading…" : `Show ${String(Math.min(more.page, more.remaining))} more`}<span className="visually-hidden"> in {group.label}</span></button>}
+    {foot && !collapsed && project && status && (composer || <button ref={create} type="button" className="quiet row-create" data-opens-composer=""
+      onClick={() => { setAdding("foot"); }}><NavIcon name="plus" />Create issue<span className="visually-hidden"> in {group.label}</span></button>)}
   </section>;
 }
 
@@ -490,7 +444,7 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
     {head}
     {groups.map((group) => {
       const collapsed = folded(group);
-      return <Group key={group.key} group={group} grouping={backlog ? "status" : grouping} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} collapsed={collapsed} project={project} selection={selection} gutter={table !== undefined} onCreated={onCreated} more={more?.[group.key]} note={notes?.[group.key]}
+      return <Group key={group.key} group={group} grouping={backlog ? "status" : grouping} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} collapsed={collapsed} project={project} selection={selection} gutter={table !== undefined} foot={Boolean(backlog)} onCreated={onCreated} more={more?.[group.key]} note={notes?.[group.key]}
         onToggle={() => { setStored(JSON.stringify({ ...toggled, [keyOf(group)]: !collapsed })); }}>{group.issues.map(row)}</Group>;
     })}
   </div></ListPlaces>;

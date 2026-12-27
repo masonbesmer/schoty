@@ -82,12 +82,18 @@ export async function viewOptions(page: Page) {
   return dialog;
 }
 
-/** Adds an issue through the "+" on a status group of a project's Issues page (ADR 0084); Enter creates it and closes the field. */
+/**
+ * Adds an issue through the "+" on a status group of a project's Issues page (ADR 0084); Enter creates it and empties the
+ * composer, which stays open for the next one (ADR 0206); Escape then closes it.
+ */
 export async function quickAdd(page: Page, title: string, group = "Backlog") {
   await page.getByRole("button", { name: `New issue in ${group}`, exact: true }).click();
   const field = page.getByRole("textbox", { name: `New issue in ${group}`, exact: true });
   await field.fill(title);
   await field.press("Enter");
+  await expect(field).toHaveValue("");
+  await expect(field).toBeEnabled();
+  await field.press("Escape");
   await expect(field).toHaveCount(0);
 }
 
