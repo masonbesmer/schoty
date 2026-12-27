@@ -3489,3 +3489,8 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   "a first run can follow CI" fails, as it does on develop.
 - Not run: the rest of the browser suite, a live Claude session. The Swift SDK is not regenerated (freeze).
 - Next: upgrade the operator's adapter with the server (the button shows only then); the operator's review of ADR 0205.
+
+### 2026-12-27: a requeued run plans again
+- Found by the owner: a run that lost its adapter while its plan waited failed on every requeue ("the plan was written under an earlier claim"), because
+  requeueing kept the plan stage as succeeded and only the earlier claim had the plan. Requeueing now resets the plan stage while a stage still needs the plan.
+- Checks: server vet and the agent integration tests (`TestAgentPlanChanges` covers it).

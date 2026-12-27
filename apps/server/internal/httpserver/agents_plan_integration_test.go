@@ -248,4 +248,26 @@ func TestAgentPlanChanges(t *testing.T) {
 	}
 	issueRequest(t, dev, 200, "POST", workspace+"/approvals/"+second+"/approve", fieldObject{}, "", "")
 	report(200, "act", "running")
+
+	// A requeued run plans again while a stage still needs the plan: the new claim does not have it.
+	issueRequest(t, bot, 200, "POST", runPath+"/complete", l.with(fieldObject{"outcome": "failed"}), "", "")
+	requeued, _ := issueRequest(t, dev, 200, "POST", runPath+"/requeue", nil, "", "")
+	for _, s := range requeued["stages"].([]any) {
+		if s.(map[string]any)["state"] != "pending" {
+			t.Fatalf("stages after the requeue: %v", requeued["stages"])
+		}
+	}
+	l = claim(t, bot, workspace, run["id"].(string))
+	report(200, "plan", "running")
+	report(200, "plan", "succeeded")
+	third := ask(201, "plan", plan("Third"), true)
+	issueRequest(t, dev, 200, "POST", workspace+"/approvals/"+third+"/approve", fieldObject{}, "", "")
+	report(200, "act", "running")
+	report(200, "act", "succeeded")
+	// Nothing needs the plan any more, so it is not written again.
+	issueRequest(t, bot, 200, "POST", runPath+"/complete", l.with(fieldObject{"outcome": "failed"}), "", "")
+	requeued, _ = issueRequest(t, dev, 200, "POST", runPath+"/requeue", nil, "", "")
+	if s := requeued["stages"].([]any)[0].(map[string]any); s["state"] != "succeeded" {
+		t.Fatalf("plan stage of a carried out plan: %v", s)
+	}
 }
