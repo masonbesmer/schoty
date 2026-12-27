@@ -881,8 +881,17 @@ func (s *Service) RequeueAgentRun(ctx context.Context, actor, workspace, id uuid
 		if err := runPushed(ctx, q, workspace, r); err != nil {
 			return err
 		}
+		// Only the agent that wrote a plan has it, and that claim is over: while a stage still needs the plan, it is written again.
+		planStage, _ := r.Def.PlanStage()
+		needPlan := []string{}
+		for _, st := range r.Def.Stages {
+			if r.Def.NeedsPlan(st.ID) {
+				needPlan = append(needPlan, st.ID)
+			}
+		}
 		if _, err := q.tx.Exec(ctx, `UPDATE agent_run_stages SET state = 'pending', attempts = 0, started_at = NULL, finished_at = NULL
-			WHERE workspace_id = $1 AND run_id = $2 AND state <> 'succeeded'`, workspace, id); err != nil {
+			WHERE workspace_id = $1 AND run_id = $2 AND (state <> 'succeeded' OR stage_id = $3 AND EXISTS (SELECT 1 FROM agent_run_stages n
+				WHERE n.workspace_id = $1 AND n.run_id = $2 AND n.stage_id = ANY($4) AND n.state <> 'succeeded'))`, workspace, id, planStage.ID, needPlan); err != nil {
 			return err
 		}
 		if to == agentrun.Queued {
