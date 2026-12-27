@@ -95,7 +95,7 @@ var settingsClosed = map[string][]string{
 	},
 	closedForGood: {"deleteWorkspace", "purgeProject"},
 	closedCopy:    {"exportWorkspace", "previewCsvImport", "importCsv"},
-	closedPerson:  {"approveApproval", "rejectApproval", "listApprovals", "approveIssue", "withdrawIssueApproval", "listIssueApprovals", "listIssuesAwaitingApproval"},
+	closedPerson:  {"approveApproval", "rejectApproval", "requestApprovalChanges", "listApprovals", "approveIssue", "withdrawIssueApproval", "listIssueApprovals", "listIssuesAwaitingApproval"},
 	closedAudit:   {"listWorkspaceAuditEvents"},
 	closedFile:    {"getViewBackgroundImage", "uploadViewBackgroundImage", "exportSavedViewCsv"},
 	closedAgents: {

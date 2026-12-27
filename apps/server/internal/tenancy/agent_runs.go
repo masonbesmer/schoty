@@ -357,11 +357,11 @@ func startApproval(ctx context.Context, q *tenantTx, workspace, run, project, re
 	if followCI {
 		payload["followCi"] = true
 	}
-	_, err := insertApproval(ctx, q, workspace, run, project, nil, "start", "Start "+pipelineName+" by "+agentName+" on "+key, payload, requester)
+	_, err := insertApproval(ctx, q, workspace, run, project, nil, "start", "Start "+pipelineName+" by "+agentName+" on "+key, payload, false, requester)
 	return err
 }
 
-func insertApproval(ctx context.Context, q *tenantTx, workspace, run, project uuid.UUID, stage *string, kind, summary string, payload map[string]any, requester uuid.UUID) (uuid.UUID, error) {
+func insertApproval(ctx context.Context, q *tenantTx, workspace, run, project uuid.UUID, stage *string, kind, summary string, payload map[string]any, revisable bool, requester uuid.UUID) (uuid.UUID, error) {
 	if payload == nil {
 		payload = map[string]any{}
 	}
@@ -371,9 +371,9 @@ func insertApproval(ctx context.Context, q *tenantTx, workspace, run, project uu
 	}
 	hash := sha256.Sum256(raw)
 	var id uuid.UUID
-	err = q.tx.QueryRow(ctx, `INSERT INTO agent_approvals (workspace_id, run_id, project_id, stage_id, kind, summary, payload, payload_hash, requested_by, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10)) RETURNING id`,
-		workspace, run, project, stage, kind, truncate(summary, 1000), raw, hash[:], requester, approvalLifetime.Seconds()).Scan(&id)
+	err = q.tx.QueryRow(ctx, `INSERT INTO agent_approvals (workspace_id, run_id, project_id, stage_id, kind, summary, payload, payload_hash, requested_by, expires_at, revisable)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10), $11) RETURNING id`,
+		workspace, run, project, stage, kind, truncate(summary, 1000), raw, hash[:], requester, approvalLifetime.Seconds(), revisable).Scan(&id)
 	if isUniqueViolation(err) {
 		return id, ErrApprovalPending
 	}
@@ -495,7 +495,7 @@ func scanRunSummary(row pgx.CollectableRow) (api.AgentRun, error) {
 }
 
 const approvalColumns = `a.id, a.run_id, a.project_id, r.issue_id, p.key || '-' || i.number, ap.display_name, a.stage_id, a.kind, a.summary, a.payload,
-	a.payload_hash, a.state, a.requested_by, a.expires_at, a.decided_by, a.decided_at, a.comment, a.answer, a.created_at, ap.merge_policy
+	a.payload_hash, a.state, a.requested_by, a.expires_at, a.decided_by, a.decided_at, a.comment, a.answer, a.created_at, a.revisable, ap.merge_policy
 	FROM agent_approvals a JOIN agent_runs r ON (r.workspace_id, r.id) = (a.workspace_id, a.run_id)
 	JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_id, r.issue_id) JOIN projects p ON (p.workspace_id, p.id) = (i.workspace_id, i.project_id)
 	JOIN agent_profiles ap ON (ap.workspace_id, ap.id) = (r.workspace_id, r.profile_id)`
@@ -506,7 +506,7 @@ func scanApproval(row pgx.CollectableRow) (api.Approval, error) {
 	var name string
 	var merge api.AgentMergePolicy
 	if err := row.Scan(&v.Id, &v.RunId, &v.ProjectId, &v.IssueId, &v.IssueKey, &name, &v.StageId, &v.Kind, &v.Summary, &payload, &hash, &v.State,
-		&v.RequestedBy, &v.ExpiresAt, &v.DecidedBy, &v.DecidedAt, &v.Comment, &v.Answer, &v.CreatedAt, &merge); err != nil {
+		&v.RequestedBy, &v.ExpiresAt, &v.DecidedBy, &v.DecidedAt, &v.Comment, &v.Answer, &v.CreatedAt, &v.Revisable, &merge); err != nil {
 		return v, err
 	}
 	v.AgentName, v.PayloadHash, v.MergePolicy = &name, hex.EncodeToString(hash), &merge
@@ -934,15 +934,42 @@ func (s *Service) DecideApproval(ctx context.Context, actor, workspace, id uuid.
 	if comment != nil && (utf8.RuneCountInString(*comment) > 1000 || strings.ContainsRune(*comment, 0)) {
 		return out, IssueFieldError{Field: "comment", Code: "too_long"}
 	}
-	if answer != nil && (strings.TrimSpace(*answer) == "" || utf8.RuneCountInString(*answer) > maxAnswer || strings.ContainsRune(*answer, 0)) {
+	if answer != nil && !validAnswer(*answer) {
 		return out, IssueFieldError{Field: "answer", Code: "invalid"}
 	}
+	decision := "rejected"
+	if approve {
+		decision = "approved"
+	}
+	return s.decideApproval(ctx, actor, workspace, id, meta, decision, comment, answer)
+}
+
+// RequestPlanChanges sends a pending plan back to the agent with what should change (ADR
+// 0205): its plan stage runs again, and the agent asks for approval of the revised plan.
+func (s *Service) RequestPlanChanges(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, changes string) (api.Approval, error) {
+	if !validAnswer(changes) {
+		return api.Approval{}, IssueFieldError{Field: "changes", Code: "invalid"}
+	}
+	return s.decideApproval(ctx, actor, workspace, id, meta, changesRequested, nil, &changes)
+}
+
+// changesRequested is the state of a plan a person sent back.
+const changesRequested = "changes_requested"
+
+func validAnswer(s string) bool {
+	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= maxAnswer && !strings.ContainsRune(s, 0)
+}
+
+func (s *Service) decideApproval(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, decision string, comment, answer *string) (api.Approval, error) {
+	var out api.Approval
+	approve, changes := decision == "approved", decision == changesRequested
 	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		var run, project uuid.UUID
 		var kind, state string
 		var expires time.Time
-		err := q.tx.QueryRow(ctx, `SELECT run_id, project_id, kind, state, expires_at FROM agent_approvals WHERE workspace_id = $1 AND id = $2`, workspace, id).
-			Scan(&run, &project, &kind, &state, &expires)
+		var revisable bool
+		err := q.tx.QueryRow(ctx, `SELECT run_id, project_id, kind, state, expires_at, revisable FROM agent_approvals WHERE workspace_id = $1 AND id = $2`, workspace, id).
+			Scan(&run, &project, &kind, &state, &expires, &revisable)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
@@ -994,26 +1021,36 @@ func (s *Service) DecideApproval(ctx context.Context, actor, workspace, id uuid.
 		if !expires.After(time.Now()) {
 			return ErrApprovalExpired
 		}
-		if answer != nil && !(approve && kind == "question") {
+		if changes && !revisable {
+			return ErrPlanNotRevisable
+		}
+		if answer != nil && !changes && !(approve && kind == "question") {
 			return ErrAnswerNotAllowed
 		}
 		if answer == nil && approve && kind == "question" {
 			return ErrAnswerRequired
 		}
-		decision := "rejected"
-		if approve {
-			decision = "approved"
+		// Only an approval of the run's current queueing (start) or claim (others) moves it.
+		claimed := kind == "start" && r.State == agentrun.Queued || kind != "start" && r.ClaimedAt != nil && !created.Before(*r.ClaimedAt)
+		if changes && (!claimed || r.State != agentrun.WaitingApproval) {
+			return ErrAgentRunState // no agent is there to revise the plan
 		}
 		if _, err := q.tx.Exec(ctx, `UPDATE agent_approvals SET state = $3, decided_by = $4, decided_at = now(), comment = $5, answer = $6 WHERE workspace_id = $1 AND id = $2`,
 			workspace, id, decision, actor, comment, answer); err != nil {
 			return err
 		}
-		// Only an approval of the run's current queueing (start) or claim (others) moves it.
-		claimed := kind == "start" && r.State == agentrun.Queued || kind != "start" && r.ClaimedAt != nil && !created.Before(*r.ClaimedAt)
 		switch {
 		case !claimed:
 		case approve && kind == "start":
 			err = moveRun(ctx, q, workspace, r, agentrun.Ready, "")
+		case changes:
+			// The plan stage goes on, so the agent can ask questions and report the revised plan.
+			planStage, _ := r.Def.PlanStage()
+			if _, err := q.tx.Exec(ctx, `UPDATE agent_run_stages SET state = 'running', finished_at = NULL WHERE workspace_id = $1 AND run_id = $2 AND stage_id = $3`,
+				workspace, run, planStage.ID); err != nil {
+				return err
+			}
+			err = moveRun(ctx, q, workspace, r, agentrun.Running, "")
 		case (approve || kind == "permission") && r.State == agentrun.WaitingApproval:
 			// Rejecting a permission request denies that one tool call; the stage goes on (ADR 0078).
 			err = moveRun(ctx, q, workspace, r, agentrun.Running, "")
@@ -1025,7 +1062,7 @@ func (s *Service) DecideApproval(ctx context.Context, actor, workspace, id uuid.
 			return err
 		}
 		details := map[string]any{"approvalId": id, "kind": kind}
-		if answer != nil { // the audit records that an answer was given, not its text
+		if answer != nil { // the audit records that an answer or changes were given, not their text
 			details["answerLength"] = utf8.RuneCountInString(*answer)
 		}
 		if err := runChanged(ctx, q, &actor, meta, workspace, run, "approval."+decision, details); err != nil {

@@ -41,6 +41,9 @@ describe("runOutcome", () => {
     expect(runOutcome(run({ state: "waiting_approval" }), "decide")).toContain("decides below");
     expect(runOutcome(run({ state: "waiting_approval" }), "wait")).toBe("Paused until a project contributor decides.");
     expect(runOutcome(run({ state: "unknown" }))).toContain("Requeue");
+    const approvals = (...states: Approval["state"][]) => states.map((state) => ({ kind: "plan", state })) as Approval[];
+    expect(runOutcome(run({ state: "running", approvals: approvals("changes_requested") }))).toContain("changing its plan");
+    expect(runOutcome(run({ state: "running", approvals: approvals("changes_requested", "approved") }))).toBe("The agent is working on it.");
   });
 });
 
@@ -69,6 +72,7 @@ it("words what became of a request; a question is answered, not approved", () =>
   expect(decisionLabel({ kind: "start", state: "approved" })).toBe("Approved");
   expect(decisionLabel({ kind: "question", state: "approved" })).toBe("Answered");
   expect(decisionLabel({ kind: "question", state: "canceled" })).toBe("Canceled");
+  expect(decisionLabel({ kind: "plan", state: "changes_requested" })).toBe("Changes requested");
 });
 
 describe("byExpiry", () => {

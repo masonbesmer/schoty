@@ -96,7 +96,6 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 	if dir == "" {
 		return nil, errors.New("selfHosted.workspaceRepository is required for stages without a repository")
 	}
-	x.stage = st.ID
 	timeout := time.Duration(st.TimeoutSeconds) * time.Second
 	args := []string{"--environment", sh.Environment}
 	if ref != "" {
@@ -109,7 +108,12 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 		return nil, err
 	}
 	sess := done(res.SessionID)
-	defer x.sessions.forget(res.SessionID)
+	keep := false // the plan's conversation goes on in the session
+	defer func() {
+		if !keep {
+			x.sessions.forget(res.SessionID)
+		}
+	}()
 	ev := event{Message: "Stage " + st.ID + " runs in a self-hosted session: " + truncate(res.URL, 500)}
 	if strings.HasPrefix(res.URL, "https://") && len(res.URL) <= 2000 {
 		ev.Artifacts = []artifact{{Kind: "session", URL: res.URL, Label: "Claude Code session"}}
@@ -128,54 +132,70 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 		_, err := x.dispatch(ctx, dir, prompt, res.SessionID, []string{"--cloud", "{session}"})
 		return err
 	}
-	questions := 0
-	for turn := 0; ; turn++ {
-		x.reportUsage(ctx, usageID(st.ID, x.lease.Fence, attempt, turn), &usage{}) // charged to the Claude organization; unknown here
-		var stop stopResult
-		wait := time.After(timeout)
-		for got := false; !got; {
-			select {
-			case stop = <-sess.stops:
-				got = true
-			case <-started:
-				started, startBy = nil, nil
-			case <-startBy:
-				return nil, fmt.Errorf("the self-hosted session did not start within %s: no runner took it, or the runner's setup failed (such as cloning the repository; see the runner's log): %s", startTimeout, res.URL)
-			case <-ctx.Done():
-				return nil, fmt.Errorf("%w; the session may still be running: %s", context.Cause(ctx), res.URL)
-			case <-wait:
-				return nil, fmt.Errorf("no result from the self-hosted session within %s; it may still be running: %s", timeout, res.URL)
+	turn, questions := 0, 0
+	converse := func() (*pullRequest, error) {
+		x.stage = st.ID
+		for ; ; turn++ {
+			x.reportUsage(ctx, usageID(st.ID, x.lease.Fence, attempt, turn), &usage{}) // charged to the Claude organization; unknown here
+			var stop stopResult
+			wait := time.After(timeout)
+			for got := false; !got; {
+				select {
+				case stop = <-sess.stops:
+					got = true
+				case <-started:
+					started, startBy = nil, nil
+				case <-startBy:
+					return nil, fmt.Errorf("the self-hosted session did not start within %s: no runner took it, or the runner's setup failed (such as cloning the repository; see the runner's log): %s", startTimeout, res.URL)
+				case <-ctx.Done():
+					return nil, fmt.Errorf("%w; the session may still be running: %s", context.Cause(ctx), res.URL)
+				case <-wait:
+					return nil, fmt.Errorf("no result from the self-hosted session within %s; it may still be running: %s", timeout, res.URL)
+				}
 			}
-		}
-		if stop.Error != "" {
-			return nil, errors.New(truncate(x.red.redact(stop.Error), 500))
-		}
-		if stop.Question == "" {
-			pr, err := x.finishRemote(ctx, st, snap, repo, base, stop)
-			if err != nil || !x.followsCI(st) {
-				return pr, err
+			if stop.Error != "" {
+				return nil, errors.New(truncate(x.red.redact(stop.Error), 500))
 			}
-			failed, err := x.awaitCI(ctx)
-			if err != nil || len(failed) == 0 {
-				return x.pr, err
+			if stop.Question == "" {
+				pr, err := x.finishRemote(ctx, st, snap, repo, base, stop)
+				if err != nil || !x.followsCI(st) {
+					return pr, err
+				}
+				failed, err := x.awaitCI(ctx)
+				if err != nil || len(failed) == 0 {
+					return x.pr, err
+				}
+				questions = 0
+				if err := send(ciPrompt(failed, true, x.red)); err != nil {
+					return nil, err
+				}
+				continue
 			}
-			questions = 0
-			if err := send(ciPrompt(failed, true, x.red)); err != nil {
+			if questions++; questions > x.cfg.MaxQuestions {
+				return nil, errors.New("too many questions")
+			}
+			answer, err := x.ask(ctx, st, stop.Question)
+			if err != nil {
 				return nil, err
 			}
-			continue
-		}
-		if questions++; questions > x.cfg.MaxQuestions {
-			return nil, errors.New("too many questions")
-		}
-		answer, err := x.ask(ctx, st, stop.Question)
-		if err != nil {
-			return nil, err
-		}
-		if err := send(answerPrompt(answer, x.full, x.red)); err != nil {
-			return nil, err
+			if err := send(answerPrompt(answer, x.full, x.red)); err != nil {
+				return nil, err
+			}
 		}
 	}
+	pr, err := converse()
+	if err == nil && st.Plan {
+		keep = true
+		x.planning = &planning{stage: st, close: func() { x.sessions.forget(res.SessionID) }, revise: func(changes string) error {
+			turn, questions = turn+1, 0
+			if err := send(changesPrompt(changes, x.full, x.red)); err != nil {
+				return err
+			}
+			_, err := converse()
+			return err
+		}}
+	}
+	return pr, err
 }
 
 func usageID(stage string, fence int64, attempt, turn int) string {

@@ -88,6 +88,7 @@ type execution struct {
 
 	scratch   string     // working directory of stages without a repository, per run
 	plan      *agentPlan // the plan stage's plan, once written
+	planning  *planning  // its conversation, until the plan is approved (ADR 0205)
 	mcpConfig string     // the run token's MCP config file (ADR 0078)
 	// mcpServers is that config's servers, which the exec wrapper gets (ADR 0079).
 	mcpServers map[string]any
@@ -143,6 +144,7 @@ func (a *agent) execute(parent context.Context, r runSummary, l leaseInfo) {
 
 // cleanup removes the run's scratch directory and MCP config.
 func (x *execution) cleanup() {
+	x.endPlanning()
 	if x.scratch != "" {
 		_ = os.RemoveAll(x.scratch)
 	}
@@ -420,20 +422,29 @@ func (x *execution) stages(ctx context.Context) error {
 				}
 				break
 			}
-			ev := event{StageID: st.ID, StageState: "failed", Message: "Stage " + st.ID + " failed: " + err.Error()}
-			if cause := context.Cause(ctx); cause != nil {
-				ev.Message = "Stage " + st.ID + " stopped: " + cause.Error()
-				if errors.Is(cause, errCanceled) {
-					ev.StageState = "canceled"
-				}
-			}
-			if rerr := x.event(ctx, ev); rerr != nil && ctx.Err() == nil {
+			if rerr := x.stageFailed(ctx, st, err); rerr != nil {
 				return rerr
 			}
 			if ctx.Err() != nil || attempt >= st.Retries || errors.Is(err, errTampered) || errors.Is(err, errCI) {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+// stageFailed reports that the stage failed with err, or stopped with the run; it returns
+// why a run that goes on could not report it.
+func (x *execution) stageFailed(ctx context.Context, st stageDef, err error) error {
+	ev := event{StageID: st.ID, StageState: "failed", Message: "Stage " + st.ID + " failed: " + err.Error()}
+	if cause := context.Cause(ctx); cause != nil {
+		ev.Message = "Stage " + st.ID + " stopped: " + cause.Error()
+		if errors.Is(cause, errCanceled) {
+			ev.StageState = "canceled"
+		}
+	}
+	if rerr := x.event(ctx, ev); rerr != nil && ctx.Err() == nil {
+		return rerr
 	}
 	return nil
 }
@@ -455,8 +466,25 @@ func (x *execution) awaitApproval(ctx context.Context, st stageDef, key string, 
 	return err
 }
 
-// awaitPlan asks people to approve the plan as the gate of a stage that needs it (ADR 0078).
+// awaitPlan asks people to approve the plan as the gate of a stage that needs it (ADR 0078),
+// again for each plan revised at their request (ADR 0205). The first approval ends the plan's
+// session: a plan that later stages also need is by then partly carried out.
 func (x *execution) awaitPlan(ctx context.Context, st stageDef, key string) error {
+	for {
+		err := x.askPlan(ctx, st, key)
+		changes, ok := errors.AsType[changesRequested](err)
+		if !ok || x.planning == nil {
+			x.planApproved = err == nil
+			x.endPlanning()
+			return err
+		}
+		if err := x.revisePlan(ctx, changes); err != nil {
+			return err
+		}
+	}
+}
+
+func (x *execution) askPlan(ctx context.Context, st stageDef, key string) error {
 	if x.plan == nil {
 		return errors.New("the plan was written under an earlier claim and is not available; requeue the run")
 	}
@@ -470,10 +498,9 @@ func (x *execution) awaitPlan(ctx context.Context, st stageDef, key string) erro
 	if json.Unmarshal(raw, &payload) != nil || json.Unmarshal(raw, redacted) != nil {
 		return errPlanFile
 	}
-	x.plan, in["payload"] = redacted, payload
+	x.plan, in["payload"], in["revisable"] = redacted, payload, x.planning != nil
 	x.log.Printf("run %s: waiting for approval of the plan for stage %s", x.run.ID, st.ID)
 	_, err := x.awaitDecision(ctx, in, "the plan")
-	x.planApproved = err == nil
 	return err
 }
 
@@ -561,7 +588,7 @@ func (x *execution) ask(ctx context.Context, st stageDef, question string) (stri
 }
 
 // awaitDecision requests the approval and heartbeats (at most every 5 s) until a person
-// approves it, returning the answer of a question.
+// approves it, returning the answer of a question, or changesRequested when they send a plan back.
 func (x *execution) awaitDecision(ctx context.Context, in map[string]any, what string) (string, error) {
 	var approval struct {
 		ID string `json:"id"`
@@ -587,6 +614,8 @@ func (x *execution) awaitDecision(ctx context.Context, in map[string]any, what s
 		switch hb.Approval.State {
 		case "approved":
 			return hb.Approval.Answer, nil
+		case "changes_requested":
+			return "", changesRequested(hb.Approval.Answer)
 		case "pending":
 		default:
 			return "", fmt.Errorf("%s was %s", what, hb.Approval.State)
@@ -677,6 +706,7 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 		return x.runRemote(ctx, st, snap, repo, base, attempt, h)
 	}
 	var w *worktree
+	keep := false // the plan's conversation goes on in the worktree
 	dir := ""
 	if st.Workspace == workspaceNone {
 		if x.scratch == "" {
@@ -692,10 +722,13 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 		if w, err = newWorktree(ctx, repo, x.cfg.WorkDir, branch, base); err != nil {
 			return nil, err
 		}
-		defer w.remove(context.WithoutCancel(ctx))
+		defer func() {
+			if !keep {
+				w.remove(context.WithoutCancel(ctx))
+			}
+		}()
 		dir = w.dir
 	}
-	x.stage = st.ID
 	argv, vars := h.argv, harnessVars{Prompt: h.prompt, Dir: dir, Allowed: h.allowed, MCPConfig: h.mcpConfig, PermissionTool: h.permissionTool}
 	env := harnessEnv(os.Environ(), x.cfg.secrets())
 	if h.permissionTool != "" {
@@ -703,61 +736,94 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 	}
 	var asked []exchange
 	var summary, session string
-	questions := 0
-	for turn := 0; ; turn++ {
-		// Each call gets the stage's timeout; waiting for an answer does not count.
-		stdout, stderr, err := runHarness(ctx, argv, vars, env, time.Duration(st.TimeoutSeconds)*time.Second)
-		summary = parseResultText(stdout)
-		u := parseClaudeUsage(stdout)
-		if u != nil {
-			x.reportUsage(ctx, usageID(st.ID, x.lease.Fence, attempt, turn), u)
-		}
-		if err != nil {
-			x.log.Printf("run %s: stage %s harness: %v; stderr tail: %s", x.run.ID, st.ID, err, tail(stderr, 2000))
-			return nil, fmt.Errorf("harness: %w", err)
-		}
-		if u != nil && u.IsError {
-			return nil, errors.New("harness reported an error")
-		}
-		question, err := takeQuestion(dir)
-		if err != nil {
-			return nil, err
-		}
-		if id := parseSessionID(stdout); id != "" {
-			session = id
-		}
-		if question == "" {
-			pr, err := x.deliver(ctx, st, snap, repo, w, base, summary)
-			if err != nil || !x.followsCI(st) {
-				return pr, err
+	turn, questions := 0, 0
+	converse := func() (*pullRequest, error) {
+		x.stage = st.ID
+		for ; ; turn++ {
+			// Each call gets the stage's timeout; waiting for an answer does not count.
+			stdout, stderr, err := runHarness(ctx, argv, vars, env, time.Duration(st.TimeoutSeconds)*time.Second)
+			summary = parseResultText(stdout)
+			u := parseClaudeUsage(stdout)
+			if u != nil {
+				x.reportUsage(ctx, usageID(st.ID, x.lease.Fence, attempt, turn), u)
 			}
-			failed, err := x.awaitCI(ctx)
-			if err != nil || len(failed) == 0 {
-				return x.pr, err
+			if err != nil {
+				x.log.Printf("run %s: stage %s harness: %v; stderr tail: %s", x.run.ID, st.ID, err, tail(stderr, 2000))
+				return nil, fmt.Errorf("harness: %w", err)
 			}
-			asked, questions = nil, 0
-			fix := ciPrompt(failed, false, x.red)
-			if session != "" && len(h.resume) > 0 {
-				argv, vars.Prompt, vars.Session = h.resume, fix, session
-			} else { // a harness without sessions starts again on the branch as it is
-				argv, vars.Prompt, vars.Session = h.argv, h.prompt+"\nThe working tree holds your change.\n"+fix, ""
+			if u != nil && u.IsError {
+				return nil, errors.New("harness reported an error")
 			}
-			continue
-		}
-		if questions++; questions > x.cfg.MaxQuestions {
-			return nil, errors.New("too many questions")
-		}
-		answer, err := x.ask(ctx, st, question)
-		if err != nil {
-			return nil, err
-		}
-		asked = append(asked, exchange{question, answer})
-		if parseSessionID(stdout) != "" && len(h.resume) > 0 {
-			argv, vars.Prompt, vars.Session = h.resume, answerPrompt(answer, false, x.red), session
-		} else {
-			argv, vars.Prompt, vars.Session = h.argv, conversationPrompt(h.prompt, asked, x.red), ""
+			question, err := takeQuestion(dir)
+			if err != nil {
+				return nil, err
+			}
+			if id := parseSessionID(stdout); id != "" {
+				session = id
+			}
+			if question == "" {
+				pr, err := x.deliver(ctx, st, snap, repo, w, base, summary)
+				if err != nil || !x.followsCI(st) {
+					return pr, err
+				}
+				failed, err := x.awaitCI(ctx)
+				if err != nil || len(failed) == 0 {
+					return x.pr, err
+				}
+				asked, questions = nil, 0
+				fix := ciPrompt(failed, false, x.red)
+				if session != "" && len(h.resume) > 0 {
+					argv, vars.Prompt, vars.Session = h.resume, fix, session
+				} else { // a harness without sessions starts again on the branch as it is
+					argv, vars.Prompt, vars.Session = h.argv, h.prompt+"\nThe working tree holds your change.\n"+fix, ""
+				}
+				continue
+			}
+			if questions++; questions > x.cfg.MaxQuestions {
+				return nil, errors.New("too many questions")
+			}
+			answer, err := x.ask(ctx, st, question)
+			if err != nil {
+				return nil, err
+			}
+			asked = append(asked, exchange{question, answer})
+			if parseSessionID(stdout) != "" && len(h.resume) > 0 {
+				argv, vars.Prompt, vars.Session = h.resume, answerPrompt(answer, false, x.red), session
+			} else {
+				argv, vars.Prompt, vars.Session = h.argv, conversationPrompt(h.prompt, asked, x.red), ""
+			}
 		}
 	}
+	pr, err := converse()
+	if err != nil || !st.Plan {
+		return pr, err
+	}
+	if w != nil { // an earlier stage than the one the plan gates may need the branch
+		if _, err := w.git(ctx, "checkout", "--quiet", "--detach"); err != nil {
+			return nil, err
+		}
+	}
+	keep = true
+	planBase := h.prompt
+	x.planning = &planning{stage: st, close: func() {
+		if w != nil {
+			w.remove(context.WithoutCancel(ctx))
+		}
+	}, revise: func(changes string) error {
+		turn, questions = turn+1, 0
+		if session != "" && len(h.resume) > 0 {
+			argv, vars.Prompt, vars.Session = h.resume, changesPrompt(changes, x.full, x.red), session
+		} else {
+			h.prompt = replanPrompt(planBase, x.plan, changes, x.full, x.red)
+			argv, vars.Prompt, vars.Session = h.argv, h.prompt, ""
+			if len(asked) > 0 {
+				vars.Prompt = conversationPrompt(h.prompt, asked, x.red)
+			}
+		}
+		_, err := converse()
+		return err
+	}}
+	return pr, nil
 }
 
 // deliver takes what a finished harness of the local executor left: the plan, or the

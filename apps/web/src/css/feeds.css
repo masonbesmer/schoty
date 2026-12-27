@@ -149,7 +149,7 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 @container (max-width: 45rem) {
   .approval-card .approval-decide > .field { max-inline-size: none; }
   .approval-decide > .actions { flex: 1 1 100%; }
-  .approval-actions > button { flex: 1 1 0; }
+  .approval-actions > button { flex: 1 1 0; white-space: nowrap; }
 }
 
 /* Narrow: the right-hand slots move under the sub line so the title keeps the width. */

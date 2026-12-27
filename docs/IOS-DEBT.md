@@ -340,3 +340,8 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 
 - **Server/web now:** `Project.defaultAssigneeId`, also in `ProjectUpdate` (null clears it). An issue made without `assigneeIds` goes to that person; an empty list means nobody.
 - **iOS needs:** show the default in New issue and send an empty list when it is taken off; optional: the setting in the project's settings.
+
+## 2026-12-26 — Asking for changes to a plan (ADR 0205)
+
+- **Server/web now:** `POST …/approvals/{approval}/request-changes`, approval state `changes_requested`, `Approval.revisable`; `answer` then holds the changes.
+- **iOS needs:** regenerate the Swift SDK, know the new state; "Request changes" on a plan with `revisable`, and the old plan hidden once it was sent back.

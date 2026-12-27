@@ -3479,3 +3479,13 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   nobody (web, API, MCP, rules, recurrences); CSV imports keep the file's assignees.
 - Checks: server vet, unit and integration tests (new `TestProjectDefaultAssignee`, `TestDefaultAssigneeImport`); typecheck, lint, 520 web unit tests; a journey in the browser spec `qa5-settings`.
 - Next: the operator's review of ADR 0204.
+
+### 2026-12-26: asking for changes to a plan (ADR 0205)
+- Asked by the owner: a plan could only be approved or rejected. **Request changes** sends what should change to the session that planned; the changed plan
+  takes the old one's place. `POST …/approvals/{approval}/request-changes`, state `changes_requested`, `revisable` (migration 00203); the adapter keeps the
+  plan's session until the plan is approved, with both executors.
+- Checks: server vet, unit and integration tests (new `TestAgentPlanChanges`); the adapter suite against a real server (new `TestPlanChangesGoToTheSameSession`,
+  the self-hosted path in `TestFullAccessAfterApprovedPlan`); typecheck, lint, 520 web unit tests; the browser specs `auth`, `v04` and `qa5-agents`, where only
+  "a first run can follow CI" fails, as it does on develop.
+- Not run: the rest of the browser suite, a live Claude session. The Swift SDK is not regenerated (freeze).
+- Next: upgrade the operator's adapter with the server (the button shows only then); the operator's review of ADR 0205.

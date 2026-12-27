@@ -39,6 +39,7 @@ type AgentApproval struct {
 	Comment     *string
 	CreatedAt   time.Time
 	Answer      *string
+	Revisable   bool
 }
 
 type AgentProfile struct {
