@@ -351,3 +351,8 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 
 - **Server/web now:** `POST …/approvals/{approval}/request-changes`, approval state `changes_requested`, `Approval.revisable`; `answer` then holds the changes.
 - **iOS needs:** regenerate the Swift SDK, know the new state; "Request changes" on a plan with `revisable`, and the old plan hidden once it was sent back.
+
+## 2026-12-27 — Changes to a merged pull request (ADR 0207)
+
+- **Server/web now:** a follow-up of a run whose pull request was merged is accepted, needs `instructions` and opens its own pull request; `pull_request_closed` only for one closed without merging. "Fix pull request" is called "Request changes".
+- **iOS needs:** regenerate the Swift SDK; optional: the same action and name.

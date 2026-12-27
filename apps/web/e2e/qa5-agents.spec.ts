@@ -365,15 +365,15 @@ test("ADR 0199: a finished run's pull request with failed checks is handed back 
     checks: [{ name: "prettier", status: "failure", url: "https://ci.example.test/1", updatedAt: new Date().toISOString() }, { name: "tests", status: "success", updatedAt: new Date().toISOString() }],
   }] } }));
   await go(page, `project=${project}&tab=issues&issue=${issue.key}`);
-  const fix = page.getByRole("button", { name: "Fix pull request #874 with an agent" });
+  const fix = page.getByRole("button", { name: "Request changes to pull request #874" });
   await expect(fix).toHaveCount(2); // beside the failed CI, and on the run
   await fix.first().click();
-  const dialog = page.getByRole("dialog", { name: "Fix pull request #874" });
+  const dialog = page.getByRole("dialog", { name: "Request changes to pull request #874" });
   await expect(dialog.getByRole("link", { name: "prettier" })).toBeVisible();
   await expect(dialog).not.toContainText("tests");
   await expect(dialog.getByLabel("Agent")).toHaveValue(profile);
-  await expect(dialog.getByLabel("Instructions (optional)")).toBeFocused();
-  await dialog.getByLabel("Instructions (optional)").fill("Run yarn prettier and push.");
+  await expect(dialog.getByLabel("What should change? (optional)")).toBeFocused();
+  await dialog.getByLabel("What should change? (optional)").fill("Run yarn prettier and push.");
   await expect(dialog.getByLabel("Follow CI and fix failed checks")).not.toBeChecked(); // as the run before it
   await dialog.getByLabel("Follow CI and fix failed checks").check();
   if (process.env.SCHOTY_E2E_SHOTS) await page.screenshot({ path: `${process.env.SCHOTY_E2E_SHOTS}/dialog.png` });
@@ -399,6 +399,17 @@ test("ADR 0199: a finished run's pull request with failed checks is handed back 
   if (process.env.SCHOTY_E2E_SHOTS) await page.screenshot({ path: `${process.env.SCHOTY_E2E_SHOTS}/earlier.png` });
 
   state = "merged";
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Review pull request #874" })).toBeVisible();
+  // ADR 0207: after the merge the changes get a pull request of their own, and there is no failed check to go by.
+  await fix.click();
+  await expect(dialog).toContainText("opens a new pull request");
+  await expect(dialog).not.toContainText("prettier");
+  await expect(dialog.getByLabel("What should change?")).toHaveAttribute("required", "");
+  if (process.env.SCHOTY_E2E_SHOTS) await page.screenshot({ path: `${process.env.SCHOTY_E2E_SHOTS}/merged.png` });
+  await page.keyboard.press("Escape");
+
+  state = "closed";
   await page.reload();
   await expect(page.getByRole("link", { name: "Review pull request #874" })).toBeVisible();
   await expect(fix).toHaveCount(0);

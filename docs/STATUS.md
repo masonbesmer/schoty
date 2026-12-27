@@ -3506,3 +3506,14 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   task test-e2e`): 61 passed. Screenshots of the composer in light and dark and at 375px from the local preview against kanban-dev.
 - Not run: the rest of the browser suite. Nothing changes for iOS (freeze; IOS-DEBT entry).
 - Next: the operator's review of ADR 0206.
+
+### 2026-12-27: changes to a merged pull request, and plans left in the wrong place (ADR 0207)
+- Asked by the owner: request changes to an agent's pull request from Schoty. "Fix pull request" is now **Request changes** and also works after a merge, where the
+  new run starts from the default branch and opens its own pull request (`followUp.merged`; no migration).
+- Found by the owner: a run failed with "the plan stage wrote no plan" though the session wrote one, a directory above the checkout. The prompt now says where
+  the file goes, and a self-hosted session that stops without its plan is asked for it once.
+- Checks: server vet, unit and integration tests; the whole adapter suite against a real server (new `TestFollowUpOfAMergedPullRequest`; the misplaced plan in
+  `TestFullAccessAfterApprovedPlan`); typecheck, lint, 524 web unit tests; the browser specs `auth`, `v04` and `qa5-agents` (one retry): 20 passed, only "a first run
+  can follow CI" fails, as it does on develop.
+- Not run: the rest of the browser suite, a live Claude session. The Swift SDK is not regenerated (freeze).
+- Next: upgrade the operator's adapter with the server; the operator's review of ADR 0207.

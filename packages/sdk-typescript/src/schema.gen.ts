@@ -1769,7 +1769,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Project contributors. Queues a new run that goes on with the pull request of a finished run, on its branch: to fix failing checks or do what `instructions` ask (ADR 0199). It runs the published version of the same pipeline under the checks, budgets and start approval of queueAgentRun, with the earlier run's estimate. 409 agent_run_state while the run is unfinished, no_pull_request when it opened none, pull_request_closed when Schoty knows it was merged or closed, run_active while another run works on it. */
+        /** @description Project contributors. Queues a new run that goes on with the pull request of a finished run, on its branch: to fix failing checks or do what `instructions` ask (ADR 0199). It runs the published version of the same pipeline under the checks, budgets and start approval of queueAgentRun, with the earlier run's estimate. When Schoty knows the pull request was merged, `instructions` are required and the new run opens a pull request of its own (ADR 0207). 409 agent_run_state while the run is unfinished, no_pull_request when it opened none, pull_request_closed when Schoty knows it was closed without merging, run_active while another run works on it or follows this run up. */
         post: operations["followUpAgentRun"];
         delete?: never;
         options?: never;
@@ -7768,8 +7768,10 @@ export interface components {
              */
             followCi: boolean;
         };
-        /** @description The open pull request the run goes on with (ADR 0199): that of an earlier run, or its own when the run was requeued after opening one. The agent works on its branch and opens no other. The instructions and check names are untrusted text, like the issue's. */
+        /** @description The open pull request the run goes on with (ADR 0199): that of an earlier run, or its own when the run was requeued after opening one. The agent works on its branch and opens no other, unless it is `merged`. The instructions and check names are untrusted text, like the issue's. */
         AgentFollowUpInput: {
+            /** @description The pull request was merged: the agent starts from the default branch and opens a new one (ADR 0207). */
+            merged: boolean;
             /** @description The pull request is the run's own; nobody asked for a follow-up. */
             requeued: boolean;
             pullRequest: components["schemas"]["AgentPullRequest"];

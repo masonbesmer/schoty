@@ -8,7 +8,7 @@ import (
 )
 
 // ADR 0199: a contributor sends an agent back to the pull request of a finished run, with instructions and the checks
-// that failed; one agent works on a pull request at a time, and a merged one takes no more work.
+// that failed; one agent works on a pull request at a time, and a closed one takes no more work.
 func TestAgentRunFollowUp(t *testing.T) {
 	t.Parallel()
 	d, owner, workspace, _, ownerID := bootMembershipServer(t)
@@ -106,8 +106,34 @@ func TestAgentRunFollowUp(t *testing.T) {
 	issueBody(t, dev, 200, "POST", workspace+"/approvals/"+start["id"].(string)+"/approve", fieldObject{}, "", "")
 	finish(second, third["id"].(string), false)
 
+	exec(`UPDATE git_links SET state = 'closed' WHERE workspace_id = $1`, ws)
+	refused(dev, 409, id, fieldObject{"instructions": "Go on."}, "pull_request_closed")
+
+	// ADR 0207: changes to a merged pull request get a run that opens its own, with nothing but the instructions to go by.
 	exec(`UPDATE git_links SET state = 'merged' WHERE workspace_id = $1`, ws)
-	refused(dev, 409, id, fieldObject{}, "pull_request_closed")
+	refused(dev, 422, id, fieldObject{}, "instructions:required")
+	after := issueBody(t, dev, 201, "POST", runs+id+"/follow-ups", fieldObject{"agentProfileId": gated["id"], "instructions": "Make it blue."}, "", "")
+	afterID := after["id"].(string)
+	start = after["approvals"].([]any)[0].(map[string]any)
+	if after["followUpOf"] != id || after["pullRequestUrl"] != nil || start["payload"].(map[string]any)["pullRequest"] != pr || start["payload"].(map[string]any)["merged"] != true {
+		t.Fatalf("follow-up of a merged pull request: %v", after)
+	}
+	refused(dev, 409, id, fieldObject{"instructions": "Make it red."}, "run_active")
+	issueBody(t, dev, 200, "POST", workspace+"/approvals/"+start["id"].(string)+"/approve", fieldObject{}, "", "")
+	followUp := func() map[string]any {
+		t.Helper()
+		return issueBody(t, second, 200, "GET", runs+afterID+"/pipeline", nil, "", "")["followUp"].(map[string]any)
+	}
+	if in := followUp(); in["merged"] != true || in["requeued"] != false || in["pullRequest"].(map[string]any)["url"] != pr || in["instructions"] != "Make it blue." || len(in["failedChecks"].([]any)) != 0 {
+		t.Fatalf("what the agent gets after a merge: %v", in)
+	}
+	al := claim(t, second, workspace, afterID)
+	const own = "https://github.com/acme/app/pull/8"
+	issueBody(t, second, 200, "POST", runs+afterID+"/events", al.with(fieldObject{"seq": 1, "message": "Opened it", "pullRequest": fieldObject{"url": own, "number": 8}}), "", "")
+	if in := followUp(); in["merged"] != false || in["pullRequest"].(map[string]any)["url"] != own || in["instructions"] != "Make it blue." { // as after a requeue
+		t.Fatalf("a run with its own pull request goes on with that: %v", in)
+	}
+	issueBody(t, second, 200, "POST", runs+afterID+"/complete", al.with(fieldObject{"outcome": "failed"}), "", "")
 
 	// A run that opened no pull request leaves nothing to go on with.
 	plain := issueBody(t, dev, 201, "POST", workspace+"/issues/"+issue+"/agent-runs", fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")["id"].(string)

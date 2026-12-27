@@ -351,6 +351,13 @@ func (x *execution) stages(ctx context.Context) error {
 		if repo == nil {
 			return errors.New("no stage of this pipeline works in a repository, so it cannot go on with a pull request")
 		}
+		x.followUp = snap.FollowUp
+	}
+	if x.followUp != nil && x.followUp.Merged {
+		if branch, err = followUpBranch(x.cfg.BranchTemplate, snap.Issue.Key, snap.Issue.Title, x.run.ID); err != nil {
+			return fmt.Errorf("branch name: %w", err)
+		}
+	} else if x.followUp != nil {
 		pr, err := readPullRequest(ctx, x.cfg.http, repo, snap.FollowUp.PullRequest, snap.Issue.Key, base)
 		if err != nil {
 			return err
@@ -361,7 +368,7 @@ func (x *execution) stages(ctx context.Context) error {
 			}
 			x.remoteBranch = pr.branch
 		}
-		x.followUp, x.pr, x.head, x.begun, branch, base = snap.FollowUp, &pr.pullRequest, pr.head, pr.head, pr.branch, pr.base
+		x.pr, x.head, x.begun, branch, base = &pr.pullRequest, pr.head, pr.head, pr.branch, pr.base
 	}
 	if snap.FollowCI {
 		x.ciStage = ciStageOf(order)
@@ -412,7 +419,7 @@ func (x *execution) stages(ctx context.Context) error {
 				case pr != nil && x.head != x.begun:
 					b := cmp.Or(pr.branch, branch)
 					ev.Message = fmt.Sprintf("Stage %s pushed branch %s; pull request #%d is open for review.", st.ID, b, pr.Number)
-					if x.followUp != nil {
+					if x.onPullRequest() {
 						ev.Message = fmt.Sprintf("Stage %s pushed to branch %s of pull request #%d.", st.ID, b, pr.Number)
 					}
 					ev.PullRequest, ev.Artifacts = pr, []artifact{{Kind: "pull_request", URL: pr.URL, Label: b}}

@@ -128,12 +128,13 @@ describe("canFollowUp", () => {
     expect(canFollowUp(done, [next, done], [])).toBe(false);
     expect(canFollowUp(done, [{ ...next, state: "failed" }, done], [])).toBe(true);
     expect(canFollowUp(done, [run({ id: "other", state: "running", pullRequestUrl: "https://github.com/acme/app/pull/8" }), done], [])).toBe(true);
+    expect(canFollowUp(done, [run({ id: "three", state: "running", followUpOf: "one" }), done], [])).toBe(false); // of the merged one, before it opens its own
     expect(newestRunOn(pullRequestUrl, [next, done])?.id).toBe("two");
     expect(newestRunOn(undefined, [run({})])).toBeUndefined();
   });
-  it("leaves a merged or closed pull request alone", () => {
+  it("asks for a new pull request after a merge, and leaves a closed one alone", () => {
     expect(canFollowUp(done, [done], [{ url: pullRequestUrl, state: "open" }])).toBe(true);
-    expect(canFollowUp(done, [done], [{ url: pullRequestUrl, state: "merged" }])).toBe(false);
+    expect(canFollowUp(done, [done], [{ url: pullRequestUrl, state: "merged" }])).toBe(true);
     expect(canFollowUp(done, [done], [{ url: pullRequestUrl, state: "closed" }])).toBe(false);
   });
 });

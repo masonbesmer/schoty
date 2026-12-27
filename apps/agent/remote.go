@@ -70,12 +70,19 @@ func remotePrompt(st stageDef, base, runBranch string, full bool) string {
 	case full && (st.Plan || st.Workspace == workspaceNone || runBranch == ""):
 		return base
 	case st.Plan || st.Workspace == workspaceNone:
-		return base + "\nYou run in a session of a self-hosted environment. Do not commit or push anything.\n"
+		return base + "\nYou run in a session of a self-hosted environment. Do not commit or push anything. " + schotyDir + "\n"
 	case runBranch != "":
 		return base + fmt.Sprintf("\nYou run in a session of a self-hosted environment, unlike the note above: first check out the existing branch %s (git fetch origin %s, then git checkout %s) and work there, whatever other branch this session was set up with: you may push to it. When you are done, commit your changes and push that branch to origin. Push no other branch and open no pull request. After pushing, end with the summary asked for above.\n", runBranch, runBranch, runBranch)
 	}
 	return base + "\nYou run in a session of a self-hosted environment, unlike the note above: when you are done, commit your changes and push your current working branch (claude/…) to origin. Push no other branch and open no pull request: Schoty opens it for review. After pushing, end with the summary asked for above: your last message becomes the pull request description.\n"
 }
+
+// schotyDir says where the files the Stop hook takes belong: a session without a repository of
+// its own starts in the checkout of another, and has taken its parent for the scratch directory.
+const schotyDir = "Files under .schoty/ belong in the directory this session started in, the root of its Git checkout, whatever that repository is: nothing reads them anywhere else."
+
+// missingPlanPrompt asks a plan stage that stopped without its plan file for it.
+const missingPlanPrompt = "There is no plan at " + planFile + " in the directory this session started in, so nobody can read or approve one. " + schotyDir + " Write the complete plan there now, in the JSON form asked for, then stop. If you wrote it somewhere else, move it. You are still planning: carry nothing out."
 
 type dispatchResult struct {
 	OK        bool   `json:"ok"`
@@ -135,6 +142,7 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 	turn, questions := 0, 0
 	converse := func() (*pullRequest, error) {
 		x.stage = st.ID
+		reminded := false
 		for ; ; turn++ {
 			x.reportUsage(ctx, usageID(st.ID, x.lease.Fence, attempt, turn), &usage{}) // charged to the Claude organization; unknown here
 			var stop stopResult
@@ -155,6 +163,16 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 			}
 			if stop.Error != "" {
 				return nil, errors.New(truncate(x.red.redact(stop.Error), 500))
+			}
+			if st.Plan && stop.Question == "" && len(stop.Plan) == 0 && !reminded {
+				reminded = true
+				if err := x.event(ctx, event{Message: "Stage " + st.ID + " stopped without a plan in " + planFile + " and was asked for it once more."}); err != nil {
+					return nil, err
+				}
+				if err := send(missingPlanPrompt); err != nil {
+					return nil, err
+				}
+				continue
 			}
 			if stop.Question == "" {
 				pr, err := x.finishRemote(ctx, st, snap, repo, base, stop)
@@ -267,7 +285,7 @@ func (x *execution) finishRemote(ctx context.Context, st stageDef, snap *snapsho
 		return nil, fmt.Errorf("%s on %s is not the commit the session reported", stop.Branch, repo.Remote)
 	}
 	x.remoteBranch = stop.Branch
-	if stop.Head == x.head && (x.followUp != nil || x.ciFixes > 0) {
+	if stop.Head == x.head && (x.onPullRequest() || x.ciFixes > 0) {
 		return nil, nil // the pull request is as it was
 	}
 	x.head = stop.Head

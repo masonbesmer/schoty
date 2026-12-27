@@ -97,12 +97,13 @@ const ended = (run: AgentRun) => run.state === "succeeded" || run.state === "fai
 
 /**
  * Whether an agent can be sent back to the run's pull request (ADR 0199): the run ended, no other run of the issue is at
- * work on it, and it is not known to be merged or closed. `runs` are the issue's, newest first.
+ * work on it or follows this one up, and it is not known to be closed. After a merge the changes get a new pull request
+ * (ADR 0207). `runs` are the issue's, newest first.
  */
 export function canFollowUp(run: AgentRun, runs: readonly AgentRun[], links: readonly Pick<GitLink, "url" | "state">[]): boolean {
   if (!ended(run) || !isHttps(run.pullRequestUrl)) return false;
   const state = links.find((link) => link.url === run.pullRequestUrl)?.state;
-  return state !== "merged" && state !== "closed" && runs.every((other) => other.pullRequestUrl !== run.pullRequestUrl || ended(other));
+  return state !== "closed" && runs.every((other) => (other.pullRequestUrl !== run.pullRequestUrl && other.followUpOf !== run.id) || ended(other));
 }
 
 /** The newest run that worked on a pull request; `runs` are newest first. */

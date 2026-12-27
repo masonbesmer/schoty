@@ -800,12 +800,14 @@ func (s *Service) AgentRunPipeline(ctx context.Context, actor, workspace, id uui
 
 // followUpInput is the pull request a run goes on with (a follow-up's, or a requeued run's
 // own), what the person asked for and the checks last seen failing on it (ADR 0199); nil
-// for a run without one.
+// for a run without one. Until a follow-up of a merged pull request opened its own, that is
+// the merged one (ADR 0207).
 func followUpInput(ctx context.Context, q *tenantTx, workspace, run uuid.UUID) (*api.AgentFollowUpInput, error) {
 	out := &api.AgentFollowUpInput{}
-	err := q.tx.QueryRow(ctx, `SELECT pull_request_url, pull_request_number, instructions, follow_up_of IS NULL FROM agent_runs
-		WHERE workspace_id = $1 AND id = $2 AND pull_request_url IS NOT NULL AND pull_request_number IS NOT NULL`, workspace, run).
-		Scan(&out.PullRequest.Url, &out.PullRequest.Number, &out.Instructions, &out.Requeued)
+	err := q.tx.QueryRow(ctx, `SELECT p.pull_request_url, p.pull_request_number, r.instructions, r.follow_up_of IS NULL, p.id <> r.id
+		FROM agent_runs r JOIN agent_runs p ON p.workspace_id = r.workspace_id AND p.id = CASE WHEN r.pull_request_url IS NULL THEN r.follow_up_of ELSE r.id END
+		WHERE r.workspace_id = $1 AND r.id = $2 AND p.pull_request_url IS NOT NULL AND p.pull_request_number IS NOT NULL`, workspace, run).
+		Scan(&out.PullRequest.Url, &out.PullRequest.Number, &out.Instructions, &out.Requeued, &out.Merged)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	} else if err != nil {

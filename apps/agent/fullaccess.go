@@ -45,7 +45,7 @@ Plan: %s
 
 func fullWhere(repo string) string {
 	if repo == "" {
-		return "a scratch directory without a repository"
+		return "a scratch directory (the root of a Git checkout that the issue may have nothing to do with; files under .schoty/ belong there, not in the directory above it)"
 	}
 	return "a git working tree of the repository " + repo
 }
