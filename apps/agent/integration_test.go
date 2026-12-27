@@ -54,6 +54,7 @@ type fakeGitHub struct {
 	refuse     bool             // answer GraphQL with an error
 	bare       string           // the remote whose branches the pull requests read by GET are on
 	closed     bool             // report them closed
+	merged     bool             // report them merged
 }
 
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -120,13 +121,17 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // pull is an opened pull request as GitHub describes it now; f.mu is held.
 func (f *fakeGitHub) pull(n int) map[string]any {
 	state, repo := "open", map[string]any{"id": 42, "full_name": "acme/widgets"}
-	if f.closed {
+	if f.closed || f.merged {
 		state = "closed"
+	}
+	var mergedAt any
+	if f.merged {
+		mergedAt = "2026-01-02T03:04:05Z"
 	}
 	head := f.pulls[n-1]["head"].(string)
 	sha, _ := exec.Command("git", "-C", f.bare, "rev-parse", "refs/heads/"+head).Output()
 	return map[string]any{"number": n, "html_url": fmt.Sprintf("%s/acme/widgets/pull/%d", f.web, n), "node_id": fmt.Sprintf("PR_%d", n), "title": f.pulls[n-1]["title"],
-		"state": state, "head": map[string]any{"ref": head, "sha": strings.TrimSpace(string(sha)), "repo": repo}, "base": map[string]any{"ref": f.pulls[n-1]["base"], "repo": repo}}
+		"state": state, "merged_at": mergedAt, "head": map[string]any{"ref": head, "sha": strings.TrimSpace(string(sha)), "repo": repo}, "base": map[string]any{"ref": f.pulls[n-1]["base"], "repo": repo}}
 }
 
 func must(err error) {
@@ -594,6 +599,52 @@ printf '{"type":"result","is_error":false,"result":"%s"}' "$result"
 	defer env.gh.mu.Unlock()
 	if len(env.gh.pulls) != opened || len(env.gh.unexpected) > 0 {
 		t.Fatalf("provider calls: %v %v", env.gh.pulls, env.gh.unexpected)
+	}
+}
+
+// ADR 0207: changes to a merged pull request start from the default branch, on a branch of
+// their own though the merged one still exists, and open a new pull request.
+func TestFollowUpOfAMergedPullRequest(t *testing.T) {
+	j := newJourney(t, "Say hello and merge", env.plainPipeline, `printf '%s' "$1" > "$OUT/prompt.txt"
+echo hello >> HELLO.md
+printf '{"type":"result","is_error":false,"result":"done"}'
+`)
+	env.gh.mu.Lock()
+	env.gh.bare = j.bare
+	env.gh.mu.Unlock()
+	j.start()
+	j.wait(120 * time.Second)
+	env.gh.mu.Lock()
+	opened := len(env.gh.pulls)
+	branch := env.gh.pulls[opened-1]["head"].(string)
+	env.gh.merged = true
+	env.gh.mu.Unlock()
+	defer func() { env.gh.mu.Lock(); env.gh.merged = false; env.gh.mu.Unlock() }()
+	merged := runGit(t, j.bare, "rev-parse", branch)
+	runGit(t, j.bare, "update-ref", "refs/heads/main", merged)
+	repos, _ := call(env.owner, "GET", "/workspaces/"+env.workspace+"/projects/"+env.projectID+"/repositories", nil, 200)
+	call(env.owner, "POST", "/workspaces/"+env.workspace+"/issues/"+j.issueID+"/git-links",
+		map[string]any{"repositoryId": repos["items"].([]any)[0].(map[string]any)["id"], "pullRequest": opened}, 201)
+
+	j.followUp("Say it twice.")
+	j.start()
+	j.wait(120 * time.Second)
+	run := j.runState()
+	if run["state"] != "succeeded" || run["pullRequestNumber"] != float64(opened+1) {
+		t.Fatalf("follow-up run: %v", run)
+	}
+	env.gh.mu.Lock()
+	defer env.gh.mu.Unlock()
+	if len(env.gh.pulls) != opened+1 || len(env.gh.unexpected) > 0 {
+		t.Fatalf("provider calls: %v %v", env.gh.pulls, env.gh.unexpected)
+	}
+	next := env.gh.pulls[opened]
+	head := next["head"].(string)
+	if head == branch || next["base"] != "main" || runGit(t, j.bare, "show", head+":HELLO.md") != "hello\nhello" || runGit(t, j.bare, "rev-parse", head+"^") != merged || runGit(t, j.bare, "rev-parse", branch) != merged {
+		t.Fatalf("new pull request: %v", next)
+	}
+	if prompt := string(must2(os.ReadFile(filepath.Join(j.dir, "prompt.txt")))); !strings.Contains(prompt, "Say it twice.") || !strings.Contains(prompt, "was merged") {
+		t.Fatalf("prompt: %s", prompt)
 	}
 }
 
@@ -1339,7 +1390,8 @@ mv "`+dir+`/dispatch-$n.tmp" "`+dir+`/dispatch-$n.prompt"
 	must(os.WriteFile(script, []byte(`#!/bin/sh
 set -e
 printf '%s\n' "$@" > "$OUT.args"
-if [ "$STAGE" != 2 ]; then
+if [ "$STAGE" = 0 ]; then cd ..; fi # seen live: the plan above the checkout, where nothing reads it
+if [ "$STAGE" != 3 ]; then
   mkdir -p .schoty
   echo '{"summary": "Measure '$STAGE'", "steps": ["Time the tests", "Update the issue"], "grants": []}' > .schoty/plan.json
 fi
@@ -1366,14 +1418,22 @@ printf '{"cwd":"%s","last_assistant_message":"Wrote it in the issue.","session_i
 	if prompt, args := runner(0, 0); strings.Contains(prompt, "UNTRUSTED") || !strings.Contains(args, "--permission-mode\nauto\n") || strings.Contains(args, "\nBash\n") {
 		t.Fatalf("plan session:\n%s\n%s", prompt, args)
 	}
+	// Without its plan the same session is asked for it once more, before the stage fails.
+	if prompt, _ := runner(1, 0); !strings.Contains(prompt, "There is no plan at .schoty/plan.json") ||
+		!strings.HasPrefix(string(must2(os.ReadFile(filepath.Join(j.dir, "dispatch-1.args")))), "--cloud session_01F0 ") {
+		t.Fatalf("reminder: %s", prompt)
+	}
+	if plan := j.pending("plan"); plan["payload"].(map[string]any)["summary"] != "Measure 1" {
+		t.Fatalf("plan after the reminder: %v", plan)
+	}
 	// ADR 0205: what a person wants changed goes to the session that planned, with its settings.
 	call(env.owner, "POST", "/workspaces/"+env.workspace+"/approvals/"+j.pending("plan")["id"].(string)+"/request-changes", map[string]any{"changes": "Time only the slow tests"}, 200)
-	if prompt, args := runner(1, 0); strings.Contains(prompt, "UNTRUSTED") || !strings.Contains(prompt, "Time only the slow tests") || !strings.Contains(args, "--permission-mode\nauto\n") ||
-		!strings.HasPrefix(string(must2(os.ReadFile(filepath.Join(j.dir, "dispatch-1.args")))), "--cloud session_01F0 ") {
+	if prompt, args := runner(2, 0); strings.Contains(prompt, "UNTRUSTED") || !strings.Contains(prompt, "Time only the slow tests") || !strings.Contains(args, "--permission-mode\nauto\n") ||
+		!strings.HasPrefix(string(must2(os.ReadFile(filepath.Join(j.dir, "dispatch-2.args")))), "--cloud session_01F0 ") {
 		t.Fatalf("plan session after the request:\n%s\n%s", prompt, args)
 	}
 	plan := j.pending("plan")
-	if plan["payload"].(map[string]any)["summary"] != "Measure 1" {
+	if plan["payload"].(map[string]any)["summary"] != "Measure 2" {
 		t.Fatalf("revised plan: %v", plan)
 	}
 	grants := plan["payload"].(map[string]any)["grants"].([]any)
@@ -1381,8 +1441,8 @@ printf '{"cwd":"%s","last_assistant_message":"Wrote it in the issue.","session_i
 		t.Fatalf("the approval does not say it gives full access: %v", grants)
 	}
 	call(env.owner, "POST", "/workspaces/"+env.workspace+"/approvals/"+plan["id"].(string)+"/approve", map[string]any{}, 200)
-	prompt, args := runner(2, 2)
-	if !strings.Contains(prompt, "Measure 1") || !strings.Contains(prompt, "2. Update the issue") || !strings.Contains(args, "--permission-mode\ndontAsk\n") || !strings.Contains(args, "\nBash\n") || !strings.Contains(args, "\nmcp__schoty\n") {
+	prompt, args := runner(3, 3)
+	if !strings.Contains(prompt, "Measure 2") || !strings.Contains(prompt, "2. Update the issue") || !strings.Contains(args, "--permission-mode\ndontAsk\n") || !strings.Contains(args, "\nBash\n") || !strings.Contains(args, "\nmcp__schoty\n") {
 		t.Fatalf("work session:\n%s\n%s", prompt, args)
 	}
 	j.wait(120 * time.Second)

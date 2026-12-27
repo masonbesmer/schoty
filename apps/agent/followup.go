@@ -10,11 +10,13 @@ import (
 )
 
 // Follow-up runs (ADR 0199): a run that goes on with the pull request of an earlier run, on
-// its branch, to fix failing checks or do what a person asked for.
+// its branch, to fix failing checks or do what a person asked for. Once that pull request is
+// merged, the run starts from the default branch and opens its own (ADR 0207).
 
 type followUp struct {
 	PullRequest  pullRequest `json:"pullRequest"`
 	Requeued     bool        `json:"requeued"` // the run's own pull request, from before it was requeued
+	Merged       bool        `json:"merged"`   // the pull request is merged; the changes asked for need a new one
 	Instructions string      `json:"instructions"`
 	FailedChecks []struct {
 		Name string `json:"name"`
@@ -27,6 +29,21 @@ type openPull struct {
 	pullRequest
 	base string
 	head string // the commit its branch is at
+}
+
+// onPullRequest reports a run that goes on with an open pull request instead of opening one.
+func (x *execution) onPullRequest() bool { return x.followUp != nil && !x.followUp.Merged }
+
+// followUpBranch names a new branch for changes to merged work: the branch the template gives
+// for the issue may still exist, with the merged commits on it.
+func followUpBranch(template, key, title, run string) (string, error) {
+	mark := run[max(0, len(run)-8):]
+	name, err := renderBranch(template, key, mark+" "+title, "")
+	if err == nil && !strings.Contains(name, mark) { // a template without the title
+		name += "-" + mark
+		err = validBranch(name)
+	}
+	return name, err
 }
 
 // followUpRepo is the repository of the pull request among those the profile may use here.
@@ -128,6 +145,15 @@ func followUpPrompt(base string, f *followUp, full bool, red *redactor) string {
 	} else {
 		b.WriteString("The person asked to get the pull request's checks to pass.\n")
 	}
+	if f.Merged {
+		return base + fmt.Sprintf(`
+This run follows up work that was merged: pull request #%d for this issue is in the branch you start from, perhaps changed since. A person asks for the changes below. Read what was merged first, make only those changes on top of it, and do not start over. They go into a new pull request: leave the merged one and its branch alone. If nothing needs to change, change nothing and say why.
+%s
+
+<%s>
+%s</%s>
+`, f.PullRequest.Number, standing, tag, b.String(), tag)
+	}
 	if len(f.FailedChecks) > 0 {
 		b.WriteString("Checks that failed:\n")
 		for _, c := range f.FailedChecks {
@@ -149,7 +175,7 @@ This run goes on with work that exists: pull request #%d for this issue is open,
 // its description, so nothing else would show what was done or why nothing was. always is
 // for a stage that leaves no pull request to say it in.
 func (x *execution) report(ctx context.Context, summary string, always bool) error {
-	if summary = strings.TrimSpace(summary); !always && x.followUp == nil && x.ciFixes == 0 || summary == "" {
+	if summary = strings.TrimSpace(summary); !always && !x.onPullRequest() && x.ciFixes == 0 || summary == "" {
 		return nil
 	}
 	return x.event(ctx, event{StageID: x.stage, Message: "The agent's report: " + summary})

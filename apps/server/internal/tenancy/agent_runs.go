@@ -221,7 +221,8 @@ type queuePlan struct {
 }
 
 // followUp is the earlier run whose pull request a run goes on with, and what the person
-// asked for (ADR 0199); zero for any other run.
+// asked for (ADR 0199); zero for any other run. Without a pull request the earlier one was
+// merged, and the run opens its own (ADR 0207).
 type followUp struct {
 	of           *uuid.UUID
 	prURL        *string
@@ -345,14 +346,18 @@ func (m issueMutation) queueAgentRun(ctx context.Context, plan queuePlan, automa
 
 func startApproval(ctx context.Context, q *tenantTx, workspace, run, project, requester, pipeline uuid.UUID, version int32, profile uuid.UUID, key, pipelineName, agentName string) error {
 	payload := map[string]any{"pipelineId": pipeline, "pipelineVersion": version, "agentProfileId": profile, "issueKey": key}
-	var follows, followCI bool
+	var follows, merged, followCI bool
 	var pr, instructions *string
-	if err := q.tx.QueryRow(ctx, `SELECT follow_up_of IS NOT NULL, pull_request_url, instructions, follow_ci FROM agent_runs WHERE workspace_id = $1 AND id = $2`,
-		workspace, run).Scan(&follows, &pr, &instructions, &followCI); err != nil {
+	if err := q.tx.QueryRow(ctx, `SELECT r.follow_up_of IS NOT NULL, r.pull_request_url IS NULL, coalesce(r.pull_request_url, e.pull_request_url), r.instructions, r.follow_ci
+		FROM agent_runs r LEFT JOIN agent_runs e ON (e.workspace_id, e.id) = (r.workspace_id, r.follow_up_of) WHERE r.workspace_id = $1 AND r.id = $2`,
+		workspace, run).Scan(&follows, &merged, &pr, &instructions, &followCI); err != nil {
 		return err
 	}
 	if follows { // what the approver lets the agent go on with (ADR 0199)
 		payload["pullRequest"], payload["instructions"] = pr, instructions
+		if merged {
+			payload["merged"] = true
+		}
 	}
 	if followCI {
 		payload["followCi"] = true
@@ -412,7 +417,8 @@ func (s *Service) QueueAgentRun(ctx context.Context, actor, workspace, issue uui
 }
 
 // FollowUpAgentRun queues a run that goes on with the pull request of a finished run (ADR
-// 0199), by the same agent unless another is named, under every check of a new run.
+// 0199), by the same agent unless another is named, under every check of a new run. After a
+// merge it asks for further changes, which go into a pull request of their own (ADR 0207).
 func (s *Service) FollowUpAgentRun(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, in api.AgentRunFollowUp) (api.AgentRun, error) {
 	var out api.AgentRun
 	next := followUp{of: &id}
@@ -439,13 +445,15 @@ func (s *Service) FollowUpAgentRun(ctx context.Context, actor, workspace, id uui
 		if !agentrun.Terminal(r.State) {
 			return ErrAgentRunState
 		}
-		var closed, active bool
+		var closed, merged, active bool
 		if err := q.tx.QueryRow(ctx, `SELECT r.pull_request_url, r.pull_request_number,
 			EXISTS (SELECT 1 FROM git_links l WHERE l.workspace_id = r.workspace_id AND l.issue_id = r.issue_id AND l.kind = 'pull_request'
-				AND l.url = r.pull_request_url AND l.state IN ('closed', 'merged')),
-			EXISTS (SELECT 1 FROM agent_runs o WHERE o.workspace_id = r.workspace_id AND o.issue_id = r.issue_id AND o.pull_request_url = r.pull_request_url
-				AND o.state NOT IN ('succeeded', 'failed', 'canceled'))
-			FROM agent_runs r WHERE r.workspace_id = $1 AND r.id = $2`, workspace, id).Scan(&next.prURL, &next.prNumber, &closed, &active); err != nil {
+				AND l.url = r.pull_request_url AND l.state = 'closed'),
+			EXISTS (SELECT 1 FROM git_links l WHERE l.workspace_id = r.workspace_id AND l.issue_id = r.issue_id AND l.kind = 'pull_request'
+				AND l.url = r.pull_request_url AND l.state = 'merged'),
+			EXISTS (SELECT 1 FROM agent_runs o WHERE o.workspace_id = r.workspace_id AND o.issue_id = r.issue_id
+				AND (o.pull_request_url = r.pull_request_url OR o.follow_up_of = r.id) AND o.state NOT IN ('succeeded', 'failed', 'canceled'))
+			FROM agent_runs r WHERE r.workspace_id = $1 AND r.id = $2`, workspace, id).Scan(&next.prURL, &next.prNumber, &closed, &merged, &active); err != nil {
 			return err
 		}
 		switch {
@@ -455,6 +463,10 @@ func (s *Service) FollowUpAgentRun(ctx context.Context, actor, workspace, id uui
 			return ErrPullRequestClosed
 		case active:
 			return ErrFollowUpActive
+		case merged && next.instructions == nil: // no failed check is left to fix
+			return IssueFieldError{Field: "instructions", Code: "required"}
+		case merged:
+			next.prURL, next.prNumber = nil, nil
 		}
 		plan.estimateMinor, plan.estimateToks, plan.currency, plan.followUp = r.EstimateMinor, r.EstimateTokens, &r.Currency, next
 		plan.followCI = deref(in.FollowCi)

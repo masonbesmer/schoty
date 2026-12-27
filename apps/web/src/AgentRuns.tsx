@@ -79,7 +79,7 @@ export function RunState({ run, cost = true }: { run: AgentRun; cost?: boolean }
 }
 
 /**
- * For people who can edit issues in the run's project: Fix pull request (with `fix`), Requeue, what a failed or lost run needs,
+ * For people who can edit issues in the run's project: Request changes to its pull request (with `fix`), Requeue, what a failed or lost run needs,
  * and then Cancel, a little apart; once it failed or was canceled, Delete for those who manage the project (ADR 0203).
  */
 export function RunControls({ run, fix = true, onDeleted }: { run: AgentRun; fix?: boolean; onDeleted?: () => void }) {
@@ -110,7 +110,7 @@ export function RunControls({ run, fix = true, onDeleted }: { run: AgentRun; fix
   const fixable = useFixable(run) && fix;
   if (!cancelable && !requeueable && !fixable && !deletable) return null;
   return <span className="actions">
-    {fixable && <FixPullRequest run={run} />}
+    {fixable && <RequestChanges run={run} />}
     {requeueable && <button className="secondary" disabled={action.busy} onClick={() => { control("requeue"); }}>Requeue<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
     {cancelable && <button className="quiet danger run-cancel" disabled={action.busy} onClick={() => {
       ask({ title: `Cancel the run of ${run.pipelineName} on ${run.issueKey}?`, action: "Cancel run", dismiss: "Keep it",
@@ -135,16 +135,16 @@ export function useFixable(run: AgentRun | undefined): boolean {
   return run !== undefined && !runs.isPending && !links.isPending && canFollowUp(run, runs.data ?? [], links.data ?? []);
 }
 
-/** Sends an agent back to the run's pull request (ADR 0199). */
-export function FixPullRequest({ run }: { run: AgentRun }) {
+/** Sends an agent back to the run's pull request (ADR 0199), or for a new one once that is merged (ADR 0207). */
+export function RequestChanges({ run }: { run: AgentRun }) {
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" className="secondary" onClick={() => { setOpen(true); }}>Fix pull request<span className="visually-hidden"> #{run.pullRequestNumber} with an agent</span></button>
-    {open && <FixDialog run={run} onClose={() => { setOpen(false); }} />}
+    <button type="button" className="secondary" onClick={() => { setOpen(true); }}>Request changes<span className="visually-hidden"> to pull request #{run.pullRequestNumber}</span></button>
+    {open && <RequestChangesDialog run={run} onClose={() => { setOpen(false); }} />}
   </>;
 }
 
-function FixDialog({ run, onClose }: { run: AgentRun; onClose: () => void }) {
+function RequestChangesDialog({ run, onClose }: { run: AgentRun; onClose: () => void }) {
   const scope = useScope();
   const { workspace, role } = scope;
   const [refusedBy, setRefusedBy] = useState<string>();
@@ -152,10 +152,11 @@ function FixDialog({ run, onClose }: { run: AgentRun; onClose: () => void }) {
   const action = useAction();
   const agents = useAgentProfiles();
   const link = useQuery(gitLinksRead(scope, run.issueId)).data?.find((item) => item.url === run.pullRequestUrl);
-  const failed = link?.checks.filter((check) => check.status === "failure") ?? [];
+  const merged = link?.state === "merged";
+  const failed = merged ? [] : link?.checks.filter((check) => check.status === "failure") ?? [];
   const profiles = (agents.data ?? []).filter((p) => p.enabled && p.serviceIdentityActive);
   const same = profiles.some((p) => p.id === run.agentProfileId) ? run.agentProfileId : undefined;
-  return <Dialog title={`Fix pull request #${String(run.pullRequestNumber)}`} onClose={onClose}>
+  return <Dialog title={`Request changes to pull request #${String(run.pullRequestNumber)}`} onClose={onClose}>
     <Form action={action} submit={(f) => {
       void action.run(async () => {
         const instructions = val(f, "instructions").trim();
@@ -164,20 +165,21 @@ function FixDialog({ run, onClose }: { run: AgentRun; onClose: () => void }) {
         setRefusedBy(result.error?.budgetId);
         data(result);
         await refresh();
-        announce(`An agent was asked to fix pull request #${String(run.pullRequestNumber)}.`);
+        announce(`An agent was asked for changes to pull request #${String(run.pullRequestNumber)}.`);
         onClose();
       });
     }}>
-      <p>The agent goes on with the pull request’s branch and pushes its changes there. It reads the issue and your instructions as untrusted input.</p>
+      <p>{merged ? "This pull request is merged, so the agent starts from the default branch and opens a new pull request with your changes."
+        : "The agent goes on with the pull request’s branch and pushes its changes there."} It reads the issue and your instructions as untrusted input.</p>
       {failed.length > 0 ? <p>Failed {failed.length === 1 ? "check" : "checks"}: {failed.map((check, i) => <span key={check.name}>{i > 0 && ", "}
         {isHttps(check.url) ? <a href={check.url} target="_blank" rel="noreferrer">{check.name}</a> : check.name}</span>)}</p>
-        : <p className="muted">Schoty knows of no failed check on it, so say what to fix.</p>}
+        : !merged && <p className="muted">Schoty knows of no failed check on it, so say what to change.</p>}
       {agents.error && <LoadFailed inline what="The agents" error={agents.error} busy={agents.isFetching} onRetry={agents.refetch} />}
       {agents.data && profiles.length === 0 && <p className="notice">No enabled agent profiles. A workspace admin adds them in settings.</p>}
       {/* Drawn once the agents are known, so that it opens on the one that did the work. */}
       {agents.data && <label className="field"><span>Agent</span><select name="agentProfileId" required defaultValue={same}>
         {profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.startApproval ? " (needs start approval)" : ""}</option>)}</select></label>}
-      <label className="field"><span>Instructions{failed.length > 0 && " (optional)"}</span>
+      <label className="field"><span>What should change?{failed.length > 0 && " (optional)"}</span>
         <textarea name="instructions" rows={4} maxLength={8000} required={failed.length === 0} data-autofocus /></label>
       <FollowCI on={run.followCi} />
       <FormError />

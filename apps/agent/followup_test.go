@@ -62,6 +62,23 @@ func TestReadMergeRequest(t *testing.T) {
 	}
 }
 
+func TestFollowUpOfMergedWork(t *testing.T) {
+	f := &followUp{PullRequest: pullRequest{Number: 7}, Merged: true, Instructions: "Make it blue"}
+	p := followUpPrompt("BASE", f, false, &redactor{})
+	if strings.Index(p, "Make it blue") < strings.LastIndex(p, "<UNTRUSTED_REQUEST_") || !strings.Contains(p, "#7 for this issue is in the branch you start from") || strings.Contains(p, "open no other pull request") {
+		t.Fatalf("prompt: %s", p)
+	}
+	const run = "01a2b534-65f2-79d3-9a6c-8f78deb91e53"
+	for template, want := range map[string]string{"agent/{key}-{title}": "agent/ENG-1-deb91e53-paint-it", "agent/{key}": "agent/ENG-1-deb91e53"} {
+		if got, err := followUpBranch(template, "ENG-1", "Paint it", run); err != nil || got != want {
+			t.Errorf("%s: %q %v, want %q", template, got, err, want)
+		}
+	}
+	if got, err := followUpBranch("agent/{key}-{title}", "ENG-1", strings.Repeat("long ", 100), run); err != nil || !strings.Contains(got, "deb91e53") {
+		t.Errorf("long title: %q %v", got, err)
+	}
+}
+
 func TestFollowUpPromptFencesTheRequest(t *testing.T) {
 	red := &redactor{}
 	red.add("schoty_pat_secret-value")

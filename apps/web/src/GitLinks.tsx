@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { FixPullRequest, useFixable } from "./AgentRuns.tsx";
+import { RequestChanges, useFixable } from "./AgentRuns.tsx";
 import { newestRunOn } from "./agents.ts";
 import { api, data, message } from "./api.ts";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
@@ -88,7 +88,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
           {c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}
         </li>)}</ul>
       </details>}
-      {canEdit && link.ciStatus === "failure" && <FixLink issue={issue} link={link} />}
+      {canEdit && link.ciStatus === "failure" && link.state !== "merged" && <FixLink issue={issue} link={link} />}
       {canEdit && <button className="quiet danger" disabled={action.busy} aria-label={`Unlink ${link.kind === "pull_request" ? "pull request #" + link.remoteId : link.kind === "branch" ? "branch " + link.remoteId : "commit " + link.remoteId.slice(0, 7)}`}
         onClick={() => {
           void action.run(async () => {
@@ -126,7 +126,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
 /** Beside failed CI: sends an agent back to a pull request that an agent opened (ADR 0199). */
 function FixLink({ issue, link }: { issue: Issue; link: Link }) {
   const run = newestRunOn(link.url, useQuery(agentRunsRead(useScope(), issue.id)).data ?? []);
-  return useFixable(run) && run ? <FixPullRequest run={run} /> : null;
+  return useFixable(run) && run ? <RequestChanges run={run} /> : null;
 }
 
 /** Creates a branch on the Git host from the connection's template, with a preview. */
