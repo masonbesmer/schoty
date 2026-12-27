@@ -32,13 +32,26 @@
 /* A status group's own "Show n more" (Issues page), under its last row. */
 .issue-list .group-more { margin: .25rem .5rem .5rem; color: var(--accent); font-weight: 500; }
 .issue-list .group-more:not(:disabled):hover { color: var(--accent); }
+/* Quick create (ADR 0206): the Backlog mode's "Create issue" row at the foot of the group, and the composer of a group, a type
+   picker and the title on one line as tall as a table row. A hairline parts them from the rows above. */
+.issue-list .row-create { display: flex; align-items: center; gap: .5rem; inline-size: 100%; min-block-size: 2.75rem; padding-inline: .75rem;
+  border-radius: 0 0 var(--radius-md) var(--radius-md); color: var(--muted); font-weight: 500; text-align: start; }
+@media (hover: hover) { .issue-list .row-create:hover { color: var(--ink); background: var(--hover); } }
+.issue-list .row-create .icon { inline-size: 14px; block-size: 14px; }
+.issue-list .quick-create { align-items: center; gap: .5rem; min-block-size: 2.75rem; padding: .375rem .5rem; }
+.issue-list .issue-rows:has(> .issue-row) ~ :is(.quick-create, .row-create), .issue-list .group-more ~ :is(.quick-create, .row-create) { border-block-start: 1px solid var(--divider); }
+.issue-list .issue-group > .quick-create:last-child { border-block-end: 0; }
+.issue-list .quick-create > select { flex: none; inline-size: auto; max-inline-size: 9rem; }
+.issue-list .quick-create > input { flex: 1 1 12rem; min-inline-size: 0; max-inline-size: none; }
+.issue-list .quick-create-paste { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; flex-basis: 100%; }
+.issue-list .quick-create-paste > p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: var(--text-base); }
 /* Where the bulk bar is at the top of the window, the headers stop under it. */
 .bulk-bar:not(.bulk-dock) ~ .issue-list .group-head { inset-block-start: var(--bulk-bar-size, 0px); }
 /* On a page of issues (the Issues page, a saved list) each group is its own bordered container with a lane-tinted head,
    so where one status ends and the next begins needs no reading. Lists inside other panels (My work) stay flat. */
 section:has(> .view-head ~ .issue-list) .issue-list .issue-group { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
 section:has(> .view-head ~ .issue-list) .issue-list .group-head { border-start-start-radius: var(--radius-md); border-start-end-radius: var(--radius-md); background: var(--lane); }
-section:has(> .view-head ~ .issue-list) .issue-list .issue-group:not(:has(.issue-row, .row-add)) .group-head { border-block-end: 0; border-radius: var(--radius-md); }
+section:has(> .view-head ~ .issue-list) .issue-list .issue-group:not(:has(.issue-row, .row-add, .row-create)) .group-head { border-block-end: 0; border-radius: var(--radius-md); }
 section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:last-child { border-end-start-radius: var(--radius-md); border-end-end-radius: var(--radius-md); }
 
 /* A page of issue rows (a header, then the list), and the Epics and Milestones pages (ADR 0166), read as one centred column at most --list-measure wide, so a wide window

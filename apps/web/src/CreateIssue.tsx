@@ -59,10 +59,11 @@ export function useNewIssueAhead(): () => void {
  * The unsent title and description of a New issue dialog (V12-9). It is kept on this device only, per user and
  * workspace (and per parent for a sub-issue), survives closing the dialog, and is cleared once the issue exists.
  */
-function useDraft(parent: Issue | undefined) {
+function useDraft(parent: Issue | undefined, title?: string) {
   const { user, workspace } = useScope();
   const key = draftKey(user, workspace, parent);
-  const [draft, setDraft] = useState(() => storedDraft(key));
+  // A title handed in (a refused quick create, ADR 0206) stands in for the stored one.
+  const [draft, setDraft] = useState(() => ({ ...storedDraft(key), ...(title?.trim() && { title }) }));
   const update = (next: Partial<Draft>) => {
     setDraft((current) => {
       const merged = { ...current, ...next };
@@ -79,12 +80,15 @@ function useDraft(parent: Issue | undefined) {
  * Each chip opens a select popup (search, rows with icons, a check on the chosen ones); the due date and parent open
  * larger popups over the dialog. Without `project` the project chip lists only projects where the user may create issues
  * (the navigator's button and the `C` shortcut, V12-9). With `parent` it creates a child and stays on the parent (V12-8).
+ * `title` starts the title with text typed elsewhere (a refused quick create, ADR 0206); `onDone` hears of the issue it created.
  */
-export function CreateIssue({ project: fixed, parent, type, returnFocus, onClose }: { project?: Project; parent?: Issue; type?: string; returnFocus?: () => Element | null; onClose: () => void }) {
+export function CreateIssue({ project: fixed, parent, type, title, returnFocus, onDone, onClose }: {
+  project?: Project; parent?: Issue; type?: string; title?: string; returnFocus?: () => Element | null; onDone?: (issue: Issue) => void; onClose: () => void;
+}) {
   const { workspace, projects } = useScope();
   const route = useRoute();
   const writable = projects.filter((item) => item.capabilities.mutateIssues);
-  const { draft, update, clear } = useDraft(parent);
+  const { draft, update, clear } = useDraft(parent, title);
   const chipBox = useRef<HTMLSpanElement>(null);
   const [chosen, setChosen] = useState(() => fixed?.id ?? opensIn(writable, draft, route.project));
   // A project the person lost while the dialog was open gives way to another they may create issues in; the text is kept.
@@ -110,6 +114,7 @@ export function CreateIssue({ project: fixed, parent, type, returnFocus, onClose
   return <Dialog title={name} returnFocus={returnFocus} onClose={onClose} className="new-issue" bare>
     {project ? <IssueForm key={project.id} project={project} parent={parent} type={type} draft={draft} update={update} own={own} setOwn={setOwn} staged={staged} setStaged={setStaged} projectChip={projectChip} onClose={onClose} done={(issue) => {
       clear();
+      onDone?.(issue);
       onClose();
       // From the project's Board page, which leaves the backlog out, the page then says where the issue went.
       const fromBoard = !parent && !route.issue && !route.view && !route.trash && !route.csv && route.project === project.id && (route.tab ?? "board") === "board";

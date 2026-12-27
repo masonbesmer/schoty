@@ -3494,3 +3494,15 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - Found by the owner: a run that lost its adapter while its plan waited failed on every requeue ("the plan was written under an earlier claim"), because
   requeueing kept the plan stage as succeeded and only the earlier claim had the plan. Requeueing now resets the plan stage while a stage still needs the plan.
 - Checks: server vet and the agent integration tests (`TestAgentPlanChanges` covers it).
+
+### 2026-12-27: quick issue creation in the backlog (SHOT-4, ADR 0206)
+- Asked by the owner: Jira-like quick creation, mainly in the backlog. The Backlog mode ends with a "Create issue" row (also under its empty state, only
+  for those who may change issues); the group composer (`QuickCreate.tsx`, also behind every status group's "+") has a type picker (last choice per
+  project and device), stays open after Enter, makes one issue a line from a pasted list (at most 50) and offers the full New issue form, prefilled,
+  when a create is refused. New issues have no backlog rank and land at the end (`rank ASC NULLS LAST, id`), checked on kanban-dev through a local
+  preview. Web only: no API, schema or server change.
+- Checks: web typecheck, lint, 524 unit tests (new `quickCreate.test.ts`); the browser specs `auth`, `issues`, `admin`, `realtime`, `ux`, `v02`, `v21`,
+  `qa2-f6`, `qa5-settings`, `qa6-lists` and the new `qa7-quick-create` against a disposable stack (`PLAYWRIGHT_ARGS="--no-deps --project …"
+  task test-e2e`): 61 passed. Screenshots of the composer in light and dark and at 375px from the local preview against kanban-dev.
+- Not run: the rest of the browser suite. Nothing changes for iOS (freeze; IOS-DEBT entry).
+- Next: the operator's review of ADR 0206.

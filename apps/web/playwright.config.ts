@@ -80,7 +80,9 @@ export default defineConfig({
     { name: "qa5-visual", testMatch: "qa5-visual.spec.ts", dependencies: ["qa5-copy"] },
     // The owner's answers of 2026-12-25 (ADR 0198): lists, values changed in place, keys, Move to Done.
     { name: "qa6-lists", testMatch: "qa6-lists.spec.ts", dependencies: ["qa5-visual"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa6-lists"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa6-lists"] },
+    // SHOT-4 (ADR 0206): quick issue creation in the Backlog.
+    { name: "qa7-quick-create", testMatch: "qa7-quick-create.spec.ts", dependencies: ["qa6-lists"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa7-quick-create"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa7-quick-create"] },
   ],
 });

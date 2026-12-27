@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-27 — Quick issue creation in the backlog (ADR 0206, SHOT-4)
+
+- **Web now:** the Issues page's Backlog mode ends with a "Create issue" row; its composer has a type picker, stays open after Enter for the next issue, makes one issue a line from a pasted list, and offers the full form when a create is refused. No contract change; `IssueCreate.type` was already there.
+- **iOS today:** issues are created with the full New issue screen, one at a time.
+- **iOS needs**, optional: an inline "Create issue" row at the end of the backlog list with a type menu that stays ready for the next title.
+
 ## 2026-12-25 — Settings token scope (ADR 0201)
 
 - **Server/web now:** the API token scope `settings`; `WorkspaceInviteCreated.token` is optional, absent only for a caller with an API token.

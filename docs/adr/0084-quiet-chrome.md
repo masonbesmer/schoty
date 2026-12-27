@@ -26,7 +26,7 @@ Schoty's web client follows six principles, drawn as Schoty's own design. No Hul
    - grouped by status by default, each group a header with the category icon, the status name, the count and a collapse button; collapsed groups are remembered per device; Done and Canceled start collapsed;
    - the `columns=` chooser (docs/06 "List") becomes the display-properties list of View options and keeps its URL form; the table layout stays available as a "Table" display for saved list views.
 5. **Forms on demand.** No form is open until it is asked for:
-   - quick add is a "+" on each group header (and the toolbar's New issue); it opens an inline title field in that group and closes on Escape or after Enter;
+   - quick add is a "+" on each group header (and the toolbar's New issue); it opens an inline title field in that group and closes on Escape or after Enter (ADR 0206: it now stays open after Enter, has a type picker, and the Backlog mode adds a "Create issue" row at its foot);
    - in the issue view the description reads as text until clicked or focused; "Add child issue", "Add relation", "Attach files" and "Comment" are buttons that open their form in place; the property column shows label/value rows whose values open the ADR 0073 pickers, with no text inputs at rest;
    - workflow transitions and Approve stay visible buttons in the issue header, since they are the main actions.
 6. **Show status once.** A card in a status column and a row in a status group show the category icon only, because the column or group header names the status. Anywhere the status is not named nearby (an ungrouped list, search results, My work) the lozenge stays. Icons keep an accessible name, and the row's accessible label still reads key, title and status.
@@ -34,7 +34,7 @@ Schoty's web client follows six principles, drawn as Schoty's own design. No Hul
 **Backlog.** As in Huly, the backlog is a mode of the Issues page, not a page of its own. The Issues toolbar ends with a segmented control **All · Active · Backlog** (`mode=all|active|backlog` in the URL, `all` omitted):
 - **All** shows every live issue, grouped by status; the Backlog, Done and Canceled groups start collapsed and show their counts.
 - **Active** shows issues in the `todo` and `active` categories.
-- **Backlog** shows one expanded group, the backlog, in backlog rank. Only this mode can be reordered (drag, Alt+ArrowUp/Down), and only while no other filter or sort is set. "Move to board" is in each row's hover/focus actions and its "…" menu. The "+" on the group header adds an issue to the backlog. The empty state is one line with that "+".
+- **Backlog** shows one expanded group, the backlog, in backlog rank. Only this mode can be reordered (drag, Alt+ArrowUp/Down), and only while no other filter or sort is set. "Move to board" is in each row's hover/focus actions and its "…" menu. The "+" on the group header adds an issue to the backlog. The empty state is one line with that "+" (ADR 0206 adds the foot's "Create issue" row under it).
 - The Epic filter becomes an Epic chip in the Filter bar on the board and the Issues page (`epic=` unchanged).
 - The backlog's data rules from ADR 0083 are kept: backlog-category issues, ranked with the default board, "Move to board" through a valid transition into the first `todo` column.
 - `tab=backlog` links open Issues in Backlog mode. The sidebar's per-project pages become Board, Issues, Epics, Milestones.
