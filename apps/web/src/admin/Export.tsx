@@ -10,6 +10,9 @@ import { href, navigate } from "../route.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { PageLoading } from "../loading.tsx";
 import { useBackups } from "./Backups.tsx";
+import { Button } from "../ux/Button.tsx";
+import { ProgressBar, Steps } from "../ux/Progress.tsx";
+import { fill } from "../ux/remember.ts";
 
 /** A link to another Settings tab of this workspace (export and import live on different tabs, A17-2). */
 function SettingsLink({ section, children }: { section: string; children: string }) {
@@ -100,8 +103,8 @@ export function Export() {
       {instanceAdmin && <> <SettingsLink section="backups">Go to the import on this server</SettingsLink></>}</p>
     <Alert>{action.error}</Alert>
     <div className="actions">
-      <button disabled={action.busy} onClick={() => { start("archive"); }}>{action.busy && asked === "archive" ? "Starting download…" : "Download archive"}</button>
-      <button className="secondary" disabled={action.busy} onClick={() => { start("ndjson"); }}>{action.busy && asked === "ndjson" ? "Starting download…" : "Download data only"}</button>
+      <Button busy={action.busy && asked === "archive"} busyLabel="Starting download…" disabled={action.busy && asked !== "archive"} onClick={() => { start("archive"); }}>Download archive</Button>
+      <Button variant="secondary" busy={action.busy && asked === "ndjson"} busyLabel="Starting download…" disabled={action.busy && asked !== "ndjson"} onClick={() => { start("ndjson"); }}>Download data only</Button>
     </div>
     <p role="status" className="muted">{started}</p>
   </section>;
@@ -115,6 +118,7 @@ export function Import() {
   const backups = useBackups();
   const [result, setResult] = useState<ImportResult>();
   const [name, setName] = useState("");
+  const [step, setStep] = useState(0);
   // The address follows the name until the person edits it, as in Create workspace; a name without Latin letters suggests none (P24-003).
   const slug = useSuggested(slugify(name));
   if (backups.isPending) return null;
@@ -127,6 +131,8 @@ export function Import() {
       and recurring issues arrive paused.</p>
     <p className="muted">To get an archive, a workspace owner or admin on the source server opens Settings › Data and chooses Download archive.
       {" "}<SettingsLink section="data">Go to the download for this workspace</SettingsLink></p>
+    {/* Three steps on one form (goal-gradient effect): the archive, the new workspace's name, then the import itself. */}
+    <Steps label="Importing a workspace" steps={["Choose the file", "Name the workspace", "Import"]} current={action.busy ? 2 : step} />
     <Form action={action} refuses={{ invalid_archive: ["archive"], archive_too_large: ["archive"] }} submit={(fields, form) => {
       const file = fields.get("archive");
       // A new import replaces the last one's outcome; the form empties after success (A12-3).
@@ -144,13 +150,17 @@ export function Import() {
         slug.onChange({ target: { value: "" } });
       });
     }}>
-      <label className="field"><span>Archive</span><input name="archive" type="file" accept=".zip,application/zip" required /></label>
-      <Field label="New workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
-      <Field label="Address (slug)" name="slug" aria-describedby="import-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
-      <p id="import-slug-rule" className="hint">Use {slugRule}.</p>
+      <div onFocus={() => { setStep(0); }}><label className="field"><span>Archive</span><input name="archive" type="file" accept=".zip,application/zip" required /></label></div>
+      <div onFocus={() => { setStep(1); }}>
+        <Field label="New workspace name" name="name" {...fill.thingName()} maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
+        <Field label="Address (slug)" name="slug" {...fill.thingName()} aria-describedby="import-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
+        <p id="import-slug-rule" className="hint">Use {slugRule}.</p>
+      </div>
       <FormError />
-      <button type="submit" className="secondary">{action.busy ? "Importing…" : "Import"}</button>
+      <Button type="submit" variant="secondary" busy={action.busy} busyLabel="Importing…">Import</Button>
     </Form>
+    {/* The server does not say how far it is: an indeterminate bar, with how long it may take (Doherty threshold). */}
+    {action.busy && <ProgressBar label="Importing the archive">Uploading and checking it. A large archive takes a few minutes; keep this page open.</ProgressBar>}
     <Alert>{action.error}</Alert>
     {result && <Imported result={result} />}
   </section>;
@@ -164,7 +174,8 @@ function Imported({ result }: { result: ImportResult }) {
     [skipped.workspace_memberships, "membership", "memberships"], [skipped.project_grants, "project role", "project roles"],
     [skipped.issue_assignees, "issue assignment", "issue assignments"], [skipped.issue_field_user_values, "person field value", "person field values"],
   ].flatMap(([count, one, many]) => typeof count === "number" && count > 0 ? [counted(count, String(one), String(many))] : []);
-  return <div role="status" className="notice import-result">
+  // The import's last screen says what came of it, with its numbers and the way to the new workspace (peak-end rule).
+  return <div role="status" className="notice success import-result">
     <p>Imported <a href={`/?workspace=${result.workspace.id}`}>{result.workspace.name}</a>: {Object.values(result.rows).reduce((a, b) => a + b, 0).toLocaleString("en-US")} records.</p>
     {accounts.length > 0 && <>
       <p>{counted(accounts.length, "person", "people")} with an account here {accounts.length === 1 ? "is" : "are"} now {accounts.length === 1 ? "a member" : "members"}:</p>

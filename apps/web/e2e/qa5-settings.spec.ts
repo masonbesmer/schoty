@@ -421,7 +421,9 @@ test("ADR 0204: a project's default assignee gets the issues nobody is chosen fo
 test("P19-003, P19-016: an archived project's settings are read-only, and erasing one asks for its name", async () => {
   await call(page, "POST", `${ws}/projects/${id}/archive`, undefined, await projectTag());
   await settings();
-  await expect(page.getByText(`${name} is archived. Restore it under General`)).toBeVisible();
+  // The notice stands where the settings start, with the way back beside it (Laws of UX: selective attention, Tesler's law).
+  await expect(page.getByText(`${name} is archived. Restore it to change`)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Restore project" })).toBeVisible();
   for (const button of ["New template", "Create rule", "Create pipeline", "New milestone", "Save Task", "Edit Task", `Edit Points ${run}`]) await expect(page.getByRole("button", { name: button, exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "View Task", exact: true }).click();
   await expect(page.getByLabel(`Use Points ${run} on Task`)).toBeDisabled();

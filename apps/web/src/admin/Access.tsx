@@ -5,13 +5,19 @@ import { api, check, data, pages, versionTag } from "../api.ts";
 import { focusAfter, focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
-import { Forbidden, invitedRoles, workspaceRoles, roleLabel, TokenNotice, useAdminAction, withArticle } from "./common.tsx";
+import { Forbidden, invitedRoles, workspaceRoles, roleLabel, TokenNotice, useAdminAction, withArticle, workspaceRoleFacts, workspaceRoleOptions } from "./common.tsx";
+import { Button } from "../ux/Button.tsx";
+import { CompareChoice } from "../ux/Compare.tsx";
+import { SkeletonTable } from "../ux/Skeleton.tsx";
+import { fill } from "../ux/remember.ts";
+
+/** Rows over which a table gets a filter field (choice overload, Miller's law). */
+const FILTER_FROM = 7;
 import { ask } from "../confirm.tsx";
 import { counted } from "../naming.ts";
 import { formatDateTime } from "../time.ts";
 import { inviteLink } from "../Auth.tsx";
 import { LoadFailed } from "../LoadFailed.tsx";
-import { PageLoading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
 import { useFirstLoad } from "./firstLoad.ts";
 import { askToLeave } from "../Workspaces.tsx";
@@ -58,6 +64,9 @@ export function Members() {
   const refresh = useAdminRefresh();
   const action = useAdminAction();
   const [token, setToken] = useState<{ email: string; token: string }>();
+  const [filter, setFilter] = useState("");
+  // The everyday role is the default and the recommended one (cognitive bias: default bias).
+  const [inviteRole, setInviteRole] = useState<string>("member");
   const invites = useQuery({
     queryKey: useKey()("admin", "invites"),
     enabled: isWorkspaceAdmin(role),
@@ -125,6 +134,8 @@ export function Members() {
     ask({ title: `Make a new token for ${invite.email}?`, detail: "The token you sent before stops working at once. The new one works for seven days.", action: "Make new token" }, run);
   };
 
+  const wanted = filter.trim().toLowerCase();
+  const shownMembers = (members.data ?? []).filter((member) => !wanted || `${member.displayName} ${member.kind === "service" ? "" : member.email} ${roleLabel[member.role] ?? ""}`.toLowerCase().includes(wanted));
   return <>
     {action.dialog}
     <section className="panel" aria-labelledby="members-title">
@@ -137,11 +148,17 @@ export function Members() {
           field?.scrollIntoView({ block: "center" });
         }}>Invite people</a>}</div>
       <Alert>{action.error}</Alert>
-      {(waits || members.isPending) && <PageLoading>Loading members…</PageLoading>}
+      {(waits || members.isPending) && <SkeletonTable label="Loading members…" columns={4} rows={4} />}
       {!waits && members.error && <LoadFailed what="The members" error={members.error} busy={members.isFetching} onRetry={() => members.refetch()} />}
-      {!waits && members.data && <><TableScroll label="People and roles" actions cards><table className="issues members">
+      {/* Choice overload: a long list can be narrowed by typing a name, an address or a role. */}
+      {!waits && members.data && members.data.length > FILTER_FROM && <div className="table-filter" role="search" aria-label="Members">
+        <label className="field"><span>Filter members</span><input {...fill.search()} placeholder="Name, address or role" value={filter} onChange={(event) => { setFilter(event.target.value); }} /></label>
+        <p className="muted" aria-live="polite">{wanted ? `${String(shownMembers.length)} of ${String(members.data.length)}` : counted(members.data.length, "member")}</p>
+      </div>}
+      {!waits && members.data && wanted && shownMembers.length === 0 && <p className="muted">Nobody matches “{filter.trim()}”. <button type="button" className="link" onClick={() => { setFilter(""); }}>Show everyone</button></p>}
+      {!waits && members.data && shownMembers.length > 0 && <><TableScroll label="People and roles" actions cards><table className="issues members">
         <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-        <tbody>{members.data.map((member) => {
+        <tbody>{shownMembers.map((member) => {
           const own = member.userId === user;
           const fixed = member.kind === "service" || !manageable(member);
           return <tr key={member.userId}>
@@ -172,22 +189,24 @@ export function Members() {
     {!waits && <section className="panel" aria-labelledby="invites-title">
       <h2 id="invites-title">Invitations</h2>
       {/* Inviting needs nothing of the list under it, so a list that fails to load does not take it away. */}
-      <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
+      {/* Who, then which role, with the roles side by side so their differences are seen, not remembered (choice overload). */}
+      <Form className="invite-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {
           const created = data(await api.POST("/workspaces/{workspace}/invites", {
-            params: { path: { workspace } }, body: { email: val(fields, "email").trim(), role: val(fields, "role") as (typeof invitedRoles)[number] },
+            params: { path: { workspace } }, body: { email: val(fields, "email").trim(), role: (val(fields, "role") || "member") as (typeof invitedRoles)[number] },
           }));
           if (created.token) setToken({ email: created.invite.email, token: created.token });
           form.reset();
+          setInviteRole("member");
           await refresh();
         });
       }}>
-        <label className="field"><span>Email</span><input id="invite-email" name="email" type="email" required maxLength={320} /></label>
-        <label className="field"><span>Role</span><select name="role" defaultValue="member">
-          {invitedRoles.filter((item) => owner || item !== "admin").map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
-        </select></label>
+        <label className="field"><span>Email</span><input id="invite-email" name="email" {...fill.email()} required maxLength={320} /></label>
+        <CompareChoice legend="Role" name="role" value={inviteRole} onChange={setInviteRole} recommended="member" facts={workspaceRoleFacts}
+          options={workspaceRoleOptions(invitedRoles.filter((item) => owner || item !== "admin"))}
+          hint={owner ? undefined : "Only owners invite admins."} />
         <FormError />
-        <button type="submit" disabled={action.busy}>Invite</button>
+        <div className="actions"><Button type="submit" busy={action.busy} busyLabel="Inviting…">Invite</Button></div>
       </Form>
       {/* The link names the workspace; the token goes separately, never in a URL (A03-2). */}
       {token && <TokenNotice key={token.token} link={inviteLink(workspace)} token={token.token}
@@ -195,7 +214,7 @@ export function Members() {
         Send {token.email} this link and the one-time invitation token below, privately. The token won’t be shown again.</TokenNotice>}
       <h3 id="open-invites-title" tabIndex={-1}>Open invitations</h3>
       {invites.error && <LoadFailed inline what="The open invitations" error={invites.error} busy={invites.isFetching} onRetry={() => invites.refetch()} />}
-      {invites.isPending && <PageLoading>Loading invitations…</PageLoading>}
+      {invites.isPending && <SkeletonTable label="Loading invitations…" columns={5} rows={2} />}
       {invites.data && <>
       {invites.data.length === 0 && <p className="muted">No open invitations.</p>}
       {invites.data.length > 0 && <TableScroll label="Invitations nobody accepted yet" actions cards><table className="issues">

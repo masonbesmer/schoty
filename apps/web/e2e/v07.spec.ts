@@ -503,6 +503,8 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     await page.getByRole("button", { name: "I’ve set it up" }).click();
     await expect(page.getByRole("status").filter({ hasText: "still has no authenticator" })).toBeVisible();
     await page.getByRole("button", { name: "Revoke Laptop script" }).click();
+    // A token cannot be brought back, so the question names it (Laws of UX: cognitive bias).
+    await page.getByRole("dialog", { name: "Revoke the token Laptop script?" }).getByRole("button", { name: "Revoke" }).click();
     await expect(page.getByText("You have no active API tokens in this workspace.")).toBeVisible();
 
     // Another refused member leaves the workspace instead.

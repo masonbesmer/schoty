@@ -136,8 +136,8 @@ test("A01-7, A07-4, A15-8: first-run hints, date bounds, normal radio buttons", 
     expect(box?.width ?? 0, name).toBeLessThan(24);
   }
 
-  // The account page names its own session (A01-8).
+  // The account page names its own session (A01-8), as the device in hand (Laws of UX: mental model).
   await page.goto("/account");
-  await expect(page.getByText("This session")).toBeVisible();
+  await expect(page.getByText("This device", { exact: true })).toBeVisible();
   await expect(page.getByText(ownerEmail).first()).toBeVisible();
 });

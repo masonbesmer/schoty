@@ -3,13 +3,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, data } from "../api.ts";
 import { Alert, Form, FormError } from "../forms.tsx";
 import { useKey } from "../issues.ts";
-import { useAdminAction } from "./common.tsx";
+import { SaveBar, useAdminAction } from "./common.tsx";
 import { useChanges } from "./changes.ts";
 import { formatDateTime } from "../time.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { PageLoading } from "../loading.tsx";
 import { announce } from "../announce.tsx";
 import { TableScroll } from "../Table.tsx";
+import { useState } from "react";
+import { Notice } from "../ux/Notice.tsx";
+import { ProgressBar } from "../ux/Progress.tsx";
 
 type Run = components["schemas"]["BackupRun"];
 
@@ -45,6 +48,10 @@ export function Backups() {
   const action = useAdminAction();
   const status = useBackups();
   const st = status.data;
+  // The run started on this page, followed until it ends.
+  const [started, setStarted] = useState<string>();
+  const running = st?.runs.find((r) => r.state === "queued" || r.state === "running");
+  const mine = started ? st?.runs.find((r) => r.id === started && r.finishedAt !== undefined) : undefined;
   const failed = status.error && <LoadFailed inline what="The backups" error={status.error} busy={status.isFetching} onRetry={() => status.refetch()} />;
   if (!st) return <section className="panel" aria-labelledby="backup-status-title">
     <h2 id="backup-status-title">Backups</h2>
@@ -62,7 +69,7 @@ export function Backups() {
       {failed}
       <Alert>{action.error}</Alert>
       {!st.available && <p className="notice">{st.unavailableReason ?? "Backups are not configured on this server."} See <a href={guide} target="_blank" rel="noreferrer">Backups in the installation guide</a>.</p>}
-      {lastFinished && lastFinished.state !== "succeeded" && <p className="notice error" role="alert">The last backup {lastFinished.state === "failed" ? "failed" : "was interrupted"}: {lastFinished.error}</p>}
+      {lastFinished && lastFinished.state !== "succeeded" && lastFinished.id !== mine?.id && <p className="notice error" role="alert">The last backup {lastFinished.state === "failed" ? "failed" : "was interrupted"}: {lastFinished.error}</p>}
       <dl className="facts">
         <dt>Last successful backup</dt><dd>{st.lastSuccess ? `${when(st.lastSuccess.finishedAt)} (${size(st.lastSuccess.bytes)})` : "None yet"}</dd>
         <dt>Next scheduled backup</dt><dd>{st.nextRunAt ? when(st.nextRunAt) : "Not scheduled"}</dd>
@@ -72,10 +79,17 @@ export function Backups() {
       {/* The page's one filled button, and only where it can be pressed: a faded primary beside the notice reads as broken (R08-14). */}
       <button className={st.available ? undefined : "secondary"} disabled={!st.available || active || action.busy} onClick={() => {
         action.run(async () => {
-          data(await api.POST("/admin/backups/runs"));
+          const run = data(await api.POST("/admin/backups/runs"));
+          setStarted(run.id);
           await client.invalidateQueries({ queryKey: key });
         });
       }}>{active ? "Backup in progress…" : "Back up now"}</button>
+      {/* A running backup is shown as one (Doherty threshold): the server says its state, not how far it is. */}
+      {running && <ProgressBar label={running.state === "queued" ? "Backup queued" : "Backing up"}>{running.state === "queued" ? "Starts within a minute…" : `Started ${when(running.startedAt ?? running.createdAt)}`}</ProgressBar>}
+      {/* The backup started here ends with what came of it, in plain words (peak-end rule). */}
+      {mine?.state === "succeeded" && <Notice tone="success" title="Backup finished">{size(mine.bytes)}{mine.archive && <>, saved as <code>{mine.archive}</code></>}, at {when(mine.finishedAt)}.</Notice>}
+      {mine && (mine.state === "failed" || mine.state === "interrupted") && <Notice tone="error" title={`The backup ${mine.state === "failed" ? "failed" : "was interrupted"}`}>
+        {mine.error ?? "The server gave no reason."} Nothing was changed; the earlier backups are kept. Check the server, then try again.</Notice>}
       <p className="muted">Backups start within a minute. Restoring is done offline with <code>schoty admin backup restore</code>.</p>
     </section>
     <section className="panel" aria-labelledby="backup-schedule-title">
@@ -126,7 +140,7 @@ function Schedule({ stored, locked, action }: { stored: Stored; locked: boolean;
       <label className="field"><span>Daily backups to keep</span><input type="number" name="keepDaily" min={1} max={1000} required value={form.value.keepDaily} onChange={(event) => { form.set({ keepDaily: event.target.value }); }} /></label>
       <label className="field"><span>Weekly backups to keep</span><input type="number" name="keepWeekly" min={1} max={1000} required value={form.value.keepWeekly} onChange={(event) => { form.set({ keepWeekly: event.target.value }); }} /></label>
       <FormError />
-      <button className="secondary">Save schedule</button>
+      <SaveBar dirty={Object.keys(form.changes).length > 0}><button className="secondary">Save schedule</button></SaveBar>
     </fieldset>
   </Form>;
 }

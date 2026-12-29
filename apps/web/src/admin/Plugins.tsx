@@ -8,6 +8,9 @@ import { Alert, CopyButton, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { PageLoading } from "../loading.tsx";
+import { Steps } from "../ux/Progress.tsx";
+
+const installSteps = ["Paste the manifest", "Review and choose projects", "Keep its secrets"];
 import { ShownOnce } from "../ShownOnce.tsx";
 import { navigate, useRoute } from "../route.ts";
 import { Forbidden, StoredSelect, useAdminAction } from "./common.tsx";
@@ -228,6 +231,7 @@ export function Plugins() {
       <p className="muted">Plugins are external services. Each install gets its own service identity and API token, limited to the scopes and projects you approve, and receives signed webhooks with ids only.</p>
       {list.isPending && <PageLoading>Loading plugins…</PageLoading>}
       {list.error && <LoadFailed inline what="The plugins" error={list.error} busy={list.isFetching} onRetry={() => list.refetch()} />}
+      {installed && <Steps label="Installing a plugin" steps={installSteps} current={2} />}
       {installed && <Secrets token={installed.token} secret={installed.webhookSecret} onDone={() => {
         navigate({ workspace, settings: "plugins", item: installed.install.id });
         setInstalled(undefined);
@@ -252,6 +256,8 @@ export function Plugins() {
     {/* Hidden, not gone, so that a pasted manifest is still there after a look at a plugin or a cancelled review (REV1-4). */}
     {list.data && !installed && <section hidden={Boolean(selected ?? pasted)} className="panel" aria-labelledby="plugin-install-title">
       <h3 id="plugin-install-title">Install a plugin</h3>
+      {/* Paste, review, keep the secrets: where the install is (goal-gradient effect). */}
+      <Steps label="Installing a plugin" steps={installSteps} current={0} />
       <Form action={action} submit={(fields) => {
         const text = val(fields, "manifest");
         let manifest: unknown;
@@ -283,6 +289,7 @@ export function Plugins() {
     </section>}
     {pasted && <section className="panel" aria-labelledby="plugin-review-title">
       <ReviewHeading name={pasted.review.manifest.name} />
+      <Steps label="Installing a plugin" steps={installSteps} current={1} />
       <p>Check what this plugin asks for. Installing gives it an API token with these scopes in the projects you choose, and sends the chosen events to its endpoint.</p>
       <ManifestFacts manifest={pasted.review.manifest} endpointHost={pasted.review.endpointHost} />
       {pasted.review.endpointWarning && <p className="notice warning"><strong>Deliveries would fail.</strong> {pasted.review.endpointWarning === "private_address"
@@ -316,9 +323,10 @@ export function Plugins() {
         <ProjectPicker projects={pasted.review.projects} chosen={[]} grant="viewer" errors={errors} />
         <ConfigFields schema={pasted.review.manifest.configSchema} values={{}} errors={errors} />
         <FormError />
+        {/* Cancel first, the one primary at the end (Jakob's law). */}
         <div className="actions">
-          <button type="submit">Install {pasted.review.manifest.name}</button>
           <button type="button" className="secondary" onClick={() => { setPasted(undefined); setErrors({}); focusSoon("plugin-manifest"); }}>Cancel</button>
+          <button type="submit">Install {pasted.review.manifest.name}</button>
         </div>
       </Form>
     </section>}

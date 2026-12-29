@@ -14,7 +14,9 @@ import { callOff, href, navigate, useRoute } from "../route.ts";
 import { ask } from "../confirm.tsx";
 import { useLeaveGuard } from "../leave.ts";
 import { draftProblems, newStatusId } from "./workflowDraft.ts";
-import { Forbidden, roleLabel, useAdminAction } from "./common.tsx";
+import { Forbidden, roleLabel, SaveBar, useAdminAction } from "./common.tsx";
+import { Marker } from "../ux/Marker.tsx";
+import { Steps } from "../ux/Progress.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
 import { stillLoading, useFirstLoad } from "./firstLoad.ts";
 import { counted, issueCount } from "../naming.ts";
@@ -348,8 +350,8 @@ function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
         setDef({ ...def, transitions: [...def.transitions, { id: crypto.randomUUID(), name: "New transition", from: first, to: def.statuses[1]?.id ?? first }] });
       }}>Add transition</button>
       <FormError />
-      {/* One filled button: publishing, once its preview is open. */}
-      <button type="submit" className={publishing ? "secondary" : undefined} disabled={!draft || edits.behind}>Save draft</button>
+      {/* One filled button: publishing, once its preview is open. While the draft holds changes the bar stays in reach and says so. */}
+      <SaveBar dirty={dirty && !edits.behind}><button type="submit" className={publishing ? "secondary" : undefined} disabled={!draft || edits.behind}>Save draft</button></SaveBar>
     </fieldset>
     {action.dialog}
   </Form>;
@@ -388,9 +390,11 @@ function Publication({ workflow, statuses, live, dirty, onPreview, onPublished }
   return <section className="panel" aria-labelledby="publish-title">
     {action.dialog}
     <h3 id="publish-title">Preview and publish</h3>
+    {/* Draft, preview, publish: where the workflow is on the way to being in use (goal-gradient effect, uniform connectedness). */}
+    <Steps label="Publishing this workflow" steps={["Save the draft", "Preview the changes", "Publish"]} current={dirty ? 0 : preview ? 2 : 1} />
     <p className="instruction">Publishing applies the draft to every project that uses this workflow, moves issues out of removed statuses, and updates board columns, all at once.</p>
     {/* The saved draft is what gets published, and publishing ends it (as in Automations). */}
-    {dirty && <p className="muted" role="status">Unsaved changes. Save the draft first; previewing and publishing use the saved draft.</p>}
+    {dirty && <p className="muted" role="status"><Marker tone="unsaved">Not saved</Marker> Save the draft first; previewing and publishing use the saved draft.</p>}
     <button className="secondary" disabled={action.busy || dirty} onClick={run}>{preview ? "Refresh preview" : "Preview changes"}</button>
     {preview && <div className="preview" role="region" aria-label="Publication preview">
       <p>Used by {counted(preview.bindingCount, "project issue type")} and {issueCount(preview.issueCount)}.</p>

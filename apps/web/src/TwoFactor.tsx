@@ -9,6 +9,8 @@ import { useKey, useScope } from "./issues.ts";
 import { navigate } from "./route.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { askToLeave } from "./Workspaces.tsx";
+import { ask } from "./confirm.tsx";
+import { Notice } from "./ux/Notice.tsx";
 
 type Workspace = components["schemas"]["Workspace"];
 
@@ -27,8 +29,10 @@ export function TwoFactorPolicy() {
   return <section className="panel" aria-labelledby="security-title">
     {action.dialog}
     <h2 id="security-title">Security</h2>
-    <p>Two-step verification is {required ? "required" : "not required"}. When it is, it applies to everyone in the workspace, owners included: anyone without an
-      authenticator app or a passkey can only set one up, revoke their API tokens or leave the workspace. Service identities and plugins are not affected.</p>
+    {/* The current value first, with a shape as well as words (working memory, Von Restorff effect), then what it does. */}
+    <p className="state-line"><span className={required ? "chip-note" : "chip-off"}>{required ? "Required" : "Not required"}</span> Two-step verification is {required ? "required" : "not required"}.</p>
+    <p className="hint">When it is, it applies to everyone in the workspace, owners included: anyone without an authenticator app or a passkey can only set one up,
+      revoke their API tokens or leave the workspace. Service identities and plugins are not affected.</p>
     {role === "owner" ? <Form action={action} submit={() => {
       setSaved(false);
       action.run(async () => {
@@ -85,7 +89,7 @@ export function TwoFactorRequired({ user, workspace, recheck }: { user: string; 
           });
         }}>I’ve set it up</button>
       </div>
-      {stillRefused && <p role="status" className="notice">Your account still has no authenticator app or passkey, or you signed in without it. Set one up, or sign in again with it, then try again.</p>}
+      {stillRefused && <Notice tone="warn">Your account still has no authenticator app or passkey, or you signed in without it. Set one up, or sign in again with it, then try again.</Notice>}
     </section>
     <section className="panel" aria-labelledby="refused-tokens-title">
       <h2 id="refused-tokens-title">Your API tokens here</h2>
@@ -94,9 +98,12 @@ export function TwoFactorRequired({ user, workspace, recheck }: { user: string; 
         <ul className="records">{live.map((token) => <li key={token.id} className="trash-row">
           <span><strong>{token.name}</strong> <code>{token.prefix}…</code></span>
           <button className="quiet danger" disabled={action.busy} onClick={() => {
-            action.run(async () => {
-              check(await api.DELETE("/workspaces/{workspace}/me/api-tokens/{token}", { params: { path: { workspace: workspace.id, token: token.id } } }));
-              await tokens.refetch();
+            // A revoked token cannot come back: the question names it and what stops (cognitive bias).
+            ask({ title: `Revoke the token ${token.name}?`, detail: "Anything using it stops working.", action: "Revoke" }, () => {
+              action.run(async () => {
+                check(await api.DELETE("/workspaces/{workspace}/me/api-tokens/{token}", { params: { path: { workspace: workspace.id, token: token.id } } }));
+                await tokens.refetch();
+              });
             });
           }}>Revoke<span className="visually-hidden"> {token.name}</span></button>
         </li>)}</ul>)}

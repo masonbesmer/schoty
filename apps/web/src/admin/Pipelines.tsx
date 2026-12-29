@@ -14,6 +14,7 @@ import { useEdits } from "../edits.ts";
 import { useLeaveGuard } from "../leave.ts";
 import { useRoute } from "../route.ts";
 import { useAdminAction } from "./common.tsx";
+import { Marker } from "../ux/Marker.tsx";
 import { changeStage, removeStage } from "./stages.ts";
 import { formatDateTime } from "../time.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
@@ -136,12 +137,15 @@ function PipelineEditor({ project, pipeline, editable, onDirty }: { project: Pro
       <legend className="visually-hidden">Pipeline</legend>
       <label className="field"><span>Pipeline name</span><input value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} /></label>
       {def.stages.length > 0 && <StageGraph stages={def.stages} caption="Preview of the stages and their needs (read-only); the forms below have the same content." />}
-      <ol className="stages">{def.stages.map((stage, i) => <li key={i}>
+      {/* One line through the stages, in their order (uniform connectedness): the forms read as one sequence. */}
+      <ol className="stages ux-timeline">{def.stages.map((stage, i) => <li key={i}>
+        <span className="ux-timeline-mark" aria-hidden="true" />
         <StageForm stage={stage} index={i} stages={def.stages} onChange={(s) => { setStage(i, s); }}
           onRemove={() => { setDef({ ...def, stages: removeStage(def.stages, i) }); }} />
       </li>)}</ol>
       <Behind edits={edits} what="This pipeline" onOverwrite={() => { action.run(async () => { await save(pipeline.version); await refresh(); }); }} onLoad={edits.load} />
-      {editable && pipeline.published !== undefined && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(pipeline.publishedVersion)}, which runs use now.`
+      {editable && dirty && <p className="muted"><Marker tone="unsaved">Not saved</Marker> Save the draft, or publish it, to keep these changes.</p>}
+      {editable && !dirty && pipeline.published !== undefined && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(pipeline.publishedVersion)}, which runs use now.`
         : `This draft has changes that are not in version ${String(pipeline.publishedVersion)}, which runs use until you publish.`}</p>}
       {editable && <div className="actions">
         <button type="button" className="secondary" onClick={() => { setDef({ ...def, stages: [...def.stages, newStage(def.stages)] }); }}>Add stage</button>

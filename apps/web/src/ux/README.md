@@ -75,7 +75,7 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 
 | Primitive | Import | Props | Laws |
 |---|---|---|---|
-| `Section` | `ux/Layout.tsx` | `title`, `description?`, `actions?` (end of the head row), `tone?: "plain"\|"bordered"\|"tinted"\|"danger"`, `level?: 2\|3`, `id?`. `<section aria-labelledby>`. | Common region, Chunking, Proximity |
+| `Section` | `ux/Layout.tsx` | `title`, `description?`, `actions?` (end of the head row), `tone?: "plain"\|"bordered"\|"tinted"\|"danger"`, `level?: 2\|3`, `id?`, `headingId?` (a stable heading id that focus can return to; the heading gets `tabIndex=-1`). `<section aria-labelledby>`. | Common region, Chunking, Proximity |
 | `FieldGroup` | `ux/Layout.tsx` | `legend`, `hint?`, `bordered?`, `disabled?`. Fieldset whose fields are `--gap-field` apart; groups `--gap-group` apart. Long forms: groups of ≤ 7 fields, rare ones in a closed `<details className="folded">`. | Proximity, Chunking, Hick |
 | `Toolbar` | `ux/Layout.tsx` | `label`, `children` (start), `end?` (primary at the far end), `plain?` | Common region, Serial position |
 | `Divider` | `ux/Layout.tsx` | `label?`. Only where space alone does not separate two groups. | Occam |
