@@ -553,9 +553,11 @@ section[aria-labelledby="grants-title"] .records { max-inline-size: 44rem; }
 .stream .dot { flex: none; }
 .stream-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Connected (or connecting) draws nothing: only a problem with live updates is worth the reader's attention. */
-.stream:is(.stream-live, .stream-connecting) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; }
+.stream:is(.stream-live, .stream-connecting):not(.stream-back) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; }
 .stream .dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted); }
 .stream-offline .dot, .stream-revoked .dot { background: var(--danger); }
+/* Back after a loss: the same quiet place, a success dot, gone after a moment (feeds.css has the parts beside it). */
+.stream-back .dot { background: var(--success); }
 .presence { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .menu-toggle { display: none; }
 .toolbar .nav-collapse { display: grid; place-items: center; inline-size: var(--target-lg); block-size: var(--target-lg); min-height: 0; padding: 0; color: var(--muted); }
@@ -847,11 +849,11 @@ table.events td.when, table.events td.event-stage { white-space: nowrap; color: 
 /* On a run's page the cards already sit in the accent-bordered "Waiting for a decision" box. */
 .run-attention .approval-card { background: transparent; border: 0; border-radius: 0; padding: 0; }
 .run-attention .approval-card + .approval-card { border-block-start: 1px solid var(--divider); padding-block-start: .75rem; }
-.stage-steps { list-style: none; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); }
-.stage-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .6rem .75rem; }
-.stage-steps li + li { border-block-start: 1px solid var(--divider); }
-.stage-steps li > strong { font-weight: 600; }
-.stage-steps li > .icon, .run-decision > .icon { color: var(--mark); }
+/* The stages on one line through their marks (ol.ux-timeline, ux.css): done, at work and failed differ by shape too. The current one is bold. */
+.stage-steps > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; min-block-size: var(--row); }
+.stage-steps > li > strong { font-weight: 500; }
+.stage-steps > li[aria-current="step"] > strong { font-weight: 700; }
+.run-decision > .icon { color: var(--mark); }
 .stage-state { color: var(--status-fg); font-weight: 500; }
 .stage-meta { min-inline-size: 0; margin-inline-start: auto; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; display: inline-flex; flex-wrap: wrap; gap: 0 .75rem; }
 /* Decisions: what was asked and what became of it on one line, the words and the request under it. */
@@ -889,7 +891,8 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 .stage-graph .table-scroll { border: 1px solid var(--divider); border-radius: var(--radius); }
 .stage-node.react-flow__node { display: grid; place-items: center; padding: .25rem .5rem; overflow-wrap: anywhere; line-height: 1.25; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--text-sm); }
 /* A stage's edge has the colour of its mark in the list below; the state is in its words. */
-.stage-node.stage-running { border: 2px solid var(--cat-active); }
+/* The stage at work stands out by weight and lift too, not by its edge's colour alone (Von Restorff); its state is in its words. */
+.stage-node.stage-running { border: 2px solid var(--cat-active); font-weight: 600; box-shadow: var(--shadow-1); }
 .stage-node.stage-succeeded { border: 2px solid var(--cat-done); }
 .stage-node.stage-failed { border: 2px dashed var(--danger); }
 .stage-node.stage-canceled { border: 2px dashed var(--cat-canceled); }
@@ -1082,7 +1085,8 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 /* Dashboards (V5-4): the server's 12-column grid; one column on narrow screens. */
 .dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: 4.5rem; gap: .75rem; margin-block: 1rem; }
 .dash-grid > * { grid-column: var(--x) / span var(--w); grid-row: var(--y) / span var(--h); min-width: 0; }
-.widget { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: .75rem 1rem; overflow: auto; }
+/* Every widget is the same card (common region, similarity, Prägnanz): one surface, edge, radius and shadow from the tokens. */
+.widget { position: relative; background: var(--raised-bg); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-1); padding: .75rem 1rem; overflow: auto; }
 /* Two lines, the kind over the name; a widget without a kind line (My work) has its name on the second one too. */
 .widget h3 { display: grid; align-content: end; min-block-size: calc(1lh + var(--text-sm) * 1.5); margin: 0 0 .5rem; font-size: 1rem; }
 .widget-issues { list-style: none; padding: 0; margin: 0; }
@@ -1133,7 +1137,8 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 .widget-settings legend { font-weight: 600; padding-inline: .3rem; }
 .widget-settings .actions { margin-block: 0; }
 /* What removes stands apart from what moves and saves. */
-.dashboard-editor .actions > .danger { margin-inline-start: auto; }
+/* Delete apart at the start; Cancel and then Save, the one primary, at the end (Jakob's law, Fitts's law). */
+.dashboard-editor .dashboard-actions > .danger { margin-inline-end: auto; }
 .dashboard-editor .field { max-inline-size: 25rem; }
 @media (max-width: 650px) { .dash-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; } .dash-grid > * { grid-column: auto; grid-row: auto; } .widget { max-block-size: 28rem; }
   /* The editor keeps the wide screen's grid in small, tiles by number: the layout is what is being edited (P05-014). */

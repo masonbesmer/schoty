@@ -1490,6 +1490,10 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ workspace, ...expected });
   };
   await owner.goto(`/?workspace=${workspace}&page=home`);
+  // My work shows seven rows a group and says how many more there are (laws of UX: Miller's law): open the overdue ones whole.
+  await expect(owner.getByRole("region", { name: /^Overdue/u })).toBeVisible();
+  const more = owner.getByRole("button", { name: /^Show \d+ more in Overdue$/u });
+  if (await more.isVisible()) await more.click();
   await owner.getByRole("link", { name: `Urgent mine ${run}` }).first().click();
   await expect(owner.getByRole("region", { name: new RegExp(`Urgent mine ${run}$`, "u") })).toBeVisible();
   expect(new URL(owner.url()).searchParams.get("project")).toBeNull();

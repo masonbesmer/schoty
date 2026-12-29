@@ -98,6 +98,7 @@ const elsewhere: { place: string; keys: [string, string][] }[] = [
   { place: "On a board or list", keys: [
     ["Go to the next or previous issue", "J, K, ↓ or ↑"], ["Go to the lane beside, or through the values of a row that you can change", "H, L, ← or →"], ["Open the focused issue, or change the focused value", "Enter"],
     ["Move the focused card, or an issue in the backlog", chord("Alt ← ↑ ↓ →")], ["Open the actions menu of the focused issue", chord("Shift F10")]] },
+  { place: "In the inbox", keys: [["Go to the next or previous notification", "J, K, ↓ or ↑"], ["Mark the focused notification read or unread", "E"], ["Open its issue", "Enter"]] },
   { place: "In an issue", keys: [
     ["Close the issue", "Esc"], ["Save the title", "Enter"], ["Send a comment", "Enter"], ["Start a new line in a comment", chord("Shift Enter")], ["Create the issue being written", chord("Ctrl Enter")]] },
   { place: "In the text editor", keys: [

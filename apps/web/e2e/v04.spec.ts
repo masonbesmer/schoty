@@ -422,7 +422,9 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await expect(detail.locator("p .run-state")).toHaveText("Succeeded");
   await expect(detail.getByRole("figure").locator(".react-flow__edge")).toHaveCount(1);
   const events = detail.getByRole("table");
-  await expect(events.getByRole("row")).toHaveCount(5);
+  // The header, a heading row for each stage's updates (Implement, Ship: chunked by stage) and the four updates.
+  await expect(events.getByRole("row")).toHaveCount(7);
+  await expect(events).toContainText("Implement · 2 updates");
   await expect(events).toContainText("Implementing <b>not markup</b>");
   await expect(events.getByRole("link", { name: "Build log" })).toHaveAttribute("href", "https://ci.example.com/build/7");
   await expect(detail.getByRole("link", { name: "Pull request #77" }).first()).toHaveAttribute("href", "https://github.com/acme/app/pull/77");

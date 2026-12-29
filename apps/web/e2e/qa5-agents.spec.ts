@@ -282,9 +282,10 @@ test("P04-002, P04-018: Mark all read marks the kind shown, and a run of notific
   const puts: string[] = [];
   page.on("request", (request) => { if (request.method() === "PUT") puts.push(request.url()); });
   await group.getByRole("button", { name: /^Mark read/u }).click();
+  // Marked at once on screen (laws of UX: Doherty threshold), in one request that the server answers a moment later.
   await expect(group).toHaveCount(0);
+  await expect.poll(() => unread("assigned")).toBe(assigned - 4);
   expect(puts).toHaveLength(1);
-  expect(await unread("assigned")).toBe(assigned - 4);
 });
 
 test("P05-001, P05-008, P05-011: the dashboard editor names views, asks for one, warns, and widgets read in layout order", async ({ page }) => {
