@@ -54,9 +54,11 @@ test("P13-001: a long discussion shows its end, a new comment appears, and older
   await page.keyboard.press("Enter");
   await expect(list.locator(":scope > .comment").first()).toContainText(`The latest word ${run}`);
 
-  await page.getByRole("button", { name: "Show older activity" }).click();
+  // The count comes from the server (ADR 0210): 61 comments and the issue's creation, 50 comments shown.
+  await expect(page.locator(".activity-more")).toContainText("The latest 50 of 62 shown.");
+  await page.getByRole("button", { name: "Show 12 older entries" }).click();
   await expect(list.getByText("Remark 1.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Show older activity" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Show (\d+ )?older/u })).toHaveCount(0);
   // The button is gone; focus is on the first entry it loaded, not on the page.
   await expect.poll(() => page.evaluate(() => document.activeElement?.closest(".activity-list") !== null && document.activeElement !== document.body)).toBe(true);
 

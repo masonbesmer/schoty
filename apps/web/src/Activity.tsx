@@ -21,7 +21,8 @@ import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
 import { dayIn, formatDateTime, formatDay, today } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
-import { dayLabel, foldEdits } from "./historyLines.ts";
+import { dayLabel, foldEdits, olderCount } from "./historyLines.ts";
+import { counted } from "./naming.ts";
 import { blank, plainText, sameText, trimmed } from "./richtext.ts";
 import { RichView } from "./RichView.tsx";
 import { Loading } from "./loading.tsx";
@@ -348,6 +349,8 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
   const reply = replies && can.comment && !comment.deletedAt;
   const thread = useComments(issue.id, comment.id, replies);
   const late = useLate("replies", thread, thread.items.length === 0);
+  // How many replies are not shown yet, when the server says (ADR 0210).
+  const olderReplies = Math.max(0, (thread.data?.pages[0]?.total ?? 0) - thread.items.length);
   // A deleted comment keeps its place but not its author (ADR 0018): it is not "Someone left a comment".
   const name = comment.deletedAt ? "" : comment.authorName ?? "Someone";
   const author = comment.deletedAt ? "the deleted comment" : comment.authorId === user ? "You" : name;
@@ -367,7 +370,8 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
       {!comment.deletedAt && comment.body && <Clamp><RichText doc={comment.body} issue={issue.id} /></Clamp>}
       {late}
       {!late && thread.error && <LoadFailed inline what="The replies" error={thread.error} onRetry={() => thread.refetch()} busy={thread.isFetching} />}
-      {replies && !late && thread.hasNextPage && <Older busy={thread.isFetchingNextPage} onClick={() => void thread.fetchNextPage()}>Show older replies<span className="visually-hidden"> to {author}</span></Older>}
+      {replies && !late && thread.hasNextPage && <Older busy={thread.isFetchingNextPage} onClick={() => void thread.fetchNextPage()}>
+        {olderReplies > 0 ? `Show ${counted(olderReplies, "older reply", "older replies")}` : "Show older replies"}<span className="visually-hidden"> to {author}</span></Older>}
       {replies && !late && thread.items.length > 0 && <ol className="replies" aria-label={`Replies to ${author}`}>
         {thread.items.map((item) => <CommentItem key={item.id} issue={issue} comment={item} can={can} people={people} onOpen={onOpen} replies={false} />)}
       </ol>}
@@ -485,7 +489,11 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   if (filter === "all") rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
   const from = Math.max(comments.hasNextPage ? Date.parse(comments.items[0]?.createdAt ?? "") || 0 : 0,
     history.hasNextPage ? Date.parse(entries[0]?.occurredAt ?? "") || 0 : 0);
-  const shown = (filter === "all" ? rows.filter((row) => Date.parse(row.at) >= from) : rows).reverse().reduce<Row[]>((list, row) => {
+  const visible = filter === "all" ? rows.filter((row) => Date.parse(row.at) >= from) : rows;
+  // How many the filter lists in all, from the server's totals (ADR 0210), and how many of them are not shown yet.
+  const firstHistory = history.data?.pages[0];
+  const older = olderCount(filter, { comments: comments.data?.pages[0]?.total, activity: firstHistory?.total, commentEntries: firstHistory?.commentEntries }, visible.length);
+  const shown = [...visible].reverse().reduce<Row[]>((list, row) => {
     if ("comment" in row) return [...list, row];
     const last = list.at(-1);
     if (last && "group" in last && last.group.actorId === row.entry.actorId && Date.parse(last.at) - Date.parse(row.at) <= FIVE_MINUTES) {
@@ -556,11 +564,14 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
     </ol>
     {/* The list goes on: it says how much is shown and offers the rest (Zeigarnik). */}
     {more.length > 0 && <div className="activity-more">
-      <span className="muted">{`The latest ${String(shown.length)} shown; there is more before them.`}</span>
+      {/* With the server's totals (ADR 0210) it says how many; an older server sends none, and then no number is guessed. */}
+      <span className="muted">{older && older.left > 0 ? `The latest ${String(visible.length)} of ${String(older.total)} shown.` : `The latest ${String(shown.length)} shown; there is more before them.`}</span>
       <Older busy={comments.isFetchingNextPage || history.isFetchingNextPage} onClick={() => {
         focusFrom.current = shown.length;
         for (const load of more) void load();
-      }}>Show older {filter === "comments" ? "comments" : filter === "changes" ? "changes" : "activity"}</Older>
+      }}>{older && older.left > 0
+        ? `Show ${filter === "comments" ? counted(older.left, "older comment") : filter === "changes" ? counted(older.left, "older change") : counted(older.left, "older entry", "older entries")}`
+        : `Show older ${filter === "comments" ? "comments" : filter === "changes" ? "changes" : "activity"}`}</Older>
     </div>}
     {filter === "changes" && entries.length === 0 && !history.isPending && !history.error && <p className="muted">No changes yet.</p>}
     {filter === "comments" && comments.data && comments.items.length === 0 && <p className="muted">No comments yet.</p>}

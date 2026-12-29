@@ -1,21 +1,23 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { Dialog, DialogActions } from "./Dialog.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { focusAfter, nextRow, pageHeading } from "./focus.ts";
 import { IssueRows } from "./IssueRows.tsx";
 import { useNamesSettled } from "./IssueTable.tsx";
 import { NoProjects } from "./NoProjects.tsx";
-import { arrived, distinctIssues, groupNotifications, markInPages, workBuckets } from "./inbox.ts";
+import { arrived, distinctIssues, groupNotifications, leavePages, markInPages, readSnooze, snoozeChoices, snoozeWhen, wereIn, workBuckets } from "./inbox.ts";
 import { useNow } from "./AgentRuns.tsx";
 import { approvalExpiry, askLabel, byExpiry, useIssuesAwaitingApproval, usePendingApprovals, type Approval } from "./agents.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
 import { busy } from "./shortcuts.tsx";
 import { InfoTip } from "./Tip.tsx";
 import { Marker, Progress, SearchSelect, Section, SkeletonList, SuccessState, flashChanged } from "./ux/index.ts";
+import { Menu, useMenuButton } from "./ux/Menu.tsx";
 import { announce } from "./announce.tsx";
 import { api, check, data, message } from "./api.ts";
-import { Alert, useAction } from "./forms.tsx";
+import { Alert, Form, useAction } from "./forms.tsx";
 import { useKey, useScope, useTypesOf, workflowStatus, type Issue } from "./issues.ts";
 import { href, navigate, follow, plainClick, rowClick, useAhead } from "./route.ts";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
@@ -38,13 +40,34 @@ const kindLabel: Record<Kind, string> = { assigned: "Assigned", mentioned: "Ment
 const verb: Record<Kind, string> = { assigned: "assigned you to", mentioned: "mentioned you on", commented: "commented on", status_changed: "changed the status of", automation: "sent an automated notice about",
   agent: "reported on an agent run for", approval: "asked for an approval on", approved: "approved", created: "created" };
 
+/** The inbox's unread count, and when the next snoozed notification comes back to it (ADR 0212). */
+type UnreadSummary = { count: number; returns?: string | undefined };
+
 export function useUnread() {
   const { workspace } = useScope();
   const key = useKey();
-  return useQuery({
+  const client = useQueryClient();
+  const read = {
     queryKey: key("notifications", "unread"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/notifications", { params: { path: { workspace }, query: { limit: 1, unread: true } }, signal })).unreadCount,
-  });
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UnreadSummary> => {
+      const page = data(await api.GET("/workspaces/{workspace}/notifications", { params: { path: { workspace }, query: { limit: 1, unread: true } }, signal }));
+      return { count: page.unreadCount, returns: page.nextReturnAt };
+    },
+  };
+  const query = useQuery({ ...read, select: (summary: UnreadSummary) => summary.count });
+  const returns = useQuery({ ...read, select: (summary: UnreadSummary) => summary.returns }).data;
+  // A snooze ends by time alone, with no event: the badge, the inbox and My work read again then (a timer, not a poll).
+  useEffect(() => {
+    if (!returns) return undefined;
+    const wait = Date.parse(returns) - Date.now() + 1000;
+    if (wait > 2 ** 31 - 1) return undefined;
+    const timer = setTimeout(() => {
+      void client.invalidateQueries({ queryKey: key("notifications") });
+      void client.invalidateQueries({ queryKey: key("home") });
+    }, Math.max(0, wait));
+    return () => { clearTimeout(timer); };
+  }, [returns]); // eslint-disable-line react-hooks/exhaustive-deps
+  return query;
 }
 
 type BucketKind = "overdue" | "active" | "today" | "week" | "later" | "created";
@@ -406,27 +429,97 @@ const ROWS = ".inbox .feed-row";
 const ROW_FOCUS = ":scope > .feed-main > a.feed-title, :scope > .feed-main > summary.feed-title";
 
 /**
- * Inbox (ADR 0167, laws of UX): the unread count with Unread and All, the kind filter and Mark all read beside it; then two
- * bordered groups, newest first in each: For you (mentions, assignments, approval requests) and Updates (everything else). A
- * row is the issue's title over its key, who did what and when; unread rows carry a dot, a heavier title and the word
- * "Unread" for screen readers, and an approval request also "Decision needed" (never colour alone). Marking read or unread
- * happens at once and can be undone (Flow, Tesler's law); J and K move between rows, E marks the focused one, Enter opens it.
- * A run from one import or bulk edit is one row that opens to its issues (A17-13). Notifications that arrive while the page
- * is open are cued.
+ * The Inbox's four lists, one compact switch (Hick's law, selective attention): the inbox's unread or all notifications, the
+ * snoozed ones and the archived ones (ADR 0212). Snoozed and Archived are where a notification waits, not part of the inbox.
+ */
+type View = "unread" | "all" | "snoozed" | "archived";
+const views: { id: View; label: string }[] = [{ id: "unread", label: "Unread" }, { id: "all", label: "All" }, { id: "snoozed", label: "Snoozed" }, { id: "archived", label: "Archived" }];
+/** What a change sends for notifications (ADR 0212): read state, a snooze (null ends it), the archive. */
+type Change = { read?: boolean; snoozedUntil?: string | null; archived?: boolean };
+
+/**
+ * A row's "…" menu (Hick's law: Mark read and Done stay in view, the rest waits here): the quick snooze times with the
+ * recommended one marked, a time typed in words, and what else fits the list shown (`first`, above them). H opens it.
+ */
+function RowMenu({ context, snoozed, first, onSnooze, onChoose }: {
+  context: string; snoozed: boolean; first?: { label: string; run: () => void } | undefined; onSnooze: (until: string) => void; onChoose: () => void;
+}) {
+  const menu = useMenuButton({ end: true });
+  const zone = useTimeZone();
+  // The times are those of the moment it opens.
+  const [opened, setOpened] = useState(0);
+  const choices = menu.at ? snoozeChoices(new Date(opened), zone) : [];
+  return <>
+    <button {...menu.props} onClick={() => { setOpened(Date.now()); menu.toggle(); }} className="quiet feed-more-actions" aria-label={`More actions for ${context}`} {...tip("Snooze and more", "H")}>…</button>
+    {menu.at && <Menu label={`Actions for ${context}`} at={menu.at} trigger={menu.button} onClose={menu.close}>
+      {first && <button type="button" role="menuitem" tabIndex={-1} onClick={() => { menu.close(false); first.run(); }}>{first.label}</button>}
+      {first && <div role="separator" />}
+      <div role="group" aria-label={snoozed ? "Snooze until another time" : "Snooze until"}>
+        {choices.map((choice) => <button key={choice.id} type="button" role="menuitem" tabIndex={-1} data-recommended={choice.id === "tomorrow" || undefined}
+          onClick={() => { menu.close(false); onSnooze(choice.until); }}><span>{choice.label}</span><span className="menu-hint">{snoozeWhen(choice.until, zone)}</span></button>)}
+        <button type="button" role="menuitem" tabIndex={-1} onClick={() => { menu.close(false); onChoose(); }}>Choose a time…</button>
+      </div>
+    </Menu>}
+  </>;
+}
+
+/**
+ * Snooze until a time typed in words (Postel's law): "tomorrow 9:00", "fri 3pm", "2027-01-04 08:30"; a day alone means 9:00. The
+ * line under the field says when it comes back before anything is taken, and what cannot be taken stays as typed, said there.
+ */
+function SnoozeDialog({ context, onClose, onSnooze }: { context: string; onClose: () => void; onSnooze: (until: string) => void }) {
+  const zone = useTimeZone();
+  const id = useId();
+  const action = useAction();
+  const [typed, setTyped] = useState("");
+  const [tried, setTried] = useState(false);
+  const read = readSnooze(typed, zone);
+  const refused = "refused" in read && (tried || typed.trim() !== "");
+  const line = "until" in read ? `Comes back ${formatDateTime(read.until, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }, zone)}, unread.`
+    : refused ? read.refused : "Like tomorrow 9:00, fri 3pm or 2027-01-04 08:30. A day alone means 9:00.";
+  return <Dialog title={`Snooze ${context}`} onClose={onClose}>
+    <Form action={action} submit={(_, form) => {
+      if ("until" in read) { onClose(); onSnooze(read.until); return; }
+      setTried(true);
+      form.querySelector<HTMLInputElement>("input")?.focus();
+    }}>
+      <label className="field"><span>Until</span>
+        <input type="text" name="until" autoComplete="off" spellCheck={false} value={typed} data-autofocus placeholder="e.g. tomorrow 9:00"
+          aria-invalid={refused || undefined} aria-describedby={`${id}-hint`} onChange={(event) => { setTyped(event.target.value); }} /></label>
+      <p id={`${id}-hint`} className={refused ? "hint refused" : "hint"} role="status">{line}</p>
+      <DialogActions><button type="submit">Snooze</button></DialogActions>
+    </Form>
+  </Dialog>;
+}
+
+/**
+ * Inbox (ADR 0167, ADR 0212, laws of UX): the unread count with Unread, All, Snoozed and Archived, the kind filter and Mark all
+ * read beside it; then two bordered groups, newest first in each: For you (mentions, assignments, approval requests) and Updates
+ * (everything else). A row is the issue's title over its key, who did what and when; unread rows carry a dot, a heavier title and
+ * the word "Unread" for screen readers, and an approval request also "Decision needed" (never colour alone); a snoozed one says
+ * until when. Marking read or unread, Done (archive) and snoozing happen at once and can be undone (Flow, Tesler's law); J and K
+ * move between rows, E marks the focused one, D or Y marks it done (or moves it back from Archived), H opens its snooze choices,
+ * Enter opens it. A run from one import or bulk edit is one row that opens to its issues (A17-13). Notifications that arrive
+ * while the page is open are cued.
  */
 export function Inbox() {
   const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
-  const [unreadOnly, setUnreadOnly] = useState(true);
+  const zone = useTimeZone();
+  const [view, setView] = useState<View>("unread");
   const [kind, setKind] = useState<Kind | "">("");
+  const [choosing, setChoosing] = useState<{ group: Notification[]; context: string } | undefined>(undefined);
+  const unreadOnly = view === "unread";
+  const state = view === "snoozed" ? "snoozed" : view === "archived" ? "archived" : "inbox";
   const list = useInfiniteQuery({
-    queryKey: key("notifications", "list", unreadOnly, kind),
+    // The read state's flag second to last: `markInPages` reads it there.
+    queryKey: key("notifications", "list", state, unreadOnly, kind),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: Page) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<Page> => data(await api.GET("/workspaces/{workspace}/notifications", {
-      params: { path: { workspace }, query: { limit: 50, unread: unreadOnly, ...(kind && { kind }), ...(pageParam && { cursor: pageParam }) } }, signal,
+      params: { path: { workspace }, query: { limit: 50, unread: unreadOnly, ...(state !== "inbox" && { state }), ...(kind && { kind }), ...(pageParam && { cursor: pageParam }) } }, signal,
     })),
   });
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
@@ -435,9 +528,11 @@ export function Inbox() {
   // Nor does the press that opens an issue change them while the inbox is still on screen: read, its notification leaves the
   // list, and another would stand under the pointer (REV Y1-C3).
   const steady = !useAhead();
-  // The server's own counts: of every kind, and of the chosen one.
-  const unreadCount = list.data?.pages[0]?.unreadCount ?? 0;
-  const unreadShown = kind ? list.data?.pages[0]?.kindUnreadCount ?? 0 : unreadCount;
+  // The server's own counts: of every kind, and of the chosen one; how many the list holds in all (ADR 0210).
+  const first = list.data?.pages[0];
+  const unreadCount = first?.unreadCount ?? 0;
+  const unreadShown = kind ? first?.kindUnreadCount ?? 0 : unreadCount;
+  const total = first?.total;
   const sections = [
     { id: "for-you", title: "For you", icon: <NavIcon name="my-work" />, items: items.filter((n) => forYou.has(n.kind)) },
     { id: "updates", title: "Updates", icon: <NavIcon name="inbox" />, items: items.filter((n) => !forYou.has(n.kind)) },
@@ -448,7 +543,7 @@ export function Inbox() {
   const settings = { workspace, settings: "notifications" };
 
   // What arrived since the list was last drawn (another person's mention, a run's report) is cued, one row at a time, and said.
-  const filter = `${String(unreadOnly)} ${kind}`;
+  const filter = `${view} ${kind}`;
   const seen = useRef<{ filter: string; ids: Set<string> } | undefined>(undefined);
   const ids = items.map((n) => n.id).join(" ");
   useEffect(() => {
@@ -456,10 +551,16 @@ export function Inbox() {
     const before = seen.current?.filter === filter ? seen.current.ids : undefined;
     const fresh = arrived(before, items);
     seen.current = { filter, ids: new Set(items.map((n) => n.id)) };
-    const [first] = fresh;
-    if (first) flashChanged(document.querySelector(`[data-notification="${first.id}"]`), fresh.length === 1 ? "A new notification arrived." : `${String(fresh.length)} new notifications arrived.`);
+    const [newest] = fresh;
+    if (newest) flashChanged(document.querySelector(`[data-notification="${newest.id}"]`), fresh.length === 1 ? "A new notification arrived." : `${String(fresh.length)} new notifications arrived.`);
   }, [ids, filter]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Sends a change for notifications, 100 at a time (ADR 0212). */
+  const send = async (group: Notification[], change: Change) => {
+    for (let at = 0; at < group.length; at += 100) {
+      data(await api.PUT("/workspaces/{workspace}/notifications", { params: { path: { workspace } }, body: { ids: group.slice(at, at + 100).map((n) => n.id), ...change } }));
+    }
+  };
   /**
    * Marks notifications read or unread at once, in every list on screen and in the counts, then tells the server (Doherty
    * threshold): a run is one request per 100 ids, so it does not shrink row by row (P04-018). A refusal puts the server's
@@ -472,14 +573,54 @@ export function Inbox() {
     for (const [queryKey, pages] of client.getQueriesData<InfiniteData<Page>>({ queryKey: key("notifications", "list") })) {
       if (pages) client.setQueryData<InfiniteData<Page>>(queryKey, { ...pages, pages: markInPages(pages.pages, marked, read, queryKey.at(-2) === true, stamp) });
     }
-    const changed = group.filter((n) => Boolean(n.readAt) !== read).length;
-    client.setQueryData<number>(key("notifications", "unread"), (count) => count === undefined ? count : Math.max(0, count + (read ? -changed : changed)));
-    const send = async () => {
-      for (let at = 0; at < group.length; at += 100) {
-        data(await api.PUT("/workspaces/{workspace}/notifications", { params: { path: { workspace } }, body: { ids: group.slice(at, at + 100).map((n) => n.id), read } }));
+    // Only the inbox's notifications are in the badge.
+    const changed = group.filter((n) => Boolean(n.readAt) !== read && !n.snoozedUntil && !n.archivedAt).length;
+    client.setQueryData<UnreadSummary>(key("notifications", "unread"), (summary) => summary && { ...summary, count: Math.max(0, summary.count + (read ? -changed : changed)) });
+    return send(group, { read }).catch((error: unknown) => { action.fail(`Not marked ${read ? "read" : "unread"}: ${message(error)}`); }).finally(() => { void refresh(); });
+  };
+  /**
+   * Snoozes, archives or moves back notifications at once (ADR 0212): when they leave the list shown (`leaves`) they go from it
+   * and from its counts before the server answers; a refusal puts the server's state back and says why.
+   */
+  const move = (group: Notification[], change: Change, leaves: boolean, failed: string) => {
+    if (leaves) {
+      const gone = new Set(group.map((n) => n.id));
+      void client.cancelQueries({ queryKey: key("notifications", "list") });
+      for (const [queryKey, pages] of client.getQueriesData<InfiniteData<Page>>({ queryKey: key("notifications", "list", state) })) {
+        if (pages) client.setQueryData<InfiniteData<Page>>(queryKey, { ...pages, pages: leavePages(pages.pages, gone, state === "inbox") });
       }
-    };
-    return send().catch((error: unknown) => { action.fail(`Not marked ${read ? "read" : "unread"}: ${message(error)}`); }).finally(() => { void refresh(); });
+      if (state === "inbox") {
+        const unread = group.filter((n) => !n.readAt).length;
+        client.setQueryData<UnreadSummary>(key("notifications", "unread"), (summary) => summary && { ...summary, count: Math.max(0, summary.count - unread) });
+      }
+    }
+    return send(group, change).catch((error: unknown) => { action.fail(`${failed}: ${message(error)}`); }).finally(() => { void refresh(); });
+  };
+  /** Puts notifications back as they were before a snooze, Done or move (Undo): archived, snoozed until their time, or in the inbox. */
+  const restore = (group: Notification[]) => Promise.all(wereIn(group).map(({ items: back, change }) => move(back, change, false, "Not undone")));
+  /** After a row leaves the list, focus goes to the next row's same control, else to a group's heading (R06-22). */
+  const leaving = (from: Element | null | undefined, control: string) => {
+    const next = nextRow(from ?? undefined, ".feed-row", control);
+    return () => { focusAfter(next, "inbox-for-you", "inbox-updates", pageHeading); };
+  };
+  const done = (group: Notification[], context: string, from?: Element | null) => {
+    const focus = leaving(from, ".feed-done");
+    void move(group, { archived: true }, true, "Not marked done");
+    announce(`Marked ${context} done. It waits under Archived.`, { undo: () => { void restore(group); announce(`${context} is back where it was.`); } });
+    focus();
+  };
+  const back = (group: Notification[], context: string, from?: Element | null) => {
+    const focus = leaving(from, ".feed-done");
+    void move(group, { archived: false, snoozedUntil: null }, true, "Not moved back");
+    announce(`Moved ${context} back to the inbox.`, { undo: () => { void restore(group); announce(`${context} is back where it was.`); } });
+    focus();
+  };
+  const snooze = (group: Notification[], context: string, until: string, from?: Element | null) => {
+    // In Snoozed, another time keeps the row where it is.
+    const focus = state === "snoozed" ? undefined : leaving(from, ".feed-more-actions");
+    void move(group, { snoozedUntil: until }, state !== "snoozed", "Not snoozed");
+    announce(`Snoozed ${context} until ${snoozeWhen(until, zone)}. It comes back unread.`, { undo: () => { void restore(group); announce(`${context} is back where it was.`); } });
+    focus?.();
   };
   /** Opens a notification's issue and marks it read, with the others in its row about the same issue (`row`), also while another action runs. */
   const open = (n: Notification, row: Notification[] = [n]) => {
@@ -513,9 +654,25 @@ export function Inbox() {
     return <button type="button" className="quiet feed-action" onClick={press} {...tip(read ? "Mark read" : "Mark unread", "E")}>
       {read ? "Mark read" : "Mark unread"}<span className="visually-hidden"> {context}</span></button>;
   };
+  /** The row's tools: Mark read or unread, Done (Back to inbox under Archived), and the "…" menu with the snooze choices (Hick's law). */
+  const tools = (group: Notification[], context: string) => {
+    const archived = view === "archived";
+    return <>{toggle(group, context)}
+      <button type="button" className="quiet feed-done" onClick={(event) => { if (archived) back(group, context, event.currentTarget); else done(group, context, event.currentTarget); }}
+        {...tip(archived ? "Move back to the inbox" : "Done: archive it", "D")}>{archived ? "Back to inbox" : "Done"}<span className="visually-hidden"> {context}</span></button>
+      <RowMenu context={context} snoozed={view === "snoozed"}
+        first={view === "snoozed" ? { label: "Back to inbox now", run: () => { back(group, context, document.querySelector(`[data-notification="${group[0]?.id ?? ""}"] .feed-done`)); } } : undefined}
+        onSnooze={(until) => { snooze(group, context, until, document.querySelector(`[data-notification="${group[0]?.id ?? ""}"] .feed-more-actions`)); }}
+        onChoose={() => { setChoosing({ group, context }); }} />
+    </>;
+  };
   const when = (n: Notification) => <time className="feed-time" dateTime={n.createdAt} {...tip(formatDateTime(n.createdAt))}>{formatWhen(n.createdAt)}</time>;
+  const sleeping = (n: Notification) => n.snoozedUntil && <Marker>Snoozed until {snoozeWhen(n.snoozedUntil, zone)}</Marker>;
 
-  /** J and K (or ↓ and ↑) go from row to row, E marks the focused row read or unread; Enter opens it, as on any link (Flow). */
+  /**
+   * J and K (or ↓ and ↑) go from row to row, E marks the focused row read or unread, D or Y marks it done (or back from Archived),
+   * H opens its snooze choices; Enter opens it, as on any link (Flow; the keys of mail clients, Jakob's law).
+   */
   const triage = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || busy(event.target)) return;
     const rows = [...document.querySelectorAll<HTMLElement>(ROWS)];
@@ -526,9 +683,12 @@ export function Inbox() {
       row?.querySelector<HTMLElement>(ROW_FOCUS)?.focus();
       row?.scrollIntoView({ block: "nearest" });
     };
+    const press = (control: string) => { rows[at]?.querySelector<HTMLButtonElement>(control)?.click(); };
     if (key === "j" || event.key === "ArrowDown") go(at + 1);
     else if (key === "k" || event.key === "ArrowUp") go(at < 0 ? 0 : at - 1);
-    else if (key === "e" && at >= 0) rows[at]?.querySelector<HTMLButtonElement>(".feed-action")?.click();
+    else if (key === "e" && at >= 0) press(".feed-action");
+    else if ((key === "d" || key === "y") && at >= 0) press(".feed-done");
+    else if (key === "h" && at >= 0) press(".feed-more-actions");
     else return;
     event.preventDefault();
   };
@@ -542,13 +702,13 @@ export function Inbox() {
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest(`${ROWS}, [popover], dialog, input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox']`)
         || document.querySelector("dialog[open], [role='menu']")) return;
-      const first = [...document.querySelectorAll<HTMLElement>(`${ROWS} > .feed-main > a.feed-title, ${ROWS} > .feed-main > summary.feed-title`)]
+      const row = [...document.querySelectorAll<HTMLElement>(`${ROWS} > .feed-main > a.feed-title, ${ROWS} > .feed-main > summary.feed-title`)]
         .find((title) => title.checkVisibility());
-      if (!first) return;
+      if (!row) return;
       event.preventDefault();
       event.stopPropagation();
-      first.focus();
-      first.closest(ROWS)?.scrollIntoView({ block: "nearest" });
+      row.focus();
+      row.closest(ROWS)?.scrollIntoView({ block: "nearest" });
     };
     addEventListener("keydown", keys, true);
     return () => { removeEventListener("keydown", keys, true); };
@@ -557,82 +717,102 @@ export function Inbox() {
   const markAll = () => void action.run(async () => {
     // What can be put back: the unread rows on screen, when they are all there is (no further page).
     const back = !list.hasNextPage ? items.filter((n) => !n.readAt) : [];
-    // Only the kind the list shows (P04-002).
-    const { updated } = data(await api.POST("/workspaces/{workspace}/notifications/read-all", { params: { path: { workspace }, query: { ...(kind && { kind }) } } }));
+    // Only the kind and the list shown (P04-002, ADR 0212).
+    const { updated } = data(await api.POST("/workspaces/{workspace}/notifications/read-all", { params: { path: { workspace }, query: { ...(kind && { kind }), ...(state !== "inbox" && { state }) } } }));
     await refresh();
-    const said = `Marked ${counted(updated, "notification")}${kind && ` in ${kindLabel[kind]}`} read.`;
+    const said = `Marked ${counted(updated, "notification")}${kind && ` in ${kindLabel[kind]}`}${state === "archived" ? " under Archived" : ""} read.`;
     announce(said, back.length > 0 && back.length === updated ? { undo: () => { void setRead(back, false); announce(`Marked ${counted(back.length, "notification")} unread again.`); } } : {});
   });
+  // Snoozed ones come back unread whatever is marked now, so Snoozed has no Mark all read.
+  const markable = state === "inbox" ? unreadShown > 0 : items.some((n) => !n.readAt) || list.hasNextPage;
+  const inKind = kind ? ` in ${kindLabel[kind]}` : "";
+  const nextReturn = first?.nextReturnAt;
+  const summary = !list.data ? null : state === "snoozed"
+    ? <span>{total === undefined ? "Snoozed" : <><strong>{total}</strong> snoozed{inKind}</>}{nextReturn && <>; the next comes back {snoozeWhen(nextReturn, zone)}</>}</span>
+    : state === "archived" ? <span>{total === undefined ? "Archived" : <><strong>{total}</strong> archived{inKind}</>}</span>
+    : unreadShown > 0 ? <span><strong>{unreadShown}</strong> unread{inKind}</span> : <span>Nothing unread{inKind}</span>;
+  const showInbox = <button type="button" className="secondary" onClick={() => { setView("unread"); }}>Show the inbox</button>;
+  const empty = kind
+    ? <EmptyState icon="inbox" title={`${view === "unread" ? "Nothing unread" : view === "snoozed" ? "Nothing snoozed" : view === "archived" ? "Nothing archived" : "No notifications"} in ${kindLabel[kind]}.`}
+      action={<button type="button" className="secondary" onClick={() => { setKind(""); }}>Show all kinds</button>}>
+      {unreadOnly && unreadCount > 0 ? `${String(unreadCount)} of other kinds ${unreadCount === 1 ? "is" : "are"} unread.` : "Other kinds may have some."}</EmptyState>
+    : view === "snoozed" ? <EmptyState icon="inbox" title="Nothing is snoozed." action={showInbox}>
+      Snoozed notifications wait here and come back to the inbox, unread, at the time you chose. Snooze one from its … menu, or press H on it.</EmptyState>
+    : view === "archived" ? <EmptyState icon="inbox" title="Nothing is archived." action={showInbox}>
+      Notifications you mark Done wait here, and Back to inbox returns one. Press D on a row to mark it done.</EmptyState>
+    : <EmptyState icon="inbox" title={unreadOnly ? "You’re all caught up." : "No notifications yet."}
+      action={<a className="button secondary" href={href({ workspace, page: "home" })} onClick={(event) => { follow(event, { workspace, page: "home" }); }}>Go to My work</a>}>
+      {unreadOnly ? "New assignments, mentions and replies show here. Your issues wait on My work." : "Assignments, mentions, comments and agent updates on your issues show here."}</EmptyState>;
   return <div className="feed-page inbox" {...useStill(list.isPending && stands)}>
     <div className="feed-head">
-      <Stays ready={(!list.isPending || !stands) && steady}><p className="plan-summary">{!list.data ? null : unreadShown > 0 ? <span><strong>{unreadShown}</strong> unread{kind && ` in ${kindLabel[kind]}`}</span> : <span>Nothing unread{kind && ` in ${kindLabel[kind]}`}</span>}
+      <Stays ready={(!list.isPending || !stands) && steady}><p className="plan-summary">{summary}
         {mine > 0 && <span><strong>{mine}{list.hasNextPage ? "+" : ""}</strong> unread for you</span>}</p></Stays>
       <div className="feed-tools">
         <div className="segmented" role="group" aria-label="Show">
-          <button type="button" aria-pressed={unreadOnly} onClick={() => { setUnreadOnly(true); }}>Unread</button>
-          <button type="button" aria-pressed={!unreadOnly} onClick={() => { setUnreadOnly(false); }}>All</button>
+          {views.map((item) => <button key={item.id} type="button" aria-pressed={view === item.id} onClick={() => { setView(item.id); }}>{item.label}</button>)}
         </div>
         {/* Ten kinds: a searchable choice in the two groups the list has, its label on the same line as the other tools (choice overload). */}
         <SearchSelect label="Kind" value={kind} recommended="" onChange={(value) => { setKind(kindOf(value)); }}
           options={[{ value: "", label: "All" }, ...kindGroups.flatMap((group) => group.kinds.map((k) => ({ value: k, label: kindLabel[k], group: group.label })))]} />
-        <button className="secondary" disabled={action.busy || unreadShown === 0} onClick={markAll}>Mark all read<span className="visually-hidden">{kind && ` in ${kindLabel[kind]}`}</span></button>
-        <InfoTip label="Inbox keys" text="J and K move between notifications, E marks the focused one read or unread, Enter opens its issue. Undo with Ctrl or ⌘ Z while the message shows." />
+        {state !== "snoozed" && <button className="secondary" disabled={action.busy || !markable} onClick={markAll}>Mark all read<span className="visually-hidden">{inKind}{state === "archived" && " under Archived"}</span></button>}
+        <InfoTip label="Inbox keys" text="J and K move between notifications, E marks the focused one read or unread, D or Y marks it done, H opens its snooze choices, Enter opens its issue. Undo with Ctrl or ⌘ Z while the message shows." />
       </div>
     </div>
     <Alert>{action.error}</Alert>
     {list.error && <LoadFailed what="Your notifications" error={list.error} busy={list.isFetching} onRetry={list.refetch} />}
     {list.isPending && (stands ? <Loading className="visually-hidden">Loading notifications…</Loading> : <SkeletonList tall rows={6} label="Loading notifications…" />)}
     <Stays ready={(!list.isPending || !stands) && steady}>
-    {list.data && items.length === 0 && (kind
-      ? <EmptyState icon="inbox" title={`${unreadOnly ? "Nothing unread" : "No notifications"} in ${kindLabel[kind]}.`}
-        action={<button type="button" className="secondary" onClick={() => { setKind(""); }}>Show all kinds</button>}>
-        {unreadOnly && unreadCount > 0 ? `${String(unreadCount)} of other kinds ${unreadCount === 1 ? "is" : "are"} unread.` : "Other kinds may have some."}</EmptyState>
-      : <EmptyState icon="inbox" title={unreadOnly ? "You’re all caught up." : "No notifications yet."}
-        action={<a className="button secondary" href={href({ workspace, page: "home" })} onClick={(event) => { follow(event, { workspace, page: "home" }); }}>Go to My work</a>}>
-        {unreadOnly ? "New assignments, mentions and replies show here. Your issues wait on My work." : "Assignments, mentions, comments and agent updates on your issues show here."}</EmptyState>)}
+    {list.data && items.length === 0 && empty}
     {items.length > 0 && <div className="feed-groups" role="list" aria-label="Notifications" onKeyDown={triage}>{sections.map((section) => {
       const id = `inbox-${section.id}`;
       return <div key={section.id} role="listitem" className="plan-group feed-group" aria-labelledby={id}>
         <h2 id={id} className="plan-group-head">{section.icon}<span>{section.title}</span> <span className="count">{section.items.length}{list.hasNextPage ? "+" : ""}</span></h2>
         <ul className="feed-rows" aria-label={section.title}>{groupNotifications(section.items).map((group) => {
-          const [first] = group;
-          if (!first) return null;
+          const [lead] = group;
+          if (!lead) return null;
           const unread = group.some((n) => !n.readAt);
           const single = group.length === 1;
           const dot = <><span className="feed-lead" aria-hidden="true">{unread && <span className="unread-dot" />}</span>
-            {unread && <span id={single ? `unread-${first.id}` : `unread-run-${first.id}`} className="visually-hidden">Unread</span>}</>;
-          if (single) return <li key={first.id} data-notification={first.id} className={`feed-row ${unread ? "unread" : "read"}`} onClick={rowClick(() => { open(first); })}>
+            {unread && <span id={single ? `unread-${lead.id}` : `unread-run-${lead.id}`} className="visually-hidden">Unread</span>}</>;
+          if (single) return <li key={lead.id} data-notification={lead.id} className={`feed-row ${unread ? "unread" : "read"}`} onClick={rowClick(() => { open(lead); })}>
             {dot}
             <div className="feed-main">
-              {link(first, "feed-title")}
+              {link(lead, "feed-title")}
               {/* Read as part of the link; without a message of its own the line is only drawn. */}
-              <p className="feed-sub" aria-hidden={first.message && first.kind !== "status_changed" ? undefined : true}>
-                {first.kind === "approval" && unread && <Marker tone="attention">Decision needed</Marker>}
+              <p className="feed-sub" aria-hidden={(lead.message && lead.kind !== "status_changed") || lead.snoozedUntil ? undefined : true}>
+                {lead.kind === "approval" && unread && <Marker tone="attention">Decision needed</Marker>}
+                {sleeping(lead)}
                 {/* On a narrow page the time moves here, so the row keeps two lines (feeds.css shows one of the two). */}
-                <span className="feed-key" aria-hidden="true">{first.issueKey}</span>
-                {when(first)}
-                <span className="feed-did" aria-hidden="true"><strong>{first.actorName}</strong> {did[first.kind]}{first.kind === "status_changed" && first.message && <> to <strong>{first.message}</strong></>}</span>
-                {first.message && first.kind !== "status_changed" && <span className="feed-message" {...cut(first.message)}>{first.message}</span>}
+                <span className="feed-key" aria-hidden="true">{lead.issueKey}</span>
+                {when(lead)}
+                <span className="feed-did" aria-hidden="true"><strong>{lead.actorName}</strong> {did[lead.kind]}{lead.kind === "status_changed" && lead.message && <> to <strong>{lead.message}</strong></>}</span>
+                {lead.message && lead.kind !== "status_changed" && <span className="feed-message" {...cut(lead.message)}>{lead.message}</span>}
               </p>
             </div>
-            <div className="feed-aside">{toggle(group, first.issueKey)}{when(first)}</div>
+            <div className="feed-aside">{tools(group, lead.issueKey)}{when(lead)}</div>
           </li>;
           // An issue the run touched twice is one line, unread while any of its notifications is (P28-004).
           const issues = distinctIssues(group);
-          return <li key={first.id} data-notification={first.id} className={`feed-row ${unread ? "unread" : "read"}`}>
+          const context = `${issues.length === 1 ? lead.issueKey : issueCount(issues.length)} from ${lead.actorName}`;
+          return <li key={lead.id} data-notification={lead.id} className={`feed-row ${unread ? "unread" : "read"}`}>
             {dot}
             <details className="feed-main inbox-group">
-              <summary className="feed-title" aria-describedby={unread ? `unread-run-${first.id}` : undefined}><NavIcon name="expand" /><span><strong>{first.actorName}</strong> {verb[first.kind]} {issues.length === 1 ? first.issueKey : issueCount(issues.length)}</span></summary>
+              <summary className="feed-title" aria-describedby={unread ? `unread-run-${lead.id}` : undefined}><NavIcon name="expand" /><span><strong>{lead.actorName}</strong> {verb[lead.kind]} {issues.length === 1 ? lead.issueKey : issueCount(issues.length)}</span>
+                {sleeping(lead)}</summary>
               <ul>{issues.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>
                 {!n.readAt && <span id={`unread-${n.id}`} className="visually-hidden">Unread</span>}<span className="feed-key">{n.issueKey}</span> {link(n, undefined, group)}</li>)}</ul>
             </details>
-            <div className="feed-aside">{toggle(group, `${issues.length === 1 ? first.issueKey : issueCount(issues.length)} from ${first.actorName}`)}{when(first)}</div>
+            <div className="feed-aside">{tools(group, context)}{when(lead)}</div>
           </li>;
         })}</ul>
       </div>;
     })}</div>}
-    <LoadMore className="secondary feed-more" query={list} rows=".inbox .feed-row > a, .inbox .feed-main > a, .inbox .feed-main > summary" />
+    {/* "Show 50 more" with the server's total (ADR 0210), so the list visibly goes on (Zeigarnik). */}
+    <LoadMore className="secondary feed-more" query={list} rows=".inbox .feed-row > a, .inbox .feed-main > a, .inbox .feed-main > summary"
+      left={total === undefined ? undefined : Math.min(50, Math.max(0, total - items.length))} />
     </Stays>
+    {choosing && <SnoozeDialog context={choosing.context} onClose={() => { setChoosing(undefined); }}
+      onSnooze={(until) => { snooze(choosing.group, choosing.context, until, document.querySelector(`[data-notification="${choosing.group[0]?.id ?? ""}"] .feed-more-actions`)); }} />}
     {/* What reaches the person, and where, is a setting: one link to it under the list, not the settings table on the triage page
         (cognitive load). With the list, not before it, so it does not move when the rows arrive. */}
     {!list.isPending && <p className="feed-foot muted">Choose which notifications reach you, in Schoty and by email, in{" "}

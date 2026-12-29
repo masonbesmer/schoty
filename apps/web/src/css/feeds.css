@@ -91,6 +91,12 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 @media (hover: hover) and (pointer: fine) {
   .feed-row:not(:hover, :focus-within) .feed-action { opacity: 0; }
 }
+/* Done and the "…" menu with the snooze choices (ADR 0212) sit beside Mark read and show with it; the "…" stays while its menu is open. */
+.inbox :is(.feed-done, .feed-more-actions) { min-block-size: max(1.75rem, var(--target)); font-size: var(--text-sm); }
+.inbox .feed-more-actions { min-inline-size: max(1.75rem, var(--target)); }
+@media (hover: hover) and (pointer: fine) {
+  .inbox .feed-row:not(:hover, :focus-within) :is(.feed-done, .feed-more-actions):not([aria-expanded="true"]) { opacity: 0; }
+}
 
 /* Agents: state, pull request and update time in fixed slots, so they line up down every group. */
 /* What a run is about gives way when its line is full, with an ellipsis; what is wrong and who asked stay. Nothing is cut above and

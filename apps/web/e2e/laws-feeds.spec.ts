@@ -175,6 +175,74 @@ test("the inbox marks read at once and can undo it, by button and by keyboard (D
   await expect(page.locator(".inbox .feed-row").first().locator(".feed-title")).toBeFocused();
 });
 
+test("a notification is snoozed or marked done at once, waits under its filter and comes back with Undo (Tesler's law, Flow, Zeigarnik, ADR 0212)", async ({ page, browser }) => {
+  const invite = await call<{ token: string }>(page, "POST", `${ws}/invites`, { email: `laws-snoozer-${run}@example.test`, role: "member" });
+  const other = await browser.newContext({ baseURL: base });
+  const writer = await other.newPage();
+  await call(writer, "POST", `${ws}/invites/redeem`, { token: invite.token, displayName: `Laws snoozer ${run}`, password: "a third person, for the inbox" });
+  const writerId = (await call<{ id: string }>(writer, "GET", "/me")).id;
+  const { version } = await call<{ version: number }>(page, "GET", `${ws}/projects/${project}`);
+  await call(page, "POST", `${ws}/projects/${project}/grants`, { userId: writerId, role: "contributor" }, tag(version));
+  await call(writer, "POST", `${ws}/issues`, { projectId: project, title: `Later ${run}`, assigneeIds: [me] });
+  await call(writer, "POST", `${ws}/issues`, { projectId: project, title: `Finished ${run}`, assigneeIds: [me] });
+  await other.close();
+
+  await go(page, "page=inbox");
+  const rows = (title: string) => page.locator(".inbox .feed-row").filter({ hasText: `${title} ${run}` });
+  const show = page.getByRole("group", { name: "Show" });
+  await expect(rows("Later")).toHaveCount(1, { timeout: 15_000 });
+
+  // Snooze from the row's "…" menu: three quick times, Tomorrow marked as recommended; the row leaves at once.
+  await rows("Later").getByRole("button", { name: /^More actions for / }).click();
+  await expect(page.getByRole("group", { name: "Snooze until" }).getByRole("menuitem")).toHaveCount(await page.getByRole("menuitem", { name: /^Later today/u }).count() + 3);
+  await expect(page.getByRole("menuitem", { name: /^Tomorrow/u })).toHaveAttribute("data-recommended", "");
+  await page.getByRole("menuitem", { name: /^Tomorrow/u }).click();
+  await expect(rows("Later")).toHaveCount(0);
+  await expect(page.locator("#toast")).toContainText(/Snoozed .* until /u);
+  // It waits under Snoozed, saying until when.
+  await show.getByRole("button", { name: "Snoozed" }).click();
+  await expect(rows("Later").locator(".ux-marker")).toContainText(/^Snoozed until /u);
+  await expect(page.locator(".plan-summary")).toContainText(/snoozed; the next comes back /u);
+  // Back to inbox from there, then Undo puts it back under Snoozed.
+  await rows("Later").getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("menuitem", { name: "Back to inbox now" }).click();
+  await expect(rows("Later")).toHaveCount(0);
+  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await expect(rows("Later")).toHaveCount(1, { timeout: 15_000 });
+
+  // A time typed in words, through the snooze dialog.
+  await rows("Later").getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("menuitem", { name: "Choose a time…" }).click();
+  const dialog = page.getByRole("dialog", { name: /^Snooze / });
+  await dialog.getByRole("textbox", { name: "Until" }).fill("the day after never");
+  await dialog.getByRole("button", { name: "Snooze" }).click();
+  await expect(dialog.getByRole("status")).toContainText("Could not read that");
+  await dialog.getByRole("textbox", { name: "Until" }).fill("+3d 8:15");
+  await expect(dialog.getByRole("status")).toContainText(/^Comes back .*8:15/u);
+  await dialog.getByRole("button", { name: "Snooze" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(rows("Later").locator(".ux-marker")).toContainText(/8:15/u);
+
+  // Done with D from the keyboard: out of the inbox, under Archived, and back with Undo.
+  await show.getByRole("button", { name: "All" }).click();
+  await expect(rows("Finished")).toHaveCount(1, { timeout: 15_000 });
+  await rows("Finished").locator(".feed-title").focus();
+  await page.keyboard.press("d");
+  await expect(rows("Finished")).toHaveCount(0);
+  await show.getByRole("button", { name: "Archived" }).click();
+  await expect(rows("Finished")).toHaveCount(1, { timeout: 15_000 });
+  await rows("Finished").getByRole("button", { name: /^Back to inbox/u }).click();
+  await expect(rows("Finished")).toHaveCount(0);
+  // Each filter says what it is when it is empty, and offers the way back.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(rows("Finished")).toHaveCount(1, { timeout: 15_000 });
+  await rows("Finished").getByRole("button", { name: /^Back to inbox/u }).click();
+  await expect(page.locator(".empty-state")).toContainText("Nothing is archived.");
+  await page.locator(".empty-state").getByRole("button", { name: "Show the inbox" }).click();
+  await expect(show.getByRole("button", { name: "Unread" })).toHaveAttribute("aria-pressed", "true");
+  await expect(rows("Finished")).toHaveCount(1, { timeout: 15_000 });
+});
+
 test("a new dashboard starts from the recommended set in one press (Hick's law, Tesler's law)", async ({ page }) => {
   const board = await call<{ id: string }>(page, "POST", `${ws}/dashboards`, { name: `Laws dash ${run}`, scope: "personal", widgets: [] });
   await go(page, `page=dashboards&item=${board.id}`);

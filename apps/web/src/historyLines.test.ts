@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, foldEdits } from "./historyLines.ts";
+import { dayLabel, foldEdits, olderCount } from "./historyLines.ts";
 
 describe("dayLabel (the activity's day separators)", () => {
   it("says Today and Yesterday, else the day, with the year only when it is another one", () => {
@@ -34,4 +34,20 @@ describe("foldEdits (R03b-15)", () => {
     expect(ids([edit("b", "10:02"), edit("a", "10:01")])).toHaveLength(2);
   });
   it("an empty group has no lines", () => { expect(foldEdits([])).toEqual([]); });
+});
+
+describe("olderCount (ADR 0210: how many older entries remain)", () => {
+  const totals = { comments: 61, activity: 62, commentEntries: 61 };
+  it("counts root comments, every change, or both without the entries about comments", () => {
+    expect(olderCount("comments", totals, 50)).toEqual({ total: 61, left: 11 });
+    expect(olderCount("changes", totals, 62)).toEqual({ total: 62, left: 0 });
+    expect(olderCount("all", totals, 50)).toEqual({ total: 62, left: 12 });
+  });
+  it("says nothing when the server sends no totals", () => {
+    expect(olderCount("comments", {}, 50)).toBeUndefined();
+    expect(olderCount("all", { comments: 3, activity: 4 }, 2)).toBeUndefined();
+  });
+  it("never counts below what is shown", () => {
+    expect(olderCount("comments", { comments: 4 }, 5)).toEqual({ total: 5, left: 0 });
+  });
 });
