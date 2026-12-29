@@ -14,6 +14,11 @@ import { ask } from "../confirm.tsx";
 import { Loading, PageLoading } from "../loading.tsx";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { TableScroll } from "../Table.tsx";
+import { announce } from "../announce.tsx";
+import { FormActions } from "../Dialog.tsx";
+import { EmptyState } from "../EmptyState.tsx";
+import { slugify } from "../naming.ts";
+import { InfoTip } from "../Tip.tsx";
 
 type Publication = components["schemas"]["Publication"];
 type PublicationField = components["schemas"]["PublicationField"];
@@ -100,10 +105,10 @@ export function Publications({ project }: { project: Project }) {
       {isWorkspaceAdmin(role) && " Turn them on in Settings › Workspace."}</p>}
     {failed && <LoadFailed what="The published boards" error={failed.error} busy={reads.some((read) => read.isFetching)}
       onRetry={() => Promise.all(reads.filter((read) => read.error).map((read) => read.refetch()))} />}
-    {!failed && reads.some((read) => read.isPending && !read.error) && <PageLoading>Loading public boards…</PageLoading>}
+    {!failed && reads.some((read) => read.isPending && !read.error) && <PageLoading shape="table" rows={2}>Loading public boards…</PageLoading>}
     {url && <OnceURL url={url} onDone={() => { setURL(undefined); focusSoon("publications-title"); }} />}
     <Alert>{action.error}</Alert>
-    {list.data?.length === 0 && <p className="muted">No public boards yet.</p>}
+    {list.data?.length === 0 && <EmptyState icon="boards" title="No public boards yet.">{canPublish ? "Pick the issues and fields to show below; only those are shared, read-only, by a link." : "A public board shares chosen issues, read-only, by a link."}</EmptyState>}
     {list.data && list.data.length > 0 && <TableScroll label="Published boards" actions cards><table className="issues">
       <caption className="visually-hidden">Public boards of {project.name}</caption>
       <thead><tr><th scope="col">Name</th><th scope="col">Shown</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
@@ -125,10 +130,18 @@ export function Publications({ project }: { project: Project }) {
               });
             });
           }}>Rotate link<span className="visually-hidden"> of {item.name}</span></button>}
+          {/* Revoking can be taken back, so it happens at once and the toast offers Undo (Tesler's law, Flow). */}
           {(item.active || canPublish) && <button className={item.active ? "secondary danger" : "secondary"} disabled={action.busy} onClick={() => {
+            const active = !item.active;
             action.run(async () => {
-              data(await api.PUT("/workspaces/{workspace}/projects/{project}/publications/{publication}", { params: path(item), body: input(item, !item.active) }));
+              const changed = data(await api.PUT("/workspaces/{workspace}/projects/{project}/publications/{publication}", { params: path(item), body: input(item, active) }));
               await refresh();
+              announce(active ? `${item.name} is shared again; its links work.` : `${item.name} is revoked: its links show nothing until it is reactivated.`, { undo: () => {
+                action.run(async () => {
+                  data(await api.PUT("/workspaces/{workspace}/projects/{project}/publications/{publication}", { params: path(changed), body: input(changed, !active) }));
+                  await refresh();
+                });
+              } });
             });
           }}>{item.active ? "Revoke" : "Reactivate"}<span className="visually-hidden"> {item.name}</span></button>}
           <button className="quiet danger" disabled={action.busy} onClick={() => {
@@ -169,6 +182,9 @@ function PublicationForm({ project, existing, onSaved, onCancel }: {
       return { items: page.items, ...(page.nextCursor && { nextCursor: page.nextCursor }) };
     }),
   });
+  const [filter, setFilter] = useState("");
+  const wanted = filter.trim().toLowerCase();
+  const shows = (issue: { key: string; title: string }) => !wanted || `${issue.key} ${issue.title}`.toLowerCase().includes(wanted);
   const describe = (issueId: string) => {
     const issue = issues.data?.find((item) => item.id === issueId);
     return issue ? `${issue.key} ${issue.title}` : issueId;
@@ -225,26 +241,30 @@ function PublicationForm({ project, existing, onSaved, onCancel }: {
     <fieldset aria-describedby={errors.issues.length > 0 ? `${id}-issues` : undefined}>
       <legend>Issues to publish</legend>
       {issues.error && <LoadFailed inline what="The issues" error={issues.error} busy={issues.isFetching} onRetry={() => issues.refetch()} />}
-      {issues.isPending && <Loading>Loading issues…</Loading>}
-      {issues.data?.length === 0 && <p className="muted">This project has no issues.</p>}
-      <div className="publication-issues">{(issues.data ?? []).map((issue) => <label key={issue.id} className="check">
+      {issues.isPending && <Loading shape="list" rows={4}>Loading issues…</Loading>}
+      {issues.data?.length === 0 && <p className="muted">This project has no issues yet. Create some, then publish them here.</p>}
+      {/* A long list is narrowed by typing a key or words of a title; the ticks of hidden ones stay (choice overload). */}
+      {(issues.data?.length ?? 0) > 7 && <label className="field table-filter"><span>Filter issues</span><input type="search" autoComplete="off" value={filter}
+        onChange={(event) => { setFilter(event.target.value); }} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} /></label>}
+      <div className="publication-issues">{(issues.data ?? []).map((issue) => <label key={issue.id} className="check" hidden={!shows(issue)}>
         <input type="checkbox" name="issue" value={issue.id} defaultChecked={existing?.issueIds.includes(issue.id)} /> <code>{issue.key}</code> {issue.title}
       </label>)}</div>
+      {wanted && issues.data && !issues.data.some(shows) && <p className="muted">No issue matches “{filter.trim()}”.</p>}
       {errors.issues.length > 0 && <div id={`${id}-issues`} className="notice error" role="alert"><ul>{errors.issues.map((text) => <li key={text}>{text}</li>)}</ul></div>}
     </fieldset>
     <label className="field"><span>Slug (optional)</span>
-      <input name="slug" defaultValue={existing?.slug} pattern="[a-z0-9\-]{3,40}" title="3 to 40 lowercase letters, digits or hyphens" required={false}
-        aria-describedby={`${id}-slug`} aria-invalid={Boolean(errors.slug) || undefined} />
+      {/* Typed as words, it becomes a slug when the field is left (Postel's law): "Q1 Roadmap" → "q1-roadmap". */}
+      <input name="slug" defaultValue={existing?.slug} pattern="[a-z0-9\-]{3,40}" title="3 to 40 lowercase letters, digits or hyphens" required={false} spellCheck={false} autoComplete="off"
+        aria-describedby={`${id}-slug`} aria-invalid={Boolean(errors.slug) || undefined}
+        onBlur={(event) => { const tidy = slugify(event.target.value).slice(0, 40); if (tidy !== event.target.value.trim() || event.target.value !== event.target.value.trim()) event.target.value = tidy; }} />
     </label>
     <p id={`${id}-slug`} className={errors.slug ? "notice error" : "muted"} role={errors.slug ? "alert" : undefined}>
       {errors.slug || "Also serves the board at /p/s/your-slug. Leave empty for the private link only."}</p>
     <label className="check"><input type="checkbox" name="indexable" defaultChecked={existing?.indexable} /> Allow search engines to index this board</label>
     <Alert>{errors.form || action.error}</Alert>
     <FormError />
-    <div className="actions">
-      <button type="submit" className="secondary">{existing ? "Save public board" : "Publish"}</button>
-      {onCancel && <button type="button" className="quiet" onClick={onCancel}>Cancel</button>}
-    </div>
+    {/* Cancel, then the one primary of the Sharing part at the end edge (Jakob's law, Von Restorff effect). */}
+    <FormActions onCancel={onCancel}><button type="submit">{existing ? "Save public board" : "Publish"}</button></FormActions>
   </Form>;
 }
 
@@ -268,7 +288,7 @@ export function WorkspaceSettings({ children }: { children?: ReactNode }) {
     <h2 id="workspace-title">Workspace</h2>
     {error && <LoadFailed what="The workspace settings" error={error} busy={reads.some((read) => read.isFetching)}
       onRetry={() => Promise.all(reads.filter((read) => read.error).map((read) => read.refetch()))} />}
-    {!loaded && !error && <PageLoading>Loading workspace settings…</PageLoading>}
+    {!loaded && !error && <PageLoading shape="form" rows={3}>Loading workspace settings…</PageLoading>}
     {workspaceQuery.data && instance.data && <>
       <WorkspaceForm key={workspace} current={workspaceQuery.data} publicBoards={instance.data.publicBoardsEnabled === true} />
       <p className="muted">Workspace ID <code>{workspace}</code> <CopyButton text={workspace} quiet>Copy ID</CopyButton></p>
@@ -312,7 +332,7 @@ function WorkspaceForm({ current, publicBoards }: { current: components["schemas
           </select>
         </label>
         <p className="muted">Public boards show chosen issues and fields to anyone with the link. Turning this off makes every existing public board unreachable.</p>
-      </> : <p className="notice">Public boards are turned off on this server (<code>SCHOTY_PUBLIC_BOARDS</code>).
+      </> : <p className="notice">Public boards are turned off on this server. <InfoTip label="What to ask the server operator" text="Ask them to turn on SCHOTY_PUBLIC_BOARDS in the server’s settings." />{" "}
         Existing public boards stay unreachable; owners and admins can still revoke and delete them in each project’s settings.</p>}
       <Behind edits={edits} what="The workspace" busy={action.busy} onOverwrite={() => { save(current.version); }} onLoad={() => { action.clear(); edits.load(); }} />
       <FormError />

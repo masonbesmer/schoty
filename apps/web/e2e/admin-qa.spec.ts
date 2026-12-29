@@ -124,12 +124,17 @@ test("A01-7, A07-4, A15-8: first-run hints, date bounds, normal radio buttons", 
   await page.goto(`/?workspace=${created.id}&settings=fields`);
   await page.getByRole("button", { name: "New field" }).click();
   const dialog = page.getByRole("dialog", { name: "New field" });
-  await dialog.getByLabel("Kind").selectOption("integer");
+  // Twelve kinds: a searchable list (Laws of UX: choice overload).
+  const kind = async (label: string) => {
+    await dialog.getByRole("combobox", { name: "Kind" }).click();
+    await page.getByRole("listbox").getByRole("option", { name: label, exact: true }).click();
+  };
+  await kind("Whole number");
   await expect(dialog.getByLabel("Minimum")).toBeVisible();
-  // Dates and date-times take bounds (A07-4); kinds without an order do not.
-  await dialog.getByLabel("Kind").selectOption("date");
-  await expect(dialog.getByLabel("Minimum")).toHaveAttribute("type", "date");
-  await dialog.getByLabel("Kind").selectOption("boolean");
+  // Dates and date-times take bounds (A07-4), typed as people write them (Postel's law); kinds without an order do not.
+  await kind("Date");
+  await expect(dialog.getByLabel("Minimum")).toHaveAttribute("data-normalise", "date");
+  await kind("Yes/no");
   await expect(dialog.getByLabel("Minimum")).toHaveCount(0);
   await page.keyboard.press("Escape");
 

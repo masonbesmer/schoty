@@ -156,12 +156,15 @@ test("build, publish and dry run an automation, see it run, and export it (B06, 
   const settings = panel.getByRole("region", { name: "Step settings" });
   // Built entirely from the side panel: trigger is selected, add a condition after it,
   // then an action after the condition (its true branch).
+  // Steps are data: the step picker is a searchable list (Laws of UX: choice overload); its button carries the value.
+  const step = settings.getByRole("combobox", { name: "Selected step" });
   await settings.getByRole("button", { name: "Add condition" }).click();
-  await expect(settings.getByLabel("Selected step")).toHaveValue("if1");
+  await expect(step).toHaveAttribute("data-value", "if1");
   await settings.getByRole("button", { name: "Add action" }).click();
-  await expect(settings.getByLabel("Selected step")).toHaveValue("do1");
+  await expect(step).toHaveAttribute("data-value", "do1");
   await settings.getByRole("textbox", { name: "Comment", exact: true }).fill("Escalated by automation");
-  await settings.getByLabel("Selected step").selectOption("if1");
+  await step.click();
+  await page.getByRole("listbox").getByRole("option", { name: /\(if1\)/u }).click();
   await expect(settings.getByRole("group", { name: "Next steps" })).toContainText("If true: Add comment (do1)");
   await panel.getByRole("button", { name: "Save draft" }).click();
   await expect(panel.getByRole("button", { name: "Publish" })).toBeEnabled();
@@ -187,7 +190,9 @@ test("build, publish and dry run an automation, see it run, and export it (B06, 
   await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Automations", exact: true }).click();
   await panel.getByRole("listitem", { name: "Escalate urgent" }).getByRole("button", { name: "Open" }).click();
   const download = page.waitForEvent("download");
-  await panel.getByRole("button", { name: "Export" }).click();
+  // Export is rare: behind the rule's "…" (Laws of UX: Hick's law).
+  await panel.getByRole("button", { name: "More actions for Escalate urgent" }).click();
+  await page.getByRole("menuitem", { name: "Export" }).click();
   const file = await (await download).path();
   const exported = JSON.parse(await readFile(file, "utf8")) as { format: string; definition: { nodes: unknown[] } };
   expect(exported.format).toBe("schoty-automation/1");

@@ -4,7 +4,12 @@ import { Suspense, useRef, useState } from "react";
 import { LazyEditor as DescriptionEditor } from "../chunk.tsx";
 import { FieldInputs, type FieldValues } from "../CustomFields.tsx";
 import { Dialog, DialogActions } from "../Dialog.tsx";
-import { api, APIError, check, data, versionTag } from "../api.ts";
+import { api, APIError, check, data, pages, versionTag } from "../api.ts";
+import { announce } from "../announce.tsx";
+import { EmptyState } from "../EmptyState.tsx";
+import { counted } from "../naming.ts";
+import { FieldGroup } from "../ux/Layout.tsx";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { priorities, priorityLabel, textDoc, useAssignable, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type IssueTemplate, type Project } from "../issues.ts";
 import { templateFieldValues } from "./templateValues.ts";
@@ -76,35 +81,46 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
         }
         await refresh();
         onClose();
+        // What came of it, said once the dialog is gone (Flow, peak-end rule).
+        announce(template ? `Template ${body.name} saved.` : `Template ${body.name} created. New issues and recurring issues can start from it.`);
       });
     }}>
-      <div className="row">
-        <label className="field"><span>Template name</span><input name="name" required maxLength={100} defaultValue={template?.name} data-autofocus /></label>
-        <label className="field"><span>Type</span><select value={type} onChange={(event) => { setType(event.target.value); }}>
-          {!types?.some((item) => item.type.key === type) && <option value={type}>{type}</option>}
-          {(types ?? []).map((item) => <option key={item.type.key} value={item.type.key}>{item.type.settings.name}{!item.active && " (not accepting new issues)"}</option>)}
-        </select></label>
-        <label className="field"><span>Priority</span><select name="priority" defaultValue={template?.priority ?? "none"}>
-          {priorities.map((item) => <option key={item} value={item}>{priorityLabel[item]}</option>)}
-        </select></label>
-      </div>
-      <label className="field"><span>Issue title</span><input name="title" maxLength={500} defaultValue={template?.title} placeholder="Leave empty to ask for a title" /></label>
-      <div className="row">
-        <label className="field"><span>Start date (days after creation)</span><input name="startOffsetDays" type="number" min={0} max={3650} defaultValue={template?.startOffsetDays} /></label>
-        <label className="field"><span>Due date (days after creation)</span><input name="dueOffsetDays" type="number" min={0} max={3650} defaultValue={template?.dueOffsetDays} /></label>
-      </div>
-      <div className="row">
-        <div data-field="labelIds"><Picker label="Labels" options={labelOptions(labels)} selected={labelIds}
-          nameOf={() => labels ? "Label you can’t see" : "Loading…"} onChange={touch(setLabelIds)} /></div>
-        <div data-field="assigneeIds"><Picker label="Assignees" options={(people ?? []).map((person) => ({ id: person.id, label: person.displayName }))} selected={assigneeIds}
-          nameOf={() => people ? "Someone who can’t be assigned here" : "Loading…"} onChange={touch(setAssigneeIds)} /></div>
-      </div>
-      <div className="field"><span>Description</span>
-        <Suspense fallback={<Loading>Loading editor…</Loading>}>
-          <DescriptionEditor doc={template?.description ?? textDoc("")} label="Description" onChange={describe} />
-        </Suspense>
-      </div>
-      <FieldInputs project={project.id} config={config} current={stored} edits={fieldEdits} onChange={touch(setFieldEdits)} optional />
+      {/* Chunked in what it creates, when, and for whom; the rare custom field values folded away (chunking, Hick's law). */}
+      <FieldGroup legend="What it creates">
+        <div className="row">
+          <label className="field"><span>Template name</span><input name="name" required maxLength={100} defaultValue={template?.name} data-autofocus /></label>
+          <label className="field"><span>Type</span><SearchSelect value={type} onChange={setType} recommended="task"
+            options={[...(!types?.some((item) => item.type.key === type) ? [{ value: type, label: type }] : []),
+              ...(types ?? []).map((item) => ({ value: item.type.key, label: item.type.settings.name, ...(!item.active && { hint: "not accepting new issues" }) }))]} /></label>
+          <label className="field"><span>Priority</span><select name="priority" defaultValue={template?.priority ?? "none"}>
+            {priorities.map((item) => <option key={item} value={item}>{priorityLabel[item]}</option>)}
+          </select></label>
+        </div>
+        <label className="field"><span>Issue title</span><input name="title" maxLength={500} defaultValue={template?.title} placeholder="Leave empty to ask for a title" /></label>
+      </FieldGroup>
+      <FieldGroup legend="When" hint="Days after the issue is created. Empty means no date.">
+        <div className="row">
+          <label className="field"><span>Start date (days after creation)</span><input name="startOffsetDays" type="text" inputMode="numeric" data-normalise="number" min={0} max={3650} defaultValue={template?.startOffsetDays} /></label>
+          <label className="field"><span>Due date (days after creation)</span><input name="dueOffsetDays" type="text" inputMode="numeric" data-normalise="number" min={0} max={3650} defaultValue={template?.dueOffsetDays} /></label>
+        </div>
+      </FieldGroup>
+      <FieldGroup legend="Who and what">
+        <div className="row">
+          <div data-field="labelIds"><Picker label="Labels" options={labelOptions(labels)} selected={labelIds} recentKey={`recent:labels:${project.id}`}
+            nameOf={() => labels ? "Label you can’t see" : "Loading…"} onChange={touch(setLabelIds)} /></div>
+          <div data-field="assigneeIds"><Picker label="Assignees" options={(people ?? []).map((person) => ({ id: person.id, label: person.displayName }))} selected={assigneeIds}
+            recentKey={`recent:people:${project.id}`} nameOf={() => people ? "Someone who can’t be assigned here" : "Loading…"} onChange={touch(setAssigneeIds)} /></div>
+        </div>
+        <div className="field"><span>Description</span>
+          <Suspense fallback={<Loading shape="editor">Loading editor…</Loading>}>
+            <DescriptionEditor doc={template?.description ?? textDoc("")} label="Description" onChange={describe} />
+          </Suspense>
+        </div>
+      </FieldGroup>
+      <details className="folded" open={(template?.customFields ?? []).length > 0 || undefined}>
+        <summary>Custom field values</summary>
+        <FieldInputs project={project.id} config={config} current={stored} edits={fieldEdits} onChange={touch(setFieldEdits)} optional />
+      </details>
       <FormError />
       <DialogActions><button type="submit">{template ? "Save template" : "Create template"}</button></DialogActions>
     </Form>
@@ -124,24 +140,36 @@ export function Templates({ project }: { project: Project }) {
     <h3 id="templates-title">Issue templates</h3>
     {templates.error && (templates.error instanceof APIError && templates.error.status === 403 ? <p className="notice">You can’t see this project’s templates.</p>
       : <LoadFailed what="The templates" error={templates.error} busy={templates.isFetching} onRetry={() => templates.refetch()} />)}
-    {templates.isPending && <PageLoading>Loading templates…</PageLoading>}
-    {templates.data?.length === 0 && <p className="muted">No templates yet. Templates prefill new issues and drive recurring issues.</p>}
+    {templates.isPending && <PageLoading shape="list" rows={2}>Loading templates…</PageLoading>}
+    {/* An empty list says what a template is and offers the one way to start (paradox of the active user). */}
+    {templates.data?.length === 0 && <EmptyState icon="issues" title="No templates yet."
+      action={configure ? <button className="secondary" onClick={() => { setEditing("new"); }}>New template</button> : undefined}>
+      A template prefills new issues, and recurring issues are made from one.</EmptyState>}
     {templates.data && templates.data.length > 0 && <ul className="records">{templates.data.map((t) => <li key={t.id} className="trash-row">
       <span>{t.name}</span>
       {configure && <span className="actions row-actions"><button className="quiet" onClick={() => { setEditing(t); }}>Edit<span className="visually-hidden"> {t.name}</span></button>
       <button className="quiet danger" disabled={action.busy} onClick={() => {
-        ask({ title: `Delete the template ${t.name}?`, action: "Delete" }, () => {
-          action.run(async () => {
-            check(await api.DELETE("/workspaces/{workspace}/projects/{project}/templates/{template}", {
-              params: { path: { workspace, project: project.id, template: t.id }, header: { "If-Match": versionTag(t.version) } },
-            }));
-            await refresh();
+        action.run(async () => {
+          // There is no way back from deleting a template, so it asks, and says which recurring issues stop with it (cognitive bias).
+          const rules = (await pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/recurrences", {
+            params: { path: { workspace, project: project.id }, query: cursor ? { cursor } : {} },
+          })))).filter((rule) => rule.templateId === t.id);
+          ask({ title: `Delete the template ${t.name}?`, object: t.name,
+            detail: rules.length > 0 ? `${counted(rules.length, "recurring issue")} ${rules.length === 1 ? "uses" : "use"} it and can’t make issues without it. Issues made from it are kept.` : "Issues made from it are kept. No recurring issue uses it.",
+            action: "Delete template" }, () => {
+            action.run(async () => {
+              check(await api.DELETE("/workspaces/{workspace}/projects/{project}/templates/{template}", {
+                params: { path: { workspace, project: project.id, template: t.id }, header: { "If-Match": versionTag(t.version) } },
+              }));
+              await refresh();
+              announce(`Template ${t.name} deleted.`);
+            });
           });
         });
       }}>Delete<span className="visually-hidden"> {t.name}</span></button></span>}
     </li>)}</ul>}
     <Alert>{action.error}</Alert>
-    {configure && templates.data && <button className="secondary" onClick={() => { setEditing("new"); }}>New template</button>}
+    {configure && templates.data && templates.data.length > 0 && <button className="secondary" onClick={() => { setEditing("new"); }}>New template</button>}
     {editing && <TemplateForm project={project} template={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
   </section>;
 }

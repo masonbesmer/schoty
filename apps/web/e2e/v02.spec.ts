@@ -26,7 +26,9 @@ test("create an issue from a template (A01)", async ({ page }) => {
   await panel.getByRole("button", { name: "New template" }).click();
   const dialog = page.getByRole("dialog", { name: "New template" });
   await dialog.getByLabel("Template name").fill("Bug report");
-  await dialog.getByLabel("Type").selectOption({ label: "Bug" });
+  // Types are data: a searchable list (Laws of UX: choice overload).
+  await dialog.getByRole("combobox", { name: "Type" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Bug", exact: true }).click();
   await dialog.getByLabel("Priority").selectOption("high");
   await dialog.getByLabel("Issue title").fill("Bug: ");
   await dialog.getByLabel("Due date (days after creation)").fill("2");
@@ -58,7 +60,8 @@ test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
   const panel = page.getByRole("region", { name: "Recurring issues" });
   await panel.getByRole("button", { name: "New recurring issue" }).click();
   const dialog = page.getByRole("dialog", { name: "New recurring issue" });
-  await dialog.getByLabel("Template").selectOption({ label: "Bug report" });
+  await dialog.getByRole("combobox", { name: "Template" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Bug report", exact: true }).click();
   await dialog.getByLabel("Every").fill("2");
   await dialog.getByRole("checkbox", { name: "Mon" }).check();
   await dialog.getByRole("checkbox", { name: "Thu" }).check();

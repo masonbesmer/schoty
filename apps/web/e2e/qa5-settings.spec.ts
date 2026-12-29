@@ -81,6 +81,8 @@ test("P18-014, P19-018: a workflow's new statuses get board columns; the setting
   // The workflow is picked from a searchable list that applies on Enter or a click, and can be undone (BUG-10, SET-06).
   await page.getByRole("combobox", { name: "Workflow for Task" }).click();
   await page.getByRole("listbox").getByRole("option", { name: `Flow ${run} (version 1)` }).click();
+  // The built-in default cannot be chosen again, so leaving it asks first.
+  await page.getByRole("dialog", { name: `Use Flow ${run} for Task?` }).getByRole("button", { name: `Use Flow ${run}` }).click();
   await page.getByRole("button", { name: "Add columns for Legacy and In review" }).click();
   await said("Added columns for Legacy and In review to the board.");
   await go(page, `project=${id}`);
@@ -201,10 +203,12 @@ test("P18-012, P18-013: open transitions ask first, and a draft can be compared 
   await go(page, `settings=workflows&item=${flow}`);
   await page.getByRole("button", { name: "Edit a new draft" }).click();
   const open = page.getByRole("checkbox", { name: /^Open transitions/u });
+  // It changes at once and can be thrown back: the toast says where it applies and offers Undo (Laws of UX: Tesler's law, Flow).
   await open.click();
-  const question = page.getByRole("dialog", { name: "Turn open transitions on?" });
-  await expect(question).toContainText(`Task in ${name}`);
-  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(open).toBeChecked();
+  const toast = page.locator("#toast");
+  await expect(toast).toContainText(`Task in ${name}`);
+  await toast.getByRole("button", { name: "Undo" }).click();
   await expect(open).not.toBeChecked();
   await expect(page.getByText(`Rules for Send to review: Points ${run} is filled in`)).toBeVisible();
   await page.getByText("Compare with version 1, which is in use").click();
@@ -260,10 +264,10 @@ test("P18-007 to P18-009: a field change keeps its form, warns about views, and 
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: `Edit Flag ${run}` }).click();
   await page.getByRole("checkbox", { name: /^Active/u }).uncheck();
-  await page.getByRole("button", { name: "Review and save" }).click();
+  // What it does to saved views is said in the form, by the tick; turning off can be undone, so it is not asked (Laws of UX: Flow, Tesler's law).
   await expect(page.getByText(`“By flag ${run}” groups by it and will show its issues ungrouped until the field is active again.`)).toBeVisible();
-  await page.getByRole("button", { name: "Turn off" }).click();
-  await said(`Flag ${run} saved.`);
+  await page.getByRole("button", { name: "Review and save" }).click();
+  await said(/^Flag \S+ turned off\. To undo/u);
   const filter = encodeURIComponent(JSON.stringify({ kind: "custom-field", id: flag, operator: "eq", value: "true" }));
   await go(page, `project=${id}&tab=issues&filter=${filter}&group=field:${flag}`);
   await expect(page.getByRole("status").filter({ hasText: `Not filtered by Flag ${run} (turned off).` })).toBeVisible();
@@ -286,7 +290,8 @@ test("P19-004, P19-011, P19-012, P19-014, P19-022: the rule editor scrolls with 
   await page.mouse.wheel(0, 200);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(from + 100);
   await page.getByRole("button", { name: "Add delay" }).click();
-  const wait = page.getByRole("spinbutton", { name: "Wait" });
+  // A number typed as people write it ("1,5" too), so a text field (Laws of UX: Postel's law).
+  const wait = page.getByRole("textbox", { name: "Wait" });
   await page.getByLabel("Unit").selectOption({ label: "minutes" });
   await expect(wait).toHaveValue("60");
   await wait.fill("120");
@@ -297,8 +302,11 @@ test("P19-004, P19-011, P19-012, P19-014, P19-022: the rule editor scrolls with 
   await editor.getByLabel(/^Action/u).selectOption({ label: "Send webhook" });
   await editor.getByRole("button", { name: "Save draft" }).click();
   await expect(editor.getByRole("alert")).toContainText("Send webhook (do1): The webhook URL must start with https://");
-  await page.getByLabel("Selected step").selectOption("trigger");
-  await editor.getByLabel(/^When/u).selectOption({ label: "Schedule" });
+  // Steps and the eight triggers are searchable lists (Laws of UX: choice overload).
+  await page.getByRole("combobox", { name: "Selected step" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Trigger", exact: true }).click();
+  await editor.getByRole("combobox", { name: "When" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Schedule", exact: true }).click();
   await editor.getByLabel(/^Repeats/u).selectOption({ label: "Weekly" });
   await expect(editor.getByText(/^Every week on \w{3} at 9:00\sAM \(/u)).toBeVisible();
   await editor.getByLabel("Time zone").fill("Europe/Nowhere");

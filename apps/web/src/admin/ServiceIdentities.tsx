@@ -9,7 +9,7 @@ import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { SkeletonTable } from "../ux/Skeleton.tsx";
 import { fill } from "../ux/remember.ts";
-import { href, navigate, useRoute } from "../route.ts";
+import { follow, href, navigate, useRoute } from "../route.ts";
 import { Tokens, type TokenInput } from "../Tokens.tsx";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
@@ -56,8 +56,9 @@ export function ServiceIdentities() {
           <td>{item.plugin ? "Managed by its plugin" : item.active ? "Active" : "Disabled"}</td>
           {/* A plugin's identity, its state and token belong to the install (ADR 0053): managed under Settings › Plugins. */}
           {item.plugin ? <td><a href={href({ workspace, settings: "plugins" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "plugins" }); }}>Plugins<span className="visually-hidden"> ({item.name})</span></a></td> : <td className="actions">
-            <button className="secondary" aria-current={item.id === route.item ? "true" : undefined}
-              onClick={() => { navigate({ workspace, settings: "service-identities", item: item.id }); focusSoon("identity-tokens-title"); }}>Tokens<span className="visually-hidden"> of {item.name}</span></button>
+            {/* Opening its tokens is following a link (Jakob's law): a new tab works, and the open one is the current page. */}
+            <a className="button secondary" href={href({ workspace, settings: "service-identities", item: item.id })} aria-current={item.id === route.item ? "page" : undefined}
+              onClick={(event) => { if (follow(event, { workspace, settings: "service-identities", item: item.id })) focusSoon("identity-tokens-title"); }}>Tokens<span className="visually-hidden"> of {item.name}</span></a>
             <button className={item.active ? "quiet danger" : "quiet"} disabled={action.busy} onClick={() => {
               const toggle = () => {
                 action.run(async () => {

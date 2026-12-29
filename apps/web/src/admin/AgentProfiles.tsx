@@ -17,6 +17,9 @@ import { TableScroll } from "../Table.tsx";
 import { CompareChoice } from "../ux/Compare.tsx";
 import { FieldGroup } from "../ux/Layout.tsx";
 import { fill } from "../ux/remember.ts";
+import { FormActions } from "../Dialog.tsx";
+import { EmptyState } from "../EmptyState.tsx";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
 
 type ProfileBody = components["schemas"]["AgentProfileUpdate"] & { serviceIdentityId?: string };
 
@@ -52,7 +55,7 @@ export function AgentProfiles() {
     <p className="muted">An agent acts as a service identity through an API token with the agent scope; its project grants decide where it may work.
       Schoty never runs agents: it leases runs to them and records their progress.</p>
     <Alert>{action.error}</Alert>
-    {loading && <PageLoading>Loading agent profiles…</PageLoading>}
+    {loading && <PageLoading shape="table" rows={2}>Loading agent profiles…</PageLoading>}
     {profiles.error && <LoadFailed inline what="The agent profiles" error={profiles.error} busy={profiles.isFetching} onRetry={() => profiles.refetch()} />}
     {!loading && profiles.data && profiles.data.length > 0 && <TableScroll label="Profiles" actions cards="wide"><table className="issues">
       <thead><tr><th scope="col">Agent</th><th scope="col">Service identity</th><th scope="col">Capabilities</th><th scope="col">Concurrency</th>
@@ -80,7 +83,7 @@ export function AgentProfiles() {
         </td>
       </tr>)}</tbody>
     </table></TableScroll>}
-    {!loading && profiles.data?.length === 0 && <p className="muted">No agent profiles yet.</p>}
+    {!loading && profiles.data?.length === 0 && <EmptyState icon="agents" title="No agent profiles yet.">A profile gives a coding agent a name, what it works on, and how far it may go alone. It belongs to a service identity.</EmptyState>}
     {!loading && profiles.data && identities.error && <LoadFailed inline what="The service identities" error={identities.error} busy={identities.isFetching} onRetry={() => identities.refetch()} />}
     {!loading && profiles.data && (editing === undefined
       ? identities.data && <button id="add-profile" type="button" className={free.length === 0 ? "secondary" : undefined} onClick={() => { edit("new"); }} disabled={free.length === 0}>Create agent profile</button>
@@ -111,6 +114,7 @@ function ProfileForm({ profile, identities, repositories, action, onSubmit, onCa
   action: Action; onSubmit: (body: ProfileBody) => void; onCancel: () => void;
 }) {
   const [merge, setMerge] = useState<string>(profile?.mergePolicy ?? "manual");
+  const [identity, setIdentity] = useState("");
   return <Form action={action} submit={(f) => {
     // Commas, semicolons or spaces between them, any case (Postel's law).
     const capabilities = [...new Set(val(f, "capabilities").split(/[\s,;]+/u).map((c) => c.trim().toLowerCase()).filter(Boolean))];
@@ -133,8 +137,9 @@ function ProfileForm({ profile, identities, repositories, action, onSubmit, onCa
     <legend id="profile-form-title">{profile ? `Edit ${profile.displayName}` : "New agent profile"}</legend>
     {/* Three groups of few fields each (chunking, proximity): who the agent is, what it works on, and how far it may go alone. */}
     <FieldGroup legend="Who it is">
-      {!profile && <label className="field"><span>Service identity</span><select name="serviceIdentityId" required>
-        {identities.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>}
+      {/* Identities are data: a searchable list, the first free one picked (choice overload, Parkinson's law). */}
+      {!profile && <label className="field"><span>Service identity</span><SearchSelect name="serviceIdentityId" required value={identity || identities[0]?.id || ""} onChange={setIdentity}
+        options={identities.map((i) => ({ value: i.id, label: i.name }))} /></label>}
       <div className="row">
         <label className="field"><span>Agent name</span><input name="displayName" required maxLength={100} defaultValue={profile?.displayName} {...fill.thingName()} /></label>
         <label className="field"><span>Avatar color</span><input name="avatarColor" type="color" defaultValue={profile?.avatarColor ?? "#336699"} /></label>
@@ -154,7 +159,8 @@ function ProfileForm({ profile, identities, repositories, action, onSubmit, onCa
     </FieldGroup>
     <FieldGroup legend="How far it may go alone" hint="The safe choices are the defaults: a person starts each run and reads each change.">
       <label className="check"><input type="checkbox" name="startApproval" defaultChecked={profile?.startApproval ?? true} /> Runs need a start approval</label>
-      <label className="field"><span>Concurrent runs</span><input name="concurrency" type="number" min={1} max={10} required defaultValue={profile?.concurrency ?? 1} /></label>
+      <label className="field"><span>Concurrent runs</span><input name="concurrency" type="text" inputMode="numeric" data-normalise="number" min={1} max={10} required autoComplete="off" defaultValue={profile?.concurrency ?? 1} aria-describedby="concurrency-hint" />
+        <span id="concurrency-hint" className="hint">1 to 10 runs at the same time.</span></label>
       <CompareChoice legend="Pull requests" name="mergePolicy" value={merge} onChange={setMerge} recommended="manual"
         facts={["A person reads the change before it merges", "Merges once checks pass", "Needs autoMerge in the adapter’s configuration"]}
         options={[
@@ -166,9 +172,6 @@ function ProfileForm({ profile, identities, repositories, action, onSubmit, onCa
     <label className="check"><input type="checkbox" name="enabled" defaultChecked={profile?.enabled ?? true} /> Enabled</label>
     <FormError />
     {/* The one primary at the end, Cancel beside it (Jakob's law). */}
-    <div className="actions">
-      <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-      <button type="submit">{profile ? "Save agent profile" : "Create agent profile"}</button>
-    </div>
+    <FormActions onCancel={onCancel}><button type="submit">{profile ? "Save agent profile" : "Create agent profile"}</button></FormActions>
   </Form>;
 }

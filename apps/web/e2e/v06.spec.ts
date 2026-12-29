@@ -153,7 +153,9 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   // Settings › Projects › Public demo › Public boards.
   await page.goto(`/?workspace=${workspace}&settings=projects`);
   await settled(page);
-  await pressOn(page, page.getByRole("button", { name: "PUB Public demo" }));
+  // Projects to open are links; a project's settings show one group at a time (Laws of UX: Jakob's law, Hick's law).
+  await pressOn(page, page.getByRole("navigation", { name: "Managed projects" }).getByRole("link", { name: "PUB Public demo" }));
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Public boards", exact: true }).click();
   const section = page.getByRole("region", { name: "Public boards" });
   await expect(section.getByText("No public boards yet.")).toBeVisible();
   const form = section.getByRole("group", { name: "New public board" });

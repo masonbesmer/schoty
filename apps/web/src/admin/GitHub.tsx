@@ -16,6 +16,8 @@ import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
 import { Popover } from "../Popover.tsx";
 import { TableScroll } from "../Table.tsx";
+import { FormActions } from "../Dialog.tsx";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
 
 type Connection = components["schemas"]["GitConnection"];
 type Repository = components["schemas"]["GitRepository"];
@@ -38,6 +40,7 @@ export function GitHub() {
   const [kind, setKind] = useState<"pat" | "app">("pat");
   const gitlab = provider === "gitlab";
   const [branching, setBranching] = useState<string>();
+  const [connection, setConnection] = useState("");
   const [created, setCreated] = useState<{ path: string; secret: string; gitlab: boolean }>();
   const connections = useQuery({
     queryKey: key("admin", "git", "connections"),
@@ -71,7 +74,7 @@ export function GitHub() {
       {/* Setting up Git takes three things; until all are done, where it stands and what is next (goal-gradient, Zeigarnik effect). */}
       {!loading && setup < 3 && <Steps label="Connecting Git" steps={["Connect GitHub or GitLab", "Add a repository", "Choose its projects"]} current={setup} />}
       <Alert>{action.error}</Alert>
-      {loading && <PageLoading>Loading Git connections…</PageLoading>}
+      {loading && <PageLoading shape="table" rows={3}>Loading Git connections…</PageLoading>}
       {connections.error && <LoadFailed inline what="The Git connections" error={connections.error} busy={connections.isFetching} onRetry={() => connections.refetch()} />}
       {!loading && (connections.data?.length ?? 0) > 0 && <TableScroll label="Git connections" actions cards><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
@@ -201,12 +204,14 @@ export function GitHub() {
         });
       }}>
         <legend>Add a repository</legend>
-        <label className="field"><span>Connection</span><select name="connection">{connections.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        {/* Connections are data: a searchable list, the last one used first (choice overload, Parkinson's law). */}
+        <label className="field"><span>Connection</span><SearchSelect name="connection" required value={connection || connections.data[0]?.id || ""} onChange={setConnection}
+          recentKey={`recent:git-connections:${workspace}`} options={connections.data.map((c) => ({ value: c.id, label: c.name, hint: c.provider === "gitlab" ? "GitLab" : "GitHub" }))} /></label>
         <label className="field"><span>Repository (owner/name, or group/subgroup/project on GitLab)</span><input name="fullName" required autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby="git-repo-hint" /></label>
         <p id="git-repo-hint" className="hint">Pasting the repository’s address works too.</p>
         <FormError />
         <button type="submit" className="secondary">Add repository</button>
-      </Form> : <p className="muted">Create a connection first.</p>)}
+      </Form> : <p className="muted">A repository is read through a connection. <button type="button" className="link" onClick={() => { focusSoon("git-connection-name"); }}>Create a connection</button> first.</p>)}
       {(repos.data?.length ?? 0) > 0 && <p className="muted">Choose a repository’s projects to link its pull requests and commits to those projects’ issues.</p>}
     </section>}
   </>;
@@ -232,10 +237,8 @@ function Branches({ connection: c, action, onSave, onClose }: {
     <p id={`branch-template-${c.id}`} className="hint">Use <code>{"{key}"}</code>; <code>{"{title}"}</code> and <code>{"{type}"}</code> are optional.</p>
     <FormError />
     {unchanged && <p role="status" className="muted">Nothing to save: you have not changed anything.</p>}
-    <div className="actions">
-      <button type="submit">Save branch settings</button>
-      <button type="button" className="secondary" onClick={onClose}>Cancel</button>
-    </div>
+    {/* Cancel, then the one primary at the end edge (Jakob's law). */}
+    <FormActions onCancel={onClose}><button type="submit">Save branch settings</button></FormActions>
   </Form>;
 }
 
@@ -246,11 +249,17 @@ function MappedProjects({ repository, projects, busy, onChange }: {
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
   const keys = projects.filter((p) => p.mapped).map((p) => p.key).join(", ");
+  // Over seven projects, typing narrows the list; the linked ones come first (choice overload, working memory).
+  const [filter, setFilter] = useState("");
+  const wanted = filter.trim().toLowerCase();
+  const shown = projects.filter((p) => !wanted || `${p.key} ${p.name}`.toLowerCase().includes(wanted)).sort((a, b) => Number(b.mapped) - Number(a.mapped));
   return <>
     <button ref={anchor} type="button" className="secondary" popoverTarget={id}>{keys || "Choose projects…"}<span className="visually-hidden">{keys && ", projects"} for {repository}</span></button>
     <Popover id={id} anchor={anchor} label={`Projects linked to ${repository}`}>
-      {projects.map((p) => <label key={p.id} className="check"><input type="checkbox" aria-label={`Link ${repository} to ${p.name}`} checked={p.mapped} aria-disabled={busy || !p.loaded}
+      {projects.length > 7 && <label className="field"><span>Filter projects</span><input type="search" autoComplete="off" value={filter} onChange={(event) => { setFilter(event.target.value); }} /></label>}
+      {shown.map((p) => <label key={p.id} className="check"><input type="checkbox" aria-label={`Link ${repository} to ${p.name}`} checked={p.mapped} aria-disabled={busy || !p.loaded}
         onChange={(event) => { if (!busy && p.loaded) onChange(p.id, event.target.checked); }} /> <code>{p.key}</code> {p.name}</label>)}
+      {shown.length === 0 && <p className="muted">No project matches “{filter.trim()}”.</p>}
     </Popover>
   </>;
 }

@@ -192,7 +192,9 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   const profiles = page.getByRole("region", { name: "Agent profiles" });
   await profiles.getByRole("button", { name: "Create agent profile" }).click();
   const form = profiles.getByRole("group", { name: "New agent profile" });
-  await form.getByLabel("Service identity").selectOption({ label: "Coding agent" });
+  // Identities are data: a searchable list (Laws of UX: choice overload).
+  await form.getByRole("combobox", { name: "Service identity" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Coding agent", exact: true }).click();
   await form.getByLabel("Agent name").fill("Coder");
   await form.getByLabel("Capabilities (comma-separated)").fill("coding");
   await form.getByLabel("Harness").fill("claude-code");

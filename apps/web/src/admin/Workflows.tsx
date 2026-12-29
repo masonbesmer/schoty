@@ -10,7 +10,9 @@ import { announce } from "../announce.tsx";
 import { changedMeanwhile, useEdits } from "../edits.ts";
 import { Picker } from "../Picker.tsx";
 import { useKept } from "../keep.tsx";
-import { callOff, href, navigate, useRoute } from "../route.ts";
+import { callOff, follow, href, navigate, useRoute } from "../route.ts";
+import { EmptyState } from "../EmptyState.tsx";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
 import { ask } from "../confirm.tsx";
 import { useLeaveGuard } from "../leave.ts";
 import { draftProblems, newStatusId } from "./workflowDraft.ts";
@@ -153,12 +155,11 @@ function PublishedVersion({ id, latest }: { id: string; latest: number }) {
   const fieldName = (field: string) => fields.data?.find((item) => item.id === field)?.definition.name ?? "A field";
   return <section className="panel" aria-labelledby="version-title">
     <h3 id="version-title">Version {shown}{shown === latest ? " (in use)" : ""}</h3>
-    {latest > 1 && <label className="field"><span>Show version</span><select value={shown} onChange={(event) => { setShown(Number(event.target.value)); }}>
-      {Array.from({ length: latest }, (_, index) => latest - index).map((number) =>
-        <option key={number} value={number}>Version {number}{number === latest ? " (in use)" : ""}</option>)}
-    </select></label>}
+    {/* Versions only grow: a searchable list, the one in use first and tagged (choice overload). */}
+    {latest > 1 && <label className="field"><span>Show version</span><SearchSelect value={String(shown)} onChange={(next) => { setShown(Number(next)); }} recommended={String(latest)}
+      options={Array.from({ length: latest }, (_, index) => latest - index).map((number) => ({ value: String(number), label: `Version ${String(number)}`, ...(number === latest && { hint: "in use" }) }))} /></label>}
     {version.error && <LoadFailed inline what={`Version ${String(shown)}`} error={version.error} busy={version.isFetching} onRetry={() => version.refetch()} />}
-    {!def ? !version.error && <Loading>Loading version…</Loading> : <>
+    {!def ? !version.error && <Loading shape="table" rows={5}>Loading version…</Loading> : <>
       <TableScroll label="Statuses of this version"><table className="issues">
         <thead><tr><th scope="col">Status</th><th scope="col">Category</th></tr></thead>
         <tbody>{def.statuses.map((status) => <tr key={status.id}>
@@ -174,6 +175,9 @@ function PublishedVersion({ id, latest }: { id: string; latest: number }) {
     </>}
   </section>;
 }
+
+/** Statuses as choices, under their category's name. */
+const statusOptions = (statuses: Status[]) => statuses.map((status) => ({ value: status.id, label: status.name, group: categories.find((item) => item.id === status.category)?.label }));
 
 function TransitionRow({ edge, statuses, onChange, onRemove }: {
   edge: Transition; statuses: Status[]; onChange: (edge: Transition) => void; onRemove: () => void;
@@ -199,12 +203,9 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
   return <li className="transition">
     <div className="row">
       <label className="field"><span>Transition name</span><input value={edge.name} required maxLength={100} onChange={(event) => { set({ name: event.target.value }); }} /></label>
-      <label className="field"><span>From</span><select aria-label={`From status for ${edge.name}`} value={edge.from} onChange={(event) => { set({ from: event.target.value }); }}>
-        {statuses.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
-      </select></label>
-      <label className="field"><span>To</span><select aria-label={`To status for ${edge.name}`} value={edge.to} onChange={(event) => { set({ to: event.target.value }); }}>
-        {statuses.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
-      </select></label>
+      {/* A workflow's statuses are data and can be many: searchable lists, grouped by category (choice overload, chunking). */}
+      <label className="field"><span>From</span><SearchSelect aria-label={`From status for ${edge.name}`} value={edge.from} onChange={(from) => { set({ from }); }} options={statusOptions(statuses)} /></label>
+      <label className="field"><span>To</span><SearchSelect aria-label={`To status for ${edge.name}`} value={edge.to} onChange={(to) => { set({ to }); }} options={statusOptions(statuses)} /></label>
     </div>
     <details className="folded">
       <summary><NavIcon name="expand" /><span>Rules for {edge.name || "this transition"}<span className="muted">: {ruleText(edge, fieldName) || "none"}</span></span></summary>
@@ -404,11 +405,10 @@ function Publication({ workflow, statuses, live, dirty, onPreview, onPublished }
           const boards = preview.boardMappings.find((item) => item.status === removed.status)?.count ?? 0;
           return <tr key={removed.status}>
             <td>{nameOf(removed.status)}</td><td>{removed.count}</td><td>{boards}</td>
-            <td><select aria-label={`Move issues from ${nameOf(removed.status)} to`} value={mappings[removed.status] ?? ""}
-              onChange={(event) => { setMappings({ ...mappings, [removed.status]: event.target.value }); setStale(true); }}>
-              <option value="">{removed.count > 0 || boards > 0 ? "Choose a status" : "No mapping needed"}</option>
-              {byCategory(statuses).map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
-            </select></td>
+            <td><SearchSelect aria-label={`Move issues from ${nameOf(removed.status)} to`} value={mappings[removed.status] ?? ""}
+              placeholder={removed.count > 0 || boards > 0 ? "Choose a status" : "No mapping needed"}
+              onChange={(to) => { setMappings({ ...mappings, [removed.status]: to }); setStale(true); }}
+              options={statusOptions(byCategory(statuses))} /></td>
             <td>{boards > 0 && <label className="check"><input type="checkbox" checked={disabled.includes(removed.status)} onChange={(event) => {
               setDisabled(event.target.checked ? [...disabled, removed.status] : disabled.filter((item) => item !== removed.status));
               setStale(true);
@@ -487,30 +487,33 @@ function WorkflowDetail({ id, shown, onReady }: { id: string; shown: boolean; on
   const answered = current ? !waits : Boolean(failed);
   useLayoutEffect(() => { if (answered) ready(); }, [answered]);
   if (!shown) return null;
-  if (!current || waits) return failed ?? <PageLoading held>Loading workflow…</PageLoading>;
+  if (!current || waits) return failed ?? <PageLoading held shape="form" rows={6}>Loading workflow…</PageLoading>;
   const publishedRules = hasRules(published.data);
-  /** Says what the switch changes and where before it is thrown: it works in every project at once. */
+  /**
+   * The switch works in every project at once, and can be thrown back: it changes at once, and the toast says where it applies
+   * and offers Undo (Tesler's law, Flow) instead of a question first.
+   */
   const toggleOpen = (openTransitions: boolean) => {
-    action.run(async () => {
-      const uses = (await Promise.all(projects.map(async (project) => {
-        const types = data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", { params: { path: { workspace, project: project.id } } })).items;
-        return { project: project.name, types: types.filter((type) => type.workflow?.workflowId === current.id).map((type) => type.type.settings.name) };
-      }))).filter((use) => use.types.length > 0);
-      const apply = () => {
-        setClosedByPublication(false);
-        action.run(async () => {
-          // Taken in at once: a draft saved before the refetch is not refused for this change.
-          client.setQueryData(key("admin", "workflow", current.id), data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/settings", {
-            params: { path: { workspace, workflow: current.id }, header: { "If-Match": versionTag(current.revision) } }, body: { openTransitions },
-          })));
-          await refresh();
-          announce(`Open transitions are ${openTransitions ? "on" : "off"}.`);
-        });
-      };
-      if (uses.length === 0) { apply(); return; }
-      ask({ title: `Turn open transitions ${openTransitions ? "on" : "off"}?`,
-        detail: `${openTransitions ? "Issues can then move between any statuses." : "Issues can then move only along the workflow’s transitions."} This applies at once to ${uses.map((use) => `${use.types.join(", ")} in ${use.project}`).join("; ")}.`,
-        action: openTransitions ? "Turn on" : "Turn off", tone: "primary" }, apply);
+    const set = (on: boolean, revision: number, undo?: () => void) => {
+      setClosedByPublication(false);
+      action.run(async () => {
+        // Taken in at once: a draft saved before the refetch is not refused for this change.
+        const saved = data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/settings", {
+          params: { path: { workspace, workflow: current.id }, header: { "If-Match": versionTag(revision) } }, body: { openTransitions: on },
+        }));
+        client.setQueryData(key("admin", "workflow", current.id), saved);
+        await refresh();
+        const uses = (await Promise.all(projects.map(async (project) => {
+          const types = data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", { params: { path: { workspace, project: project.id } } })).items;
+          return { project: project.name, types: types.filter((type) => type.workflow?.workflowId === current.id).map((type) => type.type.settings.name) };
+        }))).filter((use) => use.types.length > 0);
+        const where = uses.length > 0 ? ` This applies now to ${uses.map((use) => `${use.types.join(", ")} in ${use.project}`).join("; ")}.` : "";
+        announce(`Open transitions are ${on ? "on: issues can move between any statuses" : "off: issues move only along the transitions"}.${where}`, { undo });
+      });
+    };
+    set(openTransitions, current.revision, () => {
+      void api.GET("/workspaces/{workspace}/workflows/{workflow}", { params: { path: { workspace, workflow: current.id } } })
+        .then((result) => { set(!openTransitions, data(result).revision); });
     });
   };
   return <section aria-labelledby="workflow-title">
@@ -578,11 +581,14 @@ export function Workflows() {
         Canceled), where issues can move between any statuses; it cannot be restricted. To restrict moves, create and publish a
         workflow here, choose it for each issue type in <ProjectsLink />, and turn off its open transitions.</p>
       {workflows.error && <LoadFailed what="The workflows" error={workflows.error} busy={workflows.isFetching} onRetry={() => workflows.refetch()} />}
-      {workflows.isPending && <PageLoading>Loading workflows…</PageLoading>}
-      {workflows.data?.length === 0 && <p className="muted">No workflows yet.</p>}
-      {workflows.data && workflows.data.length > 0 && <nav className="chips" aria-label="Workflows">{workflows.data.map((flow) =>
-        <button key={flow.id} className="secondary" aria-current={flow.id === route.item ? "true" : undefined}
-          onClick={() => { navigate({ workspace, settings: "workflows", item: flow.id }); }}>{flow.name}</button>)}</nav>}
+      {workflows.isPending && <PageLoading shape="list" rows={2}>Loading workflows…</PageLoading>}
+      {workflows.data?.length === 0 && <EmptyState icon="boards" title="No workflows yet.">A workflow is a set of statuses and the moves between them. Name one below; it starts with the usual five statuses.</EmptyState>}
+      {/* Things to open are links (Jakob's law): a new tab works, and the open one is marked as the current page. */}
+      {workflows.data && workflows.data.length > 0 && <nav className="chips" aria-label="Workflows">{workflows.data.map((flow) => {
+        const to = { workspace, settings: "workflows", item: flow.id };
+        return <a key={flow.id} className="button secondary" href={href(to)} aria-current={flow.id === route.item ? "page" : undefined}
+          onClick={(event) => { follow(event, to); }}>{flow.name}</a>;
+      })}</nav>}
       {/* Hidden, not gone: what was typed in it is still there afterwards (REV1-4). */}
       {workflows.data && <Form hidden={Boolean(item)} className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {

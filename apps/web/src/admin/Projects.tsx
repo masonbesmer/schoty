@@ -446,8 +446,8 @@ function Sections({ parts }: { parts: Record<Group, ReactNode> }) {
   const box = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<string[]>([]);
   const [group, setGroup] = useState<Group>("project");
-  // Where to go once the group is drawn: the part's heading.
-  const [target, setTarget] = useState<string>();
+  // Where to go once the group is drawn: the part's heading (a new object for every press, so pressing the same link again goes there again).
+  const [target, setTarget] = useState<{ id: string }>();
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return undefined;
@@ -463,9 +463,8 @@ function Sections({ parts }: { parts: Record<Group, ReactNode> }) {
   }, []);
   useLayoutEffect(() => {
     if (!target) return;
-    setTarget(undefined);
-    focusOn(target);
-    document.getElementById(target)?.scrollIntoView({ block: "start" });
+    focusOn(target.id);
+    document.getElementById(target.id)?.scrollIntoView({ block: "start" });
   }, [target]);
   return <>
     <nav className="section-nav project-parts" aria-label="Project settings">{sections.map(([id, label, items]) => {
@@ -473,7 +472,7 @@ function Sections({ parts }: { parts: Record<Group, ReactNode> }) {
       return here.length > 0 && <span key={id} className="section-nav-group" role="group" aria-label={label} data-current={id === group || undefined}>
         <span className="section-nav-label" aria-hidden="true">{label}</span>
         {here.map(([part, name]) => <a key={part} href={`#${part}`} aria-current={id === group ? "true" : undefined}
-          onClick={(event) => { event.preventDefault(); setGroup(groupOf(part)); setTarget(part); }}>{name}</a>)}
+          onClick={(event) => { event.preventDefault(); setGroup(groupOf(part)); setTarget({ id: part }); }}>{name}</a>)}
       </span>;
     })}</nav>
     <div ref={box}>{sections.map(([id, label]) => <div key={id} className="project-part" role="group" aria-label={label} hidden={id !== group}>{parts[id]}</div>)}</div>

@@ -16,14 +16,26 @@ import { TableScroll } from "../Table.tsx";
 import { LoadMore } from "../LoadMore.tsx";
 import { announce } from "../announce.tsx";
 import { focusAfter } from "../focus.ts";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
+import { zonedInput } from "./zoned.ts";
 
 type Page = components["schemas"]["AuditEventPage"];
 type Filters = { actor?: string; action?: string; targetType?: string; from?: string; to?: string };
 
 const commonTargetTypes = ["issue", "project", "workspace", "workspace_membership", "workspace_invite", "view", "field", "user"];
 
-/** A datetime-local value (in the display time zone, ADR 0095) as an RFC 3339 instant. */
-const instant = (local: string) => local ? fromZonedInput(local) : undefined;
+/** A date and time typed in the display time zone (ADR 0095) as an RFC 3339 instant; undefined when empty, null when not understood. */
+const instant = (typed: string) => {
+  if (!typed.trim()) return undefined;
+  const zoned = zonedInput(typed);
+  return zoned ? fromZonedInput(zoned) : null;
+};
+
+/** Kinds of events by the start of their action names, with plain names for the suggestions (cognitive load). */
+const actionKinds: [string, string][] = [["issue.", "Issues"], ["project.", "Projects"], ["workspace.member", "Members"], ["workspace.invite", "Invitations"],
+  ["workspace.", "Workspace"], ["workflow.", "Workflows"], ["field.", "Fields"], ["plugin.", "Plugins"], ["automation.", "Automations"], ["admin.", "Instance administration"]];
+/** A target type in words ("workspace_membership" → "Workspace membership"). */
+const targetLabel = (type: string) => { const words = type.replace(/_/gu, " "); return words.charAt(0).toUpperCase() + words.slice(1); };
 
 /** A stored name ("project.recurrence_deleted") that takes a new line between its words, not inside one. */
 const Name = ({ text }: { text: string }) => text.split(/(?<=[._])/u).map((part, at) => <Fragment key={at}>{at > 0 && <wbr />}{part}</Fragment>);
@@ -64,7 +76,7 @@ export function AuditLog() {
     setFilterError("");
     setFilters({});
     announce("Filters cleared.");
-    focusAfter(() => { const toggle = document.getElementById("audit-filter-toggle"); return toggle?.offsetParent ? toggle : form.current?.querySelector("select"); });
+    focusAfter(() => { const toggle = document.getElementById("audit-filter-toggle"); return toggle?.offsetParent ? toggle : form.current?.querySelector<HTMLElement>("button.search-select"); });
   };
   const listed = (id: string) => people.some((person) => person.id === id);
   const zone = useTimeZone();
@@ -106,37 +118,42 @@ export function AuditLog() {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const pick = (name: string) => val(fields, name).trim() || undefined;
-      const from = instant(val(fields, "from")), to = instant(val(fields, "to"));
+      const fromText = val(fields, "from"), toText = val(fields, "to");
+      const from = instant(fromText), to = instant(toText);
+      if (from === null || to === null) { setFilterError(`${from === null ? "From" : "Before"} needs a date, like 2026-12-01, 12/1 9:00, yesterday or today 17:00.`); return; }
       // An empty range would only say "No events match." (A03-7).
       if (from && to && from >= to) { setFilterError("From must be earlier than Before."); return; }
       setFilterError("");
       setFilters(Object.fromEntries(Object.entries({
-        // Actions are lower case (ADR 0054); the prefix is matched as typed, so it is lowered here.
-        actor: pick("actor"), action: pick("action")?.toLowerCase(), targetType: pick("targetType"), from, to,
+        // Actions and target types are lower case with "_" (ADR 0054): what is typed is fitted to that ("Project " → "project").
+        actor: pick("actor"), action: pick("action")?.toLowerCase().replace(/\s+/gu, "_"), targetType: pick("targetType")?.toLowerCase().replace(/\s+/gu, "_"), from, to,
       }).filter(([, value]) => value !== undefined)));
     }}>
-      <label className="field"><span>Actor</span><select name="actor" value={actor} onChange={(event) => { setActor(event.target.value); }}>
-        <option value="">Anyone</option>
-        {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
-        {/* Someone no longer listed (a removed member), as the events below show them. */}
-        {[...new Set([...firstOf.keys(), ...actor && !listed(actor) ? [actor] : []])].map((id) => <option key={id} value={id}>{formerName(id)}</option>)}
-      </select></label>
-      <label className="field"><span>Action starts with</span><input name="action" maxLength={100} placeholder="plugin." /></label>
-      <label className="field"><span>Target type (exact)</span><input name="targetType" maxLength={100} list="audit-target-types" placeholder="project" /></label>
-      <datalist id="audit-target-types">{targetTypes.map((type) => <option key={type} value={type} />)}</datalist>
-      <label className="field"><span>From</span><input name="from" type="datetime-local" /></label>
-      <label className="field"><span>Before</span><input name="to" type="datetime-local" /></label>
-      <div className="actions">
-        <button type="submit">Apply filters</button>
+      {/* People are data and can be many: a searchable list, "Anyone" first (choice overload). */}
+      <label className="field"><span>Actor</span><SearchSelect name="actor" value={actor} onChange={setActor} placeholder="Anyone"
+        options={[{ value: "", label: "Anyone" }, ...people.map((person) => ({ value: person.id, label: person.name, group: "People" })),
+          // Someone no longer listed (a removed member), as the events below show them.
+          ...[...new Set([...firstOf.keys(), ...actor && !listed(actor) ? [actor] : []])].map((id) => ({ value: id, label: formerName(id), group: "No longer here" }))]} /></label>
+      {/* Kinds of events by their plain names, and still any start of an action's name typed (paradox of the active user, Postel's law). */}
+      <label className="field"><span>Action starts with</span><input name="action" maxLength={100} list="audit-actions" placeholder="e.g. project" spellCheck={false} autoComplete="off" /></label>
+      <datalist id="audit-actions">{actionKinds.map(([prefix, label]) => <option key={prefix} value={prefix} label={label} />)}</datalist>
+      <label className="field"><span>Target type</span><input name="targetType" maxLength={100} list="audit-target-types" placeholder="e.g. project" spellCheck={false} autoComplete="off" /></label>
+      <datalist id="audit-target-types">{targetTypes.map((type) => <option key={type} value={type} label={targetLabel(type)} />)}</datalist>
+      {/* Dates and times typed as people write them: "yesterday", "12/1 9:00", "2026-12-01 17:30" (Postel's law). */}
+      <label className="field"><span>From</span><input name="from" type="text" autoComplete="off" placeholder="e.g. yesterday or 12/1 9:00" /></label>
+      <label className="field"><span>Before</span><input name="to" type="text" autoComplete="off" placeholder="e.g. today 17:00" /></label>
+      {/* Clear first, the one primary last at the end edge (Jakob's law). */}
+      <div className="actions form-actions">
         {applied > 0 && <button type="button" className="secondary" onClick={clear}>Clear filters</button>}
+        <button type="submit">Apply filters</button>
       </div>
     </form>
-    <p className="muted">Times are in your time zone ({zone}). The action matches its start (<code>project.</code> finds every project event);
-      the target type matches exactly, as listed.</p>
+    <p className="muted">Times are in your time zone ({zone}). An action matches by the start of its name (“project” finds every project event);
+      the target type matches as listed.</p>
     <Alert>{filterError}</Alert>
     {events.error && <LoadFailed what={items.length > 0 ? "More audit events" : "The audit events"} error={events.error} busy={events.isFetching}
       onRetry={() => events.isFetchNextPageError ? events.fetchNextPage() : events.refetch()} />}
-    {waits && !events.error && (stands ? <Loading className="visually-hidden">Loading events…</Loading> : <PageLoading>Loading events…</PageLoading>)}
+    {waits && !events.error && (stands ? <Loading className="visually-hidden">Loading events…</Loading> : <PageLoading shape="table" rows={8}>Loading events…</PageLoading>)}
     <Stays ready={!waits || !stands}>
     {!waits && events.data && items.length === 0 && <p className="muted">{Object.keys(filters).length > 0 ? "No events match these filters. A target type must match exactly." : "No events yet."}</p>}
     {!waits && items.length > 0 && <TableScroll label="Audit events" cards><table className="issues audit">
