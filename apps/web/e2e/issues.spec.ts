@@ -87,10 +87,10 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toBeAttached();
 
   // Trash, then restore from the project trash.
-  // Move to trash is in the issue's "…" menu (ADR 0089).
+  // Move to trash is in the issue's "…" menu (ADR 0089); it happens at once and the toast offers Undo (Laws of UX: Tesler's law).
   await page.getByRole("button", { name: `Actions for ${key}` }).first().click();
-  await page.getByRole("menuitem", { name: "Move to trash…" }).click();
-  await page.getByRole("dialog", { name: `Move to trash: ${key}` }).getByRole("button", { name: "Move to trash" }).click();
+  await page.getByRole("menuitem", { name: "Move to trash", exact: true }).click();
+  await expect(page.locator("#toast-text")).toHaveText(`Moved ${key} to the trash.`);
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toHaveCount(0);
   await openProject(page, "Starter", "Issues");
   await expect(page.getByRole("listitem", { name: /Journey card edited/u })).toHaveCount(0);

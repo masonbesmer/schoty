@@ -152,7 +152,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
       : <EmptyState icon="issues" title="No issues match this view.">Its filter finds nothing right now. Issues show here as soon as they match.</EmptyState>)}
     {drawn && items.length > 0 && <IssueRows layout="table" severalProjects={projects.length > 1} issues={items} {...listShape(view.display)}
       closed={folds ? ["backlog", "done", "canceled"] : undefined} label={view.name} blocked={blocked} partial={results.hasNextPage} />}
-    {drawn && <LoadMore query={results} rows=".issue-rows .row-title > a" />}
+    {drawn && <LoadMore query={results} rows=".issue-rows .row-title > a" left={Math.min(100, Math.max(0, total - items.length))} />}
     </Stays>
     {editing && <ViewSharing view={view} onClose={() => { setEditing(false); }} />}
   </section>;

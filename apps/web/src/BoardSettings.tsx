@@ -6,6 +6,7 @@ import { Dialog, DialogActions } from "./Dialog.tsx";
 import { cardFieldsOf, rowColumns, type Column } from "./display.ts";
 import { CardFieldChoices, ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { api, data, message, versionTag } from "./api.ts";
+import { announce } from "./announce.tsx";
 import { focusAfter, nextRow } from "./focus.ts";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
 import { may } from "./may.ts";
@@ -99,6 +100,11 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
           const next = nextRow(event.currentTarget, "li", "input");
           setColumns(columns.filter((item) => item.key !== column.key));
           focusAfter(next, "add-column");
+          // Nothing is saved yet, and a slip is put right with Undo, which puts the column back where it was (Tesler's law, Flow).
+          announce(`Removed the column ${column.name || "without a name"}. Save columns to keep it so.`, { undo: () => {
+            setColumns((now) => now.some((item) => item.key === column.key) ? now : [...now.slice(0, at), column, ...now.slice(at)]);
+            requestAnimationFrame(() => { document.getElementById(`column-${column.key}`)?.focus(); });
+          } });
         }}>Remove<span className="visually-hidden"> {column.name}</span></button>
       </li>)}</ol>
       <button type="button" className="secondary" id="add-column" onClick={() => {

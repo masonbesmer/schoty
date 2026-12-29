@@ -527,13 +527,13 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: "Open in new tab" })).toBeFocused();
   await owner.keyboard.press("End");
-  await expect(menu.getByRole("menuitem", { name: "Move to trash…" })).toBeFocused();
+  await expect(menu.getByRole("menuitem", { name: "Move to trash", exact: true })).toBeFocused();
   await owner.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: "Open", exact: true })).toBeFocused();
   await owner.keyboard.press("ArrowUp");
-  await expect(menu.getByRole("menuitem", { name: "Move to trash…" })).toBeFocused();
+  await expect(menu.getByRole("menuitem", { name: "Move to trash", exact: true })).toBeFocused();
   expect(await menu.getByRole("menuitem").allTextContents()).toEqual(["Open", "Open in new tab", "Change status…", "Priority…", "Assignees…", "Labels…",
-    "Milestone…", "Start date…", "Due date…", "Select", "Copy key", "Copy link", "Download as Markdown", "Set parent…", "Add relation…", "Attach files…", "Move to project…", "Move to trash…"]);
+    "Milestone…", "Start date…", "Due date…", "Select", "Copy key", "Copy link", "Download as Markdown", "Set parent…", "Add relation…", "Attach files…", "Move to project…", "Move to trash"]);
   await noViolations(owner, "row action menu");
   await owner.keyboard.press("Escape");
   await expect(menu).toBeHidden();
@@ -664,12 +664,13 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   const header = owner.locator(".issue-head");
   await header.getByRole("button", { name: `Actions for ${trashed.key}` }).click();
   await noViolations(owner, "issue header menu");
-  await owner.getByRole("menuitem", { name: "Move to trash…" }).click();
-  const confirm = owner.getByRole("dialog", { name: `Move to trash: ${trashed.key}` });
-  await expect(confirm).toContainText(`Move ${trashed.key} “Menu trash ${run}” to the trash?`);
-  await confirm.getByRole("button", { name: "Move to trash" }).click();
-  await expect(confirm).toBeHidden();
-  expect((await owner.request.get(`/api/v4/workspaces/${workspace}/issues/${trashed.id}`)).status()).toBe(404);
+  // No confirmation: the trash keeps it, and the toast's Undo brings it back (Laws of UX: Tesler's law, Flow).
+  await owner.getByRole("menuitem", { name: "Move to trash", exact: true }).click();
+  await expect(owner.locator("#toast-text")).toHaveText(`Moved ${trashed.key} to the trash.`);
+  await expect.poll(async () => (await owner.request.get(`/api/v4/workspaces/${workspace}/issues/${trashed.id}`)).status()).toBe(404);
+  await owner.locator("#toast-action").click();
+  await expect(owner.locator("#toast-text")).toHaveText(`Restored ${trashed.key}.`);
+  expect((await owner.request.get(`/api/v4/workspaces/${workspace}/issues/${trashed.id}`)).status()).toBe(200);
 
   // Touch screens: the "…" button and every menu item are 44px targets.
   const parentless = await createIssue(core, `Menu touch ${run}`);
@@ -1465,23 +1466,22 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(nav.getByText("My work", { exact: true })).toBeVisible();
 
-  // Bulk trash asks in an app dialog: Cancel changes nothing and returns focus; the action button trashes.
+  // Bulk trash asks nothing: the issues go at once, and the toast's Undo restores both (Laws of UX: Tesler's law).
   const doomed = [await createIssue(core, `Doomed one ${run}`), await createIssue(core, `Doomed two ${run}`)];
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   for (const issue of doomed) await owner.getByRole("checkbox", { name: `Select ${issue.key}` }).check();
-  const trash = owner.getByRole("button", { name: "Move to trash", exact: true });
-  await trash.click();
-  const ask = owner.getByRole("dialog", { name: "Move 2 issues to the trash?" });
-  await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
-  await noViolations(owner, "confirmation dialog");
-  await ask.getByRole("button", { name: "Cancel" }).click();
-  await expect(ask).toHaveCount(0);
-  await expect(trash).toBeFocused();
-  await expect(owner.getByRole("link", { name: `Doomed one ${run}` })).toBeVisible();
-  await trash.click();
-  await ask.getByRole("button", { name: "Move to trash" }).click();
+  await owner.getByRole("button", { name: "Move to trash", exact: true }).click();
+  await expect(owner.locator("#toast-text")).toHaveText("Moved 2 issues to the trash.");
   await expect(owner.getByRole("link", { name: `Doomed one ${run}` })).toHaveCount(0);
   await expect(owner.getByRole("link", { name: `Doomed two ${run}` })).toHaveCount(0);
+  await noViolations(owner, "trash toast with Undo");
+  await owner.locator("#toast-action").click();
+  await expect(owner.locator("#toast-text")).toHaveText("Restored 2 of 2 issues.");
+  await expect(owner.getByRole("link", { name: `Doomed one ${run}` })).toBeVisible();
+  await owner.getByRole("checkbox", { name: `Select ${doomed[0]?.key ?? ""}` }).check();
+  await owner.getByRole("checkbox", { name: `Select ${doomed[1]?.key ?? ""}` }).check();
+  await owner.getByRole("button", { name: "Move to trash", exact: true }).click();
+  await expect(owner.getByRole("link", { name: `Doomed one ${run}` })).toHaveCount(0);
 
   // An issue opened from My work, search or the inbox closes back to that page, not to its project.
   const close = async (page: Page, heading: string, expected: Record<string, string>) => {

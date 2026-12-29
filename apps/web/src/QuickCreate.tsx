@@ -3,7 +3,12 @@ import { announce } from "./announce.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { Form, FormError, useAction } from "./forms.tsx";
-import { statusName, typeName, useProjectTypes, useRefresh, useScope, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
+import type { components } from "@schoty/sdk";
+import { chipsFromParam, ME, UNASSIGNED, type Chip } from "./filters.ts";
+import { priorities, priorityLabel, statusName, typeName, useProjectTypes, useRefresh, useScope, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
+import { useRoute } from "./route.ts";
+
+type IssueCreate = components["schemas"]["IssueCreate"];
 import { usePreference } from "./prefs.ts";
 import { creatableTypes, pastedTitles, pasteLimit, startingType, statusFor, titleLimit } from "./quickCreate.ts";
 import { ruleReasons } from "./rules.ts";
@@ -13,9 +18,9 @@ import { ruleReasons } from "./rules.ts";
  * open transitions, else the shortest run of defined transitions whose rules pass, which enters Done and Canceled only at
  * its end. Without a route the issue stays where it was made. Returns the issue and, when it did not get there, why.
  */
-async function createIn(workspace: string, project: Project, title: string, type: string, target: WorkflowStatus) {
+async function createIn(workspace: string, project: Project, title: string, type: string, target: WorkflowStatus, extra: Prefill = {}) {
   let issue = data(await api.POST("/workspaces/{workspace}/issues", {
-    params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } }, body: { projectId: project.id, title, type },
+    params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } }, body: { projectId: project.id, title, type, ...extra },
   }));
   const go = async (move: { toStatus: string } | { transitionId: string }) => {
     issue = data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
@@ -37,6 +42,36 @@ async function createIn(workspace: string, project: Project, title: string, type
   } catch (error) {
     return { issue, stopped: `it can’t go on to ${target.name}: ${message(error)}` };
   }
+}
+
+/** What a new issue takes from the filter in effect, so it does not vanish from the list it was typed into (Tesler's law). */
+type Prefill = Pick<IssueCreate, "priority" | "assigneeIds" | "labelIds" | "milestoneId">;
+
+/**
+ * The values of the filter in effect that one new issue can take: a single priority, assignee ("Me" is the reader), label or
+ * milestone chip. With them `said` names them for the composer's hint. Chips of several values say nothing about which to take.
+ */
+function usePrefill(): { prefill: Prefill; said: string[] } {
+  const { user } = useScope();
+  const route = useRoute();
+  const chips = chipsFromParam(route.filter);
+  const one = (field: Chip["field"]) => { const chip = chips.find((item) => item.field === field); return chip?.values.length === 1 ? chip.values[0] : undefined; };
+  const priority = one("priority");
+  const assignee = one("assignee");
+  const label = one("label");
+  const milestone = one("milestone");
+  const prefill: Prefill = {
+    ...(priority && (priorities as readonly string[]).includes(priority) && { priority: priority as Issue["priority"] }),
+    ...(assignee && assignee !== UNASSIGNED && { assigneeIds: [assignee === ME ? user : assignee] }),
+    ...(label && { labelIds: [label] }),
+    ...(milestone && { milestoneId: milestone }),
+  };
+  const said = [
+    prefill.priority && `priority ${priorityLabel[prefill.priority] ?? prefill.priority}`,
+    prefill.assigneeIds && (assignee === ME ? "assigned to you" : "the filter’s assignee"),
+    prefill.labelIds && "the filter’s label", prefill.milestoneId && "the filter’s milestone",
+  ].filter((item): item is string => Boolean(item));
+  return { prefill, said };
 }
 
 /** Lines pasted into the title, waiting for the choice between one issue a line and one title. */
@@ -75,8 +110,16 @@ export function QuickCreate({ project, target, label, onClose, onCreated }: {
     input.current?.focus();
   });
 
+  const { prefill, said } = usePrefill();
   const make = async (name: string) => {
-    const made = await createIn(workspace, project, name, type, statusFor(types, type, target));
+    let made;
+    try { made = await createIn(workspace, project, name, type, statusFor(types, type, target), prefill); } catch (error) {
+      // What the filter asked for may not fit this project (a label of another one): the issue is made without it, and the
+      // message says so, rather than refusing the title (Tesler's law).
+      if (said.length === 0) throw error;
+      made = await createIn(workspace, project, name, type, statusFor(types, type, target));
+      made = { ...made, stopped: `${made.stopped ? `${made.stopped} ` : ""}It was made without ${said.join(", ")}: ${message(error)}` };
+    }
     onCreated?.(made.issue);
     return made;
   };
@@ -151,6 +194,8 @@ export function QuickCreate({ project, target, label, onClose, onCreated }: {
         <button type="button" className="secondary" disabled={action.busy} onClick={() => { asOne(pasted); }}>Paste as one title</button>
       </div>}
       {refused && !pasted && <button type="button" className="secondary quick-create-full" onClick={() => { setFull(title); }}>Open full form</button>}
+      {/* What the new issue takes from the filter in effect is said, so nothing about it surprises (mental model). */}
+      {said.length > 0 && !pasted && <p className="hint quick-create-hint">Enter adds it with {said.join(", ")}, as the filter asks.</p>}
       <FormError />
     </Form>
     {full !== undefined && <CreateIssue project={project} type={type} title={full} returnFocus={() => input.current}

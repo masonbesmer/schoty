@@ -81,9 +81,13 @@ test("Import CSV: a file that cannot work is refused before the preview, in word
     await expect(preview).toBeDisabled();
   };
   await refused("", /This file is empty/u);
-  await refused(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d]), /not UTF-8 text/u);
-  await refused("Title;Priority\nOne;high\n", /separated by semicolons/u);
+  await refused(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d]), /not CSV text/u);
   await expect(page.getByRole("region", { name: "Column mapping" })).toHaveCount(0);
+  // Postel's law: a semicolon-separated file (Excel's "CSV" in many locales) is read, and says how.
+  await input.setInputFiles(file("x.csv", "Title;Priority\nOne;high\n"));
+  await expect(page.getByText(/Read as semicolon-separated/u)).toBeVisible();
+  await expect(page.getByLabel("Import column Priority as")).toHaveValue("priority");
+  await expect(preview).toBeEnabled();
   await refused("Title,Title\nOne,Two\n", /2 columns named “Title”/u);
   // What only the server sees is in words too.
   await input.setInputFiles(file("x.csv", "Title,Priority\nOne\n"));

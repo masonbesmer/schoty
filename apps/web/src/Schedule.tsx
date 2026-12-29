@@ -21,7 +21,7 @@ import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import { formatDay, formatDayRange } from "./time.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 import { cut, tip } from "./tooltip.ts";
-import { PageLoading } from "./loading.tsx";
+import { SkeletonList, SkeletonTable } from "./ux/Skeleton.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { useMedia } from "./swipe.ts";
@@ -392,7 +392,8 @@ export function Calendar({ view }: { view: SavedView }) {
         touch="Tap a day’s number to list its issues below and change their dates." />}
     {s && <ScheduleFlags schedule={s} />}
     {schedule.error && <LoadFailed what="The calendar" error={schedule.error} busy={schedule.isFetching} onRetry={() => schedule.refetch()} />}
-    {!s && !schedule.error && <PageLoading>Loading calendar…</PageLoading>}
+    {/* A month's grid of days while it loads (Doherty threshold): the calendar lands where its outline stood. */}
+    {!s && !schedule.error && (narrow ? <SkeletonList label="Loading calendar…" rows={6} /> : <SkeletonTable label="Loading calendar…" columns={7} rows={5} />)}
     {reschedule.status}
     {/* Nothing of the period is drawn before its issues are known: an empty month would claim there are none (R05-1, R05-9). */}
     {s && (narrow ? agendaEmpty
@@ -581,7 +582,7 @@ export function Timeline({ view }: { view: SavedView }) {
       touch="Tap a bar to change its dates, or drag it to move the issue." />
     {s && <ScheduleFlags schedule={s} />}
     {schedule.error && <LoadFailed what="The timeline" error={schedule.error} busy={schedule.isFetching} onRetry={() => schedule.refetch()} />}
-    {!s && !schedule.error && <PageLoading>Loading timeline…</PageLoading>}
+    {!s && !schedule.error && <SkeletonList label="Loading timeline…" rows={6} />}
     {reschedule.status}
     {s && rows.length === 0 && <EmptyState icon="today" title="No dated issues in this period." className={stale.trim() || undefined}
       action={(today < wanted.from || today > wanted.to) && <button type="button" className="secondary" onClick={(event) => {

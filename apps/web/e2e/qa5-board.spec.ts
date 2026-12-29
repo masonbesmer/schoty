@@ -448,9 +448,10 @@ test("Review: a parent and its sub-issue go to the trash together", async ({ pag
   await go(page, "tab=issues");
   const bar = page.getByRole("region", { name: "Bulk edit" });
   for (const item of [parent, child]) await row(page, item).getByRole("checkbox").check();
+  // No confirmation (Laws of UX: Tesler's law): the toast offers Undo instead.
   await bar.getByRole("button", { name: "Move to trash" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Move to trash" }).click();
-  await expect(page.locator("#toast")).toHaveText("Moved 2 issues to the trash.");
+  await expect(page.locator("#toast-text")).toHaveText("Moved 2 issues to the trash.");
+  await expect(page.locator("#toast-action")).toHaveText("Undo");
 });
 
 test("Review: renaming a list view keeps the columns it draws", async ({ page }) => {

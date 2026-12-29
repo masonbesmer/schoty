@@ -493,3 +493,32 @@ html:has(.issue-list[data-layout="table"] > .row-table-head) { scroll-padding-bl
   .issue-list[data-layout="table"]:not([data-selecting]) :is(.issue-row, .group-head) > .row-check, .issue-list .row-gutter { display: none; }
   .issue-list[data-layout="table"][data-moves] .row-move, .issue-list[data-layout="table"][data-moves] .row-check ~ .row-move { margin-inline-start: 0; }
 }
+
+/* ── Laws of UX ── */
+/* Sub-issues right under their parent, indented, with a guide line from the parent down to them (uniform connectedness). */
+.issue-list .issue-row[data-depth] > .row-main { position: relative; padding-inline-start: calc(var(--depth, 1) * 1.25rem); }
+.issue-list .issue-row[data-depth] > .row-main::before { content: ""; position: absolute; inset-block: -.625rem 50%; inset-inline-start: calc(var(--depth, 1) * 1.25rem - .875rem);
+  inline-size: .5rem; border-inline-start: 1px solid var(--line-hover); border-block-end: 1px solid var(--line-hover); border-end-start-radius: var(--radius-sm); pointer-events: none; }
+@media (forced-colors: active) { .issue-list .issue-row[data-depth] > .row-main::before { border-color: CanvasText; } }
+
+/* The bulk bar's changes by how often they are used (Hick's law): the three daily ones in a row, Move to trash at its end, apart;
+   the rarer ones in "More changes" under them. */
+.bulk-bar:not(.bulk-dock) fieldset.row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gap-field) var(--gap-group); }
+.bulk-bar .bulk-main { display: grid; flex: 1 1 30rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; gap: var(--gap-field); }
+.bulk-bar .bulk-trash { flex: none; }
+.bulk-bar .bulk-more { flex: 1 1 100%; order: 3; }
+.bulk-bar .bulk-more > summary { display: inline-flex; align-items: center; min-block-size: var(--target); cursor: pointer; font-weight: 500; }
+.bulk-bar .bulk-more-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; gap: var(--gap-field); padding-block-start: var(--gap-label); }
+.dialog.bulk-sheet :is(.bulk-main, .bulk-more) { grid-column: 1 / -1; }
+.dialog.bulk-sheet .bulk-main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem 1rem; }
+.dialog.bulk-sheet .bulk-more-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); align-items: end; gap: .75rem 1rem; padding-block-start: var(--gap-label); }
+
+/* The sort in effect, beside the filters, with a way to take it off (working memory). */
+.filter-bar .sort-chip { flex: none; }
+/* Quick filters used every day (Pareto): one press each, pressed state by a ring and a check, not colour alone. */
+.filter-bar .quick-filter[aria-pressed="true"] { box-shadow: var(--current-ring); color: var(--ink); }
+.filter-bar .quick-filter[aria-pressed="true"]::before { content: "✓ " / ""; }
+.filter-pop .filter-search { margin-block-end: var(--gap-label); }
+.filter-pop .filter-heading { margin: var(--gap-label) 0 0; color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+.filter-pop .filter-heading:first-child { margin-block-start: 0; }
+.filter-value .filter-day { margin: var(--gap-label) 0 0; }

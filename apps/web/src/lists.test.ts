@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { childrenFirst, readPages } from "./lists.ts";
+import { childrenFirst, nested, parentsFirst, readPages } from "./lists.ts";
 
 /** A sorted list served two at a time, the cursor being the last item read. */
 const server = (items: number[]) => async (cursor: string | undefined) => {
@@ -25,4 +25,15 @@ describe("pages read again", () => {
 it("puts every sub-issue before its parent, whatever the order they were picked in", () => {
   const issues = [{ id: "epic" }, { id: "task", parentId: "epic" }, { id: "alone", parentId: "elsewhere" }, { id: "sub", parentId: "task" }];
   expect(childrenFirst(issues).map((issue) => issue.id)).toEqual(["sub", "task", "epic", "alone"]);
+});
+
+it("restores parents before their sub-issues", () => {
+  const issues = [{ id: "sub", parentId: "task" }, { id: "task", parentId: "epic" }, { id: "epic" }];
+  expect(parentsFirst(issues).map((issue) => issue.id)).toEqual(["epic", "task", "sub"]);
+});
+
+it("puts each sub-issue under its parent in the same list and keeps the list's order otherwise", () => {
+  const issues = [{ id: "a" }, { id: "a2", parentId: "a" }, { id: "b" }, { id: "a1", parentId: "a" }, { id: "x", parentId: "gone" }, { id: "a11", parentId: "a1" }];
+  expect(nested(issues).map(({ issue, depth }) => `${issue.id}:${String(depth)}`)).toEqual(["a:0", "a2:1", "a1:1", "a11:2", "b:0", "x:0"]);
+  expect(nested([{ id: "p", parentId: "q" }, { id: "q", parentId: "p" }]).map(({ issue }) => issue.id)).toEqual(["p", "q"]);
 });

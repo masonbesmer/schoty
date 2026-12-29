@@ -16,7 +16,10 @@ import type { Option } from "./Picker.tsx";
 import { Picker } from "./Picker.tsx";
 import { currentRoute, navigate, useRoute } from "./route.ts";
 import { useScrollEdges } from "./Table.tsx";
-import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.ts";
+import { formatDateTime, formatDay, fromZonedInput, toZonedInput, today } from "./time.ts";
+import { parseDate, parseNumber } from "./ux/forgiving.ts";
+import { useRecent } from "./ux/remember.ts";
+import { tip } from "./tooltip.ts";
 
 type Input = "values" | "date" | "datetime" | "number" | "text" | "url";
 /** A field the bar can filter on, with the values the reader may see. */
@@ -155,6 +158,12 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string>();
   const errorId = useId();
+  const dayId = useId();
+  // Postel's law: a date is typed in any common way ("tomorrow", "fri", "+3d", "12/31", "Dec 31"), a number with commas or
+  // spaces, an address with spaces around it; what is sent stays strict (YYYY-MM-DD, a plain number, the address).
+  const day = spec.input === "date" && value.trim() ? parseDate(value, today()) : undefined;
+  const strict = (raw: string) => spec.input === "date" ? parseDate(raw, today())
+    : spec.input === "number" ? (() => { const number = parseNumber(raw); return number === undefined ? raw : String(number); })() : raw;
   const apply = () => {
     const raw = value.trim();
     if (!raw) {
@@ -162,11 +171,17 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
       input.current?.focus();
       return;
     }
-    const invalid = invalidValue(spec.input, raw);
+    const sent = strict(raw);
+    if (sent === undefined) {
+      setProblem("Could not read that date. Try 2026-12-31, 12/31, tomorrow, fri or +3d.");
+      input.current?.focus();
+      return;
+    }
+    const invalid = invalidValue(spec.input, sent);
     setProblem(invalid);
     if (invalid) return;
     ref.current?.closest<HTMLElement>("[popover]")?.hidePopover();
-    onApply({ ...chip, operator, values: [spec.input === "datetime" ? fromZonedInput(raw) ?? raw : raw] });
+    onApply({ ...chip, operator, values: [spec.input === "datetime" ? fromZonedInput(sent) ?? sent : sent] });
   };
   return <div ref={ref} className="filter-value">
     {spec.operators.length > 1 && <label className="field"><span>Condition</span>
@@ -176,10 +191,12 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
     <label className="field"><span>{spec.label}</span>
       <input ref={input} value={value} onChange={(event) => { setValue(event.target.value); setProblem(undefined); }}
         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); apply(); } }}
-        type={spec.input === "date" ? "date" : spec.input === "datetime" ? "datetime-local" : "text"}
+        type={spec.input === "datetime" ? "datetime-local" : "text"} autoComplete="off" spellCheck={false}
         inputMode={spec.input === "number" ? "decimal" : spec.input === "url" ? "url" : undefined} maxLength={4096}
-        placeholder={spec.input === "url" ? "https://…" : undefined}
-        aria-invalid={problem ? true : undefined} aria-describedby={problem ? errorId : undefined} /></label>
+        placeholder={spec.input === "url" ? "https://…" : spec.input === "date" ? "tomorrow, fri, +3d, 12/31…" : undefined}
+        aria-invalid={problem ? true : undefined} aria-describedby={[problem && errorId, spec.input === "date" && dayId].filter(Boolean).join(" ") || undefined} /></label>
+    {/* The day the typed words mean, before it is taken (recognition over recall). */}
+    {spec.input === "date" && <p id={dayId} className="hint filter-day" aria-live="polite">{day ? formatDay(day, { dateStyle: "full" }) : "Type a date or a word: today, tomorrow, fri, next week, +3d, 12/31."}</p>}
     {problem && <p id={errorId} className="field-error" role="alert">{problem}</p>}
     <div className="actions dialog-actions"><button type="button" onClick={apply}>Apply</button></div>
   </div>;
@@ -246,9 +263,16 @@ type BarProps = {
   chips: Chip[]; onChange: (chips: Chip[]) => void; base: IssueFilter | undefined; projects: string[]; epics?: string | undefined;
   /** A saved view's own filter, shown as fixed chips before the reader's own, so whoever opens the view sees what it filters on (A17-14 e). */
   saved?: IssueFilter | undefined; children?: ReactNode;
+  /** The order the reader chose, when it is not the page's own: shown as a chip with its ×, so it is never forgotten (working memory). */
+  sort?: { label: string; clear: () => void } | undefined;
 };
 
-function Bar({ chips, onChange, base, saved, projects, epics, children }: BarProps) {
+/** The fields people filter by every day come first, the rest under "More fields" (Pareto principle, Hick's law). */
+const daily: ChipField[] = ["status", "assignee", "priority", "label"];
+const later: ChipField[] = ["due-date", "type", "milestone", "epic", "start-date"];
+const rank = (field: ChipField) => { const at = [...daily, ...later].indexOf(field); return at < 0 ? 99 : at; };
+
+function Bar({ chips, onChange, base, saved, projects, epics, children, sort }: BarProps) {
   const own = savedFilter(saved);
   // Options are loaded once filters are wanted (the Filter button is pointed at, focused or used), not on every page load:
   // across many projects that is four requests a project (A14-4). Chips that are shown need those of their own fields.
@@ -278,7 +302,7 @@ function Bar({ chips, onChange, base, saved, projects, epics, children }: BarPro
     return ok;
   };
   const replace = (at: number, chip: Chip) => {
-    if (chip.values.length > 0) { change(chips.map((c, i) => i === at ? chip : c)); return; }
+    if (chip.values.length > 0) { if (change(chips.map((c, i) => i === at ? chip : c))) remembers(chip); return; }
     change(chips.filter((_, i) => i !== at));
     add.current?.focus();
   };
@@ -289,10 +313,46 @@ function Bar({ chips, onChange, base, saved, projects, epics, children }: BarPro
   const item = draft && { chip: draft, at: undefined, key: chipKeys([...chips, draft]).at(-1) };
   const committed = chips.map((chip, at) => ({ chip, at, key: keys[at] }));
   const items = item?.chip.field === "epic" ? [item, ...committed] : [...committed, ...(item ? [item] : [])];
-  const offered = specs.filter((spec) => spec.field !== "epic" || !chips.some((chip) => chip.field === "epic"));
-  const offer = (spec: Spec) => <button key={`${spec.field}:${spec.id ?? ""}`} type="button" className="quiet"
+  const offered = specs.filter((spec) => spec.field !== "epic" || !chips.some((chip) => chip.field === "epic")).toSorted((a, b) => rank(a.field) - rank(b.field));
+  // The filters added lately, offered first in "Add a filter" (choice overload: recent and suggested first).
+  const [recent, remember] = useRecent("recent:filters", 4);
+  const [search, setSearch] = useState("");
+  const remembered = recent.flatMap((text) => {
+    try {
+      const chip = JSON.parse(text) as Chip;
+      const spec = specOf(specs, chip);
+      const now = chips.find((item) => item.field === chip.field && item.id === chip.id);
+      const already = now !== undefined && chip.values.every((value) => now.values.includes(value));
+      return spec && named(spec, chip) && chip.values.length > 0 && !already && (chip.field !== "epic" || epics) ? [{ chip, spec, text: summary(spec, chip) }] : [];
+    } catch { return []; }
+  });
+  const reuse = (chip: Chip) => {
+    menu.current?.closest<HTMLElement>("[popover]")?.hidePopover();
+    const at = chips.findIndex((item) => item.field === chip.field && item.id === chip.id && specOf(specs, item)?.input === "values");
+    const next = at >= 0 ? chips.map((item, index) => index === at ? { ...item, values: [...new Set([...item.values, ...chip.values])].slice(0, MAX_VALUES) } : item) : [...chips, chip];
+    if (change(next)) add.current?.focus();
+  };
+  const remembers = (chip: Chip) => { if (chip.values.length > 0) remember(JSON.stringify(chip)); };
+  // "Assigned to me", the filter used most, is one press (Pareto principle); where the page lists only one's own issues it has none.
+  const assignee = chips.findIndex((chip) => chip.field === "assignee");
+  const mine = assignee >= 0 && (chips[assignee]?.values.includes(ME) ?? false);
+  const toggleMine = () => {
+    const current = chips[assignee];
+    const next = !current ? [...chips, { field: "assignee" as const, values: [ME] }]
+      : chips.flatMap((chip, at) => {
+        if (at !== assignee) return [chip];
+        const values = mine ? chip.values.filter((value) => value !== ME) : [...chip.values, ME].slice(0, MAX_VALUES);
+        return values.length > 0 ? [{ ...chip, values }] : [];
+      });
+    change(next);
+  };
+  const quick = base?.kind !== "assigned-to-me";
+  const needle = search.trim().toLowerCase();
+  const matches = (spec: Spec) => !needle || spec.label.toLowerCase().includes(needle);
+  const offer = (spec: Spec) => <button key={`${spec.field}:${spec.id ?? ""}`} type="button" className="quiet" hidden={!matches(spec) || undefined}
     onClick={() => {
       menu.current?.closest<HTMLElement>("[popover]")?.hidePopover();
+      setSearch("");
       // A field that already has a value chip opens that chip, so a second status (or label, …) is one more value
       // matched with OR, not a second chip that every issue must also match (A06-8).
       const existing = spec.input === "values" ? chips.findIndex((chip) => chip.field === spec.field && chip.id === spec.id) : -1;
@@ -323,6 +383,7 @@ function Bar({ chips, onChange, base, saved, projects, epics, children }: BarPro
         ? <ChipItem key={key} spec={specOf(specs, chip)} chip={chip} open="popover" fallback={add} onClosed={() => { setDraft(undefined); }}
           onChange={(next) => {
             if (next.values.length === 0 || !change([...chips, next])) return;
+            remembers(next);
             setDraft(undefined);
             setOpening(key);
           }}
@@ -332,13 +393,32 @@ function Bar({ chips, onChange, base, saved, projects, epics, children }: BarPro
           open={opening !== key ? undefined : specOf(specs, chip)?.input === "values" ? "popover" : "focus"} onClosed={() => { setOpening(undefined); }}
           onChange={(next) => { replace(at, next); }} onRemove={() => { change(chips.filter((_, i) => i !== at)); add.current?.focus(); }} />)}
     </ul>
-    <button ref={add} type="button" className="filter-add" popoverTarget={`${id}-fields`} onPointerEnter={want} onFocus={want} onClick={want} disabled={full || chips.length >= MAX_VALUES}><FilterIcon />Filter</button>
-    <Popover id={`${id}-fields`} anchor={add} label="Add a filter" className="filter-pop">
+    <button ref={add} type="button" className="filter-add" popoverTarget={`${id}-fields`} onPointerEnter={want} onFocus={want} onClick={want} disabled={full || chips.length >= MAX_VALUES}
+      {...tip("Add a filter: pick a field, then its values")}><FilterIcon />Filter</button>
+    {/* Progressive: a field first, then its values (Hick's law). Recent filters first, the daily fields next, the rest under
+        "More fields"; a search field once there are more than seven to scan (choice overload). */}
+    <Popover id={`${id}-fields`} anchor={add} label="Add a filter" className="filter-pop" onClosed={() => { setSearch(""); }}>
       <div ref={menu} className="filter-fields">
-        {offered.filter((spec) => spec.field !== "custom-field").map(offer)}
-        {custom.length > 0 && <div role="group" aria-labelledby={`${id}-custom`}><p id={`${id}-custom`}>Custom fields</p>{custom.map(offer)}</div>}
+        {offered.length > 7 && <input type="search" className="filter-search" aria-label="Find a field" placeholder="Find a field…" autoComplete="off" spellCheck={false}
+          value={search} onChange={(event) => { setSearch(event.target.value); }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            menu.current?.querySelector<HTMLButtonElement>("button:not([hidden])")?.click();
+          }} />}
+        {!needle && remembered.length > 0 && <div role="group" aria-labelledby={`${id}-recent`}><p id={`${id}-recent`} className="filter-heading">Recent</p>
+          {remembered.map((item) => <button key={item.text} type="button" className="quiet" onClick={() => { reuse(item.chip); }}>{item.text}</button>)}</div>}
+        <div role="group" aria-labelledby={`${id}-daily`}><p id={`${id}-daily`} className="filter-heading" hidden={Boolean(needle) || undefined}>Most used</p>
+          {offered.filter((spec) => daily.includes(spec.field)).map(offer)}</div>
+        <div role="group" aria-labelledby={`${id}-more`}><p id={`${id}-more`} className="filter-heading" hidden={Boolean(needle) || undefined}>More fields</p>
+          {offered.filter((spec) => spec.field !== "custom-field" && !daily.includes(spec.field)).map(offer)}</div>
+        {custom.length > 0 && <div role="group" aria-labelledby={`${id}-custom`}><p id={`${id}-custom`} className="filter-heading" hidden={Boolean(needle) || undefined}>Custom fields</p>{custom.map(offer)}</div>}
+        {needle && !offered.some(matches) && <p className="hint" role="status">No field matches “{search.trim()}”.</p>}
       </div>
     </Popover>
+    {quick && <button type="button" className="quiet quick-filter" aria-pressed={mine} onClick={toggleMine} {...tip(mine ? "Show everyone’s issues" : "Show only issues assigned to you")}>Assigned to me</button>}
+    {sort && <span className="chip sort-chip"><span className="chip-text">Sort: {sort.label}</span>
+      <button type="button" className="quiet chip-remove" aria-label={`Remove sort ${sort.label}`} onClick={sort.clear}>×</button></span>}
     {chips.length > 0 && <button type="button" className="quiet" onClick={() => { change([]); add.current?.focus(); }}>Clear filters</button>}
     {off.length > 0 && <p className="hint" role="status">Not filtered by {off.join(" or ")}. Remove the filter to hide this note.</p>}
     {full && <p className="hint" role="status">That is as many filters as one view can take. Remove one to add another.</p>}

@@ -1,8 +1,13 @@
 import type { components } from "@schoty/sdk";
 import { infiniteQueryOptions, notifyManager, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
+import { NavIcon } from "@schoty/design-tokens";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { LoadMore } from "./LoadMore.tsx";
+import { QuickCreate } from "./QuickCreate.tsx";
+import { Progress } from "./ux/Progress.tsx";
+import { flashChanged } from "./ux/changed.ts";
 import { APIError, api, data, message, pages, problemCode, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { Alert, Checklist, Form, FormError, useAction } from "./forms.tsx";
@@ -16,7 +21,7 @@ import { CardAssignee, CardButtons } from "./CardButtons.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { SubIssuesIcon } from "./icons/board.tsx";
 import { ExportHint, SaveAsView, copyColumns } from "./SaveView.tsx";
-import { categoryRank, isLate, projectOfView, useAssignableOf, useDirectory, useKey, useLabelsOf, useMilestonesOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, useUnnamed, statusName as nameOfStatus, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { categoryRank, isLate, projectOfView, useAssignableOf, useDirectory, useKey, useLabelsOf, useMilestonesOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, useUnnamed, statusName as nameOfStatus, workflowStatus, type Issue, type Project, type SavedView, type WorkflowStatus } from "./issues.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
@@ -131,6 +136,14 @@ function Card({ issue, column, columns, order, manual, fields, mark, saving, onD
     { label: "Move…", first: touch, run: () => { setChoosing(true); } },
   ] : []);
   const self = useRef<HTMLLIElement>(null);
+  // A card that changes under the reader (someone else's edit read live, or a value set from its buttons) is cued for a moment
+  // (selective attention: change blindness); the first drawing never is.
+  const seen = useRef(issue.version);
+  useLayoutEffect(() => {
+    if (seen.current === issue.version) return;
+    seen.current = issue.version;
+    flashChanged(self.current);
+  }, [issue.version]);
   const siblings = order[column] ?? [];
   const index = siblings.findIndex((item) => item.id === issue.id);
   const columnIndex = columns.findIndex((item) => item.id === column);
@@ -188,12 +201,13 @@ function Card({ issue, column, columns, order, manual, fields, mark, saving, onD
     </div>
     <span className="card-title" aria-hidden="true">{issue.title}</span>
     <CardButtons issue={issue} editable={editable} priority={show("priority")} milestone={show("milestone")} dates={show("dates")} late={isLate(issue, status)}>
-      {show("children") && children && children.total > 0 && <span className="card-button card-children read-only" {...tip("Sub-issues done")}>
-        <SubIssuesIcon />{children.done}/{children.total}<span className="visually-hidden"> sub-issues done</span></span>}
       {show("blocked") && issue.blocked && <BlockedBadge />}
     </CardButtons>
     {show("labels") && labelNames.length > 0 && <span className="card-labels"><span className="visually-hidden">Labels: </span>
       {labelNames.map((label, at) => <span key={at} className="card-label"><Dot name={label} />{label}</span>)}</span>}
+    {/* A parent's sub-issues as a bar and "3 of 8 done" (goal-gradient effect, Zeigarnik effect), last before the foot. */}
+    {show("children") && children && children.total > 0 && <div className="card-progress"><SubIssuesIcon />
+      <Progress compact done={children.done} total={children.total} label={`Sub-issues of ${issue.key}`} /></div>}
     <div className="card-foot">
       <Checklist checklist={issue.checklist} />
       <span className="card-actions">{menu.trigger}</span>
@@ -289,7 +303,10 @@ type ColumnProps = { column: string; columns: Column[]; name: string; order: Ord
   drag: Drag | undefined; onDrag: (drag: Drag | undefined) => void;
   onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void;
   /** Reports the column's count and category to the phone board's column strip (undefined once the column is gone). */
-  onHead: (column: string, head: Head | undefined) => void };
+  onHead: (column: string, head: Head | undefined) => void;
+  /** Where a new issue typed into a column goes (its project and the column's status), for those who may add one there. */
+  adderOf?: ((column: string) => Adder | undefined) | undefined };
+type Adder = { project: Project; target: WorkflowStatus };
 
 function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
   const cards = useInfiniteQuery(useCardsRead()(view, props.column));
@@ -301,9 +318,21 @@ function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
     more: cards.hasNextPage ? () => cards.fetchNextPage() : undefined }} />;
 }
 
-function BoardColumn({ column, columns, name, order, manual, fields, ready, moving, drag, onDrag, onLoaded, onMove, onHead, cards }: ColumnProps & { cards: Cards }) {
+function BoardColumn({ column, columns, name, order, manual, fields, ready, moving, drag, onDrag, onLoaded, onMove, onHead, adderOf, cards }: ColumnProps & { cards: Cards }) {
   const { items, total } = cards;
   const failed = Boolean(cards.failed);
+  // A new issue is typed where the attention is: under the column's head, or at the foot of a long column (Fitts's law). The
+  // composer is title-only and stays open for the next one (Parkinson's law); Escape gives focus back to the button that opened it.
+  const adder = adderOf?.(column);
+  const [adding, setAdding] = useState<"head" | "foot">();
+  const headAdd = useRef<HTMLButtonElement>(null);
+  const footAdd = useRef<HTMLButtonElement>(null);
+  const composer = adding && adder && <QuickCreate project={adder.project} target={adder.target} label={name} onClose={(escaped) => {
+    const from = adding === "foot" ? footAdd : headAdd;
+    flushSync(() => { setAdding(undefined); });
+    if (escaped) from.current?.focus();
+  }} />;
+  const left = total === undefined ? 0 : Math.max(0, total - items.length);
   // Before the paint, so a key pressed as soon as a moved card stands here finds it among its new neighbours.
   useLayoutEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
   // Where the dragged card would land, while it is over this column.
@@ -352,12 +381,18 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
     onDragEnter={hover} onDragOver={hover}
     // Passing onto a card inside the column is not leaving it.
     onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(undefined); }} onDrop={drop}>
-    {/* The 40px header (ADR 0091; drawn as a quiet lane header by ADR 0133): icon, name, count. */}
-    <h3 id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
-      {status && <StatusIcon category={status.category} />}<span className="column-name">{name}</span>
-      {total === undefined && failed ? <span className="visually-hidden"> not loaded</span>
-        : <span className="count"><span className="visually-hidden">{" "}</span>{total ?? "…"}{total !== undefined && <span className="visually-hidden"> {total === 1 ? "card" : "cards"}</span>}</span>}
-    </h3>
+    {/* The 40px header (ADR 0091; drawn as a quiet lane header by ADR 0133): icon, name, count, and the column's "+" beside it,
+        outside the heading so that the column keeps its name. */}
+    <div className="column-top">
+      <h3 id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
+        {status && <StatusIcon category={status.category} />}<span className="column-name">{name}</span>
+        {total === undefined && failed ? <span className="visually-hidden"> not loaded</span>
+          : <span className="count"><span className="visually-hidden">{" "}</span>{total ?? "…"}{total !== undefined && <span className="visually-hidden"> {total === 1 ? "card" : "cards"}</span>}</span>}
+      </h3>
+      {adder && <button ref={headAdd} type="button" className="quiet icon-only column-add" data-opens-composer="" aria-expanded={adding === "head"} {...tip(`New issue in ${name}`)}
+        onClick={() => { setAdding(adding === "head" ? undefined : "head"); }}><NavIcon name="plus" /><span className="visually-hidden">New issue in {name}</span></button>}
+    </div>
+    {adding === "head" && composer}
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
     {cards.failed && <LoadFailed inline what="These cards" error={cards.failed.error} onRetry={cards.failed.retry} busy={cards.failed.busy} />}
     <ol className="cards">{ready && items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
@@ -365,12 +400,14 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
     {/* An empty lane says so, so an empty board reads as "nothing here yet", not as a page that failed to load (IA-05). */}
     {(total === undefined || (!ready && total > 0)) && !failed && <SkeletonCards count={5} />}
     {total === 0 && !failed && <p className="column-empty">No issues</p>}
-    {/* Focus goes on to the first card it loaded, since the button may be gone by then. */}
+    {/* Focus goes on to the first card it loaded, since the button may be gone by then. It says how many are left (Zeigarnik). */}
     {cards.more && <button type="button" className="secondary" data-load-more onClick={(event) => {
       const lane = event.currentTarget.closest(".column"), loaded = items.length;
       const next = focusNext(() => lane?.querySelectorAll(".cards .card-link")[loaded]);
       void cards.more?.().then(next);
-    }}>Load more</button>}
+    }}>{left > 0 ? `Show ${String(Math.min(100, left))} more` : "Load more"}<span className="visually-hidden"> in {name}</span></button>}
+    {adder && (adding === "foot" ? composer : <button ref={footAdd} type="button" className="quiet column-foot-add" data-opens-composer=""
+      onClick={() => { setAdding("foot"); }}><NavIcon name="plus" />Add issue<span className="visually-hidden"> to {name}</span></button>)}
   </section>;
 }
 
@@ -575,6 +612,14 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     if (!document.activeElement || document.activeElement === document.body) (document.getElementById(`col-${last.column}`) ?? area.current).focus();
   }
 
+  /** Whether a column is a Done lane: its statuses are all of the done category. */
+  const doneCategory = (id: string) => heads[id]?.category === "done";
+  /** The toast of a move, with its Undo; the board's own status (below the header) is what screen readers hear. */
+  const toast = (text: string, undo: () => void) => { announce(text, { undo, seen: true }); };
+  /** This render's `move` and card order, for an Undo pressed later. */
+  const latest = useRef<{ move: (next: Pending) => void; order: Order }>({ move: () => undefined, order: {} });
+  useLayoutEffect(() => { latest.current = { move, order }; });
+
   function move(next: Pending) {
     const list = columns.data?.columns ?? [];
     const target = list.find((item) => item.id === next.column)?.name ?? "column";
@@ -588,7 +633,14 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     void action.run(async () => {
       waiting.current = "the last move is still being saved";
       const at = from ? (order[from] ?? []).findIndex((item) => item.id === next.issue.id) : -1;
-      if (from) setMoving({ card: next.issue, column: from, place: { previousId: order[from]?.[at - 1]?.id, nextId: order[from]?.[at + 1]?.id } });
+      // Where it was, for Undo.
+      const was = from ? { column: from, previousId: order[from]?.[at - 1]?.id, nextId: order[from]?.[at + 1]?.id } : undefined;
+      // Optimistic (Doherty threshold): the card stands in its new place at once, marked as saving, and goes back if the move is
+      // refused. A keyboard move keeps focus on it there.
+      if (from) {
+        refocus.current = next.focus ? next.issue.id : undefined;
+        setMoving({ card: next.issue, column: next.column, place: { previousId: next.previousId, nextId: next.nextId } });
+      }
       // A transition or blocker prompt changed nothing, so the board is not read again for it.
       let asked = false;
       let stale = false;
@@ -618,6 +670,19 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
         setAnnouncement(from === next.column && place > 0 ? `Moved ${next.issue.key} to position ${String(place)} of ${String(lane[0]?.total ?? place)} in ${target}.`
           : `Moved ${next.issue.key} to ${target}.`);
         if (next.focus || next.leaves) unread.current.set(card.id, { name: card.key, column: answer.columnId, target });
+        // Seen too, with Undo instead of a confirmation (Tesler's law, Flow); a move into a Done column is a completion, said
+        // as one and cued on the card (peak-end rule). The board's own status above says it to screen readers.
+        if (was && was.column !== answer.columnId) {
+          const done = doneCategory(answer.columnId);
+          // Run later, with the board as it is then: the card's place and version have changed since.
+          const undo = () => {
+            const now = latest.current.order;
+            const issue = Object.values(now).flat().find((item) => item.id === card.id) ?? card;
+            latest.current.move({ issue, column: was.column, previousId: was.previousId, nextId: was.nextId, focus: true });
+          };
+          toast(done ? `${card.key} is done.` : `Moved ${card.key} to ${target}.`, undo);
+          if (done) requestAnimationFrame(() => { flashChanged(area.current?.querySelector(`[data-issue="${card.id}"]`)); });
+        }
       } catch (error) {
         setMoving(undefined);
         const code = problemCode(error);
@@ -672,6 +737,16 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   const on = useOnScreen();
   const ready = settled.names && (on || cardsHere);
   const canAdd = firstProject ? projectForAdd?.capabilities.mutateIssues : writable.length > 0;
+  // A column's "+" and "Add issue" create in the column's own status of the board's project (its Task type's, else the first
+  // its mapping names), so the new card lands where it was typed (Tesler's law). Boards of several projects keep New issue only.
+  const addTypes = useProjectTypes(canAdd ? addTo?.id : undefined).data;
+  const adderOf = (id: string): Adder | undefined => {
+    if (!canAdd || !addTo || !addTypes || id === UNMAPPED) return undefined;
+    const own = board?.columns.find((item) => item.id === id)?.mappings.filter((item) => item.projectId === addTo.id) ?? [];
+    const mapping = own.find((item) => item.type === "task" && item.default) ?? own.find((item) => item.type === "task") ?? own[0];
+    const target = mapping && workflowStatus(addTypes, mapping);
+    return target ? { project: addTo, target } : undefined;
+  };
   // Why cards cannot be reordered. A saved sort is part of the view, so it is said above the columns; what the reader
   // filters or sorts by now is said on the line under them, so that choosing a filter does not push the board down (R04b-7).
   // The view says it before the columns answer, so the line does not arrive late in front of the other note.
@@ -680,6 +755,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     ? filter && sort ? "Filtered and sorted: clear the filters and choose Board order to reorder cards." : filter ? "Filtered: clear the filters to reorder cards." : "Sorted: choose Board order to reorder cards."
     : undefined;
   const filters = <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects} epics={project}
+    sort={sortKey && view.query ? { label: sortLabel[sortKey], clear: () => { navigate({ ...route, sort: undefined }, true); } } : undefined}
     unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
     {/* The Epic chip is the `epic=` link, not part of the view's filter, so it is never saved into the view. */}
     <SaveToView view={view} chips={usable.filter((chip) => chip.field !== "epic")} />
@@ -721,7 +797,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {/* The page's primary action, on every board and at every width (ADR 0133, RSP-01). On a project's default board a new
         issue starts in the backlog, which the board leaves out; the "Created … in …" note then offers Move to board (A17-17). */}
     {/* Only where the reader may create issues: a project viewer or guest commenter gets none (A03-1). */}
-    {canAdd && <button type="button" className="head-primary" onClick={() => { setEditing("issue"); }}>New issue</button>}
+    {canAdd && <button type="button" className="head-primary" {...tip("Create an issue", "C")} onClick={() => { setEditing("issue"); }}>New issue</button>}
   </>;
   const projectPage = readable.find((item) => item.id === project);
   return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap" {...useStill(waits)}>
@@ -752,10 +828,11 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
       onScroll={(event) => { if (event.currentTarget.checkVisibility()) scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
       style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(workspace, view)}")` } as CSSProperties : undefined}>
-      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} ready={ready} moving={moving} drag={drag} onDrag={setDrag} onMove={move} onLoaded={loaded} onHead={head} /> : <>
+      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} ready={ready} moving={moving} drag={drag} onDrag={setDrag} onMove={move} onLoaded={loaded} onHead={head}
+        adderOf={adderOf} /> : <>
         {board.columns.map((column) => <LiveColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
           order={order} manual={board.manualRank} fields={fields} ready={ready} moving={moving} drag={drag} onDrag={setDrag} onMove={move}
-          onLoaded={loaded} onHead={head} />)}
+          onLoaded={loaded} onHead={head} adderOf={adderOf} />)}
         {board.unmappedCount > 0 && <LiveColumn view={view.id} column={UNMAPPED} columns={board.columns} name="Unmapped" order={order}
           manual={false} fields={fields} ready={ready} moving={moving} drag={drag} onDrag={setDrag} onMove={move}
           onLoaded={loaded} onHead={head} />}
@@ -764,7 +841,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {queried && filtered.data && <p className="muted board-foot">
       <span role="status">Showing {shown} of {filtered.data.pages[0]?.total ?? shown} matching issues.</span>{" "}
       {queriedNote && <span>{queriedNote}</span>}{" "}
-      <LoadMore query={filtered} rows=".board .card-link" />
+      <LoadMore query={filtered} rows=".board .card-link" left={Math.min(100, Math.max(0, (filtered.data.pages[0]?.total ?? shown) - shown))} />
     </p>}
     </Stays>
     {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} target={board?.columns.find((item) => item.id === pending.column)?.name} onClose={() => { setPending(undefined); }}

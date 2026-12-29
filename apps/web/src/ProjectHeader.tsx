@@ -113,12 +113,15 @@ export function ProjectHeader({ project, current, tools, actions, children }: {
     place={<span className="view-page-name" id={`tab-${current}`}>{pageLabel[current]}</span>}>{children}</ViewHead>;
 }
 
-/** A 32px icon button at the header's right that opens a popover, which ends at the button's end edge. */
+/**
+ * A button at the header's right that opens a popover, which ends at the button's end edge. Its icon is not one everybody
+ * knows, so where there is room it says its name beside it (Hick's law); narrower, it is a 36px icon with the name as tooltip.
+ */
 export function HeadButton({ label, icon, children, wide = false }: { label: string; icon: ReactNode; children: ReactNode; wide?: boolean }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   return <>
-    <button ref={button} type="button" className="head-button" data-tooltip={label} aria-label={label} popoverTarget={`${id}-pop`}>{icon}</button>
+    <button ref={button} type="button" className="head-button" data-tooltip={label} aria-label={label} popoverTarget={`${id}-pop`}>{icon}<span className="head-button-text" aria-hidden="true">{label}</span></button>
     <Popover id={`${id}-pop`} anchor={button} align="end" label={label} className={`head-pop${wide ? " wide" : ""}`}>{children}</Popover>
   </>;
 }

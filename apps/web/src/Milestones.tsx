@@ -19,7 +19,9 @@ import { ProjectHeader, ReadOnlyNote } from "./ProjectHeader.tsx";
 import { tip } from "./tooltip.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 import { href, navigate, type Route } from "./route.ts";
-import { Loading, PageLoading } from "./loading.tsx";
+import { Loading } from "./loading.tsx";
+import { SkeletonList } from "./ux/Skeleton.tsx";
+import { Marker } from "./ux/Marker.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import "./css/lists.css";
@@ -78,9 +80,11 @@ function MilestoneForm({ project, milestone: opened, onClose }: { project: Proje
     <Form key={milestone?.version} id={id} action={action} submit={(f) => { save(f); }}>
       <label className="field"><span>Milestone name</span><input name="name" required maxLength={100} defaultValue={milestone?.name} data-autofocus /></label>
       <div className="row">
-        <label className="field"><span>Start date</span><input name="startDate" type="date" max={MAX_DAY} defaultValue={milestone?.startDate} /></label>
-        <label className="field"><span>Target date</span><input name="targetDate" type="date" max={MAX_DAY} defaultValue={milestone?.targetDate} /></label>
+        {/* Typed in any common way ("next fri", "12/31", "+2w") and sent as YYYY-MM-DD (Postel's law). */}
+        <label className="field"><span>Start date</span><input name="startDate" type="text" data-normalise="date" autoComplete="off" spellCheck={false} placeholder="e.g. next mon" defaultValue={milestone?.startDate} /></label>
+        <label className="field"><span>Target date</span><input name="targetDate" type="text" data-normalise="date" autoComplete="off" spellCheck={false} placeholder="e.g. 12/31 or +6w" defaultValue={milestone?.targetDate} /></label>
       </div>
+      <p className="hint">Dates as 2026-12-31, 12/31, next fri or +6w; up to {formatDay(MAX_DAY)}.</p>
       <label className="field"><span>Description</span><textarea name="description" rows={3} maxLength={5000} defaultValue={milestone?.description} /></label>
       <ReleaseNotesField value={milestone?.releaseNotes} />
       <FormError />
@@ -245,14 +249,18 @@ export function Milestones({ project, page = false }: { project: Project; page?:
       <div className="milestone-head">
         <p className="milestone-name"><a href={href(issuesOf(m))} {...tip(`Show issues in ${m.releaseName ?? m.name}`)}
           onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}><span className="visually-hidden">Issues in </span>{m.releaseName ?? m.name}</a>
-          {m.releaseName && m.releaseName !== m.name && <span className="muted"> ({m.name})</span>}</p>
+          {m.releaseName && m.releaseName !== m.name && <span className="muted"> ({m.name})</span>}
+          {/* Finished work not yet released stays in view until it is (Zeigarnik effect); its row offers Release…. */}
+          {live && total > 0 && done + canceled === total && <> <Marker tone="attention">Ready to release</Marker></>}</p>
         <p className="milestone-when">{m.releasedAt ? `Released ${formatDay(dayIn(m.releasedAt))}`
           : m.state === "closed" ? "Closed"
           : m.startDate && m.targetDate ? formatDayRange(m.startDate, m.targetDate, { month: "short", day: "numeric", year: "numeric" })
           : m.targetDate ? `Due ${formatDay(m.targetDate)}` : m.startDate ? `Starts ${formatDay(m.startDate)}` : "No dates"}</p>
       </div>
       <div className="milestone-progress">
-        <div className="milestone-track" aria-hidden="true">
+        {/* How far it is (goal-gradient effect): done and canceled issues out of all, as a bar with its values, and in words beside it. */}
+        <div className="milestone-track" role="progressbar" aria-label={`Progress of ${m.releaseName ?? m.name}`} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done + canceled}
+          aria-valuetext={total === 0 ? "No issues" : `${String(done)} of ${String(total)} done${canceled > 0 ? `, ${String(canceled)} canceled` : ""}${when ? `; ${when.text}` : ""}`}>
           <span className="milestone-parts">
             <span className="milestone-done" style={{ inlineSize: share(done) }} />
             <span className="milestone-canceled" style={{ inlineSize: share(canceled) }} />
@@ -280,7 +288,9 @@ export function Milestones({ project, page = false }: { project: Project; page?:
           <button className="quiet milestone-more" onClick={() => { setEditing(m); }}>Edit<span className="visually-hidden"> {m.name}</span></button>
           <button className="quiet danger milestone-more" disabled={action.busy} onClick={(event) => {
             const next = nextRow(event.currentTarget, "li", ".milestone-name a");
-            ask({ title: `Delete ${m.name}?`, detail: "Its issues stay and lose the milestone.", action: "Delete" }, () => {
+            // Not undoable (a deleted milestone cannot be restored), so it asks, naming what goes and for how many issues (cognitive bias).
+            ask({ title: `Delete ${m.name}?`, object: fullName(m),
+              detail: `${total === 0 ? "It has no issues." : `Its ${total === 1 ? "issue stays" : `${String(total)} issues stay`} and ${total === 1 ? "loses" : "lose"} the milestone.`} A deleted milestone can’t be restored.`, action: "Delete" }, () => {
               action.run(async () => {
                 check(await api.DELETE("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
                   params: { path: { workspace, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } } }));
@@ -303,7 +313,8 @@ export function Milestones({ project, page = false }: { project: Project; page?:
     {/* On the project's Milestones page the header names it: the heading stays for screen readers, one level under the project. */}
     {page ? <h2 id="milestones-title" className="visually-hidden">Milestones</h2> : <h3 id="milestones-title">Milestones</h3>}
     <Alert>{action.error}</Alert>
-    {milestones.isPending && (page ? <PageLoading>Loading milestones…</PageLoading> : <Loading>Loading milestones…</Loading>)}
+    {/* Shaped like the rows that come (Doherty threshold): no jump when they land. */}
+    {milestones.isPending && <SkeletonList label="Loading milestones…" rows={page ? 4 : 2} tall />}
     {milestones.error && !milestones.data && <LoadFailed inline={!page} what="The milestones" error={milestones.error} busy={milestones.isFetching} onRetry={() => milestones.refetch()} />}
     {/* In Settings the panel has its own New milestone button, right under this. */}
     {milestones.data?.length === 0 && <EmptyState icon="milestones" title="No milestones yet."

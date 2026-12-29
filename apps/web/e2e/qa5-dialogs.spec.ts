@@ -322,6 +322,8 @@ const footer = (layer: Locator) => layer.evaluate((element) => {
 test("ADR 0196: a dialog, a confirmation and a popover's form end with Cancel and then the action, at the right", async ({ page }) => {
   await signIn(page);
   const item = await issue(page, `Footers ${run}`, { dueDate: "2027-01-08" });
+  // Only an issue with sub-issues asks before the trash (the rest go at once, with Undo): detaching them is not undone.
+  await issue(page, `Footers child ${run}`, { parentId: item.id });
   for (const viewport of [wide, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     await page.goto(`/?workspace=${workspace}&project=${project}&tab=milestones`);
@@ -330,12 +332,12 @@ test("ADR 0196: a dialog, a confirmation and a popover's form end with Cancel an
 
     await page.goto(`/?workspace=${workspace}&project=${project}&issue=${item.key}`);
     await page.getByRole("button", { name: `Actions for ${item.key}`, exact: true }).click();
-    await page.getByRole("menuitem", { name: "Move to trash…", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Move to trash", exact: true }).click();
     const sure = page.getByRole("dialog", { name: `Move to trash: ${item.key}` });
-    expect(await footer(sure)).toMatchObject({ drawn: ["Cancel", "Move to trash"], tabbed: ["Cancel", "Move to trash"], right: true });
+    expect(await footer(sure)).toMatchObject({ drawn: ["Cancel", "Detach sub-issues and trash"], tabbed: ["Cancel", "Detach sub-issues and trash"], right: true });
     await expect(sure.getByRole("button", { name: "Cancel" })).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(sure.getByRole("button", { name: "Move to trash" })).toBeFocused();
+    await expect(sure.getByRole("button", { name: "Detach sub-issues and trash" })).toBeFocused();
     await sure.getByRole("button", { name: "Cancel" }).click();
 
     // What is neither, Clear, stands at the left, away from Save.

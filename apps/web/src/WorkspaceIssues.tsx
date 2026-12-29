@@ -76,7 +76,8 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
           </select>
         </label>
       </ViewOptions>}>
-      {!none && <><FilterBar chips={chips} onChange={setChips} base={base} projects={projects.map((item) => item.id)} />
+      {!none && <><FilterBar chips={chips} onChange={setChips} base={base} projects={projects.map((item) => item.id)}
+        sort={route.sort && parseSort(route.sort) ? { label: sortLabel[sortKey], clear: () => { navigate({ ...route, sort: undefined }, true); } } : undefined} />
       <Stays ready={!waiting || !stands}>{drawn && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}</Stays>
       <ModeSwitch mode={mode} /></>}
     </ViewHead>
@@ -94,7 +95,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
       : mine ? <EmptyState icon="my-issues" title="Nothing is assigned to you.">Issues assigned to you in any project show here.</EmptyState>
       : <EmptyState icon="all-issues" title="No issues yet.">The issues of every project you can open show here.</EmptyState>)}
     {drawn && items.length > 0 && <IssueRows layout="table" severalProjects={projects.length > 1} issues={items} grouping="status" categories label={title} partial={issues.hasNextPage} />}
-    {drawn && <LoadMore query={issues} rows=".issue-rows .row-title > a" />}
+    {drawn && <LoadMore query={issues} rows=".issue-rows .row-title > a" left={Math.min(50, Math.max(0, total - items.length))} />}
     </Stays>
   </section>;
 }

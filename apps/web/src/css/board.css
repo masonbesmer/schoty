@@ -338,7 +338,7 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
    buttons take; the head keeps their room (::after), so a long parent's or status' name ends before them. A card that names
    its status and its parent has a full head and keeps the last row. */
 @media (hover: hover) and (pointer: fine) {
-  .board .card:not(:has(> .card-labels, > .card-foot .checklist, > .card-buttons > :is(.card-button, .blocked):not(.empty, .priority-none), > .card-head > .card-status ~ .card-parent)) {
+  .board .card:not(:has(> .card-labels, > .card-progress, > .card-foot .checklist, > .card-buttons > :is(.card-button, .blocked):not(.empty, .priority-none), > .card-head > .card-status ~ .card-parent)) {
     --head-end: calc(12 * var(--px)); --head-unset: 0px; --unset-end: calc(var(--head-end) + var(--target) + 2 * var(--px));
     &:has(> .card-head > .card-assignee) { --head-end: calc(40 * var(--px)); }
     &:has(> .card-head > .card-assignee > .more) { --head-end: calc(60 * var(--px)); }
@@ -536,3 +536,50 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .board-empty h2 { font-size: var(--text-base); }
 .board-empty .plan-empty { padding: 0; }
 .board-empty select { inline-size: auto; max-inline-size: 20rem; }
+
+/* ── Laws of UX (Fitts's law, Parkinson's law, goal-gradient effect, Hick's law) ── */
+/* View options and Card properties say their names beside their icons where the header has room. */
+.view-head .head-button .head-button-text { display: none; }
+@media (min-width: 1280px) {
+  .view-head .head-button { display: inline-flex; align-items: center; gap: calc(6 * var(--px)); inline-size: auto; padding-inline: calc(8 * var(--px)) calc(10 * var(--px)); }
+  .view-head .head-button .head-button-text { display: inline; font-size: var(--text-sm); font-weight: 500; white-space: nowrap; }
+}
+/* Every card button is a whole target on a mouse too (32px; 44px on touch above): its drawing stays 24px, an invisible box
+   around it takes the press, and buttons stand 8px apart, so no press lands on the wrong one. */
+@media (pointer: fine) {
+  .board .card-buttons { gap: calc(var(--target) - 24 * var(--px)) calc(8 * var(--px)); }
+  .board button.card-button::after { content: ""; position: absolute; inset-block: calc((24 * var(--px) - var(--target)) / 2); inset-inline: calc(-4 * var(--px)); }
+  .board button.card-button.icon-only::after, .board .card-buttons > button:is(.card-button.empty, .card-button.priority-none)::after { inset-inline: calc((24 * var(--px) - var(--target)) / 2); }
+  .board .card { --unset-step: calc(var(--target) + 4 * var(--px)); }
+}
+/* The assignee avatar is a whole target at every pointer, without making the card's head taller. */
+.board .card-assignee { min-inline-size: var(--target); min-height: var(--target); margin-block: calc((20px - var(--target)) / 2); justify-content: end; }
+
+/* A column's head with its "+" (New issue in the column) at its end, outside the heading; the pair stays at the top while the
+   cards scroll under it. */
+.board .column-top { position: relative; }
+.board .column-top:has(> .column-add) > .column-head { padding-inline-end: calc(var(--target) + 8 * var(--px)); }
+.board .column-add { position: absolute; z-index: 3; inset-block-start: calc((40 * var(--px) + 2px - var(--target)) / 2); inset-inline-end: calc(4 * var(--px)); color: var(--muted); }
+.board .column-add:hover { color: var(--ink); }
+@media (min-width: 651px) {
+  .board .column-top { position: sticky; inset-block-start: 0; z-index: 2; }
+  .board .column-top > h3.column-head { position: relative; inset: auto; }
+  .board:is([data-background], [data-image]) .column-top { inset-block-start: -.8rem; }
+}
+/* "Add issue" at the foot of every column, so a long column is added to where the reader already is. */
+.board .column-foot-add { display: flex; align-items: center; justify-content: flex-start; gap: calc(6 * var(--px)); min-block-size: var(--target);
+  margin: calc(6 * var(--px)) calc(8 * var(--px)) 0; padding-inline: calc(8 * var(--px)); color: var(--muted); font-weight: 500; }
+.board .column-foot-add:hover { background: var(--hover); color: var(--ink); }
+.board .column-foot-add .icon { flex: none; inline-size: calc(16 * var(--px)); block-size: calc(16 * var(--px)); }
+/* The composer inside a column: a card-shaped region with the type above the title. */
+.board .column > .quick-create { display: flex; flex-wrap: wrap; gap: calc(6 * var(--px)); margin: calc(4 * var(--px)) calc(8 * var(--px)) calc(6 * var(--px)); padding: calc(8 * var(--px));
+  border: 1px solid var(--line-hover); border-radius: var(--radius-md); background: var(--card-bg); box-shadow: var(--shadow-1); }
+.board .column > .quick-create > :is(select, input) { flex: 1 1 100%; min-inline-size: 0; max-inline-size: none; }
+.board .column > .quick-create > :is(.quick-create-paste, .quick-create-hint) { flex-basis: 100%; }
+
+/* A parent card's sub-issues: a bar with "3 of 8 done", last before the foot. */
+.board .card-progress { display: flex; align-items: center; gap: calc(6 * var(--px)); margin: calc(8 * var(--px)) calc(12 * var(--px)) 0; color: var(--faint); }
+.board .card-progress > .icon { flex: none; inline-size: calc(14 * var(--px)); block-size: calc(14 * var(--px)); }
+.board .card-progress > .ux-progress { flex: 1 1 auto; flex-wrap: nowrap; min-inline-size: 0; }
+.board .card-progress > .ux-progress .ux-bar { flex: 1 1 auto; min-inline-size: 2rem; }
+.board .card-progress + .card-foot { margin-block-start: calc(6 * var(--px)); border-block-start: 1px solid var(--divider); }

@@ -64,7 +64,8 @@ const hold = () => { clearTimeout(timer); };
  * (and Ctrl/Cmd Z works while it shows). `action`: one next step after a result ("Open", "View run"). Only one of `undo` and
  * `action` is shown; `undo` wins.
  */
-export function announce(text: string, { failure = false, undo, action }: { failure?: boolean; undo?: (() => void) | undefined; action?: { label: string; run: () => void } | undefined } = {}) {
+export function announce(text: string, { failure = false, undo, action, seen = false }: { failure?: boolean; undo?: (() => void) | undefined; action?: { label: string; run: () => void } | undefined;
+  /** Only shown: the caller's own live region says it already (a board's move status), so it is not said twice. */ seen?: boolean } = {}) {
   const now = parts();
   if (!now) return;
   now.region.textContent = "";
@@ -78,7 +79,7 @@ export function announce(text: string, { failure = false, undo, action }: { fail
     // The button's words are there only while it shows, so the toast's text is the message alone otherwise.
     button.textContent = label;
     button.hidden = !label;
-    region.textContent = undo ? `${text} To undo, press ${chord("Ctrl Z")} or the Undo button.` : text;
+    region.textContent = seen ? "" : undo ? `${text} To undo, press ${chord("Ctrl Z")} or the Undo button.` : text;
     // A failure's toast, or one with a button, has something to press, so it is not hidden from assistive technology; a
     // confirmation's is only the seen copy of what the status region says.
     if (failure) toast.dataset.failure = ""; else delete toast.dataset.failure;

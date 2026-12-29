@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assign, csvHeaders, csvRecords, distinctHeaders, downloadName, guessMapping, mappingProblem, nameColumns, previewSummary, repeatedColumn, rowError, separatorHint, unreadable } from "./csv.ts";
+import { assign, csvHeaders, csvRecords, decodeText, delimiterNote, delimiterOf, distinctHeaders, downloadName, guessMapping, mappingProblem, nameColumns, previewSummary, repeatedColumn, rowError, toCsv, unreadable, withDates } from "./csv.ts";
 
 describe("csvHeaders", () => {
   it("reads the first record only", () => {
@@ -140,10 +140,39 @@ describe("unreadable (QA P08-009)", () => {
   const bytes = (text: string) => new TextEncoder().encode(text);
   it("refuses empty, binary and UTF-16 files up front, and takes a character cut off at the end", () => {
     expect(unreadable(new Uint8Array())).toMatch(/^This file is empty/u);
-    expect(unreadable(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toMatch(/not UTF-8 text/u);
-    expect(unreadable(new Uint8Array([0x54, 0, 0x69, 0]))).toMatch(/not UTF-8 text/u);
+    expect(unreadable(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toMatch(/not CSV text/u);
+    expect(unreadable(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14]))).toMatch(/not CSV text/u);
+    expect(unreadable(new Uint8Array([0x54, 0, 0x69, 0]))).toMatch(/not CSV text/u);
     expect(unreadable(bytes("Title\nÜbung"))).toBeUndefined();
     expect(unreadable(bytes("Title\nÜ").slice(0, -1))).toBeUndefined();
+  });
+  it("takes a Windows-1252 file (a spreadsheet's plain CSV) with its accents", () => {
+    // "Title\nÜbung café" in Windows-1252.
+    const latin = new Uint8Array([0x54, 0x69, 0x74, 0x6c, 0x65, 0x0a, 0xdc, 0x62, 0x75, 0x6e, 0x67, 0x20, 0x63, 0x61, 0x66, 0xe9]);
+    expect(unreadable(latin)).toBeUndefined();
+    expect(decodeText(latin)).toEqual({ text: "Title\nÜbung café", encoding: "windows-1252" });
+    expect(decodeText(bytes("Title\nÜbung"))).toEqual({ text: "Title\nÜbung", encoding: "utf-8" });
+  });
+});
+
+describe("separators, dates and the file sent (Postel's law)", () => {
+  it("finds the separator of the header row, outside quotes", () => {
+    expect(delimiterOf("Title;Status;Priority\nA;b;c")).toBe(";");
+    expect(delimiterOf("Title\tStatus\nA\tb")).toBe("\t");
+    expect(delimiterOf("\"a;b;c\",Status\n")).toBe(",");
+    expect(delimiterOf("Title")).toBe(",");
+    expect(delimiterNote(";")).toMatch(/semicolon-separated/u);
+    expect(delimiterNote(",")).toBeUndefined();
+  });
+  it("reads semicolon records and writes them back comma-separated", () => {
+    const records = csvRecords("Title;Notes\nOne;\"a, b\"\nTwo;\"say \"\"hi\"\"\"\n", Infinity, ";");
+    expect(records).toEqual([["Title", "Notes"], ["One", "a, b"], ["Two", "say \"hi\""]]);
+    expect(toCsv(records)).toBe("Title,Notes\r\nOne,\"a, b\"\r\nTwo,\"say \"\"hi\"\"\"\r\n");
+  });
+  it("writes dates of the date columns as YYYY-MM-DD and leaves the rest", () => {
+    const { records, changed } = withDates([["Title", "Due"], ["A", "12/31/2026"], ["B", "2026-01-05"], ["C", "soon-ish"]], { Title: "title", Due: "dueDate" }, "2026-06-01");
+    expect(records.map((row) => row[1])).toEqual(["Due", "2026-12-31", "2026-01-05", "soon-ish"]);
+    expect(changed).toBe(1);
   });
 });
 
@@ -152,15 +181,6 @@ describe("repeatedColumn (QA P08-006)", () => {
     expect(repeatedColumn(["Title", "Title"], { Title: "title" }, {})).toMatch(/^The file has 2 columns named “Title”/u);
     expect(repeatedColumn(["Title", "Points", "Points"], { Title: "title" }, { Points: "f" })).toMatch(/“Points”/u);
     expect(repeatedColumn(["Title", "Labels", "Labels", "Notes", "Notes"], { Title: "title", Labels: "labels" }, {})).toBeUndefined();
-  });
-});
-
-describe("separatorHint (QA A08-5)", () => {
-  it("names semicolons or tabs in a one-column header row", () => {
-    expect(separatorHint(["Title;Status;Priority"])).toMatch(/separated by semicolons/u);
-    expect(separatorHint(["Title\tStatus"])).toMatch(/separated by tabs/u);
-    expect(separatorHint(["Title", "Status;x"])).toBeUndefined();
-    expect(separatorHint(["Title"])).toBeUndefined();
   });
 });
 

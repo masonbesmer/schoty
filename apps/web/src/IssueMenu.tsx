@@ -4,7 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { announce } from "./announce.tsx";
-import { focusOn, pageHeading } from "./focus.ts";
+import { focusAfter, focusOn, nextRow, pageHeading } from "./focus.ts";
+import { useUndoTrash } from "./trash.ts";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { untouched } from "./conflict.ts";
@@ -27,7 +28,7 @@ export { Menu, useMenuButton, type MenuPoint } from "./ux/Menu.tsx";
 type Kind = "assignees" | "labels" | "parent" | "relation" | "files" | "move" | "trash";
 /**
  * `kind` opens that action's dialog, `edit` a property's popup, the one its cell or the properties panel opens (ADR 0198).
- * `checked` makes the item a menuitemcheckbox (Watch issue); `danger` draws it in the danger colour (Move to trash…). An
+ * `checked` makes the item a menuitemcheckbox (Watch issue); `danger` draws it in the danger colour (Move to trash). An
  * `extra` item that is `first` stands right under Open, as what is done most from this place (a card on a touch screen).
  */
 export type Item = { label: string; kind?: Kind; edit?: Property; run?: () => void; href?: string; checked?: boolean; danger?: boolean; first?: boolean };
@@ -80,6 +81,7 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
   };
   const popup = useId();
   const button = useRef<HTMLButtonElement>(null);
+  const trashNow = useTrashNow((origin, at) => { setDialog({ kind: "trash", origin, issue: at }); });
   const open = (x: number, y: number, origin: Element | null, anchored = false) => {
     setOpened({ x, y, origin: origin instanceof HTMLElement ? origin : null, anchored });
   };
@@ -124,6 +126,7 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
     : <button type="button" className="quiet menu-button" aria-label="More actions" aria-haspopup="menu" disabled>…</button>;
   const element = issue && <>
     {opened && <IssueActions issue={issue} extra={extra} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }}
+      onTrash={() => { const origin = opened.origin; setOpened(undefined); trashNow(issue, origin); }}
       onEdit={(property) => { edit(property, opened.anchored && button.current ? button.current : { x: opened.x, y: opened.y }, opened.origin); }} />}
     {editing && createPortal(<PropertyPopup key={`${editing.property}:${String(editing.place instanceof HTMLElement)}`} id={popup} issue={withHeld(issue, chosen)} property={editing.property} place={editing.place}
       returnFocus={() => back(editing.origin, issue.id)} hold={hold} onClosed={() => { setEditing(undefined); }} />, document.body)}
@@ -131,6 +134,41 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
       onClose={() => { setDialog(undefined); }} />, document.body)}
   </>;
   return { trigger, element, contextProps, edit, editing: editing?.property, popup, shown: issue && withHeld(issue, chosen) };
+}
+
+/**
+ * Move to trash without a confirmation (Laws of UX: Tesler's law, Flow, cognitive bias): the trash keeps the issue restorable,
+ * so the issue goes at once and the toast offers Undo, which restores it. Focus moves on to the next row or card. Only an
+ * issue with sub-issues asks (`ask`), since detaching them is not undone by a restore.
+ */
+function useTrashNow(ask: (origin: HTMLElement | null, issue: Issue) => void) {
+  const { workspace } = useScope();
+  const route = useRoute();
+  const refresh = useRefresh();
+  const undo = useUndoTrash();
+  return (issue: Issue, origin: HTMLElement | null) => {
+    const row = origin?.closest("li, tr") ?? document.querySelector(`[data-issue="${issue.id}"]`) ?? undefined;
+    const next = nextRow(row, "li, tr", "a[href]");
+    void (async () => {
+      try {
+        const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}", {
+          params: { path: { workspace, issue: issue.id }, query: { detachChildren: false }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+        });
+        if (result.error?.code === "issue_hierarchy_conflict") { ask(origin, issue); return; }
+        if (result.response.status === 412) {
+          await refresh();
+          announce(`${issue.key} was not moved to the trash: it changed since this page showed it. The page has been refreshed; try again.`, { failure: true });
+          return;
+        }
+        if (!result.response.ok) data(result);
+        const tag = result.response.headers.get("ETag") ?? versionTag(issue.version + 1);
+        if (route.issue === issue.key || route.issue === issue.id) navigate({ ...route, issue: undefined }, true);
+        await refresh();
+        announce(`Moved ${issue.key} to the trash.`, { undo: () => { void undo([{ id: issue.id, key: issue.key, parentId: issue.parentId, tag }]); } });
+        focusAfter(next);
+      } catch (error) { announce(`${issue.key} was not moved to the trash: ${message(error)}`, { failure: true }); }
+    })();
+  };
 }
 
 /** Copies text and announces `done`; the clipboard API exists only on secure origins (https or localhost). */
@@ -200,8 +238,9 @@ async function download(workspace: string, issue: Issue) {
   } catch (error) { announce(`Could not download ${issue.key}: ${message(error)}`, { failure: true }); }
 }
 
-function IssueActions({ issue, extra, at, trigger, onClose, onChoose, onEdit }: {
+function IssueActions({ issue, extra, at, trigger, onClose, onChoose, onEdit, onTrash }: {
   issue: Issue; extra: Item[]; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void; onEdit: (property: Property) => void;
+  /** Moves the issue to the trash at once, with Undo. */ onTrash: () => void;
 }) {
   const { workspace, projects } = useScope();
   const route = useRoute();
@@ -233,7 +272,8 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose, onEdit }: 
       { label: issue.parentId ? "Change or clear parent…" : "Set parent…", kind: "parent" },
       { label: "Add relation…", kind: "relation" }, { label: "Attach files…", kind: "files" },
     ] : [],
-    editable ? [{ label: "Move to project…", kind: "move" }, { label: "Move to trash…", kind: "trash", danger: true }] : [],
+    // Last and apart (serial position, cognitive bias); no "…": it happens at once and the toast offers Undo.
+    editable ? [{ label: "Move to project…", kind: "move" }, { label: "Move to trash", danger: true, run: onTrash }] : [],
   ];
 
   return <Menu label={`Actions for ${issue.key}`} at={at} trigger={trigger} onClose={onClose}>
@@ -367,30 +407,34 @@ function useLeave(issue: Issue) {
   };
 }
 
+/**
+ * Asked only for an issue with sub-issues (the menu trashes any other at once, with Undo): its sub-issues move to the top level
+ * first, which a restore does not take back, so it is said before it happens.
+ */
 function Trash({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
   const { workspace } = useScope();
   const { issue, renew } = useCurrent(opened);
   const leave = useLeave(issue);
   const action = useAction();
-  const [children, setChildren] = useState(false);
-  const run = (detachChildren: boolean) => action.run(async () => {
+  const undo = useUndoTrash();
+  const run = () => action.run(async () => {
     const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}", {
-      params: { path: { workspace, issue: issue.id }, query: { detachChildren }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+      params: { path: { workspace, issue: issue.id }, query: { detachChildren: true }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
     });
-    if (result.error?.code === "issue_hierarchy_conflict" && !detachChildren) { setChildren(true); return; }
     if (result.response.status === 412) { await renew(); throw changed(issue.key); }
     if (!result.response.ok) data(result);
+    const tag = result.response.headers.get("ETag") ?? versionTag(issue.version + 1);
     leave();
-    await onDone(`Moved ${issue.key} to the trash.`);
+    await onDone("");
+    announce(`Moved ${issue.key} to the trash. Its sub-issues are now top-level issues.`, { undo: () => { void undo([{ id: issue.id, key: issue.key, parentId: issue.parentId, tag }]); } });
   });
   return <>
-    <p>{children ? `${issue.key} has sub-issues. Move them to the top level and trash ${issue.key}?`
-      : `Move ${issue.key} “${issue.title}” to the trash? You can restore it from the project’s trash.`}</p>
+    <p>{issue.key} has sub-issues. Move them to the top level and trash {issue.key}?</p>
+    <p className="confirm-detail notice warning">Undo brings {issue.key} back from the trash, but its sub-issues stay top-level issues.</p>
     <Alert>{action.error}</Alert>
     {/* The shared destructive look (white on the danger fill) and a Cancel, as every other confirmation (A15-1). */}
     <DialogActions safe>
-      <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void run(children)}>
-        {children ? "Detach children and trash" : "Move to trash"}</button>
+      <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void run()}>Detach sub-issues and trash</button>
     </DialogActions>
   </>;
 }

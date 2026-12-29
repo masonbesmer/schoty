@@ -62,9 +62,14 @@ describe("withHeld", () => {
     expect(ids(next)).toEqual(["c"]);
     expect(totals(next)).toEqual([1]);
   });
-  it("leaves the column alone while the card is still there", () => {
+  it("leaves the column alone while the card is already in its place", () => {
     const old = column(["a", "x", "b"]);
     expect(withHeld(old, "todo", held)).toBe(old);
+  });
+  it("shows a card reordered within its column in its new place at once", () => {
+    const next = withHeld(column(["x", "a", "b"]), "todo", held);
+    expect(ids(next)).toEqual(["axb"]);
+    expect(totals(next)).toEqual([3]);
   });
 });
 
