@@ -407,16 +407,22 @@ export function TimeField({ label, value, defaultValue, onTime, ...props }: Omit
 /**
  * A whole number typed as people write it ("1,234", " 12 "; Postel's law) for a field held in state: `onCount` gets each number
  * it understands, cut to a whole number and held to `min`..`max`; leaving the field shows the number that was taken. Text
- * it cannot read is kept as typed and marked invalid (and refused at the field by a `Form`, `data-normalise="number"`).
+ * it cannot read is kept as typed and marked invalid (and refused at the field by a `Form`, `data-normalise="number"`). With
+ * `onClear`, emptying the field is an answer too ("none", e.g. no limit).
  */
-export function CountInput({ value, onCount, min, max, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange" | "type" | "min" | "max"> & {
-  value: number | undefined; onCount: (count: number) => void; min: number; max: number;
+export function CountInput({ value, onCount, onClear, min, max, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange" | "type" | "min" | "max"> & {
+  value: number | undefined; onCount: (count: number) => void; onClear?: (() => void) | undefined; min: number; max: number;
 }) {
   const [typed, setTyped] = useState<string>();
   const read = (text: string) => { const number = parseNumber(text); return number === undefined ? undefined : Math.min(max, Math.max(min, Math.trunc(number))); };
   return <input {...props} type="text" inputMode="numeric" data-normalise="number" autoComplete="off" min={min} max={max}
     value={typed ?? (value === undefined ? "" : String(value))} aria-invalid={typed?.trim() && read(typed) === undefined ? true : undefined}
-    onChange={(event) => { setTyped(event.target.value); const count = read(event.target.value); if (count !== undefined) onCount(count); }}
+    onChange={(event) => {
+      setTyped(event.target.value);
+      if (!event.target.value.trim()) { onClear?.(); return; }
+      const count = read(event.target.value);
+      if (count !== undefined) onCount(count);
+    }}
     onBlur={() => { if (typed === undefined || !typed.trim() || read(typed) !== undefined) setTyped(undefined); }} />;
 }
 

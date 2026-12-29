@@ -8,7 +8,7 @@ import { CardFieldChoices, ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { focusAfter, nextRow } from "./focus.ts";
-import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
+import { Alert, CountInput, Form, FormError, useAction, val } from "./forms.tsx";
 import { may } from "./may.ts";
 import { isWorkspaceAdmin, projectOfView, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { fieldGone, groupableFields, projectFields } from "./grouping.ts";
@@ -21,7 +21,8 @@ import { SearchSelect } from "./ux/SearchSelect.tsx";
 type Columns = components["schemas"]["BoardColumns"];
 type Mapping = components["schemas"]["BoardColumnMapping"];
 type Background = components["schemas"]["ViewBackground"];
-type Draft = { id?: string | undefined; key: string; name: string };
+/** A column as edited: `limit` is its work-in-progress limit (ADR 0209), none when undefined. */
+type Draft = { id?: string | undefined; key: string; name: string; limit?: number | undefined };
 const slot = (m: Pick<Mapping, "projectId" | "type" | "status">) => `${m.projectId}|${m.type}|${m.status}`;
 
 /** Edits a board's columns and the column of every readable project status. */
@@ -36,7 +37,9 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
   const key = useKey();
   const refresh = useRefresh();
   const action = useAction();
-  const [columns, setColumns] = useState<Draft[]>(board.columns.map((column) => ({ id: column.id, key: column.id, name: column.name })));
+  const [columns, setColumns] = useState<Draft[]>(board.columns.map((column) => ({ id: column.id, key: column.id, name: column.name, limit: column.wipLimit })));
+  const limitHint = useId();
+  const edit = (key: string, change: Partial<Draft>) => { setColumns((now) => now.map((item) => item.key === key ? { ...item, ...change } : item)); };
   const [placement, setPlacement] = useState(() => {
     const result = new Map<string, { column: string; isDefault: boolean }>();
     for (const column of board.columns) for (const m of column.mappings) result.set(slot(m), { column: column.id, isDefault: m.default });
@@ -72,6 +75,7 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
     void action.run(async () => {
         const body = columns.map((column) => ({
           ...(column.id && (!over || over.columns.some((item) => item.id === column.id)) && { id: column.id }), name: column.name.trim(),
+          ...(column.limit !== undefined && { wipLimit: column.limit }),
           mappings: [...placement].filter(([, value]) => value.column === column.key).map(([target, value]) => {
             const [projectId = "", type = "", status = ""] = target.split("|");
             return { projectId, type, status, default: value.isDefault };
@@ -94,7 +98,11 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
       <legend className="visually-hidden">Columns</legend>
       <ol className="records column-rows">{columns.map((column, at) => <li key={column.key} className="inline-form">
         <label className="field"><span>Column {at + 1}</span><input id={`column-${column.key}`} name={`column-${column.key}`} value={column.name} required maxLength={100}
-          onChange={(event) => { setColumns(columns.map((item) => item.key === column.key ? { ...item, name: event.target.value } : item)); }} /></label>
+          onChange={(event) => { edit(column.key, { name: event.target.value }); }} /></label>
+        {/* How many cards the column should hold at most; typed as people write numbers, empty for none (Postel's law). */}
+        <label className="field column-limit"><span>Limit<span className="visually-hidden"> for {column.name || "the column without a name"}</span></span>
+          <CountInput name={`limit-${column.key}`} value={column.limit} min={1} max={999} placeholder="None" aria-describedby={limitHint}
+            onCount={(limit) => { edit(column.key, { limit }); }} onClear={() => { edit(column.key, { limit: undefined }); }} /></label>
         <button type="button" className="quiet" disabled={at === 0} aria-label={`Move ${column.name} up`} {...tip("Earlier on the board (further left)")} onClick={() => { move(at, -1); }}>↑</button>
         <button type="button" className="quiet" disabled={at === columns.length - 1} aria-label={`Move ${column.name} down`} {...tip("Later on the board (further right)")} onClick={() => { move(at, 1); }}>↓</button>
         <button type="button" className="quiet danger" onClick={(event) => {
@@ -108,6 +116,8 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
           } });
         }}>Remove<span className="visually-hidden"> {column.name}</span></button>
       </li>)}</ol>
+      <p id={limitHint} className="hint">A limit is how many cards a column should hold at most, from 1 to 999; leave it empty for none.
+        A column at its limit still takes cards, and its head says when it is over.</p>
       <button type="button" className="secondary" id="add-column" onClick={() => {
         const id = crypto.randomUUID();
         setColumns([...columns, { key: id, name: "New column" }]);

@@ -8204,6 +8204,14 @@ components:
         mappings:
           type: array
           items: { $ref: "#/components/schemas/BoardColumnMapping" }
+        wipLimit:
+          description: >-
+            How many cards the column should hold at most, 1 to 999 (ADR 0209); omitted or null means no limit. Advisory: a move
+            into a column at or over its limit is still made, and its answer says so.
+          type: [integer, "null"]
+          format: int32
+          minimum: 1
+          maximum: 999
     BoardColumnsInput:
       type: object
       required: [columns]
@@ -8221,6 +8229,12 @@ components:
         mappings:
           type: array
           items: { $ref: "#/components/schemas/BoardColumnMapping" }
+        wipLimit:
+          description: The column's work-in-progress limit (ADR 0209); absent when it has none.
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 999
     BoardColumns:
       type: object
       required: [viewVersion, boardVersion, canEdit, manualRank, columns, unmappedCount]
@@ -8280,6 +8294,16 @@ components:
         issue: { $ref: "#/components/schemas/Issue" }
         columnId: { type: string, format: uuid }
         boardVersion: { type: integer, format: int64 }
+        wipLimit:
+          description: The target column's work-in-progress limit (ADR 0209); absent when it has none.
+          type: integer
+          format: int32
+        columnCount:
+          description: >-
+            With `wipLimit`: how many cards of the target column the caller sees after the move, counted as the board counts
+            them (the view's filter and closed-card rules). Above `wipLimit` the column is over its limit; the move was made anyway.
+          type: integer
+          format: int64
     SavedViewPage:
       type: object
       required: [items]

@@ -6143,6 +6143,11 @@ export interface components {
             id?: string;
             name: string;
             mappings: components["schemas"]["BoardColumnMapping"][];
+            /**
+             * Format: int32
+             * @description How many cards the column should hold at most, 1 to 999 (ADR 0209); omitted or null means no limit. Advisory: a move into a column at or over its limit is still made, and its answer says so.
+             */
+            wipLimit?: number | null;
         };
         BoardColumnsInput: {
             columns: components["schemas"]["BoardColumnInput"][];
@@ -6152,6 +6157,11 @@ export interface components {
             id: string;
             name: string;
             mappings: components["schemas"]["BoardColumnMapping"][];
+            /**
+             * Format: int32
+             * @description The column's work-in-progress limit (ADR 0209); absent when it has none.
+             */
+            wipLimit?: number;
         };
         BoardColumns: {
             /** Format: int64 */
@@ -6208,6 +6218,16 @@ export interface components {
             columnId: string;
             /** Format: int64 */
             boardVersion: number;
+            /**
+             * Format: int32
+             * @description The target column's work-in-progress limit (ADR 0209); absent when it has none.
+             */
+            wipLimit?: number;
+            /**
+             * Format: int64
+             * @description With `wipLimit`: how many cards of the target column the caller sees after the move, counted as the board counts them (the view's filter and closed-card rules). Above `wipLimit` the column is over its limit; the move was made anyway.
+             */
+            columnCount?: number;
         };
         SavedViewPage: {
             items: components["schemas"]["SavedView"][];

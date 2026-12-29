@@ -552,14 +552,14 @@ section[aria-labelledby="grants-title"] .records { max-inline-size: 44rem; }
    past the dialog's edge on a phone (A15-6). The arrows are named up and down, as drawn (A06-3). */
 /* A fieldset is as wide as its widest content by default; here the status tables scroll in their own area instead. */
 .board-settings fieldset { min-inline-size: 0; }
-.board-settings .column-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: end; gap: var(--space-1) var(--gap-inline); }
+.board-settings .column-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) 6rem auto auto auto; align-items: end; gap: var(--space-1) var(--gap-inline); }
 .board-settings .column-rows > li > .field { min-width: 0; }
 .board-settings .column-rows > li > button { min-inline-size: var(--target); }
-/* On a narrow phone the name takes a line of its own and the three buttons the next, at its end (R04b-16). */
+/* On a narrow phone the name takes a line of its own; the limit (ADR 0209) and the three buttons share the next (R04b-16). */
 @media (max-width: 480px) {
   .board-settings .column-rows > li { grid-template-columns: minmax(0, 1fr) auto auto auto; }
-  .board-settings .column-rows > li > .field { grid-column: 1 / -1; }
-  .board-settings .column-rows > li > button:first-of-type { grid-column: 2; }
+  .board-settings .column-rows > li > .field:not(.column-limit) { grid-column: 1 / -1; }
+  .board-settings .column-rows > li > .column-limit { grid-column: 1; max-inline-size: 8rem; }
 }
 .issues caption { text-align: start; font-weight: 600; padding-block: .4rem; }
 .issues td > input:not([type=checkbox]):not([type=radio]), .issues td > select { min-width: 9rem; }

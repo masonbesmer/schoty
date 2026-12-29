@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, moveCard } from "./helpers.ts";
+import { base, login, moveCard, viewAction } from "./helpers.ts";
 
 // Laws of UX in the views that show many issues: undo instead of confirmation (Tesler's law), adding where the attention is
 // (Fitts's and Parkinson's laws), a completion said as one (peak-end rule), filters used daily in one press and dates typed in
@@ -183,4 +183,43 @@ test("Goal-gradient, Postel and peak-end: a semicolon file with US dates imports
   const imported = (await call<{ items: Issue[] }>(page, "POST", `${ws}/issues/query`, { filter: { kind: "project", id: project } }))
     .items.find((item) => item.title === `Imported in steps ${run}`);
   expect(imported?.dueDate).toBe("2026-12-31");
+});
+
+test("Goal-gradient, Zeigarnik and Flow: a column's work-in-progress limit is counted in its head, and a move past it is made and said", async () => {
+  // A project of its own, so the lane holds only this test's cards.
+  const own = (await call<{ id: string }>(page, "POST", `${ws}/projects`, { slug: `wip-${run}`, key: `WP${run.toUpperCase()}`, name: `Limits ${run}`, visibility: "workspace" })).id;
+  const issue = async (title: string, status: string) => {
+    const made = await call<Issue>(page, "POST", `${ws}/issues`, { projectId: own, title: `${title} ${run}` });
+    return call<Issue>(page, "POST", `${ws}/issues/${made.id}/transition`, { toStatus: status }, { "If-Match": `"${String(made.version)}"` });
+  };
+  const working = await issue("Working", "active");
+  const waiting = await issue("Waiting", "todo");
+  await page.goto(`/?workspace=${workspace}&project=${own}`);
+  await expect(page.getByRole("region", { name: /^In progress 1 cards?$/u }).getByRole("link", { name: new RegExp(working.key, "u") })).toBeVisible();
+  await viewAction(page, "Edit columns");
+  const dialog = page.getByRole("dialog", { name: "Board columns" });
+  // Typed as people write numbers (Postel's law); empty would mean no limit.
+  await dialog.getByRole("textbox", { name: "Limit for In progress" }).fill(" 1 ");
+  await dialog.getByRole("button", { name: "Save columns" }).click();
+  await expect(dialog).toHaveCount(0);
+  const lanes = (count: number) => page.getByRole("region", { name: new RegExp(`^In progress ${String(count)} of 1 cards$`, "u") });
+  const meter = lanes(1).getByRole("progressbar", { name: "Work in progress in In progress" });
+  await expect(meter).toHaveAttribute("aria-valuemax", "1");
+  await expect(meter).toHaveAttribute("aria-valuetext", "1 of 1, at the limit");
+  await expect(lanes(1).getByText(/Over limit/u)).toHaveCount(0);
+
+  // A full column still takes the card (Flow); the toast says it is over, with Undo, and the head says by how much.
+  await moveCard(page, waiting.key);
+  const move = page.getByRole("dialog", { name: `Move ${waiting.key}` });
+  await move.getByRole("combobox", { name: "Column" }).click();
+  await page.getByRole("listbox", { name: "Column" }).getByRole("option", { name: "In progress", exact: true }).click();
+  await move.getByRole("button", { name: "Move card" }).click();
+  await expect(toast()).toHaveText(`Moved ${waiting.key} to In progress. In progress is over its limit of 1.`);
+  const over = lanes(2);
+  await expect(over.getByRole("link", { name: new RegExp(waiting.key, "u") })).toBeVisible();
+  await expect(over.getByRole("progressbar", { name: "Work in progress in In progress" })).toHaveAttribute("aria-valuetext", "2 of 1, over the limit by 1");
+  await expect(over.getByText("Over limit by 1", { exact: true })).toBeVisible();
+  await page.locator("#toast-action").click();
+  await expect(lanes(1).getByRole("link", { name: new RegExp(working.key, "u") })).toBeVisible();
+  await expect.poll(async () => (await call<Issue>(page, "GET", `${ws}/issues/${waiting.id}`)).status).toBe("todo");
 });

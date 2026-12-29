@@ -322,6 +322,7 @@ type BoardColumn struct {
 	ID          uuid.UUID
 	Name        string
 	Position    int32
+	WipLimit    *int32
 }
 
 type BoardRank struct {

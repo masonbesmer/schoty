@@ -5,6 +5,7 @@ import { recentFirst } from "../Picker.tsx";
 import { withRecentFirst } from "../SelectPopup.tsx";
 import { actionTime, toastTime } from "../announce.tsx";
 import { isSubmitChord } from "../keyboard.ts";
+import { limitState } from "./Progress.tsx";
 import { recentIds, withRecent } from "./remember.ts";
 
 const items = [{ id: "a", label: "Alpha" }, { id: "b", label: "Beta" }, { id: "c", label: "Gamma" }, { id: "d", label: "Delta" }];
@@ -57,5 +58,14 @@ describe("submit chord (Jakob's law)", () => {
     expect(isSubmitChord(key({}))).toBe(false);
     expect(isSubmitChord(key({ ctrlKey: true, shiftKey: true }))).toBe(false);
     expect(isSubmitChord(key({ ctrlKey: true, nativeEvent: { isComposing: true } }))).toBe(false);
+  });
+});
+
+describe("a count against a limit (goal-gradient effect, Zeigarnik effect)", () => {
+  it("says the count of the limit, at the limit and how far over it", () => {
+    expect(limitState(2, 5)).toEqual({ state: "under", over: 0, words: "2 of 5", text: "2 of 5" });
+    expect(limitState(5, 5)).toEqual({ state: "at", over: 0, words: "5 of 5", text: "5 of 5, at the limit" });
+    expect(limitState(7, 5)).toEqual({ state: "over", over: 2, words: "7 of 5", text: "7 of 5, over the limit by 2" });
+    expect(limitState(0, 1).state).toBe("under");
   });
 });
