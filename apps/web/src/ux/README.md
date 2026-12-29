@@ -132,23 +132,36 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 
 - `DuePopup` (NewIssuePopups.tsx) has its own typed field (bounds, month jump, quick days) rather than `TypedDate`; both read
   with `parseDate`, so they accept the same words. Fold them into one when either changes.
-- Native date inputs remain in recurrences (Starts), automations' schedule (Starting) and the audit log's From and Before
-  (`datetime-local`): give them `TypedDate` / `data-normalise="date"`. The schedule view's dialog, the list's date filter,
-  bulk dates, milestones and date custom fields already read typed dates.
-- Several settings number fields are still `type="number"` (pipelines, AI providers and budgets, backups, templates,
-  dashboards' widget settings): make them text fields with `data-normalise="number"` so "1,234" is read.
-- Board card property buttons and the card's assignee are 24px with a mouse, 2px apart (`css/board.css`); their hit boxes
-  exist only under a coarse pointer. Give them a fine-pointer `::after` of `--target` and `--gap-inline` between them.
+- No native date inputs remain: dates are typed everywhere (`TypedDate`, `data-normalise="date"`, `parseDate`), and
+  settings date-times (audit From and Before, date-time field bounds) read through `zonedInput` (`admin/zoned.ts`). Times of
+  day are still `type="time"` in recurrences, backups and automations' schedule.
+- Three number fields are still `type="number"`: a transition's "Approvals needed from others" (`admin/Workflows.tsx`) and a
+  dashboard widget's row limit and days (`Dashboards.tsx`): make them text fields with `data-normalise="number"` so "1,234"
+  is read, as every other settings number field is.
+- Board cards (`css/board.css`): with a mouse each property button has a 32px hit box and the boxes stand `--gap-inline` apart
+  side by side and row to row; the assignee avatar is a whole target at every pointer. Still small with a mouse: the editor's
+  task-list checkbox (24×24, `css/editor.css`) and the search field's own clear button (24px, `css/search.css`, which takes no
+  hit area).
+- Three native selects still take their options from data: quick create's type (`QuickCreate.tsx`), a single-select custom
+  field's value (`CustomFields.tsx`) and a plugin setting's `enum` (`StoredSelect` in `admin/Plugins.tsx`): make them
+  `SearchSelect`s.
+- Native `title=` tooltips remain on `ViewList.tsx`'s unavailable menu items and on a few `pattern` inputs: move what they say
+  on screen or into `tip()` / `InfoTip`.
+- `ul.ux-tree`, `MenuGroup` and `useLastUsed` have no caller yet.
 - **One filled button per view** (Von Restorff, decided in wave 3): the shell's New issue is `.tinted` now, so each view must
   choose its own single fill: make every other in-page submit `.secondary` (a class-less `<button>` and a default `<Button>`
   are filled). The rule: the shell's New issue is `tinted`; each view's own primary (view-head New issue / New epic / New
   milestone, the issue view's next step, a form's Save) is the one filled button.
-- Replace native `<select>`s whose options come from data or exceed 7 with `SearchSelect` (pass `recentKey`), and give
-  `SelectPopup`/`Picker` callers a `recentKey`.
+- On a page of several forms, give each submit `className="secondary edit-primary"`: outlined at rest, filled only while focus
+  is in its form (`css/settings.css`), so only the form being edited is filled. A settings form that saves with a button ends in
+  `SaveBar` (`admin/common.tsx`). Show a secret once with `Secret` (`admin/common.tsx`, groups of four via `secretGroups`).
+- Give `SelectPopup`/`Picker` callers a `recentKey`.
 - Page waits now draw an outline by default; pass `shape` where the words do not say it ("table" for a settings table, "form"
   for a form page) and `rows` to match the usual count.
-- Area CSS still spaces mostly with raw `calc(n * var(--px))` values (board.css, lists.css, issue-view.css, navigator.css,
-  select-popup.css): move it onto `--gap-*` / `--space-*` when a surface is reworked.
+- Area CSS outside settings still spaces largely with raw `calc(n * var(--px))` values (board.css, lists.css, issue-view.css,
+  navigator.css, select-popup.css): move it onto `--gap-*` / `--space-*` when a surface is reworked.
 - Use `announce(…, { undo })` instead of `ask()` for reversible actions where the server can restore (moves to the trash do,
-  through `useUndoTrash` in `trash.ts`; reuse it, never a second restore helper).
+  through `useUndoTrash` in `trash.ts`; reuse it, never a second restore helper). `App.tsx` renders the `Announcer` on every
+  page, so Undo toasts work on `/account` and `/admin` too. What still asks: an owner deleting their own workspace, stepping
+  down one's own role, demoting another workspace member.
 - Toolbars and menus: most-used first, rare in `MoreMenu`, destructive last.
