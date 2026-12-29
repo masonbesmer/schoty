@@ -21,12 +21,13 @@ import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
 import { dayIn, formatDateTime, formatDay, today } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
-import { foldEdits } from "./historyLines.ts";
+import { dayLabel, foldEdits } from "./historyLines.ts";
 import { blank, plainText, sameText, trimmed } from "./richtext.ts";
 import { RichView } from "./RichView.tsx";
 import { Loading } from "./loading.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { initials } from "./initials.ts";
+import { Marker } from "./ux/Marker.tsx";
 
 type Comment = components["schemas"]["IssueComment"];
 type Entry = components["schemas"]["IssueActivity"];
@@ -92,7 +93,7 @@ function EditComment({ issue, comment, people, onClose, returnFocus }: { issue: 
     if (action.busy || !commentEdits.has(comment.id)) { onClose(); return; }
     ask({ title: "Discard your changes?", detail: "What you changed in this comment is not saved.", action: "Discard" }, () => { commentEdits.delete(comment.id); onClose(); });
   };
-  return <Dialog title="Edit comment" className="edit-comment" returnFocus={returnFocus} onClose={close}>
+  return <Dialog title="Edit comment" context={`${issue.key} ${issue.title}`} className="edit-comment" returnFocus={returnFocus} onClose={close}>
     <Form onKeyDownCapture={enterSends} action={action} fieldset={false} submit={() => {
       void action.run(async () => {
         if (!body) { onClose(); return; }
@@ -132,7 +133,7 @@ function DeleteComment({ issue, comment, onClose, returnFocus }: { issue: Issue;
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
-  return <Dialog title="Delete comment" returnFocus={returnFocus} onClose={onClose}>
+  return <Dialog title="Delete comment" context={`${issue.key} ${issue.title}`} returnFocus={returnFocus} onClose={onClose}>
     <p>{comment.authorId === user ? "Delete your comment?" : `Delete this comment by ${comment.authorName ?? "another member"}?`} Its text is removed for everyone; replies stay.</p>
     <Alert>{action.error}</Alert>
     {/* Deleting cannot be undone, so the safe action has focus (A15-10, docs/06). */}
@@ -199,8 +200,10 @@ function enterSends(event: KeyboardEvent<HTMLFormElement>) {
  * Enter sends and Shift+Enter breaks the line (`enterSends`). `parent` makes it a reply; with `onDone`, Cancel and posting close
  * it, and so does Escape while it is empty. A failed post keeps the text, and so does leaving it unsent (`commentDrafts`).
  */
-function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
+function CommentForm({ issue, parent, label, people, attach = false, onDone, onDraft }: {
   issue: Issue; parent?: string; label: string; people: Option[]; attach?: boolean | undefined; onDone?: () => void;
+  /** Hears whether the box holds text not sent yet, kept from before or typed now. */
+  onDraft?: (unsent: boolean) => void;
 }) {
   const { workspace } = useScope();
   const files = useAttach(issue);
@@ -221,6 +224,7 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
     setBody(doc);
     if (blank(doc)) commentDrafts.delete(draft);
     else { commentDrafts.set(draft, doc); commentLabels.set(draft, `${parent ? "Reply" : "Comment"} on ${issue.key}`); }
+    onDraft?.(!blank(doc));
   };
   const cancel = onDone && (() => { commentDrafts.delete(draft); onDone(); });
   return <form className="composer" data-reply={cancel && ""} onKeyDownCapture={enterSends} onKeyDown={(event) => {
@@ -239,6 +243,7 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
         body: { body: trimmed(body), ...(parent && { parentId: parent }) },
       })));
       commentDrafts.delete(draft);
+      onDraft?.(false);
       setBody(undefined);
       setRound(round + 1);
       await client.invalidateQueries({ queryKey: key("issue", issue.id) });
@@ -248,7 +253,7 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
     <fieldset disabled={action.busy}>
       <div className="composer-box">
         <Suspense fallback={<Loading className="muted">Loading editor…</Loading>}>
-          <CommentEditor key={round} doc={commentDrafts.get(draft) ?? textDoc("")} label={label} placeholder="Start typing… Enter sends, Shift+Enter starts a new line" insert people={people} busy={action.busy && sending === round}
+          <CommentEditor key={round} doc={commentDrafts.get(draft) ?? textDoc("")} label={label} placeholder="Write a comment… Enter sends, Shift+Enter starts a new line, / inserts a block" insert people={people} busy={action.busy && sending === round}
             autoFocus={onDone !== undefined || round > 0} onChange={change} onAttach={attach ? files.attach : undefined}
             imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
             issueRoute={(issueKey) => ({ ...route, issue: issueKey })} />
@@ -435,6 +440,8 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const { user } = scope;
   const id = useId();
   const [filter, setFilter] = useState<Filter>("all");
+  // A comment typed here and not sent, kept from an earlier visit or typed now: the head says so (Zeigarnik), the box under it resumes it.
+  const [unsent, setUnsent] = useState(() => commentDrafts.has(`${issue.id}:`));
   const [open, setOpen] = useState<Open>();
   const menu = useMenuButton({ end: true });
   const people = usePeople([issue.projectId]);
@@ -482,7 +489,8 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const list = useRef<HTMLOListElement>(null);
   const focusFrom = useRef<number>(undefined);
   useEffect(() => {
-    const entry = focusFrom.current === undefined ? undefined : list.current?.children[focusFrom.current];
+    // Entries only: the day separators between them are not counted.
+    const entry = focusFrom.current === undefined ? undefined : list.current?.querySelectorAll(":scope > .entry")[focusFrom.current];
     if (!(entry instanceof HTMLElement)) return;
     focusFrom.current = undefined;
     entry.tabIndex = -1;
@@ -498,21 +506,26 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const returnFocus = () => (open && document.querySelector(`[data-comment="${open.comment.id}"] > .comment-actions [data-more]`)) ?? menu.button.current;
   return <section className="activity" aria-labelledby={`${id}-title`}>
     <div className="activity-head">
-      <h3 aria-level={2} id={`${id}-title`}><ActivityIcon name="activity" />Activity</h3>
+      <h3 aria-level={2} id={`${id}-title`}><ActivityIcon name="activity" />Activity{unsent && can.comment && <> <Marker>Unsent comment</Marker></>}</h3>
       <button {...menu.props} className="quiet activity-filter"><span className="visually-hidden">Show in activity: </span>{label}</button>
       {menu.at && <Menu label="Show in activity" at={menu.at} trigger={menu.button} onClose={menu.close}>
         {filters.map((item) => <button key={item.id} type="button" role="menuitemradio" tabIndex={-1} aria-checked={filter === item.id}
           onClick={() => { setFilter(item.id); menu.close(true); }}>{item.label}</button>)}
       </Menu>}
     </div>
-    {can.comment && <CommentForm key={issue.id} issue={issue} label="Add a comment" people={options} attach={can.attach} />}
+    {can.comment && <CommentForm key={issue.id} issue={issue} label="Add a comment" people={options} attach={can.attach} onDraft={setUnsent} />}
     {error && <LoadFailed inline what="Activity" error={error} busy={comments.isFetching || history.isFetching}
       onRetry={() => { if (comments.error) void comments.refetch(); if (history.error) void history.refetch(); }} />}
     {(comments.isPending || history.isPending) && <Loading className="muted">Loading activity…</Loading>}
+    {/* One connected line through the entries (uniform connectedness), in days (chunking): a separator where the day changes. */}
     <ol ref={list} className="activity-list" aria-label={label}>
-      {shown.map((row) => "comment" in row
-        ? <CommentItem key={row.id} issue={issue} comment={row.comment} can={can} people={options} onOpen={setOpen} />
-        : <li key={row.id} className="entry change-group">
+      {shown.map((row, at) => {
+        const day = dayIn(row.at);
+        const before = shown[at - 1];
+        const separator = (!before || dayIn(before.at) !== day) && <li key={`day-${day}`} className="activity-day"><span>{dayLabel(day, today())}</span></li>;
+        return <Fragment key={row.id}>{separator}{"comment" in row
+        ? <CommentItem issue={issue} comment={row.comment} can={can} people={options} onOpen={setOpen} />
+        : <li className="entry change-group">
           <Avatar name={fullName(row.group.actorId)} />
           <div className="entry-main">
             <p className="entry-head"><strong>{row.group.actorId === user ? "You" : fullName(row.group.actorId)}</strong> <span className="muted"><span className="entry-said">made changes at </span>{stamp(row.at)}</span></p>
@@ -525,12 +538,17 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
               </li>)}
             </ul>
           </div>
-        </li>)}
+        </li>}</Fragment>;
+      })}
     </ol>
-    {more.length > 0 && <Older busy={comments.isFetchingNextPage || history.isFetchingNextPage} onClick={() => {
-      focusFrom.current = shown.length;
-      for (const load of more) void load();
-    }}>Show older {filter === "comments" ? "comments" : filter === "changes" ? "changes" : "activity"}</Older>}
+    {/* The list goes on: it says how much is shown and offers the rest (Zeigarnik). */}
+    {more.length > 0 && <div className="activity-more">
+      <span className="muted">{`The latest ${String(shown.length)} shown.`}</span>
+      <Older busy={comments.isFetchingNextPage || history.isFetchingNextPage} onClick={() => {
+        focusFrom.current = shown.length;
+        for (const load of more) void load();
+      }}>Show older {filter === "comments" ? "comments" : filter === "changes" ? "changes" : "activity"}</Older>
+    </div>}
     {filter === "changes" && entries.length === 0 && !history.isPending && !history.error && <p className="muted">No changes yet.</p>}
     {filter === "comments" && comments.data && comments.items.length === 0 && <p className="muted">No comments yet.</p>}
     {open?.kind === "edit" && <EditComment issue={issue} comment={open.comment} people={options} onClose={close} returnFocus={returnFocus} />}

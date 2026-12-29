@@ -100,3 +100,8 @@
 @container subissue-rows (max-width: 500px) { .subissue-date, .subissue-divider { display: none; } }
 /* On the narrowest phones the title gives up its least width too, so the assignee stays inside the list. */
 @container subissue-rows (max-width: 340px) { .subissue-title { flex: 1 1 0; min-width: 0; } .subissue-props { display: none; } }
+
+/* Goal-gradient, Zeigarnik: how many sub-issues are closed, beside the header's name. */
+.subissues .subissues-progress { margin-inline-end: auto; }
+.subissues .subissues-head h3 { margin-inline-end: 0; }
+@media (max-width: 30em) { .subissues .subissues-progress .ux-progress-text { display: none; } }

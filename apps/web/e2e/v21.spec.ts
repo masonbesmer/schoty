@@ -523,7 +523,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   // (ADR 0085), which shows its placeholder; empty properties show faint placeholders; empty child, relation and
   // attachment sections draw nothing.
   const editor = view.getByRole("textbox", { name: "Description" });
-  await expect(editor.locator("p[data-placeholder='Add a description…']")).toBeVisible();
+  await expect(editor.locator("p[data-placeholder^='Add a description…']")).toBeVisible();
   await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input, .ProseMirror)")).toHaveCount(0);
   for (const name of ["Assignees Add assignee", "Labels Add label", "Start date Add date", "Due date Add date"]) await expect(button(name)).toBeVisible();
   for (const region of ["Sub-issues", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);

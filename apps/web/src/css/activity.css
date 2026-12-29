@@ -88,3 +88,16 @@
 /* The comment's More actions menu: a 16px icon, 8px, the label. */
 .menu > [role="menuitem"]:has(> .icon) { display: flex; align-items: center; gap: 8px; }
 .menu > [role="menuitem"] > .icon { flex: none; }
+
+/* ---------- Laws of UX (activity) ---------- */
+/* Uniform connectedness: one line runs down through the entries' avatars, so the activity reads as one connected timeline;
+   chunking: a separator names each day. */
+.activity-list { position: relative; }
+.activity-list::before { content: ""; position: absolute; inset-block: calc(16 * var(--px, 1px)) calc(16 * var(--px, 1px)); inset-inline-start: calc(12px + var(--avatar-lg) / 2 - 1px);
+  border-inline-start: 2px solid var(--line); pointer-events: none; }
+.activity-list > .entry > :is(.entry-avatar, .avatar) { position: relative; z-index: 0; outline: 3px solid var(--panel); }
+.activity-list > .activity-day { position: relative; display: flex; align-items: center; min-block-size: var(--target); padding-inline-start: calc(12px + var(--avatar-lg) + 12px);
+  color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+.activity-list > .activity-day > span { padding-inline: calc(4 * var(--px, 1px)); background: var(--panel); }
+/* Zeigarnik: the list says it goes on, and offers the rest. */
+.activity-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-block-start: var(--space-3); font-size: var(--text-sm); }

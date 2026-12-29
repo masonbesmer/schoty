@@ -130,3 +130,19 @@
 }
 /* The Fields chip's box only lets the dialog open it on a missing required field (A07-2); it adds no layout. */
 .new-issue-fields-chip { display: contents; }
+
+/* ---------- Laws of UX ---------- */
+/* Hick: the rare properties wait behind one quiet "More properties (n)" at the end of the chips; a full target (Fitts). */
+.new-issue .new-issue-more { min-block-size: var(--target); padding-inline: var(--space-3); font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
+.new-issue .new-issue-more:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--ink); }
+/* A pasted list offers one issue per line, in the flow under the text (selective attention). */
+.new-issue .new-issue-list { margin: var(--space-3) 0 0; }
+/* Jakob: Create another, the shortcut, Cancel and Create issue sit together at the end of the footer, the primary last. */
+.new-issue .new-issue-another { margin-inline-start: auto; min-block-size: var(--target); font-size: var(--text-sm); color: var(--muted); }
+.new-issue .new-issue-another + .new-issue-shortcut { margin-inline-start: 0; }
+.new-issue .new-issue-cancel { min-height: var(--target-lg); }
+/* Fitts: the footer's and header's icon buttons are full targets on every pointer, not only on touch. */
+.new-issue :is(.new-issue-close, .new-issue-attach) { min-block-size: var(--target); min-inline-size: var(--target); }
+.new-issue .new-issue-files li button { position: relative; }
+.new-issue .new-issue-files li button::after { content: ""; position: absolute; inset: calc((var(--target) - 100%) / -2); }
+@media (max-width: 30em) { .new-issue .new-issue-another span { font-size: var(--text-xs); } }

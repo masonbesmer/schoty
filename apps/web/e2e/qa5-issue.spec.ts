@@ -321,9 +321,10 @@ test("P13-002, P13-004, P16-017: an attached image stays while typing goes on, a
   await editor.getByText("Look:").dblclick();
   await page.keyboard.press("Alt+F10");
   const format = page.getByRole("toolbar", { name: "Formatting" });
-  await expect(format.getByRole("button", { name: "Heading 1" })).toBeFocused();
+  // The most used formats come first (Laws of UX: serial position); the rare ones wait behind "More formats".
+  await expect(format.getByRole("button", { name: "Bold" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await expect(format.getByRole("button", { name: "Heading 2" })).toBeFocused();
+  await expect(format.getByRole("button", { name: "Italic" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(editor).toBeFocused();
   const insert = field.getByRole("toolbar", { name: "Insert" });

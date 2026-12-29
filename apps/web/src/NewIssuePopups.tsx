@@ -6,7 +6,9 @@ import { addDays, addMonths, dateAfter, isDay, monthPager, outside } from "./dat
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { SelectPopup } from "./SelectPopup.tsx";
+import { parseDate } from "./ux/forgiving.ts";
 import "./css/select-popup.css";
+import "./css/due-popup.css";
 import { useMedia } from "./swipe.ts";
 import { formatDay } from "./time.ts";
 
@@ -31,6 +33,10 @@ function weeksOf(month: string) {
  * start date card (`minName` / `maxName` say which, for the line under the typed date). Days outside them are muted and
  * `aria-disabled` (still reachable with the arrow keys, and they say why), the typed field carries the bounds, and
  * neither a day nor Save takes a date the server would refuse.
+ *
+ * Laws of UX: the date is typed freely (Postel: "tomorrow", "fri", "+3d", "12/31", "2027-03-01"; the line under the field says
+ * which day it read before anything is taken, and what it could not read without clearing it), and the most picked days are
+ * one press away (Hick, Parkinson: Today, Tomorrow, Next week, In 2 weeks). The value it replaces stays named (working memory).
  */
 export function DuePopup({ value, onPick, close, title = "Due date", caption = "Needs to be completed by this date", min = "", max = "", minName = "start date", maxName = "due date" }: {
   value: string; onPick: (day: string) => void; close: () => void; title?: string; caption?: string;
@@ -43,13 +49,23 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
   const [focus, setFocus] = useState(start);
   const [shownMonth, setShownMonth] = useState(firstOf(start));
   const [typed, setTyped] = useState(value);
+  // The day the typed text stands for: any form parseDate reads, an ISO date included.
+  const read = typed.trim() ? parseDate(typed, today) : undefined;
   // The day last pressed although it cannot be picked: its reason shows until another date is typed or pressed.
   const [refused, setRefused] = useState("");
-  const wrong = outside(isDay(typed) ? typed : "", min, max) ?? outside(refused, min, max);
-  // A date field hands over a five-digit year as typed (A04-1): the months follow, and Save takes, only a real date.
-  const valid = isDay(typed) && !outside(typed, min, max);
+  const wrong = outside(read ?? "", min, max) ?? outside(refused, min, max);
+  // Only a real day within the bounds is taken (A04-1: a five-digit year reads as nothing).
+  const valid = read !== undefined && isDay(read) && !outside(read, min, max);
+  const unread = typed.trim() !== "" && read === undefined;
   const bounds = [min && `No earlier than the ${minName}, ${formatDay(min)}`, max && `No later than the ${maxName}, ${formatDay(max)}`].filter(Boolean).join(". ");
-  const reason = wrong === "before" ? `Before the ${minName}, ${formatDay(min)}` : wrong === "after" ? `After the ${maxName}, ${formatDay(max)}` : bounds;
+  const reason = wrong === "before" ? `Before the ${minName}, ${formatDay(min)}` : wrong === "after" ? `After the ${maxName}, ${formatDay(max)}`
+    : unread ? "Could not read that date. Try 2027-03-01, 12/31, tomorrow, fri or +3d; nothing was changed."
+      : read && read !== value ? `${longDate(read)}. Press Enter to choose it.` : bounds || (value ? `Now ${longDate(value)}.` : "Type a date or a word: tomorrow, fri, next week, +3d.");
+  // The days most often wanted, one press each; one outside the bounds stays listed and says why when pressed.
+  const quick = [["Today", "today"], ["Tomorrow", "tomorrow"], ["Next week", "next week"], ["In 2 weeks", "in 2 weeks"]].flatMap(([name = "", words = ""]) => {
+    const day = parseDate(words, today);
+    return day ? [{ name, day }] : [];
+  });
   const grid = useRef<HTMLDivElement>(null);
   const [page] = useState(monthPager);
   // One month where two do not fit side by side, or not in the height (P11-007).
@@ -87,13 +103,23 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
     </div>
     <div className="due-body">
       <div className="due-entry"><label className="due-label"><span>{caption}</span>
-        <input type="date" className="due-input" value={typed} min={min || undefined} max={max || "9999-12-31"} aria-invalid={typed !== "" && !valid}
-          aria-describedby={reason ? `${id}-reason` : undefined}
-          onChange={(event) => { setTyped(event.target.value); setRefused(""); if (isDay(event.target.value)) setShownMonth(firstOf(event.target.value)); }}
-          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (valid) pick(typed); } }} />
+        <input type="text" className="due-input" value={typed} inputMode="text" autoComplete="off" spellCheck={false} enterKeyHint="done" placeholder="Type a date…"
+          data-min={min || undefined} data-max={max || undefined} aria-invalid={(typed.trim() !== "" && !valid) || undefined} aria-describedby={`${id}-reason`}
+          onChange={(event) => {
+            const text = event.target.value;
+            setTyped(text);
+            setRefused("");
+            const day = text.trim() ? parseDate(text, today) : undefined;
+            if (day && isDay(day)) setShownMonth(firstOf(day));
+          }}
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (valid && read) pick(read); } }} />
       </label>
-      {/* One line, there from the start when the card has bounds, so saying why a date is refused moves nothing. */}
-      {reason && <p id={`${id}-reason`} className={wrong ? "due-reason refused" : "due-reason"} role="status">{reason}</p>}</div>
+      {/* One line, there from the start, so what it says (the day it read, why a date is refused) moves nothing. */}
+      <p id={`${id}-reason`} className={wrong || unread ? "due-reason refused" : "due-reason"} role="status">{reason}</p>
+      <div className="due-quick" role="group" aria-label="Quick dates">
+        {quick.map(({ name, day }) => <button key={name} type="button" className="secondary" aria-disabled={outside(day, min, max) ? true : undefined}
+          aria-pressed={day === value} aria-label={`${name}, ${longDate(day)}`} onClick={() => { setRefused(""); pick(day); }}>{name}</button>)}
+      </div></div>
       <div className="due-months" ref={grid} onKeyDown={keys}>
         {months.map((month, at) => <div key={month} className="due-month">
           <div className="due-month-head">
@@ -120,7 +146,7 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
     </div>
     <div className="due-foot">
       {value && <button type="button" className="secondary apart" onClick={() => { pick(""); }}>Clear</button>}
-      <button type="button" disabled={!valid} onClick={() => { pick(typed); }}>Save</button>
+      <button type="button" disabled={!valid} onClick={() => { if (valid && read) pick(read); }}>Save</button>
     </div>
   </div>;
 }

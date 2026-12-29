@@ -24,6 +24,7 @@ import { PropertiesIcon, ViewOptionsIcon } from "./icons/board.tsx";
 import { GroupChevron, OpenListIcon, PersonIcon } from "./icons/subissues.tsx";
 import "./css/board.css";
 import "./css/subissues.css";
+import { Progress } from "./ux/Progress.tsx";
 
 /** A 32px tertiary icon button of the Sub-issues header that opens a popover. */
 function ToolPopover({ label, tooltip, icon, wide = false, children }: { label: string; tooltip: string; icon: ReactNode; wide?: boolean; children: ReactNode }) {
@@ -139,6 +140,9 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   const finished = own !== undefined && own.category !== "done" && own.category !== "canceled"
     && items.every((child) => { const category = info.status(child)?.category; return category === "done" || category === "canceled"; });
   const canceled = finished && items.some((child) => info.status(child)?.category === "canceled");
+  // How far the children are (Laws of UX: goal-gradient, Zeigarnik): closed ones (done or canceled) of all, counted neutrally.
+  const closed = items.filter((child) => { const category = info.status(child)?.category; return category === "done" || category === "canceled"; }).length;
+  const anyCanceled = items.some((child) => info.status(child)?.category === "canceled");
   const shown = new Set(props);
   // Schoty's Issues page filters to an epic's issues (ADR 0084), not to any parent's.
   const list: Route | undefined = issue.type === "epic" ? { workspace, project: issue.projectId, tab: "issues", epic: issue.id } : undefined;
@@ -149,6 +153,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
     <div className="subissues-head">
       <h3 aria-level={2}><button type="button" className="quiet subissues-toggle" aria-expanded={open} aria-controls={id}
         onClick={() => { setCollapsed(open ? "true" : "false"); }}><NavIcon name="expand" />Sub-issues ({items.length})</button></h3>
+      <Progress compact done={closed} total={items.length} label={`Sub-issues of ${issue.key} closed`} unit={anyCanceled ? "done or canceled" : "done"} className="subissues-progress" />
       <div className="subissues-tools">
         <ToolPopover label="View options" tooltip="Customize view" icon={<ViewOptionsIcon />} wide>
           <div className="view-options">

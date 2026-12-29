@@ -34,3 +34,11 @@
 .popover.mention-suggest p { margin: .25rem .5rem; }
 .popover.mention-suggest .picker-options { margin: 0; padding: 0; border: 0; box-shadow: none; }
 .popover.mention-suggest .picker-options li::before { content: none; }
+
+/* The "/" menu (Laws of UX: Hick, chunking, choice overload): the blocks in three labelled groups, filtered by what follows
+   the "/", each row a full --row target; the keys it takes are said at its foot (paradox of the active user). */
+.popover.slash-menu .picker-options { position: static; max-height: 18rem; }
+.slash-menu .slash-group { padding: var(--space-2) .6rem var(--space-1); color: var(--muted); font-size: var(--text-xs); font-weight: 600; }
+.slash-menu .slash-option { display: flex; align-items: center; min-block-size: var(--row); padding: 0 .6rem; border-radius: var(--radius-sm); cursor: pointer; }
+.slash-menu .slash-option:hover, .slash-menu .slash-option.active { background: var(--hover); color: var(--ink); box-shadow: var(--current-bar); }
+.popover.slash-menu .slash-hint { margin: var(--space-1) .6rem; font-size: var(--text-xs); }
