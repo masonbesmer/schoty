@@ -3517,3 +3517,27 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   can follow CI" fails, as it does on develop.
 - Not run: the rest of the browser suite, a live Claude session. The Swift SDK is not regenerated (freeze).
 - Next: upgrade the operator's adapter with the server; the operator's review of ADR 0207.
+
+### 2026-12-29: the web app follows the Laws of UX (ADR 0208, branch `claude/tender-cannon-71mtf5`)
+- Asked by the operator: "IGNORE ALL ADRs and overhaul Schoty to conform with all laws" (the 30 Laws of UX, lawsofux.com). Earlier design ADRs were not
+  treated as constraints; ADR 0208 records the rules that follow and which earlier ADRs it supersedes in part. Web only: no API, schema or contract change.
+- Done: shared parts in `apps/web/src/ux/` (Button and IconButton, Steps, Progress, Skeleton, Section, FieldGroup, Toolbar, Breadcrumbs, Menu with
+  MenuGroup and MoreMenu, SearchSelect, CompareChoice, Notice, SuccessState and ErrorState, Marker, forgiving parsers, remembered and recent values, change
+  cues; `ux/README.md`), tokens for 32/36/44px targets, 8px between targets and a proximity spacing ladder; one filled button per view with the shell's
+  New issue tinted; forms that normalise before they validate (`noValidate`) and typed dates; Undo instead of confirmations for reversible actions (trash,
+  board moves, status changes, new issues, relations, Git links, notifications, approvals); skeletons for waits; the navigator in labelled groups with
+  rare pages under More; the issue view's properties in groups with rare facts folded, a recommended next step, completion notes and progress; New issue
+  with More properties, Create another and remembered project and type; board columns with their own "+", optimistic moves; the filter bar's Recent, Most
+  used and Assigned to me; CSV import in steps that accepts semicolons, tabs and Windows-1252; My work led by "Needs you now"; settings regrouped with a
+  finder; run pages as timelines with designed ends. Conformance record: `docs/ux-laws.md`; `docs/06-web-design.md`, `apps/web/DESIGN.md` and
+  `apps/web/PRODUCT.md` updated.
+- Tests: new browser specs `laws-shell`, `laws-views`, `laws-issue`, `laws-settings` and `laws-feeds` (registered after `qa7-quick-create`); new unit tests
+  in `apps/web/src/ux/` (`forgiving`, `global`, `primitives`), `forms.dom.test.tsx`, `typedDate.test.ts`, `gitRef.test.ts`, `admin/repositoryName.test.ts`,
+  `seedProgress.test.ts` and additions to others; `tokens.test.ts` pins the target sizes and the spacing order. Evidence: see the pull request.
+- Open (listed per law in `docs/ux-laws.md`): board card property buttons are still 24px and 2px apart with a mouse; area CSS still spaces mostly with raw
+  values; a few settings date and number fields still use the browser's inputs, some reversible settings actions still ask first, and about 80 native
+  selects remain, mostly in settings (a settings fix pass was running when this was written); accepting an invitation and creating a workspace end on a
+  page load; `ul.ux-tree` has no user. Needs the server first: WIP limits, notification snooze and archive, totals for older activity, determinate import
+  progress, undo for admin actions without a restore endpoint.
+- Not changed: the iOS app (freeze); what it would take over is in `docs/IOS-DEBT.md`.
+- Next: the operator's review of ADR 0208.

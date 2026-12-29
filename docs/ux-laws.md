@@ -1,0 +1,409 @@
+# Laws of UX: conformance record
+
+The web app (`apps/web`) follows the 30 Laws of UX of https://lawsofux.com/ (ADR 0208, the operator's instruction of 2026-12-29). This
+file is what a reviewer checks against: for each law, the rule Schoty adopts, where it is implemented, how it is tested, and what is only
+partly met. It was written on 2026-12-29 against branch `claude/tender-cannon-71mtf5` (commit 056cbdc and later docs). A fix pass over the
+settings area was still running then; settings claims below are kept general, and the open items listed for settings may be closed since.
+
+Paths are relative to `apps/web/src/` unless they start with `apps/`, `packages/` or `docs/`. "Primitives" are the shared parts in `ux/`
+(props and rules in `ux/README.md`, one import from `ux/index.ts`). Tokens are in `packages/design-tokens/src/tokens.css`. Browser specs
+are `apps/web/e2e/laws-shell.spec.ts`, `laws-views.spec.ts`, `laws-issue.spec.ts`, `laws-settings.spec.ts` and `laws-feeds.spec.ts`
+(written "laws-shell" and so on below); per the repository's rules only the orchestrator runs them.
+
+## Sizes and spacing at a glance
+
+| Token | Value (14px root) | Use |
+|---|---|---|
+| `--target` / `--hit` | 32px, 44px with a coarse pointer | least size, or least hit area, of anything a pointer aims at |
+| `--target-lg` | 36px (44px touch) | view header controls, the shell's New issue, dialog footer buttons |
+| `--row` | 32px (44px touch) | one row of a menu, picker, select popup or palette |
+| `--hit-inline` | 24px | a link inside a line of text only |
+| `--gap-inline` | 8px | least room between separate targets side by side |
+| `--gap-label` < `--gap-field` < `--gap-group` < `--gap-section` | 6 < 14 < 28 < 35px | label to control (and field to hint) < field to field < group to group < section to section |
+| `--wait-delay`, `--fast`, `--flash` | 150ms, 120ms, 1.6s | before a loader shows; state-change motion; how long a change cue stays |
+
+`packages/design-tokens/src/tokens.test.ts` pins the target sizes ("a target is at least 32px with a mouse and 44px for touch"), the 36px
+larger control and 32px row, and the order of the spacing ladder.
+
+## Heuristics
+
+### 1. Aesthetic-usability effect
+People see an attractive design as more usable and forgive small problems in it, which can also hide real ones.
+- **Rule.** One look from tokens only: colour, radius, shadow, type size and motion come from `tokens.css`; empty, loading, error and
+  success states are designed parts, never bare text; polish never stands in for a working flow (each law below is checked on behaviour).
+- **Where.** `tokens.css`; `styles.css` and `css/ux.css` (the global system); `EmptyState.tsx`, `ux/Skeleton.tsx`, `ux/Result.tsx`
+  (`SuccessState`, `ErrorState`), `ux/Notice.tsx`; `loading.tsx` (`PageLoading` and `Loading` draw an outline by default).
+- **Tested.** `tokens.test.ts` (contrast of every text token on every surface and notice tint, both themes, every accent); the existing
+  visual specs (`visual`, `qa5-visual`) for board, issue view and sign-in.
+- **Known limits.** Area CSS still mixes two spacing rhythms: at the time of writing about 775 margin, padding and gap declarations in
+  `styles.css` and `css/*.css` use raw values (mostly `calc(n * var(--px))` on a 4px grid, heaviest in `css/board.css`, `css/lists.css`,
+  `css/issue-view.css`), against about 720 uses of `--space-*` and `--gap-*`. The epic bar (`ProjectViews.tsx`, `.epic-bar`) and the
+  milestone bar (`Milestones.tsx`, `.milestone-track`, which shows canceled issues and a marker at today) keep drawings of their own
+  beside `Progress`.
+
+### 2. Fitts's law
+The time to reach a target depends on its distance and size.
+- **Rule.** Every target is at least `--target` (32px with a mouse, 44px for touch); a smaller drawing gets a hit area of that size
+  (padding or `::after`). Only a link inside text may be 24px. Separate targets stand `--gap-inline` (8px) apart unless they share one
+  frame. The primary action sits where attention already is: at the end of the view header, at the end of a dialog footer, next to the
+  last field; row actions sit on the row; destructive actions are set apart (last, after a separator).
+- **Where.** Tokens `--target`, `--target-lg`, `--row`, `--hit`, `--hit-inline`, `--gap-inline`; `styles.css` (every button class has
+  `min-inline-size: var(--target)`), `css/ux.css`; examples: `css/navigator.css` (`.nav-group-head` and `.nav-project-row` gaps),
+  `css/issue-view.css` (sibling arrows, relation remove and attachment delete at `--target`; the next step at `--target-lg`),
+  `css/new-issue.css` (close and attach at `--target`, the staged file's remove with an `::after` hit box), `css/lists.css`
+  (`.milestone-actions`), `css/activity.css` (`.composer-end`, `.entry-tools`).
+- **Tested.** `tokens.test.ts`; laws-shell "the navigator … has whole targets" (each row at least 32×32, at least 7.5px between the
+  "Your projects" toggle and its "+"); laws-views "a column's + adds a card" (the "+" at least 32px tall).
+- **Known limits.** A board card's property buttons and assignee avatar are still 24px tall with a mouse, 2px apart
+  (`css/board.css`: `.card-buttons`, `.card-button`, `.card-assignee`); their 44px hit boxes exist only under `@media (pointer: coarse)`.
+  The card keeps that look (ADR 0133 §3); giving it a fine-pointer hit box is open.
+
+### 3. Goal-gradient effect
+Motivation grows as the goal gets closer; showing progress, even a head start, helps people finish.
+- **Rule.** A flow of several steps shows `Steps` ("Step n of m"): the line starts half way to the second mark and reaches the last mark
+  at the end, where every step shows done. Anything with a countable goal shows `Progress` (a bar and "3 of 8 done", "All 8 done").
+- **Where.** `ux/Progress.tsx` (`Steps`, `Progress`, `ProgressBar`). Steps: first-run setup and password reset (`Auth.tsx`), the first
+  workspace's "Getting started" (`Shell.tsx`), authenticator and passkey enrolment (`Account.tsx`), CSV import (`CsvImport.tsx`), demo
+  data (`Seed.tsx`), workspace import (`admin/Export.tsx`), Git setup (`admin/GitHub.tsx`), plugin install (`admin/Plugins.tsx`), workflow
+  publishing (`admin/Workflows.tsx`). Progress: sub-issues (`SubIssues.tsx`, and a progress row on board cards in `Board.tsx`),
+  checklists (`Checklist` in `forms.tsx`, same `.ux-bar`), a run's stages (`AgentDashboard.tsx`), today's work on My work (`Personal.tsx`).
+- **Tested.** `ux/global.test.tsx` "Steps reach the last mark"; laws-shell "an empty workspace shows the way to a first issue, the step
+  done counted"; laws-issue "a parent shows how far its sub-issues are"; laws-feeds "a run at work shows its stages done of all";
+  laws-views "a semicolon file … imports in steps".
+- **Known limits.** Accepting an invitation shows two steps with no end step (`Auth.tsx`). The CSV and workspace imports show an
+  indeterminate bar with words, since the server reports no progress (ADR 0208, "Not done because the server lacks it"). Board columns
+  have no WIP limit to count towards (server).
+
+### 4. Hick's law
+The time to decide grows with the number and complexity of choices.
+- **Rule.** No long flat lists: group, order by use, put rare items behind "More" (with a count where it folds content); mark one
+  recommended option in a choice set; long forms become steps or folded sections.
+- **Where.** Navigator "More" fold for Dashboards and Labels (`NavMore` in `Shell.tsx`); `MoreMenu` and `MenuGroup` (`ux/Menu.tsx`; e.g.
+  a run's Cancel and Delete in `AgentRuns.tsx`, a milestone row's Edit and Delete in `Milestones.tsx`); New issue's "More properties (n)"
+  (`CreateIssue.tsx`); the editor's "More formats" and its "/" block menu in groups Text, Lists, Insert (`Editor.tsx`); the bulk bar's
+  "More changes" (`IssueList.tsx`); the filter menu's Recent, Most used and More fields (`FilterBar.tsx`); the issue view's "Show n more
+  details" (`IssueProperties.tsx`). Recommended: the next status (`recommendedStep` in `Transitions.tsx`, also the one filled choice of
+  the board's transition dialog in `Board.tsx`), the agent and pipeline last run (`AgentRuns.tsx`), the seed size (`Seed.tsx`), the
+  recommended dashboard set (`Dashboards.tsx`), the everyday role (`admin/Access.tsx`).
+- **Tested.** `ux/global.test.tsx` "menus count their items"; `transitions.test.ts` "the recommended next status"; laws-issue "the
+  properties come in labelled groups and the rare ones are folded behind a count", "the New issue dialog shows the essentials first",
+  "typing / in the description lists the blocks in groups"; laws-views "rare bulk changes are folded", "a milestone row keeps Edit and
+  Delete in its menu"; laws-feeds "a new dashboard starts from the recommended set".
+- **Known limits.** Some settings rows still show several flat actions side by side (settings pass).
+
+### 5. Jakob's law
+People expect a product to work like the others they already use.
+- **Rule.** Mainstream conventions: left navigation, logo top left, account in the navigator foot or top right, ⌘K / Ctrl K palette, "/"
+  focuses search, Esc closes, Enter submits, Ctrl/⌘ Enter submits multi-line text and any dialog, click outside closes popovers,
+  underlined links, standard controls, dialog footers ending Cancel then the action at the right. Old paths keep working.
+- **Where.** `shortcuts.tsx` ("/" for search; "Keyboard shortcuts" in the account menu, `Shell.tsx`); `keyboard.ts` (`isSubmitChord`);
+  `forms.tsx` (Ctrl/⌘ Enter from a textarea); `Dialog.tsx` (`DialogActions`, `FormActions`); settings section aliases (`aliases` in
+  `admin/Settings.tsx`); New issue's "Create another" (`CreateIssue.tsx`).
+- **Tested.** `ux/primitives.test.ts` "submit chord"; laws-shell "shortcuts are learnt in context: / goes to search, and the account
+  menu lists every key"; laws-settings "sign-in: the conventions people know", "settings: … and old addresses"; laws-issue (Cancel beside
+  the primary in New issue).
+- **Known limits.** In the comment box Enter still sends and Shift+Enter breaks the line (kept from ADR 0086; Ctrl/⌘ Enter sends too),
+  while other multi-line fields use Ctrl/⌘ Enter. Page forms that do not use `FormActions` may still put the action first at the left
+  (ADR 0196 §3); conflict notices, the bulk bar and the forms on `FormActions` use the dialog order.
+
+### 6. Miller's law
+Working memory holds about 7 (±2) items; chunk content, and do not use the number to cap what people need.
+- **Rule.** Long sets come in labelled groups of about 5–9 or fewer; long codes are shown in groups; lists are never capped, they say how
+  many more there are.
+- **Where.** Navigator groups Personal and Workspace (`Shell.tsx`); settings sections in six groups of at most four (`admin/Settings.tsx`);
+  issue properties in groups (`IssueProperties.tsx`; empty custom fields fold past 7); My work groups show 7 rows then "Show n more"
+  (`CHUNK` in `Personal.tsx`); dashboard list widgets default to 7 rows (`Dashboards.tsx`); `groupChars` for secrets in groups of four
+  (`ux/forgiving.ts`, used by `Tokens.tsx`); menus filter past 7 items (`ux/Menu.tsx`).
+- **Tested.** laws-settings "settings: groups of at most seven", "API tokens: … the secret is shown once in groups that copy whole";
+  laws-shell navigator test; laws-feeds My work test; `ux/forgiving.test.ts` "tidies names and groups long codes".
+
+### 7. Paradox of the active user
+People start using a product at once and do not read manuals; help must be in context.
+- **Rule.** No tutorial walls. Every empty state says what belongs there and offers the one action to start. Non-obvious controls carry a
+  tooltip with their shortcut; hints stand next to fields; defaults make the first try work.
+- **Where.** `tooltip.ts` (`tip(text, keys)`), `ux/Button.tsx` (`IconButton shortcut`), `Tip.tsx` (`InfoTip`); `EmptyState.tsx`; the
+  first-run steps with a prefilled workspace name (`Shell.tsx`); `NoProjects.tsx`.
+- **Tested.** laws-shell "shortcuts are learnt in context", "an empty workspace shows the way to a first issue", "a search that finds
+  nothing, or is too long, still has a way on".
+- **Known limits.** Several settings lists still say "No X yet." without the starting action, and some settings help still names server
+  configuration (for example `SCHOTY_AI_PRIVATE_HOSTS` in `admin/AI.tsx`) (settings pass).
+
+### 8. Pareto principle
+About 80% of the effect comes from 20% of the causes; put effort where most people benefit.
+- **Rule.** The daily loop (capture, find, move, finish an issue; see what agents need) is the most prominent, fastest path; rare
+  capability is demoted, never deleted.
+- **Where.** Navigator group Personal first (My work, Inbox, Approvals, My issues); "Assigned to me" one press on every filter bar
+  (`FilterBar.tsx`); Most used filter fields first; the bulk bar's Status, Add assignee and Priority in view; the issue view's next step
+  (`NextStep` in `Transitions.tsx`); My work's "Needs you now" (`Personal.tsx`); Board's column "+" and "Add issue" (`Board.tsx`).
+- **Tested.** laws-feeds "My work leads with the decisions waiting for the person"; laws-views "Assigned to me is one press".
+
+### 9. Parkinson's law
+A task swells to fill the time it is given; autofill and remembered values shorten it.
+- **Rule.** Prefill what can be known (project, type, status of the column, last-used values); correct `autocomplete` on every auth and
+  account field; a title alone is enough to create; drafts are kept.
+- **Where.** `ux/remember.ts` (`fill.email()`, `.newPassword()`, `.oneTimeCode()` and the rest; `lastUsed`, `rememberLastUsed`;
+  `useRecent`); `CreateIssue.tsx` (last project and type, "Create another", drafts with a "Draft" marker on New issue in `Shell.tsx`);
+  `QuickCreate.tsx` (last type per project); a board column's composer creates in that column's status (`Board.tsx`).
+- **Tested.** laws-views "a column's + adds a card in that column, title only, and stays open for the next"; laws-issue "Create another
+  keeps it open for the next"; laws-settings "sign-in: … filled in by the browser"; laws-shell "it marks a kept draft".
+- **Known limits.** The `useLastUsed` hook itself has no caller yet; New issue uses `lastUsed`/`rememberLastUsed` directly.
+
+### 10. Postel's law
+Be liberal in what you accept and conservative in what you send.
+- **Rule.** Normalise before validating: whitespace, email case and display names, codes and keys pasted with spaces, dashes or dots,
+  issue keys in any case or as a link, numbers with commas, dates in many formats and words. Never refuse what can be understood; a
+  refusal is at the field, says how to fix it and clears nothing. What is sent stays strict.
+- **Where.** `forms.tsx` (`Form` sets `noValidate`, normalises by `data-normalise` and `pattern`, then validates); `ux/forgiving.ts`
+  (`parseDate`, `parseNumber`, `normaliseEmail`, `compactCode`, `digitsOnly`, `normaliseIssueKey`, `tidyText`); `typedDate.ts`
+  (`parseDateTime`, `parseTime`); `DatePicker.tsx` (`TypedDate`), used by milestones, bulk dates, the schedule's Dates dialog and date
+  custom fields; `FilterBar.tsx` (typed date chips); `csv.ts` and `CsvImport.tsx` (semicolons, tabs, Windows-1252, loose dates rewritten
+  to strict CSV before sending); `Search.tsx` and `CommandPalette.tsx` (keys in any form, one-typo forgiveness in `commands.ts`);
+  `admin/repositoryName.ts`, `gitRef.ts` (a pasted URL reduced to what is needed).
+- **Tested.** `ux/forgiving.test.ts`; `forms.dom.test.tsx` "turns the browser's own check off and refuses at the field … keeping what
+  was typed"; `ux/global.test.tsx` "forms check themselves, forgiving first"; `typedDate.test.ts`; `csv.test.ts`; `search.test.ts`;
+  `admin/repositoryName.test.ts`; `gitRef.test.ts`; laws-issue "a due date is typed in words"; laws-views "a due date is typed in words",
+  "a semicolon file with US dates imports"; laws-shell "the search box opens an issue key typed any way".
+- **Known limits.** At the time of writing native date inputs remain in `admin/Recurrences.tsx` (Starts), `admin/Automations.tsx`
+  (schedule Starting) and `admin/Audit.tsx` (From and Before, `datetime-local`), and several settings number fields are still
+  `type="number"` (for example in `admin/Pipelines.tsx`, `admin/AI.tsx`, `admin/Backups.tsx`, `admin/Templates.tsx`) and the widget
+  settings of `Dashboards.tsx`, so "1,234" is not read there (settings pass).
+
+### 11. Tesler's law
+Every system has complexity that cannot be removed; the system, not the user, should carry it.
+- **Rule.** Smart defaults, inferred values, housekeeping in one action, and recovery instead of prevention: a reversible action happens
+  at once with Undo; a blocked action says why and what to do.
+- **Where.** `announce.tsx` (`{ undo }`, 10s, Ctrl/⌘ Z); `trash.ts` (`useUndoTrash`, restores parents before sub-issues);
+  `IssueMenu.tsx` (Move to trash without a confirmation); `IssueList.tsx` (bulk trash with Undo); `Board.tsx` (a move between columns);
+  `Transitions.tsx` (status changes); `CreateIssue.tsx` (Undo moves a just-created issue to the trash); `IssueLinks.tsx` (relation
+  removal); `GitLinks.tsx` (unlink); `Personal.tsx` (mark read or unread); `AgentRuns.tsx` (approving an issue); `Dashboards.tsx`
+  (removing a widget); `BoardSettings.tsx` (removing a column before saving).
+- **Tested.** `ux/primitives.test.ts` "keeps a toast with a button at least ten seconds"; laws-views "a row's Move to trash asks nothing,
+  and the toast's Undo brings the issue back", "a card moved into Done … with Undo"; laws-issue "its move is undone from the toast",
+  "removing a relation asks nothing and is undone from its toast"; laws-feeds "the inbox marks read at once and can undo it".
+- **Known limits.** Only an issue with sub-issues still asks before the trash (a restore would not reattach them). At the time of writing
+  some settings actions that can be reversed still ask first (archiving a project, deleting a restorable project, changing a role, turning
+  open transitions on or off, confirming a budget's currency) (settings pass); administrative actions without a restore endpoint keep a
+  confirmation (server).
+
+### 12. Occam's razor
+Prefer the simplest solution; remove elements until nothing more can go without losing function.
+- **Rule.** No duplicate controls, no decorative dividers that carry no grouping, no text that restates the obvious. Function is never
+  removed.
+- **Where.** The navigator's New issue is one button (the split caret is gone; New project is only the "+" beside Your projects,
+  `Shell.tsx`); issue properties are grouped by space and cards, without rules between rows (`css/issue-view.css`); on the narrowest
+  phones the header's Copy link hides because the "…" menu has it (`css/issue-view.css`, 26em).
+- **Tested.** laws-shell New issue test (one New issue in the top bar only while the navigator is hidden).
+- **Known limits.** A project board shows New issue three ways on purpose: the shell's tinted one, the view head's filled one, and a
+  column's "+" and "Add issue" (which create in that column).
+
+### 13. Choice overload
+Too many options overwhelm; offer search and filtering up front, recent and suggested first, and side-by-side comparison.
+- **Rule.** A native `<select>` only for a fixed list of 7 or fewer. Anything data-driven or longer is a `SearchSelect`; menus, select
+  popups and pickers filter past 7 rows and list recent picks first; filters are progressive (field, then value); comparable options are
+  `CompareChoice` cards.
+- **Where.** `ux/SearchSelect.tsx` (move dialog Column and Position "After a card" in `Board.tsx`, bulk bar in `IssueList.tsx`, run
+  filters in `AgentDashboard.tsx`, Run agent in `AgentRuns.tsx`, Inbox Kind in `Personal.tsx`, the top-bar workspace switcher in
+  `Shell.tsx`); `SelectPopup.tsx` and `Picker.tsx` (`recentKey`, `recommended`); `ux/Menu.tsx` (filter past 7); the navigator's project
+  filter and 3 most recent past 7 projects; `ux/Compare.tsx` (`Tokens.tsx` purposes, roles in `admin/Access.tsx` and
+  `admin/Projects.tsx`, merge policy in `admin/AgentProfiles.tsx`).
+- **Tested.** `ux/global.test.tsx` "SearchSelect"; `ux/primitives.test.ts` "recent first"; laws-settings "members: the roles to invite
+  with stand side by side", "API tokens: a purpose sets the scopes"; laws-shell palette and navigator tests.
+- **Known limits.** About 80 native `<select>` elements remain in `apps/web/src` at the time of writing, most in settings; each must be
+  a fixed list of 7 or fewer or become a `SearchSelect` (settings pass).
+
+### 14. Cognitive bias
+People take mental shortcuts; design so the shortcut leads to the right result.
+- **Rule.** Defaults are the safe choice; a confirmation names the object and the consequence, opens on Cancel and never labels its
+  button "OK" or "Yes"; yes and no in a decision carry equal weight; failures, overdue items and errors are shown as plainly as successes.
+- **Where.** `confirm.tsx` (`ask` with `object`, `detail`, `action`); approval cards in `AgentRuns.tsx` (what each answer does, Approve
+  and Reject both outlined); `ux/Result.tsx` (`ErrorState`); failed runs on `AgentDashboard.tsx`; overdue in My work (`Personal.tsx`).
+- **Tested.** `ux/primitives.test.ts` "never labels a destructive button OK or Yes"; laws-feeds "an agent request says what each answer
+  does, and saying no is as plain as saying yes", "a failed run ends on what happened, what was kept and the way on".
+
+## Principles
+
+### 15. Chunking
+Information broken into meaningful groups is easier to take in.
+- **Rule.** Every page is titled sections; long forms are fieldsets under headings; long text and codes are broken up.
+- **Where.** `ux/Layout.tsx` (`Section`, `FieldGroup`); issue properties (`PropGroup` in `IssueProperties.tsx`); activity separated by
+  day (`Activity.tsx`, `css/activity.css`); a run's activity chunked by stage (`AgentDashboard.tsx`); settings groups.
+- **Tested.** laws-issue "the properties come in labelled groups"; laws-settings "project settings: parts in labelled groups".
+
+### 16. Cognitive load
+Cut whatever mental effort does not serve the task.
+- **Rule.** One primary purpose and one filled button per screen; the same control at the same place on every screen; plain words; no
+  decoration or motion that does not inform.
+- **Where.** View header order (switcher, name, tools, primary) in `ProjectHeader.tsx` and `css/board.css`; the one-filled-button rule
+  (see Von Restorff); wording rules in `docs/06-web-design.md`; motion only on state changes (`tokens.css`).
+- **Tested.** Indirectly by the specs that check the one filled button and placement (laws-issue, laws-shell).
+- **Known limits.** Some settings pages still show internal identifiers or long instructions (settings pass).
+
+### 17. Doherty threshold
+Respond within 400ms; perceived speed matters as much as real speed.
+- **Rule.** Every action is acknowledged at once: a busy state on its control, an optimistic update when reversible, a skeleton shaped
+  like the content for any wait (shown after 150ms, fully in by 300ms), determinate progress where the server reports it, no layout shift.
+- **Where.** `ux/Skeleton.tsx`, `loading.tsx` (`PageLoading`, `Loading` with `shape`; `useShownAfter`); `ux/Button.tsx` and
+  `button[aria-busy="true"]` in `styles.css`; `Form` sets `aria-busy` on its submitter; optimistic moves (`Board.tsx`), mark read
+  (`Personal.tsx`); each dashboard widget its own skeleton (`Dashboards.tsx`); the issue's skeleton (`IssueSkeleton` in `IssueDetail.tsx`).
+- **Tested.** `ux/global.test.tsx` "waits take the shape of what comes"; laws-views "a card moved into Done is said to be done, at once";
+  laws-feeds "the inbox marks read at once".
+- **Known limits.** Imports show an indeterminate bar (server). A spinner beside words remains in three places by design (`Loading
+  inline` or `shape="spinner"`: a wait inside a line, a code chunk whose page is unknown).
+
+### 18. Flow
+Match challenge to skill, give feedback, remove friction, keep things discoverable.
+- **Rule.** No blocking dialog when an inline or undoable path exists; focus stays where work continues; every action is confirmed
+  visibly (toast, live region, inline state); a keyboard path for everything; no dead ends.
+- **Where.** `announce.tsx`; `focus.ts` (`focusAfter`, `nextRow`); the next step that opens the status list under itself, also with the
+  properties hidden (`NextStep` in `Transitions.tsx`); Inbox keys J, K, E, Enter (`Personal.tsx`); list keys (`listKeys.ts`); `LoadFailed.tsx`,
+  `NotAvailable.tsx`.
+- **Tested.** laws-issue "a next step that needs something first opens the status list under itself, also with the properties hidden";
+  laws-feeds inbox test (by button and by keyboard); laws-shell "a search that finds nothing … still has a way on".
+
+### 19. Mental model
+Design to match what people already believe about how things work.
+- **Rule.** Things are named and placed as people think of work (project › issue; a board is columns of statuses; a setting lives where
+  its object lives); one concept has one name and one icon; system state is visible.
+- **Where.** "Projects" for the workspace's landing page (was "All projects", `Shell.tsx`); a project's archive and delete in its danger
+  zone at the end of its settings (`admin/Projects.tsx`); "This device" for the current session (`Account.tsx`); `Marker` for unsaved and
+  draft states; the live-updates status in the top bar.
+- **Tested.** laws-shell navigator test; laws-settings "account: … this device named", "project settings: … the danger zone last".
+
+### 20. Selective attention
+People filter what they see to what serves their goal; avoid banner blindness and change blindness.
+- **Rule.** Notices stand in the flow next to what they concern, never as promo-style banners; a change caused elsewhere is cued (a
+  frame and a polite announcement), one at a time.
+- **Where.** `ux/changed.ts` (`flashChanged`, `useFlashOnChange`); `Watched` rows in `IssueProperties.tsx` (a value someone else
+  changed); a card moved into Done (`Board.tsx`); the 2.0 upgrade notice as an in-flow `Notice` only on My work, the Projects page and the
+  page without a workspace (`UpgradeNotice` in `Shell.tsx`, `startsDay` in `route.ts`); `ux/Notice.tsx`.
+- **Tested.** laws-views "a card moved into Done is said to be done"; laws-issue "its move is undone from the toast" (the status row's cue).
+
+### 21. Working memory
+People hold a few chunks for 20–30 seconds; prefer recognition over recall and carry context between screens.
+- **Rule.** Never make people remember what a previous screen said: dialogs about an issue name it, pages have breadcrumbs, the filter
+  and sort in effect are visible, recent searches and commands come back, drafts are kept, pickers show the current value.
+- **Where.** `Dialog.tsx` (`context`; the move dialog names the issue's title); `ux/Breadcrumbs.tsx` (pages and the settings trail);
+  the sort chip in `FilterBar.tsx`; recent searches (`Search.tsx`) and recent commands (`CommandPalette.tsx`); "Unsent comment" in
+  `Activity.tsx`; "Draft" on New issue (`Shell.tsx`); `SelectPopup.tsx` checks the current value.
+- **Tested.** laws-shell "the palette … lists recent commands first", "the search box … offers the last searches again"; laws-views
+  "the sort in effect is a chip".
+
+## Gestalt
+
+### 22. Law of common region
+Elements inside one bounded area are seen as a group.
+- **Rule.** Related controls and content share one bordered or tinted container; unrelated things never share one.
+- **Where.** `Section` tones and `FieldGroup bordered` (`ux/Layout.tsx`); the issue's property groups drawn as cards
+  (`css/issue-view.css`); bordered groups on My work, Inbox, Approvals and Agents (`css/feeds.css`); approval cards (`AgentRuns.tsx`);
+  `Toolbar`.
+- **Tested.** laws-issue properties test.
+- **Known limits.** Some settings regions are still `.panel` dividers rather than bounded regions (settings pass).
+
+### 23. Law of proximity
+Things near each other are seen as related.
+- **Rule.** `--gap-label` < `--gap-field` < `--gap-group` < `--gap-section`; an action sits next to what it acts on; helper and error text
+  hug their field.
+- **Where.** Tokens; `Field`, `FieldGroup`, `Form` errors at the field (`forms.tsx`); `css/ux.css`.
+- **Tested.** `tokens.test.ts` "spacing encodes relation".
+- **Known limits.** As under the aesthetic-usability effect: much area CSS still spaces with raw values rather than the ladder.
+
+### 24. Law of Prägnanz
+People read ambiguous or complex images in their simplest form.
+- **Rule.** Simple, regular shapes: aligned grids, consistent column edges, simple icons, no ornate graphics.
+- **Where.** `Steps` line inset from the first mark's centre to the last (`ux/Progress.tsx`, `css/ux.css`); fixed property slots in issue
+  rows so dates and avatars line up (`IssueRows.tsx`); Schoty's own icon set.
+- **Tested.** `ux/global.test.tsx` "Steps reach the last mark".
+
+### 25. Law of similarity
+Things that look alike are seen as related and as doing the same thing; links must look unlike plain text.
+- **Rule.** One button system, one chip system, one row style, one input style, one inline-error style, one progress bar; links
+  recognisable without hovering.
+- **Where.** `styles.css` (buttons `.primary`/class-less, `.secondary`, `.quiet`, `.tinted`, `.danger-fill`, `.quiet.danger`; links
+  underlined in text, hints and notices, `button.link`); `.field-error` draws the same icon, tint and edge as `notice error at-field`;
+  `Checklist` uses the same `.ux-bar` as `Progress`.
+- **Tested.** The specs drive controls by role and name; laws-issue checks the next step's class.
+- **Known limits.** The epic and milestone bars (see aesthetic-usability effect).
+
+### 26. Law of uniform connectedness
+Elements joined by a line, colour or frame are seen as more related.
+- **Rule.** Connecting lines or frames wherever order or hierarchy matters.
+- **Where.** `ol.ux-timeline` (`css/ux.css`): status history (`StatusHistory.tsx`), a run's stages (`AgentDashboard.tsx`), pipeline
+  stages (`admin/Pipelines.tsx`); one line through the activity's avatars (`css/activity.css`); depth guides for sub-issues nested under
+  their parent in lists while no sort is chosen (`IssueRows.tsx`, `lists.ts`, `css/lists.css` `[data-depth]`); the `Steps` line;
+  segmented controls sharing one frame.
+- **Tested.** laws-views "a sub-issue stands under its parent"; laws-feeds "a run at work shows its stages … joined in order".
+- **Known limits.** The `ul.ux-tree` class exists but has no user yet; the issue view's sub-issue list shows direct children only, flat.
+
+## Cognitive effects on memory and attention
+
+### 27. Peak-end rule
+Experiences are judged by their peak and their end; bad moments are remembered more.
+- **Rule.** Completions are clear and calm (the result and the next step); failures are humane (what happened, what was kept, how to
+  recover, never a code alone); the last screen of every flow is designed.
+- **Where.** `ux/Result.tsx`; "Schoty is set up" with Open Schoty (`Auth.tsx`); the demo project is ready (`Seed.tsx`); the CSV import's
+  Done step (`CsvImport.tsx`); a succeeded or failed run (`AgentDashboard.tsx`); the issue's completion note after Done, with Open
+  parent or Back to the list (`Completed` in `IssueDetail.tsx`); "KEY is done." on the board (`Board.tsx`); `Alert` with `kept` and the
+  way on for known codes (`wayOn` in `forms.tsx`); "Nothing needs you right now" on My work.
+- **Tested.** laws-issue "finishing one ends on a calm note with the next step"; laws-views "a card moved into Done", "a save ends on a
+  way to its issues", "imports in steps and ends in its result"; laws-feeds failed run test.
+- **Known limits.** Accepting an invitation and creating a workspace end on a page load (`Auth.tsx`, `Workspaces.tsx`
+  `location.assign`), not on a designed last screen.
+
+### 28. Serial position effect
+The first and last items of a series are remembered best.
+- **Rule.** In every navigation, toolbar, menu and tab row the most important items come first and last; the least used sit in the
+  middle; destructive items come last, set apart.
+- **Where.** Navigator: workspace and New issue first, Personal next, Settings and the account at the foot (`Shell.tsx`); `MoreMenu`
+  forces danger items last; the bulk bar ends with Move to trash (`IssueList.tsx`); the format toolbar ends with "More formats"
+  (`Editor.tsx`); the issue header ends with the next step.
+- **Tested.** laws-views milestone test (Delete last); laws-feeds failed run test (Requeue first, the rest in its menu).
+
+### 29. Von Restorff effect
+The item that differs is the one remembered; use emphasis sparingly and never by colour alone.
+- **Rule.** Exactly one filled button per view or dialog: the view's own primary. The shell's New issue is `.tinted` (accent tint and
+  edge, weight 600, its "+"), never filled. Danger styling only on destructive actions. Emphasis always has a non-colour cue too; no
+  emphasis by motion without honouring reduced motion.
+- **Where.** `styles.css` (`.tinted`, button classes); `NewIssueButton` in `Shell.tsx`; `NextStep` (`Transitions.tsx`, the issue view's
+  primary); the board's transition dialog (`Board.tsx`, the recommended move filled); the bulk bar's Apply (outlined in the bar, filled
+  in the phone's sheet, `IssueList.tsx`); approval cards (all outlined, `AgentRuns.tsx`); `ux/README.md` §2.
+- **Tested.** laws-shell "New issue is the shell's tinted create button, not a fill"; laws-issue "the recommended next status is the one
+  filled button"; `apps/web/src/accent.test.ts` ("keeps AA contrast on its own tints": `--accent-text` on `--accent-tint`, the tinted button's
+  colours, for every accent in both themes).
+- **Known limits.** No automated check counts filled buttons per rendered view; the rule is enforced by review and by the specs above.
+  Settings pages were being brought to one fill each by the settings pass.
+
+### 30. Zeigarnik effect
+Unfinished tasks are remembered better than finished ones; show that more exists and that something is half done.
+- **Rule.** Unfinished things carry a visible marker and a way to resume; lists that continue say so with a count.
+- **Where.** `ux/Marker.tsx`: "Draft" on New issue (`Shell.tsx`), "Unsent comment" (`Activity.tsx`), "Not saved" (`SaveBar` in
+  `admin/common.tsx`) and "Not saved yet" on the description (`IssueProperties.tsx`, where custom field rows also say "Not saved"), "Waiting for you" (`AgentRuns.tsx`, `AgentDashboard.tsx`; waiting runs listed first), "Ready to
+  release" (`Milestones.tsx`); "Show n more" (`Personal.tsx`, list groups); `LoadMore.tsx`.
+- **Tested.** laws-feeds My work test ("marked"); laws-settings "workspace settings: changes not saved are marked, kept in reach, and
+  leaving asks first"; laws-shell kept-draft test.
+- **Known limits.** "Show older activity" cannot say how many remain (the API has no total; server). Inline rename editors in settings
+  may lack a "Not saved" marker (settings pass).
+
+## Before you add a control
+
+Answer each before a change is merged. A "no" needs a fix or a line in "Known limits" above.
+
+1. **Size and room.** Is it at least 32×32 with a mouse and 44×44 for touch (`--target`), or does it have a hit area that big? Is it at
+   least 8px (`--gap-inline`) from the next separate target?
+2. **Weight.** Does the view or dialog still have exactly one filled button? Is this action `.secondary` or `.quiet` unless it is the
+   view's primary? Is red used only for something destructive, with a word or icon as well?
+3. **Choices.** Is a list data-driven or longer than 7? Use `SearchSelect`, a filtered menu or `Picker`, with `recentKey`, and mark the
+   recommended option. Rare actions go in `MoreMenu`, destructive ones last.
+4. **Input.** Is the field inside `Form` (no native bubbles)? Does it accept the ways people write the value (`data-normalise`, `parseDate`,
+   `normaliseIssueKey`), say at the field how to fix a refusal, and keep what was typed? Does it carry the right `fill.*` attributes and a
+   sensible prefill?
+5. **Reversible?** Then do it at once and offer Undo through `announce(…, { undo })`. Use `ask()` only when it cannot be undone, naming
+   the object and the consequence.
+6. **Waiting.** Does the control show busy at once (`Button busy` or `aria-busy`)? Does any wait draw a skeleton shaped like the content,
+   with no layout shift?
+7. **Steps and ends.** Does a multi-step flow show `Steps`, and does it end on `SuccessState` or `ErrorState` rather than a redirect?
+8. **Grouping.** Are related things in one region (`Section`, `FieldGroup`), spaced by the ladder, in groups of about seven or fewer?
+9. **Context and state.** Does a dialog name what it is about? Are half-done states marked (`Marker`)? Is a change elsewhere cued
+   (`flashChanged`)?
+10. **Conventions and help.** Does it behave as people expect (Esc, Enter, Ctrl/⌘ Enter, links underlined)? Does a non-obvious control
+    have a `tip()` with its shortcut? Does an empty state offer the one starting action?
+11. **Tests.** Is the behaviour covered by a unit test or a `laws-*` spec, and does `docs/06-web-design.md` describe it?
