@@ -267,7 +267,7 @@ function ActionDialog({ issue, kind, returnFocus, onClose }: { issue: Issue; kin
     if (text) announce(text);
     onClose();
   };
-  return <Dialog title={`${titles[kind]}: ${issue.key}`} returnFocus={returnFocus} onClose={onClose}>
+  return <Dialog title={`${titles[kind]}: ${issue.key}`} context={issue.title} returnFocus={returnFocus} onClose={onClose}>
     {kind === "trash" && <Trash issue={issue} onDone={done} />}
     {kind === "move" && <Move issue={issue} onDone={done} />}
     {kind === "assignees" && <AssigneesForm issue={issue} onDone={done} />}

@@ -10,6 +10,7 @@ export { CompareChoice, type CompareOption } from "./Compare.tsx";
 export { compactCode, digitsOnly, groupChars, normaliseEmail, normaliseIssueKey, parseDate, parseNumber, tidyText } from "./forgiving.ts";
 export { Divider, FieldGroup, Section, Toolbar, type SectionTone } from "./Layout.tsx";
 export { FILTER_AFTER, Menu, MenuGroup, MoreMenu, useMenuButton, type MenuPoint, type MoreItem } from "./Menu.tsx";
+export { Marker, type MarkerTone } from "./Marker.tsx";
 export { Notice, type Tone } from "./Notice.tsx";
 export { Progress, ProgressBar, Steps } from "./Progress.tsx";
 export { fill, lastUsed, recentIds, rememberLastUsed, useLastUsed, useRecent, withRecent } from "./remember.ts";

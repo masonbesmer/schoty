@@ -214,6 +214,34 @@ button[aria-busy="true"]:not(.ux-button, .insert-button)::before { content: ""; 
 .typed-date .hint { margin: 0; }
 .typed-date .hint.refused { color: var(--danger); }
 
+/* ---------- Unfinished markers (ux/Marker.tsx) ---------- */
+.ux-marker { display: inline-flex; align-items: center; gap: calc(5 * var(--px)); padding: 0 calc(6 * var(--px)); border-radius: var(--radius-sm); font-size: var(--text-xs);
+  font-weight: 600; line-height: 1.6; white-space: nowrap; background: var(--accent-subtle); color: var(--accent-text); }
+.ux-marker::before { content: ""; flex: none; inline-size: 6px; block-size: 6px; border-radius: 50%; background: currentColor; }
+.ux-marker-unsaved { background: var(--warn-subtle); color: var(--warn); }
+.ux-marker-unsaved::before { border-radius: 1px; }
+.ux-marker-attention { background: var(--danger-subtle); color: var(--danger); }
+.ux-marker-attention::before { inline-size: 7px; block-size: 7px; clip-path: polygon(50% 0, 100% 100%, 0 100%); border-radius: 0; }
+@media (forced-colors: active) { .ux-marker { border: 1px solid CanvasText; } }
+
+/* ---------- Connected structures (uniform connectedness) ---------- */
+/* A tree: each level indented under its parent with a guide line down from it and a short tick into each child. */
+ul.ux-tree, ul.ux-tree ul { margin: 0; padding: 0; list-style: none; }
+ul.ux-tree ul { position: relative; margin-inline-start: calc(var(--target) / 2); padding-inline-start: var(--space-4); }
+ul.ux-tree ul::before { content: ""; position: absolute; inset-block: 0 calc(var(--row) / 2); inset-inline-start: 0; border-inline-start: 1px solid var(--line-hover); }
+ul.ux-tree ul > li { position: relative; }
+ul.ux-tree ul > li::before { content: ""; position: absolute; inset-block-start: calc(var(--row) / 2); inset-inline-start: calc(-1 * var(--space-4)); inline-size: calc(var(--space-4) - 4px);
+  border-block-start: 1px solid var(--line-hover); }
+/* A timeline: one line through the markers at the start of its items (an item's marker is its first child with .ux-timeline-mark). */
+ol.ux-timeline { position: relative; display: grid; gap: var(--space-3); margin: 0; padding: 0 0 0 calc(var(--space-6)); list-style: none; }
+ol.ux-timeline::before { content: ""; position: absolute; inset-block: calc(var(--space-2)) calc(var(--space-2)); inset-inline-start: calc(var(--space-2) + 3px); border-inline-start: 2px solid var(--line); }
+ol.ux-timeline > li { position: relative; }
+ol.ux-timeline > li > .ux-timeline-mark { position: absolute; inset-inline-start: calc(-1 * var(--space-6) + var(--space-2) - 1px); inset-block-start: .35em; inline-size: 10px; block-size: 10px;
+  border-radius: 50%; border: 2px solid var(--control-line); background: var(--panel); }
+ol.ux-timeline > li > .ux-timeline-mark[data-tone="done"] { border-color: var(--cat-done); background: var(--cat-done); }
+ol.ux-timeline > li > .ux-timeline-mark[data-tone="active"] { border-color: var(--cat-active); }
+ol.ux-timeline > li > .ux-timeline-mark[data-tone="failed"] { border-color: var(--danger); background: var(--danger); border-radius: 2px; }
+
 /* ---------- Breadcrumbs (ux/Breadcrumbs.tsx) ---------- */
 .ux-crumbs ol { align-items: center; }
 .ux-crumbs [aria-current="page"] { color: var(--ink); font-weight: 500; }

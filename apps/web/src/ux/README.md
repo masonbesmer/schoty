@@ -31,6 +31,8 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 - **Regions**: `Section` (below) or `.panel`; cards `--raised-bg` + `--line` + `--radius-md`. One section-header style: `Section`'s head.
 - **Notices**: `.notice.info|warning|error|success` get the tone's icon automatically; plain `.notice` stays neutral.
 - **Current item**: `--current-ring` (compact items) or `--current-bar` (rows), never tint or weight alone.
+- **Connected structures** (Uniform connectedness), CSS only: `ul.ux-tree` (nested `ul`s get a guide line from parent to children: sub-issue trees, parent–child lists); `ol.ux-timeline` with a `<span className="ux-timeline-mark" data-tone="done|active|failed" />` first in each `li` (one line through the marks: activity, run stages, status history).
+- **Busy buttons**: any `button[aria-busy="true"]` shows a spinner before its words at once (`Button busy` also swaps the label without changing width).
 
 ## 3. Components
 
@@ -67,6 +69,7 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 | `ErrorState` | `ux/Result.tsx` | `title`, `children` (what happened, plain words), `kept?` (what was kept), `onRetry?`, `retryLabel?`, `busy?`, `other?` (another way on), `detail?` (technical, folded). | Peak-end, Cognitive bias, Flow |
 | `Notice` | `ux/Notice.tsx` | `tone?: "info"\|"warn"\|"error"\|"success"`, `title?`, `children`, `action?`, `onDismiss?`, `live?` (false for one present on load). Icon + words + colour; in the flow next to what it concerns, never a promo-style top banner. | Selective attention, Von Restorff |
 | `NotAvailable` | `NotAvailable.tsx` | `title`, `children` (why) — page the reader cannot open, with a way on | Flow |
+| `Marker` | `ux/Marker.tsx` | `tone?: "draft"\|"unsaved"\|"attention"`, `children` ("Draft", "Not saved", "Waiting for you"). A dot + words beside something half-done; its row offers the way to resume. | Zeigarnik, Selective attention |
 
 ### Layout
 
