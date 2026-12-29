@@ -82,7 +82,13 @@ export default defineConfig({
     { name: "qa6-lists", testMatch: "qa6-lists.spec.ts", dependencies: ["qa5-visual"] },
     // SHOT-4 (ADR 0206): quick issue creation in the Backlog.
     { name: "qa7-quick-create", testMatch: "qa7-quick-create.spec.ts", dependencies: ["qa6-lists"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa7-quick-create"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa7-quick-create"] },
+    // The Laws of UX overhaul: one spec per area.
+    { name: "laws-shell", testMatch: "laws-shell.spec.ts", dependencies: ["qa7-quick-create"] },
+    { name: "laws-views", testMatch: "laws-views.spec.ts", dependencies: ["laws-shell"] },
+    { name: "laws-issue", testMatch: "laws-issue.spec.ts", dependencies: ["laws-views"] },
+    { name: "laws-settings", testMatch: "laws-settings.spec.ts", dependencies: ["laws-issue"] },
+    { name: "laws-feeds", testMatch: "laws-feeds.spec.ts", dependencies: ["laws-settings"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["laws-feeds"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["laws-feeds"] },
   ],
 });
