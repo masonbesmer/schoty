@@ -6,7 +6,7 @@ import { NavIcon } from "@schoty/design-tokens";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 import { QuickCreate } from "./QuickCreate.tsx";
-import { Progress } from "./ux/Progress.tsx";
+import { LimitMeter, Progress } from "./ux/Progress.tsx";
 import { SearchSelect } from "./ux/SearchSelect.tsx";
 import { flashChanged } from "./ux/changed.ts";
 import { APIError, api, data, message, pages, problemCode, requestKey, versionTag } from "./api.ts";
@@ -36,7 +36,7 @@ import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSo
 import { cut, tip } from "./tooltip.ts";
 import { ColumnStrip, type ColumnHead } from "./ColumnStrip.tsx";
 import { doneColumn } from "./boardDone.ts";
-import { drawAnswer, withHeld, type Held } from "./boardMoves.ts";
+import { drawAnswer, limitNote, withHeld, type Held } from "./boardMoves.ts";
 import { focusAfter, focusNext, nextRow } from "./focus.ts";
 import { useMedia } from "./swipe.ts";
 import { EmptyState } from "./EmptyState.tsx";
@@ -342,6 +342,8 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
   const droppable = column !== UNMAPPED && !(drag?.from === column && !manual);
   const status = useColumnStatus(columns.find((item) => item.id === column)?.mappings ?? []);
   const category = status?.category;
+  // The column's work-in-progress limit (ADR 0209): the head counts towards it, and says plainly when the column is over it.
+  const limit = columns.find((item) => item.id === column)?.wipLimit;
   // Before the paint, so the phone's strip is never drawn without its icons and then again with them (R04-3).
   useLayoutEffect(() => { onHead(column, { total, category, failed }); }, [column, total, category, failed, onHead]);
   useLayoutEffect(() => () => { onHead(column, undefined); }, [column, onHead]);
@@ -388,11 +390,15 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
       <h3 id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
         {status && <StatusIcon category={status.category} />}<span className="column-name">{name}</span>
         {total === undefined && failed ? <span className="visually-hidden"> not loaded</span>
-          : <span className="count"><span className="visually-hidden">{" "}</span>{total ?? "…"}{total !== undefined && <span className="visually-hidden"> {total === 1 ? "card" : "cards"}</span>}</span>}
+          : <span className="count"><span className="visually-hidden">{" "}</span>{total ?? "…"}{limit !== undefined && total !== undefined && ` of ${String(limit)}`}
+            {total !== undefined && <span className="visually-hidden"> {total === 1 && limit === undefined ? "card" : "cards"}</span>}</span>}
       </h3>
       {adder && <button ref={headAdd} type="button" className="quiet icon-only column-add" data-opens-composer="" aria-expanded={adding === "head"} {...tip(`New issue in ${name}`)}
         onClick={() => { setAdding(adding === "head" ? undefined : "head"); }}><NavIcon name="plus" /><span className="visually-hidden">New issue in {name}</span></button>}
     </div>
+    {/* "3 of 5" as a bar, full at the limit, and "Over limit by 2" with an icon past it (goal-gradient, Zeigarnik): advice only,
+        cards still move in (Flow). */}
+    {limit !== undefined && total !== undefined && <LimitMeter className="column-wip" count={total} limit={limit} label={`Work in progress in ${name}`} />}
     {adding === "head" && composer}
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
     {cards.failed && <LoadFailed inline what="These cards" error={cards.failed.error} onRetry={cards.failed.retry} busy={cards.failed.busy} />}
@@ -680,8 +686,10 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
         // Within its column the card's new place is what changed, so that is what is said (R04-22).
         const lane = client.getQueryData<InfiniteData<CardPage>>(key("board", view.id, "cards", answer.columnId))?.pages ?? [];
         const place = lane.flatMap((page) => page.items).findIndex((item) => item.id === card.id) + 1;
+        // A column past its work-in-progress limit still takes the card (ADR 0209); the message says how it stands now.
+        const full = from === next.column ? "" : limitNote(target, answer.wipLimit, answer.columnCount);
         setAnnouncement(from === next.column && place > 0 ? `Moved ${next.issue.key} to position ${String(place)} of ${String(lane[0]?.total ?? place)} in ${target}.`
-          : `Moved ${next.issue.key} to ${target}.`);
+          : `Moved ${next.issue.key} to ${target}.${full && ` ${full}`}`);
         if (next.focus || next.leaves) unread.current.set(card.id, { name: card.key, column: answer.columnId, target });
         // Seen too, with Undo instead of a confirmation (Tesler's law, Flow); a move into a Done column is a completion, said
         // as one and cued on the card (peak-end rule). The board's own status above says it to screen readers.
@@ -693,7 +701,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
             const issue = Object.values(now).flat().find((item) => item.id === card.id) ?? card;
             latest.current.move({ issue, column: was.column, previousId: was.previousId, nextId: was.nextId, focus: true });
           };
-          toast(done ? `${card.key} is done.` : `Moved ${card.key} to ${target}.`, undo);
+          toast(`${done ? `${card.key} is done.` : `Moved ${card.key} to ${target}.`}${full && ` ${full}`}`, undo);
           if (done) requestAnimationFrame(() => { flashChanged(area.current?.querySelector(`[data-issue="${card.id}"]`)); });
         }
       } catch (error) {
@@ -836,7 +844,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     <Stays ready={!waits}>
     {/* The columns scroll in their own area; it takes focus so the keyboard can scroll it too (WCAG 2.1.1, A00-1). */}
     {board && board.columns.length > 0 && settled.types && !unanswered && narrow && <ColumnStrip board={area} heads={[...board.columns, ...heads[UNMAPPED] ? [{ id: UNMAPPED, name: "Unmapped" }] : []]
-      .map(({ id, name }) => ({ id, name, total: heads[id]?.total, category: heads[id]?.category, failed: heads[id]?.failed }))} />}
+      .map(({ id, name }) => ({ id, name, total: heads[id]?.total, category: heads[id]?.category, failed: heads[id]?.failed, limit: board.columns.find((item) => item.id === id)?.wipLimit }))} />}
     {board && board.columns.length > 0 && settled.types && !unanswered && <BoardArea area={area}
       onScroll={(event) => { if (event.currentTarget.checkVisibility()) scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}

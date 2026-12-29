@@ -135,7 +135,10 @@ func (s *Service) MoveBacklogToBoard(ctx context.Context, actor, workspace, proj
 			result.Issue, result.BoardVersion = *replay, board.BoardVersion
 			result.Column, err = q.GetIssueColumn(ctx, sqlcdb.GetIssueColumnParams{WorkspaceID: workspace, ViewID: board.ID,
 				ProjectID: replay.ProjectID, TypeKey: replay.TypeKey, Status: replay.Status})
-			return missingIssue(err)
+			if err != nil {
+				return missingIssue(err)
+			}
+			return m.columnFill(ctx, board, &result)
 		}
 		if err != nil {
 			return err
@@ -169,8 +172,10 @@ func (s *Service) MoveBacklogToBoard(ctx context.Context, actor, workspace, proj
 			return err
 		}
 		result.Column = column
-		result.Issue, err = m.loadIssue(ctx, row, p.Key)
-		return err
+		if result.Issue, err = m.loadIssue(ctx, row, p.Key); err != nil {
+			return err
+		}
+		return m.columnFill(ctx, board, &result)
 	})
 	return result, err
 }

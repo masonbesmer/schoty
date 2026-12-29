@@ -319,3 +319,11 @@ ol.ux-timeline > li > .ux-timeline-mark[data-tone="failed"] { border-color: var(
 /* The popup is at least as wide as the control that opened it. */
 .search-select-body { display: flex; max-inline-size: calc(100vw - 16px); max-block-size: inherit; }
 .search-select-body > .select-popup { inline-size: 100%; }
+
+/* A count against a limit (ux/Progress.tsx LimitMeter, ADR 0209): full at the limit; past it the bar turns to the warning tone
+   and the words "Over limit by n" with an icon stand beside it, so the state never rests on colour alone. */
+.ux-limit .ux-bar { inline-size: 4rem; }
+.ux-limit[data-state="at"] .ux-progress-text { color: var(--ink); font-weight: 600; }
+.ux-limit[data-state="over"] .ux-bar-fill > span { background: var(--warn); }
+.ux-limit-over { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--warn); font-weight: 600; }
+.ux-limit-over .icon { flex: none; }

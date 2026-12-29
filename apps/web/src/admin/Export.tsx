@@ -13,6 +13,7 @@ import { useBackups } from "./Backups.tsx";
 import { Button } from "../ux/Button.tsx";
 import { ProgressBar, Steps } from "../ux/Progress.tsx";
 import { fill } from "../ux/remember.ts";
+import { importBar, uploadFetch, useImportProgress } from "../importProgress.ts";
 
 /** A link to another Settings tab of this workspace (export and import live on different tabs, A17-2). */
 function SettingsLink({ section, children }: { section: string; children: string }) {
@@ -121,6 +122,8 @@ export function Import() {
   const [step, setStep] = useState(0);
   // The address follows the name until the person edits it, as in Create workspace; a name without Latin letters suggests none (P24-003).
   const slug = useSuggested(slugify(name));
+  const progress = useImportProgress();
+  const bar = importBar(progress.stage, { reading: "Checking the archive", verb: "Importing", noun: "records", files: "Storing attachment files" });
   if (backups.isPending) return null;
   return <section className="panel" aria-labelledby="import-title">
     {action.dialog}
@@ -139,12 +142,14 @@ export function Import() {
       setResult(undefined);
       action.run(async () => {
         if (!(file instanceof File) || file.size === 0) throw fieldError("Choose an archive file.", "archive");
-        setResult(data(await api.POST("/workspaces/import", {
-          params: { query: { slug: val(fields, "slug"), name: name.trim() } },
+        // The upload's bytes, then the archive's records and files as the server works through them (ADR 0211).
+        setResult(data(await progress.run((key, onSent) => api.POST("/workspaces/import", {
+          params: { query: { slug: val(fields, "slug"), name: name.trim() }, header: { "Progress-Key": key } },
           body: file as unknown as string,
           bodySerializer: (body: unknown) => body as Blob,
           headers: { "Content-Type": "application/zip" },
-        })));
+          fetch: uploadFetch(onSent),
+        }), async (key, signal) => (await api.GET("/workspaces/import/progress/{key}", { params: { path: { key } }, signal })).data)));
         form.reset();
         setName("");
         slug.onChange({ target: { value: "" } });
@@ -161,8 +166,9 @@ export function Import() {
       <FormError />
       <Button type="submit" variant="secondary" busy={action.busy} busyLabel="Importing…">Import</Button>
     </Form>
-    {/* The server does not say how far it is: an indeterminate bar, with how long it may take (Doherty threshold). */}
-    {action.busy && <ProgressBar label="Importing the archive">Uploading and checking it. A large archive takes a few minutes; keep this page open.</ProgressBar>}
+    {/* How far it has come, measured where it can be (Doherty threshold, goal-gradient effect): the upload, then the records and
+        files; words while the server reads the archive. A large archive takes minutes, so the page says to stay. */}
+    {action.busy && <ProgressBar label="Importing the archive" value={bar.value}>{bar.text}{bar.text.endsWith("…") ? " " : ". "}Keep this page open until it ends.</ProgressBar>}
     <Alert>{action.error}</Alert>
     {result && <Imported result={result} />}
   </section>;

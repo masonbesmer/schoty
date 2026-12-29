@@ -107,12 +107,16 @@ func readCSVForm(r *multipart.Reader) (tenancy.CSVImportInput, error) {
 	return in, nil
 }
 
-func (h *handlers) csvImport(ctx context.Context, workspace, project uuid.UUID, key *string, body *multipart.Reader) (api.CsvImportResult, int, *api.Problem, error) {
+func (h *handlers) csvImport(ctx context.Context, workspace, project uuid.UUID, key, progressKey *string, body *multipart.Reader) (api.CsvImportResult, int, *api.Problem, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
 		return api.CsvImportResult{}, status, problem, nil
 	}
 	var result api.CsvImportResult
+	if progressKey != nil && !tenancy.ValidProgressKey(*progressKey) {
+		pb := progressKeyProblem(h.prob(ctx, 400, "bad_request", "Malformed request."))
+		return result, 400, &pb, nil
+	}
 	in, err := readCSVForm(body)
 	var file tenancy.CSVFileError
 	var oversized *http.MaxBytesError
@@ -124,8 +128,10 @@ func (h *handlers) csvImport(ctx context.Context, workspace, project uuid.UUID, 
 		pb := h.prob(ctx, 400, "bad_request", "Send the file as multipart/form-data.")
 		return result, 400, &pb, nil
 	case err == nil && key == nil:
+		in.ProgressKey = progressKey
 		result, err = h.tenancy.PreviewCSVImport(ctx, p.UserID, workspace, project, tenancyMeta(ctx), in)
 	case err == nil:
+		in.ProgressKey = progressKey
 		result, err = h.tenancy.ImportCSV(ctx, p.UserID, workspace, project, tenancyMeta(ctx), *key, in)
 	}
 	if errors.As(err, &file) {
@@ -148,7 +154,7 @@ func (h *handlers) csvImport(ctx context.Context, workspace, project uuid.UUID, 
 }
 
 func (h *handlers) PreviewCsvImport(ctx context.Context, req api.PreviewCsvImportRequestObject) (api.PreviewCsvImportResponseObject, error) {
-	result, code, pb, err := h.csvImport(ctx, req.Workspace, req.Project, nil, req.Body)
+	result, code, pb, err := h.csvImport(ctx, req.Workspace, req.Project, nil, req.Params.ProgressKey, req.Body)
 	if pb != nil {
 		return api.PreviewCsvImportdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pb}, nil
 	}
@@ -159,7 +165,7 @@ func (h *handlers) PreviewCsvImport(ctx context.Context, req api.PreviewCsvImpor
 }
 
 func (h *handlers) ImportCsv(ctx context.Context, req api.ImportCsvRequestObject) (api.ImportCsvResponseObject, error) {
-	result, code, pb, err := h.csvImport(ctx, req.Workspace, req.Project, &req.Params.IdempotencyKey, req.Body)
+	result, code, pb, err := h.csvImport(ctx, req.Workspace, req.Project, &req.Params.IdempotencyKey, req.Params.ProgressKey, req.Body)
 	if pb != nil {
 		return api.ImportCsvdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pb}, nil
 	}
@@ -167,4 +173,26 @@ func (h *handlers) ImportCsv(ctx context.Context, req api.ImportCsvRequestObject
 		return nil, err
 	}
 	return api.ImportCsv200JSONResponse(result), nil
+}
+
+func (h *handlers) GetCsvImportProgress(ctx context.Context, req api.GetCsvImportProgressRequestObject) (api.GetCsvImportProgressResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.GetCsvImportProgressdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	row, err := h.tenancy.CSVImportProgress(ctx, p.UserID, req.Workspace, req.Key)
+	if code, pb := h.fieldProblem(ctx, err); code != 0 {
+		return api.GetCsvImportProgressdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.GetCsvImportProgress200JSONResponse(row), nil
+}
+
+// progressKeyProblem names the Progress-Key header (ADR 0211) as the field at fault.
+func progressKeyProblem(pb api.Problem) api.Problem {
+	field := fieldError("Progress-Key", "invalid", "Use 1 to 128 letters, digits, dots, underscores or dashes.")
+	pb.FieldErrors = &[]api.FieldError{field}
+	pb.Detail = field.Message
+	return pb
 }

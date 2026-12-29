@@ -81,3 +81,12 @@ export function drawAnswer(client: QueryClient, board: QueryKey, card: Versioned
   client.setQueriesData<Cards>({ queryKey: filtered }, (old) => old && { ...old, pages: old.pages.map((page) => ({ ...page,
     items: page.items.map((item) => item.id === card.id && item.version <= card.version ? { ...item, ...card } : item) })) });
 }
+
+/**
+ * What a move's answer says about its target column's work-in-progress limit (ADR 0209), as a sentence to add to the move's
+ * message: the move was made either way, so this only says how the column now stands. Empty without a limit or under it.
+ */
+export function limitNote(column: string, limit: number | undefined, count: number | undefined): string {
+  if (limit === undefined || count === undefined || count < limit) return "";
+  return count > limit ? `${column} is over its limit of ${String(limit)}.` : `${column} is now at its limit of ${String(limit)}.`;
+}

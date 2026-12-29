@@ -174,11 +174,10 @@ that ended on a bare page load end on a carried toast; and a browser test counts
 
 ## Not done because the server lacks it
 
-These are candidates for follow-up issues; each needs a server change first. (Done since: snooze and archive for notifications,
-ADR 0212; totals for "n older" in comments, activity and other paged lists, ADR 0210.)
+These are candidates for follow-up issues; each needs a server change first. (Done since: WIP limits per board column, ADR 0209;
+totals for "n older" in comments, activity and other paged lists, ADR 0210; determinate progress for CSV and workspace imports,
+ADR 0211; snooze and archive for notifications, ADR 0212.)
 
-- **WIP limits per board column** (Goal-gradient, Selective attention): no column limit is stored.
-- **Determinate CSV import progress** (Doherty): the import is one request with no progress; the bar stays indeterminate with words.
 - **Undo for administrative actions without a restore endpoint** (Tesler): those keep a confirmation that names the consequence.
 
 ## iOS

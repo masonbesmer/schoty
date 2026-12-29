@@ -15,7 +15,7 @@ export async function copyColumns(workspace: string, columns: components["schema
   if (columns.length === 0) return;
   data(await api.PUT("/workspaces/{workspace}/views/{view}/columns", {
     params: { path: { workspace, view: to.id }, header: { "If-Match": versionTag(to.version) } },
-    body: { columns: columns.map(({ name, mappings }) => ({ name, mappings })) },
+    body: { columns: columns.map(({ name, mappings, wipLimit }) => ({ name, mappings, ...(wipLimit !== undefined && { wipLimit }) })) },
   }));
 }
 

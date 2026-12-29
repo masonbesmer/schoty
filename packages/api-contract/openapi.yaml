@@ -4718,8 +4718,11 @@ paths:
         Creates a new workspace from an archive made by `exportWorkspace` with
         `format=archive` on a server with the same schema version. Every ID is replaced; members
         are matched to accounts by email, others become disabled accounts. Instance
-        administrators only, with recent authentication. Nothing is created if any check fails.
+        administrators only, with recent authentication. Nothing is created if any check fails. With `Progress-Key`,
+        `getWorkspaceImportProgress` reports how many of the archive's records and files it has worked through while it
+        runs (ADR 0211).
       parameters:
+        - { $ref: "#/components/parameters/ProgressKey" }
         - name: slug
           in: query
           required: true
@@ -4739,6 +4742,47 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/WorkspaceImport" }
+        default: { $ref: "#/components/responses/Problem" }
+  /workspaces/import/progress/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._-]+$' }
+    get:
+      operationId: getWorkspaceImportProgress
+      tags: [workspaces]
+      description: >-
+        How far the caller's workspace import sent with this `Progress-Key` has come (ADR 0211): the archive's records,
+        then its files. Only the instance administrator who started it reads it; anyone else, and a key nothing was
+        started with, get 404. Kept for a day.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportProgress" }
+        default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/imports/progress/{key}:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+      - name: key
+        in: path
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._-]+$' }
+    get:
+      operationId: getCsvImportProgress
+      tags: [issues]
+      description: >-
+        How far the caller's CSV preview or import sent with this `Progress-Key` into this workspace has come (ADR 0211):
+        rows checked or created of the file's rows. Only the member who started it reads it; anyone else, another
+        workspace, and a key nothing was started with get 404. Kept for a day.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportProgress" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/issues/{issue}/markdown:
     parameters:
@@ -5898,7 +5942,10 @@ paths:
         outcome without writing anything. Contributors and above (viewer 403). One import or
         preview runs per workspace at a time (409 `import_in_progress`). At most 60
         requests a minute per caller, and 6 previews and imports together a minute per
-        workspace (429 `rate_limited` with `Retry-After`).
+        workspace (429 `rate_limited` with `Retry-After`). With `Progress-Key`, `getCsvImportProgress` reports how many
+        rows it has checked while it runs (ADR 0211).
+      parameters:
+        - { $ref: "#/components/parameters/ProgressKey" }
       requestBody:
         required: true
         content:
@@ -5929,9 +5976,11 @@ paths:
         time (409 `import_in_progress`). Contributors and above (viewer 403). The file is
         not stored.
         At most 60 requests a minute per caller, and 6 previews and imports together a
-        minute per workspace (429 `rate_limited` with `Retry-After`).
+        minute per workspace (429 `rate_limited` with `Retry-After`). With `Progress-Key`, `getCsvImportProgress` reports
+        how many rows it has worked through while it runs (ADR 0211); the import stays one transaction.
       parameters:
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+        - { $ref: "#/components/parameters/ProgressKey" }
       requestBody:
         required: true
         content:
@@ -6199,6 +6248,14 @@ components:
       in: query
       description: Lists only trashed issues in projects where the caller can mutate issues.
       schema: { type: boolean, default: false }
+    ProgressKey:
+      name: Progress-Key
+      in: header
+      required: false
+      description: >-
+        Caller-generated key that names this import's progress (ADR 0211), scoped to the caller. While the request runs, its
+        progress endpoint answers how far it has come. Without it no progress is recorded.
+      schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._-]+$' }
     IssueIdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -8232,6 +8289,14 @@ components:
         mappings:
           type: array
           items: { $ref: "#/components/schemas/BoardColumnMapping" }
+        wipLimit:
+          description: >-
+            How many cards the column should hold at most, 1 to 999 (ADR 0209); omitted or null means no limit. Advisory: a move
+            into a column at or over its limit is still made, and its answer says so.
+          type: [integer, "null"]
+          format: int32
+          minimum: 1
+          maximum: 999
     BoardColumnsInput:
       type: object
       required: [columns]
@@ -8249,6 +8314,12 @@ components:
         mappings:
           type: array
           items: { $ref: "#/components/schemas/BoardColumnMapping" }
+        wipLimit:
+          description: The column's work-in-progress limit (ADR 0209); absent when it has none.
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 999
     BoardColumns:
       type: object
       required: [viewVersion, boardVersion, canEdit, manualRank, columns, unmappedCount]
@@ -8308,6 +8379,16 @@ components:
         issue: { $ref: "#/components/schemas/Issue" }
         columnId: { type: string, format: uuid }
         boardVersion: { type: integer, format: int64 }
+        wipLimit:
+          description: The target column's work-in-progress limit (ADR 0209); absent when it has none.
+          type: integer
+          format: int32
+        columnCount:
+          description: >-
+            With `wipLimit`: how many cards of the target column the caller sees after the move, counted as the board counts
+            them (the view's filter and closed-card rules). Above `wipLimit` the column is over its limit; the move was made anyway.
+          type: integer
+          format: int64
     SavedViewPage:
       type: object
       required: [items]
@@ -9322,6 +9403,23 @@ components:
           description: >-
             Preview only: the current key of an issue in this project that an earlier CSV import
             created from a row with the same external key, so importing again would duplicate it.
+    ImportProgress:
+      description: >-
+        How far a running import has come (ADR 0211). `done` never goes down and reaches `total` when the import ends;
+        `total` is 0 until it is known (while the file or archive is read). A failed import ends `failed`, with nothing
+        of it kept; its final answer, or its error, is still the import request's own response.
+      type: object
+      required: [kind, phase, done, total, state, updatedAt]
+      properties:
+        kind: { type: string, enum: [csv_preview, csv_import, workspace_import] }
+        phase:
+          type: string
+          enum: [reading, rows, files, finishing]
+          description: "`reading` the file or archive, `rows` (CSV rows or archive records), `files` (an archive's attachments), `finishing`."
+        done: { type: integer, format: int32, minimum: 0 }
+        total: { type: integer, format: int32, minimum: 0 }
+        state: { type: string, enum: [running, succeeded, failed] }
+        updatedAt: { type: string, format: date-time }
     CsvImportResult:
       type: object
       required: [committed, headers, mapping, rows]

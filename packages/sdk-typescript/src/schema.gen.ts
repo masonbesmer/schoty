@@ -3616,8 +3616,47 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Creates a new workspace from an archive made by `exportWorkspace` with `format=archive` on a server with the same schema version. Every ID is replaced; members are matched to accounts by email, others become disabled accounts. Instance administrators only, with recent authentication. Nothing is created if any check fails. */
+        /** @description Creates a new workspace from an archive made by `exportWorkspace` with `format=archive` on a server with the same schema version. Every ID is replaced; members are matched to accounts by email, others become disabled accounts. Instance administrators only, with recent authentication. Nothing is created if any check fails. With `Progress-Key`, `getWorkspaceImportProgress` reports how many of the archive's records and files it has worked through while it runs (ADR 0211). */
         post: operations["importWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/import/progress/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        /** @description How far the caller's workspace import sent with this `Progress-Key` has come (ADR 0211): the archive's records, then its files. Only the instance administrator who started it reads it; anyone else, and a key nothing was started with, get 404. Kept for a day. */
+        get: operations["getWorkspaceImportProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/imports/progress/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        /** @description How far the caller's CSV preview or import sent with this `Progress-Key` into this workspace has come (ADR 0211): rows checked or created of the file's rows. Only the member who started it reads it; anyone else, another workspace, and a key nothing was started with get 404. Kept for a day. */
+        get: operations["getCsvImportProgress"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4385,7 +4424,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per workspace at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per workspace (429 `rate_limited` with `Retry-After`). */
+        /** @description Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per workspace at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per workspace (429 `rate_limited` with `Retry-After`). With `Progress-Key`, `getCsvImportProgress` reports how many rows it has checked while it runs (ADR 0211). */
         post: operations["previewCsvImport"];
         delete?: never;
         options?: never;
@@ -4405,7 +4444,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per workspace at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per workspace (429 `rate_limited` with `Retry-After`). */
+        /** @description Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per workspace at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per workspace (429 `rate_limited` with `Retry-After`). With `Progress-Key`, `getCsvImportProgress` reports how many rows it has worked through while it runs (ADR 0211); the import stays one transaction. */
         post: operations["importCsv"];
         delete?: never;
         options?: never;
@@ -6143,6 +6182,11 @@ export interface components {
             id?: string;
             name: string;
             mappings: components["schemas"]["BoardColumnMapping"][];
+            /**
+             * Format: int32
+             * @description How many cards the column should hold at most, 1 to 999 (ADR 0209); omitted or null means no limit. Advisory: a move into a column at or over its limit is still made, and its answer says so.
+             */
+            wipLimit?: number | null;
         };
         BoardColumnsInput: {
             columns: components["schemas"]["BoardColumnInput"][];
@@ -6152,6 +6196,11 @@ export interface components {
             id: string;
             name: string;
             mappings: components["schemas"]["BoardColumnMapping"][];
+            /**
+             * Format: int32
+             * @description The column's work-in-progress limit (ADR 0209); absent when it has none.
+             */
+            wipLimit?: number;
         };
         BoardColumns: {
             /** Format: int64 */
@@ -6208,6 +6257,16 @@ export interface components {
             columnId: string;
             /** Format: int64 */
             boardVersion: number;
+            /**
+             * Format: int32
+             * @description The target column's work-in-progress limit (ADR 0209); absent when it has none.
+             */
+            wipLimit?: number;
+            /**
+             * Format: int64
+             * @description With `wipLimit`: how many cards of the target column the caller sees after the move, counted as the board counts them (the view's filter and closed-card rules). Above `wipLimit` the column is over its limit; the move was made anyway.
+             */
+            columnCount?: number;
         };
         SavedViewPage: {
             items: components["schemas"]["SavedView"][];
@@ -7167,6 +7226,24 @@ export interface components {
             key?: string;
             /** @description Preview only: the current key of an issue in this project that an earlier CSV import created from a row with the same external key, so importing again would duplicate it. */
             importedAs?: string;
+        };
+        /** @description How far a running import has come (ADR 0211). `done` never goes down and reaches `total` when the import ends; `total` is 0 until it is known (while the file or archive is read). A failed import ends `failed`, with nothing of it kept; its final answer, or its error, is still the import request's own response. */
+        ImportProgress: {
+            /** @enum {string} */
+            kind: "csv_preview" | "csv_import" | "workspace_import";
+            /**
+             * @description `reading` the file or archive, `rows` (CSV rows or archive records), `files` (an archive's attachments), `finishing`.
+             * @enum {string}
+             */
+            phase: "reading" | "rows" | "files" | "finishing";
+            /** Format: int32 */
+            done: number;
+            /** Format: int32 */
+            total: number;
+            /** @enum {string} */
+            state: "running" | "succeeded" | "failed";
+            /** Format: date-time */
+            updatedAt: string;
         };
         CsvImportResult: {
             /** @description True when the issues were created; always false for a preview. */
@@ -8256,6 +8333,8 @@ export interface components {
         IssueProjectFilter: string;
         /** @description Lists only trashed issues in projects where the caller can mutate issues. */
         TrashedIssues: boolean;
+        /** @description Caller-generated key that names this import's progress (ADR 0211), scoped to the caller. While the request runs, its progress endpoint answers how far it has come. Without it no progress is recorded. */
+        ProgressKey: string;
         /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
         IssueIdempotencyKey: string;
         FieldID: string;
@@ -15113,7 +15192,10 @@ export interface operations {
                 slug: string;
                 name: string;
             };
-            header?: never;
+            header?: {
+                /** @description Caller-generated key that names this import's progress (ADR 0211), scoped to the caller. While the request runs, its progress endpoint answers how far it has come. Without it no progress is recorded. */
+                "Progress-Key"?: components["parameters"]["ProgressKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -15130,6 +15212,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceImport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceImportProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProgress"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCsvImportProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProgress"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -16744,7 +16873,10 @@ export interface operations {
     previewCsvImport: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Caller-generated key that names this import's progress (ADR 0211), scoped to the caller. While the request runs, its progress endpoint answers how far it has come. Without it no progress is recorded. */
+                "Progress-Key"?: components["parameters"]["ProgressKey"];
+            };
             path: {
                 workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
@@ -16776,6 +16908,8 @@ export interface operations {
             header: {
                 /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+                /** @description Caller-generated key that names this import's progress (ADR 0211), scoped to the caller. While the request runs, its progress endpoint answers how far it has come. Without it no progress is recorded. */
+                "Progress-Key"?: components["parameters"]["ProgressKey"];
             };
             path: {
                 workspace: components["parameters"]["WorkspaceID"];

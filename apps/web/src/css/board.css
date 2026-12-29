@@ -615,6 +615,17 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   .board .column-top > h3.column-head { position: relative; inset: auto; }
   .board:is([data-background], [data-image]) .column-top { inset-block-start: -.8rem; }
 }
+/* A column's work-in-progress limit (ADR 0209): the bar under its head, whose count ("3 of 5") the head already says; on a phone,
+   where the head is hidden, the bar says it itself. Past the limit the head's count takes the warning tone too, beside the words. */
+.board .column-wip { display: flex; margin: 0 calc(12 * var(--px)) calc(6 * var(--px)); }
+.board .column-wip .ux-bar { flex: 1 1 auto; inline-size: auto; }
+.board .column-wip .ux-progress-text { display: none; }
+.board .column:has(.column-wip[data-state="over"]) .column-head .count { background: var(--warn-subtle); color: var(--warn); }
+@media (max-width: 650px) {
+  .board .column-wip .ux-progress-text { display: inline; }
+  .column-strip .column-strip-over { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); color: var(--warn); font-size: var(--text-sm); font-weight: 600; }
+  .column-strip .column-strip-over .icon { flex: none; inline-size: calc(14 * var(--px)); block-size: calc(14 * var(--px)); }
+}
 /* "Add issue" at the foot of every column, so a long column is added to where the reader already is. */
 .board .column-foot-add { display: flex; align-items: center; justify-content: flex-start; gap: calc(6 * var(--px)); min-block-size: var(--target);
   margin: calc(6 * var(--px)) var(--space-2) 0; padding-inline: calc(8 * var(--px)); color: var(--muted); font-weight: 500; }

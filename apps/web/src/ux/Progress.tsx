@@ -87,6 +87,31 @@ export function Bar({ parts, label, max = 100, now, valueText, complete = false,
   </span>;
 }
 
+/** How a count stands against its limit (a board column's work-in-progress limit): the words, and how far over it is. */
+export function limitState(count: number, limit: number) {
+  const over = Math.max(0, count - limit);
+  const state: "under" | "at" | "over" = count > limit ? "over" : count === limit ? "at" : "under";
+  const words = `${String(count)} of ${String(limit)}`;
+  return { state, over, words, text: state === "over" ? `${words}, over the limit by ${String(over)}` : state === "at" ? `${words}, at the limit` : words };
+}
+
+/**
+ * A count against a limit it may pass (a board column's work-in-progress limit, ADR 0209): "3 of 5" with a bar, a full bar at
+ * the limit, and past it "Over limit by 2" with a warning icon, in words and shape as well as colour. The limit is advice:
+ * nothing is refused for passing it. It draws with `Bar`, the bar turning the warning colour past the limit.
+ */
+export function LimitMeter({ count, limit, label, className }: { count: number; limit: number; label: string; className?: string | undefined }) {
+  const { state, over, words, text } = limitState(count, limit);
+  return <div className={["ux-progress compact ux-limit", className].filter(Boolean).join(" ")} data-state={state}>
+    <Bar label={label} max={limit} now={Math.min(count, limit)} valueText={text} parts={[{ share: limit > 0 ? Math.min(1, count / limit) * 100 : 0 }]} />
+    <span className="ux-progress-text" aria-hidden="true">{words}</span>
+    {state === "over" && <span className="ux-limit-over"><Warning />Over limit by {over}</span>}
+  </div>;
+}
+
+const Warning = () => <svg className="icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"
+  strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M8 2.2 14.5 13.5h-13Z" /><path d="M8 6.5v3.2M8 11.6v.1" /></svg>;
+
 /**
  * A determinate bar for a wait with a known size (an upload, an import, an export, a backup): `value` from 0 to 1, shown as a
  * percentage too. Without `value` it is indeterminate (a moving band; still under reduced motion). `children` replaces the

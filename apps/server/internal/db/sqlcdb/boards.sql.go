@@ -127,7 +127,7 @@ func (q *Queries) DeleteViewMappings(ctx context.Context, arg DeleteViewMappings
 }
 
 const getBoardColumn = `-- name: GetBoardColumn :one
-SELECT workspace_id, view_id, id, name, position FROM board_columns WHERE workspace_id=$1 AND view_id=$2 AND id=$3
+SELECT workspace_id, view_id, id, name, position, wip_limit FROM board_columns WHERE workspace_id=$1 AND view_id=$2 AND id=$3
 `
 
 type GetBoardColumnParams struct {
@@ -145,6 +145,7 @@ func (q *Queries) GetBoardColumn(ctx context.Context, arg GetBoardColumnParams) 
 		&i.ID,
 		&i.Name,
 		&i.Position,
+		&i.WipLimit,
 	)
 	return i, err
 }
@@ -300,7 +301,7 @@ func (q *Queries) LastColumnRank(ctx context.Context, arg LastColumnRankParams) 
 }
 
 const listBoardColumns = `-- name: ListBoardColumns :many
-SELECT workspace_id, view_id, id, name, position FROM board_columns WHERE workspace_id=$1 AND view_id=$2 ORDER BY position, id
+SELECT workspace_id, view_id, id, name, position, wip_limit FROM board_columns WHERE workspace_id=$1 AND view_id=$2 ORDER BY position, id
 `
 
 type ListBoardColumnsParams struct {
@@ -323,6 +324,7 @@ func (q *Queries) ListBoardColumns(ctx context.Context, arg ListBoardColumnsPara
 			&i.ID,
 			&i.Name,
 			&i.Position,
+			&i.WipLimit,
 		); err != nil {
 			return nil, err
 		}
@@ -641,8 +643,8 @@ func (q *Queries) RepointColumnMapping(ctx context.Context, arg RepointColumnMap
 }
 
 const saveBoardColumn = `-- name: SaveBoardColumn :exec
-INSERT INTO board_columns (workspace_id,view_id,id,name,position) VALUES ($1,$2,$3,$4,$5)
-ON CONFLICT (workspace_id,id) DO UPDATE SET name=excluded.name, position=excluded.position
+INSERT INTO board_columns (workspace_id,view_id,id,name,position,wip_limit) VALUES ($1,$2,$3,$4,$5,$6::integer)
+ON CONFLICT (workspace_id,id) DO UPDATE SET name=excluded.name, position=excluded.position, wip_limit=excluded.wip_limit
 `
 
 type SaveBoardColumnParams struct {
@@ -651,6 +653,7 @@ type SaveBoardColumnParams struct {
 	ID          uuid.UUID
 	Name        string
 	Position    int32
+	WipLimit    *int32
 }
 
 func (q *Queries) SaveBoardColumn(ctx context.Context, arg SaveBoardColumnParams) error {
@@ -660,6 +663,7 @@ func (q *Queries) SaveBoardColumn(ctx context.Context, arg SaveBoardColumnParams
 		arg.ID,
 		arg.Name,
 		arg.Position,
+		arg.WipLimit,
 	)
 	return err
 }

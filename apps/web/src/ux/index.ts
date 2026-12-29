@@ -12,7 +12,7 @@ export { Divider, FieldGroup, Section, Toolbar, type SectionTone } from "./Layou
 export { FILTER_AFTER, Menu, MoreMenu, useMenuButton, type MenuPoint, type MoreItem } from "./Menu.tsx";
 export { Marker, type MarkerTone } from "./Marker.tsx";
 export { Notice, type Tone } from "./Notice.tsx";
-export { Progress, ProgressBar, Steps } from "./Progress.tsx";
+export { LimitMeter, Progress, ProgressBar, Steps, limitState } from "./Progress.tsx";
 export { fill, lastUsed, recentIds, rememberLastUsed, useRecent, withRecent } from "./remember.ts";
 export { ErrorState, SuccessState } from "./Result.tsx";
 export { SearchSelect, searchSelectItems, type SearchOption } from "./SearchSelect.tsx";
