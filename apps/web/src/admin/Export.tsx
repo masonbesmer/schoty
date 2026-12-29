@@ -51,7 +51,7 @@ export function Storage() {
   return <section className="panel" aria-labelledby="storage-title">
     <h2 id="storage-title">Storage</h2>
     {usage.error && <LoadFailed inline what="Storage usage" error={usage.error} busy={usage.isFetching} onRetry={() => usage.refetch()} />}
-    {!u ? !usage.error && <PageLoading>Loading usage…</PageLoading> : <>
+    {!u ? !usage.error && <PageLoading shape="text" rows={2}>Loading usage…</PageLoading> : <>
       <label className="field storage-use"><span>Attachments: {binarySize(u.attachmentBytes)} of {binarySize(u.attachmentQuotaBytes)} ({share(u.attachmentBytes, u.attachmentQuotaBytes)})</span>
         <meter min={0} max={u.attachmentQuotaBytes} high={u.attachmentQuotaBytes * 0.9} value={u.attachmentBytes} className={u.attachmentBytes >= u.attachmentQuotaBytes * 0.9 ? "high" : undefined}
           style={{ "--used": u.attachmentBytes > 0 ? `max(4px, ${String(Math.min(1, u.attachmentBytes / u.attachmentQuotaBytes) * 100)}%)` : "0px" } as CSSProperties} /></label>
@@ -132,7 +132,7 @@ export function Import() {
     <p className="muted">To get an archive, a workspace owner or admin on the source server opens Settings › Data and chooses Download archive.
       {" "}<SettingsLink section="data">Go to the download for this workspace</SettingsLink></p>
     {/* Three steps on one form (goal-gradient effect): the archive, the new workspace's name, then the import itself. */}
-    <Steps label="Importing a workspace" steps={["Choose the file", "Name the workspace", "Import"]} current={action.busy ? 2 : step} />
+    <Steps label="Importing a workspace" steps={["Choose the file", "Name the workspace", "Import"]} current={result || action.busy ? 2 : step} complete={Boolean(result)} />
     <Form action={action} refuses={{ invalid_archive: ["archive"], archive_too_large: ["archive"] }} submit={(fields, form) => {
       const file = fields.get("archive");
       // A new import replaces the last one's outcome; the form empties after success (A12-3).
@@ -153,7 +153,9 @@ export function Import() {
       <div onFocus={() => { setStep(0); }}><label className="field"><span>Archive</span><input name="archive" type="file" accept=".zip,application/zip" required /></label></div>
       <div onFocus={() => { setStep(1); }}>
         <Field label="New workspace name" name="name" {...fill.thingName()} maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
-        <Field label="Address (slug)" name="slug" {...fill.thingName()} aria-describedby="import-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
+        {/* Typed as words, it becomes an address when the field is left (Postel's law): "Acme Team" → "acme-team". */}
+        <Field label="Address (slug)" name="slug" {...fill.thingName()} aria-describedby="import-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug}
+          onBlur={(event) => { const tidy = slugify(event.target.value); if (tidy && tidy !== event.target.value) slug.onChange({ target: { value: tidy } }); }} />
         <p id="import-slug-rule" className="hint">Use {slugRule}.</p>
       </div>
       <FormError />

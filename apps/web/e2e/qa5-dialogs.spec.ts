@@ -287,6 +287,7 @@ test("a page the person scrolled away from stays where they are when their actio
 test("Escape pressed again and again keeps a dialog that asks about unsaved text, and its text", async ({ page }) => {
   await signIn(page);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Templates", exact: true }).click();
   await page.getByRole("button", { name: "New template" }).click();
   const form = page.getByRole("dialog", { name: "New template" });
   const question = page.getByRole("dialog", { name: "Discard your changes?" });

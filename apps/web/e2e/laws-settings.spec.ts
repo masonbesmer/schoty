@@ -110,12 +110,16 @@ test("API tokens: a purpose sets the scopes, and the secret is shown once in gro
   const form = tokens.getByRole("group", { name: "New token" });
   // Read only is the safe default.
   await expect(form.locator("input[name=purpose][value=read]")).toBeChecked();
-  await expect(form.getByRole("checkbox", { name: /issues:write/u })).not.toBeChecked();
+  const scope = (id: string) => form.locator(`input[name=scope][value='${id}']`);
+  await expect(scope("issues:write")).not.toBeChecked();
   await form.locator("input[name=purpose][value=write]").check();
-  await expect(form.getByRole("checkbox", { name: /issues:read/u })).toBeChecked();
-  await expect(form.getByRole("checkbox", { name: /issues:write/u })).toBeChecked();
-  // A scope changed by hand makes it "Something else".
-  await form.getByRole("checkbox", { name: /issues:write/u }).uncheck();
+  await expect(scope("issues:read")).toBeChecked();
+  await expect(scope("issues:write")).toBeChecked();
+  // The cards are the one comparison; the ticks one by one are folded away (Occam's razor) until asked for.
+  await expect(form.getByRole("checkbox", { name: "Create and edit issues, transitions and comments" })).toBeHidden();
+  await form.getByText("Choose scopes one by one").click();
+  // A scope changed by hand moves the purpose to the one that matches.
+  await form.getByRole("checkbox", { name: "Create and edit issues, transitions and comments" }).uncheck();
   await expect(form.locator("input[name=purpose][value=read]")).toBeChecked();
   await form.getByLabel("Token name").fill(`Laws ${run}`);
   await form.getByRole("button", { name: "Create token" }).click();
@@ -173,17 +177,23 @@ test("sign-in: the conventions people know, filled in by the browser, and steps 
   } finally { await visitor.context().close(); }
 });
 
-test("project settings: parts in labelled groups, and the danger zone last, apart from Save project", async () => {
+test("project settings: one group of parts at a time, and the danger zone last in its group, apart from Save project", async () => {
   const project = await call<{ id: string; name: string }>(page, "POST", `/workspaces/${ws}/projects`, { slug: `laws-${run}`, key: `L${run.toUpperCase()}`, name: `Laws ${run}`, visibility: "private" });
   await go(`settings=projects&item=${project.id}`);
   const parts = page.getByRole("navigation", { name: "Project settings" });
   for (const group of ["Project", "Issues", "Automation", "Sharing"]) await expect(parts.getByRole("group", { name: group })).toBeVisible();
-  await expect(parts.getByRole("link").last()).toHaveText("Danger zone");
+  await expect(parts.getByRole("group", { name: "Project" }).getByRole("link").last()).toHaveText("Danger zone");
   const danger = page.getByRole("region", { name: "Danger zone" });
   await expect(danger.getByRole("button", { name: "Archive project" })).toBeVisible();
   await expect(danger.getByRole("button", { name: "Save project" })).toHaveCount(0);
-  // The danger zone is the last part of the page.
-  expect(await page.locator(".settings-content section[aria-labelledby]").last().getAttribute("aria-labelledby")).toBe("project-danger-title");
+  // The danger zone is the last part of the group in view; the other groups wait behind their links (Hick's law, chunking).
+  const shown = page.locator(".settings-content .project-part:not([hidden])");
+  expect(await shown.locator("section[aria-labelledby]").last().getAttribute("aria-labelledby")).toBe("project-danger-title");
+  await expect(page.getByRole("region", { name: "Automations" })).toBeHidden();
+  await parts.getByRole("link", { name: "Automations", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Automations", level: 3 })).toBeFocused();
+  await expect(danger).toBeHidden();
+  await parts.getByRole("link", { name: "General", exact: true }).click();
   // The general form says when it holds changes.
   const general = page.getByRole("region", { name: "General" });
   await general.getByLabel("Project name").fill(`Laws ${run} renamed`);

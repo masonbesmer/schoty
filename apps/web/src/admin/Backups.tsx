@@ -13,6 +13,7 @@ import { TableScroll } from "../Table.tsx";
 import { useState } from "react";
 import { Notice } from "../ux/Notice.tsx";
 import { ProgressBar } from "../ux/Progress.tsx";
+import { parseNumber } from "../ux/forgiving.ts";
 
 type Run = components["schemas"]["BackupRun"];
 
@@ -55,7 +56,7 @@ export function Backups() {
   const failed = status.error && <LoadFailed inline what="The backups" error={status.error} busy={status.isFetching} onRetry={() => status.refetch()} />;
   if (!st) return <section className="panel" aria-labelledby="backup-status-title">
     <h2 id="backup-status-title">Backups</h2>
-    {failed ?? <PageLoading>Loading backups…</PageLoading>}
+    {failed ?? <PageLoading shape="form" rows={4}>Loading backups…</PageLoading>}
   </section>;
   const active = st.runs.some((r) => r.state === "queued" || r.state === "running");
   // With nothing to run it, a schedule could be saved but not turned on (P24-009); one that is on can still be turned off.
@@ -100,7 +101,7 @@ export function Backups() {
     </section>
     <section className="panel" aria-labelledby="backup-runs-title">
       <h2 id="backup-runs-title">Recent runs</h2>
-      {st.runs.length === 0 ? <p className="muted">No backups have run yet.</p> : <TableScroll label="Recent runs" cards><table className="issues">
+      {st.runs.length === 0 ? <p className="muted">No backups have run yet. {st.available ? "Back up now makes the first one; the schedule above makes the rest." : "They run once the server is set up for them."}</p> : <TableScroll label="Recent runs" cards><table className="issues">
         <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Result</th><th scope="col">Size</th><th scope="col">Archive</th></tr></thead>
         <tbody>{st.runs.map((run) => <tr key={run.id}>
           <td>{when(run.startedAt ?? run.createdAt)}</td>
@@ -126,7 +127,8 @@ function Schedule({ stored, locked, action }: { stored: Stored; locked: boolean;
   const form = useChanges({ enabled: stored.enabled, time: stored.time, keepDaily: String(stored.keepDaily), keepWeekly: String(stored.keepWeekly) });
   return <Form action={action} submit={() => {
     const { keepDaily, keepWeekly, ...rest } = form.changes;
-    const changes = { ...rest, ...(keepDaily !== undefined && { keepDaily: Number(keepDaily) }), ...(keepWeekly !== undefined && { keepWeekly: Number(keepWeekly) }) };
+    const count = (text: string) => parseNumber(text) ?? Number(text);
+    const changes = { ...rest, ...(keepDaily !== undefined && { keepDaily: count(keepDaily) }), ...(keepWeekly !== undefined && { keepWeekly: count(keepWeekly) }) };
     action.run(async () => {
       const body = { ...data(await api.GET("/admin/backups")).settings, ...changes };
       client.setQueryData(key, data(await api.PUT("/admin/backups/settings", { body })));
@@ -137,8 +139,9 @@ function Schedule({ stored, locked, action }: { stored: Stored; locked: boolean;
     <fieldset disabled={locked} className="schedule-fields">
       <label className="check"><input type="checkbox" name="enabled" checked={form.value.enabled} onChange={(event) => { form.set({ enabled: event.target.checked }); }} /> Back up daily</label>
       <label className="field"><span>Time (UTC)</span><input type="time" name="time" required value={form.value.time} onChange={(event) => { form.set({ time: event.target.value }); }} /></label>
-      <label className="field"><span>Daily backups to keep</span><input type="number" name="keepDaily" min={1} max={1000} required value={form.value.keepDaily} onChange={(event) => { form.set({ keepDaily: event.target.value }); }} /></label>
-      <label className="field"><span>Weekly backups to keep</span><input type="number" name="keepWeekly" min={1} max={1000} required value={form.value.keepWeekly} onChange={(event) => { form.set({ keepWeekly: event.target.value }); }} /></label>
+      {/* Counts typed as people write them, held to 1 to 1,000 by the form (Postel's law). */}
+      <label className="field"><span>Daily backups to keep</span><input type="text" inputMode="numeric" data-normalise="number" name="keepDaily" min={1} max={1000} required autoComplete="off" value={form.value.keepDaily} onChange={(event) => { form.set({ keepDaily: event.target.value }); }} /></label>
+      <label className="field"><span>Weekly backups to keep</span><input type="text" inputMode="numeric" data-normalise="number" name="keepWeekly" min={1} max={1000} required autoComplete="off" value={form.value.keepWeekly} onChange={(event) => { form.set({ keepWeekly: event.target.value }); }} /></label>
       <FormError />
       <SaveBar dirty={Object.keys(form.changes).length > 0}><button className="secondary">Save schedule</button></SaveBar>
     </fieldset>

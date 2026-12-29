@@ -7,7 +7,9 @@ import { holdUnsaved } from "./unsaved.ts";
 import { Alert, CopyButton, Field, Form, FormError, totpCode, useAction, val } from "./forms.tsx";
 import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
 import { CreateWorkspace, YourWorkspaces } from "./Workspaces.tsx";
-import { ConfirmPassword, Secret, useAdminAction } from "./admin/common.tsx";
+import { ConfirmPassword, roleLabel, Secret, useAdminAction } from "./admin/common.tsx";
+import { FormActions } from "./Dialog.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
 import { focusOn, focusSoon } from "./focus.ts";
 import { leaveSession } from "./session.ts";
 import { Password } from "./Password.tsx";
@@ -195,10 +197,9 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           })); }}>
             <div onFocus={() => { setCodeStep(true); }}><Field id="totp-code" name="code" label="Verify authenticator code" {...sixDigits} /></div>
             <FormError />
-            <div className="actions">
-              <button>Verify and enable</button>
-              <button type="button" className="secondary" onClick={() => { refocus.current = "totp-setup"; setEnrollment(undefined); setEnrolling(false); }}>Cancel enrollment</button>
-            </div>
+            <FormActions cancel="Cancel enrollment" onCancel={() => { refocus.current = "totp-setup"; setEnrollment(undefined); setEnrolling(false); }}>
+              <button type="submit" className="secondary edit-primary">Verify and enable</button>
+            </FormActions>
           </Form>
         </>}
         {said("two-step")}
@@ -210,7 +211,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <div className="actions">
             <CopyButton text={recovery.join("\n")}>Copy codes</CopyButton>
             <button type="button" className="secondary" onClick={() => { downloadCodes(recovery, user.email); }}>Download codes</button>
-            <button type="button" onClick={() => {
+            <button type="button" className="secondary edit-primary" onClick={() => {
               refocus.current = "totp-setup";
               if (enrolling) setNotice({ at: "two-step", text: "Two-step verification is set up. Schoty asks for a code from your app when you sign in." });
               setEnrolling(false);
@@ -265,10 +266,9 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             }); }}>
               <Field name="name" label={`New name for ${key.name || "this passkey"}`} {...fill.thingName()} maxLength={100} defaultValue={key.name} autoFocus />
               <FormError />
-              <div className="actions">
-                <button>Save name</button>
-                <button type="button" className="secondary" onClick={() => { setRenaming(undefined); focusSoon(`rename-${key.id}`); }}>Cancel</button>
-              </div>
+              <FormActions onCancel={() => { setRenaming(undefined); focusSoon(`rename-${key.id}`); }}>
+                <button type="submit" className="secondary edit-primary">Save name</button>
+              </FormActions>
             </Form> : <div className="actions">
               <button type="button" id={`rename-${key.id}`} className="secondary" disabled={action.busy} onClick={() => { action.clear(); setRenaming(key.id); }}>Rename<span className="visually-hidden"> {key.name || "this passkey"}</span></button>
               <button type="button" className="quiet danger push-end" disabled={action.busy} onClick={() => { askToRemove("this passkey", `Remove ${key.name || "this passkey"}?`, "Remove passkey", () => { action.run(async () => {
@@ -292,7 +292,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <Steps label="Adding a passkey" steps={["Name it", "Confirm on your device"]} current={registering ? 1 : 0} />
           <Field name="name" label="Passkey name" {...fill.thingName()} maxLength={100} hint="Say where it lives, like “Work laptop” or “Phone”. Next, your browser asks for your fingerprint, face, PIN or security key." />
           <FormError />
-          <button className="secondary" aria-busy={registering || undefined}>{registering ? "Waiting for your device…" : "Add passkey"}</button>
+          <FormActions><button type="submit" className="secondary edit-primary" aria-busy={registering || undefined}>{registering ? "Waiting for your device…" : "Add passkey"}</button></FormActions>
           {firstFactor && <p className="muted">Adding your first passkey signs you out of your other sessions.</p>}
         </Form> : <p className="muted">Adding a passkey needs HTTPS and a browser with passkey support.</p>}
       </section>
@@ -438,11 +438,11 @@ function Appearance({ initial }: { initial: Preferences | undefined }) {
         <legend>Accent color</legend>
         {(Object.keys(accents) as Accent[]).map((item) => <label key={item} className="check accent-choice">
           <input type="radio" name="accent" value={item} checked={prefs.accent === item} onChange={() => { pickAccent(item); }} />
-          <span className="swatch" aria-hidden="true" style={{ background: `light-dark(${accents[item].light.accent}, ${accents[item].dark.accent})` }} />{accents[item].label}
+          <span className="swatch" aria-hidden="true" style={{ background: `light-dark(${accents[item].light.accent}, ${accents[item].dark.accent})` }} /><span>{accents[item].label}</span>
         </label>)}
       </fieldset>
       <TimeZoneSetting value={prefs.timeZone ?? null} disabled={action.busy} onChange={(timeZone) => { save({ timeZone }); }} />
-    </> : !loadError ? <PageLoading>Loading appearance…</PageLoading>
+    </> : !loadError ? <PageLoading shape="form" rows={3}>Loading appearance…</PageLoading>
       : <LoadFailed inline what="Your appearance settings" error={loadError.error} busy={loadError.busy} onRetry={() => { setLoadError({ ...loadError, busy: true }); setAttempt((n) => n + 1); }} />}
     <Alert>{action.error}</Alert>
   </section>;
@@ -464,7 +464,7 @@ function TimeZoneSetting({ value, disabled, onChange }: { value: string | null; 
     <label className="check"><input type="radio" name="time-zone" checked={!choosing} onChange={() => {
       setChoosing(false);
       if (value !== null) onChange(null);
-    }} />Use this device&apos;s time zone ({device}) <span className="badge kind">Recommended</span></label>
+    }} /><span>Use this device&apos;s time zone ({device}) <span className="badge kind">Recommended</span></span></label>
     <label className="check"><input type="radio" name="time-zone" checked={choosing} onChange={() => { setChoosing(true); }} />Choose a time zone</label>
     {choosing && <Picker label="Search time zones" single options={options} selected={value === null ? [] : [value]} nameOf={(zone) => zone}
       onChange={([zone]) => {
@@ -484,10 +484,10 @@ function APITokens({ workspaces }: { workspaces: Workspace[] }) {
     <h2 id="api-tokens-title" tabIndex={-1}>API tokens</h2>
     <p>A personal token acts as you in one workspace, limited to its scopes. It cannot change your account, and it changes workspace settings only with the scope for them.</p>
     {workspaces.length === 0 && <Notice tone="info" live={false}>You are in no workspace yet. Join or <a href="#new-workspace">create one</a> to make a token for it.</Notice>}
+    {/* Workspaces are data and can be many: a searchable choice, the last ones picked first (choice overload, working memory). */}
     {workspaces.length > 1 && <label className="field"><span>Workspace</span>
-      <select value={workspace} onChange={(event) => { setWorkspace(event.target.value); }}>
-        {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>}
+      <SearchSelect value={workspace} onChange={setWorkspace} recentKey="recent:account:token-workspace"
+        options={workspaces.map((item) => ({ value: item.id, label: item.name, hint: roleLabel[item.role] }))} /></label>}
     {workspace && <Tokens key={workspace} owner={name} personal load={load}
       create={async (body: TokenInput) => data(await api.POST("/workspaces/{workspace}/me/api-tokens", { params: { path: { workspace } }, body }))}
       revoke={async (token) => { check(await api.DELETE("/workspaces/{workspace}/me/api-tokens/{token}", { params: { path: { workspace, token } } })); }} />}

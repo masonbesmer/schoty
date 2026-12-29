@@ -15,6 +15,15 @@ import { TableScroll } from "../Table.tsx";
 import { cut } from "../tooltip.ts";
 import { currencyClash } from "./budgets.ts";
 import { FieldGroup } from "../ux/Layout.tsx";
+import { FormActions } from "../Dialog.tsx";
+import { EmptyState } from "../EmptyState.tsx";
+import { InfoTip } from "../Tip.tsx";
+import { parseNumber } from "../ux/forgiving.ts";
+import { Notice } from "../ux/Notice.tsx";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
+
+/** The server setting behind private hosts, for the person who asks the operator. */
+const privateHosts = "Ask them to add the host to SCHOTY_AI_PRIVATE_HOSTS in the server’s settings.";
 
 type Provider = components["schemas"]["ModelProvider"];
 type Kind = components["schemas"]["ModelProviderKind"];
@@ -63,10 +72,11 @@ export function AIProviders() {
   return <section className="panel" aria-labelledby="ai-providers-title">
     {action.dialog}
     <h2 id="ai-providers-title">AI providers</h2>
+    {/* Operator configuration stays out of the sentence (cognitive load): it is in the help mark, for the person who asks the operator. */}
     <p className="muted">Members can send the issue fields a provider allows for summaries and suggested sub-issues.
-      Plain http works only for hosts the server operator lists in SCHOTY_AI_PRIVATE_HOSTS. Keys are stored encrypted and never shown again.</p>
+      Plain http works only for hosts your server operator allows. <InfoTip label="What to ask the server operator" text={privateHosts} /> Keys are stored encrypted and never shown again.</p>
     <Alert>{action.error}</Alert>
-    {list.isPending && <PageLoading>Loading AI providers…</PageLoading>}
+    {list.isPending && <PageLoading shape="table" rows={2}>Loading AI providers…</PageLoading>}
     {list.error && <LoadFailed inline what="The AI providers" error={list.error} busy={list.isFetching} onRetry={() => list.refetch()} />}
     {list.data && list.data.length > 0 && <TableScroll label="Providers" actions cards="wide"><table className="issues">
       <thead><tr><th scope="col">Name</th><th scope="col">Model</th><th scope="col">Key</th>
@@ -94,7 +104,7 @@ export function AIProviders() {
         </td>
       </tr>)}</tbody>
     </table></TableScroll>}
-    {list.data?.length === 0 && <p className="muted">No providers yet.</p>}
+    {list.data?.length === 0 && <EmptyState icon="agents" title="No providers yet.">A provider is the AI model that writes summaries and suggests sub-issues. Add one with Create provider.</EmptyState>}
     {list.data && (editing === undefined
       ? <button id="add-provider" type="button" onClick={() => { setEditing("new"); focusSoon("provider-form-title"); }}>Create provider</button>
       : <ProviderForm key={editing === "new" ? "new" : editing.id} provider={editing === "new" ? undefined : editing} action={action}
@@ -154,7 +164,7 @@ function ProviderForm({ provider, action, onSubmit, onCancel }: {
     <label className="field"><span>Base URL</span>
       <input name="baseUrl" type="url" required maxLength={2000} key={kind} defaultValue={provider?.baseUrl ?? chosen?.base} placeholder={chosen?.example} />
     </label>
-    {kind === "ollama" && <p className="muted">Schoty reaches a private address, this computer included, only when the server operator lists its host in SCHOTY_AI_PRIVATE_HOSTS.</p>}
+    {kind === "ollama" && <p className="muted">Schoty reaches a private address, this computer included, only when your server operator allows its host. <InfoTip label="What to ask the server operator" text={privateHosts} /></p>}
     <label className="field"><span>Model</span><input name="model" required maxLength={200} defaultValue={provider?.model} placeholder={kind === "ollama" ? "gemma3:12b" : undefined} /></label>
     <label className="field"><span>API key{keyOptional ? " (optional)" : ""}</span>
       <input name="apiKey" type="password" autoComplete="off" maxLength={4000} required={!provider && !keyOptional}
@@ -164,10 +174,11 @@ function ProviderForm({ provider, action, onSubmit, onCancel }: {
     </FieldGroup>
     <FieldGroup legend="Cost" hint="Budgets work out what runs cost from these prices. Left at 0, only token limits apply.">
     <div className="row">
+      {/* "1,500" and "1500" are the same price (Postel's law). */}
       <label className="field"><span>Input price</span>
-        <input name="inputPrice" aria-describedby="provider-price-hint" type="number" min={0} max={1_000_000_000} step={1} required defaultValue={provider?.inputPriceMinor ?? 0} /></label>
+        <input name="inputPrice" aria-describedby="provider-price-hint" type="text" inputMode="numeric" data-normalise="number" min={0} max={1_000_000_000} required autoComplete="off" defaultValue={provider?.inputPriceMinor ?? 0} /></label>
       <label className="field"><span>Output price</span>
-        <input name="outputPrice" aria-describedby="provider-price-hint" type="number" min={0} max={1_000_000_000} step={1} required defaultValue={provider?.outputPriceMinor ?? 0} /></label>
+        <input name="outputPrice" aria-describedby="provider-price-hint" type="text" inputMode="numeric" data-normalise="number" min={0} max={1_000_000_000} required autoComplete="off" defaultValue={provider?.outputPriceMinor ?? 0} /></label>
       <label className="field"><span>Currency</span><input name="currency" required pattern="[A-Za-z]{3}" maxLength={3} defaultValue={provider?.currency ?? "USD"} /></label>
       <label className="field"><span>Price version</span><input name="priceVersion" maxLength={100} defaultValue={provider?.priceVersion} /></label>
     </div>
@@ -182,10 +193,7 @@ function ProviderForm({ provider, action, onSubmit, onCancel }: {
     <label className="check"><input type="checkbox" name="enabled" defaultChecked={provider?.enabled ?? true} /> Enabled</label>
     <FormError />
     {/* The one primary at the end, Cancel beside it (Jakob's law). */}
-    <div className="actions">
-      <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
-      <button type="submit">{provider ? "Save provider" : "Create provider"}</button>
-    </div>
+    <FormActions onCancel={onCancel}><button type="submit">{provider ? "Save provider" : "Create provider"}</button></FormActions>
   </Form>;
 }
 
@@ -203,6 +211,9 @@ export function Budgets() {
   const client = useQueryClient();
   const action = useAdminAction();
   const [scope, setScope] = useState<Budget["scope"]>("workspace");
+  const [scopeId, setScopeId] = useState("");
+  // The new budget's currency and cost limit as typed, for the clash said in the form.
+  const [draft, setDraft] = useState<{ currency: string; limitMinor?: number }>({ currency: "USD" });
   const [editing, setEditing] = useState<string>();
   const admin = isWorkspaceAdmin(role);
   const list = useQuery({
@@ -234,6 +245,8 @@ export function Budgets() {
   };
   const options = scope === "project" ? projects.map((p) => ({ id: p.id, name: p.name }))
     : (scope === "user" ? people : agents).map((m) => ({ id: m.userId, name: m.displayName }));
+  const chosenScope = scopeId || options[0]?.id || "";
+  const clash = list.data ? currencyClash({ scope, scopeId: scope === "workspace" ? undefined : chosenScope, period: "monthly", ...draft }, list.data, providers.data ?? []) : [];
 
   return <section className="panel" aria-labelledby="budgets-title">
     {action.dialog}
@@ -241,7 +254,7 @@ export function Budgets() {
     <p className="muted">Every AI request and agent run reserves its estimated cost against every budget that applies before it starts,
       and is refused if any would be exceeded. Spend includes open reservations; unknown costs count their estimate.</p>
     <Alert>{action.error}</Alert>
-    {loading && <PageLoading>Loading budgets…</PageLoading>}
+    {loading && <PageLoading shape="table" rows={3}>Loading budgets…</PageLoading>}
     {list.error && <LoadFailed inline what="The budgets" error={list.error} busy={list.isFetching} onRetry={() => list.refetch()} />}
     {!loading && list.data && list.data.length > 0 && <TableScroll label="Budget list" actions cards><table className="issues">
       <thead><tr><th scope="col">Scope</th><th scope="col">Period</th><th scope="col">Spent</th><th scope="col">Limit</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
@@ -282,51 +295,53 @@ export function Budgets() {
           }}>
             <LimitFields budget={b} />
             <FormError />
-            <div className="actions">
-              <button type="submit">Save limits</button>
-              <button type="button" className="secondary" onClick={() => { stopEditing(b.id); }}>Cancel</button>
-            </div>
+            <FormActions onCancel={() => { stopEditing(b.id); }}><button type="submit">Save limits</button></FormActions>
           </Form>
         </td></tr>}</Fragment>;
       })}</tbody>
     </table></TableScroll>}
     {!loading && list.data?.length === 0 && <p className="muted">No budgets. AI requests are not limited.</p>}
     {/* Out of view, not gone, while a budget is edited: the page has one form to finish, and what was typed here stays. */}
-    {!loading && list.data && <Form hidden={editing !== undefined} action={action} submit={(f, form) => {
-      const scopeId = val(f, "scopeId");
-      const body = { ...limits(f), scope, period: val(f, "period") as "monthly" | "total", ...(scope !== "workspace" && scopeId && { scopeId }) };
+    {!loading && list.data && <Form hidden={editing !== undefined} action={action} onChange={(event) => {
+      // What the new budget would clash with is said in the form while it is filled in, not in a dialog after (Tesler's law, Flow).
+      const form = event.currentTarget;
+      const minor = parseNumber((form.elements.namedItem("limitMinor") as HTMLInputElement | null)?.value ?? "");
+      setDraft({ currency: ((form.elements.namedItem("currency") as HTMLInputElement | null)?.value ?? "").trim().toUpperCase(), ...(minor !== undefined && { limitMinor: minor }) });
+    }} submit={(f, form) => {
+      const body = { ...limits(f), scope, period: val(f, "period") as "monthly" | "total", ...(scope !== "workspace" && chosenScope && { scopeId: chosenScope }) };
       if (noLimit(body)) { action.fail(noLimitText, "limitMinor"); return; }
-      const create = () => {
-        action.run(async () => {
-          data(await api.POST("/workspaces/{workspace}/budgets", { params: { path: { workspace } }, body }));
-          form.reset();
-          setScope("workspace");
-          await refresh();
-          focusAfter("budgets-title");
-          announce("Budget created.");
-        });
-      };
-      const clash = currencyClash(body, list.data, providers.data ?? []);
-      if (clash.length === 0) { create(); return; }
-      ask({ title: `Create a budget in ${body.currency}?`, action: "Create budget", tone: "primary", detail: `Spend in one currency cannot count against a budget in another. ${clash.join(" ")} Where both apply, agent runs and AI requests are refused until they agree.` }, create);
+      action.run(async () => {
+        data(await api.POST("/workspaces/{workspace}/budgets", { params: { path: { workspace } }, body }));
+        form.reset();
+        setScope("workspace");
+        setScopeId("");
+        setDraft({ currency: "USD" });
+        await refresh();
+        focusAfter("budgets-title");
+        announce("Budget created.");
+      });
     }}>
       <legend>New budget</legend>
       <div className="row">
         <label className="field"><span>Applies to</span>
-          <select name="scope" value={scope} onChange={(event) => { setScope(event.target.value as Budget["scope"]); }}>
+          <select name="scope" value={scope} onChange={(event) => { setScope(event.target.value as Budget["scope"]); setScopeId(""); }}>
             {Object.entries(scopeLabel).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
+        {/* Projects, members and agents are data: a searchable list (choice overload). */}
         {scope !== "workspace" && <label className="field"><span>{scopeLabel[scope]}</span>
-          <select name="scopeId" required>{options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
+          <SearchSelect name="scopeId" required value={chosenScope} onChange={setScopeId} recentKey={`recent:budget-${scope}:${workspace}`}
+            options={options.map((o) => ({ value: o.id, label: o.name }))} />
         </label>}
         <label className="field"><span>Period</span>
           <select name="period" defaultValue="monthly"><option value="monthly">Monthly (UTC)</option><option value="total">Total</option></select>
         </label>
       </div>
       <LimitFields />
+      {clash.length > 0 && <Notice tone="warn" title={`A budget in ${draft.currency} would not count other currencies.`}>
+        {clash.join(" ")} Where both apply, agent runs and AI requests are refused until they agree. You can still create it.</Notice>}
       <FormError />
-      <button type="submit">Create budget</button>
+      <FormActions><button type="submit">Create budget</button></FormActions>
     </Form>}
   </section>;
 }
@@ -336,8 +351,9 @@ function LimitFields({ budget }: { budget?: Budget }) {
   const hint = `budget-limit-hint-${budget?.id ?? "new"}`;
   return <>
     <div className="row">
-      <label className="field"><span>Cost limit</span><input {...budget && { id: `budget-limit-${budget.id}` }} name="limitMinor" type="number" min={0} step={1} defaultValue={budget?.limitMinor} aria-describedby={hint} /></label>
-      <label className="field"><span>Token limit</span><input name="limitTokens" type="number" min={0} step={1} defaultValue={budget?.limitTokens} /></label>
+      {/* "1,000,000" and "1000000" are the same limit (Postel's law). */}
+      <label className="field"><span>Cost limit</span><input {...budget && { id: `budget-limit-${budget.id}` }} name="limitMinor" type="text" inputMode="numeric" data-normalise="number" min={0} autoComplete="off" defaultValue={budget?.limitMinor} aria-describedby={hint} /></label>
+      <label className="field"><span>Token limit</span><input name="limitTokens" type="text" inputMode="numeric" data-normalise="number" min={0} autoComplete="off" defaultValue={budget?.limitTokens} /></label>
       <label className="field"><span>Currency</span><input name="currency" required pattern="[A-Za-z]{3}" maxLength={3} defaultValue={budget?.currency ?? "USD"} readOnly={budget !== undefined} /></label>
     </div>
     <p id={hint} className="hint">Cost limit in the currency’s smallest unit: 2500 = $25.00.</p>

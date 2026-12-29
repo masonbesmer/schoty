@@ -103,7 +103,9 @@ test("A07b-4, A07b-3: a published workflow shows its versions; the publication p
   await page.goto(`/?workspace=${workspace}&settings=workflows&item=${flow}`);
   const version = page.getByRole("region", { name: "Version 2 (in use)" });
   await expect(version.getByRole("listitem").filter({ hasText: "Start: To do → In progress" })).toContainText("1 approval from contributors or managers");
-  await version.getByRole("combobox", { name: "Show version" }).selectOption({ label: "Version 1" });
+  // Versions only grow: a searchable list (Laws of UX: choice overload).
+  await version.getByRole("combobox", { name: "Show version" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Version 1", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Version 1", exact: true })).toBeVisible();
 
   // A draft whose rule reads a field the bound type does not use.

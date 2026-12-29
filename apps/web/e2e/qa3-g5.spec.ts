@@ -62,6 +62,7 @@ test("A08-4: one open issue reads singular in the Release dialog", async ({ page
   const milestone = await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects/${project}/milestones`, { name: `Autumn ${run}` }, 201);
   await call(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Open ${run}`, milestoneId: milestone.id }, 201);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Milestones", exact: true }).click();
   const item = page.getByRole("region", { name: "Milestones" }).getByRole("listitem", { name: `Autumn ${run}` });
   await item.getByRole("button", { name: "Release…" }).click();
   const dialog = page.getByRole("dialog", { name: `Release Autumn ${run}` });

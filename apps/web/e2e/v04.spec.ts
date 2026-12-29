@@ -20,8 +20,9 @@ async function signIn(page: Page) {
 async function createToken(page: Page, scope: string) {
   const form = page.getByRole("group", { name: "New token" });
   await form.getByLabel("Token name").fill(`${scope} token`);
-  const write = form.getByRole("checkbox", { name: /issues:write/u });
-  if (scope === "issues:write") await write.check();
+  // The purpose sets the scopes (Laws of UX: Hick's law); the ticks one by one are folded away under "Choose scopes one by one".
+  if (scope === "issues:write") await form.locator("input[name=purpose][value=write]").check();
+  await expect(form.locator("input[name=scope][value='issues:write']")).toBeChecked({ checked: scope === "issues:write" });
   await form.getByRole("button", { name: "Create token" }).click();
   const shown = page.getByRole("status").filter({ hasText: "won’t be shown again" });
   // It takes focus in the middle of the window, wherever the form's button was (R08-1).
@@ -44,7 +45,7 @@ test("create a service identity and a token shown once (V4-1, C01)", async ({ pa
   const tokens = page.getByRole("region", { name: "Tokens of Build bot" });
   await expect(tokens).toBeVisible();
   // Settings are for people's own tokens (ADR 0201).
-  await expect(tokens.getByRole("checkbox", { name: /\(settings\)/u })).toHaveCount(0);
+  await expect(tokens.locator("input[name=scope][value=settings]")).toHaveCount(0);
   const { shown, secret } = await createToken(page, "issues:read");
   const result = await new AxeBuilder({ page }).include(".settings").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
@@ -75,7 +76,7 @@ test("create and revoke a personal API token (V4-1)", async ({ page }) => {
   await expect(section).toContainText(JSON.stringify({ mcpServers: { schoty: { type: "http", url: mcpURL, headers: { Authorization: "Bearer ${SCHOTY_MCP_TOKEN}" } } } }));
   const { shown, secret } = await createToken(page, "issues:write");
   // This one has no settings scope, which the form offers and explains (ADR 0201).
-  await expect(section.getByRole("checkbox", { name: /\(settings\)/u })).not.toBeChecked();
+  await expect(section.locator("input[name=scope][value=settings]")).not.toBeChecked();
   await expect(section).toContainText("Tokens, passwords, secrets, stored credentials and deleting the workspace stay out of its reach.");
   const auth = { headers: { Authorization: `Bearer ${secret}` } };
   expect((await page.request.get(`/api/v4/workspaces/${workspace}`, auth)).status()).toBe(200);
@@ -191,7 +192,9 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   const profiles = page.getByRole("region", { name: "Agent profiles" });
   await profiles.getByRole("button", { name: "Create agent profile" }).click();
   const form = profiles.getByRole("group", { name: "New agent profile" });
-  await form.getByLabel("Service identity").selectOption({ label: "Coding agent" });
+  // Identities are data: a searchable list (Laws of UX: choice overload).
+  await form.getByRole("combobox", { name: "Service identity" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Coding agent", exact: true }).click();
   await form.getByLabel("Agent name").fill("Coder");
   await form.getByLabel("Capabilities (comma-separated)").fill("coding");
   await form.getByLabel("Harness").fill("claude-code");
@@ -202,6 +205,7 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
 
   // Project settings › Pipelines, edited and published with the keyboard.
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project.id}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Pipelines", exact: true }).click();
   const pipelines = page.getByRole("region", { name: "Pipelines" });
   await pipelines.getByLabel("New pipeline name").fill("Fix the issue");
   await pipelines.getByLabel("New pipeline name").press("Enter");
@@ -293,8 +297,10 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await expect(page.getByRole("region", { name: "Tokens of Release agent" })).toBeVisible();
   const tokenForm = page.getByRole("group", { name: "New token" });
   await tokenForm.getByLabel("Token name").fill("adapter");
-  await tokenForm.getByRole("checkbox", { name: /issues:read/u }).uncheck();
-  await tokenForm.getByRole("checkbox", { name: /Agent protocol/u }).check();
+  // The purpose "Agent adapter" sets exactly the agent scope.
+  await tokenForm.locator("input[name=purpose][value=agent]").check();
+  await expect(tokenForm.locator("input[name=scope][value='issues:read']")).not.toBeChecked();
+  await expect(tokenForm.locator("input[name=scope][value=agent]")).toBeChecked();
   await tokenForm.getByRole("button", { name: "Create token" }).click();
   const shown = page.getByRole("status").filter({ hasText: "won’t be shown again" });
   const secret = (await shown.locator("code").textContent()) ?? "";
@@ -311,6 +317,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
 
   // A two-stage pipeline with a stage approval, edited and published with the keyboard only.
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Pipelines", exact: true }).click();
   const pipelines = page.getByRole("region", { name: "Pipelines" });
   await pipelines.getByLabel("New pipeline name").focus();
   await page.keyboard.type("Review and ship");

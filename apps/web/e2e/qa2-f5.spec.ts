@@ -47,6 +47,7 @@ test("A17-1, A08-4, A08-5: Assignee and ID are guessed; one issue reads singular
 
 test("A15-13: closing a milestone's Edit or Release notes dialog returns focus to its button", async ({ page }) => {
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Milestones", exact: true }).click();
   const item = page.getByRole("region", { name: "Milestones" }).getByRole("listitem", { name: `Spring ${run}` });
   // Edit is in the row's "…" menu (Laws of UX: Hick's law): its dialog gives focus back to that button.
   for (const [button, title] of [[`More actions for Spring ${run}`, `Edit Spring ${run}`], ["Release notes", `Release notes: Spring ${run}`]] as const) {
@@ -75,6 +76,7 @@ test("A17-2: closing an epic from the Release dialog updates its not-done count"
     method: "POST", headers: { Origin: base, "If-Match": `"${String(child.version)}"`, "Idempotency-Key": crypto.randomUUID() }, data: { toStatus: "done" } });
   expect(response.status(), await response.text()).toBe(200);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Milestones", exact: true }).click();
   const item = page.getByRole("region", { name: "Milestones" }).getByRole("listitem", { name: `Spring ${run}` });
   await item.getByRole("button", { name: "Release…" }).click();
   const dialog = page.getByRole("dialog", { name: `Release Spring ${run}` });

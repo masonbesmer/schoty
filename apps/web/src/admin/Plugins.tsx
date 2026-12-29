@@ -12,7 +12,10 @@ import { Steps } from "../ux/Progress.tsx";
 
 const installSteps = ["Paste the manifest", "Review and choose projects", "Keep its secrets"];
 import { ShownOnce } from "../ShownOnce.tsx";
-import { navigate, useRoute } from "../route.ts";
+import { follow, href, navigate, useRoute } from "../route.ts";
+import { EmptyState } from "../EmptyState.tsx";
+import { InfoTip } from "../Tip.tsx";
+import { buttonClass } from "../ux/Button.tsx";
 import { Forbidden, StoredSelect, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
@@ -131,7 +134,8 @@ function ConfigFields({ schema, values, errors }: { schema: ConfigSchema; values
             {property.enum.map((option) => <option key={option} value={option}>{option}</option>)}
           </StoredSelect>
           : property.type === "number"
-            ? <input {...named} type="number" step="any" required={required} min={property.minimum} max={property.maximum}
+            // "1,000" and "1.5" are understood; the form holds it to the plugin's minimum and maximum (Postel's law).
+            ? <input {...named} type="text" inputMode="decimal" data-normalise="number" autoComplete="off" required={required} min={property.minimum} max={property.maximum}
               defaultValue={typeof current === "number" ? current : ""} />
             : <input {...named} required={required} minLength={property.minLength} maxLength={property.maxLength ?? 1000}
               defaultValue={typeof current === "string" ? current : ""} />;
@@ -152,13 +156,20 @@ function ProjectPicker({ projects, chosen, grant, errors }: {
 }) {
   const id = useId();
   const projectError = errors.projects;
+  // A long list of projects can be narrowed by typing (choice overload); the ones filtered out keep their ticks.
+  const [filter, setFilter] = useState("");
+  const wanted = filter.trim().toLowerCase();
+  const shows = (project: { key: string; name: string }) => !wanted || `${project.key} ${project.name}`.toLowerCase().includes(wanted);
   return <>
     <fieldset aria-describedby={projectError ? `${id}-projects` : undefined}>
       <legend>Projects the plugin can access</legend>
       {projects.length === 0 && <p className="muted">No projects can be granted.</p>}
-      <div className="check-row">{projects.map((project) => <label key={project.id} className="check">
+      {projects.length > 7 && <label className="field table-filter"><span>Filter projects</span><input type="search" autoComplete="off" value={filter}
+        onChange={(event) => { setFilter(event.target.value); }} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} /></label>}
+      <div className="check-row">{projects.map((project) => <label key={project.id} className="check" hidden={!shows(project)}>
         <input type="checkbox" name="project" value={project.id} defaultChecked={chosen.includes(project.id)} /> <code>{project.key}</code> {project.name}
       </label>)}</div>
+      {wanted && !projects.some(shows) && <p className="muted">No project matches “{filter.trim()}”.</p>}
       {projectError && <p id={`${id}-projects`} className="notice error">{projectError}</p>}
     </fieldset>
     <fieldset aria-describedby={errors.grant ? `${id}-grant` : undefined}>
@@ -229,7 +240,7 @@ export function Plugins() {
     <section className="panel" aria-labelledby="plugins-title">
       <h2 id="plugins-title" tabIndex={-1}>Plugins</h2>
       <p className="muted">Plugins are external services. Each install gets its own service identity and API token, limited to the scopes and projects you approve, and receives signed webhooks with ids only.</p>
-      {list.isPending && <PageLoading>Loading plugins…</PageLoading>}
+      {list.isPending && <PageLoading shape="table" rows={2}>Loading plugins…</PageLoading>}
       {list.error && <LoadFailed inline what="The plugins" error={list.error} busy={list.isFetching} onRetry={() => list.refetch()} />}
       {installed && <Steps label="Installing a plugin" steps={installSteps} current={2} />}
       {installed && <Secrets token={installed.token} secret={installed.webhookSecret} onDone={() => {
@@ -237,7 +248,7 @@ export function Plugins() {
         setInstalled(undefined);
         focusSoon("plugin-detail-title");
       }} />}
-      {list.data?.length === 0 && <p className="muted">No plugins installed.</p>}
+      {list.data?.length === 0 && <EmptyState icon="settings" title="No plugins installed.">Paste a plugin’s manifest below to see what it asks for before anything is installed.</EmptyState>}
       {list.data && list.data.length > 0 && <TableScroll label="Installed" actions cards><table className="issues">
         <caption className="visually-hidden">Installed plugins</caption>
         <thead><tr><th scope="col">Plugin</th><th scope="col">Publisher</th><th scope="col">Sends data to</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
@@ -246,8 +257,9 @@ export function Plugins() {
           <td>{item.manifest.publisher}</td>
           <td><code>{host(item.manifest)}</code></td>
           <td>{item.enabled ? "Enabled" : "Disabled"}</td>
-          <td><button className="secondary" aria-current={item.id === route.item ? "true" : undefined}
-            onClick={() => { navigate({ workspace, settings: "plugins", item: item.id }); focusSoon("plugin-detail-title"); }}>Manage<span className="visually-hidden"> {item.manifest.name}</span></button></td>
+          {/* A thing to open is a link (Jakob's law): a new tab works, and the open one is the current page. */}
+          <td><a className={buttonClass("secondary")} href={href({ workspace, settings: "plugins", item: item.id })} aria-current={item.id === route.item ? "page" : undefined}
+            onClick={(event) => { if (follow(event, { workspace, settings: "plugins", item: item.id })) focusSoon("plugin-detail-title"); }}>Manage<span className="visually-hidden"> {item.manifest.name}</span></a></td>
         </tr>)}</tbody>
       </table></TableScroll>}
       {/* One thing to finish at a time (R07b-9): an open plugin's settings are the page's forms, not the install. */}
@@ -292,8 +304,10 @@ export function Plugins() {
       <Steps label="Installing a plugin" steps={installSteps} current={1} />
       <p>Check what this plugin asks for. Installing gives it an API token with these scopes in the projects you choose, and sends the chosen events to its endpoint.</p>
       <ManifestFacts manifest={pasted.review.manifest} endpointHost={pasted.review.endpointHost} />
+      {/* Operator configuration stays out of the sentence (cognitive load): the server setting is in the help mark, for the person who asks the operator. */}
       {pasted.review.endpointWarning && <p className="notice warning"><strong>Deliveries would fail.</strong> {pasted.review.endpointWarning === "private_address"
-        ? <><code>{pasted.review.endpointHost}</code> leads to a private address, which Schoty does not send webhooks to unless the server operator lists the host in <code>SCHOTY_PLUGIN_PRIVATE_HOSTS</code>.</>
+        ? <><code>{pasted.review.endpointHost}</code> leads to a private address, which Schoty does not send webhooks to unless your server operator allows that host.{" "}
+          <InfoTip label="What to ask the server operator" text="Ask them to add the host to SCHOTY_PLUGIN_PRIVATE_HOSTS in the server’s settings." /></>
         : <>Schoty finds no address for <code>{pasted.review.endpointHost}</code>. Check it with the plugin’s publisher.</>} You can still install the plugin.</p>}
       {/* Its own action: Cancel drops the review and its error with it (A10-9). */}
       {installing.dialog}
@@ -417,10 +431,16 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     {stale && <p className="notice">The settings and projects below are as you had them. <button type="button" className="secondary" onClick={() => { setRound(round + 1); setStale(false); action.clear(); }}>Show what {name} has now</button></p>}
     {notice && <p role="status">{notice}</p>}
     {secret && <Secrets secret={secret} onDone={() => { setSecret(undefined); focusSoon("plugin-rotate"); }} />}
+    {/* The everyday check first, the destructive switch last and apart (serial position, Von Restorff effect). */}
     <div className="actions">
-      <button className={install.enabled ? "secondary danger" : "secondary"} disabled={action.busy} onClick={() => {
-        patch({ enabled: !install.enabled }, install.enabled ? `${name} is disabled.` : `${name} is enabled.`);
-      }}>{install.enabled ? "Disable" : "Enable"} {name}</button>
+      <button className="secondary" disabled={action.busy || !install.enabled} aria-describedby={install.enabled ? undefined : "plugin-ping-hint"} onClick={() => {
+        setNotice("");
+        action.run(async () => {
+          check(await api.POST("/workspaces/{workspace}/plugins/{install}/ping", { params: { path: { workspace, install: install.id } } }));
+          setNotice("Ping queued. Its delivery appears below.");
+          await deliveries.refetch();
+        });
+      }}>Send ping</button>
       <button id="plugin-rotate" className="secondary" disabled={action.busy} onClick={() => {
         ask({ title: `Rotate the webhook secret of ${name}?`, detail: "Webhooks are signed with the new secret from now on.", action: "Rotate secret" }, () => {
           setNotice("");
@@ -433,14 +453,9 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
           });
         });
       }}>Rotate webhook secret</button>
-      <button className="secondary" disabled={action.busy || !install.enabled} aria-describedby={install.enabled ? undefined : "plugin-ping-hint"} onClick={() => {
-        setNotice("");
-        action.run(async () => {
-          check(await api.POST("/workspaces/{workspace}/plugins/{install}/ping", { params: { path: { workspace, install: install.id } } }));
-          setNotice("Ping queued. Its delivery appears below.");
-          await deliveries.refetch();
-        });
-      }}>Send ping</button>
+      <button className={install.enabled ? "secondary danger push-end" : "secondary push-end"} disabled={action.busy} onClick={() => {
+        patch({ enabled: !install.enabled }, install.enabled ? `${name} is disabled.` : `${name} is enabled.`);
+      }}>{install.enabled ? "Disable" : "Enable"} {name}</button>
     </div>
     {!install.enabled && <p id="plugin-ping-hint" className="hint">Enable {name} to send a ping.</p>}
     <Form key={`settings-${String(round)}`} action={action} onChange={() => { setErrors({}); }} submit={(fields) => {
@@ -461,7 +476,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     </Form>
     <h4>Recent deliveries</h4>
     {deliveries.error && <LoadFailed inline what="The recent deliveries" error={deliveries.error} busy={deliveries.isFetching} onRetry={() => deliveries.refetch()} />}
-    {deliveries.data?.length === 0 && <p className="muted">No deliveries yet.</p>}
+    {deliveries.data?.length === 0 && <p className="muted">No deliveries yet. Each event sent to {name} is listed here; Send ping sends one to try.</p>}
     {deliveries.data && deliveries.data.length > 0 && <TableScroll label="Deliveries" cards><table className="issues">
       <caption className="visually-hidden">Recent deliveries of {name}</caption>
       <thead><tr><th scope="col">Event</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Response</th><th scope="col">Updated</th></tr></thead>

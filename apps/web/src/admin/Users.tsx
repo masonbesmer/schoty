@@ -11,6 +11,8 @@ import { useChanges } from "./changes.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { TableScroll } from "../Table.tsx";
 import { useAdminList } from "./adminList.ts";
+import { MoreMenu } from "../ux/Menu.tsx";
+import { FormActions } from "../Dialog.tsx";
 
 type User = components["schemas"]["AdminUser"];
 
@@ -103,11 +105,8 @@ function Person({ user: u, self, load, onClose }: { user: User; self: boolean; l
   const disabled = u.status === "disabled";
   const issueReset = () => {
     const issue = async () => { setReset(data(await api.POST("/admin/users/{user}/password-reset", path))); };
-    if (!disabled) {
-      ask({ title: `Issue a reset link for ${u.displayName}?`, detail: "They choose a new password with a one-time token that works for 24 hours. Setting it signs them out everywhere.", action: "Issue reset link", tone: "primary" },
-        () => { act("access", "", issue); });
-      return;
-    }
+    // Issuing a link changes nothing until it is used, so it is not asked about (Flow); the notice says what it does.
+    if (!disabled) { act("access", "", issue); return; }
     // A disabled account could not use the token: enabling comes first, and is said (P21-006).
     ask({ title: `Enable ${u.displayName} and issue a reset link?`, detail: "The account is disabled, so nobody can sign in to it or set its password. Enabling it lets whoever has the one-time token choose a password and sign in, with the access the account still has.", action: "Enable and issue link", tone: "primary" }, () => {
       act("access", "The account is enabled.", async () => {
@@ -164,26 +163,29 @@ function Person({ user: u, self, load, onClose }: { user: User; self: boolean; l
       }}>
         <Field label="New password" name="password" type="password" autoComplete="new-password" />
         <FormError />
-        <button type="submit" className="secondary">Set password</button>
+        <FormActions><button type="submit" className="secondary">Set password</button></FormActions>
         {said("password")}
       </Form>}
+      {/* The frequent one in view, the rare and destructive ones behind "…", danger last (Hick's law, Pareto, serial position). */}
       <div className="actions">
         {!u.importPlaceholder && <button className="secondary" disabled={action.busy} onClick={issueReset}>Issue reset link</button>}
-        {!disabled && <button className="secondary" disabled={action.busy} onClick={() => {
-          ask({ title: `Sign out ${u.displayName} everywhere?`, detail: "Ends every session and API token of theirs.", action: "Sign out" }, () => {
-            act("access", "Signed out everywhere.", async () => { check(await api.POST("/admin/users/{user}/sign-out", path)); });
-          });
-        }}>Sign out everywhere</button>}
-        {(u.totp || u.passkeys > 0) && <button className="secondary danger" disabled={action.busy} onClick={() => {
-          ask({ title: `Reset two-step verification for ${u.displayName}?`, detail: "Removes their authenticator app, recovery codes and passkeys, and signs them out of every session.", action: "Reset" }, () => {
-            act("access", "Two-step verification reset.", async () => { check(await api.DELETE("/admin/users/{user}/two-factor", path)); focusAfter(title); });
-          });
-        }}>Reset two-step verification</button>}
-        {u.ssoLinked && <button className="secondary" disabled={action.busy} onClick={() => {
-          ask({ title: `Unlink single sign-on for ${u.displayName}?`, detail: u.hasPassword ? "They can still sign in with their password." : "They have no password: set one first or they relink at their next sign-on.", action: "Unlink" }, () => {
-            act("access", "Single sign-on unlinked.", async () => { check(await api.DELETE("/admin/users/{user}/sso", path)); focusAfter(title); });
-          });
-        }}>Unlink single sign-on</button>}
+        {(!disabled || u.totp || u.passkeys > 0 || u.ssoLinked) && <MoreMenu label={`More actions for ${u.displayName}`} items={[
+          ...(!disabled ? [{ label: "Sign out everywhere", disabled: action.busy, run: () => {
+            ask({ title: `Sign out ${u.displayName} everywhere?`, object: `${u.displayName} (${u.email})`, detail: "Ends every session and API token of theirs.", action: "Sign out" }, () => {
+              act("access", "Signed out everywhere.", async () => { check(await api.POST("/admin/users/{user}/sign-out", path)); });
+            });
+          } }] : []),
+          ...(u.ssoLinked ? [{ label: "Unlink single sign-on", disabled: action.busy, run: () => {
+            ask({ title: `Unlink single sign-on for ${u.displayName}?`, detail: u.hasPassword ? "They can still sign in with their password." : "They have no password: set one first or they relink at their next sign-on.", action: "Unlink" }, () => {
+              act("access", "Single sign-on unlinked.", async () => { check(await api.DELETE("/admin/users/{user}/sso", path)); focusAfter(title); });
+            });
+          } }] : []),
+          ...(u.totp || u.passkeys > 0 ? [{ label: "Reset two-step verification", danger: true, disabled: action.busy, run: () => {
+            ask({ title: `Reset two-step verification for ${u.displayName}?`, object: `${u.displayName} (${u.email})`, detail: "Removes their authenticator app, recovery codes and passkeys, and signs them out of every session.", action: "Reset" }, () => {
+              act("access", "Two-step verification reset.", async () => { check(await api.DELETE("/admin/users/{user}/two-factor", path)); focusAfter(title); });
+            });
+          } }] : []),
+        ]} />}
       </div>
       {said("access")}
     </>}

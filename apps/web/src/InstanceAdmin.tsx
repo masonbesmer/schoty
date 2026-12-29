@@ -26,9 +26,9 @@ export function InstanceAdmin({ user }: { user: Me }) {
     <h1>Instance administration</h1>
     {user.isInstanceAdmin ? <>
       {/* The page's three parts, a press away however long the lists are (chunking, working memory). */}
-      {ready && <nav className="section-nav" aria-label="Parts of this page">{parts.map(([id, label]) =>
+      {ready && <nav className="section-nav account-parts" aria-label="Parts of this page">{parts.map(([id, label]) =>
         <a key={id} href={`#${id}`} onClick={(event) => { event.preventDefault(); focusOn(id); document.getElementById(id)?.scrollIntoView({ block: "start" }); }}>{label}</a>)}</nav>}
-      {!ready && <PageLoading>Loading administration…</PageLoading>}
+      {!ready && <PageLoading shape="table" rows={6}>Loading administration…</PageLoading>}
       <div className="admin-parts" data-waits={!ready || undefined}>
         <AllWorkspaces onReady={onWorkspaces} />
         <Users self={user.id} onReady={onPeople} />

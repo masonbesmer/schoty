@@ -40,8 +40,8 @@ test("A01-9, A03-7: /admin issues a reset link and an instance invitation, each 
   await page.goto("/admin");
   await page.getByRole("row", { name: new RegExp(person.name, "u") }).getByRole("button", { name: "Manage" }).click();
   const manage = page.getByLabel(`Manage ${person.name}`);
+  // Issuing a link changes nothing until it is used, so it is not asked about (Laws of UX: Flow).
   await manage.getByRole("button", { name: "Issue reset link" }).click();
-  await page.getByRole("dialog", { name: `Issue a reset link for ${person.name}?` }).getByRole("button", { name: "Issue reset link" }).click();
   const link = (await manage.locator("code.command").innerText()).trim();
   const token = (await manage.locator("code.one-time").innerText()).trim();
   expect(link).toBe(`${base}/reset`);

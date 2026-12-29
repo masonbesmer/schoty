@@ -146,7 +146,8 @@ test("A03-17: the demotion dialog says \"an Admin\"", async ({ page, browser }) 
   try {
     await call(person, "POST", `/workspaces/${workspace}/invites/redeem`, { token: invited.token, displayName: `Article ${run}`, password: memberPassword }, 201);
     await page.goto(`/?workspace=${workspace}&settings=members`);
-    await page.getByLabel(`Role for Article ${run}`).selectOption("member");
+    await page.getByRole("combobox", { name: `Role for Article ${run}` }).click();
+    await page.getByRole("listbox").getByRole("option", { name: "Member", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: `Make Article ${run} Member?` });
     await expect(dialog).toContainText("They lose what an Admin can do in this workspace.");
     await dialog.getByRole("button", { name: "Cancel" }).click();

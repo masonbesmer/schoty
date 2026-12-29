@@ -85,6 +85,7 @@ test("connect a private Git host, see checks, and create a branch (B02, B03, B05
 test("plan a milestone, assign an issue, release it and read the notes (B04)", async ({ page }) => {
   const { workspace, project } = await signIn(page);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Milestones", exact: true }).click();
   const panel = page.getByRole("region", { name: "Milestones" });
   await panel.getByRole("button", { name: "New milestone" }).click();
   const dialog = page.getByRole("dialog", { name: "New milestone" });
@@ -123,6 +124,7 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   await expect(page.getByText("1 issue", { exact: true })).toBeVisible();
 
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Milestones", exact: true }).click();
   await expect(item).toContainText("0 of 1 done");
   await item.getByRole("button", { name: "Release…" }).click();
   const release = page.getByRole("dialog", { name: "Release Release 1" });
@@ -147,18 +149,22 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
 test("build, publish and dry run an automation, see it run, and export it (B06, B07, B08)", async ({ page }) => {
   const { workspace, project } = await signIn(page);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Automations", exact: true }).click();
   const panel = page.getByRole("region", { name: "Automations" });
   await panel.getByLabel("New rule name").fill("Escalate urgent");
   await panel.getByRole("button", { name: "Create rule" }).click();
   const settings = panel.getByRole("region", { name: "Step settings" });
   // Built entirely from the side panel: trigger is selected, add a condition after it,
   // then an action after the condition (its true branch).
+  // Steps are data: the step picker is a searchable list (Laws of UX: choice overload); its button carries the value.
+  const step = settings.getByRole("combobox", { name: "Selected step" });
   await settings.getByRole("button", { name: "Add condition" }).click();
-  await expect(settings.getByLabel("Selected step")).toHaveValue("if1");
+  await expect(step).toHaveAttribute("data-value", "if1");
   await settings.getByRole("button", { name: "Add action" }).click();
-  await expect(settings.getByLabel("Selected step")).toHaveValue("do1");
+  await expect(step).toHaveAttribute("data-value", "do1");
   await settings.getByRole("textbox", { name: "Comment", exact: true }).fill("Escalated by automation");
-  await settings.getByLabel("Selected step").selectOption("if1");
+  await step.click();
+  await page.getByRole("listbox").getByRole("option", { name: /\(if1\)/u }).click();
   await expect(settings.getByRole("group", { name: "Next steps" })).toContainText("If true: Add comment (do1)");
   await panel.getByRole("button", { name: "Save draft" }).click();
   await expect(panel.getByRole("button", { name: "Publish" })).toBeEnabled();
@@ -181,9 +187,12 @@ test("build, publish and dry run an automation, see it run, and export it (B06, 
   await expect(page.getByRole("region", { name: "Activity" })).toContainText("Escalated by automation", { timeout: 15_000 });
 
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Automations", exact: true }).click();
   await panel.getByRole("listitem", { name: "Escalate urgent" }).getByRole("button", { name: "Open" }).click();
   const download = page.waitForEvent("download");
-  await panel.getByRole("button", { name: "Export" }).click();
+  // Export is rare: behind the rule's "…" (Laws of UX: Hick's law).
+  await panel.getByRole("button", { name: "More actions for Escalate urgent" }).click();
+  await page.getByRole("menuitem", { name: "Export" }).click();
   const file = await (await download).path();
   const exported = JSON.parse(await readFile(file, "utf8")) as { format: string; definition: { nodes: unknown[] } };
   expect(exported.format).toBe("schoty-automation/1");

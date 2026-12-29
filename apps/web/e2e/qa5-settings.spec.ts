@@ -29,6 +29,8 @@ async function call<T>(at: Page, method: "GET" | "POST" | "PUT" | "DELETE", path
 const projectTag = async () => tag((await call<Row>(page, "GET", `${ws}/projects/${id}`)).version);
 const go = (at: Page, query: string) => at.goto(`/?workspace=${ws.split("/")[2] ?? ""}&${query}`);
 const settings = () => go(page, `settings=projects&item=${id}`);
+/** A project's settings show one group at a time (Laws of UX: Hick's law, chunking); a part's link opens its group and goes there. */
+const part = (label: string) => page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: label, exact: true }).click();
 const said = (words: string | RegExp) => expect(page.locator("#announcer")).toHaveText(words);
 
 /** An issue brought along `steps` of the workflow. */
@@ -75,7 +77,12 @@ test("P18-014, P19-018: a workflow's new statuses get board columns; the setting
   await parts.getByRole("link", { name: "Pipelines" }).click();
   await expect(page.getByRole("heading", { name: "Pipelines", level: 3 })).toBeFocused();
   await expect(page.getByRole("heading", { name: "Pipelines", level: 3 })).toBeInViewport();
-  await page.getByLabel("Workflow for Task").selectOption({ label: `Flow ${run} (version 1)` });
+  await part("Issue types");
+  // The workflow is picked from a searchable list that applies on Enter or a click, and can be undone (BUG-10, SET-06).
+  await page.getByRole("combobox", { name: "Workflow for Task" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: `Flow ${run} (version 1)` }).click();
+  // The built-in default cannot be chosen again, so leaving it asks first.
+  await page.getByRole("dialog", { name: `Use Flow ${run} for Task?` }).getByRole("button", { name: `Use Flow ${run}` }).click();
   await page.getByRole("button", { name: "Add columns for Legacy and In review" }).click();
   await said("Added columns for Legacy and In review to the board.");
   await go(page, `project=${id}`);
@@ -108,6 +115,7 @@ test("ADR 0197: a field is turned on for several types at once, beside a type th
   const extra = `Extra ${run}`;
   await call(page, "POST", `${ws}/fields`, { name: extra, kind: "short-text", active: true });
   await settings();
+  await part("Issue types");
   const row = page.getByRole("table", { name: `Fields of ${name}` }).getByRole("row", { name: new RegExp(`^${extra}`, "u") });
   await expect(row).toContainText("Not used");
   await page.getByRole("button", { name: "Edit Bug", exact: true }).click();
@@ -198,10 +206,12 @@ test("P18-012, P18-013: open transitions ask first, and a draft can be compared 
   await go(page, `settings=workflows&item=${flow}`);
   await page.getByRole("button", { name: "Edit a new draft" }).click();
   const open = page.getByRole("checkbox", { name: /^Open transitions/u });
+  // It changes at once and can be thrown back: the toast says where it applies and offers Undo (Laws of UX: Tesler's law, Flow).
   await open.click();
-  const question = page.getByRole("dialog", { name: "Turn open transitions on?" });
-  await expect(question).toContainText(`Task in ${name}`);
-  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(open).toBeChecked();
+  const toast = page.locator("#toast");
+  await expect(toast).toContainText(`Task in ${name}`);
+  await toast.getByRole("button", { name: "Undo" }).click();
   await expect(open).not.toBeChecked();
   await expect(page.getByText(`Rules for Send to review: Points ${run} is filled in`)).toBeVisible();
   await page.getByText("Compare with version 1, which is in use").click();
@@ -257,10 +267,10 @@ test("P18-007 to P18-009: a field change keeps its form, warns about views, and 
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: `Edit Flag ${run}` }).click();
   await page.getByRole("checkbox", { name: /^Active/u }).uncheck();
-  await page.getByRole("button", { name: "Review and save" }).click();
+  // What it does to saved views is said in the form, by the tick; turning off can be undone, so it is not asked (Laws of UX: Flow, Tesler's law).
   await expect(page.getByText(`“By flag ${run}” groups by it and will show its issues ungrouped until the field is active again.`)).toBeVisible();
-  await page.getByRole("button", { name: "Turn off" }).click();
-  await said(`Flag ${run} saved.`);
+  await page.getByRole("button", { name: "Review and save" }).click();
+  await said(/^Flag \S+ turned off\. To undo/u);
   const filter = encodeURIComponent(JSON.stringify({ kind: "custom-field", id: flag, operator: "eq", value: "true" }));
   await go(page, `project=${id}&tab=issues&filter=${filter}&group=field:${flag}`);
   await expect(page.getByRole("status").filter({ hasText: `Not filtered by Flag ${run} (turned off).` })).toBeVisible();
@@ -270,6 +280,7 @@ test("P18-007 to P18-009: a field change keeps its form, warns about views, and 
 
 test("P19-004, P19-011, P19-012, P19-014, P19-022: the rule editor scrolls with the page and says what to fix", async () => {
   await settings();
+  await part("Automations");
   await page.getByLabel("New rule name").fill(`Rule ${run}`);
   await page.getByRole("button", { name: "Create rule" }).click();
   await expect(page.getByText("This rule has no steps yet.")).toBeVisible();
@@ -282,7 +293,8 @@ test("P19-004, P19-011, P19-012, P19-014, P19-022: the rule editor scrolls with 
   await page.mouse.wheel(0, 200);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(from + 100);
   await page.getByRole("button", { name: "Add delay" }).click();
-  const wait = page.getByRole("spinbutton", { name: "Wait" });
+  // A number typed as people write it ("1,5" too), so a text field (Laws of UX: Postel's law).
+  const wait = page.getByRole("textbox", { name: "Wait" });
   await page.getByLabel("Unit").selectOption({ label: "minutes" });
   await expect(wait).toHaveValue("60");
   await wait.fill("120");
@@ -293,8 +305,11 @@ test("P19-004, P19-011, P19-012, P19-014, P19-022: the rule editor scrolls with 
   await editor.getByLabel(/^Action/u).selectOption({ label: "Send webhook" });
   await editor.getByRole("button", { name: "Save draft" }).click();
   await expect(editor.getByRole("alert")).toContainText("Send webhook (do1): The webhook URL must start with https://");
-  await page.getByLabel("Selected step").selectOption("trigger");
-  await editor.getByLabel(/^When/u).selectOption({ label: "Schedule" });
+  // Steps and the eight triggers are searchable lists (Laws of UX: choice overload).
+  await page.getByRole("combobox", { name: "Selected step" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Trigger", exact: true }).click();
+  await editor.getByRole("combobox", { name: "When" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Schedule", exact: true }).click();
   await editor.getByLabel(/^Repeats/u).selectOption({ label: "Weekly" });
   await expect(editor.getByText(/^Every week on \w{3} at 9:00\sAM \(/u)).toBeVisible();
   await editor.getByLabel("Time zone").fill("Europe/Nowhere");
@@ -306,12 +321,14 @@ test("P19-004, P19-011, P19-012, P19-014, P19-022: the rule editor scrolls with 
 
 test("P19-007, P19-020: a pipeline is published once per change, and Escape keeps a changed template", async () => {
   await settings();
+  await part("Pipelines");
   await page.getByLabel("New pipeline name").fill(`Pipe ${run}`);
   await page.getByRole("button", { name: "Create pipeline" }).click();
   const publish = page.locator("section", { has: page.getByRole("heading", { name: `Edit Pipe ${run}` }) }).last().getByRole("button", { name: "Publish" });
   await publish.click();
   await expect(page.getByText("The saved draft is the same as version 1, which runs use now.")).toBeVisible();
   await expect(publish).toBeDisabled();
+  await part("Templates");
   await page.getByRole("button", { name: "New template" }).click();
   const dialog = page.getByRole("dialog", { name: "New template" });
   await dialog.getByLabel("Template name").fill("Half done");
@@ -327,6 +344,7 @@ test("a stage that others need can be removed or renamed, and one that is gone u
   const stage = (key: string, needs: string[]) => ({ id: key, name: key, capability: "coding", needs, timeoutSeconds: 600, approval: false, retries: 0, inputs: [], outputs: [] });
   await call(page, "POST", `${ws}/projects/${id}/pipelines`, { name: `Chain ${run}`, draft: { schemaVersion: 1, stages: [stage("first", []), stage("second", ["first", "lost"]), stage("third", ["first"])] } });
   await settings();
+  await part("Pipelines");
   await page.getByRole("button", { name: `Edit Chain ${run}` }).click();
   const second = page.getByRole("group", { name: "Stage 2: second" });
   await page.getByRole("group", { name: "Stage 1: first" }).getByLabel("Stage id").fill("start");
@@ -385,15 +403,18 @@ test("ws 15: a reader is offered nothing the server refuses", async () => {
 
 test("ADR 0204: a project's default assignee gets the issues nobody is chosen for", async () => {
   await settings();
+  // People are picked from a searchable list, "No one" first (Laws of UX: choice overload).
   const field = page.getByRole("combobox", { name: "Default assignee", exact: true });
-  await expect(field).toHaveValue("");
-  await expect(field.locator("option")).not.toHaveCount(1);
-  const person = (await field.locator("option").nth(1).textContent()) ?? "";
-  await field.selectOption({ label: person });
+  await expect(field).toHaveText("No one");
+  await field.click();
+  const options = page.getByRole("listbox").getByRole("option");
+  await expect(options).not.toHaveCount(1);
+  const person = (await options.filter({ hasNotText: "No one" }).first().locator(".select-label").textContent()) ?? "";
+  await options.filter({ hasText: person }).first().click();
   await page.getByRole("button", { name: "Save project" }).click();
   await said(`${name} saved.`);
   await settings();
-  await expect(field.locator("option:checked")).toHaveText(person);
+  await expect(field).toHaveText(person);
 
   // The dialog says who gets the issue before it is made; taking them off makes it nobody's.
   const make = async (title: string, change?: () => Promise<void>) => {
@@ -415,7 +436,8 @@ test("ADR 0204: a project's default assignee gets the issues nobody is chosen fo
   })).toEqual([]);
 
   await settings();
-  await field.selectOption("");
+  await field.click();
+  await page.getByRole("listbox").getByRole("option", { name: "No one", exact: true }).click();
   await page.getByRole("button", { name: "Save project" }).click();
   await said(`${name} saved.`);
   expect((await call<{ assigneeIds: string[] }>(page, "POST", `${ws}/issues`, { projectId: id, title: `After ${run}` })).assigneeIds).toEqual([]);
@@ -428,13 +450,17 @@ test("P19-003, P19-016: an archived project's settings are read-only, and erasin
   await expect(page.getByText(`${name} is archived. Restore it to change`)).toBeVisible();
   await expect(page.getByRole("button", { name: "Restore project" })).toBeVisible();
   for (const button of ["New template", "Create rule", "Create pipeline", "New milestone", "Save Task", "Edit Task", `Edit Points ${run}`]) await expect(page.getByRole("button", { name: button, exact: true })).toHaveCount(0);
+  await part("Issue types");
   await page.getByRole("button", { name: "View Task", exact: true }).click();
   await expect(page.getByLabel(`Use Points ${run} on Task`)).toBeDisabled();
   await page.getByRole("button", { name: "Close Task", exact: true }).click();
+  await part("Pipelines");
   await page.getByRole("button", { name: `View Pipe ${run}` }).click();
   await expect(page.getByLabel("Pipeline name", { exact: true })).toBeDisabled();
+  await part("Danger zone");
+  // Deleting can be restored, so it happens at once and offers Undo instead of asking (Laws of UX: Tesler's law, Flow).
   await page.getByRole("button", { name: "Delete project" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.locator("#toast").getByRole("button", { name: "Undo" })).toBeVisible();
   await page.getByRole("button", { name: `Delete permanently ${name}` }).click();
   const purge = page.getByRole("dialog", { name: "Permanently delete this project?" });
   await expect(purge.getByRole("button", { name: "Delete permanently" })).toBeDisabled();

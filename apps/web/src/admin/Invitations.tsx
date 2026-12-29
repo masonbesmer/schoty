@@ -41,7 +41,7 @@ export function Invitations({ onReady }: { onReady: () => void }) {
       onDone={() => { setCreated(undefined); focusSoon("instance-invite-email"); }}>
       Send {created.email} this link and the one-time invitation token below, privately. The token won’t be shown again.</TokenNotice>}
     <Alert>{action.error}</Alert>
-    {invites.length === 0 ? <p className="muted">No open invitations.</p> : <ul className="records">{invites.map((invite) =>
+    {invites.length === 0 ? <p className="muted">No open invitations. Invite someone by email above; the invitation waits here until it is used or expires.</p> : <ul className="records">{invites.map((invite) =>
       <li key={invite.id} className="trash-row">
         <span>{invite.email} <span className="muted">· expires <time dateTime={invite.expiresAt}>{formatDateTime(invite.expiresAt)}</time></span></span>
         <button className="quiet danger" disabled={action.busy} onClick={() => {

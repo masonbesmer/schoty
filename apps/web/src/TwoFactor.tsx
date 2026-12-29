@@ -10,6 +10,7 @@ import { navigate } from "./route.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { askToLeave } from "./Workspaces.tsx";
 import { ask } from "./confirm.tsx";
+import { announce } from "./announce.tsx";
 import { Notice } from "./ux/Notice.tsx";
 
 type Workspace = components["schemas"]["Workspace"];
@@ -35,18 +36,23 @@ export function TwoFactorPolicy() {
       revoke their API tokens or leave the workspace. Service identities and plugins are not affected.</p>
     {role === "owner" ? <Form action={action} submit={() => {
       setSaved(false);
-      action.run(async () => {
-        const result = await api.PATCH("/workspaces/{workspace}", {
-          params: { path: { workspace }, header: { "If-Match": versionTag(current.version) } },
-          body: { name: current.name, requireTwoFactor: !required },
+      const change = (requireTwoFactor: boolean, version: number) => {
+        action.run(async () => {
+          const result = await api.PATCH("/workspaces/{workspace}", {
+            params: { path: { workspace }, header: { "If-Match": versionTag(version) } },
+            body: { name: current.name, requireTwoFactor },
+          });
+          if (result.error?.code === "two_factor_not_enrolled") {
+            throw new Error("Set up an authenticator app or a passkey on your account, and sign in with it, before requiring two-step verification.");
+          }
+          const next = data(result);
+          await Promise.all([client.invalidateQueries({ queryKey: key("workspace") }), client.invalidateQueries({ queryKey: ["schoty", user, "workspaces"] })]);
+          setSaved(true);
+          // Stopping it lowers everyone's protection at once: said plainly, and undone in one press (cognitive bias, Tesler's law).
+          if (!requireTwoFactor) announce(`Two-step verification is no longer required in ${current.name}. Members can now work without a second factor.`, { undo: () => { change(true, next.version); } });
         });
-        if (result.error?.code === "two_factor_not_enrolled") {
-          throw new Error("Set up an authenticator app or a passkey on your account, and sign in with it, before requiring two-step verification.");
-        }
-        data(result);
-        await Promise.all([client.invalidateQueries({ queryKey: key("workspace") }), client.invalidateQueries({ queryKey: ["schoty", user, "workspaces"] })]);
-        setSaved(true);
-      });
+      };
+      change(!required, current.version);
     }}>
       <FormError />
       {/* After the button, on its line: above it, it moved the button just pressed (R08b-9). */}

@@ -19,6 +19,9 @@ import { TableScroll } from "../Table.tsx";
 import { bindingTicks, changedTypes, fieldCount, fieldMarks, marksAfter, mergeMarks, shownFields, tick, typeInput, typesText, withField, type Marks, type Ticks } from "./bindings.ts";
 import { ownColumns, sharedStatuses } from "./boardColumns.ts";
 import { ConfirmPassword, useAdminAction } from "./common.tsx";
+import { EmptyState } from "../EmptyState.tsx";
+import { Marker } from "../ux/Marker.tsx";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
 import { kindLabel, useConfigRefresh, useFields, useIssueTypes, useWorkflows } from "./Config.tsx";
 
 type ProjectType = components["schemas"]["ProjectIssueType"];
@@ -80,8 +83,8 @@ type Tickable = { id: string; name: string; note?: string | undefined; use: stri
  * The editor under a type's or a field's row: one line for each of `items`, a tick to use it and one to require it. `label`
  * names the group, `children` comes before the lines.
  */
-function MarksForm({ id, label, legend, items, marks, onMark, name, action, editable, behind, onSave, onClose, children }: {
-  id: string; label: string; legend: string; items: Tickable[]; marks: Marks; onMark: (column: keyof Marks, id: string, on: boolean) => void; name: string;
+function MarksForm({ id, label, legend, items, marks, onMark, name, action, editable, dirty, behind, onSave, onClose, children }: {
+  id: string; label: string; legend: string; items: Tickable[]; marks: Marks; onMark: (column: keyof Marks, id: string, on: boolean) => void; name: string; dirty: boolean;
   action: ReturnType<typeof useAdminAction>; editable: boolean; behind: ReactNode; onSave: (() => void) | undefined; onClose: () => void; children?: ReactNode;
 }) {
   // Escape itself would close the question it opens.
@@ -99,9 +102,12 @@ function MarksForm({ id, label, legend, items, marks, onMark, name, action, edit
       <FormError />
       {behind}
     </fieldset>
-    <div className="actions">
-      {editable && <button type="submit" className="secondary" disabled={action.busy || !onSave}>Save<span className="visually-hidden"> {name}</span></button>}
+    {/* Cancel, then Save last at the end edge as in every dialog (Jakob's law); Save is filled while this editor is in use, and
+        "Not saved" says that it holds changes (Von Restorff effect, Zeigarnik effect). */}
+    <div className="actions form-actions">
+      {dirty && editable && <Marker tone="unsaved">Not saved</Marker>}
       <button type="button" className="secondary" disabled={action.busy} onClick={onClose}>{editable ? "Cancel" : "Close"}<span className="visually-hidden"> {name}</span></button>
+      {editable && <button type="submit" className="secondary edit-primary" disabled={action.busy || !onSave}>Save<span className="visually-hidden"> {name}</span></button>}
     </div>
     {action.dialog}
   </Form>;
@@ -159,7 +165,7 @@ function TypeRow({ project, config, configs, version, opened }: { project: Proje
     </tr>
     {bound && <NewColumns project={project} type={key} name={name} onDone={() => { setBound(false); }} />}
     {editor.open && <tr className="detail-row"><td colSpan={4}>
-      <MarksForm id={panel} label={`${name} settings`} name={name} action={action} editable={configure} marks={edits.value}
+      <MarksForm id={panel} label={`${name} settings`} name={name} action={action} editable={configure} dirty={edits.dirty} marks={edits.value}
         legend={`Fields that ${name} issues have`}
         items={(shown ?? []).map((field) => ({ id: field.id, name: field.definition.name, note: field.definition.active ? undefined : "inactive",
           use: `Use ${field.definition.name} on ${name}`, require: `Required: ${field.definition.name} on ${name}` }))}
@@ -187,32 +193,47 @@ function TypeWorkflow({ project, config, onBound }: { project: Project; config: 
     return config.workflow ? `${flow} (version ${String(config.workflow.version)})` : "Built-in default";
   }
   const current = config.workflow ? `${config.workflow.workflowId}:${String(config.workflow.version)}` : "";
-  return <>
-    <select aria-label={`Workflow for ${name}`} aria-describedby="workflow-hint" value={current} disabled={action.busy || !workflows.data} onChange={(event) => {
-      const [workflowId, version] = event.target.value.split(":");
-      if (!workflowId || !version) return;
-      action.run(async () => {
-        const result = await api.PUT("/workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow", {
-          params: { path: { workspace, project: project.id, typeId: config.type.key }, header: { "If-Match": versionTag(project.version) } },
-          body: { workflowId, version: Number(version) },
-        });
-        // A closed workflow takes the type only with issues in statuses the binder could put them in (ADR 0121).
-        if (result.error?.code === "binding_status_unreachable") {
-          const reasons = ruleReasons(result.error, { approvals: "a transition on the way there needs approvals, which this workflow has not given" });
-          throw new Error(`${result.error.detail ?? result.error.title}${reasons ? ` Its rules stop you: ${reasons}.` : ""}`);
-        }
-        data(result);
-        await refresh();
-        onBound();
-        announce(`Workflow of ${name} changed.`);
+  const flowName = (id: string) => workflows.data?.find((flow) => flow.id === id)?.name ?? "the workflow";
+  /** Binds the type to `pick` ("id:version") with the project's version `at`; `undo` goes back to the binding before. */
+  const bind = (pick: string, at: number, undo?: () => void) => {
+    const [workflowId, version] = pick.split(":");
+    if (!workflowId || !version) return;
+    action.run(async () => {
+      const result = await api.PUT("/workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow", {
+        params: { path: { workspace, project: project.id, typeId: config.type.key }, header: { "If-Match": versionTag(at) } },
+        body: { workflowId, version: Number(version) },
       });
-    }}>
-      {!config.workflow && <option value="">Built-in default</option>}
-      {config.workflow && !workflows.data?.some((flow) => `${flow.id}:${String(flow.latestVersion)}` === current) &&
-        <option value={current}>Current binding (version {config.workflow.version})</option>}
-      {(workflows.data ?? []).filter((flow) => flow.latestVersion > 0).map((flow) =>
-        <option key={flow.id} value={`${flow.id}:${String(flow.latestVersion)}`}>{flow.name} (version {flow.latestVersion})</option>)}
-    </select>
+      // A closed workflow takes the type only with issues in statuses the binder could put them in (ADR 0121).
+      if (result.error?.code === "binding_status_unreachable") {
+        const reasons = ruleReasons(result.error, { approvals: "a transition on the way there needs approvals, which this workflow has not given" });
+        throw new Error(`${result.error.detail ?? result.error.title}${reasons ? ` Its rules stop you: ${reasons}.` : ""}`);
+      }
+      data(result);
+      await refresh();
+      onBound();
+      announce(`${name} now follows ${flowName(workflowId)} (version ${version}).`, { undo });
+    });
+  };
+  const options = [
+    ...(!config.workflow ? [{ value: "", label: "Built-in default" }] : []),
+    ...(config.workflow && !workflows.data?.some((flow) => `${flow.id}:${String(flow.latestVersion)}` === current)
+      ? [{ value: current, label: `${flowName(config.workflow.workflowId)} (version ${String(config.workflow.version)})`, hint: "current binding" }] : []),
+    ...(workflows.data ?? []).filter((flow) => flow.latestVersion > 0).map((flow) => ({ value: `${flow.id}:${String(flow.latestVersion)}`, label: `${flow.name} (version ${String(flow.latestVersion)})` })),
+  ];
+  // Applied on Enter or a click, never on an arrow key (BUG-10). Another binding can be set back, so the toast offers Undo; the
+  // built-in default cannot be chosen again, so leaving it asks first, naming that (Tesler's law, cognitive bias).
+  return <>
+    <SearchSelect aria-label={`Workflow for ${name}`} value={current} disabled={action.busy || !workflows.data} options={options} recentKey={`recent:workflows:${workspace}`}
+      onChange={(pick) => {
+        const before = current;
+        if (!before) {
+          const chosen = flowName(pick.split(":")[0] ?? "");
+          ask({ title: `Use ${chosen} for ${name}?`, object: `${name} in ${project.name}`, detail: `Its issues keep their statuses. ${name} can’t go back to the built-in default afterwards; you can choose another published workflow at any time.`,
+            action: `Use ${chosen}`, tone: "primary" }, () => { bind(pick, project.version); });
+          return;
+        }
+        bind(pick, project.version, () => { void readTypes(workspace, project.id).then((now) => { bind(before, now.version); }); });
+      }} />
     <Alert>{action.error}</Alert>
     {action.dialog}
   </>;
@@ -283,7 +304,7 @@ function FieldRow({ project, field, configs, version }: { project: Project; fiel
         onClick={() => { if (editor.open) editor.close(); else editor.show(`${panel}-first`); }}>Edit<span className="visually-hidden"> {name}</span></button>}</td>
     </tr>
     {editor.open && <tr className="detail-row"><td colSpan={5}>
-      <MarksForm id={panel} label={`Use of ${name}`} name={name} action={action} editable marks={edits.value} legend={`Issue types that have ${name}`}
+      <MarksForm id={panel} label={`Use of ${name}`} name={name} action={action} editable dirty={edits.dirty} marks={edits.value} legend={`Issue types that have ${name}`}
         items={types.filter((type) => active || edits.base.used.includes(type.key)).map((type) => ({ id: type.key, name: type.name, use: `Use ${name} on ${type.name}`, require: `Required: ${name} on ${type.name}` }))}
         onMark={(column, type, on) => { edits.set((now) => tick(now, column, type, on)); }}
         behind={!action.busy && <Behind edits={edits} what={`The use of ${name}`} onOverwrite={() => { save(version); }} onLoad={edits.load} />}
@@ -361,7 +382,7 @@ function NewColumns({ project, type, name, onDone }: { project: Project; type: s
  * two show the same settings from both sides, and what changes them opens under the row.
  */
 export function ProjectTypes({ project }: { project: Project }) {
-  const { role } = useScope();
+  const { role, workspace } = useScope();
   const admin = isWorkspaceAdmin(role);
   const { configure } = may(project);
   const types = useConfiguredTypes(project);
@@ -385,10 +406,12 @@ export function ProjectTypes({ project }: { project: Project }) {
         move between any statuses; to restrict moves, use a published workflow whose open transitions are turned off in {admin ? <Setting section="workflows">Settings › Workflows</Setting> : "Settings › Workflows"}.
         {!admin && " Workspace owners and admins choose workflows."}</p>
       {types.error && <LoadFailed what="The issue types" error={types.error} busy={types.isFetching} onRetry={() => types.refetch()} />}
-      {types.isPending && <PageLoading>Loading issue types…</PageLoading>}
+      {types.isPending && <PageLoading shape="table" rows={4}>Loading issue types…</PageLoading>}
       {types.data && missing[0] && <LoadFailed inline what="The types, fields and workflows to choose from" error={missing[0].error} busy={missing.some((query) => query.isFetching)}
         onRetry={() => Promise.all(missing.map((query) => query.refetch()))} />}
-      {types.data && configs.length + unused.length === 0 && <p className="muted">No issue types yet.</p>}
+      {types.data && configs.length + unused.length === 0 && <EmptyState icon="issues" title="No issue types yet."
+        action={admin ? <a className="button secondary" href={href({ workspace, settings: "fields" })} onClick={(event) => { follow(event, { workspace, settings: "fields" }); }}>Create a type</a> : undefined}>
+        A type is a kind of issue, such as Bug or Task. {admin ? "Types are made for the whole workspace, then turned on here." : "Workspace owners and admins make them."}</EmptyState>}
       {configs.length + unused.length > 0 && <TableScroll label={`Issue types of ${project.name}`} actions cards><table className="issues setup">
         <thead><tr><th scope="col">Type</th><th scope="col">Workflow</th><th scope="col">Fields</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>
@@ -403,8 +426,10 @@ export function ProjectTypes({ project }: { project: Project }) {
       <p className="instruction">Which issue types of {project.name} have which custom fields. A required one must be filled in when an issue is created. {admin
         ? <>The fields themselves, their names and choices, are the workspace’s: see <Setting section="fields">Settings › Types and fields</Setting>.</>
         : "Workspace owners and admins make fields and add others to the project."}</p>
-      {!listed && <PageLoading>Loading fields…</PageLoading>}
-      {listed?.length === 0 && <p className="muted">{admin ? "No custom fields yet." : "This project uses no custom fields yet."}</p>}
+      {!listed && <PageLoading shape="table" rows={3}>Loading fields…</PageLoading>}
+      {listed?.length === 0 && <EmptyState icon="settings" title={admin ? "No custom fields yet." : "This project uses no custom fields yet."}
+        action={admin ? <a className="button secondary" href={href({ workspace, settings: "fields" })} onClick={(event) => { follow(event, { workspace, settings: "fields" }); }}>Create a field</a> : undefined}>
+        A field adds a value of your own to issues, such as Points or Customer.</EmptyState>}
       {listed && listed.length > 0 && <TableScroll label={`Fields of ${project.name}`} actions cards><table className="issues setup">
         <thead><tr><th scope="col">Field</th><th scope="col" className="kind">Kind</th><th scope="col">Used on</th><th scope="col">Required on</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{listed.map((field) => <FieldRow key={field.id} project={project} field={field} configs={configs} version={version} />)}</tbody>
