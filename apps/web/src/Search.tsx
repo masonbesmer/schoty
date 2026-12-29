@@ -12,7 +12,7 @@ import { EmptyState } from "./EmptyState.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { Loading } from "./loading.tsx";
 import { follow, href, navigate, useRoute } from "./route.ts";
-import { marked, maxSearch, resultRoute, searchable, type SearchResult } from "./search.ts";
+import { marked, maxSearch, resultRoute, searchable, searchEscape, type SearchResult } from "./search.ts";
 import { tip } from "./tooltip.ts";
 import { Button, buttonClass } from "./ux/Button.tsx";
 import { useRecent } from "./ux/remember.ts";
@@ -108,9 +108,14 @@ export function SearchBox({ onCommands }: { onCommands?: (() => void) | undefine
       setActive(next);
       document.getElementById(`${id}-${String(next)}`)?.scrollIntoView({ block: "nearest" });
     } else if (event.key === "Enter" && current) { event.preventDefault(); pick(current); }
-    // Only the list closes; the next Escape clears the field (in every browser, not only where a search field does it itself).
-    else if (event.key === "Escape" && open && (listed || rows.length > 0)) { event.preventDefault(); close(); }
-    else if (event.key === "Escape" && text) { event.preventDefault(); setText(""); setActive(-1); }
+    // Only the list closes; the next Escape clears the field. Both are this handler's in every browser: the default is
+    // prevented, as Chrome and Safari would otherwise empty a search field on the first Escape themselves.
+    else if (event.key === "Escape") {
+      const step = searchEscape({ open, rows: rows.length, text });
+      if (step) event.preventDefault();
+      if (step === "close") close();
+      else if (step === "clear") { setText(""); setActive(-1); }
+    }
   };
   // The clear button (Fitts's law: a whole target, not the browser's own small cross): empties the field and leaves focus in it.
   const clear = () => { setText(""); setActive(-1); field.current?.focus(); setOpen(true); };

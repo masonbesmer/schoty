@@ -137,9 +137,14 @@
 .new-issue .new-issue-more:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--ink); }
 /* A pasted list offers one issue per line, in the flow under the text (selective attention). */
 .new-issue .new-issue-list { margin: var(--space-3) 0 0; }
-/* Jakob: Create another, the shortcut, Cancel and Create issue sit together at the end of the footer, the primary last. */
-.new-issue .new-issue-another { margin-inline-start: auto; min-block-size: var(--target); font-size: var(--text-sm); color: var(--muted); }
-.new-issue .new-issue-another + .new-issue-shortcut { margin-inline-start: 0; }
+/* Jakob: Create another, the shortcut, Cancel and Create issue sit together at the end of the footer, the primary last. They
+   are one group that takes the room beside Attach files and wraps inside it: where the dialog is narrow (a small phone, 200%
+   zoom) Cancel and Create issue go to a second line at its end instead of running out of the dialog, where a form that scrolls
+   as one cut Create issue off (Fitts's law: the primary action is always whole and in reach, P11-006). The group never gets
+   narrower than its widest part, so Create issue is never squeezed. */
+.new-issue .new-issue-actions { flex: 1 1 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2) var(--gap-inline); }
+.new-issue .new-issue-another { min-block-size: var(--target); margin-inline-end: var(--space-2); font-size: var(--text-sm); color: var(--muted); }
+.new-issue .new-issue-actions .new-issue-shortcut { margin-inline: 0; }
 .new-issue .new-issue-cancel { min-height: var(--target-lg); }
 /* Fitts: the footer's and header's icon buttons are full targets on every pointer, not only on touch. */
 .new-issue :is(.new-issue-close, .new-issue-attach) { min-block-size: var(--target); min-inline-size: var(--target); }

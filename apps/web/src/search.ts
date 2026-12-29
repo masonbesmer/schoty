@@ -14,6 +14,17 @@ export function searchable(text: string): { q: string; problem?: "empty" | "long
 }
 
 /**
+ * What Escape does in the search field: the first one closes the suggestions and keeps the text, the next one (or the only one,
+ * when the list is closed) clears the field; with nothing typed and no list it is not the field's. `open` is whether the list
+ * is open, `rows` how many rows it shows now. Text that can be searched counts as a list that is open, also in the moment
+ * before its suggestions are asked for (they wait for a pause in the typing), so a quick Escape never clears what was typed.
+ */
+export function searchEscape({ open, rows, text }: { open: boolean; rows: number; text: string }): "close" | "clear" | undefined {
+  if (open && (rows > 0 || !searchable(text).problem)) return "close";
+  return text ? "clear" : undefined;
+}
+
+/**
  * Where a result leads: an issue opens over the page the search started from (V12-10), a project opens, a label or a
  * person shows the issues that have it: a project's label in that project, any other in every project (P03-003). `user` is the
  * reader, whose own issues are those assigned to "Me".
