@@ -198,7 +198,7 @@ Every system has complexity that cannot be removed; the system, not the user, sh
 - **Where.** `announce.tsx` (`{ undo }`, 10s, Ctrl/⌘ Z); `trash.ts` (`useUndoTrash`, restores parents before sub-issues);
   `IssueMenu.tsx` (Move to trash without a confirmation); `IssueList.tsx` (bulk trash with Undo); `Board.tsx` (a move between columns);
   `Transitions.tsx` (status changes); `CreateIssue.tsx` (Undo moves a just-created issue to the trash); `IssueLinks.tsx` (relation
-  removal); `GitLinks.tsx` (unlink); `Personal.tsx` (mark read or unread); `AgentRuns.tsx` (approving an issue); `Dashboards.tsx`
+  removal); `GitLinks.tsx` (unlink); `Personal.tsx` (mark read or unread, snooze, Done and Back to inbox, ADR 0212); `AgentRuns.tsx` (approving an issue); `Dashboards.tsx`
   (removing a widget); `BoardSettings.tsx` (removing a column before saving). Settings: archiving or deleting a project and changing
   another person's project role (`admin/Projects.tsx`), demoting another workspace member when nothing else is lost
   (`admin/Access.tsx`), an instance administrator deleting a workspace (`Workspaces.tsx`), turning a
@@ -210,7 +210,8 @@ Every system has complexity that cannot be removed; the system, not the user, sh
   and Undo of `/account` and `/admin` show as well.
 - **Tested.** `ux/primitives.test.ts` "keeps a toast with a button at least ten seconds"; laws-views "a row's Move to trash asks nothing,
   and the toast's Undo brings the issue back", "a card moved into Done … with Undo"; laws-issue "its move is undone from the toast",
-  "removing a relation asks nothing and is undone from its toast"; laws-feeds "the inbox marks read at once and can undo it".
+  "removing a relation asks nothing and is undone from its toast"; laws-feeds "the inbox marks read at once and can undo it", "a
+  notification is snoozed or marked done at once … and comes back with Undo".
 - **Known limits.** Only an issue with sub-issues still asks before the trash (a restore would not reattach them). What the person doing
   it could not undo still asks: an owner deleting their own workspace (only an instance administrator can restore it, `Workspaces.tsx`),
   stepping down one's own workspace role (`admin/Access.tsx`) or one's own project role or access (`admin/Projects.tsx`). Demoting another
@@ -300,10 +301,12 @@ Match challenge to skill, give feedback, remove friction, keep things discoverab
 - **Rule.** No blocking dialog when an inline or undoable path exists; focus stays where work continues; every action is confirmed
   visibly (toast, live region, inline state); a keyboard path for everything; no dead ends.
 - **Where.** `announce.tsx`; `focus.ts` (`focusAfter`, `nextRow`); the next step that opens the status list under itself, also with the
-  properties hidden (`NextStep` in `Transitions.tsx`); Inbox keys J, K, E, Enter (`Personal.tsx`); list keys (`listKeys.ts`); `LoadFailed.tsx`,
-  `NotAvailable.tsx`.
+  properties hidden (`NextStep` in `Transitions.tsx`); Inbox keys J, K, E, D or Y (Done), H (snooze), Enter, and triage that puts a
+  notification away until later or for good without leaving the list (snooze and Done, `Personal.tsx`, ADR 0212); list keys
+  (`listKeys.ts`); `LoadFailed.tsx`, `NotAvailable.tsx`.
 - **Tested.** laws-issue "a next step that needs something first opens the status list under itself, also with the properties hidden";
-  laws-feeds inbox test (by button and by keyboard); laws-shell "a search that finds nothing … still has a way on".
+  laws-feeds inbox tests (by button and by keyboard; snooze and Done with D and Undo); laws-shell "a search that finds nothing … still has
+  a way on".
 
 ### 19. Mental model
 Design to match what people already believe about how things work.
@@ -321,8 +324,11 @@ People filter what they see to what serves their goal; avoid banner blindness an
   frame and a polite announcement), one at a time.
 - **Where.** `ux/changed.ts` (`flashChanged`, `useFlashOnChange`); `Watched` rows in `IssueProperties.tsx` (a value someone else
   changed); a card moved into Done (`Board.tsx`); the 2.0 upgrade notice as an in-flow `Notice` only on My work, the Projects page and the
-  page without a workspace (`UpgradeNotice` in `Shell.tsx`, `startsDay` in `route.ts`); `ux/Notice.tsx`.
-- **Tested.** laws-views "a card moved into Done is said to be done"; laws-issue "its move is undone from the toast" (the status row's cue).
+  page without a workspace (`UpgradeNotice` in `Shell.tsx`, `startsDay` in `route.ts`); `ux/Notice.tsx`; the Inbox keeps only what
+  still needs the person: snoozed and archived notifications wait under their own filters, out of the list and of every unread count,
+  and a snoozed one returns, unread, at its time (`Personal.tsx`, ADR 0212).
+- **Tested.** laws-views "a card moved into Done is said to be done"; laws-issue "its move is undone from the toast" (the status row's cue);
+  laws-feeds snooze and Done test; `TestNotificationSnoozeAndArchive` (counts leave out what is put away).
 
 ### 21. Working memory
 People hold a few chunks for 20–30 seconds; prefer recognition over recall and carry context between screens.
@@ -330,9 +336,10 @@ People hold a few chunks for 20–30 seconds; prefer recognition over recall and
   and sort in effect are visible, recent searches and commands come back, drafts are kept, pickers show the current value.
 - **Where.** `Dialog.tsx` (`context`; the move dialog names the issue's title); `ux/Breadcrumbs.tsx` (pages and the settings trail);
   the sort chip in `FilterBar.tsx`; recent searches (`Search.tsx`) and recent commands (`CommandPalette.tsx`); "Unsent comment" in
-  `Activity.tsx`; "Draft" on New issue (`Shell.tsx`); `SelectPopup.tsx` checks the current value.
+  `Activity.tsx`; "Draft" on New issue (`Shell.tsx`); `SelectPopup.tsx` checks the current value; a list that goes on says how much is
+  shown of how many ("The latest 50 of 62 shown.", `Activity.tsx`, ADR 0210), so nobody has to keep count.
 - **Tested.** laws-shell "the palette … lists recent commands first", "the search box … offers the last searches again"; laws-views
-  "the sort in effect is a chip".
+  "the sort in effect is a chip"; laws-issue "older comments and replies say how many remain".
 
 ## Gestalt
 
@@ -432,11 +439,17 @@ Unfinished tasks are remembered better than finished ones; show that more exists
 - **Where.** `ux/Marker.tsx`: "Draft" on New issue (`Shell.tsx`), "Unsent comment" (`Activity.tsx`), "Not saved" (`SaveBar` in
   `admin/common.tsx`, which also stays at the bottom of the window while its form holds changes; inline rename editors, drafts of
   workflows, pipelines and automations, issue type configs) and "Not saved yet" on the description (`IssueProperties.tsx`, where custom field rows also say "Not saved"), "Waiting for you" (`AgentRuns.tsx`, `AgentDashboard.tsx`; waiting runs listed first), "Ready to
-  release" (`Milestones.tsx`); "Show n more" (`Personal.tsx`, list groups); `LoadMore.tsx`.
+  release" (`Milestones.tsx`); "Snoozed until Tue 9:00 AM" on a snoozed notification (`Personal.tsx`, ADR 0212); "Show n more"
+  (`Personal.tsx`, list groups); `LoadMore.tsx` with `remaining` from the server's totals (ADR 0210: the inbox, referenced-by, the trash,
+  a run's events); the issue's Activity says "The latest N of M shown." and "Show n older comments / changes / entries", a thread
+  "Show n older replies" (`Activity.tsx`, `olderCount` in `historyLines.ts`); a server without totals keeps the words without a number.
 - **Tested.** laws-feeds My work test ("marked"); laws-settings "workspace settings: changes not saved are marked, kept in reach, and
-  leaving asks first"; laws-shell kept-draft test.
-- **Known limits.** "Show older activity" cannot say how many remain (the API has no total; server). Notifications cannot be snoozed or
-  archived (server).
+  leaving asks first"; laws-shell kept-draft test; laws-issue "older comments and replies say how many remain"; qa5-server P13-001
+  ("The latest 50 of 62 shown.", "Show 12 older entries"); `historyLines.test.ts` (`olderCount`), `LoadMore.test.ts` (`remaining`);
+  `TestCommentAndActivityTotals`, `TestAgentRunEventTotal`, `TestIssueReferencesAndReferencedBy` (totals equal what paging finds; a
+  reader who cannot see an item does not count it).
+- **Known limits.** The audit log and "Issues waiting for your approval" keep a bare "Load more" or a "+": their counts are not cheap
+  (ADR 0210, "Left without a total").
 
 ## Before you add a control
 
