@@ -178,3 +178,67 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 @container (min-width: 40.01rem) { .inbox .feed-sub > .feed-time { display: none; } }
 /* The page's title starts where its centred column does, as on Epics and Milestones (P28-016). */
 .page-title.feed { inline-size: 100%; max-inline-size: 72rem; margin-inline: auto; }
+
+/* ---- Laws of UX additions (feeds area) ---- */
+
+/* A row's marker ("Waiting for you", "Decision needed") leads its quiet line and keeps its shape on narrow rows. */
+.feed-sub > .ux-marker { flex: none; }
+/* What is wrong with a run: a warning mark before its words, in every place a run is shown (similarity, never colour alone). */
+.flag { display: inline-flex; align-items: center; gap: var(--space-1); }
+.flag > .icon { flex: none; inline-size: 14px; block-size: 14px; }
+
+/* A run at work: its time counts up beside a heartbeat that never looks frozen (Doherty threshold); still under reduced motion. */
+.run-elapsed, .run-live { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.run-row-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.run-pulse { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--cat-active); animation: run-pulse 1.6s var(--ease) infinite; }
+@keyframes run-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .run-pulse { animation: none; } }
+@media (forced-colors: active) { .run-pulse { background: CanvasText; } }
+
+/* A run's actions: what moves it on, then its "…" with what ends or removes it, apart (Hick's law, Fitts's law). */
+.run-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gap-inline); margin: 0; }
+.run-controls > .menu-button { min-inline-size: var(--target); min-block-size: var(--target); }
+.run-actions, .ux-result-next { gap: var(--space-3); }
+
+/* What each answer to a request does, the two side by side in the same words (cognitive bias). */
+.approval-effect { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-2) var(--space-4); margin: 0; font-size: var(--text-sm); }
+.approval-effect > div { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--sunken); }
+.approval-effect dt { font-weight: 600; }
+.approval-effect dd { margin: 0; color: var(--muted); }
+
+/* The run page: stages done of all above the timeline; the result of an ended run between the head and the work. */
+.stage-progress { margin-block-end: var(--space-3); }
+.run-detail > .ux-result { max-inline-size: 48rem; }
+.run-detail > .ux-result .ux-result-next > .actions { margin: 0; }
+/* The activity table chunked by stage: a heading row per stage with its count; a long update folds to its first line. */
+.events .event-stage-head th { padding-block: var(--space-3) var(--space-1); border-block-end: 1px solid var(--line); background: var(--lane); text-align: start; font-weight: 600; }
+.events .event-stage-head .muted { font-weight: 400; }
+.event-more > summary { cursor: pointer; min-block-size: var(--hit-inline, 24px); }
+.event-more > pre { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--sunken); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* My work: the day's progress under the date; sections of bordered groups, each with its "Show n more". */
+.home-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.home-progress .ux-progress { min-inline-size: min(18rem, 100%); }
+.home-section > .ux-section-body { display: grid; gap: var(--space-4); }
+.home-bucket.active .home-bucket-icon { color: var(--cat-active); }
+.home-more { justify-self: start; margin: var(--space-2) var(--space-3); min-block-size: var(--target); }
+.home-group-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-inline); margin: 0; padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--divider); }
+.home-group-foot > a { display: inline-flex; align-items: center; min-block-size: var(--target); margin-inline-start: auto; }
+.home-bucket > .home-more { display: block; }
+
+/* Dashboards: a widget's tools in two framed groups and Remove apart; Save at the end of the editor (Jakob's law). */
+.widget-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-inline) var(--space-4); }
+.widget-tools > .segmented { align-items: center; }
+.widget-tools > .segmented > button { border: 0; }
+.widget-tools-label { padding-inline: var(--space-2); color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
+.widget-remove { margin-inline-start: auto; }
+
+/* Public board: the brand top left, then the board's name with what it is and who published it (Jakob's law, mental model). */
+.public-head { display: flex; align-items: center; min-block-size: 3rem; padding-inline: clamp(1rem, 4vw, 3rem); border-block-end: 1px solid var(--divider); }
+.public-title { display: grid; gap: var(--space-2); margin-block-end: var(--space-5); }
+.public-title > h1 { margin: 0; }
+.public-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin: 0; }
+
+/* Live updates: the retry beside "Reconnecting…", a full target in the top bar. */
+.stream-said { display: inline-flex; align-items: center; gap: .4rem; min-inline-size: 0; }
+.stream-retry { min-block-size: var(--target); padding-inline: var(--space-2); font-size: var(--text-sm); }

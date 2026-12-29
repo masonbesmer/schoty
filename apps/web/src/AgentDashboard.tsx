@@ -3,9 +3,9 @@ import { NavIcon } from "@schoty/design-tokens";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AgentCall } from "./AgentCall.tsx";
-import { ApprovalItem, PlanView, RunControls, RunState, ToneIcon, usePoll } from "./AgentRuns.tsx";
+import { ApprovalItem, PlanView, RunControls, RunFlags, RunState, ToneIcon, useNow, usePoll } from "./AgentRuns.tsx";
 import { StageGraph } from "./StageGraph.tsx";
-import { approvalKindLabel, decisionLabel, decisionTone, isHttps, planOf, questionOf, runDuration, runOutcome, runStateLabel, runTone, stageStateLabel, stageTone, unreadable, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
+import { approvalKindLabel, decisionLabel, decisionTone, eventGroups, isHttps, isWorking, planOf, questionOf, runDuration, runOutcome, runStart, runStateLabel, runTone, stageProgress, stageStateLabel, stageTone, stateGroups, unreadable, useAgentProfiles, waitingFirst, waitsForPerson, type AgentRun, type Approval } from "./agents.ts";
 import { money } from "./admin/AI.tsx";
 import { APIError, api, data } from "./api.ts";
 import { useTitle } from "./title.ts";
@@ -16,14 +16,17 @@ import { formatDateTime, formatWhen } from "./time.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
 import "./css/lists.css";
 import "./css/feeds.css";
-import { Loading, PageLoading } from "./loading.tsx";
+import { Loading } from "./loading.tsx";
 import { Stays, useOnScreen, useStill } from "./keep.tsx";
 import { useStands } from "./settled.ts";
 import { TableScroll } from "./Table.tsx";
-import { InfoTip } from "./Tip.tsx";
 import { cut, tip } from "./tooltip.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
+import { ErrorState, Marker, Progress, SkeletonList, SkeletonText, SuccessState, flashChanged, useFlashOnChange } from "./ux/index.ts";
+
+/** A stage's place on the timeline: done, at work and failed are drawn apart by shape as well as colour (ux.css). */
+const markTone: Partial<Record<NonNullable<AgentRun["stages"]>[number]["state"], "done" | "active" | "failed">> = { succeeded: "done", running: "active", failed: "failed" };
 
 type State = AgentRun["state"];
 const states = Object.keys(runStateLabel) as State[];
@@ -114,7 +117,8 @@ function RunList() {
       </p></Stays>
       <form className="feed-tools" aria-label="Filter runs" onSubmit={(e) => { e.preventDefault(); }}>
         <label><span>State</span><select value={state} onChange={(e) => { show({ state: e.target.value || undefined }); }}>
-          <option value="">Any</option>{states.map((s) => <option key={s} value={s}>{runStateLabel[s]}</option>)}</select></label>
+          <option value="">Any</option>{stateGroups.map((group) => <optgroup key={group.label} label={group.label}>
+            {group.states.map((s) => <option key={s} value={s}>{runStateLabel[s]}</option>)}</optgroup>)}</select></label>
         <label><span>Project</span><select value={project} onChange={(e) => { show({ in: e.target.value || undefined }); }}>
           <option value="">Any</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         {!guest && <label><span>Agent</span><select value={profile} onChange={(e) => { show({ agent: e.target.value || undefined }); }}>
@@ -122,18 +126,20 @@ function RunList() {
       </form>
     </div>
     {error && <LoadFailed what="Agent runs" error={error} busy={all.some((g) => g.query.isFetching)} onRetry={() => { for (const g of all) if (g.query.error) void g.query.refetch(); }} />}
-    {waiting && (stands ? <Loading className="visually-hidden">Loading runs…</Loading> : <PageLoading>Loading runs…</PageLoading>)}
+    {waiting && (stands ? <Loading className="visually-hidden">Loading runs…</Loading> : <SkeletonList tall rows={6} label="Loading runs…" />)}
     <Stays ready={!waiting || !stands}>
     {!pending && !error && groups.length === 0 && (filtered ? <EmptyState icon="agents" title="No agent runs match.">Choose Any in a filter to see more runs.</EmptyState>
       : <EmptyState icon="agents" title="No agent runs yet.">Runs you and others start from an issue’s Agent runs section show here.</EmptyState>)}
     {!pending && groups.map(({ group, runs: list, count, query }) => {
       const folded = group === "finished" && groups.length > 1;
       const head = <>{groupHead[group].icon}<span>{groupHead[group].title}</span> <span className="count">{count}</span></>;
-      const rows = <ul className="feed-rows" aria-label={groupHead[group].title}>{list.map((r) => <RunRow key={r.id} run={r} requester={requester(r)} />)}</ul>;
+      // What waits for a person leads its group (Zeigarnik effect, serial position).
+      const rows = <ul className="feed-rows" aria-label={groupHead[group].title}>{waitingFirst(list).map((r) => <RunRow key={r.id} run={r} requester={requester(r)} />)}</ul>;
       return <details key={group} className={`plan-group feed-group ${group}`} open={!folded}>
         <summary className="plan-group-head"><NavIcon name="expand" />{head}</summary>
         {rows}
-        <LoadMore query={query} rows={`.feed-group.${group} .run-row .feed-title`} className="secondary feed-more">Load more runs<span className="visually-hidden"> in {groupHead[group].title}</span></LoadMore>
+        <LoadMore query={query} rows={`.feed-group.${group} .run-row .feed-title`} className="secondary feed-more">
+          {count > list.length ? `Show ${String(count - list.length)} more` : "Load more"}<span className="visually-hidden"> in {groupHead[group].title}</span></LoadMore>
       </details>;
     })}
     </Stays>
@@ -144,22 +150,26 @@ function RunRow({ run: r, requester }: { run: AgentRun; requester: string }) {
   const { workspace } = useScope();
   const tone = runTone[r.state];
   const to = { workspace, page: "agents" as const, item: r.id };
-  return <li className="feed-row run-row" onClick={rowClick(() => { navigate(to); })}>
+  const working = isWorking(r.state);
+  // A run at work counts its time, so it never looks frozen (Doherty threshold); a state that changes under the reader is cued.
+  const now = useNow(30_000, working);
+  const row = useFlashOnChange<HTMLLIElement>(r.state, `The run on ${r.issueKey} is now: ${runStateLabel[r.state]}.`);
+  return <li ref={row} className="feed-row run-row" onClick={rowClick(() => { navigate(to); })}>
     <div className="feed-main">
       <Go className="feed-title" to={to} hint={r.issueTitle}>{r.issueTitle}
         <span className="visually-hidden"> — {r.agentName} · {r.pipelineName} v{r.pipelineVersion}</span></Go>
       <p className="feed-sub">
+        {waitsForPerson(r) && <Marker tone="attention">Waiting for you</Marker>}
         <span className="feed-key">{r.issueKey}</span>
         {/* What is wrong comes before who ran it, so a narrow row never hides it (P23-002). */}
-        {r.stale && <span className="flag warn">No heartbeat</span>}
-        {r.budgetBreached && <span className="flag danger">Budget exceeded</span>}
-        {r.costUnknown && !r.budgetBreached && <InfoTip className="flag" text="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</InfoTip>}
+        <RunFlags run={r} />
         <span className="feed-context" aria-hidden="true" {...cut(`${r.agentName} · ${r.pipelineName} v${String(r.pipelineVersion)}`)}>{r.agentName} · {r.pipelineName} v{r.pipelineVersion}</span>
         <span>{requestedBy(requester)}</span>
       </p>
     </div>
     <div className="feed-aside">
-      <span className="run-row-state"><span className={`lozenge tone-${tone}`}><ToneIcon tone={tone} /><span className={`run-state run-${r.state}`}>{runStateLabel[r.state]}</span></span></span>
+      <span className="run-row-state"><span className={`lozenge tone-${tone}`}><ToneIcon tone={tone} /><span className={`run-state run-${r.state}`}>{runStateLabel[r.state]}</span></span>
+        {working && <span className="run-elapsed"><span className="run-pulse" aria-hidden="true" /><span className="visually-hidden">for </span>{runDuration(runStart(r), new Date(now).toISOString())}</span>}</span>
       <span className="run-row-pr">{isHttps(r.pullRequestUrl) && <a href={r.pullRequestUrl} target="_blank" rel="noreferrer">PR #{r.pullRequestNumber}</a>}</span>
       <time className="feed-time" dateTime={r.updatedAt} {...tip(`Updated ${formatDateTime(r.updatedAt)}`)}>{formatWhen(r.updatedAt)}</time>
     </div>
@@ -209,6 +219,17 @@ function RunDetail({ id }: { id: string }) {
   if (run && !versions.isLoading && !events.isPending && !shown) setShown(true);
   const on = useOnScreen();
   useEffect(() => { if (shown && on) heading.current?.focus(); }, [shown, on]); // move focus to the run once it is shown
+  // A run at work counts its time and its last heartbeat, so it never looks frozen (Doherty threshold).
+  const working = run !== undefined && isWorking(run.state);
+  const now = useNow(5_000, working);
+  // A state that changes under the reader is cued where it is said (selective attention); the first one is not a change.
+  const outcome = useRef<HTMLParagraphElement>(null);
+  const seen = useRef<AgentRun["state"]>(undefined);
+  const state = run?.state;
+  useEffect(() => {
+    if (state && seen.current && seen.current !== state) flashChanged(outcome.current, `The run is now: ${runStateLabel[state]}.`);
+    if (state) seen.current = state;
+  }, [state]);
   const back = <p className="run-back"><Go to={{ workspace, page: "agents" }}><NavIcon name="expand" />All runs</Go></p>;
   // A failed refetch keeps what is on screen, and an answer being typed. A run that is gone, or no longer the reader's, goes.
   const refused = query.error instanceof APIError && (query.error.status === 404 || query.error.status === 403);
@@ -217,7 +238,7 @@ function RunDetail({ id }: { id: string }) {
     <div className="run-title"><h1 id="run-title" tabIndex={-1}>Agent run</h1></div>
     {refused ? <p role="status" className="muted">This agent run is not available.</p>
       : query.error && !run ? <LoadFailed what="This agent run" error={query.error} busy={query.isFetching} onRetry={() => query.refetch()} />
-        : <PageLoading>Loading run…</PageLoading>}
+        : <SkeletonText lines={4} label="Loading run…" />}
   </section>;
   const definition = versions.data?.find((v) => v.number === run.pipelineVersion)?.definition;
   const stages = (run.stages ?? []).map((s) => ({ ...s, needs: definition?.stages.find((d) => d.id === s.id)?.needs ?? [] }));
@@ -236,6 +257,22 @@ function RunDetail({ id }: { id: string }) {
   ].filter(Boolean).map((part, i) => <span key={i}>{part}</span>);
   // The graph earns its space only when stages depend on each other; the list carries the same content.
   const ordered = stages.some((s) => s.needs.length > 0);
+  const progress = stageProgress(stages);
+  const ended = run.state === "succeeded" || run.state === "failed";
+  const nowIso = new Date(now).toISOString();
+  const beat = run.lease?.heartbeatAt;
+  // The one recommended next step is filled (Von Restorff): the pull request when there is one, else what moves the run on.
+  const review = pullRequest && <a className="button" href={pullRequest} target="_blank" rel="noreferrer">Review pull request #{run.pullRequestNumber}</a>;
+  const controls = contributor && <RunControls run={run} primary={!pullRequest} onDeleted={() => { navigate({ workspace, page: "agents" }, true); }} />;
+  const tokens = usage ? usage.inputTokens + usage.outputTokens : 0;
+  const spent = [
+    progress.total > 0 && `${String(progress.done)} of ${String(progress.total)} ${progress.total === 1 ? "stage" : "stages"} done`,
+    run.finishedAt && `took ${runDuration(runStart(run), run.finishedAt)}`,
+    tokens > 0 && `${tokens.toLocaleString()} tokens`,
+    usage && used && (usage.costUnknown || usage.costMinor === undefined ? "cost unknown" : `cost ${money(usage.costMinor, usage.currency)}`),
+  ].filter((part): part is string => Boolean(part));
+  const summary = spent.length > 0 && <p>{spent.join(" · ").replace(/^./u, (first) => first.toUpperCase())}.</p>;
+  const failedIn = stages.find((s) => s.state === "failed");
   return <section aria-labelledby="run-title" className="page-column run-detail">
     {back}
     {query.error && <LoadFailed inline what="The latest state of this run" error={query.error} busy={query.isFetching} onRetry={() => query.refetch()} />}
@@ -243,13 +280,22 @@ function RunDetail({ id }: { id: string }) {
       <div className="run-title">
         <h1 id="run-title" ref={heading} tabIndex={-1}>{run.pipelineName}<span className="visually-hidden"> on {run.issueKey}</span></h1>
         <p className="muted">{run.agentName} on <Go className="key-title" to={{ workspace, project: run.projectId, issue: run.issueId }}><code>{run.issueKey}</code> {run.issueTitle}</Go></p>
-        <p className="run-outcome"><RunState run={run} cost={false} /> <span>{runOutcome(run, !contributor ? "wait" : pending.some((a) => a.kind === "question") ? "answer" : "decide")}</span></p>
+        <p className="run-outcome" ref={outcome}><RunState run={run} cost={false} /> <span>{runOutcome(run, !contributor ? "wait" : pending.some((a) => a.kind === "question") ? "answer" : "decide")}</span>
+          {working && <span className="run-live"><span className="run-pulse" aria-hidden="true" />At work for {runDuration(runStart(run), nowIso)}
+            {beat && <>, last heartbeat {runDuration(beat, nowIso)} ago</>}</span>}</p>
       </div>
-      {(pullRequest || contributor) && <div className="run-actions">
-        {pullRequest && <a className="button" href={pullRequest} target="_blank" rel="noreferrer">Review pull request #{run.pullRequestNumber}</a>}
-        {contributor && <RunControls run={run} onDeleted={() => { navigate({ workspace, page: "agents" }, true); }} />}
-      </div>}
+      {!ended && (review || controls) && <div className="run-actions">{review}{controls}</div>}
     </header>
+
+    {/* The end of a run is designed (peak-end rule): what it did and the next step, or what went wrong, what was kept and how to
+        go on. A failure is shown as plainly as a success (cognitive bias). */}
+    {run.state === "succeeded" && <SuccessState focus={false} title={pullRequest ? `Pull request #${String(run.pullRequestNumber)} is ready for review` : "The run finished"}
+      next={(review || controls) && <>{review}{controls}</>}>{summary}</SuccessState>}
+    {run.state === "failed" && <ErrorState focus={false} live={false} title={failedIn ? `The run stopped in ${failedIn.name}` : "The run stopped"}
+      kept={<>The activity, decisions and usage below stay.{pullRequest && ` Pull request #${String(run.pullRequestNumber)} and the work pushed to it stay too.`}</>}
+      other={(review || controls) && <>{review}{controls}</>}>
+      <p>{run.error ? <>The agent reported: {run.error}</> : "The agent reported an error without saying more."}</p>{summary}
+    </ErrorState>}
 
     <div className="run-body">
       <div className="run-main">
@@ -263,8 +309,11 @@ function RunDetail({ id }: { id: string }) {
           <h2 id="stages-title">Progress</h2>
           {ordered && <StageGraph stages={stages} stateLabel={(s) => stageStateLabel[s as keyof typeof stageStateLabel]}
             caption="Arrows point from a stage to the stages that wait for it." />}
-          {stages.length === 0 ? <p className="muted">No stages started yet.</p> : <ol aria-label="Stages" className="stage-steps">{stages.map((s) => <li key={s.id} className={`tone-${stageTone[s.state]}`}>
-            <ToneIcon tone={stageTone[s.state]} />
+          {/* Done of all, then the stages joined by one line with the current one marked (goal-gradient, uniform connectedness). */}
+          {stages.length > 0 && <Progress className="stage-progress" done={progress.done} total={progress.total} label="Stages" />}
+          {stages.length === 0 ? <p className="muted">No stages started yet.</p> : <ol aria-label="Stages" className="ux-timeline stage-steps">{stages.map((s) =>
+            <li key={s.id} className={`tone-${stageTone[s.state]}`} aria-current={s.id === progress.current && s.state === "running" ? "step" : undefined}>
+            <span className="ux-timeline-mark" data-tone={markTone[s.state]} />
             <strong>{s.name}</strong><span className="visually-hidden">: </span><span className="stage-state">{stageStateLabel[s.state]}</span>
             <span className="stage-meta">{stageMeta(s)}</span>
           </li>)}</ol>}
@@ -309,7 +358,9 @@ function RunDetail({ id }: { id: string }) {
         <section aria-labelledby="usage-title">
           <h3 id="usage-title">Usage and budget</h3>
           {usage ? used || usage.reservation || run.budgetBreached ? <dl className="run-facts">
-            {used ? <><dt>Tokens</dt><dd>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</dd>
+            {used ? <><dt>Tokens</dt><dd>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out
+              {/* Used of what the run reserved, as a bar only while it is within it, so the bar never says less than was spent. */}
+              {usage.estimateTokens > 0 && tokens <= usage.estimateTokens && <Progress compact done={tokens} total={usage.estimateTokens} label="Tokens used of those reserved" unit="tokens reserved" />}</dd>
             <dt>Cost</dt><dd>{usage.costUnknown || usage.costMinor === undefined ? "Cost unknown: the model has no price set, so only token limits apply." : money(usage.costMinor, usage.currency)}</dd></> : <><dt>Usage</dt><dd>None reported yet.</dd></>}
             <dt>Budget</dt><dd>{run.budgetBreached ? <strong className="run-warn">Exceeded; cancellation requested.</strong> : "Within budget."}{(usage.estimateMinor > 0 || usage.estimateTokens > 0) && ` ${usage.reservation === "settled" ? "It had reserved" : usage.reservation === "released" ? "It no longer reserves" : "Reserved"} ${money(usage.estimateMinor, usage.currency)} and ${usage.estimateTokens.toLocaleString()} tokens.`}</dd>
           </dl> : <p className="muted">No usage reported.</p> : <p className="muted">No usage reported.</p>}
@@ -319,9 +370,25 @@ function RunDetail({ id }: { id: string }) {
   </section>;
 }
 
+/** An update longer than this many lines, or characters, folds to its first line with the count (chunking). */
+const FOLD_LINES = 4, FOLD_CHARS = 400;
+
+function Message({ text }: { text: string }) {
+  const lines = text.split("\n");
+  if (lines.length <= FOLD_LINES && text.length <= FOLD_CHARS) return <>{text}</>;
+  return <details className="event-more"><summary><span className="event-first">{lines[0]}</span>
+    <span className="muted"> ({lines.length > 1 ? `${String(lines.length)} lines` : `${String(text.length)} characters`})</span></summary>
+    <pre>{text}</pre></details>;
+}
+
+/**
+ * What the run reported, oldest first, in one table chunked by stage (chunking, common region): each run of updates from one
+ * stage under a heading row that names it and counts its updates. A long update folds to its first line.
+ */
 function EventLog({ run, events, stageName }: { run: AgentRun; events: ReturnType<typeof useRunEvents>; stageName: (id: string | undefined) => string | undefined }) {
   const items = events.data?.pages.flatMap((p) => p.items) ?? [];
   const links = items.some((e) => e.pullRequest ?? e.artifacts.length > 0);
+  const groups = eventGroups(items);
   // Events of a run mostly share its day: show the time alone then, with the full stamp on hover.
   const day = (iso: string) => formatDateTime(iso, { dateStyle: "short" });
   const stamp = (iso: string) => <time dateTime={iso} {...tip(formatDateTime(iso))}>
@@ -329,21 +396,24 @@ function EventLog({ run, events, stageName }: { run: AgentRun; events: ReturnTyp
   return <section aria-labelledby="events-title">
     <h3 id="events-title">Activity</h3>
     {events.error && <LoadFailed inline what="Activity" error={events.error} busy={events.isFetching} onRetry={() => events.refetch()} />}
-    {events.isPending && <Loading>Loading activity…</Loading>}
+    {events.isPending && <SkeletonList rows={3} label="Loading activity…" />}
     {events.data && items.length === 0 && <p className="muted">The agent has not reported anything yet.</p>}
     {items.length > 0 && <TableScroll label="Activity table"><table className="events">
-      <thead><tr><th scope="col">Time</th><th scope="col">Stage</th><th scope="col">Update</th>{links && <th scope="col">Links</th>}</tr></thead>
-      <tbody>{items.map((e) => <tr key={e.seq}>
-        <td className="when">{stamp(e.createdAt)}</td>
-        <td className="event-stage">{e.stageId ? stageName(e.stageId) : "—"}</td>
-        <td className="message">{e.stageState && <span className="run-state">{stageStateLabel[e.stageState]}{e.message ? ": " : ""}</span>}{e.message}</td>
-        {links && <td><span className="event-links">
-          {e.pullRequest && (isHttps(e.pullRequest.url) ? <a href={e.pullRequest.url} target="_blank" rel="noreferrer">Pull request #{e.pullRequest.number}</a> : <span>Pull request #{e.pullRequest.number}</span>)}
-          {e.artifacts.map((a, i) => isHttps(a.url) ? <a key={i} href={a.url} target="_blank" rel="noreferrer">{a.label ?? a.kind}</a> : <span key={i}>{a.label ?? a.kind}</span>)}
-        </span></td>}
-      </tr>)}</tbody>
+      <thead><tr><th scope="col">Time</th><th scope="col">Update</th>{links && <th scope="col">Links</th>}</tr></thead>
+      {groups.map((group) => <tbody key={group.items[0]?.seq}>
+        <tr className="event-stage-head"><th scope="rowgroup" colSpan={links ? 3 : 2}>{group.stage ? stageName(group.stage) : "The run"}
+          <span className="muted"> · {group.items.length === 1 ? "1 update" : `${String(group.items.length)} updates`}</span></th></tr>
+        {group.items.map((e) => <tr key={e.seq}>
+          <td className="when">{stamp(e.createdAt)}</td>
+          <td className="message">{e.stageState && <span className="run-state">{stageStateLabel[e.stageState]}{e.message ? ": " : ""}</span>}{e.message && <Message text={e.message} />}</td>
+          {links && <td><span className="event-links">
+            {e.pullRequest && (isHttps(e.pullRequest.url) ? <a href={e.pullRequest.url} target="_blank" rel="noreferrer">Pull request #{e.pullRequest.number}</a> : <span>Pull request #{e.pullRequest.number}</span>)}
+            {e.artifacts.map((a, i) => isHttps(a.url) ? <a key={i} href={a.url} target="_blank" rel="noreferrer">{a.label ?? a.kind}</a> : <span key={i}>{a.label ?? a.kind}</span>)}
+          </span></td>}
+        </tr>)}
+      </tbody>)}
     </table></TableScroll>}
-    <LoadMore query={events} rows=".events tbody tr">Load more activity</LoadMore>
+    <LoadMore query={events} rows=".events tbody tr:not(.event-stage-head)">Load more activity</LoadMore>
   </section>;
 }
 

@@ -10,6 +10,7 @@ import { DateText } from "./Badges.tsx";
 import { ViewHead } from "./ProjectHeader.tsx";
 import { NavIcon } from "@schoty/design-tokens";
 import "./css/board.css";
+import "./css/feeds.css";
 import { APIError, api, check, data, pages, problemCode, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { focusAfter, focusSoon, pageHeading } from "./focus.ts";
@@ -22,9 +23,13 @@ import { issueCount } from "./naming.ts";
 import { agenda } from "./dates.ts";
 import { firstEntries, viewGroups, narrowerThan, inLayoutOrder } from "./dashboards.ts";
 import { EmptyState } from "./EmptyState.tsx";
-import { useLookups, useOnce } from "./settled.ts";
+import { useLookups } from "./settled.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { PageLoading } from "./loading.tsx";
+import { SkeletonList } from "./ux/index.ts";
+
+/** Rows a widget's placeholder draws at most (Miller's law). */
+const CHUNK = 7;
 import { useScrollEdges } from "./Table.tsx";
 import { cut } from "./tooltip.ts";
 import { useTitle } from "./title.ts";
@@ -37,8 +42,13 @@ type DashboardScope = components["schemas"]["DashboardScope"];
 
 const kindLabel: Record<Kind, string> = { view_list: "Issue list", view_count: "Issue count", calendar: "Upcoming dates", my_work: "My work" };
 const sizes: Record<Kind, Pick<Widget, "w" | "h" | "limit" | "days">> = {
-  view_list: { w: 6, h: 4, limit: 10 }, view_count: { w: 3, h: 2 }, calendar: { w: 6, h: 4, days: 14 }, my_work: { w: 6, h: 3 },
+  view_list: { w: 6, h: 4, limit: 7 }, view_count: { w: 3, h: 2 }, calendar: { w: 6, h: 4, days: 14 }, my_work: { w: 6, h: 3 },
 };
+/** What each kind shows, under its name in the New widget field (paradox of the active user: guidance where it is chosen). */
+const kindHint: Record<Kind, string> = { my_work: "Your overdue, due and upcoming issues and unread notifications, as counts.", view_list: "The first issues of a saved view.",
+  view_count: "How many issues a saved view has, optionally by status, assignee or priority.", calendar: "Issues and milestones due in the days ahead, from a saved view." };
+/** The kinds in the New widget field: the recommended first (My work needs no view), then those that show a saved view (chunking). */
+const kindGroups: { label: string; kinds: Kind[] }[] = [{ label: "Yours", kinds: ["my_work"] }, { label: "From a saved view", kinds: ["view_list", "view_count", "calendar"] }];
 const scopeLabel: Record<DashboardScope, string> = { personal: "Only me", project: "Everyone in a project", workspace: "Everyone in the workspace" };
 const categoryLabel: Record<string, string> = { backlog: "Backlog", todo: "To do", active: "In progress", done: "Done", canceled: "Canceled" };
 const place = (w: Box): CSSProperties => ({ "--x": w.x + 1, "--y": w.y + 1, "--w": w.w, "--h": w.h } as CSSProperties);
@@ -91,8 +101,8 @@ function DashboardList() {
   return <>
     <ViewHead top title={<h1 className="view-project">Dashboards</h1>} />
     {list.error && <LoadFailed what="The dashboards" error={list.error} busy={list.isFetching} onRetry={list.refetch} />}
-    {!shown && !list.error && <PageLoading>Loading dashboards…</PageLoading>}
-    {shown?.length === 0 && <EmptyState icon="dashboards" title="No dashboards yet.">A dashboard shows lists, counts and dates from your saved views on one page.</EmptyState>}
+    {!shown && !list.error && <SkeletonList rows={4} label="Loading dashboards…" />}
+    {shown?.length === 0 && <EmptyState icon="dashboards" title="No dashboards yet.">A dashboard shows lists, counts and dates from your saved views on one page. Name one below to start; it opens with a recommended set of widgets you can change.</EmptyState>}
     {shown && shown.length > 0 && <ul className="records" aria-label="Dashboards">{shown.map((d) => <li key={d.id}>
       <a href={href({ workspace, page: "dashboards", item: d.id })} onClick={(event) => { follow(event, { workspace, page: "dashboards", item: d.id }); }}>{d.name}</a>
       <span className="muted"> · {d.scope === "project" ? `Everyone in ${projects.find((item) => item.id === d.scopeId)?.name ?? "a project"}` : scopeLabel[d.scope]}
@@ -113,7 +123,7 @@ function DashboardList() {
         <label className="field"><span>Dashboard name</span><input name="name" required maxLength={200} /></label>
         <ScopeFields scope={scope} project={project} onScope={setScope} onProject={setProject} />
         <FormError />
-        <button type="submit" className="secondary">Create dashboard</button>
+        <button type="submit">Create dashboard</button>
       </Form>
     </section>}
   </>;
@@ -161,18 +171,16 @@ function DashboardPage({ id }: { id: string }) {
   const edit = () => { setEditing(true); focusSoon("dashboard-name"); };
   const heading = (item: Dashboard) => head(item.name, item.canEdit && !editing && <button id="edit-dashboard" className="secondary" disabled={!d} onClick={edit}>Edit dashboard</button>);
   const [listed] = useState(() => client.getQueryData<Dashboard[]>(key("dashboard", "list"))?.find((item) => item.id === id));
-  const drawn = useOnce(ready || Boolean(result.error) || d?.widgets.length === 0);
   // A failed refetch keeps the dashboard, and an edit of it, on screen; one that is gone goes.
   const gone = dashboard.error instanceof APIError && [400, 403, 404].includes(dashboard.error.status);
   const failed = dashboard.error && <LoadFailed what="This dashboard" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />;
   if (gone) return <>{head("Dashboard")}<Alert>This dashboard is not available.</Alert></>;
-  // The page draws once, whole. Its header waits too, unless the list has already said its name: a name and an Edit button that
-  // arrive in a drawn header give it a second line on a phone and push the page down.
+  // The header waits for the dashboard, unless the list has already said its name: a name and an Edit button that arrive in a
+  // drawn header give it a second line on a phone and push the page down. The widgets then come each in its own frame.
   const waiting = <PageLoading>Loading dashboard…</PageLoading>;
   // In a box as large as the page with its header, so that the page does not start higher than its loader did.
   const alone = <div className="page-to-come">{waiting}</div>;
   if (!d) return failed ? <>{head("Dashboard")}{failed}</> : listed ? <>{heading(listed)}{waiting}</> : alone;
-  if (!listed && !drawn) return alone;
   const title = (w: Widget) => w.viewId ? `${kindLabel[w.kind]} · ${views.data?.find((v) => v.id === w.viewId)?.name ?? "Saved view"}` : kindLabel[w.kind];
   return <section aria-labelledby="dashboard-title">
     {heading(d)}
@@ -182,12 +190,14 @@ function DashboardPage({ id }: { id: string }) {
       {ready && views.error && <LoadFailed what="Saved view names" error={views.error} busy={views.isFetching} onRetry={views.refetch} />}
       {d.widgets.length === 0 ? <EmptyState icon="dashboards" title="This dashboard has no widgets yet."
         action={d.canEdit && <button type="button" className="secondary" onClick={edit}>Edit dashboard</button>}>Widgets show lists, counts and dates from saved views, and your own work.</EmptyState>
-        // The frames come with their content: empty ones would grow one by one where the grid is a single column (ADR 0185).
-        : !ready ? !result.error && waiting
-          : <div className="dash-grid" aria-busy={result.isFetching}>{inLayoutOrder(d.widgets).map(({ widget: w, at }) => {
-            const widget = result.data.version === d.version ? result.data.widgets[at] : undefined;
+        // Every frame is drawn at once in its place and size, each with a placeholder shaped like its content until its data is
+        // there (Doherty threshold): no widget holds the others back, and nothing moves when they fill.
+        : (ready || !result.error) && <div className="dash-grid" aria-busy={!ready || result.isFetching}>{inLayoutOrder(d.widgets).map(({ widget: w, at }, order) => {
+            const widget = ready && result.data.version === d.version ? result.data.widgets[at] : undefined;
             return <WidgetBox key={at} id={`widget-${String(at)}`} title={<WidgetTitle widget={w} name={w.viewId ? views.data?.find((v) => v.id === w.viewId)?.name : undefined} />} style={place(w)}>
-              {widget ? <WidgetBody widget={w} result={widget} today={result.data.today} /> : !result.error && <p role="status">This dashboard changed; updating…</p>}
+              {widget && ready ? <WidgetBody widget={w} result={widget} today={result.data.today} />
+                : ready ? <p role="status">This dashboard changed; updating…</p>
+                  : <SkeletonList rows={Math.max(1, Math.min(CHUNK, w.h * 2 - 2))} label={order === 0 ? "Loading the widgets…" : ""} />}
             </WidgetBox>;
           })}</div>}
     </>}
@@ -289,7 +299,10 @@ function WidgetBody({ widget, result, today }: { widget: Widget; result: WidgetD
   const { list, count, calendar, myWork } = result;
   if (list) return <>
     {list.items.length === 0 ? <p className="muted">No matching issues.</p> : <IssueLinks items={list.items} today={today} />}
-    <p className="muted">{list.truncated ? `Showing ${String(list.items.length)} of ${String(list.total)} issues` : issueCount(list.total)}</p>
+    {/* A list that goes on says so and leads to the rest (Zeigarnik effect). */}
+    <p className="muted">{list.truncated && widget.viewId ? <>Showing {list.items.length} of {list.total}.{" "}
+      <a href={href({ workspace, view: widget.viewId })} onClick={(event) => { if (widget.viewId) follow(event, { workspace, view: widget.viewId }); }}>Show all {list.total} issues</a></>
+      : list.truncated ? `Showing ${String(list.items.length)} of ${String(list.total)} issues` : issueCount(list.total)}</p>
     {list.filterRedacted && redactedNote}
   </>;
   if (count) {
@@ -374,6 +387,15 @@ function DashboardForm({ dashboard, live, title, onLoad, onDone }: { dashboard: 
     setWidgets([...widgets, { ...size, ...spot, kind, ...(kind !== "my_work" && view ? { viewId: view } : {}) }]);
     setAnnouncement(`Added widget ${String(widgets.length + 1)}, ${kindLabel[kind]}, at ${where(spot)}.${kind !== "my_work" && !view ? " Choose its saved view below." : ""}`);
   };
+  /** A start that works without choosing (Hick's law, Tesler's law): My work, and a list and upcoming dates of a view where there is one. */
+  const starter = () => {
+    const view = (scope === "project" ? views.data?.find((v) => v.scope === "project" && v.scopeId === project) : undefined) ?? views.data?.find((v) => v.scope === "personal") ?? views.data?.[0];
+    const set: Widget[] = [{ ...sizes.my_work, x: 0, y: 0, kind: "my_work" }];
+    if (view) set.push({ ...sizes.calendar, x: 6, y: 0, kind: "calendar", viewId: view.id }, { ...sizes.view_list, x: 0, y: 4, kind: "view_list", viewId: view.id });
+    setWidgets(set);
+    setAnnouncement(view ? `Added ${String(set.length)} widgets: My work, and the upcoming dates and issues of ${view.name}. Change or remove any of them below.`
+      : "Added My work. Create a saved view to add lists, counts and dates from it.");
+  };
   const change = (at: number, delta: Partial<Box>) => {
     const next = adjust(widgets, at, delta);
     const moved = next?.[at];
@@ -385,9 +407,12 @@ function DashboardForm({ dashboard, live, title, onLoad, onDone }: { dashboard: 
     const current = widgets[at];
     if (current) setWidgets(widgets.with(at, { ...current, ...patch }));
   };
+  // Nothing is saved until Save, and a removed widget can be put back at once (Tesler's law: undo rather than a question).
   const remove = (at: number) => {
+    const before = widgets;
     setWidgets(widgets.filter((_, i) => i !== at));
     setAnnouncement(`Removed widget ${String(at + 1)}.`);
+    announce(`Removed widget ${String(at + 1)}, ${kindLabel[before[at]?.kind ?? "view_list"]}.`, { undo: () => { setWidgets(before); setAnnouncement(`Put widget ${String(at + 1)} back.`); } });
   };
   const delta = ({ edge, dc, dr }: Drag): Partial<Box> => edge === "move" ? { x: dc, y: dr } : { w: dc, h: dr };
   const drop = () => {
@@ -429,11 +454,14 @@ function DashboardForm({ dashboard, live, title, onLoad, onDone }: { dashboard: 
     <label className="field"><span>Dashboard name</span><input id="dashboard-name" name="name" value={name} onChange={(event) => { setName(event.target.value); }} required maxLength={200} /></label>
     <ScopeFields scope={scope} project={project} onScope={setScope} onProject={setProject} />
     <div className="inline-form">
-      <label className="field"><span>New widget</span><select value={kind} onChange={(event) => { setKind(event.target.value as Kind); }}>
-        {(Object.keys(kindLabel) as Kind[]).map((k) => <option key={k} value={k}>{kindLabel[k]}</option>)}
+      <label className="field"><span>New widget</span><select value={kind} aria-describedby="new-widget-hint" onChange={(event) => { setKind(event.target.value as Kind); }}>
+        {kindGroups.map((group) => <optgroup key={group.label} label={group.label}>
+          {group.kinds.map((k) => <option key={k} value={k}>{kindLabel[k]}{k === "my_work" ? " (recommended)" : ""}</option>)}</optgroup>)}
       </select></label>
       <button type="button" className="secondary" onClick={add} aria-disabled={widgets.length >= 24}>Add widget</button>
+      {widgets.length === 0 && <button type="button" className="secondary" onClick={starter}>Add the recommended set</button>}
     </div>
+    <p id="new-widget-hint" className="hint">{kindHint[kind]}{widgets.length === 0 && " The recommended set is My work, a list of your saved view and its upcoming dates."}</p>
     <p role="status" className="instruction">{announcement}</p>
     {views.error && <LoadFailed inline what="Saved views" error={views.error} busy={views.isFetching} onRetry={views.refetch} />}
     <p className="instruction dash-wide">Drag a widget to move it or its corner to resize it, or use the buttons for each widget below.</p>
@@ -474,21 +502,24 @@ function DashboardForm({ dashboard, live, title, onLoad, onDone }: { dashboard: 
           <option value="">No grouping</option><option value="status_category">Status category</option><option value="assignee">Assignee</option><option value="priority">Priority</option>
         </select></label>}
         <p className="muted">Place: {where(w)}</p>
-        <div className="actions">
-          {button(`Move widget ${n} left`, "Left", { x: -1 })}{button(`Move widget ${n} right`, "Right", { x: 1 })}
-          {button(`Move widget ${n} up`, "Up", { y: -1 })}{button(`Move widget ${n} down`, "Down", { y: 1 })}
-          {button(`Make widget ${n} narrower`, "Narrower", { w: -1 })}{button(`Make widget ${n} wider`, "Wider", { w: 1 })}
-          {button(`Make widget ${n} shorter`, "Shorter", { h: -1 })}{button(`Make widget ${n} taller`, "Taller", { h: 1 })}
-          <button type="button" className="secondary danger" aria-label={`Remove widget ${n}`} onClick={() => { remove(at); }}>Remove</button>
+        {/* Two framed groups of four, then Remove apart at the end (chunking, Fitts's law: the destructive one is not among the others). */}
+        <div className="widget-tools">
+          <div className="segmented" role="group" aria-label={`Move widget ${n}`}><span className="widget-tools-label" aria-hidden="true">Move</span>
+            {button(`Move widget ${n} left`, "Left", { x: -1 })}{button(`Move widget ${n} right`, "Right", { x: 1 })}
+            {button(`Move widget ${n} up`, "Up", { y: -1 })}{button(`Move widget ${n} down`, "Down", { y: 1 })}</div>
+          <div className="segmented" role="group" aria-label={`Resize widget ${n}`}><span className="widget-tools-label" aria-hidden="true">Size</span>
+            {button(`Make widget ${n} narrower`, "Narrower", { w: -1 })}{button(`Make widget ${n} wider`, "Wider", { w: 1 })}
+            {button(`Make widget ${n} shorter`, "Shorter", { h: -1 })}{button(`Make widget ${n} taller`, "Taller", { h: 1 })}</div>
+          <button type="button" className="quiet danger widget-remove" aria-label={`Remove widget ${n}`} onClick={() => { remove(at); }}>Remove</button>
         </div>
       </fieldset>;
     })}
     {theirs && <Conflict what="This dashboard" onOverwrite={() => { setTheirs(undefined); save(theirs.version); }} onLoad={() => { onLoad(theirs); void refresh(); }} />}
     <FormError />
-    <div className="actions">
-      <button type="submit" disabled={theirs !== undefined}>Save dashboard</button>
-      <button type="button" className="secondary" onClick={onDone}>Cancel</button>
+    <div className="actions dashboard-actions">
       <button type="button" className="quiet danger" onClick={() => { setDeleting(true); }}>Delete dashboard</button>
+      <button type="button" className="secondary" onClick={onDone}>Cancel</button>
+      <button type="submit" disabled={theirs !== undefined}>Save dashboard</button>
     </div>
   </Form>
     {deleting && <DeleteDashboard dashboard={live} onClose={() => { setDeleting(false); }} onDeleted={() => { deleted.current = true; }} />}</>;

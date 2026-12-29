@@ -41,14 +41,15 @@ export function SuccessState({ title, children, next, focus = true, level = 2 }:
   </section>;
 }
 
-export function ErrorState({ title, children, kept, onRetry, retryLabel = "Try again", busy = false, detail, other, focus = true, level = 2 }: {
+export function ErrorState({ title, children, kept, onRetry, retryLabel = "Try again", busy = false, detail, other, focus = true, level = 2, live = true }: {
   title: string; children?: ReactNode; kept?: ReactNode; onRetry?: (() => void) | undefined; retryLabel?: string; busy?: boolean; detail?: string | undefined;
   /** Another way on beside the retry (a link back, Contact your admin). */ other?: ReactNode; focus?: boolean; level?: 2 | 3;
+  /** False for a failure that is there when the page opens (a run page of a failed run): it is read in order, not as an alert. */ live?: boolean;
 }) {
   const heading = useFocusHeading(focus);
   const id = useId();
   const Heading = level === 2 ? "h2" : "h3";
-  return <section className="ux-result failure" aria-labelledby={id} role="alert">
+  return <section className="ux-result failure" aria-labelledby={id} role={live ? "alert" : undefined}>
     <Mark ok={false} />
     <div className="ux-result-body">
       <Heading id={id} ref={heading} tabIndex={-1}>{title}</Heading>
