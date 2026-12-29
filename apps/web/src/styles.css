@@ -1157,7 +1157,6 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 .widget-settings .actions { margin-block: 0; }
 /* What removes stands apart from what moves and saves. */
 /* Delete apart at the start; Cancel and then Save, the one primary, at the end (Jakob's law, Fitts's law). */
-.dashboard-editor .dashboard-actions > .danger { margin-inline-end: auto; }
 .dashboard-editor .field { max-inline-size: 25rem; }
 @media (max-width: 650px) { .dash-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; } .dash-grid > * { grid-column: auto; grid-row: auto; } .widget { max-block-size: 28rem; }
   /* The editor keeps the wide screen's grid in small, tiles by number: the layout is what is being edited (P05-014). */

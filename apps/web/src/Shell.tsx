@@ -157,7 +157,7 @@ const NavCount = ({ count, more = false, what }: { count: number; more?: boolean
  */
 function WorkspaceSwitcher({ workspaces, current }: { workspaces: Workspace[]; current: Workspace | undefined }) {
   return <label className="switcher"><span>Workspace</span>
-    <SearchSelect value={current?.id ?? ""} placeholder="Choose a workspace" recentKey="recent:workspace"
+    <SearchSelect aria-label="Workspace" value={current?.id ?? ""} placeholder="Choose a workspace" recentKey="recent:workspace"
       options={workspaces.map((item) => ({ value: item.id, label: item.name }))} onChange={(id) => { navigate({ workspace: id }); }} />
   </label>;
 }

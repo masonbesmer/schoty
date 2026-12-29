@@ -533,17 +533,25 @@ export function Inbox() {
     event.preventDefault();
   };
   // From anywhere on the page that is not a field, J goes to the first row (Jakob's law: the keys of mail clients).
+  // Heard first (capture), before the shell's own keys, which treat a letter typed soon after another (E, then Ctrl Z) as more
+  // typing, and so with nothing focused (the page's body) J still reaches the list. A field, an open dialog, menu or popover
+  // (a picker's list takes letters) keeps the key; a toast or tooltip does not.
   useEffect(() => {
     const keys = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || busy(event.target)) return;
-      if (event.key.toLowerCase() !== "j" || (event.target instanceof Element && event.target.closest(ROWS))) return;
-      const first = document.querySelector<HTMLElement>(`${ROWS} > .feed-main > a.feed-title, ${ROWS} > .feed-main > summary.feed-title`);
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing || event.key.toLowerCase() !== "j") return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest(`${ROWS}, [popover], dialog, input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox']`)
+        || document.querySelector("dialog[open], [role='menu']")) return;
+      const first = [...document.querySelectorAll<HTMLElement>(`${ROWS} > .feed-main > a.feed-title, ${ROWS} > .feed-main > summary.feed-title`)]
+        .find((title) => title.checkVisibility());
       if (!first) return;
       event.preventDefault();
+      event.stopPropagation();
       first.focus();
+      first.closest(ROWS)?.scrollIntoView({ block: "nearest" });
     };
-    addEventListener("keydown", keys);
-    return () => { removeEventListener("keydown", keys); };
+    addEventListener("keydown", keys, true);
+    return () => { removeEventListener("keydown", keys, true); };
   }, []);
 
   const markAll = () => void action.run(async () => {

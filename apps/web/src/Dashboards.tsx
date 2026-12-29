@@ -524,11 +524,10 @@ function DashboardForm({ dashboard, live, title, onLoad, onDone }: { dashboard: 
     </FieldGroup>
     {theirs && <Conflict what="This dashboard" onOverwrite={() => { setTheirs(undefined); save(theirs.version); }} onLoad={() => { onLoad(theirs); void refresh(); }} />}
     <FormError />
-    <div className="actions dashboard-actions">
-      <button type="button" className="quiet danger" onClick={() => { setDeleting(true); }}>Delete dashboard</button>
-      <button type="button" className="secondary" onClick={onDone}>Cancel</button>
+    {/* The footer every form has (Jakob's law): Delete apart at the start, then Cancel, then Save, the one primary, at the end. */}
+    <FormActions onCancel={onDone} apart={<button type="button" className="quiet danger" onClick={() => { setDeleting(true); }}>Delete dashboard</button>}>
       <button type="submit" className="primary" disabled={theirs !== undefined}>Save dashboard</button>
-    </div>
+    </FormActions>
   </Form>
     {deleting && <DeleteDashboard dashboard={live} onClose={() => { setDeleting(false); }} onDeleted={() => { deleted.current = true; }} />}</>;
 }
