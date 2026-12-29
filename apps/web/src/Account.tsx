@@ -9,6 +9,7 @@ import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
 import { CreateWorkspace, YourWorkspaces } from "./Workspaces.tsx";
 import { ConfirmPassword, roleLabel, Secret, useAdminAction } from "./admin/common.tsx";
 import { FormActions } from "./Dialog.tsx";
+import { MoreMenu } from "./ux/Menu.tsx";
 import { SearchSelect } from "./ux/SearchSelect.tsx";
 import { focusOn, focusSoon } from "./focus.ts";
 import { leaveSession } from "./session.ts";
@@ -271,12 +272,15 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
               </FormActions>
             </Form> : <div className="actions">
               <button type="button" id={`rename-${key.id}`} className="secondary" disabled={action.busy} onClick={() => { action.clear(); setRenaming(key.id); }}>Rename<span className="visually-hidden"> {key.name || "this passkey"}</span></button>
-              <button type="button" className="quiet danger push-end" disabled={action.busy} onClick={() => { askToRemove("this passkey", `Remove ${key.name || "this passkey"}?`, "Remove passkey", () => { action.run(async () => {
-                check(await api.DELETE("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } } }));
-                refocus.current = "passkeys-title";
-                setNotice({ at: "passkeys", text: "Passkey removed." });
-                await refresh();
-              }); }); }}>Remove passkey<span className="visually-hidden">: {key.name || "unnamed"}</span></button>
+              {/* One action in view, Remove behind "…" (Hick's law, serial position). */}
+              <MoreMenu label={`More actions for ${key.name || "this passkey"}`} items={[{ label: "Remove passkey…", danger: true, disabled: action.busy, run: () => {
+                askToRemove("this passkey", `Remove ${key.name || "this passkey"}?`, "Remove passkey", () => { action.run(async () => {
+                  check(await api.DELETE("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } } }));
+                  refocus.current = "passkeys-title";
+                  setNotice({ at: "passkeys", text: "Passkey removed." });
+                  await refresh();
+                }); });
+              } }]} />
             </div>}
           </li>)}
         </ul>}

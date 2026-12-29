@@ -18,7 +18,8 @@
  *
  * Native `<select>` stays right only for a fixed list of seven or fewer options.
  *
- * Its name: `aria-label`, or `label` (drawn above it as a field label), or the first `<span>` of a `<label>` around it.
+ * Its name: `aria-label`, or `label` (drawn above it as a field label), or `aria-labelledby` (words drawn elsewhere), or the first
+ * `<span>` of a `<label>` around it. `aria-invalid` and `aria-describedby` work as on a native field.
  */
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Popover } from "../Popover.tsx";
@@ -42,9 +43,16 @@ export function searchSelectKey(event: Pick<KeyboardEvent, "key" | "altKey" | "c
   return undefined;
 }
 
-export function SearchSelect({ label, "aria-label": ariaLabel, id, name, value, onChange, options, placeholder = "Choose…", recentKey, recommended, disabled = false,
-  required = false, className }: {
-  label?: string | undefined; "aria-label"?: string | undefined; id?: string | undefined; name?: string | undefined; value: string; onChange: (value: string) => void;
+export function SearchSelect({ label, "aria-label": ariaLabel, "aria-labelledby": namedBy, "aria-describedby": describedBy, "aria-invalid": invalid, id, name, value,
+  onChange, options, placeholder = "Choose…", recentKey, recommended, disabled = false, required = false, className }: {
+  label?: string | undefined; "aria-label"?: string | undefined;
+  /** The element that names it, when its words stand elsewhere (a settings row's label cell). */
+  "aria-labelledby"?: string | undefined;
+  /** The hint or message that describes it, as on a native field. */
+  "aria-describedby"?: string | undefined;
+  /** Marks a refused value, as on a native field (drawn with a red edge). */
+  "aria-invalid"?: boolean | undefined;
+  id?: string | undefined; name?: string | undefined; value: string; onChange: (value: string) => void;
   options: readonly SearchOption[]; placeholder?: string | undefined; recentKey?: string | undefined; recommended?: string | undefined; disabled?: boolean | undefined;
   required?: boolean | undefined; className?: string | undefined;
 }) {
@@ -61,21 +69,26 @@ export function SearchSelect({ label, "aria-label": ariaLabel, id, name, value, 
   // Looked at again whenever the popup opens or closes, not only on the first render: the label around it can be drawn anew
   // (its span without the id given here); until then the name would be the label's words plus the choice.
   useLayoutEffect(() => {
-    if (label || ariaLabel) return;
+    if (label || ariaLabel || namedBy) return;
     const words = button.current?.labels[0]?.querySelector(":scope > span:first-child");
     if (!words) return;
     if (!words.id) words.id = `${own}-label`;
-    const text = words.textContent.trim() || undefined;
+    // Its words without what is only drawn (a required field's "*").
+    const text = [...words.childNodes].filter((node) => !(node instanceof Element && node.getAttribute("aria-hidden") === "true"))
+      .map((node) => node.textContent ?? "").join("").trim() || undefined;
     if (words.id !== labelledBy) setLabelledBy(words.id);
     if (text !== labelWords) setLabelWords(text);
-  }, [label, ariaLabel, own, labelledBy, labelWords, open]);
+  }, [label, ariaLabel, namedBy, own, labelledBy, labelWords, open]);
+  // The words of the element `aria-labelledby` names, read as the popup opens (the list and its filter are named by them).
+  const [namedText, setNamedText] = useState<string>();
   // The list in the popup has the control's name too; the popup around it has none, so the closed popup never answers to it.
-  const listName = label ?? ariaLabel ?? labelWords ?? placeholder;
+  const listName = label ?? ariaLabel ?? namedText ?? labelWords ?? placeholder;
   // A click (and Enter or Space) opens the popup through popoverTarget, which also leaves the button out of the popup's light
   // dismiss; a key that opens it from here shows it once its list is drawn.
   const pending = useRef(false);
   const show = (start = "", byKey = false) => {
     setTyped(start);
+    if (namedBy) setNamedText(document.getElementById(namedBy)?.textContent.trim() || undefined);
     setWidth(button.current?.offsetWidth ?? 0);
     setOpen(true);
     pending.current = byKey;
@@ -90,7 +103,8 @@ export function SearchSelect({ label, "aria-label": ariaLabel, id, name, value, 
   const text = searchSelectText(options, value, placeholder);
   const empty = !options.some((option) => option.value === value);
   const control = <button ref={button} id={buttonId} type="button" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-controls={`${own}-pop`}
-    aria-label={ariaLabel} aria-labelledby={ariaLabel ? undefined : label ? `${own}-label` : labelledBy} aria-required={required || undefined} disabled={disabled}
+    aria-label={ariaLabel} aria-labelledby={ariaLabel ? undefined : label ? `${own}-label` : namedBy ?? labelledBy} aria-describedby={describedBy}
+    aria-invalid={invalid || undefined} aria-required={required || undefined} disabled={disabled}
     className={["search-select", empty && "empty", className].filter(Boolean).join(" ")} popoverTarget={`${own}-pop`} data-value={value}
     onClick={() => { show(); }}
     onKeyDown={(event) => {
@@ -107,7 +121,7 @@ export function SearchSelect({ label, "aria-label": ariaLabel, id, name, value, 
   </button>;
   return <>
     {label ? <div className="field search-select-field"><span id={`${own}-label`}>{label}</span>{control}</div> : control}
-    {name !== undefined && <input type="hidden" name={name} value={value} data-control={buttonId} data-required={required ? (label ?? ariaLabel ?? "an option").toLowerCase() : undefined} />}
+    {name !== undefined && <input type="hidden" name={name} value={value} data-control={buttonId} data-required={required ? (label ?? ariaLabel ?? labelWords ?? "").toLowerCase() : undefined} />}
     <Popover id={`${own}-pop`} anchor={button} className="select-pop search-select-pop" onClosed={() => { setOpen(false); }}>
       {/* Inside a `<label>` (the README's pattern) a press on a row or the filter would also "click" the labelled button, which
           opens the popup again right after a pick: the press is the popup's own, so the label's activation is cancelled. */}

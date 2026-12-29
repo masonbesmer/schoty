@@ -41,7 +41,7 @@
 .issue-list .quick-create { align-items: center; gap: var(--space-2); min-block-size: 2.75rem; padding: .375rem var(--space-2); }
 .issue-list .issue-rows:has(> .issue-row) ~ :is(.quick-create, .row-create), .issue-list .group-more ~ :is(.quick-create, .row-create) { border-block-start: 1px solid var(--divider); }
 .issue-list .issue-group > .quick-create:last-child { border-block-end: 0; }
-.issue-list .quick-create > select { flex: none; inline-size: auto; max-inline-size: 9rem; }
+.issue-list .quick-create > :is(select, .search-select) { flex: none; inline-size: auto; max-inline-size: 9rem; }
 .issue-list .quick-create > input { flex: 1 1 12rem; min-inline-size: 0; max-inline-size: none; }
 .issue-list .quick-create-paste { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex-basis: 100%; }
 .issue-list .quick-create-paste > p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: var(--text-base); }
@@ -251,6 +251,10 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .plan-empty p { margin: 0; }
 .plan-empty strong { display: block; margin-block-end: var(--space-1); color: var(--ink); font-size: var(--text-base); font-weight: 600; }
 .plan-empty-icon { display: grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; border-radius: var(--radius-md); background: var(--lane); color: var(--muted); }
+/* A small list inside a part of a page (a rule's history, a run's stages, an issue's agent runs): the same parts, closer together, the icon beside the words. */
+.plan-empty.compact { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; }
+.plan-empty.compact > .plan-empty-icon { inline-size: var(--target); block-size: var(--target); }
+.plan-empty.compact > :not(.plan-empty-icon) { grid-column: 2; }
 
 /* Epics (ADR 0166): two-line rows, the whole row the title's link; progress at the right as a percentage, a bar and "done/total". */
 .epic-rows { container-type: inline-size; list-style: none; margin: 0; padding: 0; }
@@ -272,13 +276,11 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .epic-percent { color: var(--ink); font-size: var(--text-base); font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
 /* The count keeps room for five characters ("12/20"), so every bar in a column has one length and one scale. */
 .epic-progress { display: grid; grid-template-columns: minmax(0, 1fr) minmax(5ch, max-content); align-items: center; column-gap: .625rem; color: var(--muted); text-align: end; font-size: var(--text-base); font-variant-numeric: tabular-nums; }
-/* The track of a progress bar: a light fill, so the done part stands out on it, inside an edge that shows how long it is. */
-.epic-bar, .milestone-track { background: var(--divider); box-shadow: inset 0 0 0 1px var(--control-line); }
-.epic-bar { block-size: 6px; border-radius: 999px; overflow: hidden; }
-.epic-bar > span { display: block; block-size: 100%; border-radius: inherit; background: var(--cat-done); }
+/* The bar is the shared one (ux/Progress.tsx Bar, ux.css .ux-bar); here it takes its column's width. */
+.epic-progress > .ux-bar { inline-size: auto; }
 .epic-progress-none { flex: none; inline-size: 14.75rem; color: var(--muted); font-size: var(--text-base); text-align: end; }
 @container (max-width: 40rem) { .epic-measure { grid-template-columns: 3rem 6.5rem; } .epic-progress-none { inline-size: auto; } }
-@container (max-width: 28rem) { .epic-row { gap: var(--space-3); } .epic-bar { display: none; } .epic-measure { grid-template-columns: 3rem minmax(5ch, max-content); } .epic-row .epic-progress { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 28rem) { .epic-row { gap: var(--space-3); } .epic-progress > .ux-bar { display: none; } .epic-measure { grid-template-columns: 3rem minmax(5ch, max-content); } .epic-row .epic-progress { grid-template-columns: minmax(0, 1fr); } }
 
 /* One epic's page: the way back, then its name over the same facts as its row, and its progress. */
 .epic-back { margin: 0; }
@@ -292,7 +294,7 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .epic-links { display: inline-flex; flex-wrap: wrap; gap: 0 var(--space-4); }
 .epic-links a { display: inline-flex; align-items: center; min-block-size: var(--hit); }
 .epic-head .epic-measure { grid-template-columns: auto 11rem; }
-.epic-head .epic-bar { display: block; }
+.epic-head .epic-progress > .ux-bar { display: block; }
 
 /* Milestones (ADR 0166): rows in an Open and a Released and closed group. Each row's name (a link to its issues) and dates,
    a bar of done and canceled issues with a marker at today and the days left, then quiet actions. The rows share the list's
@@ -314,13 +316,9 @@ ul.milestone-list .milestone-name a:hover { text-decoration: underline; }
 .milestone-name .muted { font-weight: 400; }
 .milestone-list li.milestone-row p.milestone-when { display: flex; flex-wrap: wrap; gap: .125rem var(--space-3); color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .milestone-progress { display: grid; gap: .375rem; min-inline-size: 0; }
-.milestone-track { position: relative; display: flex; block-size: 8px; border-radius: 999px; }
-/* What is done and canceled, cut to the track's rounded ends; the marker at today stands out of the track. */
-.milestone-parts { display: flex; inline-size: 100%; border-radius: inherit; overflow: hidden; }
-.milestone-done { background: var(--cat-done); }
-/* Canceled work counts toward closing but is not done: the done colour, faded. */
-.milestone-canceled { background: color-mix(in srgb, var(--cat-done) 35%, var(--divider)); }
-.milestone-today { position: absolute; inset-block: -4px; inline-size: 2px; margin-inline-start: -1px; border-radius: 999px; background: var(--ink); }
+/* The shared bar (ux/Progress.tsx Bar): done, then canceled work faded (it counts toward closing but is not done), and the
+   marker at today standing out of the track; the milestone's bar is the column's width and a little taller. */
+.milestone-progress > .milestone-track { inline-size: auto; block-size: 8px; }
 .milestone-list li.milestone-row .milestone-progress p { display: flex; max-inline-size: none; flex-wrap: wrap; justify-content: space-between; gap: .125rem var(--space-3); color: var(--muted);
   font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .milestone-left { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink); font-weight: 500; }
@@ -328,7 +326,7 @@ ul.milestone-list .milestone-name a:hover { text-decoration: underline; }
 .milestone-left .icon { inline-size: 14px; block-size: 14px; }
 /* Released and closed milestones are history: quieter names, no hover lift, a thinner bar. */
 .milestone-row.finished .milestone-name { color: var(--muted); font-weight: 500; }
-.milestone-row.finished .milestone-track { block-size: 4px; background: color-mix(in srgb, var(--ink) 14%, transparent); box-shadow: none; /* too thin for an edge */ }
+.milestone-row.finished .milestone-progress > .milestone-track { block-size: 4px; box-shadow: none; /* too thin for an edge */ }
 .actions.milestone-actions { flex-wrap: nowrap; align-self: center; justify-content: flex-end; gap: var(--gap-inline); margin: 0; white-space: nowrap; }
 /* The row's "…" (Edit, Delete) is a square target at the end of the row. */
 .milestone-actions .milestone-more { justify-content: center; inline-size: var(--target); padding: 0; }
@@ -502,9 +500,7 @@ html:has(.issue-list[data-layout="table"] > .row-table-head) { scroll-padding-bl
 .issue-list .issue-row[data-depth] > .row-main { position: relative; padding-inline-start: calc(var(--depth, 1) * var(--space-5)); }
 /* The guide starts under the text of the row above (the parent, or the sibling before), so the rows read as one tree with the
    line coming from the parent row, not as an indented title floating beside the key column (VIS-V4). */
-.issue-list .issue-row[data-depth] > .row-main::before { content: ""; position: absolute; inset-block: calc(-50% - .625rem + .875em) 50%; inset-inline-start: calc(var(--depth, 1) * 1.25rem - .875rem);
-  inline-size: .5rem; border-inline-start: 1px solid var(--line-hover); border-block-end: 1px solid var(--line-hover); border-end-start-radius: var(--radius-sm); pointer-events: none; }
-@media (forced-colors: active) { .issue-list .issue-row[data-depth] > .row-main::before { border-color: CanvasText; } }
+.issue-list .issue-row[data-depth] > .row-main.ux-tree-item { --tree-reach: calc(50% + .625rem - .875em); --tree-x: calc(var(--depth, 1) * 1.25rem - .875rem); --tree-tick: .5rem; }
 
 /* The bulk bar's changes by how often they are used (Hick's law): the three daily ones in a row, Move to trash at its end, apart;
    the rarer ones in "More changes" under them. */

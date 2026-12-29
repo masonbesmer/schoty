@@ -5,18 +5,31 @@
 .ProseMirror ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: var(--space-2); }
 .ProseMirror ul[data-type="taskList"] li > label { flex: none; user-select: none; }
 .ProseMirror ul[data-type="taskList"] li > label input { margin: .25em 0 0; }
-/* Each checkbox's label is its hit area: 24px (WCAG 2.5.8, A15-5), 44px for touch, where a line that can be ticked is that tall. */
-.ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > label { display: grid; justify-items: center; align-content: start; min-inline-size: 24px; min-block-size: 24px; margin-inline-start: -5px; }
-@media (pointer: coarse) {
-  .ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > label { align-content: center; min-inline-size: var(--target); block-size: var(--target); margin-inline-start: -10px; }
-  .ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > label input { inline-size: 24px; block-size: 24px; margin: 0; }
-  .ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > div { padding-block: calc((var(--target) - 1lh) / 2) 0; }
-}
+/* Each checkbox's label is its hit area, a whole target (Fitts's law, WCAG 2.5.8, A15-5): 32px with a mouse, 44px for touch.
+   A line that can be ticked is that tall, so the hit areas of two items one under the other never overlap; the box is drawn
+   16px (24px for touch) in the middle, pulled out to the list's edge, and the item's first line is centred on it. */
+.ProseMirror[contenteditable="true"] ul[data-type="taskList"] { --check: 16px; }
+.ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > label { display: grid; place-items: center; inline-size: var(--target); block-size: var(--target);
+  margin-inline-start: calc((var(--check) - var(--target)) / 2); cursor: pointer; }
+.ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > label input { inline-size: var(--check); block-size: var(--check); margin: 0; }
+.ProseMirror[contenteditable="true"] ul[data-type="taskList"] li { gap: 0; }
+.ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > div { padding-block: calc((var(--target) - 1lh) / 2) 0; }
+@media (pointer: coarse) { .ProseMirror[contenteditable="true"] ul[data-type="taskList"] { --check: 24px; } }
 /* Ticks only a reader who can edit may change are drawn as unavailable (schema.ts disables them). */
 .ProseMirror ul[data-type="taskList"] input:disabled { cursor: default; }
 .ProseMirror ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
 .ProseMirror ul[data-type="taskList"] li > div > :is(p, ul, ol) { margin-block: 0; }
 .ProseMirror blockquote { margin-inline: 0; padding-inline-start: var(--space-3); border-inline-start: 3px solid var(--line); color: var(--muted); }
+
+/* What Enter and Ctrl/⌘ Enter do, under the text (Jakob's law). In the comment box it stands on the box's last line, clear of
+   Send (and Cancel in a reply), which sit at the box's end. */
+.rich-editor > .editor-keys { margin: var(--gap-label) 0 0; }
+.composer-box .rich-editor > .editor-keys { margin: 0; padding: 0 calc(var(--target-lg) + 16px) 12px 16px; }
+.composer[data-reply] .composer-box .rich-editor > .editor-keys { padding-inline-end: calc(var(--target-lg) + 5.5rem + var(--gap-inline)); }
+@media (max-width: 30em) {
+  .composer[data-reply] .composer-box .rich-editor > .insert-row { padding-block-end: 4px; }
+  .composer[data-reply] .composer-box .rich-editor > .editor-keys { padding-inline-end: 16px; padding-block-end: calc(var(--target-lg) + 8px); }
+}
 
 /* A15-7: the borderless description shows a focus ring when it was reached with the keyboard (Editor.tsx marks it). */
 .description-field .editor .ProseMirror[data-keyboard-focus]:focus { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }

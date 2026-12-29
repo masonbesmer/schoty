@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { takeCarried } from "./carried.ts";
 import { chord } from "./keyboard.ts";
 
 /**
@@ -128,6 +129,8 @@ function useUndoKey() {
  */
 export function Announcer({ quiet = false }: { quiet?: boolean }) {
   useUndoKey();
+  // A flow that ended by loading this page left its last words in the address (carried.ts, peak-end rule): said here, once.
+  useEffect(() => { const text = takeCarried(); if (text) announce(text); }, []);
   return <>
     <p id="announcer" role={quiet ? undefined : "status"} aria-live="polite" aria-atomic={quiet || undefined} className="visually-hidden" />
     <p id="page-name" aria-live="polite" className="visually-hidden" />

@@ -60,6 +60,7 @@ export function SearchBox({ onCommands }: { onCommands?: (() => void) | undefine
   // Every search that reached the results page, however it got there, is offered again.
   useEffect(() => { if (route.q && !searchable(route.q).problem) remember(route.q.trim()); }, [route.q, remember]);
   const id = useId();
+  const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const timer = setTimeout(() => { setDebounced(text); }, 150);
     return () => { clearTimeout(timer); };
@@ -107,9 +108,12 @@ export function SearchBox({ onCommands }: { onCommands?: (() => void) | undefine
       setActive(next);
       document.getElementById(`${id}-${String(next)}`)?.scrollIntoView({ block: "nearest" });
     } else if (event.key === "Enter" && current) { event.preventDefault(); pick(current); }
-    // Only the list closes; the next Escape clears the field.
+    // Only the list closes; the next Escape clears the field (in every browser, not only where a search field does it itself).
     else if (event.key === "Escape" && open && (listed || rows.length > 0)) { event.preventDefault(); close(); }
+    else if (event.key === "Escape" && text) { event.preventDefault(); setText(""); setActive(-1); }
   };
+  // The clear button (Fitts's law: a whole target, not the browser's own small cross): empties the field and leaves focus in it.
+  const clear = () => { setText(""); setActive(-1); field.current?.focus(); setOpen(true); };
   const waiting = suggestions.isPending || (suggestions.isPlaceholderData && suggestions.isFetching);
   return <form role="search" className="search" onSubmit={(event) => {
     event.preventDefault();
@@ -117,12 +121,19 @@ export function SearchBox({ onCommands }: { onCommands?: (() => void) | undefine
   }}>
     <label className="visually-hidden" htmlFor={`${id}-input`}>Search</label>
     <span className="search-icon" aria-hidden="true"><NavIcon name="search" /></span>
-    <input id={`${id}-input`} type="search" placeholder="Search issues, projects, people" value={text} maxLength={maxSearch} autoComplete="off"
+    <input ref={field} id={`${id}-input`} type="search" placeholder="Search issues, projects, people" value={text} maxLength={maxSearch} autoComplete="off"
       role="combobox" aria-expanded={rows.length > 0} aria-controls={`${id}-list`} aria-autocomplete="list" aria-keyshortcuts="/"
       aria-activedescendant={current && `${id}-${String(at)}`} onKeyDown={keys}
       onChange={(event) => { setText(event.target.value); setOpen(true); setActive(-1); }} onFocus={() => { setOpen(true); }} onBlur={close} />
-    {onCommands && <button type="button" className="search-commands" aria-keyshortcuts="Control+K Meta+K" {...tip("Commands")}
-      onClick={onCommands}><span className="visually-hidden">Commands</span><kbd aria-hidden="true">{commandsKey}</kbd></button>}
+    <span className="search-end">
+      {text && <button type="button" className="quiet icon-only search-clear" aria-keyshortcuts="Escape" {...tip("Clear search", "Esc")} onClick={clear}>
+        <span className="visually-hidden">Clear search</span>
+        <svg className="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"
+          focusable="false"><path d="m4.5 4.5 7 7m0-7-7 7" /></svg>
+      </button>}
+      {onCommands && <button type="button" className="search-commands" aria-keyshortcuts="Control+K Meta+K" {...tip("Commands")}
+        onClick={onCommands}><span className="visually-hidden">Commands</span><kbd aria-hidden="true">{commandsKey}</kbd></button>}
+    </span>
     {(listed || remembering || (open && rows.length > 0)) && <div className="suggestions">
       {/* A press on the list leaves the focus, and so the list, where it is. */}
       <div id={`${id}-list`} role="listbox" aria-label="Suggestions" hidden={rows.length === 0} onMouseDown={(event) => { event.preventDefault(); }}>

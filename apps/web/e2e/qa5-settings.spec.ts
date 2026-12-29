@@ -226,7 +226,7 @@ test("a workflow draft being edited is not published without its edits, nor lost
   const made = await call<{ id: string; revision: number }>(page, "POST", `${ws}/workflows`, { name: `Edited ${run}`, definition: { initialStatus: "todo", transitions: [],
     statuses: [{ id: "todo", name: "To do", category: "todo", color: "#456789" }, { id: "done", name: "Done", category: "done", color: "#456789" }] } });
   await go(page, `settings=workflows&item=${made.id}`);
-  const status = page.getByLabel("Name of status todo");
+  const status = page.getByLabel("Name of status 1", { exact: true });
   const preview = page.getByRole("button", { name: /^(Preview changes|Refresh preview)$/u }), publish = page.getByRole("button", { name: "Publish version 1" });
   await preview.click();
   await expect(publish).toBeEnabled();

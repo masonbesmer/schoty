@@ -202,4 +202,11 @@ test("Hick, choice overload: typing / in the description lists the blocks in gro
   await expect.poll(async () => JSON.stringify(((await read(page, item)) as Issue & { description?: object }).description ?? {})).toContain("taskList");
   // The description's head shows the checklist's progress once saved.
   await expect(page.getByRole("progressbar", { name: "Checklist" })).toHaveAttribute("aria-valuetext", "0 of 1 done");
+  // Fitts: each item's checkbox has a whole target with a mouse (its label, 32×32), and two items' targets do not overlap.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(`second step ${run}`);
+  const boxes = await editor.locator('ul[data-type="taskList"] > li > label').evaluateAll((labels) => labels.map((label) => label.getBoundingClientRect().toJSON() as DOMRect));
+  expect(boxes).toHaveLength(2);
+  for (const box of boxes) { expect(box.width).toBeGreaterThanOrEqual(32); expect(box.height).toBeGreaterThanOrEqual(32); }
+  expect((boxes[1]?.top ?? 0) - (boxes[0]?.bottom ?? 0)).toBeGreaterThanOrEqual(0);
 });

@@ -58,11 +58,33 @@ export function Progress({ done, total, label, unit = "done", compact = false, c
   const words = total > 0 && safe === total ? `All ${String(total)} ${unit}` : `${String(safe)} of ${String(total)} ${unit}`;
   return <div className={["ux-progress", compact && "compact", total > 0 && safe === total && "complete", className].filter(Boolean).join(" ")}>
     {!compact && <span className="ux-progress-label">{label}</span>}
-    <span className="ux-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={safe} aria-valuetext={words}>
-      <span style={{ inlineSize: `${String(total > 0 ? (safe / total) * 100 : 0)}%` }} />
-    </span>
+    <Bar label={label} max={total} now={safe} valueText={words} parts={[{ share: total > 0 ? (safe / total) * 100 : 0 }]} />
     <span className="ux-progress-text" aria-hidden="true">{words}</span>
   </div>;
+}
+
+/** One filled part of a `Bar`: its share of the whole in percent; `faded` for work that is closed but not done (canceled). */
+export type BarPart = { share: number; faded?: boolean | undefined };
+
+const percentOf = (value: number) => Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+
+/**
+ * The one drawing of a progress bar (law of similarity): a rounded track with an edge, its filled parts in order (done, then
+ * canceled drawn faded), the done part in the success colour once `complete`, and an optional `marker` (a percentage along the
+ * track: today on a milestone) standing out of it. `Progress` draws with it, and so do an epic's and a milestone's rows, which
+ * keep their own words beside it. With `label` it is a `progressbar` with `max`, `now` and `valueText`; without, it is a drawing
+ * only (`aria-hidden`), for a count said beside it.
+ */
+export function Bar({ parts, label, max = 100, now, valueText, complete = false, marker, className }: {
+  parts: readonly BarPart[]; label?: string | undefined; max?: number; now?: number | undefined; valueText?: string | undefined; complete?: boolean;
+  marker?: number | undefined; className?: string | undefined;
+}) {
+  const named = label === undefined ? { "aria-hidden": true }
+    : { role: "progressbar", "aria-label": label, "aria-valuemin": 0, "aria-valuemax": max, "aria-valuenow": now, "aria-valuetext": valueText };
+  return <span className={["ux-bar", complete && "complete", marker !== undefined && "marked", className].filter(Boolean).join(" ")} {...named}>
+    <span className="ux-bar-fill">{parts.map((part, at) => <span key={at} data-faded={part.faded || undefined} style={{ inlineSize: `${String(percentOf(part.share))}%` }} />)}</span>
+    {marker !== undefined && <span className="ux-bar-marker" style={{ insetInlineStart: `${String(percentOf(marker))}%` }} />}
+  </span>;
 }
 
 /**

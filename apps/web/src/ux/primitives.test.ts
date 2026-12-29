@@ -4,7 +4,7 @@ import { emojiShown } from "../EmojiPicker.tsx";
 import { recentFirst } from "../Picker.tsx";
 import { withRecentFirst } from "../SelectPopup.tsx";
 import { actionTime, toastTime } from "../announce.tsx";
-import { isSubmitChord } from "../keyboard.ts";
+import { enterKeys, isSubmitChord } from "../keyboard.ts";
 import { recentIds, withRecent } from "./remember.ts";
 
 const items = [{ id: "a", label: "Alpha" }, { id: "b", label: "Beta" }, { id: "c", label: "Gamma" }, { id: "d", label: "Delta" }];
@@ -57,5 +57,11 @@ describe("submit chord (Jakob's law)", () => {
     expect(isSubmitChord(key({}))).toBe(false);
     expect(isSubmitChord(key({ ctrlKey: true, shiftKey: true }))).toBe(false);
     expect(isSubmitChord(key({ ctrlKey: true, nativeEvent: { isComposing: true } }))).toBe(false);
+  });
+  it("is said under every field of several lines, in this device's keys", () => {
+    expect(enterKeys({ submit: "saves the milestone", mac: false })).toBe("Enter starts a new line. Ctrl Enter saves the milestone.");
+    expect(enterKeys({ submit: "saves the milestone", mac: true })).toBe("Enter starts a new line. ⌘Enter saves the milestone.");
+    expect(enterKeys({ submit: "sends", enterSends: true, mac: false })).toBe("Enter sends. Shift Enter starts a new line; Ctrl Enter sends from a list or code block too.");
+    expect(enterKeys({ mac: false })).toBe("Enter starts a new line. Changes save by themselves.");
   });
 });

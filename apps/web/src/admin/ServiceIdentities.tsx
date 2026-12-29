@@ -7,6 +7,7 @@ import { focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
+import { MoreMenu } from "../ux/Menu.tsx";
 import { SkeletonTable } from "../ux/Skeleton.tsx";
 import { fill } from "../ux/remember.ts";
 import { follow, href, navigate, useRoute } from "../route.ts";
@@ -14,6 +15,7 @@ import { Tokens, type TokenInput } from "../Tokens.tsx";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { TableScroll } from "../Table.tsx";
+import { EmptyState } from "../EmptyState.tsx";
 
 type Identity = components["schemas"]["ServiceIdentity"];
 
@@ -59,22 +61,26 @@ export function ServiceIdentities() {
             {/* Opening its tokens is following a link (Jakob's law): a new tab works, and the open one is the current page. */}
             <a className="button secondary" href={href({ workspace, settings: "service-identities", item: item.id })} aria-current={item.id === route.item ? "page" : undefined}
               onClick={(event) => { if (follow(event, { workspace, settings: "service-identities", item: item.id })) focusSoon("identity-tokens-title"); }}>Tokens<span className="visually-hidden"> of {item.name}</span></a>
-            <button className={item.active ? "quiet danger" : "quiet"} disabled={action.busy} onClick={() => {
+            {/* One action in view; turning it off or on behind "…" (Hick's law), Disable drawn as the destructive one it is. */}
+            <MoreMenu label={`More actions for ${item.name}`} items={[{ label: item.active ? "Disable…" : "Enable", danger: item.active, disabled: action.busy, run: () => {
               const toggle = () => {
                 action.run(async () => {
                   data(await api.PATCH("/workspaces/{workspace}/service-identities/{serviceIdentity}", {
                     params: { path: { workspace, serviceIdentity: item.id }, header: { "If-Match": versionTag(item.version) } }, body: { active: !item.active },
                   }));
                   await refresh();
+                  announce(item.active ? `${item.name} is disabled; its tokens are revoked.` : `${item.name} is enabled. Give it a new token under Tokens.`);
                 });
               };
               if (item.active) ask({ title: `Disable ${item.name}?`, detail: "All of its tokens are revoked. Enabling it again does not bring them back.", action: "Disable" }, toggle);
               else toggle();
-            }}>{item.active ? "Disable" : "Enable"}<span className="visually-hidden"> {item.name}</span></button>
+            } }]} />
           </td>}
         </tr>)}</tbody>
       </table></TableScroll>}
-      {list.data?.length === 0 && <p className="muted">No service identities yet. Make one below for a script, an automation or an agent, then give it a token.</p>}
+      {list.data?.length === 0 && <EmptyState icon="agents" title="No service identities yet."
+        action={<button type="button" className="secondary" onClick={() => { focusSoon("new-identity-name"); }}>Make a service identity</button>}>
+        One stands for a script, an automation or an agent in the workspace; give it a token once it is made.</EmptyState>}
       {/* One thing to finish at a time (R07b-9): while an identity's tokens are open, its own form is the page's. */}
       {selected && <button type="button" className="secondary" onClick={() => { navigate({ workspace, settings: "service-identities" }); focusSoon("new-identity-name"); }}>New service identity</button>}
       {/* Hidden, not gone: what was typed in it is still there afterwards (REV1-4). */}

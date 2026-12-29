@@ -15,7 +15,8 @@ import { Dialog, DialogActions } from "./Dialog.tsx";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import { AttachIcon, EmojiIcon, FormatLinkIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
-import { chord, shortcutKey } from "./keyboard.ts";
+import { chord, enterKeys, shortcutKey } from "./keyboard.ts";
+import { TextAreaField } from "./forms.tsx";
 import { besideLine } from "./mentionPlace.ts";
 import { onResize, pageWidth, visibleArea } from "./overlay.ts";
 import { Picker, type Option } from "./Picker.tsx";
@@ -61,7 +62,12 @@ export default function DescriptionEditor(props: ComponentProps<typeof TextEdito
 }
 
 function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy = false, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
-  imageSource, ownsAttachment, resolveIssueKey, issueRoute }: {
+  imageSource, ownsAttachment, resolveIssueKey, issueRoute, submit }: {
+  /**
+   * What Ctrl/⌘ Enter does where the editor stands ("creates the issue"), said under the text with what Enter does (Jakob's
+   * law); without it the text saves by itself. A comment box, where Enter sends (Activity.tsx), is known by its place.
+   */
+  submit?: string | undefined;
   doc: RichTextDoc; revision?: number; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; busy?: boolean; label?: string; autoFocus?: boolean;
   placeholder?: string | undefined; insert?: boolean; people?: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined;
   imageSource?: ImageSource | undefined; ownsAttachment?: OwnsAttachment | undefined; resolveIssueKey?: ResolveIssueKey | undefined;
@@ -69,6 +75,15 @@ function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy
   issueRoute?: ((key: string) => Route) | undefined;
 }) {
   const element = useRef<HTMLDivElement>(null);
+  const keysId = useId();
+  // Where it stands decides what Enter does: in the comment box and a reply Enter sends, in Edit comment Enter saves (both
+  // Activity.tsx's `enterSends`, Shift Enter breaks the line); elsewhere Enter breaks the line.
+  const [box, setBox] = useState<"comment" | "edit">();
+  useLayoutEffect(() => {
+    const at = element.current;
+    setBox(at?.closest("form.composer") ? "comment" : at?.closest(".edit-comment") ? "edit" : undefined);
+  }, []);
+  const keys = box ? enterKeys({ submit: box === "comment" ? "sends" : "saves", enterSends: true }) : enterKeys({ submit });
   // Tiptap places the menu next to the text while a selection is shown and detaches it otherwise.
   const [menuElement] = useState(() => Object.assign(document.createElement("div"), { className: "format-menu" }));
   const change = useRef(onChange);
@@ -241,6 +256,11 @@ function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy
   useEffect(() => { if (autoFocus && editor && !editor.isDestroyed) editor.commands.focus("end"); }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
   // The project can be archived, or access change, while the text is open; and a busy form takes no typing. Focus and caret stay.
   const writable = editable && !busy;
+  // The keys said under an editable text describe it (Jakob's law).
+  useEffect(() => {
+    if (!editor) return;
+    if (editable) editor.view.dom.setAttribute("aria-describedby", keysId); else editor.view.dom.removeAttribute("aria-describedby");
+  }, [editor, editable, keysId]);
   const held = useRef(false);
   useEffect(() => {
     if (!editor) return;
@@ -326,6 +346,7 @@ function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy
     {suggesting && <MentionSuggestions id={listId} suggesting={suggesting} current={current} />}
     {slash && editor && <SlashMenu id={slashId} rect={editor.view.coordsAtPos(slash.to)} items={slashItems} current={slashCurrent} onPick={runBlock} />}
     {insert && editable && editor && <InsertRow editor={editor} people={people} onAttach={onAttach} onFormula={setFormula} />}
+    {editable && <p id={keysId} className="hint keys-hint editor-keys">{keys}</p>}
     {/* On the page's body: its form may not stand inside the comment box's or the New issue form. */}
     {formula && editor && createPortal(<FormulaDialog formula={formula} returnFocus={() => editor.view.dom} onClose={() => { setFormula(undefined); }} />, document.body)}
   </div>;
@@ -442,8 +463,7 @@ function FormulaDialog({ formula, returnFocus, onClose }: { formula: Formula; re
       onClose();
       if (value) formula.apply(value);
     }}>
-      <label className="field"><span>LaTeX</span>
-        <textarea rows={3} value={latex} data-autofocus spellCheck={false} onChange={(event) => { setLatex(event.target.value); }} /></label>
+      <TextAreaField label="LaTeX" submit="applies the formula" rows={3} value={latex} data-autofocus spellCheck={false} onChange={(event) => { setLatex(event.target.value); }} />
       <DialogActions><button type="submit" disabled={!latex.trim()}>Apply</button></DialogActions>
     </form>
   </Dialog>;

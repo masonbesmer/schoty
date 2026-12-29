@@ -14,6 +14,7 @@ import { useState } from "react";
 import { Notice } from "../ux/Notice.tsx";
 import { ProgressBar } from "../ux/Progress.tsx";
 import { parseNumber } from "../ux/forgiving.ts";
+import { EmptyState } from "../EmptyState.tsx";
 
 type Run = components["schemas"]["BackupRun"];
 
@@ -101,7 +102,7 @@ export function Backups() {
     </section>
     <section className="panel" aria-labelledby="backup-runs-title">
       <h2 id="backup-runs-title">Recent runs</h2>
-      {st.runs.length === 0 ? <p className="muted">No backups have run yet. {st.available ? "Back up now makes the first one; the schedule above makes the rest." : "They run once the server is set up for them."}</p> : <TableScroll label="Recent runs" cards><table className="issues">
+      {st.runs.length === 0 ? <EmptyState className="compact" icon="clock" title="No backups have run yet.">{st.available ? "Back up now makes the first one; the schedule above makes the rest." : "They run once the server is set up for them."}</EmptyState> : <TableScroll label="Recent runs" cards><table className="issues">
         <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Result</th><th scope="col">Size</th><th scope="col">Archive</th></tr></thead>
         <tbody>{st.runs.map((run) => <tr key={run.id}>
           <td>{when(run.startedAt ?? run.createdAt)}</td>

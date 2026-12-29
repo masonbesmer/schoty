@@ -69,8 +69,8 @@ test("A15-20, A15-21, A10-2: an open rule fits a phone; cancelling a retried run
   await runs.getByRole("button", { name: "Cancel" }).first().focus();
   await page.keyboard.press("Enter");
   await expect(runs.getByRole("cell", { name: /^Canceled/u }).first()).toBeFocused();
-  await expect(runs).toContainText("Send webhook (out): canceled");
-  await expect(runs).not.toContainText("(out): waiting");
+  await expect(runs).toContainText("Step 1: Send webhook: canceled");
+  await expect(runs).not.toContainText("Step 1: Send webhook: waiting");
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 

@@ -9,6 +9,7 @@ import { FieldInputs, fieldChanges, fieldText, namedFields, refusedValues, type 
 import { Value } from "./DatePicker.tsx";
 import { announce } from "./announce.tsx";
 import { CONTROLS } from "./focus.ts";
+import { isSubmitChord } from "./keyboard.ts";
 import { LazyEditor as DescriptionEditor } from "./chunk.tsx";
 import { imageSource, NotAttached, Relations, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
 import { cueChange, savedHere, type Save } from "./issueSave.ts";
@@ -439,9 +440,11 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
         // The control that opened it may have been replaced (a web address turns from a link into a button).
         if (!document.activeElement || document.activeElement === document.body) anchor.current?.querySelector("button")?.focus();
       }}>
-      <form className="prop-fields" onSubmit={(event) => { event.preventDefault(); commit(); }}>
+      {/* Enter sends it from a one-line field, Ctrl/⌘ Enter from one of several lines, as every form does (Jakob's law). */}
+      <form className="prop-fields" onSubmit={(event) => { event.preventDefault(); commit(); }}
+        onKeyDown={(event) => { if (isSubmitChord(event) && event.target instanceof HTMLTextAreaElement) { event.preventDefault(); commit(); } }}>
         <fieldset aria-busy={busy}>
-          <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={edit} start={start} />
+          <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={edit} start={start} submit="saves the fields" />
           {/* Always at the popover's bottom edge, over the form that scrolls, so the way to save is in view from the first
               change on and appears without moving anything (R03c-21). Unavailable, not disabled, until a value changes: the
               Tab order stays the same. */}

@@ -184,7 +184,7 @@ function Row({ issue: listed, index, depth = 0, names, properties, fields, block
       <PriorityIcon priority={issue.priority} /><span className="visually-hidden">Priority: {priority}</span></span>)}</span>
     {/* Table layout (ADR 0183): the key, the title over the description's first words, then one column a property. */}
     {table && <code className="row-key">{issue.key}</code>}
-    {table && <span className="row-main">
+    {table && <span className={depth > 0 ? "row-main ux-tree-item" : "row-main"}>
       <span className="row-title">
         <a href={href(target)} {...cut(issue.title)} draggable={reorder ? false : undefined} onClick={(event) => { follow(event, target); }} onKeyDown={keyboard}
           aria-describedby={reorder ? "backlog-help" : undefined} aria-keyshortcuts={reorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>{issue.title}</a>
@@ -229,7 +229,7 @@ function Row({ issue: listed, index, depth = 0, names, properties, fields, block
       return <span key={field.id} className="t-cell t-field" {...(text ? cut(text) : {})}>{text && <><span className="visually-hidden">{field.definition.name}: </span>{text}</>}</span>;
     })}
     {/* Two lines (ADR 0165): the title leads; under it, quieter, the key, status, type, the title's context, labels and fields. */}
-    {!table && <span className="row-main">
+    {!table && <span className={depth > 0 ? "row-main ux-tree-item" : "row-main"}>
       <span className="row-title">
         <a href={href(target)} {...cut(issue.title)} draggable={reorder ? false : undefined} onClick={(event) => { follow(event, target); }} onKeyDown={keyboard}
           aria-describedby={reorder ? "backlog-help" : undefined} aria-keyshortcuts={reorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>{issue.title}</a>

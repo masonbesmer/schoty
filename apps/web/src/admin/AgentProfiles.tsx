@@ -19,6 +19,7 @@ import { FieldGroup } from "../ux/Layout.tsx";
 import { fill } from "../ux/remember.ts";
 import { FormActions } from "../Dialog.tsx";
 import { EmptyState } from "../EmptyState.tsx";
+import { MoreMenu } from "../ux/Menu.tsx";
 import { SearchSelect } from "../ux/SearchSelect.tsx";
 
 type ProfileBody = components["schemas"]["AgentProfileUpdate"] & { serviceIdentityId?: string };
@@ -70,8 +71,9 @@ export function AgentProfiles() {
         <td>{p.enabled ? "Enabled" : "Disabled"}</td>
         <td className="actions">
           <button id={`edit-profile-${p.id}`} className="secondary" onClick={() => { edit(p); }}>Edit<span className="visually-hidden"> {p.displayName}</span></button>
-          <button className="quiet danger" disabled={action.busy} onClick={(event) => {
-            const next = nextRow(event.currentTarget);
+          {/* One action in view, the destructive one behind "…" (Hick's law, serial position). */}
+          <MoreMenu label={`More actions for ${p.displayName}`} items={[{ label: "Delete…", danger: true, disabled: action.busy, run: () => {
+            const next = nextRow(document.getElementById(`edit-profile-${p.id}`) ?? undefined);
             ask({ title: `Delete the agent profile ${p.displayName}?`, detail: "It can’t be restored. A profile that has runs cannot be deleted: disable it instead.", action: "Delete" }, () => {
               action.run(async () => {
                 check(await api.DELETE("/workspaces/{workspace}/agent-profiles/{agentProfile}", { params: { path: { workspace, agentProfile: p.id }, header: { "If-Match": versionTag(p.version) } } }));
@@ -79,7 +81,7 @@ export function AgentProfiles() {
                 focusSoon(next()?.id ?? "add-profile");
               });
             });
-          }}>Delete<span className="visually-hidden"> {p.displayName}</span></button>
+          } }]} />
         </td>
       </tr>)}</tbody>
     </table></TableScroll>}

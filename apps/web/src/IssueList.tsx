@@ -71,7 +71,8 @@ function BulkField({ fields, people, onSet }: { fields: FieldDefinition[]; peopl
   return <>
     <SearchSelect label="Custom field" value={id} onChange={(next) => { setId(next); setValue(null); }}
       options={fields.map((item) => ({ value: item.id, label: item.definition.name }))} />
-    {field && <FieldInput field={field} value={value ?? undefined} required={false} people={people} named={new Map(people.map((person) => [person.id, person.label]))} onChange={setValue} />}
+    {field && <FieldInput field={field} value={value ?? undefined} required={false} people={people} named={new Map(people.map((person) => [person.id, person.label]))} onChange={setValue}
+      keys={{ otherwise: "Set applies it to the selected issues." }} />}
     {field && <button type="button" className="secondary" disabled={!value} onClick={() => { if (value) onSet({ fieldId: field.id, value }); setValue(null); }}>
       Set {field.definition.name}</button>}
     {field && <button type="button" className="secondary" onClick={() => { onSet({ fieldId: field.id }); setValue(null); }}>Clear {field.definition.name}</button>}

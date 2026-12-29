@@ -11,6 +11,7 @@ import { ShownOnce } from "./ShownOnce.tsx";
 import { TableScroll } from "./Table.tsx";
 import { inUse, oldTokens, presetOf, tokenPresets } from "./tokenState.ts";
 import { FormActions } from "./Dialog.tsx";
+import { EmptyState } from "./EmptyState.tsx";
 import { Button } from "./ux/Button.tsx";
 import { CompareChoice } from "./ux/Compare.tsx";
 import { FieldGroup } from "./ux/Layout.tsx";
@@ -94,7 +95,9 @@ export function Tokens({ owner, personal = false, load, create, revoke }: {
   return <div className="tokens">
     {action.dialog}
     <Alert>{action.error}</Alert>
-    {tokens.length === 0 && <p className="muted">No tokens yet. Make one below for a script, an integration or an AI assistant.</p>}
+    {/* What belongs here and the one way to start (paradox of the active user): the form below, its first field focused. */}
+    {tokens.length === 0 && <EmptyState icon="settings" title="No tokens yet." action={<button type="button" className="secondary" onClick={() => { focusSoon(`${id}-name`); }}>Make a token</button>}>
+      A token lets a script, an integration or an AI assistant act for {owner}.</EmptyState>}
     {tokens.length > 0 && current.length === 0 && <p className="muted">No active tokens.</p>}
     {current.length >= FILTER_FROM && <div className="table-filter" role="search" aria-label={`Tokens of ${owner}`}>
       <label className="field"><span>Filter tokens</span><input {...fill.search()} value={filter} onChange={(event) => { setFilter(event.target.value); }} /></label>

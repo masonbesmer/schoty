@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, ownerEmail, ownerPassword, post, requiredEnv, signOut } from "./helpers.ts";
+import { base, login, ownerEmail, ownerPassword, post, requiredEnv, rowAction, signOut } from "./helpers.ts";
 
 const secondary = "second browser fixture only";
 let workspace: string;
@@ -68,7 +68,7 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
   // The passkey session may remove the factor (ADR 0066); the owner is left without one, so totp.spec enrolls the first.
   await page.goto("/account");
-  await page.getByRole("button", { name: "Remove passkey" }).click();
+  await rowAction(page, "Test passkey", "Remove passkey…");
   // Removing a way to sign in always asks first (P01-009).
   await page.getByRole("dialog", { name: "Remove Test passkey?" }).getByRole("button", { name: "Remove passkey" }).click();
   await expect(page.getByRole("status")).toContainText("Passkey removed");

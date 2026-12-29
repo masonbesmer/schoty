@@ -8,7 +8,8 @@ import { Dialog, DialogActions } from "./Dialog.tsx";
 import { prefilled, approvalExpiry, approvalKindLabel, byExpiry, canDelete, canFollowUp, cancelEffect, decisionEffect, isHttps, waitsForPerson, newestRunOn, planOf, questionOf, repeatsCall, runStateLabel, runTone, visibleText, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type Plan, type PlanGrant, type RunTone } from "./agents.ts";
 import { announce } from "./announce.tsx";
 import { api, check, data, message, versionTag } from "./api.ts";
-import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
+import { Alert, Form, FormError, TextAreaField, useAction, val } from "./forms.tsx";
+import { isSubmitChord } from "./keyboard.ts";
 import { focusAfter, nextRow } from "./focus.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
@@ -57,7 +58,7 @@ export function IssueAgentRuns({ issue }: { issue: Issue }) {
           Details<span className="visually-hidden"> of the run of {run.pipelineName}</span></a></span>
       {canRun && <RunControls run={run} fix={newestRunOn(run.pullRequestUrl, runs.data)?.id === run.id} />}
     </li>)}</ul>}
-    {runs.data?.length === 0 && <p className="muted section-empty">No agent has worked on this issue yet. Run agent hands it to one.</p>}
+    {runs.data?.length === 0 && <EmptyState className="compact section-empty" icon="agents" title="No agent has worked on this issue yet.">Run agent, above, hands it to one; its runs and what they need from you are listed here.</EmptyState>}
     {open && <RunAgentDialog issue={issue} onClose={() => { setOpen(false); }} />}
   </Section>;
 }
@@ -206,8 +207,8 @@ function RequestChangesDialog({ run, onClose }: { run: AgentRun; onClose: () => 
       {/* Drawn once the agents are known, so that it opens on the one that did the work, marked recommended (Tesler's law, Hick's law). */}
       {agents.data && <SearchSelect label="Agent" name="agentProfileId" required value={agent ?? same ?? profiles[0]?.id ?? ""} onChange={setAgent}
         recentKey={`recent:run-agent:${workspace}`} recommended={same} placeholder="Choose an agent" options={profiles.map(agentOption)} />}
-      <label className="field"><span>What should change?{failed.length > 0 && " (optional)"}</span>
-        <textarea name="instructions" rows={4} maxLength={8000} required={failed.length === 0} data-autofocus /></label>
+      <TextAreaField label={`What should change?${failed.length > 0 ? " (optional)" : ""}`} submit="starts the agent" name="instructions" rows={4} maxLength={8000}
+        required={failed.length === 0} data-autofocus />
       <FollowCI on={run.followCi} />
       <FormError />
       {refusedBy && isWorkspaceAdmin(role) && <BudgetLeft id={refusedBy} />}
@@ -475,7 +476,9 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
       </dl>}
       {expiry.expired ? <p className="notice">This request expired, so it can no longer be decided. Requeue the run to have the agent ask again.</p> : <div className="approval-decide">
         {question !== undefined
-          ? <label className="field"><span>Answer</span><textarea value={answer} maxLength={8000} rows={4} required onChange={(e) => { setAnswer(e.target.value); }} /></label>
+          // Ctrl/⌘ Enter sends the answer, as from every other field of several lines (Jakob's law); the hint says so.
+          ? <TextAreaField label="Answer" submit="sends the answer" value={answer} maxLength={8000} rows={4} required onChange={(e) => { setAnswer(e.target.value); }}
+            onKeyDown={(event) => { if (isSubmitChord(event) && !action.busy && answer.trim() !== "") { event.preventDefault(); decide(true, event.currentTarget); } }} />
           : <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>}
         <Alert>{action.error}</Alert>
         {/* Yes and no carry equal weight (cognitive bias, Von Restorff): both outlined, the same size, neither focused by itself, so a
@@ -516,7 +519,7 @@ function ChangesDialog({ approval: a, draft, button, onClose }: { approval: Appr
       });
     }}>
       <p>{a.agentName ?? "The agent"} changes its plan in the same session. The new plan replaces this one and waits for your approval again.</p>
-      <label className="field"><span>What should change?</span><textarea name="changes" rows={6} maxLength={8000} required defaultValue={draft} data-autofocus /></label>
+      <TextAreaField label="What should change?" submit="sends it to the agent" name="changes" rows={6} maxLength={8000} required defaultValue={draft} data-autofocus />
       <FormError />
       <DialogActions><button type="submit" className="primary">Send to agent</button></DialogActions>
     </Form>

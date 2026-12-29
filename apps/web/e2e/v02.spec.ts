@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, post, viewAction, quickAdd, rowKey, openBacklogGroups } from "./helpers.ts";
+import { base, login, post, viewAction, quickAdd, rowAction, rowKey, openBacklogGroups } from "./helpers.ts";
 
 // v0.2 journeys (docs/14-v0.2.md). Runs after the visual baselines so its data does not change them.
 test.describe.configure({ mode: "serial" });
@@ -71,9 +71,9 @@ test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
   const rule = panel.getByRole("listitem", { name: "Bug report" });
   await expect(rule).toContainText(/Every 2 weeks on Mon, Thu at 8:30\sAM \(Europe\/Berlin\)/u);
   await expect(rule).toContainText("Next:");
-  await rule.getByRole("button", { name: "Pause" }).click();
+  await rowAction(rule, "Bug report", "Pause");
   await expect(rule).toContainText("Paused");
-  await rule.getByRole("button", { name: "Resume" }).click();
+  await rowAction(rule, "Bug report", "Resume");
   await expect(rule).toContainText("Next:");
 });
 

@@ -19,6 +19,7 @@ import { focusAfter } from "../focus.ts";
 import { SearchSelect } from "../ux/SearchSelect.tsx";
 import { tip } from "../tooltip.ts";
 import { zonedInput } from "./zoned.ts";
+import { EmptyState } from "../EmptyState.tsx";
 
 type Page = components["schemas"]["AuditEventPage"];
 type Filters = { actor?: string; action?: string; targetType?: string; from?: string; to?: string };
@@ -156,7 +157,8 @@ export function AuditLog() {
       onRetry={() => events.isFetchNextPageError ? events.fetchNextPage() : events.refetch()} />}
     {waits && !events.error && (stands ? <Loading className="visually-hidden">Loading events…</Loading> : <PageLoading shape="table" rows={8}>Loading events…</PageLoading>)}
     <Stays ready={!waits || !stands}>
-    {!waits && events.data && items.length === 0 && <p className="muted">{Object.keys(filters).length > 0 ? "No events match these filters. A target type must match exactly." : "No events yet."}</p>}
+    {!waits && events.data && items.length === 0 && (Object.keys(filters).length > 0 ? <p className="muted">No events match these filters. A target type must match exactly.</p>
+      : <EmptyState icon="clock" title="No events yet.">Every change to settings, members and access is recorded here, newest first, with who made it.</EmptyState>)}
     {!waits && items.length > 0 && <TableScroll label="Audit events" cards><table className="issues audit">
       <caption className="visually-hidden">Audit events, newest first</caption>
       <thead><tr><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Details</th></tr></thead>

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { announce } from "../announce.tsx";
 import { APIError, api, check, data, pages, versionTag } from "../api.ts";
 import { focusNext, focusSoon } from "../focus.ts";
-import { Alert, CopyButton, Form, FormError, val } from "../forms.tsx";
+import { Alert, CopyButton, Form, FormError, TextAreaField, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { PageLoading } from "../loading.tsx";
@@ -16,7 +16,7 @@ import { follow, href, navigate, useRoute } from "../route.ts";
 import { EmptyState } from "../EmptyState.tsx";
 import { InfoTip } from "../Tip.tsx";
 import { buttonClass } from "../ux/Button.tsx";
-import { Forbidden, StoredSelect, useAdminAction } from "./common.tsx";
+import { Forbidden, StoredSearchSelect, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
 import { TableScroll } from "../Table.tsx";
@@ -128,11 +128,9 @@ function ConfigFields({ schema, values, errors }: { schema: ConfigSchema; values
         // The help sits in the label's grid, close under the control; the name comes from the title alone.
         const named = { ...common, "aria-labelledby": `${fieldId}-label` };
         const control = property.enum
-          ? <StoredSelect {...named} required={required} defaultValue={typeof current === "string" ? current : ""}>
-            {!required && <option value="">Not set</option>}
-            {required && current === undefined && <option value="" disabled>Choose…</option>}
-            {property.enum.map((option) => <option key={option} value={option}>{option}</option>)}
-          </StoredSelect>
+          // The plugin's own list, so it may be long: searchable (choice overload). An optional one can be cleared ("Not set").
+          ? <StoredSearchSelect {...named} required={required} defaultValue={typeof current === "string" ? current : ""} placeholder={required ? "Choose…" : "Not set"}
+            options={[...(required ? [] : [{ value: "", label: "Not set" }]), ...property.enum.map((option) => ({ value: option, label: option }))]} />
           : property.type === "number"
             // "1,000" and "1.5" are understood; the form holds it to the plugin's minimum and maximum (Postel's law).
             ? <input {...named} type="text" inputMode="decimal" data-normalise="number" autoComplete="off" required={required} min={property.minimum} max={property.maximum}
@@ -289,10 +287,9 @@ export function Plugins() {
           }
         });
       }}>
-        <label className="field"><span>Plugin manifest (JSON)</span>
-          <textarea id="plugin-manifest" name="manifest" rows={10} required spellCheck={false} aria-describedby="plugin-manifest-help"
-            aria-invalid={pasteError.text ? true : undefined} /></label>
-        <p id="plugin-manifest-help" className="hint">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
+        <TextAreaField label="Plugin manifest (JSON)" submit="reviews the plugin" id="plugin-manifest" name="manifest" rows={10} required spellCheck={false}
+          aria-invalid={pasteError.text ? true : undefined}
+          hint="Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing." />
         {pasteError.text && <div className="notice error" role="alert"><p>{pasteError.text}</p>
           {pasteError.problems.length > 0 && <ul>{pasteError.problems.map((text) => <li key={text}>{text}</li>)}</ul>}</div>}
         <FormError />
@@ -476,7 +473,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     </Form>
     <h4>Recent deliveries</h4>
     {deliveries.error && <LoadFailed inline what="The recent deliveries" error={deliveries.error} busy={deliveries.isFetching} onRetry={() => deliveries.refetch()} />}
-    {deliveries.data?.length === 0 && <p className="muted">No deliveries yet. Each event sent to {name} is listed here; Send ping sends one to try.</p>}
+    {deliveries.data?.length === 0 && <EmptyState className="compact" icon="clock" title="No deliveries yet.">Each event sent to {name} is listed here, with its answer; Send ping above sends one to try.</EmptyState>}
     {deliveries.data && deliveries.data.length > 0 && <TableScroll label="Deliveries" cards><table className="issues">
       <caption className="visually-hidden">Recent deliveries of {name}</caption>
       <thead><tr><th scope="col">Event</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Response</th><th scope="col">Updated</th></tr></thead>

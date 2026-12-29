@@ -34,7 +34,7 @@ export function FirstRun() {
     return <EmptyState icon="projects" title="No projects are available to this account.">Ask a workspace owner or admin to give you access.</EmptyState>;
   }
   const to = { workspace, settings: "projects" };
-  return <section className="first-run" aria-labelledby="first-run-title">
+  return <section className="panel first-run" aria-labelledby="first-run-title">
     <Steps steps={firstRunSteps} current={1} label="Getting started" />
     <h2 id="first-run-title">Create your first project</h2>
     <p>This workspace has no projects yet. A project holds issues and the board they move across; its key, the letters before each issue number, is filled in from its name.</p>

@@ -149,6 +149,25 @@ test("a search that finds nothing, or is too long, still has a way on", async ()
   await expect(page.getByRole("heading", { level: 2, name: /^Results for “a{200}”$/u })).toBeVisible();
 });
 
+test("Fitts: the search field's clear button is a whole target, and Escape clears the field too", async () => {
+  await open("&page=home");
+  await field().fill(`clear me ${run}`);
+  const clear = page.getByRole("search").getByRole("button", { name: "Clear search", exact: true });
+  const box = await clear.boundingBox();
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(32);
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(32);
+  await clear.click();
+  await expect(field()).toHaveValue("");
+  await expect(field()).toBeFocused();
+  await expect(clear).toHaveCount(0);
+  await page.keyboard.type(`again ${run}`);
+  // The first Escape closes the suggestions, the next one clears the field.
+  await page.keyboard.press("Escape");
+  await expect(field()).toHaveValue(`again ${run}`);
+  await page.keyboard.press("Escape");
+  await expect(field()).toHaveValue("");
+});
+
 test("shortcuts are learnt in context: / goes to search, and the account menu lists every key", async () => {
   await open("&page=home");
   await page.getByRole("heading", { level: 1, name: "My work" }).click();
@@ -191,6 +210,50 @@ test("New issue is the shell's tinted create button, not a fill: in the top bar 
   await create.getByLabel("Title").fill("");
   await create.getByRole("button", { name: "Close" }).click();
   await expect(nav().getByRole("button", { name: "New issue", exact: true })).not.toHaveAttribute("data-draft");
+});
+
+/**
+ * The filled buttons a person sees on the page now, outside open dialogs and popups: buttons (and links drawn as buttons) whose
+ * background is the accent fill of a `.primary` button. A pressed toggle (a chosen day, a picked choice) is a state, not an
+ * action, so it does not count; neither does the toast.
+ */
+const filledButtons = () => page.evaluate(() => {
+  const probe = Object.assign(document.createElement("button"), { className: "primary", textContent: "probe" });
+  probe.style.position = "fixed"; probe.style.insetInlineStart = "-9999px";
+  document.body.append(probe);
+  const fill = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return [...document.querySelectorAll<HTMLElement>("button, a.button, [role='button']")].filter((element) =>
+    element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+    && !element.closest("dialog[open], :popover-open, #toast, [aria-hidden='true']")
+    && !element.matches("[aria-pressed='true'], [aria-checked='true'], [role='switch']")
+    && getComputedStyle(element).backgroundColor === fill).map((element) => element.textContent.trim() || element.getAttribute("aria-label") || element.className);
+});
+
+test("Von Restorff: every main page shows at most one filled button outside its dialogs", async () => {
+  const pages: [string, string][] = [
+    ["board", `/?workspace=${workspace}&project=${project.id}`],
+    ["issues", `/?workspace=${workspace}&project=${project.id}&tab=issues`],
+    ["issue view", `/?workspace=${workspace}&project=${project.id}&issue=${issue.key}`],
+    ["My work", `/?workspace=${workspace}&page=home`],
+    ["Inbox", `/?workspace=${workspace}&page=inbox`],
+    ["Approvals", `/?workspace=${workspace}&page=approvals`],
+    ["Agents", `/?workspace=${workspace}&page=agents`],
+    ["Dashboards", `/?workspace=${workspace}&page=dashboards`],
+    ["Settings › Members", `/?workspace=${workspace}&settings=members`],
+    ["Settings › a project", `/?workspace=${workspace}&settings=projects&item=${project.id}`],
+    ["Account", "/account"],
+  ];
+  for (const [name, address] of pages) {
+    await page.goto(address);
+    await expect(page.locator("#main-content").first(), name).toBeVisible();
+    await expect(page.locator("#main-content :is(h1, h2)").first(), name).toBeVisible();
+    // Drawn, not waiting: no outline of what comes is left on the page.
+    await expect(page.locator(".skeleton-line:visible, .load-outline:visible"), name).toHaveCount(0);
+    if (name === "issue view") await expect(page.locator(".issue-view .title-input")).toBeVisible();
+    const found = await filledButtons();
+    expect.soft(found.length, `${name} has at most one filled button, found: ${found.join(", ")}`).toBeLessThanOrEqual(1);
+  }
 });
 
 test("an empty workspace shows the way to a first issue, the step done counted", async () => {

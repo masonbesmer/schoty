@@ -1,9 +1,10 @@
 import type { components } from "@schoty/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
+import { announce } from "../announce.tsx";
 import { api, check, data } from "../api.ts";
 import { focusSoon } from "../focus.ts";
-import { Alert, CopyButton, fieldError, Form, FormError, val, type Action } from "../forms.tsx";
+import { Alert, CopyButton, fieldError, Form, FormError, TextAreaField, val, type Action } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { PageLoading } from "../loading.tsx";
@@ -17,6 +18,7 @@ import { formatDateTime } from "../time.ts";
 import { Popover } from "../Popover.tsx";
 import { TableScroll } from "../Table.tsx";
 import { FormActions } from "../Dialog.tsx";
+import { MoreMenu } from "../ux/Menu.tsx";
 import { SearchSelect } from "../ux/SearchSelect.tsx";
 
 type Connection = components["schemas"]["GitConnection"];
@@ -82,26 +84,30 @@ export function GitHub() {
           <td>{c.name}<br /><span className="muted">{c.baseUrl}</span></td>
           <td>{c.provider === "gitlab" ? "GitLab access token" : c.kind === "pat" ? "GitHub access token" : `GitHub App ${String(c.appId ?? "")}`}</td>
           <td className={c.lastError && !c.paused ? "danger" : undefined}>{health(c)}{c.branchCreation && <><br /><span className="muted">Creates branches as {c.branchTemplate}</span></>}</td>
-          <td>
-            <button className="quiet" disabled={action.busy} onClick={() => {
-              action.run(async () => {
-                data(await api.PATCH("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } }, body: { paused: !c.paused } }));
-                await refresh();
-              });
-            }}>{c.paused ? "Resume" : "Pause"}<span className="visually-hidden"> {c.name}</span></button>
-            {/* An inline form instead of a browser prompt, which could not show why a template was refused (A11-5). */}
+          <td><div className="row-actions">
+            {/* One action in view (its branches, an inline form instead of a browser prompt, which could not show why a template
+                was refused, A11-5); pausing and deleting behind "…", Delete last (Hick's law, serial position). */}
             <button id={`branches-${c.id}`} className="quiet" disabled={action.busy} aria-expanded={branching === c.id}
               onClick={() => { setBranching(branching === c.id ? undefined : c.id); }}>{c.branchCreation ? "Branches…" : "Allow branches…"}<span className="visually-hidden"> through {c.name}</span></button>
-            <button className="quiet danger" disabled={action.busy} onClick={() => {
-              ask({ title: `Delete ${c.name}?`, detail: "Its repositories and links are removed from Schoty. Nothing changes on the Git host.", action: "Delete" }, () => {
+            <MoreMenu label={`More actions for ${c.name}`} items={[
+              { label: c.paused ? "Resume" : "Pause", disabled: action.busy, run: () => {
                 action.run(async () => {
-                  check(await api.DELETE("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } } }));
+                  data(await api.PATCH("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } }, body: { paused: !c.paused } }));
                   await refresh();
-                  await client.invalidateQueries({ queryKey: key("project") });
+                  announce(c.paused ? `${c.name} is checked again.` : `${c.name} is paused: its repositories are not checked until you resume it.`);
                 });
-              });
-            }}>Delete<span className="visually-hidden"> {c.name}</span></button>
-          </td>
+              } },
+              { label: "Delete…", danger: true, disabled: action.busy, run: () => {
+                ask({ title: `Delete ${c.name}?`, detail: "Its repositories and links are removed from Schoty. Nothing changes on the Git host.", action: "Delete" }, () => {
+                  action.run(async () => {
+                    check(await api.DELETE("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } } }));
+                    await refresh();
+                    await client.invalidateQueries({ queryKey: key("project") });
+                  });
+                });
+              } },
+            ]} />
+          </div></td>
         </tr>)}</tbody>
       </table></TableScroll>}
       {(() => {
@@ -152,7 +158,7 @@ export function GitHub() {
           : <>
             <label className="field"><span>App ID</span><input name="appId" required inputMode="numeric" pattern="[0-9]+" /></label>
             <label className="field"><span>Installation ID</span><input name="installationId" required inputMode="numeric" pattern="[0-9]+" /></label>
-            <label className="field"><span>Private key (PEM)</span><textarea name="privateKey" required rows={4} spellCheck={false} /></label>
+            <TextAreaField label="Private key (PEM)" submit="creates the connection" name="privateKey" required rows={4} spellCheck={false} />
           </>}
         <label className="field"><span>{gitlab ? "API URL (self-managed GitLab only)" : "API URL (GitHub Enterprise Server only)"}</span><input name="baseUrl" type="url" aria-describedby="git-url-hint" /></label>
         <p id="git-url-hint" className="hint">{gitlab ? <>Leave empty for gitlab.com. A self-managed server is like <code>https://gitlab.example.com/api/v4</code>.</>

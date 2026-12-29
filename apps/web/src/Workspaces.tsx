@@ -13,6 +13,8 @@ import { formatDateTime } from "./time.ts";
 import { announce } from "./announce.tsx";
 import { FormActions } from "./Dialog.tsx";
 import { Button } from "./ux/Button.tsx";
+import { carryTo } from "./carried.ts";
+import { MoreMenu } from "./ux/Menu.tsx";
 import { SuccessState } from "./ux/Result.tsx";
 
 type Row = components["schemas"]["AdminWorkspacePage"]["items"][number];
@@ -166,23 +168,10 @@ export function AllWorkspaces({ onReady }: {
         <td><code>{row.slug}</code></td>
         <td><span>{row.deletedAt ? <><span className="chip-off">Deleted</span> <span className="muted">{formatDateTime(row.deletedAt)}
           {row.deletedByName ? ` by ${row.deletedByName}` : ""}</span></> : row.isMember ? "Active, you are a member" : "Active"}</span></td>
-        <td><div className="row-actions">{row.deletedAt ? <>
-          <button type="button" className="secondary" disabled={action.busy} onClick={() => {
-            act(async () => { check(await api.POST("/admin/workspaces/{workspace}/restore", path(row.id))); }, `${row.name} is restored. Its members have access again.`);
-          }}>Restore<span className="visually-hidden"> {row.name}</span></button>
-          <button type="button" className="quiet danger" disabled={action.busy} onClick={() => {
-            // Typing the name guards the one step that cannot be undone (A03-13, ADR 0104).
-            ask({ title: "Permanently delete this workspace?", detail: "All of its data, files and audit log are erased and cannot be restored.", action: "Delete permanently", typed: row.name }, () => {
-              act(async () => { check(await api.POST("/admin/workspaces/{workspace}/purge", path(row.id))); }, `${row.name} is permanently deleted.`);
-            });
-          }}>Delete permanently<span className="visually-hidden"> {row.name}</span></button></> : <>
-          {!row.isMember && <button type="button" className="secondary" disabled={action.busy} onClick={() => {
-            ask({ title: `Join ${row.name} as an owner?`, detail: "You can read and change everything in it. Its members see you in the member list, and its audit log records that you joined.", action: "Join as owner", tone: "primary" }, () => {
-              action.run(async () => { check(await api.POST("/admin/workspaces/{workspace}/join", path(row.id))); location.assign(`/?workspace=${row.id}`); });
-            });
-          }}>Join as owner<span className="visually-hidden"> of {row.name}</span></button>}
-          {/* Restorable here, so it happens at once with an Undo instead of a question (Tesler's law, Flow). */}
-          <button type="button" className="quiet danger" disabled={action.busy} onClick={() => {
+        {/* One action in view; the rest behind "…", the destructive one last (Hick's law, serial position). */}
+        <td><div className="row-actions">{(() => {
+          // Restorable here, so it happens at once with an Undo instead of a question (Tesler's law, Flow).
+          const remove = () => {
             setNotice("");
             action.run(async () => {
               check(await api.DELETE("/workspaces/{workspace}", path(row.id)));
@@ -195,8 +184,30 @@ export function AllWorkspaces({ onReady }: {
                 act(async () => { check(await api.POST("/admin/workspaces/{workspace}/restore", path(row.id))); }, `${row.name} is restored. Its members have access again.`);
               } });
             });
-          }}>Delete<span className="visually-hidden"> {row.name}</span></button>
-        </>}</div></td>
+          };
+          if (row.deletedAt) return <>
+            <button type="button" className="secondary" disabled={action.busy} onClick={() => {
+              act(async () => { check(await api.POST("/admin/workspaces/{workspace}/restore", path(row.id))); }, `${row.name} is restored. Its members have access again.`);
+            }}>Restore<span className="visually-hidden"> {row.name}</span></button>
+            <MoreMenu label={`More actions for ${row.name}`} items={[{ label: "Delete permanently…", danger: true, disabled: action.busy, run: () => {
+              // Typing the name guards the one step that cannot be undone (A03-13, ADR 0104).
+              ask({ title: "Permanently delete this workspace?", detail: "All of its data, files and audit log are erased and cannot be restored.", action: "Delete permanently", typed: row.name }, () => {
+                act(async () => { check(await api.POST("/admin/workspaces/{workspace}/purge", path(row.id))); }, `${row.name} is permanently deleted.`);
+              });
+            } }]} />
+          </>;
+          // A member's row has only Delete: that one action is in view.
+          if (row.isMember) return <button type="button" className="quiet danger" disabled={action.busy} onClick={remove}>Delete<span className="visually-hidden"> {row.name}</span></button>;
+          return <>
+            <button type="button" className="secondary" disabled={action.busy} onClick={() => {
+              ask({ title: `Join ${row.name} as an owner?`, detail: "You can read and change everything in it. Its members see you in the member list, and its audit log records that you joined.", action: "Join as owner", tone: "primary" }, () => {
+                // The page that opens says what came of it (peak-end rule): a toast there, not a bare page load.
+                action.run(async () => { check(await api.POST("/admin/workspaces/{workspace}/join", path(row.id))); location.assign(carryTo(`/?workspace=${row.id}`, "workspace-joined", row.name)); });
+              });
+            }}>Join as owner<span className="visually-hidden"> of {row.name}</span></button>
+            <MoreMenu label={`More actions for ${row.name}`} items={[{ label: "Delete", danger: true, disabled: action.busy, run: remove }]} />
+          </>;
+        })()}</div></td>
       </tr>)}</tbody>
     </table></TableScroll>}
   </section>;
@@ -212,7 +223,7 @@ export function DeleteWorkspace({ workspace, name }: { workspace: string; name: 
     <button className="secondary danger" disabled={action.busy} onClick={() => {
       // Not undone from here: only an instance administrator can restore it, so this one asks first, naming it (cognitive bias).
       ask({ title: `Delete ${name}?`, object: name, detail: "Everyone loses access at once, you included. Only an instance administrator can restore it.", action: "Delete workspace" }, () => {
-        action.run(async () => { check(await api.DELETE("/workspaces/{workspace}", { params: { path: { workspace } } })); location.assign("/"); });
+        action.run(async () => { check(await api.DELETE("/workspaces/{workspace}", { params: { path: { workspace } } })); location.assign(carryTo("/", "workspace-deleted", name)); });
       });
     }}>Delete workspace</button>
     <Alert>{action.error}</Alert>

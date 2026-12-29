@@ -21,6 +21,7 @@ import { InfoTip } from "../Tip.tsx";
 import { parseNumber } from "../ux/forgiving.ts";
 import { Notice } from "../ux/Notice.tsx";
 import { SearchSelect } from "../ux/SearchSelect.tsx";
+import { MoreMenu } from "../ux/Menu.tsx";
 
 /** The server setting behind private hosts, for the person who asks the operator. */
 const privateHosts = "Ask them to add the host to SCHOTY_AI_PRIVATE_HOSTS in the server’s settings.";
@@ -90,8 +91,9 @@ export function AIProviders() {
         <td>{p.enabled ? "Enabled" : "Disabled"}</td>
         <td className="actions">
           <button id={`edit-provider-${p.id}`} className="secondary" onClick={() => { setEditing((now) => typeof now === "object" && now.id === p.id ? now : p); focusSoon("provider-form-title"); }}>Edit<span className="visually-hidden"> {p.name}</span></button>
-          <button className="quiet danger" disabled={action.busy} onClick={(event) => {
-            const next = nextRow(event.currentTarget);
+          {/* One action in view, the destructive one behind "…" (Hick's law, serial position). */}
+          <MoreMenu label={`More actions for ${p.name}`} items={[{ label: "Delete…", danger: true, disabled: action.busy, run: () => {
+            const next = nextRow(document.getElementById(`edit-provider-${p.id}`) ?? undefined);
             ask({ title: `Delete the provider ${p.name}?`, detail: "Its key is deleted; usage records stay.", action: "Delete" }, () => {
               action.run(async () => {
                 check(await api.DELETE("/workspaces/{workspace}/model-providers/{provider}", { params: { path: { workspace, provider: p.id }, header: { "If-Match": versionTag(p.version) } } }));
@@ -100,7 +102,7 @@ export function AIProviders() {
                 focusSoon(next()?.id ?? "add-provider");
               });
             });
-          }}>Delete<span className="visually-hidden"> {p.name}</span></button>
+          } }]} />
         </td>
       </tr>)}</tbody>
     </table></TableScroll>}
@@ -270,8 +272,8 @@ export function Budgets() {
             {b.limitTokens !== undefined && `${b.limitTokens.toLocaleString()} tokens`}</td>
           <td className="actions">{editing !== b.id && <>
             <button id={`edit-budget-${b.id}`} className="secondary" onClick={() => { setEditing(b.id); focusSoon(`budget-limit-${b.id}`); }}>Edit<span className="visually-hidden"> {name}</span></button>
-            <button className="quiet danger" disabled={action.busy} onClick={(event) => {
-              const next = nextRow(event.currentTarget);
+            <MoreMenu label={`More actions for the ${name} budget`} items={[{ label: "Delete…", danger: true, disabled: action.busy, run: () => {
+              const next = nextRow(document.getElementById(`edit-budget-${b.id}`) ?? undefined);
               ask({ title: `Delete the ${name} budget?`, detail: "Requests are no longer checked against this limit. Usage records stay.", action: "Delete" }, () => {
                 action.run(async () => {
                   check(await api.DELETE("/workspaces/{workspace}/budgets/{budget}", { params: { path: { workspace, budget: b.id }, header: { "If-Match": versionTag(b.version) } } }));
@@ -279,7 +281,7 @@ export function Budgets() {
                   focusSoon(next()?.id ?? "budgets-title");
                 });
               });
-            }}>Delete<span className="visually-hidden"> {name}</span></button>
+            } }]} />
           </>}</td>
         </tr>
         {editing === b.id && <tr className="detail-row"><td colSpan={5}>

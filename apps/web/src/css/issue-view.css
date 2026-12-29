@@ -17,19 +17,19 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 
 /* Header: 56px, 0 16px, a faint line under it; close (32px), a 1×32 divider with 8px either side, the breadcrumb. */
 .issue-view .issue-head { min-height: calc(56 * var(--px)); padding: 0 calc(16 * var(--px)); gap: 0; box-shadow: inset 0 -1px var(--divider); }
-.issue-view .issue-head .crumbs { gap: calc(8 * var(--px)); font-size: var(--text-base); }
-.issue-view .issue-head .crumbs::before { margin-inline: calc(4 * var(--px)) calc(8 * var(--px)); block-size: calc(32 * var(--px)); }
+.issue-view .issue-head .crumbs { gap: var(--gap-inline); font-size: var(--text-base); }
+.issue-view .issue-head .crumbs::before { margin-inline: var(--space-1) var(--space-2); block-size: calc(32 * var(--px)); }
 .issue-view .issue-head .crumbs ol { gap: 0; color: var(--ink); }
 /* Every part of the path has the link's height from the first paint (44px on touch), and the path waits for the
    parent's key, so it is drawn once and does not move (R03-1). */
 .issue-view .issue-head .crumbs li { display: inline-flex; align-items: center; min-block-size: var(--hit); }
 .issue-view .issue-head .crumbs { min-block-size: var(--hit); }
-.issue-view .issue-head .crumbs li + li::before { content: "/"; margin-inline: calc(4 * var(--px)); color: var(--muted); }
-.issue-view .issue-head .crumbs li:nth-child(2)::before { content: "›"; margin-inline: calc(8 * var(--px)); color: var(--ink); }
+.issue-view .issue-head .crumbs li + li::before { content: "/"; margin-inline: var(--space-1); color: var(--muted); }
+.issue-view .issue-head .crumbs li:nth-child(2)::before { content: "›"; margin-inline: var(--space-2); color: var(--ink); }
 .issue-view .issue-head .crumbs a { gap: calc(6 * var(--px)); color: var(--ink); }
 .issue-view .issue-head .crumbs a .icon { color: var(--muted); }
 .issue-view .crumb-type { white-space: pre; color: var(--muted); }
-.issue-view .issue-tools { gap: calc(8 * var(--px)); }
+.issue-view .issue-tools { gap: var(--gap-inline); }
 .issue-view .issue-head :is(.icon-button, .menu-button) { inline-size: var(--target-lg); min-width: 0; min-height: var(--target-lg); }
 
 .issue-view .issue-body { display: grid; grid-template-columns: minmax(0, 1fr) calc(400 * var(--px)); grid-template-areas: none; gap: 0; min-height: 0; align-items: stretch; }
@@ -58,11 +58,11 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-body > .page-loading { position: absolute; z-index: 1; inset: 0 calc(400 * var(--px)) 0 0; min-block-size: 0; }
 .issue-view[data-aside="hidden"] .issue-body > .page-loading { inset-inline-end: 0; }
 /* A part that was not here when the issue was drawn (late.tsx) keeps one line of its own, whatever comes of it. */
-.part-late { display: flex; align-items: center; gap: calc(8 * var(--px)); min-block-size: var(--target); margin: 0; color: var(--muted); font-size: var(--text-md); }
+.part-late { display: flex; align-items: center; gap: var(--gap-inline); min-block-size: var(--target); margin: 0; color: var(--muted); font-size: var(--text-md); }
 /* Parent card: one 35px box (1px line, the control radius) of the parent (status icon, 8px, key, 8px, title) and the siblings,
    each 6px 12px with a 21px line; 24px under it. */
 .parent-card { display: inline-flex; justify-self: start; max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--text-base); line-height: calc(21 * var(--px)); }
-.parent-card-issue { display: flex; align-items: center; gap: calc(8 * var(--px)); flex: 1 1 auto; min-width: 0; min-block-size: var(--hit); padding: calc(6 * var(--px)) calc(12 * var(--px)); color: var(--ink); text-decoration: none; }
+.parent-card-issue { display: flex; align-items: center; gap: var(--gap-inline); flex: 1 1 auto; min-width: 0; min-block-size: var(--hit); padding: calc(6 * var(--px)) var(--space-3); color: var(--ink); text-decoration: none; }
 @media (hover: hover) { .parent-card-issue:hover { background: var(--hover); text-decoration: none; } }
 .parent-card-key { flex: none; color: var(--muted); }
 .parent-card-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -93,9 +93,9 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 
 /* Sections (attachments, references, agent runs, Git, plugins, activity) open with a 40px header: 14px/600 in the text
    colour over a hairline, so a section reads by weight rather than by size. */
-.issue-column > section > h3, .issue-view .activity-head h2 { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(40 * var(--px)); margin: 0;
+.issue-column > section > h3, .issue-view .activity-head h2 { display: flex; align-items: center; gap: var(--gap-inline); min-height: calc(40 * var(--px)); margin: 0;
   font-size: var(--text-base); font-weight: 600; color: var(--ink); }
-.issue-column > section > h3 { border-block-end: 1px solid var(--divider); margin-block-end: calc(12 * var(--px)); }
+.issue-column > section > h3 { border-block-end: 1px solid var(--divider); margin-block-end: var(--space-3); }
 /* Wide (the panel beside the column): the column reads as three bands, not an even list. The header (parent card,
    title, description and its insert row) is one tight group (16px, 10px); 36px separates the parts below it; Activity
    starts a further 16px down (52px). 920px wide, 40px above and 64px below. Narrow keeps the 24px stack. */
@@ -104,7 +104,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .issue-column > .parent-card { margin-block-end: calc(-20 * var(--px)); }
   .issue-column > .title-field + .description-field { margin-block-start: calc(-26 * var(--px)); }
   .issue-column > .description-field .insert-row { margin-block-start: 0; }
-  .issue-column > .activity { margin-block-start: calc(16 * var(--px)); }
+  .issue-column > .activity { margin-block-start: var(--space-5); }
 }
 
 /* Properties panel: the whole column, a 1px line before it, 12px space on top, rows 16px 32px inside: a 128px label,
@@ -113,7 +113,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
    panel scrolls; plain auto rows were squeezed to the rows' 36px minimum once the panel overflowed. */
 .issue-view .issue-aside { grid-auto-rows: max-content; grid-area: auto; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(2 * var(--px)) calc(32 * var(--px)) calc(32 * var(--px));
   border-inline-start: 1px solid var(--divider); }
-.issue-view .issue-aside .prop { grid-template-columns: calc(128 * var(--px)) minmax(0, calc(192 * var(--px))); column-gap: calc(16 * var(--px)); min-height: calc(36 * var(--px)); }
+.issue-view .issue-aside .prop { grid-template-columns: calc(128 * var(--px)) minmax(0, calc(192 * var(--px))); column-gap: var(--space-5); min-height: calc(36 * var(--px)); }
 /* A value taller than one line (a long text field, many labels) keeps its label level with its first line (R03-3): label
    and value share one line height (--value-line) and each pads to centre one such line in the value's box (--value, 32px;
    40px on touch), so their first lines stand on the same pixel however many lines follow. */
@@ -135,7 +135,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-view .issue-aside .prop > .prop-value:focus-visible { outline-offset: -2px; }
 /* The panel is a Tab stop only where it scrolls and has no control (IssueProperties.tsx); it is cut at its own edge. */
 .issue-view .issue-aside:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.issue-view .issue-aside .prop-divider { margin: calc(12 * var(--px)) calc(-32 * var(--px)); }
+.issue-view .issue-aside .prop-divider { margin: var(--space-3) calc(-32 * var(--px)); }
 .issue-view .issue-aside .prop-row > .blocked { margin-inline-start: calc(156 * var(--px)); }
 /* The panel sits one step back from the page on the lane colour, so the view has two planes: the work in the main
    column, its facts beside it. Values keep the hover shade; unset values are faint, so set values read first. */
@@ -171,13 +171,13 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
    is for assistive technology only. Save and Discard stay at its bottom edge while the form scrolls (R03c-21). */
 .popover.fields-pop { --px: calc(1rem / 14); padding: 0; scroll-padding-block: calc(12 * var(--px)) calc(64 * var(--px)); }
 .prop-fields > fieldset { gap: 0; }
-.prop-fields .custom-fields { gap: calc(12 * var(--px)); padding: calc(16 * var(--px)); border: 0; }
+.prop-fields .custom-fields { gap: var(--space-3); padding: var(--space-5); border: 0; }
 .prop-fields .custom-fields > legend { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .prop-fields .checks { padding: 0; border: 0; }
 .prop-fields .checks > legend { padding: 0; }
 .prop-fields .check input { margin-inline-start: 0; }
 .prop-fields :is(input:not([type="checkbox"]), select) { min-block-size: var(--target-lg); }
-.prop-fields-foot { position: sticky; inset-block-end: 0; z-index: 1; padding: calc(10 * var(--px)) calc(16 * var(--px)); background: var(--overlay-bg); border-block-start: 1px solid var(--line); }
+.prop-fields-foot { position: sticky; inset-block-end: 0; z-index: 1; padding: calc(10 * var(--px)) var(--space-5); background: var(--overlay-bg); border-block-start: 1px solid var(--line); }
 .prop-fields-foot > .actions { margin: 0; }
 .prop-fields-foot > .actions > button { min-block-size: var(--target-lg); }
 
@@ -203,10 +203,10 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
    title cut at the line's end (ADR 0196), × at the row's end. */
 /* Beside its label a title would have some 75px in the panel, so the list takes a line of its own, the panel's whole width,
    under the label; it stands beside the label where there is room for both (the panel below the issue on a wide screen). */
-.issue-view .issue-aside .relation-prop { display: flex; flex-wrap: wrap; column-gap: calc(16 * var(--px)); }
+.issue-view .issue-aside .relation-prop { display: flex; flex-wrap: wrap; column-gap: var(--space-5); }
 .relation-prop > .prop-label { flex: 0 0 calc(128 * var(--px)); }
 .relation-prop > .relation-list { flex: 1 1 min(24rem, 100%); }
-.relation-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(4 * var(--px)); min-width: 0; margin: 0; padding: 0; list-style: none; }
+.relation-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); min-width: 0; margin: 0; padding: 0; list-style: none; }
 .relation-list li { display: flex; align-items: center; min-height: calc(32 * var(--px)); padding-inline-start: calc(12 * var(--px) + 1px);
   border-radius: var(--radius-sm); }
 /* A relation tag: one box of icon, key, title and × (4px radius), shaded on hover. */
@@ -224,17 +224,17 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .status-popup { display: grid; }
 .status-popup, .status-popup > div { max-height: inherit; }
 .status-popup .select-popup, .issue-aside .status-popup .select-popup { width: calc(280 * var(--px)); }
-.fill-fields { width: calc(280 * var(--px)); max-width: 100%; max-height: inherit; overflow-y: auto; box-sizing: border-box; padding: calc(12 * var(--px)) calc(16 * var(--px)); }
+.fill-fields { width: calc(280 * var(--px)); max-width: 100%; max-height: inherit; overflow-y: auto; box-sizing: border-box; padding: var(--space-3) var(--space-5); }
 .dialog .fill-fields { width: auto; padding: 0; }
 .fill-fields .actions { margin-block: 0; }
 /* One width whatever is in it: a message under the list wraps instead of widening the popup and moving it (R03-11). */
 .status-popup:not(.dialog *) { inline-size: calc(280 * var(--px)); max-inline-size: 100%; }
 /* The condition over the list: the blocked mark and words in their own colour, then the changes it holds back, each off
    until the box is ticked. */
-.status-blockers { padding: calc(12 * var(--px)) calc(16 * var(--px)) calc(4 * var(--px)); font-size: var(--text-md); }
+.status-blockers { padding: var(--space-3) var(--space-5) var(--space-1); font-size: var(--text-md); }
 :is(.status-blockers, .transitions) > .check { align-items: flex-start; }
-.check > span > .icon { margin-inline-end: calc(4 * var(--px)); vertical-align: -.2em; color: var(--danger); }
-.status-popup > .notice { margin: 0 calc(8 * var(--px)) calc(8 * var(--px)); }
+.check > span > .icon { margin-inline-end: var(--space-1); vertical-align: -.2em; color: var(--danger); }
+.status-popup > .notice { margin: 0 var(--space-2) var(--space-2); }
 /* Labels with none set: a rounded "Add label" button (13px as the other values, a pill, sized to its text). */
 .issue-view .issue-aside .prop.pill .prop-value { justify-self: start; padding: 0 calc(10 * var(--px)) 0 calc(8 * var(--px)); font-size: var(--text-md); border-radius: 999px; }
 
@@ -259,7 +259,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   /* The card fills the width between the column's margins; at 100% it stuck out past the phone's edge by them. */
   .issue-main > .issue-column > .parent-card { display: flex; justify-self: stretch; max-width: none; }
   .issue-main > .issue-column > :is(.presence, .parent-card, .title-field, .description-field) { order: 0; }
-  .issue-view .issue-body > .issue-aside { order: 1; padding: calc(4 * var(--px)) calc(24 * var(--px)); border-block: 1px solid var(--divider); }
+  .issue-view .issue-body > .issue-aside { order: 1; padding: var(--space-1) calc(24 * var(--px)); border-block: 1px solid var(--divider); }
   .issue-view .issue-body > .issue-aside .prop-divider { margin-inline: calc(-24 * var(--px)); }
   /* While the issue loads there is nothing to reserve a band for. */
   .issue-view .issue-body > .issue-aside:empty { display: none; }
@@ -290,22 +290,22 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 }
 @media (max-width: 30rem) {
   .issue-view .crumb-type { display: none; }
-  .issue-view .issue-head .crumbs { gap: calc(4 * var(--px)); }
-  .issue-view .issue-head .crumbs::before { margin-inline: 0 calc(4 * var(--px)); }
-  .issue-view .issue-head .crumbs li:nth-child(2)::before { margin-inline: calc(4 * var(--px)); }
+  .issue-view .issue-head .crumbs { gap: var(--space-1); }
+  .issue-view .issue-head .crumbs::before { margin-inline: 0 var(--space-1); }
+  .issue-view .issue-head .crumbs li:nth-child(2)::before { margin-inline: var(--space-1); }
   /* Beside a parent there is no room for the project's name: its icon stays the link, and keeps the name for assistive tech. */
   .issue-view .crumbs ol:has(> .crumb-parent) .crumb-project { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); }
   /* The icon alone is 16px wide: a tap beside it, up to the divider and the parent's key, is on it too (R09a-4). */
   .issue-view .crumbs ol:has(> .crumb-parent) li:first-child a { position: relative; }
   .issue-view .crumbs ol:has(> .crumb-parent) li:first-child a::after { content: ""; position: absolute; inset-block: 0; inset-inline: calc(-9 * var(--px)) calc(-17 * var(--px)); }
 }
-@media (max-width: 24rem) { .issue-view .issue-head { padding-inline: calc(8 * var(--px)); } }
+@media (max-width: 24rem) { .issue-view .issue-head { padding-inline: var(--space-2); } }
 /* The narrowest phones: the project is its icon in the path, and the properties' names give way to their values. There the
    parent leaves the path too; the card under the header has it. */
 @media (max-width: 23rem) { .issue-view .issue-head .crumbs .crumb-parent { display: none; } }
 @media (max-width: 23rem) {
   .issue-view .crumbs .crumb-project { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); }
-  .issue-view .issue-body > .issue-aside .prop { grid-template-columns: calc(88 * var(--px)) minmax(0, 1fr); column-gap: calc(4 * var(--px)); }
+  .issue-view .issue-body > .issue-aside .prop { grid-template-columns: calc(88 * var(--px)) minmax(0, 1fr); column-gap: var(--space-1); }
 }
 @media (pointer: coarse) {
   .parent-card .siblings button, .relation-remove { min-height: var(--target); inline-size: var(--target); }
@@ -323,13 +323,13 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* ---------- Laws of UX (issue view) ---------- */
 /* Chunking, common region: every part of the column is a titled section with one header look (14px/600 over a hairline),
    its tools at the end of that header (proximity). */
-.issue-column > .ux-section > .ux-section-head { align-items: center; min-height: calc(40 * var(--px)); margin: 0 0 calc(12 * var(--px)); border-block-end: 1px solid var(--divider); }
-.issue-column > .ux-section > .ux-section-head h2 { display: flex; align-items: center; gap: calc(8 * var(--px)); font-size: var(--text-base); font-weight: 600; color: var(--ink); }
+.issue-column > .ux-section > .ux-section-head { align-items: center; min-height: calc(40 * var(--px)); margin: 0 0 var(--space-3); border-block-end: 1px solid var(--divider); }
+.issue-column > .ux-section > .ux-section-head h2 { display: flex; align-items: center; gap: var(--gap-inline); font-size: var(--text-base); font-weight: 600; color: var(--ink); }
 .issue-column > .ux-section + .ux-section { margin-block-start: 0; }
 .section-count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 /* The description is the column's first section: its head names it and says how the text stands, without a rule over the
    text that reads as part of the title. */
-.issue-column > .description-field > .ux-section-head { min-height: var(--target); margin-block-end: calc(4 * var(--px)); border: 0; }
+.issue-column > .description-field > .ux-section-head { min-height: var(--target); margin-block-end: var(--space-1); border: 0; }
 .issue-column > .description-field > .ux-section-head h2 { font-size: var(--text-sm); color: var(--muted); }
 .issue-column > .title-field + .description-field { margin-block-start: calc(-12 * var(--px)); }
 .description-field .save-state { display: inline-flex; align-items: center; min-block-size: var(--target); margin: 0; font-size: var(--text-sm); }
@@ -337,7 +337,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 @container (min-width: 60rem) { .issue-column > .title-field + .description-field { margin-block-start: calc(-26 * var(--px)); } }
 
 /* Working memory: once the title has scrolled away the header names the issue beside its key. */
-.issue-view .crumb-title { display: none; min-inline-size: 0; max-inline-size: 40ch; margin-inline-start: calc(8 * var(--px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.issue-view .crumb-title { display: none; min-inline-size: 0; max-inline-size: 40ch; margin-inline-start: var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .issue-view[data-title-away] .crumb-title { display: inline; }
 .issue-view .issue-head .crumbs li[aria-current="page"] { min-inline-size: 0; }
 @media (max-width: 45em) { .issue-view .crumb-title { display: none !important; } }
@@ -367,7 +367,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-view[data-aside="hidden"] .issue-body > .issue-skeleton { inset-inline-end: 0; }
 .issue-skeleton-column { display: grid; gap: calc(24 * var(--px)); width: min(calc(864 * var(--px)), 100% - calc(48 * var(--px))); margin-inline: auto; padding-block: calc(32 * var(--px)); }
 .issue-skeleton-title { display: block; inline-size: 60%; block-size: calc(28 * var(--px)); animation: loading-in var(--fast) var(--ease) var(--wait-delay) both; }
-.issue-body[data-settling] > .issue-aside > .issue-skeleton-aside { visibility: visible; padding-block-start: calc(16 * var(--px)); }
+.issue-body[data-settling] > .issue-aside > .issue-skeleton-aside { visibility: visible; padding-block-start: var(--space-5); }
 @media (prefers-reduced-motion: reduce) { .issue-skeleton-title { animation: loading-in 1ms step-end var(--wait-delay) both !important; } }
 
 /* Fitts: the sibling arrows of the parent card are full targets (they were 24px). */
@@ -375,8 +375,8 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 
 /* Chunking, Miller, Occam: the properties come in labelled groups, apart by space instead of rules. */
 .issue-view .issue-aside .prop-group { margin: 0; }
-.issue-view .issue-aside .prop-group + .prop-group, .issue-view .issue-aside .prop-group + .prop-more, .issue-view .issue-aside .prop-more + .prop-group { margin-block-start: calc(16 * var(--px)); }
-.issue-view .issue-aside .prop-group > .ux-section-head { margin: calc(12 * var(--px)) 0 calc(4 * var(--px)); }
+.issue-view .issue-aside .prop-group + .prop-group, .issue-view .issue-aside .prop-group + .prop-more, .issue-view .issue-aside .prop-more + .prop-group { margin-block-start: var(--space-5); }
+.issue-view .issue-aside .prop-group > .ux-section-head { margin: var(--space-3) 0 var(--space-1); }
 .issue-view .issue-aside .prop-group > .ux-section-head h3 { font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
 .issue-view .issue-aside .prop-group > .ux-section-body { display: grid; grid-auto-rows: max-content; }
 /* "Show 4 more details": a full-width quiet summary row that says how many rows it holds (Zeigarnik, Hick). */
@@ -386,7 +386,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-view .issue-aside .relations > .ux-section-body { display: grid; }
 
 /* Cognitive bias, similarity: every CI or check outcome is one tag of the same shape; a failure as plain as a pass. */
-.ci-outcome { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); padding: 0 calc(6 * var(--px)); border-radius: var(--radius-sm); font-weight: 500; }
+.ci-outcome { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 calc(6 * var(--px)); border-radius: var(--radius-sm); font-weight: 500; }
 .ci-outcome .ci-mark { font-weight: 700; }
 .ci-success { background: var(--success-subtle); color: var(--success); }
 .ci-failure { background: var(--danger-subtle); color: var(--danger); }
@@ -413,17 +413,17 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
    for it, so a row's 128px label and its value still fit. */
 .issue-view .issue-aside { padding-inline: calc(20 * var(--px)); }
 /* 12px inside: the rows' hover shade reaches 12px past them, to the card's edge and no further. */
-.issue-view .issue-aside .prop-group { padding: var(--space-1) calc(12 * var(--px)) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
+.issue-view .issue-aside .prop-group { padding: var(--space-1) var(--space-3) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
 .issue-view .issue-aside .prop-group > .ux-section-head { min-block-size: var(--target); align-items: center; margin: 0; }
 .issue-view .issue-aside .prop-group > .ux-section-head h3 { margin: 0; font-size: var(--text-md); font-weight: 600; color: var(--ink); }
 .issue-view .issue-aside .prop-group + .prop-group, .issue-view .issue-aside .prop-group + .prop-more, .issue-view .issue-aside .prop-more + .prop-group { margin-block-start: var(--gap-field); }
 .issue-view .issue-aside > :first-child { margin-block-start: var(--space-4); }
-.issue-view .issue-aside > .prop-more { padding-inline: calc(12 * var(--px)); }
+.issue-view .issue-aside > .prop-more { padding-inline: var(--space-3); }
 .issue-view .issue-aside .prop { grid-template-columns: calc(120 * var(--px)) minmax(0, 1fr); }
 .issue-view .issue-aside .relation-prop > .prop-label { flex-basis: calc(120 * var(--px)); }
 .issue-view .issue-aside .prop-row > .blocked { margin-inline-start: calc(136 * var(--px)); }
-@container (max-width: 59.99rem) { .issue-view .issue-body > .issue-aside { padding: calc(16 * var(--px)) calc(24 * var(--px)); } .issue-view .issue-body > .issue-aside > :first-child { margin-block-start: 0; } }
-@media (max-width: 23rem) { .issue-view .issue-body > .issue-aside { padding-inline: calc(12 * var(--px)); } }
+@container (max-width: 59.99rem) { .issue-view .issue-body > .issue-aside { padding: var(--space-5) calc(24 * var(--px)); } .issue-view .issue-body > .issue-aside > :first-child { margin-block-start: 0; } }
+@media (max-width: 23rem) { .issue-view .issue-body > .issue-aside { padding-inline: var(--space-3); } }
 
 /* Von Restorff: while a form inside the view with its own filled submit (link a pull request, create a branch) has the focus,
    that submit is the one fill on screen and the next step steps down to the outlined look until focus leaves the form. */

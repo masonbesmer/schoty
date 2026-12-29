@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { Conflict } from "./Conflict.tsx";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, check, data, versionTag } from "./api.ts";
-import { Alert, CopyButton, Form, FormError, val } from "./forms.tsx";
+import { Alert, CopyButton, Form, FormError, TextAreaField, val } from "./forms.tsx";
 import { useKey, useMilestones, useProjectTypes, useRefresh, useScope, workflowStatus, type Project } from "./issues.ts";
 import { MarkDone } from "./Transitions.tsx";
 import { useAdminAction } from "./admin/common.tsx";
@@ -22,6 +22,7 @@ import { href, navigate, type Route } from "./route.ts";
 import { Loading } from "./loading.tsx";
 import { SkeletonList } from "./ux/Skeleton.tsx";
 import { Marker } from "./ux/Marker.tsx";
+import { Bar } from "./ux/Progress.tsx";
 import { MoreMenu } from "./ux/Menu.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { EmptyState } from "./EmptyState.tsx";
@@ -90,8 +91,8 @@ function MilestoneForm({ project, milestone: opened, onClose, onSaved }: { proje
         <label className="field"><span>Target date</span><input name="targetDate" type="text" data-normalise="date" autoComplete="off" spellCheck={false} placeholder="e.g. 12/31 or +6w" defaultValue={milestone?.targetDate} /></label>
       </div>
       <p className="hint">Dates as 2026-12-31, 12/31, next fri or +6w; up to {formatDay(MAX_DAY)}.</p>
-      <label className="field"><span>Description</span><textarea name="description" rows={3} maxLength={5000} defaultValue={milestone?.description} /></label>
-      <ReleaseNotesField value={milestone?.releaseNotes} />
+      <TextAreaField label="Description" submit={milestone ? "saves the milestone" : "creates the milestone"} name="description" rows={3} maxLength={5000} defaultValue={milestone?.description} />
+      <ReleaseNotesField value={milestone?.releaseNotes} submit={milestone ? "saves the milestone" : "creates the milestone"} />
       <FormError />
       {theirs && <Conflict what="This milestone" onLoad={() => { setMilestone(theirs); setTheirs(undefined); void refresh(); }}
         onOverwrite={() => { const form = document.getElementById(id); setTheirs(undefined); if (form instanceof HTMLFormElement) save(new FormData(form), theirs.version); }} />}
@@ -101,11 +102,8 @@ function MilestoneForm({ project, milestone: opened, onClose, onSaved }: { proje
 }
 
 /** The release-notes introduction (ADR 0106): Markdown placed as written at the top of the generated notes. */
-const ReleaseNotesField = ({ value }: { value: string | undefined }) => <label className="field">
-  <span>Release notes introduction (optional, Markdown)</span>
-  <textarea name="releaseNotes" rows={4} maxLength={10000} defaultValue={value} aria-describedby="release-notes-hint" />
-  <span id="release-notes-hint" className="hint">Shown at the top of the release notes, above the issues.</span>
-</label>;
+const ReleaseNotesField = ({ value, submit }: { value: string | undefined; submit: string }) => <TextAreaField label="Release notes introduction (optional, Markdown)"
+  submit={submit} hint="Shown at the top of the release notes, above the issues." name="releaseNotes" rows={4} maxLength={10000} defaultValue={value} />;
 
 /**
  * Issues of the milestone whose sub-issues are all done while they are still open (QA A17-7), such as an epic nobody
@@ -165,7 +163,7 @@ function ReleaseForm({ project, milestone, onClose }: { project: Project; milest
       {open > 0 && <p className="notice">{open === 1 ? "1 issue is not done. It stays in the milestone and is listed" : `${String(open)} issues are not done. They stay in the milestone and are listed`} as not included.</p>}
       <FinishedParents project={project} milestone={milestone} />
       <label className="field"><span>Release name (optional, for example a version)</span><input name="releaseName" maxLength={100} data-autofocus /></label>
-      <ReleaseNotesField value={milestone.releaseNotes} />
+      <ReleaseNotesField value={milestone.releaseNotes} submit="releases the milestone" />
       <FormError />
       <p className="hint">Releasing closes the milestone. You can reopen it from Released and closed.</p>
       <DialogActions><button type="submit">Release</button></DialogActions>
@@ -248,7 +246,7 @@ export function Milestones({ project, page = false }: { project: Project; page?:
     const { done, canceled, total } = m.progress;
     const live = m.state === "open" && !m.releasedAt;
     const when = live ? schedule(m, now) : undefined;
-    const share = (count: number) => total > 0 ? `${String(count / total * 100)}%` : "0%";
+    const shareOf = (count: number) => total > 0 ? count / total * 100 : 0;
     return <li key={m.id} data-milestone={m.id} className={live ? "milestone-row" : "milestone-row finished"}
       aria-label={fullName(m)}>
       <div className="milestone-head">
@@ -265,15 +263,10 @@ export function Milestones({ project, page = false }: { project: Project; page?:
       <div className="milestone-progress">
         {/* How far it is (goal-gradient effect): done and canceled issues out of all, as a bar with its values, and in words beside it. */}
         {/* An empty milestone has no range to report (0 of 0): its bar is drawn only, and the words beside it say "No issues" (BUG-08). */}
-        <div className="milestone-track" {...total > 0 ? { role: "progressbar", "aria-label": `Progress of ${m.releaseName ?? m.name}`, "aria-valuemin": 0, "aria-valuemax": total,
-          "aria-valuenow": done + canceled, "aria-valuetext": `${String(done)} of ${String(total)} done${canceled > 0 ? `, ${String(canceled)} canceled` : ""}${when ? `; ${when.text}` : ""}` }
-          : { "aria-hidden": true }}>
-          <span className="milestone-parts">
-            <span className="milestone-done" style={{ inlineSize: share(done) }} />
-            <span className="milestone-canceled" style={{ inlineSize: share(canceled) }} />
-          </span>
-          {when?.at !== undefined && <span className="milestone-today" style={{ insetInlineStart: `${String(Math.min(100, Math.max(0, when.at)))}%` }} />}
-        </div>
+        {/* The shared bar drawing (ux/Progress.tsx `Bar`, law of similarity): done, then canceled faded, and today's marker on it. */}
+        <Bar className="milestone-track" label={total > 0 ? `Progress of ${m.releaseName ?? m.name}` : undefined} max={total} now={done + canceled}
+          valueText={`${String(done)} of ${String(total)} done${canceled > 0 ? `, ${String(canceled)} canceled` : ""}${when ? `; ${when.text}` : ""}`}
+          complete={total > 0 && done + canceled === total} parts={[{ share: shareOf(done) }, { share: shareOf(canceled), faded: true }]} marker={when?.at} />
         <p><span>{total === 0 ? "No issues" : `${String(done)} of ${String(total)} done`}{canceled > 0 && `, ${String(canceled)} canceled`}</span>
           {when && <span className={when.late ? "milestone-left late" : "milestone-left"}>{when.late && <NavIcon name="clock" />}{when.text}</span>}</p>
       </div>

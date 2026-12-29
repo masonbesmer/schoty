@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, post } from "./helpers.ts";
+import { base, login, post, rowAction } from "./helpers.ts";
 
 // v0.4 journeys (docs/16-v0.4.md). Runs after the v0.3 journeys.
 test.describe.configure({ mode: "serial" });
@@ -60,7 +60,7 @@ test("create a service identity and a token shown once (V4-1, C01)", async ({ pa
   await expect(tokens.getByRole("table", { name: "Tokens of Build bot" })).toContainText("issues:read token");
 
   // Disabling the identity revokes the token.
-  await settings.getByRole("button", { name: "Disable Build bot" }).click();
+  await rowAction(settings, "Build bot", "Disable…");
   await page.getByRole("dialog").getByRole("button", { name: "Disable", exact: true }).click();
   await expect(settings.getByRole("row", { name: /Build bot/u })).toContainText("Disabled");
   expect((await page.request.get(`/api/v4/workspaces/${workspace}`, auth)).status()).toBe(401);

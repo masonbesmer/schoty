@@ -1,7 +1,7 @@
 import { defaultStatusColor, NavIcon } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { api, data, requestKey, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
 import { Alert, CountInput, Form, FormError, val } from "../forms.tsx";
@@ -19,7 +19,7 @@ import { draftProblems, newStatusId } from "./workflowDraft.ts";
 import { Forbidden, roleLabel, SaveBar, useAdminAction } from "./common.tsx";
 import { Marker } from "../ux/Marker.tsx";
 import { Steps } from "../ux/Progress.tsx";
-import { useFields, useWorkflows } from "./Config.tsx";
+import { useFields, useIssueTypes, useWorkflows } from "./Config.tsx";
 import { stillLoading, useFirstLoad } from "./firstLoad.ts";
 import { counted, issueCount } from "../naming.ts";
 import { Loading, PageLoading } from "../loading.tsx";
@@ -318,9 +318,10 @@ function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
       <h3>Statuses</h3>
       <TableScroll label="Draft statuses" actions cards><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Initial</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-        <tbody>{def.statuses.map((status) => <tr key={status.id}>
-          <td><input aria-label={`Name of status ${status.id}`} value={status.name} required maxLength={100}
-            onChange={(event) => { setStatus(status.id, { name: event.target.value }); }} /> <code className="muted">{status.id}</code></td>
+        {/* People see statuses by name and place; the ids the API and imports use are under "Technical details" (cognitive load). */}
+        <tbody>{def.statuses.map((status, index) => <tr key={status.id}>
+          <td><input aria-label={`Name of status ${String(index + 1)}`} value={status.name} required maxLength={100}
+            onChange={(event) => { setStatus(status.id, { name: event.target.value }); }} /></td>
           <td><select aria-label={`Category of ${status.name}`} value={status.category}
             onChange={(event) => {
               const category = event.target.value as Status["category"];
@@ -334,6 +335,10 @@ function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
           <td>{def.statuses.length > 1 && <button type="button" className="quiet danger" onClick={() => { removeStatus(status.id); }}>Remove<span className="visually-hidden"> {status.name}</span></button>}</td>
         </tr>)}</tbody>
       </table></TableScroll>
+      <details className="folded"><summary><NavIcon name="expand" />Technical details</summary>
+        <p className="hint">The ids the API, imports and exports use for these statuses. An id is set when the status is added and never changes.</p>
+        <dl className="facts status-ids">{def.statuses.map((status) => <Fragment key={status.id}><dt>{status.name || "Unnamed status"}</dt><dd><code>{status.id}</code></dd></Fragment>)}</dl>
+      </details>
       <div className="inline-form">
         <label className="field"><span>New status</span><input value={newStatus} maxLength={100} onChange={(event) => { setNewStatus(event.target.value); }} /></label>
         <button type="button" className="secondary" disabled={!statusId} onClick={() => {
@@ -362,6 +367,7 @@ function Publication({ workflow, statuses, live, dirty, onPreview, onPublished }
 }) {
   const { workspace, projects } = useScope();
   const fields = useFields();
+  const types = useIssueTypes();
   const fieldNames = (ids: string[]) => ids.map((id) => fields.data?.find((item) => item.id === id)?.definition.name ?? "an unknown field").join(", ");
   // A removed status is not in the draft any more; the live version names it.
   const nameOf = (status: string) => live.find((item) => item.id === status)?.name ?? status;
@@ -423,7 +429,7 @@ function Publication({ workflow, statuses, live, dirty, onPreview, onPublished }
         <p>{preview.incompatibleBindings.length === 1 ? "This project type doesn’t" : `These ${String(preview.incompatibleBindings.length)} project types don’t`} use
           every field these rules read ({fieldNames(ruleFields(workflow.draft))}):</p>
         <ul>{preview.incompatibleBindings.map((binding) => <li key={`${binding.projectId}:${binding.type}`}>
-          {projects.find((item) => item.id === binding.projectId)?.name ?? "A project you can’t see"}, type <code>{binding.type}</code></li>)}</ul>
+          {projects.find((item) => item.id === binding.projectId)?.name ?? "A project you can’t see"}, type {types.data?.find((item) => item.key === binding.type)?.settings.name ?? binding.type}</li>)}</ul>
         <p>Use the fields on these types in <ProjectsLink />, or change the rules.</p>
       </div>}
       {preview.changedRequiredFields.length > 0 && <p className="muted">Required-field rules change for {fieldNames(preview.changedRequiredFields)}.</p>}

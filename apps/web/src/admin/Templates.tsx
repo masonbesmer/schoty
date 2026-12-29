@@ -9,6 +9,7 @@ import { announce } from "../announce.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { counted } from "../naming.ts";
 import { FieldGroup } from "../ux/Layout.tsx";
+import { MoreMenu } from "../ux/Menu.tsx";
 import { SearchSelect } from "../ux/SearchSelect.tsx";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { priorities, priorityLabel, textDoc, useAssignable, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type IssueTemplate, type Project } from "../issues.ts";
@@ -113,13 +114,13 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
         </div>
         <div className="field"><span>Description</span>
           <Suspense fallback={<Loading shape="editor">Loading editor…</Loading>}>
-            <DescriptionEditor doc={template?.description ?? textDoc("")} label="Description" onChange={describe} />
+            <DescriptionEditor doc={template?.description ?? textDoc("")} label="Description" onChange={describe} submit={template ? "saves the template" : "creates the template"} />
           </Suspense>
         </div>
       </FieldGroup>
       <details className="folded" open={(template?.customFields ?? []).length > 0 || undefined}>
         <summary>Custom field values</summary>
-        <FieldInputs project={project.id} config={config} current={stored} edits={fieldEdits} onChange={touch(setFieldEdits)} optional />
+        <FieldInputs project={project.id} config={config} current={stored} edits={fieldEdits} onChange={touch(setFieldEdits)} optional submit={template ? "saves the template" : "creates the template"} />
       </details>
       <FormError />
       <DialogActions><button type="submit">{template ? "Save template" : "Create template"}</button></DialogActions>
@@ -147,8 +148,9 @@ export function Templates({ project }: { project: Project }) {
       A template prefills new issues, and recurring issues are made from one.</EmptyState>}
     {templates.data && templates.data.length > 0 && <ul className="records">{templates.data.map((t) => <li key={t.id} className="trash-row">
       <span>{t.name}</span>
+      {/* One action in view, Delete behind "…" (Hick's law, serial position). */}
       {configure && <span className="actions row-actions"><button className="quiet" onClick={() => { setEditing(t); }}>Edit<span className="visually-hidden"> {t.name}</span></button>
-      <button className="quiet danger" disabled={action.busy} onClick={() => {
+      <MoreMenu label={`More actions for ${t.name}`} items={[{ label: "Delete…", danger: true, disabled: action.busy, run: () => {
         action.run(async () => {
           // There is no way back from deleting a template, so it asks, and says which recurring issues stop with it (cognitive bias).
           const rules = (await pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/recurrences", {
@@ -166,7 +168,7 @@ export function Templates({ project }: { project: Project }) {
             });
           });
         });
-      }}>Delete<span className="visually-hidden"> {t.name}</span></button></span>}
+      } }]} /></span>}
     </li>)}</ul>}
     <Alert>{action.error}</Alert>
     {configure && templates.data && templates.data.length > 0 && <button className="secondary" onClick={() => { setEditing("new"); }}>New template</button>}

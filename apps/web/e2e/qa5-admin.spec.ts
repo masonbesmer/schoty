@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, confirmIfAsked, login } from "./helpers.ts";
+import { base, confirmIfAsked, login, rowAction } from "./helpers.ts";
 
 // Pre-release QA of f275947, fix agent admin (ADR 0180): the account page, invitations and leaving, the audit log, people and
 // workspaces of the instance, plugin refusals and notification settings.
@@ -257,7 +257,7 @@ test("P21-014, P21-017: deleting, restoring and permanently deleting a workspace
   await row.getByRole("button", { name: `Restore ${doomed}` }).click();
   await expect(region.getByRole("status")).toContainText(`${doomed} is restored.`);
   await row.getByRole("button", { name: `Delete ${doomed}` }).click();
-  await row.getByRole("button", { name: `Delete permanently ${doomed}` }).click();
+  await rowAction(row, doomed, "Delete permanently…");
   await owner.getByRole("dialog").getByRole("textbox").fill(doomed);
   await owner.getByRole("dialog").getByRole("button", { name: "Delete permanently" }).click();
   await expect(row).toHaveCount(0);

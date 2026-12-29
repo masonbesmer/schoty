@@ -9,6 +9,7 @@ import { useKey, useScope } from "./issues.ts";
 import { navigate } from "./route.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { askToLeave } from "./Workspaces.tsx";
+import { carryNext } from "./carried.ts";
 import { ask } from "./confirm.tsx";
 import { announce } from "./announce.tsx";
 import { Notice } from "./ux/Notice.tsx";
@@ -120,6 +121,8 @@ export function TwoFactorRequired({ user, workspace, recheck }: { user: string; 
       <button className="secondary danger" disabled={action.busy} onClick={() => {
         askToLeave(workspace, user, action.run, async () => {
           client.removeQueries({ queryKey: ["schoty", user, workspace.id] });
+          // This page has no toast of its own: the page it gives way to says so (peak-end rule).
+          carryNext("workspace-left", workspace.name);
           await recheck();
           navigate({});
         });

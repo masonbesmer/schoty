@@ -258,7 +258,7 @@ function FillFields({ issue, step, warned, onMove, onBack }: { issue: Issue; ste
     });
   }}>
     <p>Fill in what {step.name ? `“${step.name}”` : `moving to ${step.status.name}`} needs:</p>
-    <FieldInputs project={issue.projectId} config={wanted} current={{}} edits={edits} onChange={setEdits} start={step.fields?.[0]} />
+    <FieldInputs project={issue.projectId} config={wanted} current={{}} edits={edits} onChange={setEdits} start={step.fields?.[0]} submit={`moves the issue to ${step.status.name}`} />
     <FormError />
     <div className="actions dialog-actions"><button type="button" className="secondary" onClick={onBack}>Back</button><button type="submit">Move to {step.status.name}</button></div>
   </Form></div>;

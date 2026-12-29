@@ -379,7 +379,7 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
         <Suspense fallback={<Loading>Loading editor…</Loading>}>
           {/* The editor reads its placeholder once, so a template change remounts it (the text is the draft's). */}
           <DescriptionEditor key={`${templateId}-${String(round)}`} busy={action.busy} doc={draft.description ?? textDoc("")} people={mentionable} onChange={(doc) => { update({ description: doc }); }}
-            resolveIssueKey={resolveIssueKey} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add a description (optional)… Type / for blocks"} />
+            resolveIssueKey={resolveIssueKey} submit="creates the issue" placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add a description (optional)… Type / for blocks"} />
         </Suspense>
       </div>
       {/* A pasted list (Postel): the text went into the title as usual, and the dialog offers to make one issue per line. */}
@@ -463,6 +463,6 @@ function FieldsChip({ project, config, fields, onChange, missing }: {
     placeholder={required > 0 ? `Fields (${String(required)} required)` : "Fields"} icon={<FieldsIcon />}
     popup={() => <div className="select-fields">
       {missing && <p className="notice error fields-missing">{missing.text.replace(/ Fill .*$/u, "")}</p>}
-      <FieldInputs project={project} config={config} current={{}} edits={fields} onChange={onChange} start={missing?.ids[0]} invalid={missing?.ids} />
+      <FieldInputs project={project} config={config} current={{}} edits={fields} onChange={onChange} start={missing?.ids[0]} invalid={missing?.ids} submit="creates the issue" />
     </div>} />;
 }

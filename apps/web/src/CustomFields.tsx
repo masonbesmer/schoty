@@ -9,6 +9,8 @@ import { useId, useState, type ReactNode } from "react";
 import { dateAfter } from "./dates.ts";
 import { parseDate, parseNumber } from "./ux/forgiving.ts";
 import { parseDateTime } from "./typedDate.ts";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
+import { TextAreaField } from "./forms.tsx";
 
 /**
  * A date (or, with `time`, a date and time) typed in words or numbers (Laws of UX: Postel's law) instead of the browser's date
@@ -140,9 +142,11 @@ export function namedFields(error: unknown, definitions: Definition[] | undefine
 }
 
 /** One field's input; also bulk edit's value input (QA A17-4). */
-export function FieldInput({ field, value, required, onChange, people, named, nameless = "Person without access", invalid = false }: {
+export function FieldInput({ field, value, required, onChange, people, named, nameless = "Person without access", invalid = false, keys = {} }: {
   field: Definition; value: FieldValue | undefined; required: boolean; onChange: (value: FieldValue | null) => void; people: { id: string; label: string }[];
   named: Map<string, string>; nameless?: string; invalid?: boolean;
+  /** What Ctrl/⌘ Enter does where the fields stand (`submit`), or how a text of several lines is kept (`otherwise`): said under it. */
+  keys?: { submit?: string | undefined; otherwise?: string | undefined } | undefined;
 }) {
   const { name, kind, options, maxLength, minimum, maximum } = field.definition;
   const label = <span>{name}{required && <span aria-hidden="true"> *</span>}</span>;
@@ -153,8 +157,9 @@ export function FieldInput({ field, value, required, onChange, people, named, na
       return <label className="field">{label}<input {...bad} type={kind === "url" ? "url" : "text"} required={required} maxLength={maxLength}
         value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} /></label>;
     case "long-text":
-      return <label className="field">{label}<textarea {...bad} rows={3} required={required} maxLength={maxLength}
-        value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} /></label>;
+      // What Enter and Ctrl/⌘ Enter do here is said under it (Jakob's law).
+      return <TextAreaField {...bad} label={label} submit={keys.submit} otherwise={keys.otherwise} rows={3} required={required} maxLength={maxLength}
+        value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} />;
     case "integer":
       // Without bounds of its own the field still takes only safe integers, which the server can read (A07-8): `refusedValues`.
       return <TypedInteger label={label} value={value?.integer} required={required} invalid={invalid} onChange={onChange} />;
@@ -183,15 +188,11 @@ export function FieldInput({ field, value, required, onChange, people, named, na
       </select></label>;
     case "single-select": {
       const shown = (options ?? []).filter((option) => option.active || value?.ids?.includes(option.id));
-      // More than seven choices: a searchable list instead of a long menu (Laws of UX: choice overload, Hick).
-      if (shown.length > 7) return <Picker invalid={invalid} label={required ? `${name} (required)` : name} options={shown.map((option) => ({ id: option.id, label: option.name }))}
-        selected={value?.ids ?? []} single onChange={(ids) => { onChange(ids.length ? { ids: ids.slice(0, 1) } : null); }} />;
-      return <label className="field">{label}<select {...bad} required={required} value={value?.ids?.[0] ?? ""}
-        onChange={(event) => { onChange(event.target.value ? { ids: [event.target.value] } : null); }}>
-        <option value="">Not set</option>
-        {(options ?? []).filter((option) => option.active || value?.ids?.includes(option.id)).map((option) =>
-          <option key={option.id} value={option.id}>{option.name}</option>)}
-      </select></label>;
+      // The field's options come from data, so they can be more than seven: one searchable select at every length (Laws of UX:
+      // choice overload, similarity), with "Not set" first to clear it. A required field's empty value is refused at the button.
+      return <label className="field">{label}<SearchSelect name="" aria-invalid={invalid} required={required} value={value?.ids?.[0] ?? ""} placeholder="Not set"
+        options={[{ value: "", label: "Not set" }, ...shown.map((option) => ({ value: option.id, label: option.name, ...(!option.active && { hint: "Inactive" }) }))]}
+        onChange={(picked) => { onChange(picked ? { ids: [picked] } : null); }} /></label>;
     }
     case "multi-select": {
       const ids = value?.ids ?? [];
@@ -222,8 +223,10 @@ export const groupedDecimal = (raw: string) => {
  * Inputs for the active field bindings of one project issue type; `optional` drops the required marks (templates, A04-1).
  * A popover holding them opens on the field `start` names (P13-006); `invalid` marks fields a check found wanting.
  */
-export function FieldInputs({ project, config, current, edits, onChange, optional = false, start, invalid = [] }: {
+export function FieldInputs({ project, config, current, edits, onChange, optional = false, start, invalid = [], submit }: {
   project: string; config: ProjectIssueType | undefined; current: FieldValues; edits: FieldValues; onChange: (edits: FieldValues) => void; optional?: boolean; start?: string | undefined; invalid?: string[] | undefined;
+  /** What Ctrl/⌘ Enter does where the fields stand ("creates the issue"), said under a text field of several lines. */
+  submit?: string | undefined;
 }) {
   // Person fields offer the people who may be assigned in the project.
   const people = (useAssignable(project).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
@@ -245,7 +248,7 @@ export function FieldInputs({ project, config, current, edits, onChange, optiona
         </div>;
       }
       return <div key={field.id} className="custom-field" data-field={`customFields.${field.id}`} data-autofocus={start === field.id || undefined}>
-        <FieldInput field={field} value={value ?? undefined} required={!optional && binding.required} people={people} named={named} nameless={nameless} invalid={invalid.includes(field.id)}
+        <FieldInput field={field} value={value ?? undefined} required={!optional && binding.required} people={people} named={named} nameless={nameless} invalid={invalid.includes(field.id)} keys={{ submit }}
           onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />
       </div>;
     })}

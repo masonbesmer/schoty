@@ -1,3 +1,4 @@
+import { NavIcon } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { labelOptions } from "../labels.tsx";
 import { useQuery } from "@tanstack/react-query";
@@ -5,7 +6,7 @@ import { Background, Controls, Handle, Position, ReactFlow, type Connection, typ
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, check, data, problemCode, versionTag } from "../api.ts";
-import { Alert, CopyButton, fieldError, Form, FormError, TimeField, val } from "../forms.tsx";
+import { Alert, CopyButton, fieldError, Form, FormError, TextAreaField, TimeField, val } from "../forms.tsx";
 import { useMilestones } from "../Milestones.tsx";
 import { isWorkspaceAdmin, priorities, priorityLabel, statusesOf, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAgentProfiles, usePipelines } from "../agents.ts";
@@ -71,13 +72,22 @@ function patch<T extends object>(base: T, changes: { [K in keyof T]?: T[K] | und
 
 const emptyDefinition = (): Definition => ({ schemaVersion: 1, trigger: { type: "issue.created" }, nodes: [], edges: [], layout: {} });
 
+/** How a step's text is kept, said under its fields of several lines (Jakob's law): the rule is saved as a whole. */
+const keptBy = "Save draft keeps it with the rest of the rule.";
+
 /** The way out of a condition. */
 const whenLabel = { true: "If true", false: "If false" };
 
-/** A step in words, with its ID, which tells two steps of a kind apart. */
-function stepName(def: Definition, id: string) {
-  const node = def.nodes.find((n) => n.id === id);
-  return id === "trigger" ? "Trigger" : node ? `${summary(node)} (${id})` : id;
+/**
+ * A step in words, by its place in the rule: "Step 2: Set priority". The number tells two steps of a kind apart; the id the
+ * server keeps is shown only under the step's "Technical details" (cognitive load). A step no longer in the rule (an old run's)
+ * is "A removed step".
+ */
+function stepName(def: Pick<Definition, "nodes">, id: string) {
+  if (id === "trigger") return "Trigger";
+  const at = def.nodes.findIndex((n) => n.id === id);
+  const node = def.nodes[at];
+  return node ? `Step ${String(at + 1)}: ${summary(node)}` : "A removed step";
 }
 
 /** A short summary of a step for the canvas and lists. */
@@ -431,7 +441,7 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
               action.run(async () => { setSecret(data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/webhook-secret", { params: { path } })).secret); await refresh(); });
             }} />
           </TriggerForm>
-          : def.nodes.filter((n) => n.id === selected).map((n) => <StepForm key={n.id} project={project} node={n} problem={dirty ? undefined : problems.get(n.id)} onChange={setNode} onRemove={() => {
+          : def.nodes.filter((n) => n.id === selected).map((n) => <StepForm key={n.id} project={project} node={n} name={stepName(def, n.id)} problem={dirty ? undefined : problems.get(n.id)} onChange={setNode} onRemove={() => {
             update({ nodes: def.nodes.filter((x) => x.id !== n.id), edges: def.edges.filter((e) => e.from !== n.id && e.to !== n.id) });
             setSelected("trigger");
           }} />)}
@@ -564,14 +574,17 @@ function StartDate({ value, onChange }: { value: string; onChange: (day: string)
       : <span className="notice error at-field">Starting needs a date, like 2027-01-04, 1/4, mon or tomorrow.</span>)}</label>;
 }
 
-function StepForm({ project, node, problem, onChange, onRemove }: { project: Project; node: AutoNode; problem: string | undefined; onChange: (n: AutoNode) => void; onRemove: () => void }) {
+function StepForm({ project, node, name, problem, onChange, onRemove }: { project: Project; node: AutoNode; name: string; problem: string | undefined; onChange: (n: AutoNode) => void; onRemove: () => void }) {
   return <fieldset>
-    <legend>Step {node.id}</legend>
+    <legend>{name}</legend>
     <StepProblem>{problem}</StepProblem>
     <label className="field"><span>Label (optional)</span><input value={node.label ?? ""} maxLength={100} onChange={(e) => { onChange(patch(node, { label: e.target.value || undefined })); }} /></label>
     {node.type === "delay" && <DelayForm node={node} onChange={onChange} />}
     {node.type === "condition" && node.condition && <ConditionForm project={project} condition={node.condition} onChange={(condition) => { onChange({ ...node, condition }); }} />}
     {node.type === "action" && node.action && <ActionForm project={project} action={node.action} refused={Boolean(problem)} onChange={(a) => { onChange({ ...node, action: a }); }} />}
+    {/* The id exports and run records use, out of the way: people tell steps apart by number and words. */}
+    <details className="folded"><summary><NavIcon name="expand" />Technical details</summary>
+      <p className="hint">This step’s id in exported rules and run records: <code>{node.id}</code></p></details>
     <button className="quiet danger" onClick={onRemove}>Remove step</button>
   </fieldset>;
 }
@@ -607,13 +620,13 @@ function ConditionForm({ project, condition, onChange }: { project: Project; con
   const [json, setJson] = useState({ text: JSON.stringify(condition, null, 2), of: condition });
   if (!sameDoc(json.of, condition)) setJson({ text: JSON.stringify(condition, null, 2), of: condition });
   if (!simple || !tests) {
-    return <label className="field"><span>Condition (JSON)</span><textarea rows={6} value={json.text} spellCheck={false} onChange={(e) => {
+    return <TextAreaField label="Condition (JSON)" submit={undefined} otherwise={keptBy} rows={6} value={json.text} spellCheck={false} onChange={(e) => {
       const text = e.target.value;
       let next = json.of;
       try { next = JSON.parse(text) as Condition; } catch { /* keep typing */ }
       setJson({ text, of: next });
       if (next !== json.of) onChange(next);
-    }} /></label>;
+    }} />;
   }
   const mode = condition.any ? "any" : "all";
   const set = (list: Condition[], m = mode) => { onChange(list.length === 1 && !condition.all && !condition.any ? list[0] ?? condition : m === "any" ? { any: list } : { all: list }); };
@@ -695,8 +708,8 @@ function ActionForm({ project, action: a, refused, onChange }: { project: Projec
     </>}
     {a.type === "issue.transition" && <label className="field"><span>Status</span><SearchSelect value={a.toStatus ?? ""} onChange={(v) => { onChange({ ...a, toStatus: v }); }}
       options={(options.status ?? []).map(([value, label]) => ({ value, label }))} /></label>}
-    {(a.type === "issue.comment" || a.type === "notify") && <label className="field"><span>{a.type === "notify" ? "Message" : "Comment"}</span>
-      <textarea rows={3} maxLength={a.type === "notify" ? 500 : 5000} value={a.text ?? ""} onChange={(e) => { onChange({ ...a, text: e.target.value }); }} /></label>}
+    {(a.type === "issue.comment" || a.type === "notify") && <TextAreaField label={a.type === "notify" ? "Message" : "Comment"} submit={undefined} otherwise={keptBy}
+      rows={3} maxLength={a.type === "notify" ? 500 : 5000} value={a.text ?? ""} onChange={(e) => { onChange({ ...a, text: e.target.value }); }} />}
     {a.type === "notify" && <div className="check-row">{(["assignees", "creator"] as const).map((r) => <label key={r} className="check">
       <input type="checkbox" checked={a.recipients?.includes(r) ?? false} onChange={() => {
         const list = a.recipients?.includes(r) ? a.recipients.filter((x) => x !== r) : [...(a.recipients ?? []), r];
@@ -782,7 +795,7 @@ function Runs({ project, rule, editable }: { project: Project; rule: Rule; edita
     <Alert>{action.error}</Alert>
     {runs.error && !runs.data && <LoadFailed inline what="The runs" error={runs.error} busy={runs.isFetching} onRetry={() => runs.refetch()} />}
     {runs.isPending && <Loading shape="table" rows={2}>Loading runs…</Loading>}
-    {runs.data?.length === 0 && <p className="muted">No runs yet. Each time the published rule’s trigger happens, a run is listed here with what every step did.</p>}
+    {runs.data?.length === 0 && <EmptyState className="compact" icon="clock" title="No runs yet.">Each time the published rule’s trigger happens, a run is listed here with what every step did; a dry run above tries it on one issue first.</EmptyState>}
     {(runs.data?.length ?? 0) > 0 && <TableScroll label="Runs" cards><table className="issues">
       <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Issue</th><th scope="col">Status</th><th scope="col">Steps</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{runs.data?.map((r) => <tr key={r.id}>

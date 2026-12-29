@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, choose, login, searchSelect } from "./helpers.ts";
+import { base, choose, login, rowAction, searchSelect } from "./helpers.ts";
 
 // Setup, account and administration proposals from the 2026-12-14 QA run (batch P2): reset links and invitations on
 // /admin, the authenticator QR code, signing out other sessions, grant roles in place, who deleted a workspace and typing
@@ -135,7 +135,7 @@ test("A03-13: /admin says who deleted a workspace and asks for its name before p
   const row = page.getByRole("row").filter({ hasText: `purge-${run}` });
   await expect(row).toContainText("Deleted");
   await expect(row).toContainText("by Workspace Owner");
-  await row.getByRole("button", { name: "Delete permanently" }).click();
+  await rowAction(row, name, "Delete permanently…");
   const dialog = page.getByRole("dialog", { name: "Permanently delete this workspace?" });
   const confirm = dialog.getByRole("button", { name: "Delete permanently" });
   await expect(confirm).toBeDisabled();

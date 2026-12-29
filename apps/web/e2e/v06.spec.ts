@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { base, login, ownerPassword } from "./helpers.ts";
+import { base, choose, login, ownerPassword } from "./helpers.ts";
 
 // v0.6 journeys (docs/18-v0.6.md, V6-5): public boards, plugins, audit log, accessibility.
 // Runs after the v0.5 journeys; the stack enables SCHOTY_PUBLIC_BOARDS for the browser run.
@@ -409,7 +409,7 @@ test("plugin detail: settings with server errors inline, grants, ping, deliverie
   await reauthIfAsked(page, detail.getByText("Not a valid value for this field."));
   await expect(detail.getByLabel("Retries (optional)")).toHaveAttribute("aria-invalid", "true");
   await detail.getByLabel("Retries (optional)").fill("3");
-  await detail.getByLabel("Tone (optional)").selectOption("long");
+  await choose(detail, "Tone (optional)", "long");
   await detail.getByRole("button", { name: "Save settings" }).click();
   await expect(detail.getByRole("status").filter({ hasText: "Settings saved." })).toBeVisible();
   const saved = await api<{ config: object; version: number }>(page, "GET", `/workspaces/${workspace}/plugins/${installId}`);

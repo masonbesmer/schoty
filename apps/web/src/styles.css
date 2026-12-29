@@ -190,7 +190,7 @@ html:has(.auth-layout) { background: var(--canvas); }
 :root { --toolbar-size: max(3.5rem, calc(var(--target) + 1rem)); }
 /* ADR 0084: the shell is a grey page; the content area is the one white panel, inset from the sidebar and top bar. */
 .shell { min-height: 100svh; background: var(--canvas); }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-height: 3.5rem; padding: var(--space-2) var(--space-4) var(--space-2) calc(12 * var(--px)); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-height: 3.5rem; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3); }
 .toolbar-actions { display: flex; gap: var(--gap-inline); align-items: center; margin-inline-start: auto; }
 /* New issue at the top bar's end while the navigator is hidden (Shell.tsx): the shell's tinted create button, beside the account
    (Fitts's law: the edge; Von Restorff effect: distinct from the view's one filled primary). Empty, its place takes no room. */
@@ -233,7 +233,15 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
 .account-page.wide :is(p, form) { max-width: 48rem; }
 .back { display: inline-flex; align-items: center; min-height: var(--target); margin-bottom: var(--space-4); }
 .section-head .back { margin: 0; }
-.panel { border-block-start: 1px solid var(--divider); padding-block: var(--space-6); }
+/* Every .panel is a region of its own, wherever it stands (law of common region): a hairline frame round what belongs together,
+   the same padding everywhere and the group gap to the next part. A part inside a part stays plain, with the divider above it,
+   so frames never nest. Settings and account pages (css/settings.css) add only their own touches. */
+.panel { padding: var(--space-5) var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--raised-bg); }
+.panel:not(:last-child) { margin-block-end: var(--gap-group); }
+.panel > :is(h2, h3):first-child, .panel > .section-head:first-child > :is(h2, h3) { margin-block-start: 0; }
+.panel > :last-child { margin-block-end: 0; }
+.panel .panel { padding: var(--space-5) 0 0; margin-block: var(--space-5) 0; border: 0; border-block-start: 1px solid var(--divider); border-radius: 0; background: none; }
+@media (max-width: 40rem) { .panel { padding: var(--space-4); } }
 .panel form { max-width: 25rem; }
 .records li { border-block-end: 1px solid var(--divider); padding-block: var(--space-3); }
 /* The panel after a list draws the line between them. */
@@ -273,8 +281,10 @@ button.danger:not(:disabled):hover { color: var(--danger); }
 .search .search-icon { position: absolute; inset: 0 auto 0 .625rem; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
 /* The field is a tint on the canvas, where tertiary text misses 4.5:1. */
 .search input[type="search"]::placeholder { color: var(--muted); }
-/* The whole height of the field and at least as wide: a full target at the field's end (Fitts's law). */
-.search .search-commands { position: absolute; inset: 0 0 0 auto; display: inline-grid; place-items: center; min-block-size: 0; min-inline-size: var(--target); min-height: 0; padding: 0 var(--space-1); border: 0; background: transparent; }
+/* The field's end: the clear button (while it holds text, css/search.css) and the ⌘K hint, each the whole height of the field
+   and at least as wide: full targets at the field's end (Fitts's law). */
+.search .search-end { position: absolute; inset: 0 0 0 auto; display: flex; align-items: stretch; }
+.search .search-commands { display: inline-grid; place-items: center; min-block-size: 0; min-inline-size: var(--target); min-height: 0; padding: 0 var(--space-1); border: 0; background: transparent; }
 .search .search-commands kbd { margin: 0; cursor: pointer; }
 .search .search-commands:hover kbd { color: var(--ink); border-color: var(--input-line); }
 @media (pointer: coarse), (max-width: 650px) { .search .search-commands { display: none; } .search input[type="search"] { padding-inline-end: .625rem; } }
@@ -384,7 +394,7 @@ td .menu-button { margin-inline-start: var(--gap-inline); margin-block: calc((1l
    where the chip itself is pressed. The dot is the chip's ::before, or a .select-dot inside it; its colour is one of four
    hues by the label's name (data-tone, labelTone() in Badges.tsx), as in the Labels popup; a chip without one is grey. */
 :root { --label-0: light-dark(#6f5bd6, #a594f5); --label-1: light-dark(#0f8b8d, #4cc9c0); --label-2: light-dark(#c2410c, #fb923c); --label-3: light-dark(#be3b77, #f472b6); }
-.label-chip, .card-label, .subissue-label { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); max-inline-size: 100%; min-block-size: calc(20 * var(--px)); padding: 0 calc(6 * var(--px));
+.label-chip, .card-label, .subissue-label { display: inline-flex; align-items: center; gap: var(--space-1); max-inline-size: 100%; min-block-size: calc(20 * var(--px)); padding: 0 calc(6 * var(--px));
   border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: var(--text-sm); font-weight: 400; line-height: calc(18 * var(--px)); white-space: nowrap; }
 :is(.label-chip, .card-label, .subissue-label).control { min-block-size: max(calc(24 * var(--px)), var(--hit)); }
 :is(.label-chip, .subissue-label)::before { content: ""; flex: none; inline-size: calc(6 * var(--px)); block-size: calc(6 * var(--px)); border-radius: 50%; background: var(--label, var(--faint)); }
@@ -922,7 +932,7 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 /* Calendar and timeline (V5-4) */
 /* One toolbar row under the page header (which already names the view and the mode): the step buttons, the period, then
    the zoom or "Show" choice at the far end. On a narrow screen the choice wraps under the period rather than pushing it. */
-.schedule-bar { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)) calc(12 * var(--px)); margin-block: calc(4 * var(--px)) calc(8 * var(--px)); }
+.schedule-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-inline) var(--space-3); margin-block: var(--space-1) var(--space-2); }
 .schedule-bar h3 { margin: 0; white-space: nowrap; }
 .schedule-bar .switcher { margin-inline-start: auto; }
 /* On a phone the select says "Month" by itself, so the whole toolbar keeps to one row (P09-004). */
@@ -932,7 +942,7 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 .schedule-step { display: flex; gap: var(--gap-inline); }
 .schedule-step .icon-only { display: grid; place-items: center; inline-size: var(--target); padding: 0; }
 /* The help line fits the pointer: the keyboard and drag sentence only where there is a mouse, a short touch hint elsewhere. */
-.schedule-hint { margin-block: 0 calc(8 * var(--px)); font-size: var(--text-sm); }
+.schedule-hint { margin-block: 0 var(--space-2); font-size: var(--text-sm); }
 /* On a phone on its side the line is a tenth of what is left for the days (R05-37). It still describes them to a screen reader. */
 @media (max-height: 500px) { .schedule-hint { display: none; } }
 /* The next period is on its way (R05-10): the last one's issues stay, dimmed and out of reach of the pointer, and a spinner
@@ -948,12 +958,12 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 .calendar { width: 100%; table-layout: fixed; border-collapse: collapse; margin-block: var(--space-4); }
 /* One text edge per column (R05-35): the weekday, the day's number and the issues all start 8px into it, 4px of the cell's
    and 4px of their own. */
-.calendar th { color: var(--muted); font-size: var(--text-sm); text-align: start; padding: var(--space-1) calc(8 * var(--px)) var(--space-1) calc(8 * var(--px) + .5px); }
-.calendar td { vertical-align: top; border: 1px solid var(--divider); height: 7rem; padding: calc(4 * var(--px)); background: var(--panel); overflow: hidden; }
+.calendar th { color: var(--muted); font-size: var(--text-sm); text-align: start; padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-2) + .5px); }
+.calendar td { vertical-align: top; border: 1px solid var(--divider); height: 7rem; padding: var(--space-1); background: var(--panel); overflow: hidden; }
 .calendar td.outside { background: var(--rail); }
 /* The button is the target (44px on touch); the number in it carries the fill, so it stays on the column's edge. */
 .day { display: grid; place-items: center start; min-block-size: var(--target); min-inline-size: var(--target); padding: 0; border: 0; background: transparent; color: var(--ink); }
-.day > span { padding-inline: calc(4 * var(--px)); border-radius: var(--radius-sm); line-height: calc(24 * var(--px)); font-variant-numeric: tabular-nums; }
+.day > span { padding-inline: var(--space-1); border-radius: var(--radius-sm); line-height: calc(24 * var(--px)); font-variant-numeric: tabular-nums; }
 /* The cell clips at its padding, 4px away: the ring stays inside that (R09a-2). */
 .day:focus-visible { outline-offset: 1px; }
 .calendar td.outside .day { color: var(--faint); }
@@ -976,19 +986,19 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 /* The narrow calendar's agenda: a day's heading, then one row per issue that starts, is due or is under way that day.
    A row is the issue's link (status icon, key, title cut to one line, the start/due marker) and its "Change dates" button. */
 .agenda, .agenda-items { list-style: none; margin: 0; padding: 0; }
-.agenda { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(12 * var(--px)); margin-block: calc(8 * var(--px)) calc(16 * var(--px)); }
+.agenda { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin-block: var(--space-2) var(--space-5); }
 /* "Today" scrolls today's heading to the top with a little room above it. */
 .agenda-day { scroll-margin-block-start: calc(8 * var(--px)); }
-.agenda-date { display: flex; align-items: center; gap: calc(8 * var(--px)); margin: 0; padding-block: calc(4 * var(--px)); border-block-end: 1px solid var(--divider);
+.agenda-date { display: flex; align-items: center; gap: var(--gap-inline); margin: 0; padding-block: var(--space-1); border-block-end: 1px solid var(--divider);
   font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
 /* Today is named in words with an icon, not by colour alone. */
 .agenda-date[aria-current] { color: var(--ink); }
-.agenda-today { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); padding: 0 calc(6 * var(--px)); border-radius: var(--radius-sm);
+.agenda-today { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 calc(6 * var(--px)); border-radius: var(--radius-sm);
   background: var(--accent-subtle); color: var(--ink); font-size: var(--text-xs); }
 .agenda-row { display: flex; align-items: center; gap: var(--gap-inline); min-block-size: var(--target); border-block-end: 1px solid var(--divider); font-size: var(--text-sm); }
-.agenda-none, .agenda-milestone { padding-inline: calc(4 * var(--px)); color: var(--muted); }
-.agenda-diamond { margin-inline-end: calc(4 * var(--px)); color: var(--danger); }
-.agenda-link { flex: 1; min-inline-size: 0; align-self: stretch; display: flex; align-items: center; gap: calc(6 * var(--px)); padding-inline: calc(4 * var(--px));
+.agenda-none, .agenda-milestone { padding-inline: var(--space-1); color: var(--muted); }
+.agenda-diamond { margin-inline-end: var(--space-1); color: var(--danger); }
+.agenda-link { flex: 1; min-inline-size: 0; align-self: stretch; display: flex; align-items: center; gap: calc(6 * var(--px)); padding-inline: var(--space-1);
   color: var(--ink); text-decoration: none; border-radius: var(--radius-sm); }
 /* The whole row is the link: a hover tint shows it, not an underline across the key, title and marker. */
 .agenda-link:hover { background: var(--hover); text-decoration: none; }
@@ -997,7 +1007,7 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 .agenda-row.closed .agenda-title { text-decoration: line-through; color: var(--muted); }
 .agenda-mark { flex: none; color: var(--muted); font-size: var(--text-xs); }
 .agenda-dates { flex: none; display: grid; place-items: center; inline-size: var(--target); block-size: var(--target); min-height: 0; padding: 0; }
-.agenda-empty { margin-block: calc(16 * var(--px)); }
+.agenda-empty { margin-block: var(--space-5); }
 /* The same rows in the panel under the month: at reading size, their dates and buttons in one column at the end (R05-34). */
 .day-list .agenda-row { min-block-size: var(--row); font-size: var(--text-base); }
 .day-list :is(.agenda-link code, .agenda-mark) { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
@@ -1184,7 +1194,7 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 /* Nothing opens a public card, so its title shows whole. */
 .board .public-card .card-title { display: block; }
 .public-page .issues :is(.key, .date) { white-space: nowrap; }
-.public-card .card-meta { margin: calc(6 * var(--px)) calc(12 * var(--px)) 0; }
+.public-card .card-meta { margin: calc(6 * var(--px)) var(--space-3) 0; }
 .public-card .card-meta > div { display: flex; gap: .3em; }
 .public-card .card-meta dd { margin: 0; }
 .public-foot { margin-block-start: var(--space-8); }
@@ -1320,7 +1330,7 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 .import-form > .actions { scroll-margin-block-start: 1rem; }
 .import-summary { font-weight: 600; }
 .import-summary:empty { margin: 0; }
-.import-failed { display: inline-flex; align-items: center; vertical-align: top; gap: calc(4 * var(--px)); color: var(--danger); }
+.import-failed { display: inline-flex; align-items: center; vertical-align: top; gap: var(--space-1); color: var(--danger); }
 .import-failed .icon { flex: none; inline-size: calc(14 * var(--px)); block-size: calc(14 * var(--px)); }
 /* The short cells of the preview stay on one line and the notes keep a readable width; the title has the rest. */
 .table-scroll:not([data-cards]) > .import-preview :is(th, td):not(.text) { white-space: nowrap; }
@@ -1412,8 +1422,7 @@ a.key-title { gap: .35em; }
 /* Fills and marks that are only a background would vanish in forced colours: they are drawn in the system's colours here, in
    one place for every surface. A chosen colour (an agent's) is kept, with an edge. (:root: the surfaces' own files may load after this one.) */
 @media (forced-colors: active) {
-  :root :is(.epic-bar, .milestone-track) { border: 1px solid CanvasText; }
-  :root :is(.epic-bar > span, .milestone-done, .unread-dot) { forced-color-adjust: none; background: Highlight; }
+  :root .unread-dot { forced-color-adjust: none; background: Highlight; }
   :root .milestone-canceled { forced-color-adjust: none; background: GrayText; }
   :root .storage-use :is(meter, meter.high) { forced-color-adjust: none; border: 1px solid CanvasText; box-shadow: none; background: linear-gradient(Highlight, Highlight) left / var(--used) 100% no-repeat, Canvas; }
   :root .avatar-dot { forced-color-adjust: none; border: 1px solid CanvasText; }
@@ -1581,8 +1590,8 @@ a.key-title { gap: .35em; }
 /* The list takes focus so the arrow keys scroll it; its ring is drawn inside the box, clear of the text, which starts in line
    with the title (R01-22). A shade at the edge says there are more rows (as in .menu). */
 .shortcut-scroll:focus-visible { outline-offset: -2px; }
-.shortcut-list :is(th, td):first-child { padding-inline-start: calc(4 * var(--px)); }
-.shortcut-list :is(th, td):last-child { padding-inline-end: calc(4 * var(--px)); }
+.shortcut-list :is(th, td):first-child { padding-inline-start: var(--space-1); }
+.shortcut-list :is(th, td):last-child { padding-inline-end: var(--space-1); }
 .shortcut-list .keys > :first-child > kbd:first-child { margin-inline-start: 0; }
 .shortcuts-dialog .actions { margin-block-end: 0; }
 .shortcut-list { border-collapse: collapse; inline-size: 100%; }
@@ -1669,8 +1678,8 @@ a.key-title { gap: .35em; }
 /* While a run goes: its stages (the done ones counted) and the share of issues made, above the log (goal-gradient effect). */
 .seed-progress { display: grid; gap: var(--gap-field); margin-block: var(--gap-field) 0; }
 .seed-progress .ux-steps { margin-block-end: 0; }
-/* The first-run panel of an empty workspace (NoProjects.tsx): the steps, one sentence and the one next step. */
-.first-run { display: grid; gap: var(--gap-field); max-inline-size: 44rem; padding: var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--raised-bg); }
+/* The first-run panel of an empty workspace (NoProjects.tsx): a .panel region holding the steps, one sentence and the one next step. */
+.panel.first-run { display: grid; gap: var(--gap-field); max-inline-size: 44rem; padding: var(--space-6); }
 .first-run :is(h2, p), .first-run .ux-steps { margin: 0; }
 /* A row that opens (a rule, a pipeline): its words wrap and its button keeps the row's end, whatever the words are (REV2-8). */
 .trash-row.opens { flex-wrap: nowrap; }
@@ -1790,13 +1799,13 @@ span.loading { display: inline-flex; vertical-align: middle; }
 /* Lanes: where the board's lanes will stand (board.css): from the content card's sides, 300px wide and 8px apart, the first
    16px in, under a 40px head with a rule along its top (R04-4). */
 .skeleton-board { display: flex; align-items: stretch; margin-inline: calc(-12 * var(--px)); padding-block: calc(10 * var(--px)) calc(8 * var(--px)); }
-.skeleton-column { flex: none; inline-size: calc(300 * var(--px)); margin-inline: calc(4 * var(--px)); padding: 0 0 calc(8 * var(--px)); border: 1px solid transparent; border-radius: var(--radius-md); background: var(--lane); }
-.skeleton-column:first-of-type { margin-inline-start: calc(12 * var(--px)); }
-.skeleton-column > .skeleton-cards { display: grid; gap: calc(6 * var(--px)); margin: 0; padding: 0 calc(8 * var(--px)); }
-.skeleton-column-head { display: flex; align-items: center; min-block-size: calc(40 * var(--px)); margin-block-end: calc(4 * var(--px)); padding-inline: calc(12 * var(--px)); border-block-start: 2px solid var(--line-hover); border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.skeleton-column { flex: none; inline-size: calc(300 * var(--px)); margin-inline: var(--space-1); padding: 0 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-md); background: var(--lane); }
+.skeleton-column:first-of-type { margin-inline-start: var(--space-3); }
+.skeleton-column > .skeleton-cards { display: grid; gap: calc(6 * var(--px)); margin: 0; padding: 0 var(--space-2); }
+.skeleton-column-head { display: flex; align-items: center; min-block-size: calc(40 * var(--px)); margin-block-end: var(--space-1); padding-inline: var(--space-3); border-block-start: 2px solid var(--line-hover); border-radius: var(--radius-md) var(--radius-md) 0 0; }
 @media (min-width: 651px) {
   .skeleton-board { margin-inline: calc(-1 * var(--space-10)); }
-  .skeleton-column:first-of-type { margin-inline-start: calc(16 * var(--px)); }
+  .skeleton-column:first-of-type { margin-inline-start: var(--space-5); }
   .board-wrap > .skeleton-board { flex: 1 1 auto; block-size: auto; min-block-size: 0; }
 }
 /* Rows are the real rows' slots (IssueRows.tsx) with bars in them, so lists.css gives them their places at every width
@@ -1813,7 +1822,7 @@ span.loading { display: inline-flex; vertical-align: middle; }
 @media (max-width: 650px) {
   :root { --page-rest: max(14rem, calc(100svh - var(--toolbar-size) - 19rem)); }
   /* One lane and the edge of the next, under the room of the column strip, which names the lanes here (board.css). */
-  .skeleton-board { gap: calc(8 * var(--px)); margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); padding-block-start: calc(var(--target-lg) + 22 * var(--px) + 1px); }
+  .skeleton-board { gap: var(--gap-inline); margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); padding-block-start: calc(var(--target-lg) + 22 * var(--px) + 1px); }
   .skeleton-column, .skeleton-column:first-of-type { inline-size: calc(100% - 1.5rem); margin-inline: 0; padding-block-start: calc(6 * var(--px)); }
   .skeleton-column-head { display: none; }
   .skeleton-column > .skeleton-cards { padding-inline: calc(6 * var(--px)); }

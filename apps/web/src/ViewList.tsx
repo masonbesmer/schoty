@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ViewSharing } from "./BoardSettings.tsx";
 import { api, check, data, requestKey, versionTag } from "./api.ts";
 import { ask } from "./confirm.tsx";
@@ -26,7 +26,6 @@ import { useStands } from "./settled.ts";
 import { focusAfter, pageHeading } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
 import { announce } from "./announce.tsx";
-import { tip } from "./tooltip.ts";
 
 type Page = components["schemas"]["IssueQueryPage"];
 
@@ -40,6 +39,7 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
 }) {
   const { workspace } = useScope();
   const menu = useMenuButton();
+  const own = useId();
   const action = useAction();
   const refresh = useRefresh();
   const board = view.display.layout !== "list";
@@ -83,8 +83,14 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
   return <>
     <button {...menu.props} className="quiet menu-button" aria-label={name} disabled={action.busy}>…</button>
     {menu.at && <Menu label={name} at={menu.at} trigger={menu.button} onClose={menu.close}>
-      {items.map((item) => <button key={item.label} type="button" role="menuitem" tabIndex={-1} aria-disabled={item.unavailable ? true : undefined} {...tip(item.unavailable)}
-        onClick={() => { if (item.unavailable) return; menu.close(true); item.run(); }}>{item.label}</button>)}
+      {/* Why an item is unavailable stands under it as a second line, read with it (aria-describedby), not only on hover
+          (paradox of the active user); its name stays its label. */}
+      {items.map((item, at) => <button key={item.label} type="button" role="menuitem" tabIndex={-1} aria-disabled={item.unavailable ? true : undefined}
+        aria-labelledby={`${own}-item-${String(at)}`} aria-describedby={item.unavailable ? `${own}-why-${String(at)}` : undefined}
+        onClick={() => { if (item.unavailable) return; menu.close(true); item.run(); }}>
+        <span id={`${own}-item-${String(at)}`}>{item.label}</span>
+        {item.unavailable && <span id={`${own}-why-${String(at)}`} className="menu-note">{item.unavailable}</span>}
+      </button>)}
     </Menu>}
     <Alert>{action.error}</Alert>
   </>;

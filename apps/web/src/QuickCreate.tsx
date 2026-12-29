@@ -10,9 +10,10 @@ import { useRoute } from "./route.ts";
 
 type IssueCreate = components["schemas"]["IssueCreate"];
 import { usePreference } from "./prefs.ts";
-import { creatableTypes, pastedTitles, pasteLimit, startingType, statusFor, titleLimit } from "./quickCreate.ts";
+import { closesOnBlur, creatableTypes, focusPlace, pastedTitles, pasteLimit, startingType, statusFor, titleLimit } from "./quickCreate.ts";
 import { ruleReasons } from "./rules.ts";
 import { Notice } from "./ux/Notice.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
 
 /**
  * Creates an issue of `type` in the project and brings it to `target` by the route the server gives (ADR 0179): a direct move with
@@ -165,21 +166,31 @@ export function QuickCreate({ project, target, label, onClose, onCreated }: {
     setPasted(undefined);
     refocus.current = true;
   };
-  // Leaving an empty composer closes it, unless for its own controls, the button that toggles it, or another window.
+  // Leaving an empty composer closes it, unless for its own controls (the type list's popup included), the button that toggles
+  // it, or another window. Focus that goes nowhere at first (a popup closing hands it back a moment later) is judged once it
+  // has landed.
   const blurred = (event: FocusEvent<HTMLFormElement>) => {
-    const next = event.relatedTarget;
-    if (title.trim() || pasted || refused || action.busy || full !== undefined || !document.hasFocus()) return;
-    if (next && (event.currentTarget.contains(next) || next.closest("[data-opens-composer]"))) return;
-    onClose(false);
+    const form = event.currentTarget;
+    const holds = Boolean(title.trim() || pasted || refused || full !== undefined);
+    const decide = (next: Element | null) => {
+      if (form.isConnected && closesOnBlur({ holds, busy: action.busy, windowFocused: document.hasFocus() }, focusPlace(form, next))) onClose(false);
+    };
+    if (event.relatedTarget instanceof Element) decide(event.relatedTarget);
+    else window.setTimeout(() => { decide(document.activeElement); }, 0);
   };
   const count = pasted ? `${String(pasted.titles.length)} issues` : "";
   return <>
     <Form className="row-add quick-create" action={action} fieldset={false} submit={one} onBlur={blurred}
-      onKeyDown={(event) => { if (event.key === "Escape" && full === undefined) { event.preventDefault(); event.stopPropagation(); onClose(true); } }}>
-      {choices.length > 1 && <select className="quick-create-type" aria-label={`Type of the new issue in ${label}`} value={type} disabled={action.busy}
-        onChange={(event) => { setLast(event.target.value); }}>
-        {choices.map((item) => <option key={item.type.key} value={item.type.key}>{typeName(types, item.type.key)}</option>)}
-      </select>}
+      onKeyDown={(event) => {
+        // Escape in the type list's popup closes that popup only.
+        if (event.key !== "Escape" || full !== undefined || (event.target as Element).closest("[popover]")) return;
+        event.preventDefault(); event.stopPropagation(); onClose(true);
+      }}>
+      {/* The project's types come from data, so they can be more than seven: a searchable select (choice overload). A pick
+          hands focus on to the title, where the next keystroke belongs. */}
+      {choices.length > 1 && <SearchSelect className="quick-create-type" aria-label={`Type of the new issue in ${label}`} value={type} disabled={action.busy}
+        options={choices.map((item) => ({ value: item.type.key, label: typeName(types, item.type.key) }))}
+        onChange={(picked) => { setLast(picked); input.current?.focus(); }} />}
       <input ref={input} aria-label={`New issue in ${label}`} placeholder="What needs to be done?" value={title} required maxLength={titleLimit} autoFocus disabled={action.busy}
         enterKeyHint="done" onChange={(event) => { setTitle(event.target.value); if (refused) setRefused(false); }}
         onPaste={(event) => {

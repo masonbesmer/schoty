@@ -45,7 +45,7 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
   const target = { ...route, issue: child.key };
   const assignees = child.assigneeIds.map(names.fullName);
   const extraLabels = child.labelIds.slice(2).map(names.label).join(", ");
-  return <li className="subissue-row" data-issue={child.id}>
+  return <li className="subissue-row ux-tree-item" data-issue={child.id}>
     {props.has("priority") && <span className={`subissue-priority priority-${child.priority}`} {...tip(child.priority === "none" ? undefined : `Priority: ${priority}`)}>
       {child.priority !== "none" && <><PriorityIcon priority={child.priority} /><span className="visually-hidden">Priority: {priority}</span></>}</span>}
     {props.has("key") && <code className="subissue-key">{child.key}</code>}
@@ -83,7 +83,7 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
 function GroupHead({ group, open, colors, controls, onToggle }: { group: SubGroup; open: boolean; colors: boolean; controls: string; onToggle: () => void }) {
   const icon = group.status ? <StatusIcon category={group.status.category} />
     : group.priority && group.priority !== "none" ? <PriorityIcon priority={group.priority} /> : null;
-  return <div className="subissue-group-head" data-category={colors ? group.status?.category : undefined}>
+  return <div className="subissue-group-head ux-tree-item" data-category={colors ? group.status?.category : undefined}>
     <button type="button" className="subissue-group-toggle" aria-expanded={open} aria-controls={controls} onClick={onToggle}>
       <GroupChevron />{icon && <span className={`subissue-group-icon${group.status ? ` status-${group.status.category}` : ""}`}>{icon}</span>}
       <span className="subissue-group-name">{group.label}</span><span className="subissue-group-count">{group.issues.length}</span>

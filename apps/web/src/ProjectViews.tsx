@@ -18,6 +18,7 @@ import { useNamesSettled } from "./IssueTable.tsx";
 import { useTitle } from "./title.ts";
 import { cut, tip } from "./tooltip.ts";
 import { SkeletonList } from "./ux/Skeleton.tsx";
+import { Bar } from "./ux/Progress.tsx";
 
 /** An epic's progress at the right of its row and of its own page: a percentage, a bar and done/total sub-issues. */
 function EpicMeasure({ issue }: { issue: Issue }) {
@@ -28,8 +29,9 @@ function EpicMeasure({ issue }: { issue: Issue }) {
   const words = done === total ? `All ${String(total)} sub-issues done` : `${String(done)} of ${String(total)} sub-issues done`;
   return <div className={done === total ? "epic-measure complete" : "epic-measure"} {...tip(words)}>
     <span className="epic-percent" aria-hidden="true">{percent}%</span>
-    <span className="epic-progress"><span className="epic-bar" role="progressbar" aria-label={`Sub-issues of ${issue.key}`} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}
-      aria-valuetext={words}><span style={{ inlineSize: `${String(percent)}%` }} /></span>{`${String(done)}/${String(total)}`}</span>
+    {/* The shared bar drawing (ux/Progress.tsx `Bar`, law of similarity), with the epic's own count beside it. */}
+    <span className="epic-progress"><Bar label={`Sub-issues of ${issue.key}`} max={total} now={done} valueText={words} complete={done === total}
+      parts={[{ share: done / total * 100 }]} />{`${String(done)}/${String(total)}`}</span>
   </div>;
 }
 

@@ -202,3 +202,14 @@ test("project settings: one group of parts at a time, and the danger zone last i
   await expect(general.getByText("Not saved", { exact: true })).toHaveCount(0);
   await call(page, "DELETE", `/workspaces/${ws}/projects/${project.id}`);
 });
+
+test("peak-end: deleting one's own workspace ends on a toast that says so on the page it lands on, not a bare page load", async () => {
+  const name = `Laws gone ${run}`;
+  const doomed = await call<{ id: string }>(page, "POST", "/workspaces", { name, slug: `laws-gone-${run}` });
+  await page.goto(`/?workspace=${doomed.id}&settings=workspace`);
+  await page.getByRole("button", { name: "Delete workspace", exact: true }).click();
+  await page.getByRole("dialog", { name: `Delete ${name}?` }).getByRole("button", { name: "Delete workspace" }).click();
+  await expect(page.locator("#toast")).toContainText(`${name} is deleted for everyone. Only an instance administrator can restore it.`);
+  // The words were carried in the address and taken out of it again.
+  await expect(page).not.toHaveURL(/notice=/u);
+});

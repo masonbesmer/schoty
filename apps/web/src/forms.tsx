@@ -1,9 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type SubmitEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type SubmitEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { APIError, message } from "./api.ts";
 import { whenHere } from "./route.ts";
 import { actionRuns, around, focusLost, settle, trigger } from "./focus.ts";
 import { dateAfter } from "./dates.ts";
-import { isSubmitChord } from "./keyboard.ts";
+import { enterKeys, isSubmitChord } from "./keyboard.ts";
+import { Bar } from "./ux/Progress.tsx";
 import { compactCode, normaliseEmail, normaliseIssueKey, parseDate, parseNumber, parseTime, tidyText } from "./ux/forgiving.ts";
 
 /** Why an action failed: the text, the fields it is about (names, or the control itself) and the form it was run from. */
@@ -219,7 +220,10 @@ function constraintProblem(form: HTMLFormElement): { field: HTMLElement; text: s
     if (item instanceof HTMLInputElement && item.type === "hidden") {
       const control = item.dataset.control ? document.getElementById(item.dataset.control) : null;
       if (item.dataset.required !== undefined && item.value === "" && control && !control.matches(":disabled")) {
-        return { field: control, text: `Choose ${item.dataset.required || "an option"} to continue.` };
+        // Named by its own words, else by what its aria-labelledby points at (a settings row's label), without "(optional)".
+        const named = item.dataset.required || (control.getAttribute("aria-labelledby") ?? "").split(/\s+/u).map((id) => document.getElementById(id)?.textContent ?? "")
+          .join(" ").replace(/\s*\(.*$/u, "").trim().toLowerCase();
+        return { field: control, text: `Choose ${named || "an option"} to continue.` };
       }
       continue;
     }
@@ -382,6 +386,22 @@ export function Field({ label, hint: said, ...props }: InputHTMLAttributes<HTMLI
 }
 
 /**
+ * A field of several lines with the keys said under it (Jakob's law): "Enter starts a new line. Ctrl Enter saves the
+ * milestone." `submit` is what Ctrl/⌘ Enter does in its form or dialog (`Form` and `Dialog` send it from a textarea); `hint` is
+ * any other help, said first. The name comes from `label` alone; the hint describes it.
+ */
+export function TextAreaField({ label, submit, otherwise, hint, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  label: ReactNode; submit: string | undefined; hint?: ReactNode;
+  /** Without `submit` (no form sends it): how the text is kept ("Save draft keeps it."); by default it saves by itself. */
+  otherwise?: string | undefined;
+}) {
+  const id = useId();
+  return <label className="field"><span id={`${id}-label`}>{label}</span>
+    <textarea aria-labelledby={`${id}-label`} aria-describedby={`${id}-hint`} {...props} />
+    <span id={`${id}-hint`} className="hint">{hint}{hint ? " " : ""}<span className="keys-hint">{enterKeys({ submit, ...(otherwise !== undefined && { otherwise }) })}</span></span></label>;
+}
+
+/**
  * A time of day typed as people write it: "9", "9:00", "9am", "0900", "21.30", "noon" (Postel's law), sent as HH:MM like the
  * browser's time input did. While it is typed the time it was read as is said under it; `onTime` gets each time it
  * understands, and leaving the field shows that time in its strict form. In a `Form` (`data-normalise="time"`) the text is
@@ -503,7 +523,7 @@ export function Alert({ children, id, kept, code, onRetry, retryLabel = "Try aga
 }
 
 /**
- * Task items done out of all in the description (ADR 0060); nothing when it has none. The bar is the shared one (`.ux-bar`,
+ * Task items done out of all in the description (ADR 0060); nothing when it has none. The bar is the shared one (`Bar`,
  * ux/Progress.tsx), so every count of done things looks the same (similarity); complete, it turns the success colour.
  */
 export function Checklist({ checklist }: { checklist?: { total: number; done: number } | undefined }) {
@@ -511,9 +531,7 @@ export function Checklist({ checklist }: { checklist?: { total: number; done: nu
   const { done, total } = checklist;
   const words = `${String(done)} of ${String(total)} done`;
   return <span className={total > 0 && done >= total ? "checklist ux-progress complete" : "checklist ux-progress"}>
-    <span className="ux-bar" role="progressbar" aria-label={`Checklist: ${words}`} aria-valuemin={0} aria-valuemax={total} aria-valuenow={Math.min(done, total)} aria-valuetext={words}>
-      <span style={{ inlineSize: `${String(total > 0 ? (Math.min(done, total) / total) * 100 : 0)}%` }} />
-    </span>
+    <Bar label={`Checklist: ${words}`} max={total} now={Math.min(done, total)} valueText={words} parts={[{ share: total > 0 ? (Math.min(done, total) / total) * 100 : 0 }]} />
     <span aria-hidden="true">{done}/{total}</span>
   </span>;
 }

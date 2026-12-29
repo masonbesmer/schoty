@@ -390,7 +390,7 @@ function Sidebar({ open, collapsed, badge, account, version, draft, onNewIssue, 
           </div>
           {projectsOpen && <div id="nav-projects-list">
             {projects.length === 0 && <p className="muted nav-empty">{newProject
-              ? <a href={href(newProject)} onClick={(event) => { follow(event, newProject); }}>Create a project</a> : "No projects yet."}</p>}
+              ? <a href={href(newProject)} onClick={(event) => { follow(event, newProject); }}>Create a project</a> : "No projects yet. A workspace admin creates them."}</p>}
             {/* A long list has a filter at its top (choice overload); Escape empties it. */}
             {projects.length > RECENT_AFTER && <div className="nav-filter">
               <input aria-label="Filter your projects" placeholder="Filter projects" value={filter} {...fill.search()}
@@ -1168,6 +1168,8 @@ export function Shell({ user, version }: { user: Me; version: string }) {
               <CreateWorkspace suggested={`${user.displayName.trim().split(/\s+/u)[0] ?? "My"}’s workspace`} />
             </> :
               <WorkspaceNotAvailable workspaces={workspaces} />}
+          {/* Toasts here too: leaving or deleting the last workspace lands on this page, and says so (peak-end rule). */}
+          <Announcer quiet />
         </main>}
     </div>
   </div>;

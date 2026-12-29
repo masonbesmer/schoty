@@ -8,6 +8,7 @@ import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, invitedRoles, workspaceRoles, roleLabel, TokenNotice, useAdminAction, withArticle, workspaceRoleFacts, workspaceRoleOptions } from "./common.tsx";
 import { Button } from "../ux/Button.tsx";
 import { CompareChoice } from "../ux/Compare.tsx";
+import { MoreMenu } from "../ux/Menu.tsx";
 import { SearchSelect } from "../ux/SearchSelect.tsx";
 import { SkeletonTable } from "../ux/Skeleton.tsx";
 import { fill } from "../ux/remember.ts";
@@ -23,6 +24,7 @@ import { LoadFailed } from "../LoadFailed.tsx";
 import { TableScroll } from "../Table.tsx";
 import { useFirstLoad } from "./firstLoad.ts";
 import { askToLeave } from "../Workspaces.tsx";
+import { carryTo } from "../carried.ts";
 import { FormActions } from "../Dialog.tsx";
 
 const rank: Record<string, number> = { owner: 3, admin: 2, member: 1, guest: 0 };
@@ -188,7 +190,7 @@ export function Members() {
               onChange={(next) => { if (next !== member.role) changeRole(member, next); }}
               options={offered.map((item) => ({ value: item, label: roleLabel[item] ?? item }))} />}</td>
             <td>{own ? <button className="quiet danger" disabled={action.busy} onClick={() => {
-              askToLeave({ id: workspace, name: workspaceQuery.data?.name ?? "this workspace" }, user, action.run, () => { location.assign("/"); });
+              askToLeave({ id: workspace, name: workspaceQuery.data?.name ?? "this workspace" }, user, action.run, () => { location.assign(carryTo("/", "workspace-left", workspaceQuery.data?.name ?? "")); });
             }}>Leave workspace</button> : !fixed && <button className="quiet danger" disabled={action.busy} onClick={() => {
               if (!tag) return;
               ask({ title: `Remove ${member.displayName} from the workspace?`, detail: `They lose access at once, and their project grants are removed.${revoked(member)}`, action: "Remove" }, () => {
@@ -246,7 +248,8 @@ export function Members() {
             <td><span>{expired && <><span className="chip-off">Expired</span> </>}<time dateTime={invite.expiresAt}>{formatDateTime(invite.expiresAt)}</time></span></td>
             <td>{may && <div className="row-actions">
               <button className="secondary" disabled={action.busy} onClick={() => { renew(invite); }}>New token<span className="visually-hidden"> for {invite.email}</span></button>
-              <button className="quiet danger" disabled={action.busy} onClick={() => {
+              {/* One action in view, Revoke behind "…" (Hick's law, serial position). */}
+              <MoreMenu label={`More actions for the invitation for ${invite.email}`} items={[{ label: "Revoke…", danger: true, disabled: action.busy, run: () => {
                 // The token is shown only once, so a revoke cannot be undone; ask as instance invitations do (A03-5).
                 ask({ title: `Revoke the invitation for ${invite.email}?`, detail: "Its token stops working at once.", action: "Revoke" }, () => {
                   action.run(async () => {
@@ -255,7 +258,7 @@ export function Members() {
                     focusAfter("open-invites-title");
                   });
                 });
-              }}>Revoke<span className="visually-hidden"> the invitation for {invite.email}</span></button>
+              } }]} />
             </div>}</td>
           </tr>;
         })}</tbody>

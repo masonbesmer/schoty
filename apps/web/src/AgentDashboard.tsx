@@ -311,7 +311,7 @@ function RunDetail({ id }: { id: string }) {
             caption="Arrows point from a stage to the stages that wait for it." />}
           {/* Done of all, then the stages joined by one line with the current one marked (goal-gradient, uniform connectedness). */}
           {stages.length > 0 && <Progress className="stage-progress" done={progress.done} total={progress.total} label="Stages" />}
-          {stages.length === 0 ? <p className="muted">No stages started yet.</p> : <ol aria-label="Stages" className="ux-timeline stage-steps">{stages.map((s) =>
+          {stages.length === 0 ? <EmptyState className="compact" icon="agents" title="No stages started yet.">Each stage of the pipeline is listed here, joined in order, as the agent starts it.</EmptyState> : <ol aria-label="Stages" className="ux-timeline stage-steps">{stages.map((s) =>
             <li key={s.id} className={`tone-${stageTone[s.state]}`} aria-current={s.id === progress.current && s.state === "running" ? "step" : undefined}>
             <span className="ux-timeline-mark" data-tone={markTone[s.state]} />
             <strong>{s.name}</strong><span className="visually-hidden">: </span><span className="stage-state">{stageStateLabel[s.state]}</span>

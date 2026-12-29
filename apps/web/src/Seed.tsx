@@ -135,9 +135,10 @@ export function Seed() {
         <FormError />
       </fieldset>
       <div className="actions">
-        {/* Once a run has ended, opening its project is the one filled next step (Von Restorff); another run stays a press away. */}
-        <Button type="submit" variant={done ? "secondary" : "primary"} busy={running} busyLabel="Creating…">{done ? "Create more demo data" : "Create demo data"}</Button>
+        {/* The way out first, the action last at the end edge, as in every dialog footer (Jakob's law). Once a run has ended,
+            opening its project is the one filled next step (Von Restorff); another run stays a press away. */}
         {running && <Button variant="secondary" onClick={() => { stop.current = true; }}>Stop</Button>}
+        <Button type="submit" variant={done ? "secondary" : "primary"} busy={running} busyLabel="Creating…">{done ? "Create more demo data" : "Create demo data"}</Button>
       </div>
     </Form>}
     {!workspaces && !error && <Loading>Loading workspaces…</Loading>}

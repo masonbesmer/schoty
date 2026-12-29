@@ -6,6 +6,7 @@ import { CopyButton, Field, Form, FormError, useAction, val } from "../forms.tsx
 import type { CompareOption } from "../ux/Compare.tsx";
 import { Marker } from "../ux/Marker.tsx";
 import { Notice } from "../ux/Notice.tsx";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
 
 /** Thrown by an action to have the password asked before it goes on, as the server's `recent_auth_required` does. */
 export class ConfirmPassword extends Error {}
@@ -136,6 +137,20 @@ export function StoredSelect({ defaultValue, ...rest }: Omit<ComponentProps<"sel
     shown.current = defaultValue;
   }, [defaultValue]);
   return <select {...rest} ref={ref} defaultValue={defaultValue} />;
+}
+
+/**
+ * The searchable select (`SearchSelect`) for choices that come from data, left to the form like `StoredSelect`: its value goes in
+ * a hidden input under `name` for the form to read, and it takes in a newer stored value until the person picks another.
+ */
+export function StoredSearchSelect({ defaultValue, ...rest }: Omit<ComponentProps<typeof SearchSelect>, "value" | "onChange"> & { defaultValue: string }) {
+  const [value, setValue] = useState(defaultValue);
+  const [stored, setStored] = useState(defaultValue);
+  if (defaultValue !== stored) {
+    setStored(defaultValue);
+    if (value === stored) setValue(defaultValue);
+  }
+  return <SearchSelect {...rest} value={value} onChange={setValue} />;
 }
 
 export const workspaceRoles = ["owner", "admin", "member", "guest"] as const;

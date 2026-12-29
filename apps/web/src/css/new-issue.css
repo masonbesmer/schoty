@@ -26,15 +26,15 @@
 /* The header, chips and footer keep their height: only the text between them scrolls (P11-001, P16-009). A header of several
    rows keeps the close button in its first. */
 .new-issue-form > :is(.new-issue-head, .new-issue-foot, .notice), .new-issue-form > .new-issue-pool { flex: none; }
-.new-issue-head { display: flex; align-items: flex-start; justify-content: space-between; gap: calc(16 * var(--px)); min-height: calc(60 * var(--px)); padding: calc(12 * var(--px)) calc(16 * var(--px)) calc(4 * var(--px)) calc(24 * var(--px)); }
+.new-issue-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); min-height: calc(60 * var(--px)); padding: var(--space-3) var(--space-5) var(--space-1) calc(24 * var(--px)); }
 .new-issue-head .prop-value { color: var(--ink); border-radius: var(--radius); }
-.new-issue-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-width: 0; }
+.new-issue-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-inline); min-width: 0; }
 .new-issue-project { display: contents; }
 .new-issue-head .prop-value, .new-issue .prop.small .prop-value { min-height: calc(28 * var(--px)); }
 .new-issue .prop.caret .prop-value .icon:last-child { color: var(--muted); }
 .new-issue-head h2 { margin: 0; font-size: var(--text-base); font-weight: 400; line-height: 1.5; color: var(--ink); white-space: nowrap; }
 /* "› New issue" stays together when the header wraps (P11-014). */
-.new-issue-name { display: inline-flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(28 * var(--px)); }
+.new-issue-name { display: inline-flex; align-items: center; gap: var(--gap-inline); min-height: calc(28 * var(--px)); }
 .new-issue-chevron { display: inline-grid; color: var(--muted); }
 .new-issue-type { position: relative; }
 .new-issue-type .prop-value { padding-inline-end: calc(32 * var(--px)); }
@@ -69,25 +69,25 @@
 .new-issue .new-issue-pool { display: flex; flex-wrap: wrap; gap: var(--gap-inline); padding: calc(8 * var(--px)) calc(24 * var(--px)) calc(20 * var(--px)); }
 
 /* Footer: a faint line, 16px 24px; Attach files (36px, ghost) on the left, Create issue (the 32px dialog-footer size) on the right. */
-.new-issue-foot { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--px)); padding: calc(12 * var(--px)) calc(16 * var(--px)) calc(12 * var(--px)) calc(20 * var(--px));
+.new-issue-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); padding: calc(12 * var(--px)) calc(16 * var(--px)) calc(12 * var(--px)) calc(20 * var(--px));
   border-block-start: 1px solid var(--line); border-radius: 0 0 var(--radius-xl) var(--radius-xl); background: var(--lane); }
 .new-issue .new-issue-attach { inline-size: calc(36 * var(--px)); min-height: calc(36 * var(--px)); }
 /* The Ctrl/⌘ Enter hint beside Create issue (ADR 0133); hidden where there is no keyboard. */
 .new-issue .new-issue-shortcut { margin-inline-start: auto; margin-inline-end: calc(-8 * var(--px)); color: var(--faint); }
 @media (pointer: coarse) { .new-issue .new-issue-shortcut { display: none; } }
 /* As wide as "Create issue", so "Creating…" does not move it or the shortcut beside it (R12-4). */
-.new-issue .new-issue-create { min-inline-size: calc(99 * var(--px)); min-height: var(--target-lg); padding: 0 calc(12 * var(--px)); font-size: var(--text-md); font-weight: 500; border-radius: var(--radius); }
+.new-issue .new-issue-create { min-inline-size: calc(99 * var(--px)); min-height: var(--target-lg); padding: 0 var(--space-3); font-size: var(--text-md); font-weight: 500; border-radius: var(--radius); }
 /* Disabled until there is a title: still the primary (accent) button, as a paler fill with an ink label that stays
    readable (the shared "unavailable" look, R13-6), so it reads as the action to come. */
 .new-issue .new-issue-create:disabled { opacity: 1; color: var(--ink); background: color-mix(in srgb, var(--accent) 45%, var(--overlay-bg)); cursor: not-allowed; }
-.new-issue-files { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-width: 0; }
-.new-issue-files ul { display: flex; flex-wrap: wrap; gap: calc(4 * var(--px)) calc(8 * var(--px)); margin: 0; padding: 0; list-style: none; }
-.new-issue-files li { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); max-width: calc(200 * var(--px)); padding-inline-start: calc(8 * var(--px));
+.new-issue-files { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-inline); min-width: 0; }
+.new-issue-files ul { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--gap-inline); margin: 0; padding: 0; list-style: none; }
+.new-issue-files li { display: inline-flex; align-items: center; gap: var(--space-1); max-width: calc(200 * var(--px)); padding-inline-start: var(--space-2);
   font-size: var(--text-md); border: 1px solid var(--control-line); border-radius: var(--radius); }
 .new-issue-files li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .new-issue-files li button { display: inline-grid; place-items: center; min-height: calc(24 * var(--px)); inline-size: calc(24 * var(--px)); padding: 0; color: var(--muted); background: transparent; }
-.new-issue-form > .notice { margin: 0 calc(24 * var(--px)) calc(16 * var(--px)); }
-.new-issue-parent { display: grid; gap: calc(8 * var(--px)); }
+.new-issue-form > .notice { margin: 0 calc(24 * var(--px)) var(--space-5); }
+.new-issue-parent { display: grid; gap: var(--gap-inline); }
 
 /* Touch: every control keeps the 44px target. */
 @media (pointer: coarse) {
@@ -105,7 +105,7 @@
    with a template chip there are two lines at most. */
 .new-issue-project-key { display: none; }
 @media (max-width: 650px) {
-  .new-issue-head { gap: calc(4 * var(--px)); }
+  .new-issue-head { gap: var(--space-1); }
   .new-issue-crumbs .prop { min-width: 0; }
   .new-issue-crumbs .prop-value { max-width: 100%; }
   .new-issue-crumbs .new-issue-name { flex: none; }
@@ -120,10 +120,10 @@
   .new-issue-form { max-height: calc(100svh - 16px); overflow-y: auto; border-radius: inherit; }
   .new-issue .new-issue-body { flex: none; overflow: visible; }
   .new-issue-head { display: contents; }
-  .new-issue-crumbs { flex: none; padding: calc(12 * var(--px)) calc(56 * var(--px)) calc(4 * var(--px)) calc(24 * var(--px)); }
+  .new-issue-crumbs { flex: none; padding: var(--space-3) calc(56 * var(--px)) var(--space-1) calc(24 * var(--px)); }
   .new-issue .new-issue-close { position: sticky; inset-block-start: calc(8 * var(--px)); z-index: 2; order: -1; align-self: flex-end;
-    margin: calc(8 * var(--px)) calc(12 * var(--px)) calc(-36 * var(--px)) 0; background: var(--panel); }
-  .new-issue-foot { position: sticky; inset-block-end: 0; z-index: 2; padding-block: calc(8 * var(--px)); }
+    margin: var(--space-2) var(--space-3) calc(-36 * var(--px)) 0; background: var(--panel); }
+  .new-issue-foot { position: sticky; inset-block-end: 0; z-index: 2; padding-block: var(--space-2); }
 }
 @media (pointer: coarse) and (max-height: 34rem), (pointer: coarse) and (max-width: 650px) and (max-height: 42rem) {
   .new-issue .new-issue-close { margin-block-end: calc(-8 * var(--px) - var(--target)); }

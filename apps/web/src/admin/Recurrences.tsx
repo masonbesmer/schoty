@@ -154,7 +154,7 @@ function History({ project, rule }: { project: Project; rule: Recurrence }) {
     <summary><NavIcon name="expand" />History</summary>
     {occurrences.error ? <LoadFailed inline what="The history" error={occurrences.error} busy={occurrences.isFetching} onRetry={() => occurrences.refetch()} />
       : !items ? open && <Loading shape="list" rows={3}>Loading the history…</Loading>
-      : items.length === 0 ? <p className="muted">No occurrences yet.</p>
+      : items.length === 0 ? <EmptyState className="compact" icon="clock" title="No occurrences yet.">Each issue it creates, or a date it skips, is listed here on the day it falls due.</EmptyState>
       : <>
         <ul className="plain" aria-label="Occurrences">{items.map((o) => {
           const target = o.issueId && { workspace, project: project.id, issue: o.issueId };
@@ -196,16 +196,16 @@ export function Recurrences({ project }: { project: Project }) {
       <span><strong>{name}</strong> · {describeRule(r)}</span>
       {configure && <div className="actions row-actions">
         <button className="quiet" onClick={() => { setEditing(r); }}>Edit<span className="visually-hidden"> {name}</span></button>
-        <button className="quiet" disabled={action.busy} onClick={() => {
-          action.run(async () => {
-            const now = data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/state", { params: path(r), body: { state: r.state === "active" ? "paused" : "active" } }));
-            await refresh();
-            announce(now.state !== "active" ? `${name ?? "The rule"} is paused. No issues are created until you resume it.`
-              : `${name ?? "The rule"} is active again.${now.nextOccurrenceAt ? ` The next issue is created on ${formatDateTimeIn(now.nextOccurrenceAt, now.timeZone)}.` : ""}`);
-          });
-        }}>{r.state === "active" ? "Pause" : "Resume"}<span className="visually-hidden"> {name}</span></button>
-        {/* The rare ones behind "…", Delete last (Hick's law, Pareto, serial position). */}
+        {/* One action in view; the rare ones behind "…", Delete last (Hick's law, Pareto, serial position). */}
         <MoreMenu label={`More actions for ${name ?? "this recurring issue"}`} items={[
+          { label: r.state === "active" ? "Pause" : "Resume", disabled: action.busy, run: () => {
+            action.run(async () => {
+              const now = data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/state", { params: path(r), body: { state: r.state === "active" ? "paused" : "active" } }));
+              await refresh();
+              announce(now.state !== "active" ? `${name ?? "The rule"} is paused. No issues are created until you resume it.`
+                : `${name ?? "The rule"} is active again.${now.nextOccurrenceAt ? ` The next issue is created on ${formatDateTimeIn(now.nextOccurrenceAt, now.timeZone)}.` : ""}`);
+            });
+          } },
           ...((r.skippedCount ?? 0) > 0 ? [{ label: `Catch up ${String(Math.min(20, r.skippedCount ?? 0))} skipped`, disabled: action.busy, run: () => {
             action.run(async () => {
               const after = data(await api.POST("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/catch-up", { params: path(r), body: { limit: Math.min(20, r.skippedCount ?? 1) } }));
@@ -215,7 +215,7 @@ export function Recurrences({ project }: { project: Project }) {
               announce(`Created ${counted(made, "issue")} from ${name ?? "the rule"}.${(after.skippedCount ?? 0) > 0 ? ` ${String(after.skippedCount)} still skipped.` : ""} History lists them.`);
             });
           } }] : []),
-          { label: "Delete", danger: true, disabled: action.busy, run: () => {
+          { label: "Delete…", danger: true, disabled: action.busy, run: () => {
             ask({ title: `Delete the recurring issue ${name ?? ""}?`, object: name, detail: `${describeRule(r)}. No more issues are created; the ones it created are kept.`, action: "Delete" }, () => {
               action.run(async () => {
                 check(await api.DELETE("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}", { params: path(r) }));

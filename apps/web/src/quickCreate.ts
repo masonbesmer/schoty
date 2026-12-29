@@ -32,3 +32,29 @@ export function statusFor(types: readonly ProjectIssueType[] | undefined, type: 
   const statuses = types?.find((item) => item.type.key === type)?.statuses ?? [];
   return statuses.find((status) => status.id === target.id) ?? statuses.find((status) => status.category === target.category) ?? target;
 }
+
+/** Where focus went when it left the composer: see `focusPlace`. */
+export type FocusPlace = "inside" | "opener" | "outside" | "away";
+
+/**
+ * Where focus went when it left the composer `form`: still in it ("inside": its own controls, or a popup one of them owns
+ * through `aria-controls`, such as the type `SearchSelect`'s list, which is drawn in the top layer and need not sit in the
+ * form), on what toggles the composer (`[data-opens-composer]`), elsewhere on the page ("outside"), or nowhere ("away": the
+ * page itself, after a press on no control).
+ */
+export function focusPlace(form: Element, next: Element | null): FocusPlace {
+  if (!next || next === next.ownerDocument.body || next === next.ownerDocument.documentElement) return "away";
+  if (form.contains(next)) return "inside";
+  const owned = [...form.querySelectorAll("[aria-controls]")].flatMap((control) => (control.getAttribute("aria-controls") ?? "").split(/\s+/u)).filter(Boolean);
+  if (owned.some((id) => next.ownerDocument.getElementById(id)?.contains(next))) return "inside";
+  if (next.closest("[data-opens-composer]")) return "opener";
+  return "outside";
+}
+
+/**
+ * Whether the composer closes when focus leaves it for `place`: only when it holds nothing (no title, no pasted lines waiting,
+ * no refusal or full form on offer), is not at work, and focus went to the page or another part of it in this window. Focus
+ * in its own popup or on its toggle, or in another window or tab, leaves it open.
+ */
+export const closesOnBlur = ({ holds, busy, windowFocused }: { holds: boolean; busy: boolean; windowFocused: boolean }, place: FocusPlace) =>
+  !holds && !busy && windowFocused && (place === "outside" || place === "away");
