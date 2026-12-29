@@ -305,7 +305,7 @@ test("P19-004, P19-011, P19-012, P19-014, P19-022: the rule editor scrolls with 
   const editor = page.locator(".automation-editor");
   await editor.getByLabel(/^Action/u).selectOption({ label: "Send webhook" });
   await editor.getByRole("button", { name: "Save draft" }).click();
-  await expect(editor.getByRole("alert")).toContainText("Send webhook (do1): The webhook URL must start with https://");
+  await expect(editor.getByRole("alert")).toContainText("Step 2: Send webhook: The webhook URL must start with https://");
   // Steps and the eight triggers are searchable lists (Laws of UX: choice overload).
   await page.getByRole("combobox", { name: "Selected step" }).click();
   await page.getByRole("listbox").getByRole("option", { name: "Trigger", exact: true }).click();

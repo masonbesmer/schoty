@@ -195,7 +195,7 @@ test("a notification is snoozed or marked done at once, waits under its filter a
   // Snooze from the row's "…" menu: three quick times, Tomorrow marked as recommended; the row leaves at once.
   await rows("Later").getByRole("button", { name: /^More actions for / }).click();
   await expect(page.getByRole("group", { name: "Snooze until" }).getByRole("menuitem")).toHaveCount(await page.getByRole("menuitem", { name: /^Later today/u }).count() + 3);
-  await expect(page.getByRole("menuitem", { name: /^Tomorrow/u })).toHaveAttribute("data-recommended", "");
+  await expect(page.getByRole("menuitem", { name: /^Tomorrow/u })).toHaveAttribute("data-recommended", "true");
   await page.getByRole("menuitem", { name: /^Tomorrow/u }).click();
   await expect(rows("Later")).toHaveCount(0);
   await expect(page.locator("#toast")).toContainText(/Snoozed .* until /u);

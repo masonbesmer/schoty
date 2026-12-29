@@ -118,7 +118,7 @@ test("A07b-4, A07b-3: a published workflow shows its versions; the publication p
   await page.getByRole("button", { name: "Preview changes" }).click();
   const preview = page.getByRole("region", { name: "Publication preview" });
   await expect(preview).toContainText(`This project type doesn’t use every field these rules read (Sign-off ${run}):`);
-  await expect(preview.getByRole("listitem")).toHaveText(`G1 pubcheck ${run}, type task`);
+  await expect(preview.getByRole("listitem")).toHaveText(`G1 pubcheck ${run}, type Task`);
   await expect(preview).toContainText(`Required-field rules change for Sign-off ${run}.`);
 });
 
