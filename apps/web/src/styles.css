@@ -36,17 +36,20 @@ a { color: var(--accent); text-decoration: none; }
 a:hover, p a, .muted a, .records a:not(.button), .auth-card > a, .back { text-decoration: underline; text-underline-offset: .2em; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Around an accent-filled control the blue ring reads as a halo of the fill, whatever the accent: there it takes the ink. */
-:is(button:not([class]), a.button:not(.secondary, .quiet), .new-issue, .new-issue-more, .head-primary, .new-issue-create):focus-visible { outline-color: var(--ink); }
+:is(button:not([class]), button.primary, button.danger-fill, a.button:not(.secondary, .quiet), .new-issue, .new-issue-more, .head-primary, .new-issue-create):focus-visible { outline-color: var(--ink); }
 /* A heading that focus moves to keeps some room above it. */
 :is(h1, h2, h3, h4)[tabindex="-1"] { scroll-margin-block-start: 1rem; }
 /* Tabular figures for keys, counts and dates, so columns of them line up. */
 .count, .row-key, .card-key, time { font-variant-numeric: tabular-nums; }
 button, input, select, textarea { font: inherit; }
 button, select { min-height: var(--target); }
-/* Two button heights: --target (28px, 44px for touch) and --target-lg (32px: the view header, the navigator's New issue,
-   a dialog's footer; .button-lg where no rule of the place gives it). The block padding is 3px so a one-line button is
-   exactly --target tall. A link drawn as a button (a.button) is the same box; :where keeps it as light as a class, so
-   .secondary and .quiet restyle it as they do a button. The one exception is the signed-out card's submit (2.5rem). */
+/* One button system (Laws of UX: Von Restorff, similarity, Fitts; ux/Button.tsx). Primary: the accent fill, one per view or
+   dialog (a class-less button or .primary). Secondary: outlined (.secondary). Quiet: no edge (.quiet). Danger: the red fill
+   (.danger-fill) only where something is destroyed; .quiet.danger for a row's remove. Two heights: --target (32px, 44px for
+   touch) and --target-lg (36px: the view header, the navigator's New issue, a dialog's footer; .button-lg where no rule of
+   the place gives it), and never narrower than --target. The block padding is 3px so a one-line button is exactly --target
+   tall. A link drawn as a button (a.button) is the same box; :where keeps it as light as a class, so .secondary and .quiet
+   restyle it as they do a button. The one exception is the signed-out card's submit (2.5rem). */
 button, .button:where(a) {
   cursor: pointer; border: 1px solid transparent; border-radius: var(--radius); padding: calc(3 * var(--px)) .75rem;
   background: var(--accent); color: var(--on-accent); font-weight: 500; touch-action: manipulation;
@@ -55,12 +58,16 @@ button, .button:where(a) {
 .button:where(a) { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target); }
 a.button, a.button:hover { text-decoration: none; }
 .button-lg, .dialog-actions :is(button, a.button) { min-height: var(--target-lg); }
+/* A short label ("×", "+", "OK") still makes a full target (Fitts's law). */
+:is(button:not([class]), button:is(.primary, .secondary, .quiet, .danger-fill, .icon-only), a.button) { min-inline-size: var(--target); }
+/* A button whose only content is an icon: a square target, its icon centred (ux/Button.tsx IconButton). */
+.icon-only { display: inline-grid; place-items: center; inline-size: var(--target); padding: 0; }
 /* A disabled control is unavailable, not busy (a busy one says so in its label, "Saving…"). */
 button:disabled { opacity: .5; cursor: not-allowed; }
 /* A filled button keeps its label readable instead (half opacity fades label and fill into each other, about 2:1): an ink
    label on a mix of the fill and the surface, like an unavailable one that keeps focus (aria-disabled, below). Buttons
    without a class that a container draws as rows, days, arrows or segments are not filled ones; nor are menu items. */
-button:disabled:not([class], [role], :where(.choices, .date-grid, .due-arrows, .new-issue-files, .segmented) *) { opacity: 1; background: color-mix(in srgb, var(--accent) 45%, var(--overlay-bg)); color: var(--ink); }
+button:disabled:is(:not([class]), .primary):not([role], :where(.choices, .date-grid, .due-arrows, .new-issue-files, .segmented) *) { opacity: 1; background: color-mix(in srgb, var(--accent) 45%, var(--overlay-bg)); color: var(--ink); }
 button.danger-fill:disabled { opacity: 1; background: color-mix(in srgb, var(--danger) 45%, var(--overlay-bg)); color: var(--ink); }
 button.danger:disabled { color: var(--ink); }
 button[aria-busy="true"] { cursor: progress; }
@@ -88,14 +95,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); inline-si
 .settings form:not(.inline-form):not(:has(table, .automation-editor)) { max-width: 44rem; }
 /* A legend starts on its fields' edge (the browser indents it by 2px); one drawn on a border keeps a gap in it (below). */
 legend { padding-inline: 0; }
-fieldset { min-width: 0; border: 0; padding: 0; margin: 0; display: grid; align-items: start; gap: 1rem; }
+/* Proximity (tokens.css): a label is --gap-label from its control, fields --gap-field apart, groups --gap-group apart. */
+fieldset { min-width: 0; border: 0; padding: 0; margin: 0; display: grid; align-items: start; gap: var(--gap-field); }
 /* A form's grid gap spaces its rows; a paragraph adds no margins of its own, and a hint sits close under its field (A01-2). */
 fieldset > p { margin: 0; }
-fieldset > :is(.field, .check, .row, button) + :is(p.muted, p.hint) { margin-block-start: -.5rem; }
-form + form { margin-top: 1rem; }
+fieldset > :is(.field, .check, .row, button) + :is(p.muted, p.hint) { margin-block-start: calc(var(--gap-label) - var(--gap-field)); }
+form + form { margin-top: var(--gap-group); }
 /* A button is as wide as its label wherever a form lays it out, also in an editor that is a fieldset without a form. */
 form button, fieldset button { justify-self: start; }
-.field { display: grid; align-content: start; gap: .375rem; font-weight: 500; font-size: var(--text-sm); color: var(--muted); }
+.field { display: grid; align-content: start; gap: var(--gap-label); font-weight: 500; font-size: var(--text-sm); color: var(--muted); }
 .field > :not(span, label), .password-input > input { font-size: 1rem; font-weight: 400; color: var(--ink); }
 /* The button sits inside the field's end, clear of the text; Caps Lock is said under it. */
 .password-input { position: relative; display: block; }
@@ -126,20 +134,20 @@ td > .check-target { margin: -.2rem 0 -.2rem calc((1rem - var(--hit)) / 2); vert
 .upgrade-notice { display: grid; gap: .5rem; margin: .75rem 1rem; }
 .upgrade-notice :is(ul, p) { margin: 0; }
 .upgrade-notice .upgrade-title { font: 600 var(--text-base)/1.3 var(--display); }
-.upgrade-notice summary { min-block-size: 24px; color: var(--muted); cursor: pointer; }
+.upgrade-notice summary { min-block-size: var(--hit); color: var(--muted); cursor: pointer; }
 @media (min-width: 651px) { .upgrade-notice summary { display: none; } }
 @media (max-width: 650px) { .upgrade-notice { margin-block: .25rem .5rem; padding-block: .5rem; } }
 .error { color: var(--danger); border-inline-start: 3px solid var(--danger); padding-inline-start: .625rem; }
 /* A form's message at the field it is about (forms.tsx): close under it, and across a one-line form. */
 .notice.error.at-field { margin: .25rem 0 0; padding-block: .375rem; }
-fieldset > .notice.error.at-field { margin-block-start: -.5rem; }
+fieldset > .notice.error.at-field { margin-block-start: calc(var(--gap-label) - var(--gap-field)); }
 :is(.inline-form, .labels-new, .row-add) > .notice.error { flex-basis: 100%; order: 1; }
 /* In a row of fields the message takes a line of its own under them, so no field changes its width or its place. It stands in
    the first column and is as wide as the row: an item that spans every column would bring back the empty ones that auto-fit
    leaves out, and the fields would shrink. */
 .row:has(> .notice.error) { container-type: inline-size; }
 .row > .notice.error { grid-column: 1; order: 1; inline-size: 100cqi; }
-.row > .notice.error.at-field { margin-block-start: -.5rem; }
+.row > .notice.error.at-field { margin-block-start: calc(var(--gap-label) - var(--gap-field)); }
 .notice.error { background: var(--danger-subtle); border-color: color-mix(in srgb, var(--danger) 30%, transparent); border-inline-start-color: var(--danger); }
 :is(input, select, textarea)[aria-invalid="true"] { border-color: var(--danger); }
 .skip { position: fixed; z-index: 5; inset: .5rem auto auto .5rem; transform: translateY(-150%); background: var(--panel); padding: .6rem; }
@@ -174,7 +182,7 @@ html:has(.auth-layout) { background: var(--canvas); }
 /* ADR 0084: the shell is a grey page; the content area is the one white panel, inset from the sidebar and top bar. */
 .shell { min-height: 100svh; background: var(--canvas); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-height: 3.5rem; padding: .5rem 1rem .5rem calc(12 * var(--px)); }
-.toolbar-actions { display: flex; gap: .25rem; align-items: center; margin-inline-start: auto; }
+.toolbar-actions { display: flex; gap: var(--gap-inline); align-items: center; margin-inline-start: auto; }
 .toolbar-actions > a { padding: .25rem .5rem; border-radius: var(--radius); color: var(--ink); font-weight: 500; }
 .toolbar-actions > a:hover { background: var(--hover); text-decoration: none; }
 /* The select is as wide as its longest name asks for, up to a limit: a long one is cut and never widens the page (R08b-7). */
@@ -221,11 +229,11 @@ textarea { resize: vertical; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Fields side by side: their inputs share a line, also when one label wraps to two. Fields of different heights (a picker, a
    list of values) line up at the top instead. */
-.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); align-items: end; gap: 1rem; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); align-items: end; gap: var(--gap-field); }
 .row:has(> [data-field], > .field > :is(select[multiple], textarea)) { align-items: start; }
 .link { color: var(--accent); text-align: start; font-weight: 500; }
 /* A mark or word that only explains itself (Tip.tsx): it looks like the text it is and takes a hit area around it. */
-.info-tip { position: relative; display: inline-flex; align-items: center; gap: .25rem; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit;
+.info-tip { position: relative; display: inline-flex; align-items: center; gap: .25rem; min-height: 0; min-inline-size: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit;
   font: inherit; text-align: start; cursor: help; }
 .info-tip:not(:disabled):hover { filter: none; }
 .info-tip::after { content: ""; position: absolute; inset: 50% auto auto 50%; inline-size: max(100%, var(--hit)); block-size: max(100%, var(--hit)); translate: -50% -50%; }
@@ -242,7 +250,8 @@ button.danger:not(:disabled):hover { color: var(--danger); }
 .search .search-icon { position: absolute; inset: 0 auto 0 .625rem; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
 /* The field is a tint on the canvas, where tertiary text misses 4.5:1. */
 .search input[type="search"]::placeholder { color: var(--muted); }
-.search .search-commands { position: absolute; inset: 50% .25rem auto auto; translate: 0 -50%; display: inline-grid; place-items: center; min-block-size: 24px; min-inline-size: 24px; min-height: 24px; padding: 0 .125rem; border: 0; background: transparent; } /* WCAG 2.5.8 target */
+/* The whole height of the field and at least as wide: a full target at the field's end (Fitts's law). */
+.search .search-commands { position: absolute; inset: 0 0 0 auto; display: inline-grid; place-items: center; min-block-size: 0; min-inline-size: var(--target); min-height: 0; padding: 0 .25rem; border: 0; background: transparent; }
 .search .search-commands kbd { margin: 0; cursor: pointer; }
 .search .search-commands:hover kbd { color: var(--ink); border-color: var(--input-line); }
 @media (pointer: coarse), (max-width: 650px) { .search .search-commands { display: none; } .search input[type="search"] { padding-inline-end: .625rem; } }
@@ -301,8 +310,8 @@ button.danger:not(:disabled):hover { color: var(--danger); }
 .menu-button::before { content: ""; inline-size: 16px; block-size: 16px; background: currentColor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='3.5' cy='8' r='1.35'/%3E%3Ccircle cx='8' cy='8' r='1.35'/%3E%3Ccircle cx='12.5' cy='8' r='1.35'/%3E%3C/svg%3E") center / contain no-repeat; }
 @media (forced-colors: active) { .menu-button::before { forced-color-adjust: none; background: ButtonText; } }
-td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
-@media (pointer: coarse) { td .menu-button { min-height: var(--target); } }
+/* A full target in a table row that keeps the height of its text: the box reaches into the cell's padding. */
+td .menu-button { margin-inline-start: var(--gap-inline); margin-block: calc((1lh - var(--target)) / 2); }
 .menu { position: fixed; z-index: 50; display: grid; width: max-content; min-width: 12rem; max-width: calc(100vw - 8px); max-height: calc(100svh - 8px - var(--safe-top) - var(--safe-bottom)); overflow-y: auto; padding: .25rem; background: var(--overlay-bg); border: 0; border-radius: var(--radius-md); box-shadow: var(--overlay); }
 /* A menu taller than the window scrolls: a shade at the edge it has more items under (the covers scroll with the items, the
    shades do not; the navigator's rows do the same). On a touch screen it is at least 16rem wide, so its rows are easy to hit. */
@@ -464,7 +473,7 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 @media (min-width: 441px) and (max-width: 650px) { .toolbar { flex-wrap: nowrap; } .toolbar .search { min-inline-size: 7rem; } .toolbar > :is(.menu-toggle, .brand) { flex: none; } }
 @media (max-width: 440px) { .toolbar .search { order: 1; flex-basis: 100%; max-width: none; } .toolbar-actions { flex: 1 1 0; justify-content: flex-end; } }
 @keyframes bar-in { from { transform: translateY(-50%); } }
-.inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; margin-block: .75rem; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gap-inline) var(--gap-field); margin-block: .75rem; }
 .inline-form .field { flex: 1 1 12rem; max-inline-size: 100%; }
 /* A select keeps its longest option readable; a button in a field row keeps its own height (A17-14 b). */
 .inline-form .field:has(> select) { flex: 0 0 auto; }
@@ -538,7 +547,9 @@ section[aria-labelledby="grants-title"] .records { max-inline-size: 44rem; }
 .toolbar .nav-collapse { display: grid; place-items: center; inline-size: var(--target-lg); block-size: var(--target-lg); min-height: 0; padding: 0; color: var(--muted); }
 .toolbar .nav-collapse:hover { color: var(--ink); }
 @media (max-width: 650px) { .toolbar .nav-collapse { display: none; } }
-.resizer { width: 6px; cursor: col-resize; background: transparent; border-inline: 1px solid transparent; touch-action: none; }
+.resizer { position: relative; width: 6px; cursor: col-resize; background: transparent; border-inline: 1px solid transparent; touch-action: none; }
+/* Drawn 6px wide, aimed at over 16px (Fitts's law). */
+.resizer::after { content: ""; position: absolute; inset-block: 0; inset-inline: -6px; }
 .resizer:hover, .resizer:focus-visible { background: var(--focus); }
 .resizer:focus-visible { outline-offset: 0; }
 kbd { font: 500 var(--text-xs)/1.6 var(--mono); border: 1px solid var(--line); border-block-end-width: 2px; border-radius: var(--radius-sm); padding: 0 .3rem; margin-inline-start: .3rem; background: var(--panel); color: var(--muted); }
@@ -560,8 +571,8 @@ kbd { font: 500 var(--text-xs)/1.6 var(--mono); border: 1px solid var(--line); b
 .bulk-bar p { margin-block: 0 .5rem; }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem 1rem; border: 0; padding: 0; }
 /* In a dialog the group's name reads as the other fields' labels do. */
-.dialog .choices > legend { padding: 0; margin-block-end: .375rem; color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
-/* The whole line of a check box or radio is its target: 28px, 44px under a finger (R04b-9). */
+.dialog .choices > legend { padding: 0; margin-block-end: var(--gap-label); color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
+/* The whole line of a check box or radio is its target: 32px, 44px under a finger (R04b-9). */
 .choices > label { display: flex; align-items: center; gap: .5rem; min-height: var(--target); }
 .not-available { display: grid; justify-items: start; gap: .75rem; }
 .not-available > * { margin: 0; }
@@ -571,8 +582,11 @@ kbd { font: 500 var(--text-xs)/1.6 var(--mono); border: 1px solid var(--line); b
 .badge.kind { padding: calc(2 * var(--px)) .375rem; border-radius: var(--radius-sm); background: var(--sunken); color: var(--muted); font: 500 var(--text-xs)/1.43 var(--body); }
 /* A17-14 (d): text in descriptions and comments uses the column's width like the title and code above it. */
 :is(.ProseMirror, .rich-text) p { max-width: none; }
-button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: none; cursor: pointer; font: inherit; }
-button.link:hover { text-decoration: underline; filter: none; }
+/* A button that reads as a link is underlined at rest, like every link that is text (similarity: a link is recognisable
+   without hovering); the line takes the full colour under the pointer. */
+button.link { min-inline-size: 0; background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: .2em; cursor: pointer; font: inherit; }
+button.link:hover { text-decoration-color: currentColor; filter: none; }
 .view-group h3 { margin-block: 1.2rem .4rem; }
 
 .release-notes { font-family: var(--mono); font-size: var(--text-sm); white-space: pre-wrap; max-height: 50vh; overflow: auto; padding: var(--space-2); border: 1px solid var(--divider); border-radius: var(--radius-lg); }
@@ -641,17 +655,17 @@ section[aria-labelledby="version-title"] > .field { max-inline-size: 20rem; marg
 .new-project { margin-block: 1.5rem .5rem; }
 /* Links to the parts of a long settings page; they stay in reach where the page is wide enough to spare a line. */
 .section-nav { display: flex; flex-wrap: wrap; gap: 0 .25rem; margin-block: .5rem 1rem; padding-block: .25rem; background: var(--panel); border-block-end: 1px solid var(--line); }
-.section-nav a { display: inline-flex; align-items: center; min-height: max(2rem, var(--target)); padding-inline: .5rem; border-radius: var(--radius); color: var(--muted); font-size: var(--text-sm); }
+.section-nav a { display: inline-flex; align-items: center; min-height: var(--target); padding-inline: .5rem; border-radius: var(--radius); color: var(--muted); font-size: var(--text-sm); }
 .section-nav a:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
 @media (min-width: 901px) and (min-height: 600px) { .section-nav { position: sticky; inset-block-start: 0; z-index: 3; } .section-nav ~ div :is(h3[id]) { scroll-margin-block-start: 4.5rem; } }
 .row-actions { margin-block: 0; }
 .new-project .hint { margin-block-end: .75rem; }
 .new-project .row + .row { margin-block: .75rem .25rem; }
-.option-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.option-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gap-inline); }
 .option-actions .icon-only { display: grid; place-items: center; inline-size: var(--target); padding: 0; }
 /* The browser's file button as a secondary button (P19-019). */
 input[type="file"] { max-inline-size: 100%; }
-input[type="file"]::file-selector-button { min-height: max(2rem, var(--target)); margin-inline-end: .75rem; padding: .25rem .75rem; color: var(--ink); font: inherit; font-weight: 500; background: var(--panel); border: 1px solid var(--control-line); border-radius: var(--radius); cursor: pointer; }
+input[type="file"]::file-selector-button { min-height: var(--target); margin-inline-end: .75rem; padding: .25rem .75rem; color: var(--ink); font: inherit; font-weight: 500; background: var(--panel); border: 1px solid var(--control-line); border-radius: var(--radius); cursor: pointer; }
 .inline-form .file-field { flex-basis: 100%; }
 
 /* Agents (V4-3) */
@@ -688,7 +702,7 @@ section[aria-labelledby="agent-runs-title"] > :is(ul, .load-failed) { margin-blo
 .table-scroll.with-actions[data-more~="end"] :is(th, td):last-child::before { content: ""; position: absolute; inset-block: 0; inset-inline-end: 100%; inline-size: 1.25rem; background: var(--edge); pointer-events: none; }
 /* Row buttons in one line, in a real cell: .actions elsewhere is a flex row. */
 .table-scroll td.actions { display: table-cell; margin: 0; white-space: nowrap; }
-.table-scroll td.actions > * + * { margin-inline-start: .25rem; }
+.table-scroll td.actions > * + * { margin-inline-start: var(--gap-inline); }
 /* Cards (data-cards, set by its width): a row's cells stack, each with its column's name before it; the first is the card's heading, the buttons its foot. */
 .as-cards[data-cards] > table, .as-cards[data-cards] > table > tbody { display: block; }
 .as-cards[data-cards] > table > thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -879,7 +893,7 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 @container schedule (max-width: 32rem) { .switcher-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .schedule-bar { flex-wrap: nowrap; } .schedule-bar h3 { min-inline-size: 0; text-wrap: balance; white-space: normal; line-height: 1.2; } .period-long { display: none; } }
 @container schedule (max-width: 21rem) { .schedule-bar { flex-wrap: wrap; } .schedule-bar h3 { white-space: nowrap; } }
 @container schedule (min-width: 32.01rem) { .period-short { display: none; } }
-.schedule-step { display: flex; gap: calc(4 * var(--px)); }
+.schedule-step { display: flex; gap: var(--gap-inline); }
 .schedule-step .icon-only { display: grid; place-items: center; inline-size: var(--target); padding: 0; }
 /* The help line fits the pointer: the keyboard and drag sentence only where there is a mouse, a short touch hint elsewhere. */
 .schedule-hint { margin-block: 0 calc(8 * var(--px)); font-size: var(--text-sm); }
@@ -1117,8 +1131,8 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 /* Unavailable but still focusable (its reason is said when pressed or in a tooltip): readable, so only slightly faded;
    a filled primary swaps its fill for a mix with the surface under an ink label, which keeps AA. :disabled stays at 50%. */
 button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
-:is(button:not([class]), a.button:not(.secondary, .quiet))[aria-disabled="true"] { opacity: 1; background: color-mix(in srgb, var(--accent) 45%, var(--overlay-bg)); color: var(--ink); }
-:is(button:not([class]), a.button)[aria-disabled="true"]:hover { filter: none; }
+:is(button:not([class]), button.primary, a.button:not(.secondary, .quiet))[aria-disabled="true"] { opacity: 1; background: color-mix(in srgb, var(--accent) 45%, var(--overlay-bg)); color: var(--ink); }
+:is(button:not([class]), button.primary, a.button)[aria-disabled="true"]:hover { filter: none; }
 .public-page { --edge: clamp(1rem, 4vw, 3rem); max-width: 80rem; margin-inline: auto; padding: var(--edge); }
 /* The lanes start under the title and scroll out under the page's own edge, never past it. */
 @media (min-width: 651px) {
@@ -1247,7 +1261,7 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 .picker { position: relative; display: grid; gap: .3rem; font-weight: 600; }
 .picked { display: flex; flex-wrap: wrap; gap: .4rem; list-style: none; margin: 0; padding: 0; font-weight: 500; }
 .picked li { display: inline-flex; align-items: center; gap: .2rem; padding-inline-start: .6rem; border: 1px solid var(--control-line); border-radius: 999px; background: var(--panel); }
-.picked button { min-height: max(32px, var(--target)); min-inline-size: var(--hit); padding: 0 .55rem; }
+.picked button { min-height: var(--target); min-inline-size: var(--target); padding: 0 .55rem; }
 .picker-options { position: absolute; z-index: 4; inset: 100% 0 auto; max-height: 16rem; overflow-y: auto; list-style: none; margin: 4px 0 0; padding: .3rem;
   background: var(--overlay-bg); border: 0; border-radius: var(--radius-md); box-shadow: var(--overlay); font-weight: 500; }
 .picker-options li { display: flex; align-items: center; min-block-size: var(--row); padding: 0 .6rem; border-radius: var(--radius-sm); cursor: pointer; }
@@ -1333,9 +1347,9 @@ a.key-title { gap: .35em; }
 .chips:empty { display: none; }
 .chip { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--control-line); border-radius: 999px; background: var(--panel); }
 .chip-edit { min-width: 0; color: var(--ink); background: transparent; border-radius: 999px 0 0 999px; padding-inline: .75rem .25rem; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chip-remove { border-radius: 0 999px 999px 0; padding-inline: .5rem .65rem; }
-/* On touch the × is a target of its own, set off by a line, not the end of the chip's text (R02b-36). */
-@media (pointer: coarse) { .chip-remove { min-inline-size: var(--target); padding-inline: 0; border: 0; border-inline-start: 1px solid var(--control-line); } .chip-edit { padding-inline-end: .75rem; } }
+/* The × is a full target of its own, set off by a line, not the end of the chip's text (R02b-36, Fitts's law). */
+.chip-remove { min-inline-size: var(--target); padding-inline: 0; border: 0; border-inline-start: 1px solid var(--control-line); border-radius: 0 999px 999px 0; }
+.chip-edit { padding-inline-end: .75rem; }
 /* Its names are still loading: the chip's shape with a bar for the text, never "Unknown" (R02b-18). */
 .chip.pending { min-inline-size: 10rem; }
 .chip.pending :is(.chip-edit, .chip-text) { flex: 1; display: flex; align-items: center; gap: .5rem; opacity: 1; }
@@ -1478,7 +1492,7 @@ a.key-title { gap: .35em; }
    then it pushed what follows the text down, so a click there missed. */
 .format-menu:not([style*="left"]) { clip-path: inset(100%); pointer-events: none; }
 .format-menu { position: absolute; left: 0; top: 0; width: max-content; display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 1px; padding: 2px; border: 0; border-radius: var(--radius-md); background: var(--overlay-bg); box-shadow: var(--overlay); z-index: 20; }
-.format-button { justify-content: center; min-width: 1.75rem; height: 1.75rem; padding: 0 .25rem; border: 0; background: none; color: var(--muted); font: 600 var(--text-sm)/1 var(--body); }
+.format-button { justify-content: center; min-width: var(--target); height: var(--target); padding: 0 .25rem; border: 0; background: none; color: var(--muted); font: 600 var(--text-sm)/1 var(--body); }
 .format-button:hover { background: var(--hover); color: var(--ink); }
 /* R03b-6: a format that is on is drawn as every current item (tint, accent ink and the 1px accent edge), not as a 1.2:1 wash. */
 .format-button[aria-pressed="true"] { background: var(--accent-subtle); color: var(--accent-text); box-shadow: var(--current-ring); }
@@ -1494,7 +1508,6 @@ a.key-title { gap: .35em; }
   .format-menu > :is(.format-button, .format-divider) { flex: none; }
   .format-menu > .format-link { flex: 1 1 auto; min-width: 0; }
 }
-@media (pointer: coarse) { .format-button { min-width: var(--target); } }
 /* The words being linked while the link field has focus (Editor.tsx, R03b-7): the browser draws no selection there then. */
 ::highlight(link-target) { background-color: var(--selection); }
 .glyph::before { content: attr(data-glyph); }
@@ -1570,17 +1583,14 @@ a.key-title { gap: .35em; }
 .issue-row .row-key { flex: none; min-inline-size: 4.5rem; font: 500 .857rem var(--body); color: var(--muted); letter-spacing: .02em; white-space: nowrap; }
 .row-status { flex: none; display: inline-grid; place-items: center; color: var(--status-fg); }
 .row-title { flex: 1 1 12rem; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
-.row-title > a { display: inline-flex; align-items: center; min-height: 24px; color: var(--ink); overflow-wrap: anywhere; }
+.row-title > a { display: inline-flex; align-items: center; min-height: var(--hit-inline); color: var(--ink); overflow-wrap: anywhere; }
 .row-parent, .row-children { color: var(--muted); font-size: .857rem; white-space: nowrap; }
 .row-meta { flex: none; display: flex; align-items: center; gap: .75rem; margin-inline-start: auto; color: var(--muted); font-size: .857rem; white-space: nowrap; }
 .row-meta:empty { display: none; }
 .row-start:has(+ .row-due)::after { content: " →" / ""; }
-.issue-row .menu-button, .row-move { min-height: 24px; }
+.issue-row .menu-button, .row-move { min-height: var(--target); }
 .row-move { flex: none; padding-inline: .5rem; font-size: .857rem; }
 .issue-row[draggable="true"] { cursor: grab; }
-@media (pointer: coarse) {
-  .issue-row .menu-button, .row-move { min-height: var(--target); }
-}
 /* The checkbox and "…" show on hover, focus within the row, or once anything is selected; always under a coarse pointer. */
 @media (hover: hover) and (pointer: fine) {
   .issue-list:not([data-selecting]) :is(.issue-row, .group-head):not(:hover, :focus-within) .row-check:not(:has(:checked)),
@@ -1589,7 +1599,7 @@ a.key-title { gap: .35em; }
 /* V21-5: All · Active · Backlog on the Issues toolbar; native radios keep arrow-key selection. */
 /* Positioned, so its hidden legend is clipped with it where the header row scrolls sideways (a phone) and does not widen the page. */
 .mode-switch { position: relative; display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--sunken); }
-.mode-switch label { position: relative; display: inline-flex; align-items: center; min-height: calc(var(--target) - 4px); padding-inline: .75rem;
+.mode-switch label { position: relative; display: inline-flex; align-items: center; min-height: var(--target); padding-inline: .75rem;
   border-radius: var(--radius); color: var(--muted); font-weight: 500; cursor: pointer; }
 .mode-switch input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
 .mode-switch label:has(:checked) { background: var(--panel); color: var(--ink); box-shadow: var(--raised); }
@@ -1698,10 +1708,10 @@ html:has(.bulk-dock) .toast { inset-block-end: calc(var(--bulk-bar-size, 0px) + 
    never flashes it; skeletons keep the shape of what is coming so nothing jumps when it lands. The loaders of a whole page
    follow each other during one wait (loading.tsx): --loading-delay is what is left of the 150ms when one takes over, below
    0 when the wait has shown a loader already, so it does not fade in again and its spinner keeps its angle. */
-.loading { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); animation: loading-in var(--fast) var(--ease) var(--loading-delay, 150ms) both; }
+.loading { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); animation: loading-in var(--fast) var(--ease) var(--loading-delay, var(--wait-delay)) both; }
 span.loading { display: inline-flex; vertical-align: middle; }
 .spinner { flex: none; inline-size: 1rem; block-size: 1rem; border-radius: 50%; border: 2px solid var(--control-line); border-block-start-color: var(--accent); animation: spinner .7s linear infinite; }
-.loading > .spinner { animation-delay: var(--loading-delay, 150ms); }
+.loading > .spinner { animation-delay: var(--loading-delay, var(--wait-delay)); }
 @keyframes spinner { to { transform: rotate(360deg); } }
 @keyframes loading-in { from { opacity: 0; } }
 @keyframes skeleton { from { opacity: .45; } to { opacity: .9; } }
@@ -1714,16 +1724,16 @@ span.loading { display: inline-flex; vertical-align: middle; }
 /* In a settings panel, a card (sign-in) or a dialog, the panel is what waits: the same status, without the window's height. */
 :is(.panel, .auth-card, dialog, .dialog) .page-loading { min-block-size: 10rem; }
 /* A skeleton of a page fills the same space and fades out at its foot, so the page reads as coming, not as short. */
-.skeleton-page { block-size: var(--page-rest); overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); animation: loading-in var(--fast) var(--ease) var(--loading-delay, 150ms) both; }
+.skeleton-page { block-size: var(--page-rest); overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); animation: loading-in var(--fast) var(--ease) var(--loading-delay, var(--wait-delay)) both; }
 .skeleton-line { display: block; block-size: .75rem; inline-size: 88%; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--muted) 22%, transparent); animation: skeleton .9s var(--ease) infinite alternate; }
 .skeleton-line.sub { block-size: .625rem; opacity: .7; }
 /* Cards: the board's own (board.css), about 125px tall: a head, a title of one or two lines, and what a card says at its foot. */
 .skeleton-card { display: flex; flex-direction: column; gap: calc(10 * var(--px)); min-block-size: calc(125 * var(--px)); padding: calc(12 * var(--px)); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--raised-bg); }
 .skeleton-card > :last-child { margin-block-start: auto; }
-.skeleton-cards { animation: loading-in var(--fast) var(--ease) var(--loading-delay, 150ms) both; }
+.skeleton-cards { animation: loading-in var(--fast) var(--ease) var(--loading-delay, var(--wait-delay)) both; }
 /* Under reduced motion the global rule stops every animation. The delay stays: a loader is invisible for its 150ms and is
    then there in one step; the spinner and the skeletons stand still. */
-@media (prefers-reduced-motion: reduce) { .loading, .skeleton-page, .skeleton-cards { animation: loading-in 1ms step-end var(--loading-delay, 150ms) both !important; } }
+@media (prefers-reduced-motion: reduce) { .loading, .skeleton-page, .skeleton-cards { animation: loading-in 1ms step-end var(--loading-delay, var(--wait-delay)) both !important; } }
 /* Lanes: where the board's lanes will stand (board.css): from the content card's sides, 300px wide and 8px apart, the first
    16px in, under a 40px head with a rule along its top (R04-4). */
 .skeleton-board { display: flex; align-items: stretch; margin-inline: calc(-12 * var(--px)); padding-block: calc(10 * var(--px)) calc(8 * var(--px)); }

@@ -3,14 +3,36 @@ import { flushSync } from "react-dom";
 import { addDays, addMonths, calendarRange, dateAfter, dayList, monthPager } from "./dates.ts";
 import { Popover } from "./Popover.tsx";
 import { formatDay } from "./time.ts";
+import { parseDate } from "./ux/forgiving.ts";
 
 const longDate = (day: string) => formatDay(day, { dateStyle: "full" });
 const monthName = (day: string) => formatDay(day, { month: "long", year: "numeric" });
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /**
- * An app-styled date property (V12-6): the button shows the date, and its popover holds a month grid.
- * Arrows move by day and week, Page Up/Down by month, Home/End to the week's ends; Enter or a click picks.
+ * A typed date (Laws of UX: Postel's law): any common form or word ("tomorrow", "fri", "next week", "+3d", "12/31",
+ * "31.12.2026", ISO) is read with `parseDate`; the line under the field says which day that is before it is taken, or what it
+ * expects when it cannot read it. Nothing typed is cleared. Enter takes the day.
+ */
+export function TypedDate({ label, onPick, min, max }: { label: string; onPick: (day: string) => void; min?: string | undefined; max?: string | undefined }) {
+  const id = useId();
+  const [text, setText] = useState("");
+  const day = text.trim() ? parseDate(text, dateAfter(0)) : undefined;
+  const refused = day !== undefined && ((min && day < min) || (max && day > max));
+  const said = !text.trim() ? "Type a date or a word: tomorrow, fri, next week, +3d, 12/31."
+    : day === undefined ? "Could not read that date. Try 2026-12-31, 12/31, tomorrow or fri."
+      : refused ? `${longDate(day)} is outside the dates allowed here.` : `${longDate(day)}. Press Enter to choose it.`;
+  return <div className="typed-date">
+    <input type="text" aria-label={label} aria-describedby={id} aria-invalid={(text.trim() !== "" && (day === undefined || refused)) || undefined} autoComplete="off" spellCheck={false}
+      placeholder="Type a date…" value={text} enterKeyHint="done" onChange={(event) => { setText(event.target.value); }}
+      onKeyDown={(event) => { if (event.key !== "Enter") return; event.preventDefault(); if (day && !refused) onPick(day); }} />
+    <p id={id} className={day === undefined && text.trim() ? "hint refused" : "hint"} aria-live="polite">{said}</p>
+  </div>;
+}
+
+/**
+ * An app-styled date property (V12-6): the button shows the date, and its popover holds a field to type a date in and a
+ * month grid. Arrows move by day and week, Page Up/Down by month, Home/End to the week's ends; Enter or a click picks.
  */
 /** A property's value, or its faint placeholder when it is not set. */
 export function Value({ id, text, placeholder }: { id: string; text: string; placeholder: string }) {
@@ -58,6 +80,7 @@ export function DateChoice({ label, value, onChange, disabled = false, placehold
         placeholder={disabled ? "" : placeholder} />
     </button>
     <Popover id={`${id}-pop`} anchor={anchor} label={label}>
+      <TypedDate label={`Type ${label.toLowerCase()}`} onPick={pick} />
       <div className="date-head">
         <button type="button" className="quiet" aria-label="Previous month" onClick={() => { setFocus(addMonths(focus, -1)); }}>‹</button>
         <strong aria-live="polite">{monthName(focus)}</strong>

@@ -3,6 +3,7 @@ import { around, CONTROLS, focusOn, settle, trigger } from "./focus.ts";
 import { isShown, onResize, pinnedTop } from "./overlay.ts";
 import { Contained, marked } from "./Popover.tsx";
 import { isTouch, takesTyping } from "./touch.ts";
+import { isSubmitChord } from "./keyboard.ts";
 
 /** The open dialogs, the one opened last at the end. */
 const opened: HTMLDialogElement[] = [];
@@ -62,14 +63,22 @@ function pin(dialog: HTMLDialogElement) {
 }
 
 /**
+ * Dialogs behave as everywhere else (Laws of UX: Jakob's law, mental model, working memory, Fitts's law): the title at the top
+ * left and the close "×" in the top right corner; Escape closes; Enter in a one-line field submits its form and Ctrl/Cmd Enter
+ * submits it from anywhere in the dialog (a multi-line field, the editor); focus is trapped while it is open and goes back to
+ * what opened it; the footer (`DialogActions`) ends at the right with Cancel, then the one primary action. `context` is a line
+ * under the title that carries what the dialog is about (an issue's key and title), so nothing has to be remembered from
+ * the page behind it.
+ *
  * Modal built on <dialog>: the browser traps focus. It opens on the control marked `data-autofocus`, else on its first
  * field or other control, and closing it by any way (Escape, ×, Cancel, saving) gives focus back to what opened it. `returnFocus` finds
  * another element for that, for a dialog opened from something that is gone by then (a menu item, a popover). When the opener
  * is gone too, focus goes to the nearest heading (`focusAfter`). With `bare`, the dialog draws no heading or close button of
  * its own (the content brings them) and `title` is its accessible name.
  */
-export function Dialog({ title, children, onClose, className, bare = false, returnFocus }: {
-  title: string; children: ReactNode; onClose: () => void; className?: string; bare?: boolean; returnFocus?: (() => Element | null | undefined) | undefined;
+export function Dialog({ title, children, onClose, className, bare = false, returnFocus, context }: {
+  title: string; children: ReactNode; onClose: () => void; className?: string | undefined; bare?: boolean; returnFocus?: (() => Element | null | undefined) | undefined;
+  context?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useId();
@@ -129,9 +138,24 @@ export function Dialog({ title, children, onClose, className, bare = false, retu
     };
   }, [opener]);
   return <dialog ref={ref} tabIndex={-1} className={className ? `dialog ${className}` : "dialog"} {...(bare ? { "aria-label": title } : { "aria-labelledby": heading })}
-    onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose(); }}>
+    onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose(); }}
+    onKeyDown={(event) => {
+      // Ctrl/Cmd Enter sends the form that has focus, from a multi-line field too; a control that handles the chord itself
+      // (the editor, New issue) has prevented the default by then.
+      if (event.defaultPrevented || !isSubmitChord(event)) return;
+      const form = event.target instanceof Element ? event.target.closest("form") : null;
+      if (!form || !event.currentTarget.contains(form)) return;
+      // An open popup or menu inside the dialog keeps its keys, unless the form is its own.
+      const layer = event.target instanceof Element ? event.target.closest("[popover], [role=listbox], [role=menu]") : null;
+      if (layer && !layer.contains(form)) return;
+      event.preventDefault();
+      form.requestSubmit();
+    }}>
     {!bare && <header className="dialog-head">
-      <h2 id={heading}>{title}</h2>
+      <div className="dialog-title">
+        <h2 id={heading}>{title}</h2>
+        {context && <p className="dialog-context">{context}</p>}
+      </div>
       <button type="button" className="quiet dialog-close" onClick={onClose} aria-label="Close">×</button>
     </header>}
     <Close value={onClose}><Contained>{children}</Contained></Close>
@@ -140,7 +164,7 @@ export function Dialog({ title, children, onClose, className, bare = false, retu
 
 /**
  * The last row of a dialog, at its right edge (ADR 0196): a Cancel that closes the dialog, then its action (`children`), the
- * main one last. With `safe`, for something that cannot be undone, the dialog opens on Cancel, so a stray Enter does nothing.
+ * main one last. Exactly one filled (primary or `danger-fill`) button goes in `children`; others are `secondary`. With `safe`, for something that cannot be undone, the dialog opens on Cancel, so a stray Enter does nothing.
  * `cancel` names it where nothing is cancelled. A form in a popover, or a step inside a dialog, draws the same row with the
  * classes `actions dialog-actions`; a button that is neither (Clear, Delete) comes first with the class `apart`.
  */

@@ -6,6 +6,7 @@ import { applyTheme, readPreference } from "./prefs.ts";
 import { applyAccent, cachedAccent } from "./accent.ts";
 import "@schoty/design-tokens/tokens.css";
 import "./styles.css";
+import "./css/ux.css";
 import { installTooltips } from "./tooltip.ts";
 
 applyTheme(readPreference("theme") ?? "system");

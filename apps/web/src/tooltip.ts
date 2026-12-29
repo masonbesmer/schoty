@@ -2,6 +2,10 @@ import "./css/tooltip.css";
 import { pageWidth } from "./overlay.ts";
 
 /**
+ * Help in context (Laws of UX: paradox of the active user, Jakob's law). People do not read manuals: a control whose meaning
+ * is not obvious explains itself in a tooltip, and a control with a keyboard shortcut shows the keys there, so the faster
+ * path is learnt while using the slower one: `tip("New issue", "C")`, `tip("Search", chord("Ctrl K"))`.
+ *
  * Hover text (ADR 0092): any element with `data-tooltip` shows its text in a small dark bubble 8px under it
  * (above when there is no room), centred and kept on screen. One shared layer serves the whole app: it follows the
  * pointer (after a short delay, then at once while moving between elements that have one) and keyboard focus, and hides
@@ -9,16 +13,20 @@ import { pageWidth } from "./overlay.ts";
  * repeats text the element already has as its accessible name or description, so it is hidden from assistive tech;
  * `data-tooltip` replaces the native `title`.
  */
-export const tip = (text: string | undefined) => text ? { "data-tooltip": text } : {};
+export const tip = (text: string | undefined, keys?: string) => text ? { "data-tooltip": text, ...(keys && { "data-tooltip-keys": keys }) } : {};
 
 /** Text cut to its box by an ellipsis or a line clamp (ADR 0170): the bubble shows it whole, only while it is cut. Goes on the box that cuts it. */
 export const cut = (text: string | undefined) => text ? { "data-cut": text } : {};
 
 /** As `tip`, and a click or tap shows it too: for a button with nothing else to do (InfoTip in Tip.tsx). */
-export const pressTip = (text: string) => ({ "data-tooltip": text, "data-tooltip-press": "" });
+export const pressTip = (text: string, keys?: string) => ({ "data-tooltip": text, "data-tooltip-press": "", ...(keys && { "data-tooltip-keys": keys }) });
 
 const isCut = (element: HTMLElement) => element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1;
 const textOf = (element: HTMLElement) => element.dataset.tooltip ?? (isCut(element) ? element.dataset.cut : undefined);
+/** The keys a tooltip shows after its text ("C", "G then I", "Ctrl K"). */
+const keysOf = (element: HTMLElement) => element.dataset.tooltip !== undefined ? element.dataset.tooltipKeys : undefined;
+/** What the bubble says for an element, as one string to compare with what it shows. */
+const sayingOf = (element: HTMLElement) => { const keys = keysOf(element); return keys ? `${textOf(element) ?? ""} ${keys}` : textOf(element) ?? ""; };
 
 /** Before the first bubble shows; a pointer that moves on to another element with a tooltip within `WARM` gets it at once. */
 const DELAY = 150;
@@ -60,7 +68,13 @@ export function installTooltips(root: Document = document) {
     const text = textOf(anchor);
     if (!text || !anchor.isConnected) return;
     if (!bubble.isConnected) root.body.append(bubble);
-    bubble.textContent = text;
+    const keys = keysOf(anchor);
+    if (keys) {
+      const hint = root.createElement("kbd");
+      hint.className = "tooltip-keys";
+      hint.textContent = keys;
+      bubble.replaceChildren(text, " ", hint);
+    } else bubble.textContent = text;
     if (!bubble.matches(":popover-open")) {
       // Focus that a popover moves while it is being shown (Enter on a chip, the Assignees picker) lands here inside that
       // show, where the browser refuses another one (A09-5, A15-14): the bubble then shows on the next task instead.
@@ -117,6 +131,6 @@ export function installTooltips(root: Document = document) {
   new MutationObserver(() => {
     if (!target) return;
     if (!target.isConnected) hide();
-    else if (bubble.matches(":popover-open") && bubble.textContent !== textOf(target)) show(target);
-  }).observe(root.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-tooltip", "data-cut"] });
+    else if (bubble.matches(":popover-open") && bubble.textContent !== sayingOf(target)) show(target);
+  }).observe(root.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-tooltip", "data-cut", "data-tooltip-keys"] });
 }

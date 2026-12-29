@@ -60,7 +60,7 @@
 /* The title and × stay in sight while the card scrolls (a phone held sideways), like Save at its foot. */
 .due-head { position: sticky; inset-block-start: 0; z-index: 1; background: var(--overlay-bg); display: flex; align-items: center; justify-content: space-between; padding: calc(24 * var(--px)); }
 .due-head strong { font-size: var(--text-lg); font-weight: 500; }
-.due-popup .due-close { display: inline-grid; place-items: center; width: calc(24 * var(--px)); min-height: calc(24 * var(--px)); padding: 0; color: var(--muted); background: transparent; }
+.due-popup .due-close { display: inline-grid; place-items: center; width: var(--target); min-height: var(--target); margin: calc((24 * var(--px) - var(--target)) / 2); padding: 0; color: var(--muted); background: transparent; }
 .due-body { padding: 0 calc(24 * var(--px)) calc(24 * var(--px)); }
 .due-label { display: grid; gap: calc(4 * var(--px)); color: var(--muted); font-size: var(--text-base); }
 .due-popup .due-label .due-input { width: auto; justify-self: start; min-height: calc(48 * var(--px)); padding: calc(8 * var(--px)) 0; font-size: var(--text-xl); color: var(--ink);
@@ -80,7 +80,7 @@
 .due-month-head { display: flex; align-items: center; justify-content: space-between; min-height: calc(36 * var(--px)); margin-block-end: calc(4 * var(--px)); }
 .due-month-head strong { font-size: var(--text-lg); font-weight: 500; }
 .due-arrows { display: flex; gap: calc(4 * var(--px)); }
-.due-popup .due-arrows button { width: calc(32 * var(--px)); min-height: calc(32 * var(--px)); padding: 0; font-size: var(--text-lg); color: var(--ink); background: transparent; border-radius: var(--radius-sm); }
+.due-popup .due-arrows button { width: var(--target); min-height: var(--target); padding: 0; font-size: var(--text-lg); color: var(--ink); background: transparent; border-radius: var(--radius-sm); }
 /* The grid shares the month's edges: the first and last day columns end where the month name and the arrows do (R03c-11). */
 .due-grid { width: calc(100% + 4 * var(--px)); margin-inline: calc(-2 * var(--px)); border-collapse: collapse; table-layout: fixed; }
 /* The line under the weekdays is drawn on the row, as wide as the month (the grid is 2px wider on each side). */

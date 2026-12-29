@@ -1,4 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from "react";
+import { tip } from "./tooltip.ts";
+import { useRecent } from "./ux/remember.ts";
 
 /** Common Unicode emoji with their CLDR names (ADR 0086), and other words people look for them by: characters only, no images or fonts. */
 export const EMOJI: [string, string, string?][] = [
@@ -46,15 +48,25 @@ export function emojiFor(query: string) {
 /** Cells per row of the grid as it is drawn: insert-row.css gives touch screens fewer, wider ones (R03b-19). */
 const columns = (grid: HTMLElement | null) => grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 1;
 
+/** The emoji to show: with nothing searched, the recently used ones first (choice overload: what is used most is nearest). */
+export function emojiShown(query: string, recent: readonly string[]) {
+  const found = emojiFor(query);
+  if (query.trim() || recent.length === 0) return found;
+  const first = recent.flatMap((emoji) => { const known = EMOJI.find(([char]) => char === emoji); return known ? [known] : []; });
+  return [...first, ...found.filter(([char]) => !recent.includes(char))];
+}
+
 /**
- * Search by name and a grid of emoji buttons. ArrowDown from the search goes into the grid, where the arrows, Home
+ * Search by name and a grid of emoji buttons, the recently used ones first. ArrowDown from the search goes into the grid, where the arrows, Home
  * and End move; Enter in the search picks the first match. The grid is one Tab stop (roving tabindex).
  */
 export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
-  const shown = emojiFor(query);
+  const [recent, used] = useRecent("recent:emoji", 8);
+  const shown = emojiShown(query, recent);
+  const choose = (emoji: string) => { used(emoji); onPick(emoji); };
   const go = (index: number) => {
     const next = Math.max(0, Math.min(shown.length - 1, index));
     setActive(next);
@@ -75,11 +87,11 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
       onKeyDown={(event) => {
         if (event.key === "ArrowDown" && shown.length) { event.preventDefault(); go(0); }
         const first = shown[0];
-        if (event.key === "Enter" && first) { event.preventDefault(); onPick(first[0]); }
+        if (event.key === "Enter" && first) { event.preventDefault(); choose(first[0]); }
       }} />
     <div ref={grid} className="emoji-grid" role="group" aria-label="Emoji" onKeyDown={keys}>
-      {shown.map(([emoji, name], index) => <button key={name} type="button" className="quiet" aria-label={name} title={name}
-        tabIndex={index === active ? 0 : -1} onClick={() => { onPick(emoji); }}>{emoji}</button>)}
+      {shown.map(([emoji, name], index) => <button key={name} type="button" className="quiet" aria-label={name} {...tip(name)}
+        tabIndex={index === active ? 0 : -1} onClick={() => { choose(emoji); }}>{emoji}</button>)}
     </div>
     {!shown.length && <p className="muted" role="status">No emoji match “{query.trim()}”.</p>}
   </div>;

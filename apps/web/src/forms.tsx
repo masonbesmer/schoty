@@ -2,6 +2,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProp
 import { APIError, message } from "./api.ts";
 import { whenHere } from "./route.ts";
 import { actionRuns, around, focusLost, settle, trigger } from "./focus.ts";
+import { dateAfter } from "./dates.ts";
+import { isSubmitChord } from "./keyboard.ts";
+import { compactCode, normaliseEmail, normaliseIssueKey, parseDate, parseNumber, tidyText } from "./ux/forgiving.ts";
 
 /** Why an action failed: the text, the fields it is about (names, or the control itself) and the form it was run from. */
 export type Failure = { text: string; fields: (string | HTMLElement)[]; code?: string | undefined; form?: string | undefined; /** Seconds to wait before trying again. */ retryAfter?: number | undefined };
@@ -106,6 +109,42 @@ const codeFields: Record<string, string[]> = {
 };
 
 type TextControl = HTMLInputElement | HTMLTextAreaElement;
+/**
+ * How a field's text is made strict before it is sent (Postel's law): `data-normalise` on an input of a `Form`. An email field
+ * (type=email) is always normalised. "text": trimmed, runs of spaces as one. "code": spaces, dashes and dots dropped (a
+ * one-time code). "token": white space dropped (a pasted secret). "key": an issue key in its one form ("atl 12" → "ATL-12").
+ * "number": separators understood ("1,234.5"). "date": a typed date in any common form or word ("tomorrow", "fri", "12/31")
+ * as YYYY-MM-DD. What cannot be understood is left as typed and refused at its field with a sentence that says what is wanted.
+ */
+export type Normalise = "text" | "code" | "token" | "key" | "number" | "date";
+const wanted: Partial<Record<Normalise, (label: string) => string>> = {
+  key: (label) => `${label} needs an issue key, like ATL-12.`,
+  number: (label) => `${label} needs a number, like 12 or 1,234.5.`,
+  date: (label) => `${label} needs a date, like 2026-12-31, 12/31, tomorrow, fri or +3d.`,
+};
+/** The strict form of a field's text by its kind, undefined when it cannot be understood. */
+const strictly: Record<Normalise | "email", (text: string) => string | undefined> = {
+  email: normaliseEmail, text: tidyText, code: compactCode, token: (text) => text.replace(/\s/gu, ""), key: normaliseIssueKey,
+  number: (text) => { const number = parseNumber(text); return number === undefined ? undefined : String(number); },
+  date: (text) => parseDate(text, dateAfter(0)),
+};
+/** Makes each field's text strict; returns the first field it could not understand, with what it wants. */
+function normalise(form: HTMLFormElement): { field: HTMLInputElement; text: string } | undefined {
+  for (const field of form.querySelectorAll<HTMLInputElement>("input[type=email], input[data-normalise]")) {
+    const how = field.type === "email" ? "email" : field.dataset.normalise ?? "";
+    const value = field.value;
+    if (!value.trim()) { if (value !== "") field.value = ""; continue; }
+    const convert = (strictly as Partial<Record<string, (text: string) => string | undefined>>)[how];
+    const strict = convert ? convert(value) : value;
+    if (strict === undefined) {
+      const said = wanted[how as Normalise];
+      return { field, text: said ? said(labelOf(field)) : `${labelOf(field)} could not be understood.` };
+    }
+    if (strict !== value) field.value = strict;
+  }
+  return undefined;
+}
+
 /** A required text field holding only white space: the browser's own check accepts it, the server does not. */
 const isBlank = (item: Element): item is TextControl =>
   (item instanceof HTMLTextAreaElement || (item instanceof HTMLInputElement && ["text", "search", "url", "email", "tel"].includes(item.type)))
@@ -167,6 +206,12 @@ function showFailure(form: HTMLFormElement, failure: Failure, refuses: Record<st
 export const FormError = () => <span data-form-error="" hidden />;
 
 /**
+ * Forms (Laws of UX: Postel's law, Flow, Jakob's law, proximity). Validation is inline and specific: a message at the first
+ * field it is about that says what to do, the field marked invalid and focused, nothing that was typed cleared. Enter in a
+ * one-line field submits and Ctrl/Cmd Enter submits from a multi-line one. Values are made strict before they are sent
+ * (`data-normalise`, email fields). Lay fields out with `FieldGroup` (ux/FieldGroup.tsx) so that a label sits closer to its
+ * control than fields to each other, and fields closer than groups.
+ *
  * A form whose fieldset is disabled while its action runs. `submit` gets the fields and runs the action, which restores
  * focus. A required text field with only white space, and a new password of a wrong length, are refused before that. An error appears in the form (see
  * `showFailure`) and goes away on the next edit; `refuses` names the fields a problem code is about, for a refusal that does
@@ -187,7 +232,9 @@ export function Form({ children, action, submit, refuses = {}, fieldset = true, 
     event.preventDefault();
     const form = event.currentTarget;
     const blank = [...form.elements].find(isBlank);
-    if (blank) { action.fail(`${labelOf(blank)} can’t be blank.`, blank); return; }
+    if (blank) { action.fail(`${labelOf(blank)} can’t be blank. Fill it in to continue.`, blank); return; }
+    const unclear = normalise(form);
+    if (unclear) { action.fail(unclear.text, unclear.field); return; }
     for (const item of form.querySelectorAll<HTMLInputElement>("input[autocomplete=new-password]")) {
       const problem = passwordProblem(item.value);
       if (problem) { action.fail(problem, item); return; }
@@ -195,12 +242,23 @@ export function Form({ children, action, submit, refuses = {}, fieldset = true, 
     submit(new FormData(form), form);
   }
   return <form {...rest} ref={ref} data-form={key} data-action={action.id} onSubmit={onSubmit}
+    onKeyDown={(event) => {
+      rest.onKeyDown?.(event);
+      // Ctrl/Cmd Enter sends the form from a multi-line field too (Enter there starts a new line).
+      if (event.defaultPrevented || !isSubmitChord(event) || !(event.target instanceof HTMLTextAreaElement)) return;
+      event.preventDefault();
+      event.currentTarget.requestSubmit();
+    }}
     onInput={(event) => { if (failure && event.currentTarget.contains(event.target as Node)) action.clear(); }}>
     {fieldset ? <fieldset disabled={action.busy}>{children}</fieldset> : children}
   </form>;
 }
 
-export function Field({ label, hint: said, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode }) {
+/**
+ * A labelled input: the label above, the hint right under the control (helper text hugs its field), both in one box so they
+ * read as one thing. `data-normalise` makes its value strict on submit (see `Normalise`).
+ */
+export function Field({ label, hint: said, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode; "data-normalise"?: Normalise }) {
   const id = useId();
   const password = props.type === "password";
   // A new password's minimum is said up front, not learnt from a refusal (A17-14 a).
@@ -212,9 +270,9 @@ export function Field({ label, hint: said, ...props }: InputHTMLAttributes<HTMLI
     {hint && <span id={id} className="hint">{hint}</span>}</label>;
 }
 
-/** A one-time token typed or pasted from a message: shown, so that it can be checked, and left alone by the browser's helpers (P01-007). */
+/** A one-time token typed or pasted from a message: shown, so that it can be checked, and left alone by the browser's helpers (P01-007). White space pasted with it is dropped. */
 export const TokenField = (props: ComponentProps<typeof Field>) =>
-  <Field type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} className="token-input" {...props} />;
+  <Field type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} className="token-input" data-normalise="token" {...props} />;
 
 /** A password with a button that shows it (a typo is otherwise found out at the next sign-in) and a word when Caps Lock is on. */
 function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {

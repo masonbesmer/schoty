@@ -52,6 +52,10 @@
   --warn: light-dark(#a54800, #fea362);
   --success: light-dark(#1b6e44, #7ee2b8);
   --notice: light-dark(#eef3fd, #1a2333);
+  /* The grounds of an inline notice by tone (ux/Notice.tsx): info is --notice, error is --danger-subtle. Every text token
+     keeps AA on them and --control-line 3:1 (tokens.test.ts). The tone is also said by an icon and words, never by colour alone. */
+  --warn-subtle: light-dark(#fff5eb, #2e2113);
+  --success-subtle: light-dark(#edf7f1, #152a20);
   /* The editor's highlight, and its seven text colours by the name of the stored one (@schoty/editor TEXT_COLORS): each
      reads at 4.5:1 on the panel and on the highlight. */
   --mark: light-dark(#fff3b0, #4d3e00);
@@ -93,19 +97,34 @@
   /* The canvas as it looks under the backdrop (the same wash, opaque): for the part of the window a backdrop cannot
      cover, the scrollbar's reserved strip (styles.css). Keep the two in step. */
   --backdrop-canvas: light-dark(color-mix(in srgb, rgb(15 23 42) 32%, var(--canvas)), color-mix(in srgb, rgb(0 0 0) 60%, var(--canvas)));
-  /* Radius: controls and chips, cards and panels, dialogs. --radius and --radius-lg are the older names. */
+  /* Radius: controls and chips, cards and panels, dialogs, pills. --radius and --radius-lg are the older names. */
   --radius-sm: 4px;
   --radius: 6px;
   --radius-md: 8px;
   --radius-lg: 8px;
   --radius-xl: 12px;
-  /* Spacing in quarter-rem steps of the 14px root (styles.css): 3.5, 7, 10.5, 14, 21 and 28px at the default text size. */
+  --radius-pill: 999px;
+  /* Spacing in quarter-rem steps of the 14px root (styles.css): 3.5, 7, 10.5, 14, 17.5, 21, 28, 35 and 42px at the default
+     text size. Nothing is spaced outside this scale. */
   --space-1: .25rem;
   --space-2: .5rem;
   --space-3: .75rem;
   --space-4: 1rem;
+  --space-5: 1.25rem;
   --space-6: 1.5rem;
   --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  /* Proximity (Laws of UX: proximity, common region, chunking). Spacing says what belongs together, always in this order:
+     a label and its control, or a field and its hint or error  <  one field and the next  <  one group (fieldset, section)
+     and the next. --gap-inline is the least room between two separate targets side by side (Fitts: 8px), --gap-stack
+     between stacked rows of a list that are separate targets. Use these names, not raw values, in forms and panels. */
+  --gap-label: calc(6 * var(--px));
+  --gap-field: var(--space-4);
+  --gap-group: var(--space-8);
+  --gap-section: var(--space-10);
+  --gap-inline: max(8px, var(--space-2));
+  --gap-stack: var(--space-1);
   /* Type scale in rem of the 14px root (styles.css), so it follows the reader's text size: 11, 12, 13, 14, 16, 20, 24px. */
   --text-xs: .786rem;
   --text-sm: .857rem;
@@ -114,13 +133,13 @@
   --text-lg: 1.143rem;
   --text-xl: 1.429rem;
   --text-2xl: 1.714rem;
-  /* 28px controls for a mouse (2rem of the 14px root), 44px for touch (docs/06 responsive touch targets). Header, navigator
-     and view-switch controls use --target-lg. */
-  --target: 2rem;
   /* One CSS pixel at the default 14px text size (styles.css uses the same name): sizes below are multiples of it. */
   --px: calc(1rem / 14);
-  /* The larger control, 32px: the view header, the navigator's New issue and a dialog's footer buttons. */
-  --target-lg: max(calc(32 * var(--px)), var(--target));
+  /* Fitts's law: every control a pointer aims at is at least 32 x 32 CSS px with a mouse and 44 x 44 for touch (below),
+     whatever the text size; it may draw smaller as long as its hit area (padding, ::after) is this size. */
+  --target: max(32px, calc(32 * var(--px)));
+  /* The larger control, 36px: the view header, the navigator's New issue and a dialog's footer buttons. */
+  --target-lg: max(calc(36 * var(--px)), var(--target));
   /* One row of a list of choices (menu, picker, select popup, suggestions, palette): 32px, 44px for touch. */
   --row: max(calc(32 * var(--px)), var(--target));
   /* Avatars: cards, sub-issues and chips; list rows and the navigator; activity, select popups and the issue view. The
@@ -129,19 +148,25 @@
   --avatar-md: calc(24 * var(--px));
   --avatar-lg: calc(28 * var(--px));
   --avatar-initials: calc(10 * var(--px));
-  /* The least hit area of something drawn smaller or without a box of its own: a standalone link, a checkbox, an icon in a
-     row. 24px (WCAG 2.5.8), 44px for touch. */
-  --hit: 24px;
+  /* The least hit area of something drawn smaller or without a box of its own (a standalone link, a checkbox, an icon in a
+     row, a disclosure): the same as --target. --hit-inline is the floor for a link inside a line of text only (WCAG 2.5.8). */
+  --hit: var(--target);
+  --hit-inline: 24px;
   --body: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", sans-serif;
   --display: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
-  /* Motion: short and only for state changes; none under prefers-reduced-motion (styles.css). */
+  /* Motion: short and only for state changes; none under prefers-reduced-motion (styles.css). --flash is how long a
+     changed item stays marked (ux/changed.ts). Doherty threshold: a wait shows its loader after --wait-delay (no flash
+     for a quick answer) and is fully in by --wait-delay + --fast, under 300ms. */
   --ease: cubic-bezier(.2, 0, 0, 1);
   --fast: 120ms;
+  --slow: 240ms;
+  --flash: 1600ms;
+  --wait-delay: 150ms;
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
-@media (pointer: coarse) { :root { --target: 44px; --hit: 44px; } }
+@media (pointer: coarse) { :root { --target: max(44px, calc(44 * var(--px))); } }
 /* A reader who asks for more contrast gets the control edge on every line and secondary ink for tertiary text. */
 @media (prefers-contrast: more) {
   :root { --line: var(--control-line); --line-hover: var(--muted); --divider: var(--control-line); --faint: var(--muted); }

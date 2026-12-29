@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { typeAhead } from "./overlay.ts";
+import { FILTER_AFTER } from "./ux/Menu.tsx";
 import "./css/select-popup.css";
 
 /** One row of a select popup; rows with the same `group` are listed under that heading, groups split by a line. */
@@ -14,28 +15,49 @@ const SearchIcon = () => <svg className="icon" width="16" height="16" viewBox="0
 const CheckIcon = () => <svg className="icon select-check" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
   strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>;
 
+/** The rows in the order shown: with no search text, the `recent` ones first under "Recent" (newest first), then the others as given. */
+export function withRecentFirst(items: readonly SelectItem[], recent: readonly string[] | undefined): SelectItem[] {
+  if (!recent?.length) return [...items];
+  const first = recent.flatMap((id) => items.find((item) => item.id === id && !item.disabled) ?? []).map((item) => ({ ...item, group: "Recent" }));
+  if (first.length === 0 || first.length === items.length) return [...items];
+  const taken = new Set(first.map((item) => item.id));
+  return [...first, ...items.filter((item) => !taken.has(item.id))];
+}
+
 /**
+ * Choosing from a list (Laws of UX: Hick's law, choice overload, serial position, working memory). A list of more than seven
+ * rows gets a filter field at its top even without `search`; `recent` ids are listed first under "Recent"; the current value
+ * carries a check (and `aria-selected`); `recommended` marks one row "Recommended" in words. Group rows of one kind with
+ * `group` (headings split by a line).
+ *
  * The list inside a property chip's popover, laid out as a select popup (ADR 0088): an optional search field over
  * 36px rows of icon, name and a check on the chosen ones. It is a listbox driven from the search field (or the list
  * itself without one): arrows, Home and End move, Enter or a click picks; in a list without a search field, typed letters
  * go to the next row that starts with them (R03c-20). With `onQuery` the caller filters (a server search); otherwise the
  * rows are filtered by name here. The row the keys are on is ringed (`data-keys`), the row under the pointer only tinted (R03c-1).
  */
-export function SelectPopup({ label, items, selected, onPick, search, multi = false, onQuery, empty = "No matches", wide = false, disabled = false }: {
+export function SelectPopup({ label, items, selected, onPick, search: asked, multi = false, onQuery, empty = "No matches", wide = false, disabled = false, recent, recommended }: {
   label: string; items: SelectItem[]; selected: string[]; onPick: (id: string) => void; search?: string | undefined; multi?: boolean;
   onQuery?: ((query: string) => void) | undefined; empty?: string; wide?: boolean;
   /** Rows stay listed but cannot be picked (a status change waiting for the blocker confirmation). */
   disabled?: boolean;
+  /** Ids picked lately (`useRecent` in ux/remember.ts), listed first while nothing is typed. */
+  recent?: readonly string[] | undefined;
+  /** The id of the row to suggest; it says "Recommended". */
+  recommended?: string | undefined;
 }) {
   const id = useId();
+  // A long list is filtered rather than scanned (Hick's law): it gets a search field of its own.
+  const search = asked ?? (items.length > FILTER_AFTER ? "Filter…" : undefined);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(() => Math.max(0, items.findIndex((item) => selected.includes(item.id))));
+  const ordered = query.trim() ? items : withRecentFirst(items, recent);
+  const [active, setActive] = useState(() => Math.max(0, ordered.findIndex((item) => selected.includes(item.id))));
   // Whether the active row was last moved by a key (ringed) or by the pointer (tinted only).
   const [byKeys, setByKeys] = useState(false);
   // Letters typed in quick succession (within half a second of each other) are looked for together.
   const typed = useRef({ text: "", at: 0 });
   const wanted = query.trim().toLowerCase();
-  const shown = onQuery || !wanted ? items : items.filter((item) => `${item.label} ${item.detail ?? ""} ${item.via ?? ""}`.toLowerCase().includes(wanted));
+  const shown = onQuery || !wanted ? ordered : items.filter((item) => `${item.label} ${item.detail ?? ""} ${item.via ?? ""}`.toLowerCase().includes(wanted));
   const at = Math.min(active, shown.length - 1);
   const current = shown[at];
   const keys = (event: KeyboardEvent) => {
@@ -87,6 +109,7 @@ export function SelectPopup({ label, items, selected, onPick, search, multi = fa
             {item.detail !== undefined && <span className="select-detail">{item.detail}</span>}
             <span className="select-text"><span className="select-label">{item.label}</span>
               {item.via !== undefined && <span className="select-via">{item.via}</span>}
+              {item.id === recommended && <span className="select-tag">Recommended</span>}
               {item.note !== undefined && <span className="select-note">{item.note}</span>}</span>
             {selected.includes(item.id) && <CheckIcon />}
           </li>,

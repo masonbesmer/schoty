@@ -1,5 +1,29 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { waitClock } from "./waitClock.ts";
+
+/*
+ * Waiting (Laws of UX: Doherty threshold, aesthetic-usability). The rule for every wait in the app:
+ *   - under 150ms (--wait-delay) nothing changes, so a quick answer never flashes a loader;
+ *   - by 300ms the loader is fully shown: a skeleton shaped like what comes (ux/Skeleton.tsx, `SkeletonRows`, `SkeletonBoard`)
+ *     where the shape is known, else `Loading` (a part) or `PageLoading` (a page);
+ *   - a pressed control says busy at once (ux/Button.tsx `busy`), a reversible change shows its result at once (optimistic);
+ *   - a wait of known size shows how far it is (`ProgressBar`);
+ *   - nothing moves when the data lands, and under reduced motion nothing pulses or spins.
+ * The CSS animations here do the delay themselves; `useShownAfter` is the same rule for something drawn by script.
+ */
+
+/** True once `active` has lasted `delay` ms (150 by default); false again as soon as it ends. For a wait drawn by script. */
+export function useShownAfter(active: boolean, delay = 150): boolean {
+  const [was, setWas] = useState(active);
+  const [shown, setShown] = useState(false);
+  if (was !== active) { setWas(active); setShown(false); }
+  useEffect(() => {
+    if (!active) return;
+    const timer = setTimeout(() => { setShown(true); }, delay);
+    return () => { clearTimeout(timer); };
+  }, [active, delay]);
+  return active && shown;
+}
 
 /** What every stage before a page says, the words of index.html: they do not change under the spinner (R01-4). */
 export const booting = "Loading Schoty…";

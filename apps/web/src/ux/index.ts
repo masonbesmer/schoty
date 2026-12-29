@@ -1,0 +1,35 @@
+/**
+ * The shared UX layer, in one import: `import { Button, Notice, Section, Steps, announce, ask } from "./ux/index.ts";`
+ * (from a file in src/; "../ux/index.ts" from src/admin/). README.md next to this file lists every primitive, its props and
+ * the Laws of UX it enforces. Area code builds with these and adds no primitives of its own.
+ */
+export { Button, IconButton, buttonClass, type Variant } from "./Button.tsx";
+export { Breadcrumbs, type Crumb } from "./Breadcrumbs.tsx";
+export { flashChanged, useFlashOnChange } from "./changed.ts";
+export { CompareChoice, type CompareOption } from "./Compare.tsx";
+export { compactCode, digitsOnly, groupChars, normaliseEmail, normaliseIssueKey, parseDate, parseNumber, tidyText } from "./forgiving.ts";
+export { Divider, FieldGroup, Section, Toolbar, type SectionTone } from "./Layout.tsx";
+export { FILTER_AFTER, Menu, MenuGroup, MoreMenu, useMenuButton, type MenuPoint, type MoreItem } from "./Menu.tsx";
+export { Notice, type Tone } from "./Notice.tsx";
+export { Progress, ProgressBar, Steps } from "./Progress.tsx";
+export { fill, lastUsed, recentIds, rememberLastUsed, useLastUsed, useRecent, withRecent } from "./remember.ts";
+export { ErrorState, SuccessState } from "./Result.tsx";
+export { SkeletonGrid, SkeletonList, SkeletonTable, SkeletonText } from "./Skeleton.tsx";
+
+// The older shared parts, so that one import serves an area.
+export { announce, say } from "../announce.tsx";
+export { ask, type Question } from "../confirm.tsx";
+export { Dialog, DialogActions } from "../Dialog.tsx";
+export { EmptyState, focusFilter } from "../EmptyState.tsx";
+export { Alert, CopyButton, Field, Form, FormError, TokenField, useAction, type Normalise } from "../forms.tsx";
+export { LoadFailed, NamesMissing } from "../LoadFailed.tsx";
+export { LoadMore } from "../LoadMore.tsx";
+export { Loading, PageLoading, SkeletonBoard, SkeletonCards, SkeletonRows, useShownAfter } from "../loading.tsx";
+export { Picker, type Option } from "../Picker.tsx";
+export { Popover } from "../Popover.tsx";
+export { SelectPopup, type SelectItem } from "../SelectPopup.tsx";
+export { TableScroll } from "../Table.tsx";
+export { InfoTip } from "../Tip.tsx";
+export { cut, tip } from "../tooltip.ts";
+export { DateChoice, TypedDate } from "../DatePicker.tsx";
+export { chord, isSubmitChord } from "../keyboard.ts";
