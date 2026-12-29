@@ -1,3 +1,5 @@
+import { formatDay } from "./time.ts";
+
 /** One audited change of an issue, as far as folding needs it (`IssueActivity`). */
 type Entry = { kind: string; occurredAt: string; changes?: { field: string }[] | undefined };
 
@@ -24,4 +26,13 @@ export function foldEdits<E extends Entry>(entries: readonly E[]): HistoryLine<E
     else lines.push({ entry, count: 1, first: entry.occurredAt });
   }
   return lines;
+}
+
+/** The day a row of the activity belongs to, as its separator says it: "Today", "Yesterday", else the date. */
+export function dayLabel(day: string, now: string): string {
+  if (day === now) return "Today";
+  const yesterday = new Date(`${now}T00:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  if (day === yesterday.toISOString().slice(0, 10)) return "Yesterday";
+  return formatDay(day, { weekday: "short", month: "short", day: "numeric", ...(day.slice(0, 4) !== now.slice(0, 4) && { year: "numeric" }) });
 }

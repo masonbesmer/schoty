@@ -8,3 +8,8 @@
 .status-history-name { display: flex; align-items: center; gap: .5rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-history-time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 .issue-view .issue-aside .status-history li { min-height: calc(32 * var(--px)); font-size: var(--text-md); }
+
+/* Uniform connectedness: the periods are one timeline (ux.css's ol.ux-timeline), the current one marked by its ring. */
+.status-history ol.ux-timeline { gap: 0; }
+.status-history ol.ux-timeline > li > .ux-timeline-mark { inset-block-start: calc(50% - 5px); }
+.status-history li[aria-current] .status-history-name { font-weight: 600; }

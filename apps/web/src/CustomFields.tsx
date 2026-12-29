@@ -100,6 +100,10 @@ export function FieldInput({ field, value, required, onChange, people, named, na
         value={value?.decimal ?? ""} onChange={(event) => {
           event.target.setCustomValidity(decimalProblem(name, event.target.value, minimum, maximum));
           text("decimal")(event.target.value);
+        }} onBlur={(event) => {
+          // Postel's law: "1,234.50" or " 12 " is read as the number it is, and sent strictly ("1234.50").
+          const tidy = groupedDecimal(event.target.value);
+          if (tidy !== event.target.value) { event.target.setCustomValidity(decimalProblem(name, tidy, minimum, maximum)); text("decimal")(tidy); }
         }} /></label>;
     case "date":
       return <label className="field">{label}<input {...bad} type="date" required={required} min={minimum} max={maximum}
@@ -116,15 +120,23 @@ export function FieldInput({ field, value, required, onChange, people, named, na
         onChange={(event) => { onChange(event.target.value ? { boolean: event.target.value === "true" } : null); }}>
         <option value="">Not set</option><option value="true">Yes</option><option value="false">No</option>
       </select></label>;
-    case "single-select":
+    case "single-select": {
+      const shown = (options ?? []).filter((option) => option.active || value?.ids?.includes(option.id));
+      // More than seven choices: a searchable list instead of a long menu (Laws of UX: choice overload, Hick).
+      if (shown.length > 7) return <Picker invalid={invalid} label={required ? `${name} (required)` : name} options={shown.map((option) => ({ id: option.id, label: option.name }))}
+        selected={value?.ids ?? []} single onChange={(ids) => { onChange(ids.length ? { ids: ids.slice(0, 1) } : null); }} />;
       return <label className="field">{label}<select {...bad} required={required} value={value?.ids?.[0] ?? ""}
         onChange={(event) => { onChange(event.target.value ? { ids: [event.target.value] } : null); }}>
         <option value="">Not set</option>
         {(options ?? []).filter((option) => option.active || value?.ids?.includes(option.id)).map((option) =>
           <option key={option.id} value={option.id}>{option.name}</option>)}
       </select></label>;
+    }
     case "multi-select": {
       const ids = value?.ids ?? [];
+      const shown = (options ?? []).filter((option) => option.active || ids.includes(option.id));
+      if (shown.length > 7) return <Picker invalid={invalid} label={required ? `${name} (required)` : name} options={shown.map((option) => ({ id: option.id, label: option.name }))}
+        selected={ids} onChange={(next) => { onChange(next.length ? { ids: next } : null); }} />;
       return <fieldset {...bad} className="checks"><legend>{label}</legend>
         {(options ?? []).filter((option) => option.active || ids.includes(option.id)).map((option) =>
           <label key={option.id} className="check"><input type="checkbox" checked={ids.includes(option.id)} onChange={(event) => {
@@ -138,6 +150,12 @@ export function FieldInput({ field, value, required, onChange, people, named, na
         nameOf={(id) => named.get(id) ?? nameless} onChange={(ids) => { onChange(ids.length ? { ids } : null); }} />;
   }
 }
+
+/** A decimal typed with group separators or spaces ("1,234.50", " 12 "), as the plain number the server reads; anything else as typed. */
+export const groupedDecimal = (raw: string) => {
+  const trimmed = raw.trim().replace(/^\+/u, "");
+  return /^-?\d{1,3}(?:[,\s]\d{3})+(?:\.\d+)?$/u.test(trimmed) ? trimmed.replace(/[,\s]/gu, "") : trimmed;
+};
 
 /**
  * Inputs for the active field bindings of one project issue type; `optional` drops the required marks (templates, A04-1).

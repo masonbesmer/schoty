@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { foldEdits } from "./historyLines.ts";
+import { dayLabel, foldEdits } from "./historyLines.ts";
+
+describe("dayLabel (the activity's day separators)", () => {
+  it("says Today and Yesterday, else the day, with the year only when it is another one", () => {
+    expect(dayLabel("2026-12-29", "2026-12-29")).toBe("Today");
+    expect(dayLabel("2026-12-28", "2026-12-29")).toBe("Yesterday");
+    expect(dayLabel("2026-12-31", "2027-01-01")).toBe("Yesterday");
+    expect(dayLabel("2026-12-20", "2026-12-29")).not.toMatch(/2026/u);
+    expect(dayLabel("2025-12-20", "2026-12-29")).toMatch(/2025/u);
+  });
+});
 
 type Row = { id: string; kind: string; occurredAt: string; changes?: { field: string }[] };
 const edit = (id: string, at: string, ...fields: string[]): Row => ({ id, kind: "issue.updated", occurredAt: at, changes: fields.map((field) => ({ field })) });

@@ -17,6 +17,7 @@ import { ActivityIcon } from "./icons/activity.tsx";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { IssueIcon } from "./icons/issue-view.tsx";
 import { formatDate } from "./time.ts";
+import { Section } from "./ux/Layout.tsx";
 
 type Attachment = components["schemas"]["IssueAttachment"];
 type Relation = components["schemas"]["IssueRelation"];
@@ -145,8 +146,7 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
   if (late) return late;
   const failure = files.error && <LoadFailed inline what="The attachments" error={files.error} onRetry={() => files.refetch()} busy={files.isFetching} />;
   if (items.length === 0) return failure || null;
-  return <section aria-labelledby={`${id}-title`} className="attachments">
-    <h3 aria-level={2} id={`${id}-title`}>Attachments</h3>
+  return <Section level={2} title={<>Attachments <span className="section-count">{items.length}</span></>} className="attachments" id={`${id}-attachments`}>
     {failure}
     <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
       {/* A verified PNG, JPEG or GIF shows a thumbnail (A17-20) that opens it whole in a new tab; the name beside it downloads. */}
@@ -159,7 +159,7 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
         <ActivityIcon name="trash" /></button>}
     </li>)}</ul>
     {removing && <DeleteAttachment issue={issue} attachment={removing} onClose={() => { setRemoving(undefined); }} />}
-  </section>;
+  </Section>;
 }
 
 /**
@@ -289,7 +289,7 @@ function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attach
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
-  return <Dialog title="Delete attachment" onClose={onClose}
+  return <Dialog title="Delete attachment" context={`${issue.key} ${issue.title}`} onClose={onClose}
     returnFocus={() => document.querySelector(`[data-attachment="${attachment.id}"] button`) ?? opener("files")}>
     <p>Delete <strong>{fileName(attachment.name)}</strong> ({fileSize(attachment.byteSize)})? It is removed for everyone and cannot be restored.</p>
     <Alert>{action.error}</Alert>
@@ -349,13 +349,22 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
     }));
     if (!result.response.ok) data(result);
     await refresh();
-    announce(`Removed “${kindLabel(relation.kind)} ${relation.issue.key}”.`);
+    // Reversible, so no confirmation before it: the toast's Undo adds the same relation again (Laws of UX: Tesler, flow).
+    announce(`Removed “${kindLabel(relation.kind)} ${relation.issue.key}”.`, { undo: () => {
+      void atLatest(workspace, issue, (tag) => api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
+        params: { path: { workspace, issue: issue.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } }, body: { kind: relation.kind, issueId: relation.issue.id },
+      })).then(async (again) => {
+        data(again);
+        await refresh();
+        announce(`Added “${kindLabel(relation.kind)} ${relation.issue.key}” again.`);
+      }).catch((error: unknown) => { announce(`“${kindLabel(relation.kind)} ${relation.issue.key}” could not be added again. ${message(error)}`, { failure: true }); });
+    } });
     (document.querySelector<HTMLElement>(`[data-relation="${neighbour ?? ""}"] button`) ?? opener("relation"))?.focus();
   });
   if (late) return late;
   const failure = relations.error && <LoadFailed inline what="The relations" error={relations.error} onRetry={() => relations.refetch()} busy={relations.isFetching} />;
   if (items.length === 0) return failure || null;
-  return <div className="prop-row relations" role="group" aria-label="Relations">
+  return <Section level={3} role="group" title="Relations" className="prop-group relations">
     {failure}
     {kinds.filter((kind) => items.some((item) => item.kind === kind.id)).map((kind) => <div key={kind.id} className="prop relation-prop" data-kind={kind.id}>
       <span className="prop-label" id={`${id}-${kind.id}`}>{rowLabel(kind.id)}</span>
@@ -368,7 +377,7 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
       </li>)}</ul>
     </div>)}
     <Alert>{action.error}</Alert>
-  </div>;
+  </Section>;
 }
 
 /** Adds a relation by the other issue's key; closes once it is added. */

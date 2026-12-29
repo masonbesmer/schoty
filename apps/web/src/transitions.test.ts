@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { APIError } from "./api.ts";
-import type { Issue } from "./issues.ts";
-import { fromSameStatus, waitsForBox } from "./Transitions.tsx";
+import type { Issue, WorkflowStatus } from "./issues.ts";
+import { fromSameStatus, recommendedStep, waitsForBox, type Step } from "./Transitions.tsx";
 
 describe("the open-blockers box over the status changes (R03-11)", () => {
   const defined = { transitionId: "t" }, direct = { toStatus: "s" };
@@ -33,5 +33,23 @@ describe("a status change sent for an older version (ADR 0198)", () => {
     const read = vi.fn(() => Promise.resolve(issue));
     await expect(fromSameStatus(issue, sender(refusal("transition_unavailable")), read)).rejects.toThrow();
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe("the recommended next status (Hick's law, Von Restorff)", () => {
+  const status = (id: string, category: WorkflowStatus["category"]) => ({ id, name: id, category }) as WorkflowStatus;
+  const step = (id: string, category: WorkflowStatus["category"], move = true): Step => ({ id: `s:${id}`, status: status(id, category), ...(move && { move: { toStatus: id } }) });
+  const steps = [step("backlog", "backlog"), step("todo", "todo"), step("doing", "active"), step("review", "active"), step("done", "done"), step("dropped", "canceled")];
+  it("is the change into the nearest later category, first in workflow order", () => {
+    expect(recommendedStep(steps, "backlog")?.id).toBe("s:todo");
+    expect(recommendedStep(steps, "todo")?.id).toBe("s:doing");
+    expect(recommendedStep(steps, "active")?.id).toBe("s:done");
+  });
+  it("skips changes that cannot be made now, never recommends canceling, and has nothing after done or canceled", () => {
+    expect(recommendedStep([step("todo", "todo", false), step("doing", "active")], "backlog")?.id).toBe("s:doing");
+    expect(recommendedStep([step("dropped", "canceled")], "active")).toBeUndefined();
+    expect(recommendedStep(steps, "done")).toBeUndefined();
+    expect(recommendedStep(steps, "canceled")).toBeUndefined();
+    expect(recommendedStep(steps, undefined)).toBeUndefined();
   });
 });

@@ -341,3 +341,67 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .relation-list a::after { content: ""; position: absolute; inset: calc(-2 * var(--px)) 0; }
   .add-subissue > button { min-height: var(--target); }
 }
+
+/* ---------- Laws of UX (issue view) ---------- */
+/* Chunking, common region: every part of the column is a titled section with one header look (14px/600 over a hairline),
+   its tools at the end of that header (proximity). */
+.issue-column > .ux-section > .ux-section-head { align-items: center; min-height: calc(40 * var(--px)); margin: 0 0 calc(12 * var(--px)); border-block-end: 1px solid var(--divider); }
+.issue-column > .ux-section > .ux-section-head h2 { display: flex; align-items: center; gap: calc(8 * var(--px)); font-size: var(--text-base); font-weight: 600; color: var(--ink); }
+.issue-column > .ux-section + .ux-section { margin-block-start: 0; }
+.section-count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+/* The description is the column's first section: its head names it and says how the text stands, without a rule over the
+   text that reads as part of the title. */
+.issue-column > .description-field > .ux-section-head { min-height: var(--target); margin-block-end: calc(4 * var(--px)); border: 0; }
+.issue-column > .description-field > .ux-section-head h2 { font-size: var(--text-sm); color: var(--muted); }
+.issue-column > .title-field + .description-field { margin-block-start: calc(-12 * var(--px)); }
+.description-field .save-state { display: inline-flex; align-items: center; min-block-size: var(--target); margin: 0; font-size: var(--text-sm); }
+.description-field .description-checklist { min-inline-size: calc(160 * var(--px)); }
+@container (min-width: 60rem) { .issue-column > .title-field + .description-field { margin-block-start: calc(-26 * var(--px)); } }
+
+/* Working memory: once the title has scrolled away the header names the issue beside its key. */
+.issue-view .crumb-title { display: none; min-inline-size: 0; max-inline-size: 40ch; margin-inline-start: calc(8 * var(--px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.issue-view[data-title-away] .crumb-title { display: inline; }
+.issue-view .issue-head .crumbs li[aria-current="page"] { min-inline-size: 0; }
+@media (max-width: 45em) { .issue-view .crumb-title { display: none !important; } }
+
+/* Von Restorff: the view's one filled button, at the end of the header bar, a full 36px target. */
+.issue-view .issue-tools .next-step { min-block-size: var(--target-lg); padding-inline: calc(12 * var(--px)); font-size: var(--text-md); white-space: nowrap; }
+@media (max-width: 30em) { .issue-view .issue-tools .next-step { max-inline-size: 9rem; overflow: hidden; text-overflow: ellipsis; } }
+
+/* Peak-end: the calm completion note under the title. */
+.issue-column > .issue-completed { margin: 0; }
+
+/* Doherty: the issue's shape while it loads, where the loader stood; content-shaped, no layout shift. */
+.issue-body > .issue-skeleton { position: absolute; z-index: 1; inset: 0 calc(400 * var(--px)) 0 0; overflow: hidden; }
+.issue-view[data-aside="hidden"] .issue-body > .issue-skeleton { inset-inline-end: 0; }
+.issue-skeleton-column { display: grid; gap: calc(24 * var(--px)); width: min(calc(864 * var(--px)), 100% - calc(48 * var(--px))); margin-inline: auto; padding-block: calc(32 * var(--px)); }
+.issue-skeleton-title { display: block; inline-size: 60%; block-size: calc(28 * var(--px)); animation: loading-in var(--fast) var(--ease) var(--wait-delay) both; }
+.issue-body[data-settling] > .issue-aside > .issue-skeleton-aside { visibility: visible; padding-block-start: calc(16 * var(--px)); }
+@media (prefers-reduced-motion: reduce) { .issue-skeleton-title { animation: loading-in 1ms step-end var(--wait-delay) both !important; } }
+
+/* Fitts: the sibling arrows of the parent card are full targets (they were 24px). */
+.parent-card .siblings button { inline-size: var(--target); min-height: var(--target); }
+
+/* Chunking, Miller, Occam: the properties come in labelled groups, apart by space instead of rules. */
+.issue-view .issue-aside .prop-group { margin: 0; }
+.issue-view .issue-aside .prop-group + .prop-group, .issue-view .issue-aside .prop-group + .prop-more, .issue-view .issue-aside .prop-more + .prop-group { margin-block-start: calc(16 * var(--px)); }
+.issue-view .issue-aside .prop-group > .ux-section-head { margin: calc(12 * var(--px)) 0 calc(4 * var(--px)); }
+.issue-view .issue-aside .prop-group > .ux-section-head h3 { font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
+.issue-view .issue-aside .prop-group > .ux-section-body { display: grid; grid-auto-rows: max-content; }
+/* "Show 4 more details": a full-width quiet summary row that says how many rows it holds (Zeigarnik, Hick). */
+.issue-view .issue-aside .prop-more > summary { display: flex; align-items: center; min-block-size: var(--target); color: var(--muted); font-size: var(--text-md); cursor: pointer; border-radius: var(--radius); }
+.issue-view .issue-aside .prop-more > summary:is(:hover, :focus-visible) { color: var(--ink); }
+.issue-view .issue-aside .prop-more-body { display: grid; grid-auto-rows: max-content; }
+.issue-view .issue-aside .relations > .ux-section-body { display: grid; }
+
+/* Cognitive bias, similarity: every CI or check outcome is one tag of the same shape; a failure as plain as a pass. */
+.ci-outcome { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); padding: 0 calc(6 * var(--px)); border-radius: var(--radius-sm); font-weight: 500; }
+.ci-outcome .ci-mark { font-weight: 700; }
+.ci-success { background: var(--success-subtle); color: var(--success); }
+.ci-failure { background: var(--danger-subtle); color: var(--danger); }
+.ci-pending, .ci-stale { background: var(--warn-subtle); color: var(--warn); }
+@media (forced-colors: active) { .ci-outcome { border: 1px solid CanvasText; } }
+.issue-column .ux-section form .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--gap-inline); }
+
+/* Fitts: the relations' remove and the attachments' delete are full targets. */
+.issue-view .relation-remove, .issue-view .attachment-delete { min-block-size: var(--target); min-inline-size: var(--target); }

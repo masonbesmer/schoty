@@ -61,7 +61,7 @@ function AssistDialog({ issue, mode, providers, onClose }: {
   const chosen = fields.filter((f) => provider?.allowedFields.includes(f));
   const path = { workspace, issue: issue.id };
 
-  return <Dialog title={mode === "summary" ? "Summarize issue" : "Suggest sub-issues"} onClose={onClose}>
+  return <Dialog title={mode === "summary" ? "Summarize issue" : "Suggest sub-issues"} context={`${issue.key} ${issue.title}`} onClose={onClose}>
     <Form action={action} submit={(_, form) => {
       setSubmitWidth(form.querySelector("button[type=submit]")?.getBoundingClientRect().width);
       // An earlier answer stays until the new one replaces it, so the dialog does not shrink and grow under the pointer.

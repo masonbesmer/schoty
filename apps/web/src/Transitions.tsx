@@ -1,15 +1,16 @@
 import { BlockedIcon, StatusIcon, type StatusCategory } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
+import { flashChanged } from "./ux/changed.ts";
 import { statusFill } from "./Badges.tsx";
 import { newer } from "./conflict.ts";
 import { focusAfter, nextRow, type Target } from "./focus.ts";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
-import { byCategory, useKey, useProjectTypes, useScope, workflowStatus, type Issue, type WorkflowStatus } from "./issues.ts";
+import { byCategory, categoryRank, useKey, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type WorkflowStatus } from "./issues.ts";
 import { Chip } from "./PropertyChip.tsx";
 import { marked } from "./Popover.tsx";
 import { SelectPopup, type SelectItem } from "./SelectPopup.tsx";
@@ -66,15 +67,119 @@ async function transition(workspace: string, issue: Issue, move: Move, warned: b
  * as a property's save does (`useSave`), so the new status shows with the answer and not after the refresh that follows it
  * (R03c-19). The view may know the issue by its key or by its id.
  */
+/** Status changes made in this tab, as "issue:status": the status row does not cue them as someone else's (they have their own feedback). */
+const movedHere = new Set<string>();
+
 function useMove(issue: Issue) {
   const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   return async (move: Move, warned: boolean, fields?: FieldValues) => {
     const moved = await transition(workspace, issue, move, warned, fields);
+    movedHere.add(`${issue.id}:${moved.status}`);
     for (const reference of [issue.key, issue.id]) client.setQueryData<Issue>(key("issue", reference), (known) => known && newer(known, moved));
     return moved;
   };
+}
+
+/**
+ * The change the workflow most likely takes next (Laws of UX: Hick's law, the recommended choice marked; Von Restorff, the one
+ * primary action of the issue view): among the changes that can be made now, the one into the nearest later category
+ * (Backlog → To do → In progress → Done), first in workflow order on a tie. Canceling is never recommended, nor anything from a
+ * done or canceled status (reopening is a choice, not a next step).
+ */
+export function recommendedStep(steps: readonly Step[], current: WorkflowStatus["category"] | undefined): Step | undefined {
+  if (current === undefined || current === "done" || current === "canceled") return undefined;
+  const from = categoryRank[current];
+  const ahead = steps.filter((step) => step.move !== undefined && step.status.category !== "canceled" && categoryRank[step.status.category] > from);
+  const nearest = Math.min(...ahead.map((step) => categoryRank[step.status.category]));
+  return ahead.find((step) => categoryRank[step.status.category] === nearest);
+}
+
+/** Moves an issue back to the status it just left, if its workflow offers a way from where it is now (the toast's Undo). */
+async function moveBack(workspace: string, moved: Issue, to: WorkflowStatus): Promise<Issue> {
+  const offered = data(await api.GET("/workspaces/{workspace}/issues/{issue}/transitions", { params: { path: { workspace, issue: moved.id } } }));
+  const step = statusSteps(offered, moved.status).find((item) => item.status.id === to.id && item.move && !item.fields);
+  if (!step?.move) throw new Error(`${moved.key} could not go back to ${to.name}: its workflow has no way back from here. Change the status by hand if you need to.`);
+  // Taking back one's own change acknowledges the blockers it was made over.
+  return transition(workspace, moved, step.move, offered.warnings.includes("blocked"));
+}
+
+/** Issues just moved to a done status here, by id: the view shows its calm completion note for them (peak-end rule). */
+let completed: ReadonlySet<string> = new Set<string>();
+const completedListeners = new Set<() => void>();
+const setCompleted = (id: string, on: boolean) => {
+  if (completed.has(id) === on) return;
+  const next = new Set(completed);
+  if (on) next.add(id); else next.delete(id);
+  completed = next;
+  completedListeners.forEach((listener) => { listener(); });
+};
+/** Whether `issue` was just finished in this tab; `dismiss` puts the note away. */
+export function useCompleted(issue: string | undefined) {
+  const done = useSyncExternalStore((listener) => { completedListeners.add(listener); return () => { completedListeners.delete(listener); }; }, () => completed);
+  return { done: issue !== undefined && done.has(issue), dismiss: () => { if (issue) setCompleted(issue, false); } };
+}
+
+/** The status row of the open issue view: what a status change flashes. */
+const statusRow = () => document.querySelector(".issue-view .issue-aside .status-property, .issue-view .issue-aside .status-static");
+
+/**
+ * What every status change made here says (Laws of UX: flow, Tesler, selective attention, peak-end): the status row flashes,
+ * the toast names the change and offers Undo (no confirmation before: the change can be taken back), and a move into a done
+ * status turns the view's completion note on, with the next step.
+ */
+export function useMoveFeedback(issue: Issue) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const refresh = useRefresh();
+  const from = workflowStatus(useProjectTypes(issue.projectId).data, issue);
+  return (moved: Issue, to: WorkflowStatus) => {
+    flashChanged(statusRow());
+    setCompleted(issue.id, to.category === "done");
+    const back = from && from.id !== to.id ? from : undefined;
+    const undo = back && (() => {
+      void moveBack(workspace, moved, back).then(async (again) => {
+        movedHere.add(`${issue.id}:${again.status}`);
+        for (const reference of [issue.key, issue.id]) client.setQueryData<Issue>(key("issue", reference), (known) => known && newer(known, again));
+        setCompleted(issue.id, false);
+        flashChanged(statusRow());
+        await refresh();
+        announce(`Moved ${issue.key} back to ${back.name}.`);
+      }, (error: unknown) => { announce(message(error), { failure: true }); });
+    });
+    announce(to.category === "done" ? `${issue.key} is done: moved to ${to.name}.` : `Moved ${issue.key} to ${to.name}.`, { undo });
+  };
+}
+
+/**
+ * The issue view's one primary action (Laws of UX: Von Restorff, serial position, Hick, Fitts): the recommended next status
+ * change as the only filled button, at the end of the header bar. A change that needs something first (open blockers to
+ * acknowledge, fields to fill) opens the status list instead, where it is asked for; nothing shows when no step is ahead.
+ */
+export function NextStep({ issue }: { issue: Issue }) {
+  const transitions = useTransitions(issue);
+  const current = workflowStatus(useProjectTypes(issue.projectId).data, issue);
+  const move = useMove(issue);
+  const said = useMoveFeedback(issue);
+  const refresh = useRefresh();
+  const [busy, setBusy] = useState(false);
+  if (!transitions.data || !current) return null;
+  const step = recommendedStep(statusSteps(transitions.data, issue.status), current.category);
+  const way = step?.move;
+  if (!step || !way) return null;
+  const asks = Boolean(step.fields) || waitsForBox(way, transitions.data.warnings.includes("blocked"), false);
+  return <button type="button" className="primary next-step" aria-busy={busy || undefined} aria-disabled={busy || undefined}
+    data-tooltip={asks ? `Choose how to move to ${step.status.name}` : `The recommended next step for ${issue.key}`}
+    onClick={() => {
+      if (busy) return;
+      if (asks) { document.querySelector<HTMLElement>('.issue-view .issue-aside [data-prop="Status"]')?.click(); return; }
+      setBusy(true);
+      move(way, false).then(async (moved) => { said(moved, step.status); await refresh(); },
+        (error: unknown) => { announce(`${issue.key} was not moved to ${step.status.name}. ${message(error)}`, { failure: true }); })
+        .finally(() => { setBusy(false); });
+    }}>{busy ? "Moving…" : `Move to ${step.status.name}`}</button>;
 }
 
 /** `first`: the popover holding it opens on it, as the changes under it wait for it. */
@@ -87,7 +192,7 @@ const BlockerCheck = ({ checked, onChange, first = false }: { checked: boolean; 
  * status, named by `name`), a direct move, or a transition not available now with `note` saying why (A07-10). One that only
  * lacks field values can be picked, and asks for those `fields` first (P18-003). The current status is not among them.
  */
-type Step = { id: string; status: WorkflowStatus; name?: string; move?: Move; note?: string; fields?: string[] };
+export type Step = { id: string; status: WorkflowStatus; name?: string; move?: Move; note?: string; fields?: string[] };
 
 /** Whether a step waits for the open-blockers box: a defined transition is refused until it is ticked, a direct move is not. */
 export const waitsForBox = (move: Move | undefined, warned: boolean, acknowledged: boolean) =>
@@ -154,17 +259,31 @@ export function StatusProperty({ issue, editable, onChanged }: { issue: Issue; e
   const [moving, setMoving] = useState(false);
   const id = useId();
   const status = workflowStatus(useProjectTypes(issue.projectId).data, issue);
+  const said = useMoveFeedback(issue);
   const icon = status ? <Category category={status.category} /> : null;
   const tone = status ? `status-${status.category}` : undefined;
   // The colour its workflow gives it, as in every list (REV2-21).
   const fill = status && statusFill(status);
-  if (!editable) return <div className="prop"><span className="prop-label">Status</span><span className="prop-static">
-    <span className={`lozenge ${tone ?? ""}`} style={fill}>{icon}<span id={`${id}-value`}>{status?.name ?? issue.status}</span></span></span></div>;
-  return <div className="status-property" aria-busy={moving || undefined}><Chip label="Status" text={status?.name ?? issue.status} placeholder="" icon={icon} tone={tone} fill={fill}
-    popup={(close) => <StatusChoices issue={issue} onClose={close} onPick={async (run) => {
+  // A status changed by someone else (or in another tab) is cued where it shows (selective attention); one's own change is
+  // cued by its feedback.
+  const row = useRef<HTMLDivElement>(null);
+  const seen = useRef(issue.status);
+  const name = status?.name ?? issue.status;
+  useEffect(() => {
+    if (seen.current === issue.status) return;
+    seen.current = issue.status;
+    const mine = movedHere.delete(`${issue.id}:${issue.status}`);
+    if (!moving && !mine) flashChanged(row.current, `${issue.key} is now ${name}.`);
+  }, [issue.status, issue.key, issue.id, moving, name]);
+  if (!editable) return <div className="prop status-static" ref={row}><span className="prop-label">Status</span><span className="prop-static">
+    <span className={`lozenge ${tone ?? ""}`} style={fill}>{icon}<span id={`${id}-value`}>{name}</span></span></span></div>;
+  return <div className="status-property" ref={row} aria-busy={moving || undefined}><Chip label="Status" text={name} placeholder="" icon={icon} tone={tone} fill={fill}
+    popup={(close) => <StatusChoices issue={issue} onClose={close} onPick={async (run, to) => {
       setMoving(true);
-      try { await run(); } finally { setMoving(false); }
+      let moved: Issue;
+      try { moved = await run(); } finally { setMoving(false); }
       close();
+      said(moved, to);
       await onChanged();
     }} />} /></div>;
 }
@@ -196,6 +315,7 @@ export function StatusChoices({ issue, onPick, onClose }: { issue: Issue; onPick
   const { statuses, warnings } = transitions.data;
   const warned = warnings.includes("blocked");
   const steps = statusSteps(transitions.data, issue.status);
+  const recommended = recommendedStep(steps, statuses.find((status) => status.id === issue.status)?.category);
   const rows = byCategory(statuses).flatMap((status): SelectItem[] => {
     const icon = <Category category={status.category} />;
     if (status.id === issue.status) return [{ id: "", label: status.name, icon }];
@@ -221,7 +341,7 @@ export function StatusChoices({ issue, onPick, onClose }: { issue: Issue; onPick
     {fill ? <FillFields issue={issue} step={fill} warned={warned && !acknowledge} onBack={() => { setFilling(undefined); }}
       onMove={async (fields) => { const way = fill.move; if (way) await onPick(() => move(way, warned, fields), fill.status); }} />
       : <SelectPopup label="Status" items={rows} selected={[""]} empty="No status changes are available to you."
-        disabled={action.busy} onPick={pick} />}
+        disabled={action.busy} onPick={pick} recommended={recommended?.id} />}
     <Alert>{action.error}</Alert>
   </div>;
 }
