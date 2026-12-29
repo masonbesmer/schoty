@@ -26,6 +26,7 @@ import { commandsKey, focusSearchField, SearchBox, SearchResults } from "./Searc
 import { ExportCsv } from "./CsvImport.tsx";
 import { RealtimeProvider, StreamIndicator, trackFetchStarts, useStreamStatus } from "./realtime.tsx";
 import { CommandPalette, usePaletteShortcut } from "./CommandPalette.tsx";
+import { Announcer } from "./announce.tsx";
 import { CreateIssue, useNewIssueAhead } from "./CreateIssue.tsx";
 import { ariaKeys, ShortcutList, showShortcutList, tipKeys, useShortcutListRequest, useShortcuts, type ShortcutAction } from "./shortcuts.tsx";
 import { Breadcrumbs } from "./ux/Breadcrumbs.tsx";
@@ -783,6 +784,7 @@ function Main({ workspace, notice, onWhole }: { workspace: Workspace; notice: Re
       {issues.map((item) => <PageRoute key={item.issue} value={item === live ? undefined : item}><OwnScope>
         <IssueView reference={item.issue ?? ""} place={issuePlace} shown={item === route} first={!whole} onReady={show} onDrawn={drawn} />
       </OwnScope></PageRoute>)}
+      <Announcer />
     </main>
   </div>;
 }

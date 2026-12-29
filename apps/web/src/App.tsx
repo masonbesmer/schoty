@@ -96,8 +96,8 @@ export function App() {
     }
   }
   return <><a className="skip" href="#main-content">Skip to content</a>
-    {/* On every page, not only in the workspace: /account and /admin announce too, and their Undo toasts need it (Tesler's law, Flow). */}
-    <Suspense fallback={<Waiting path={path} />}>{view}</Suspense><Confirmer /><Announcer /></>;
+    {/* The workspace shell has its own; the other pages announce too (/account and /admin have Undo toasts: Tesler's law, Flow). */}
+    <Suspense fallback={<Waiting path={path} />}>{view}</Suspense><Confirmer />{path !== "/" && <Announcer quiet />}</>;
 }
 
 /** An address that is no page (P02-017): what happened in plain words and the way on, not a dead end (Flow, peak-end rule). */

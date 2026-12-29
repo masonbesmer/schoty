@@ -121,10 +121,15 @@ function useUndoKey() {
   }, []);
 }
 
-export function Announcer() {
+/**
+ * The workspace shell renders it inside its main; every other page (/account, /admin, /login …) renders it `quiet`: the same
+ * live region and toast, but the region without `role="status"`, so those pages keep exactly the status and alert elements of
+ * their own (a bare `getByRole("status")` there means the page's own message).
+ */
+export function Announcer({ quiet = false }: { quiet?: boolean }) {
   useUndoKey();
   return <>
-    <p id="announcer" role="status" aria-live="polite" className="visually-hidden" />
+    <p id="announcer" role={quiet ? undefined : "status"} aria-live="polite" aria-atomic={quiet || undefined} className="visually-hidden" />
     <p id="page-name" aria-live="polite" className="visually-hidden" />
     <div id="toast" className="toast" popover="manual" aria-hidden="true" onPointerEnter={hold} onPointerLeave={wait} onFocus={hold} onBlur={wait}>
       <span id="toast-text" />
