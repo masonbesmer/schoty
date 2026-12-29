@@ -183,4 +183,5 @@ ADR 0211; snooze and archive for notifications, ADR 0212.)
 ## iOS
 
 The iOS app is frozen (AGENTS.md). It keeps its own controls and is behind every web design change above; nothing breaks without them,
-since no API or contract changed. What it would take over is listed in `docs/IOS-DEBT.md` (2026-12-29 entry).
+since this decision changed no API or contract. What it would take over is listed in `docs/IOS-DEBT.md` (2026-12-29 entry); the
+server additions that closed its server limits (ADR 0209 to 0212) are optional fields with their own entries there.

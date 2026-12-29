@@ -5,6 +5,7 @@
  *   <Progress done={3} total={8} label="Sub-issues" />                          done of total, with a bar and words
  *   <ProgressBar value={0.42} label="Uploading report.pdf" />                   an upload, import, export or backup
  *   <ProgressBar label="Preparing the export" />                                 the same while its size is unknown
+ *   <LimitMeter count={6} limit={5} label="Work in progress in Doing" />        a count against a limit it may pass: "Over limit by 1"
  *
  * Steps start visibly part-filled (the line already reaches half way to the second mark: starting counts), are joined by
  * one line from the first mark to the last, and mark completed (check), current (ring, bold, `aria-current="step"`) and

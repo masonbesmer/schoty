@@ -45,7 +45,8 @@ People see an attractive design as more usable and forgive small problems in it,
   measured height changed. In margin, padding and gap declarations raw lengths went from 572 to 379 and token uses from 953 to 1147.
 - **One bar.** `Bar` (`ux/Progress.tsx`) is the one drawing of a progress bar: `Progress`, the description's checklist (`Checklist` in
   `forms.tsx`), an epic's row and page (`EpicMeasure` in `ProjectViews.tsx`) and a milestone's row (`Milestones.tsx`: done, canceled
-  faded, today's marker on the track) all draw with it; done is the accent, complete the success colour.
+  faded, today's marker on the track) and a board column's `LimitMeter` (ADR 0209: the warning colour past the limit) all draw with
+  it; done is the accent, complete the success colour.
 - **Known limits.** What is still raw in spacing declarations is off the 4px grid or not a plain length: 2, 6 and 10px steps, values
   inside other `calc()`s, `px` literals, negative margins and the padding of controls named above. Tested by the existing visual specs
   only (`visual`, `qa5-visual`), which the orchestrator runs.
@@ -78,7 +79,7 @@ The time to reach a target depends on its distance and size.
 Motivation grows as the goal gets closer; showing progress, even a head start, helps people finish.
 - **Rule.** A flow of several steps shows `Steps` ("Step n of m"): the line starts half way to the second mark and reaches the last mark
   at the end, where every step shows done. Anything with a countable goal shows `Progress` (a bar and "3 of 8 done", "All 8 done").
-- **Where.** `ux/Progress.tsx` (`Steps`, `Progress`, `ProgressBar`). Steps: first-run setup and password reset (`Auth.tsx`), the first
+- **Where.** `ux/Progress.tsx` (`Steps`, `Progress`, `ProgressBar`, `LimitMeter`). Steps: first-run setup and password reset (`Auth.tsx`), the first
   workspace's "Getting started" (`Shell.tsx`), authenticator and passkey enrolment (`Account.tsx`), CSV import (`CsvImport.tsx`), demo
   data (`Seed.tsx`), workspace import (`admin/Export.tsx`), Git setup (`admin/GitHub.tsx`), plugin install (`admin/Plugins.tsx`), workflow
   publishing (`admin/Workflows.tsx`), accepting an invitation (`Auth.tsx`: Invitation, Your account when there is none, Done). Progress: sub-issues (`SubIssues.tsx`, and a progress row on board cards in `Board.tsx`),
