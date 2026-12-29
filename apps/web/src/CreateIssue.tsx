@@ -436,15 +436,19 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
           <button type="button" className="quiet" aria-label={`Remove ${file.name}`} {...tip("Remove")} onClick={() => { setStaged(staged.filter((_, index) => index !== at)); }}><CloseIcon /></button>
         </li>)}</ul>}
       </div>
-      {/* Stay for the next issue (Jakob: as other trackers' "Create more"); remembered on this device. */}
-      <label className="check new-issue-another"><input type="checkbox" checked={another === "true"} onChange={(event) => { setAnother(event.target.checked ? "true" : "false"); }} />
-        <span>Create another</span></label>
-      {/* The shortcut, shown where there is a keyboard; the button names it to assistive tech (aria-keyshortcuts). */}
-      <kbd className="new-issue-shortcut" aria-hidden="true">{shortcut}</kbd>
-      <button type="button" className="secondary new-issue-cancel" onClick={onClose}>Cancel</button>
-      {/* Busy, it says so at once in its own width, so neither it nor the shortcut beside it moves (Doherty, R12-4). */}
-      <Button type="submit" className="new-issue-create" disabled={!ready} busy={action.busy} busyLabel="Creating…" aria-keyshortcuts="Control+Enter Meta+Enter"
-        {...tip("Create issue", shortcut)}>Create issue</Button>
+      {/* Create another, the shortcut, Cancel and Create issue: one group at the footer's end. Where the dialog is narrow it wraps
+          onto a second line instead of running out of the dialog, so Create issue stays whole and in reach at the end (Fitts). */}
+      <div className="new-issue-actions">
+        {/* Stay for the next issue (Jakob: as other trackers' "Create more"); remembered on this device. */}
+        <label className="check new-issue-another"><input type="checkbox" checked={another === "true"} onChange={(event) => { setAnother(event.target.checked ? "true" : "false"); }} />
+          <span>Create another</span></label>
+        {/* The shortcut, shown where there is a keyboard; the button names it to assistive tech (aria-keyshortcuts). */}
+        <kbd className="new-issue-shortcut" aria-hidden="true">{shortcut}</kbd>
+        <button type="button" className="secondary new-issue-cancel" onClick={onClose}>Cancel</button>
+        {/* Busy, it says so at once in its own width, so neither it nor the shortcut beside it moves (Doherty, R12-4). */}
+        <Button type="submit" className="new-issue-create" disabled={!ready} busy={action.busy} busyLabel="Creating…" aria-keyshortcuts="Control+Enter Meta+Enter"
+          {...tip("Create issue", shortcut)}>Create issue</Button>
+      </div>
     </footer>
   </form>;
 }

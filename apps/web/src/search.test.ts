@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { namedIssue, nearly, rank, type Command } from "./commands.ts";
 import { emojiFor } from "./EmojiPicker.tsx";
 import { chord, shortcutKey } from "./keyboard.ts";
-import { marked, resultRoute, searchable, type SearchResult } from "./search.ts";
+import { marked, resultRoute, searchable, searchEscape, type SearchResult } from "./search.ts";
 
 describe("search text", () => {
   it("is trimmed, and says why it cannot be sent", () => {
@@ -11,6 +11,21 @@ describe("search text", () => {
     expect(searchable("a".repeat(201)).problem).toBe("long");
     // Characters, as the server counts them, not UTF-16 units.
     expect(searchable("😀".repeat(200)).problem).toBeUndefined();
+  });
+  it("closes the suggestions on the first Escape and clears the field on the next", () => {
+    // Just typed: the suggestions are not asked for yet (no rows), and still the first Escape only closes the list.
+    expect(searchEscape({ open: true, rows: 0, text: "again" })).toBe("close");
+    expect(searchEscape({ open: true, rows: 3, text: "again" })).toBe("close");
+    // The list closed: the next Escape clears; so does the only one when the list was closed already.
+    expect(searchEscape({ open: false, rows: 0, text: "again" })).toBe("clear");
+    expect(searchEscape({ open: false, rows: 3, text: "again" })).toBe("clear");
+    // Text that cannot be searched shows no list, so one Escape clears it.
+    expect(searchEscape({ open: true, rows: 0, text: "a".repeat(201) })).toBe("clear");
+    expect(searchEscape({ open: true, rows: 0, text: "   " })).toBe("clear");
+    // An empty field: the recent searches close; with nothing open the key is not the field's.
+    expect(searchEscape({ open: true, rows: 2, text: "" })).toBe("close");
+    expect(searchEscape({ open: true, rows: 0, text: "" })).toBeUndefined();
+    expect(searchEscape({ open: false, rows: 0, text: "" })).toBeUndefined();
   });
   it("marks the searched words, short ones only as whole words", () => {
     const matches = (text: string, q: string) => marked(text, q).filter((part) => part.match).map((part) => part.text);
