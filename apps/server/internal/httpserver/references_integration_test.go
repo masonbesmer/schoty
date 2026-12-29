@@ -247,16 +247,17 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 		t.Fatalf("referenced-by %v, want %v", all, want)
 	}
 	first, page := backlinks(owner, "?limit=2")
-	if len(first) != 2 || page["nextCursor"] == nil {
-		t.Fatalf("first page %v %v", first, page["nextCursor"])
+	// Every page says how many there are in all (ADR 0210).
+	if len(first) != 2 || page["nextCursor"] == nil || page["total"] != float64(3) {
+		t.Fatalf("first page %v %v %v", first, page["nextCursor"], page["total"])
 	}
 	rest, page := backlinks(owner, "?limit=2&cursor="+page["nextCursor"].(string))
-	if !slices.Equal(rest, all[2:]) || page["nextCursor"] != nil {
-		t.Fatalf("second page %v %v", rest, page["nextCursor"])
+	if !slices.Equal(rest, all[2:]) || page["nextCursor"] != nil || page["total"] != float64(3) {
+		t.Fatalf("second page %v %v %v", rest, page["nextCursor"], page["total"])
 	}
-	// Unreadable sources are left out and not counted.
-	if got, _ := backlinks(member, ""); !slices.Equal(got, all[2:]) {
-		t.Fatalf("member referenced-by %v", got)
+	// Unreadable sources are left out and not counted, in the total either.
+	if got, page := backlinks(member, ""); !slices.Equal(got, all[2:]) || page["total"] != float64(1) {
+		t.Fatalf("member referenced-by %v (total %v)", got, page["total"])
 	}
 	// Trashing a source hides it; restoring brings it back.
 	issueRequest(t, owner, 204, "DELETE", s1Path, nil, `"1"`, "trash-s1")

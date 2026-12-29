@@ -3549,3 +3549,21 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   archive, totals for older activity, determinate import progress, undo for admin actions without a restore endpoint.
 - Not changed: the iOS app (freeze); what it would take over is in `docs/IOS-DEBT.md`.
 - Next: the operator's review of ADR 0208.
+
+### 2026-12-29: totals for paged lists, snooze and archive in the inbox (ADR 0210, ADR 0212; Laws of UX wave 4)
+- Asked by the operator: "Do server changes if needed", to close the limits ADR 0208 left for lack of a server.
+- ADR 0210: comment, activity (with `commentEntries`), notification, referenced-by, trash and run event pages carry an optional `total`,
+  counted under the items' own rules; no migration. The issue's Activity says "The latest N of M shown." and "Show n older …", a thread
+  "Show n older replies", the inbox, referenced-by, the trash and a run's events "Show n more". Left without, with the reason in the ADR:
+  the audit log, issues awaiting approval, sub-issues.
+- ADR 0212 (migration 00207): a notification can be snoozed until a time (it comes back unread by time alone, no job) or archived (Done),
+  one or up to 100 at once; list, counts and Mark all read take `state`; the badge, My work and push count only the inbox;
+  `notification.state_changed` to the recipient. Web: Unread, All, Snoozed and Archived; Done (D or Y), a "…" menu with Later today,
+  Tomorrow (recommended), Next week and a typed time (H); Undo for each; "Snoozed until …" markers; an empty state per filter.
+- Tests: Go unit `TestNotificationStatesMatchContract`, `TestNotificationChangeApply`, `TestNotificationChangeCheck`; integration
+  `TestNotificationSnoozeAndArchive`, `TestCommentAndActivityTotals`, `TestAgentRunEventTotal`, totals added to
+  `TestIssueReferencesAndReferencedBy`; neighbours `TestNotifications`, `TestIssueCommentsRichTextActivity` still pass. Web unit:
+  `inbox.test.ts` (leavePages, wereIn, snooze times, typed snooze), `historyLines.test.ts` (olderCount), `LoadMore.test.ts`. Browser specs
+  (for the orchestrator's run): laws-feeds "a notification is snoozed or marked done …", laws-issue "older comments and replies say how
+  many remain", qa5-server P13-001 updated to the counted button.
+- iOS: `docs/IOS-DEBT.md` (2026-12-29, ADR 0210 and 0212).

@@ -164,12 +164,13 @@ func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 	issueRequest(t, owner, 404, "GET", alias, nil, "", "")
 	issueRequest(t, targetUser, 404, "GET", resource, nil, "", "")
 	guestTrash, _ := issueRequest(t, guest, 200, "GET", path+"?trashed=true", nil, "", "")
-	if len(guestTrash["items"].([]any)) != 0 {
-		t.Fatal("guest saw trashed issue")
+	// Nor does the trash's total (ADR 0210) count it.
+	if len(guestTrash["items"].([]any)) != 0 || (guestTrash["total"] != nil && guestTrash["total"] != float64(0)) {
+		t.Fatalf("guest saw trashed issue: %v", guestTrash)
 	}
 	issueRequest(t, guest, 404, "POST", resource+"/restore", nil, `"4"`, "restore")
 	trash, _ := issueRequest(t, targetUser, 200, "GET", path+"?trashed=true", nil, "", "")
-	if items := trash["items"].([]any); len(items) != 1 || items[0].(map[string]any)["deletedAt"] == nil {
+	if items := trash["items"].([]any); len(items) != 1 || items[0].(map[string]any)["deletedAt"] == nil || trash["total"] != float64(1) {
 		t.Fatal("authorized trash list did not expose the issue and timestamp")
 	}
 	workspaceRequest(t, owner, 200, "POST", target+"/archive", nil, workspacePrecondition(workspaceVersion(t, owner, target)))

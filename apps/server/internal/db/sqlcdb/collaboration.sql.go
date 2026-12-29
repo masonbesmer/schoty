@@ -39,6 +39,65 @@ func (q *Queries) BlankCommentRevisions(ctx context.Context, arg BlankCommentRev
 	return err
 }
 
+const countIssueActivity = `-- name: CountIssueActivity :one
+SELECT count(*) AS total, count(*) FILTER (WHERE kind LIKE 'comment.%') AS comment_entries FROM issue_activity WHERE workspace_id=$1 AND issue_id=$2
+`
+
+type CountIssueActivityParams struct {
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+}
+
+type CountIssueActivityRow struct {
+	Total          int64
+	CommentEntries int64
+}
+
+// What ListIssueActivity pages through, in all pages, and how many of those entries are about comments (ADR 0210).
+func (q *Queries) CountIssueActivity(ctx context.Context, arg CountIssueActivityParams) (CountIssueActivityRow, error) {
+	row := q.db.QueryRow(ctx, countIssueActivity, arg.WorkspaceID, arg.IssueID)
+	var i CountIssueActivityRow
+	err := row.Scan(&i.Total, &i.CommentEntries)
+	return i, err
+}
+
+const countIssueBacklinks = `-- name: CountIssueBacklinks :one
+SELECT count(*) FROM issue_references r JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_id, r.source_issue_id)
+WHERE r.workspace_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.project_id = ANY($3::uuid[])
+`
+
+type CountIssueBacklinksParams struct {
+	WorkspaceID        uuid.UUID
+	TargetIssueID      uuid.UUID
+	ReadableProjectIds []uuid.UUID
+}
+
+// What ListIssueBacklinks pages through, in all pages: only references from readable issues (ADR 0210).
+func (q *Queries) CountIssueBacklinks(ctx context.Context, arg CountIssueBacklinksParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countIssueBacklinks, arg.WorkspaceID, arg.TargetIssueID, arg.ReadableProjectIds)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countIssueComments = `-- name: CountIssueComments :one
+SELECT count(*) FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND parent_id IS NOT DISTINCT FROM $3::uuid
+`
+
+type CountIssueCommentsParams struct {
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	ParentID    *uuid.UUID
+}
+
+// What ListIssueComments pages through, in all pages (ADR 0210).
+func (q *Queries) CountIssueComments(ctx context.Context, arg CountIssueCommentsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countIssueComments, arg.WorkspaceID, arg.IssueID, arg.ParentID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createIssueComment = `-- name: CreateIssueComment :one
 INSERT INTO issue_comments (workspace_id,issue_id,parent_id,author_id,body) VALUES ($1,$2,$3,$4,$5) RETURNING workspace_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at
 `

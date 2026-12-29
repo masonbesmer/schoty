@@ -35,7 +35,7 @@ import { useRestore, useTrash } from "./trash.ts";
 import { UnsentTexts } from "./UnsentTexts.tsx";
 import { unsentTexts } from "./unsaved.ts";
 import { cut } from "./tooltip.ts";
-import { LoadMore } from "./LoadMore.tsx";
+import { LoadMore, remaining } from "./LoadMore.tsx";
 import { NextStep, useCompleted } from "./Transitions.tsx";
 import { Section } from "./ux/Layout.tsx";
 import { Notice } from "./ux/Notice.tsx";
@@ -72,7 +72,8 @@ function ReferencedBy({ issue }: { issue: Issue }) {
       <span className="muted"> · {item.statusName ?? item.status} · {item.source === "comment" ? "in a comment" : "in the description"}</span>
     </li>)}</ul>
     {sources.error && <Alert>{message(sources.error)}</Alert>}
-    <LoadMore query={sources} rows="#referenced-by .records .link" />
+    {/* "Show n more" with the server's total of readable references (ADR 0210). */}
+    <LoadMore query={sources} rows="#referenced-by .records .link" left={remaining(sources.data?.pages[0]?.total, items.length, 50)} />
   </Section>;
 }
 

@@ -210,3 +210,25 @@ test("Hick, choice overload: typing / in the description lists the blocks in gro
   for (const box of boxes) { expect(box.width).toBeGreaterThanOrEqual(32); expect(box.height).toBeGreaterThanOrEqual(32); }
   expect((boxes[1]?.top ?? 0) - (boxes[0]?.bottom ?? 0)).toBeGreaterThanOrEqual(0);
 });
+
+test("Zeigarnik, working memory: older comments and replies say how many remain, from the server's totals", async ({ page }) => {
+  await signIn(page);
+  const item = await make(page, `Talkative ${run}`);
+  const say = (words: string, parentId?: string) => call<{ id: string }>(page, "POST", `${ws}/issues/${item.id}/comments`,
+    { ...(parentId && { parentId }), body: { type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text: words }] }] } }, at(item.version));
+  let last = { id: "" };
+  for (let n = 1; n <= 53; n++) last = await say(`Point ${String(n)}.`);
+  for (let n = 1; n <= 51; n++) await say(`Answer ${String(n)}.`, last.id);
+  await open(page, item);
+  const activity = page.locator(".activity");
+  // Comments only: 50 of the 53 are shown, and the button names the 3 left (ADR 0210).
+  await activity.getByRole("button", { name: /^Show in activity: / }).click();
+  await page.getByRole("menuitemradio", { name: "Comments" }).click();
+  await expect(activity.locator(".activity-more")).toContainText("The latest 50 of 53 shown.");
+  await expect(activity.getByRole("button", { name: "Show 3 older comments" })).toBeVisible();
+  // The newest comment's thread shows 50 of its 51 replies; one is left.
+  await expect(activity.getByRole("button", { name: "Show 1 older reply to You" })).toBeVisible();
+  await activity.getByRole("button", { name: "Show 3 older comments" }).click();
+  await expect(activity.getByText("Point 1.", { exact: true })).toBeVisible();
+  await expect(activity.locator(".activity-more")).toHaveCount(0);
+});

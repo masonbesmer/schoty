@@ -4309,7 +4309,9 @@ paths:
       tags: [notifications]
       description: >-
         The caller's in-app notifications, newest first. Notifications about issues the
-        caller can no longer read are left out of the list and the unread count.
+        caller can no longer read are left out of the list and the counts. `state` picks the
+        inbox (the default: neither archived nor snoozed now), the snoozed or the archived ones
+        (ADR 0212).
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
@@ -4319,6 +4321,9 @@ paths:
         - name: kind
           in: query
           schema: { $ref: "#/components/schemas/NotificationKind" }
+        - name: state
+          in: query
+          schema: { $ref: "#/components/schemas/NotificationState" }
       responses:
         "200":
           description: Operation completed.
@@ -4330,18 +4335,27 @@ paths:
       operationId: markNotifications
       tags: [notifications]
       description: >-
-        Marks several of the caller's notifications read or unread at once. Ids that are not in the caller's inbox are
-        left out; `updated` counts what changed.
+        Changes several of the caller's notifications at once: read or unread, snoozed or not, archived or not (ADR
+        0212), as markNotification does for one. Ids that are not the caller's visible notifications are left out;
+        `updated` counts the notifications that changed.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [ids, read]
+              required: [ids]
+              description: At least one of `read`, `snoozedUntil` and `archived`.
               properties:
                 ids: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
                 read: { type: boolean }
+                snoozedUntil:
+                  type: [string, "null"]
+                  format: date-time
+                  description: >-
+                    A time to come, at most 366 days ahead: the notification leaves the inbox until then and comes back
+                    unread. Null ends a snooze at once.
+                archived: { type: boolean, description: "True archives (Done), false moves back to the inbox." }
       responses:
         "200":
           description: Operation completed.
@@ -4360,13 +4374,17 @@ paths:
       operationId: markAllNotificationsRead
       tags: [notifications]
       description: >-
-        Marks the caller's unread in-app notifications read: all of them, or only those of one `kind`, as listNotifications
-        filters them. `updated` counts what changed.
+        Marks the caller's unread in-app notifications read: all of them in the `state` the list shows (the inbox
+        unless said), or only those of one `kind`, as listNotifications filters them. `updated` counts what changed.
       parameters:
         - name: kind
           in: query
           description: Mark only notifications of this kind. Without it every kind is marked.
           schema: { $ref: "#/components/schemas/NotificationKind" }
+        - name: state
+          in: query
+          description: Mark only notifications in this state (ADR 0212). Without it, those in the inbox.
+          schema: { $ref: "#/components/schemas/NotificationState" }
       responses:
         "200":
           description: Operation completed.
@@ -4388,16 +4406,26 @@ paths:
     put:
       operationId: markNotification
       tags: [notifications]
-      description: Marks one notification read or unread.
+      description: >-
+        Changes one of the caller's notifications: marks it read or unread, snoozes it until a time or ends the snooze,
+        archives it or moves it back to the inbox (ADR 0212). Snoozing ends an archive and archiving ends a snooze. A
+        request that changes nothing answers the notification as it is.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [read]
+              description: At least one of `read`, `snoozedUntil` and `archived`.
               properties:
                 read: { type: boolean }
+                snoozedUntil:
+                  type: [string, "null"]
+                  format: date-time
+                  description: >-
+                    A time to come, at most 366 days ahead: the notification leaves the inbox until then and comes back
+                    unread. Null ends a snooze at once.
+                archived: { type: boolean, description: "True archives (Done), false moves back to the inbox." }
       responses:
         "200":
           description: Operation completed.
@@ -8325,6 +8353,13 @@ components:
           type: array
           items: { $ref: "#/components/schemas/IssueComment" }
         nextCursor: { type: string }
+        total:
+          type: integer
+          format: int64
+          description: >-
+            How many comments the list holds in all pages: the issue's root comments, or the replies to `parentId`, deleted
+            ones included as the items include them. Every reader of the issue reads the same comments, so the same total
+            (ADR 0210).
     IssueActivity:
       type: object
       required: [id, actorId, kind, version, occurredAt]
@@ -8388,6 +8423,16 @@ components:
           type: array
           items: { $ref: "#/components/schemas/IssueActivity" }
         nextCursor: { type: string }
+        total:
+          type: integer
+          format: int64
+          description: How many entries the issue's activity holds in all pages (ADR 0210).
+        commentEntries:
+          type: integer
+          format: int64
+          description: >-
+            Of `total`, the entries about comments (kinds starting `comment.`), for a client that shows the comments
+            themselves instead of those entries and counts what is left (ADR 0210).
     AttachmentInitiate:
       type: object
       required: [name, byteSize, sha256]
@@ -8671,6 +8716,12 @@ components:
           type: array
           items: { $ref: "#/components/schemas/IssueBacklink" }
         nextCursor: { type: string }
+        total:
+          type: integer
+          format: int64
+          description: >-
+            How many references the list holds in all pages: only those from issues the caller can read, as the items
+            (ADR 0210).
     IssueReferenceIDs:
       type: array
       maxItems: 50
@@ -9307,7 +9358,20 @@ components:
         actorName: { type: string, description: 'The display name of who caused it; "Name not shown" for a guest (ADR 0143).' }
         message: { type: string, description: "Text from an automation rule (kind automation), or the name of the status the issue moved to (kind status_changed, ADR 0155)." }
         createdAt: { type: string, format: date-time }
-        readAt: { type: string, format: date-time }
+        readAt:
+          type: string
+          format: date-time
+          description: >-
+            When it was read; absent while unread. A snoozed notification comes back unread when its snooze ends, even if
+            it was read before (ADR 0212).
+        snoozedUntil: { type: string, format: date-time, description: "While snoozed: when it comes back to the inbox (ADR 0212)." }
+        archivedAt: { type: string, format: date-time, description: "While archived (Done): when it was archived (ADR 0212)." }
+    NotificationState:
+      type: string
+      enum: [inbox, snoozed, archived]
+      description: >-
+        Where a notification is (ADR 0212): `inbox` (neither archived nor snoozed now, including one whose snooze has
+        ended), `snoozed` (until a time still to come) or `archived` (Done).
     NotificationPage:
       type: object
       required: [items, unreadCount]
@@ -9316,8 +9380,23 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Notification" }
         nextCursor: { type: string }
-        unreadCount: { type: integer, format: int64, description: Unread notifications of every kind, whatever the filters. }
-        kindUnreadCount: { type: integer, format: int64, description: "With `kind`: the unread notifications of that kind." }
+        unreadCount:
+          type: integer
+          format: int64
+          description: Unread notifications of every kind in the inbox (not archived, not snoozed now), whatever the filters.
+        kindUnreadCount: { type: integer, format: int64, description: "With `kind`: the unread notifications of that kind in the inbox." }
+        total:
+          type: integer
+          format: int64
+          description: >-
+            How many notifications match the filters (`state`, `unread`, `kind`) in all pages, by the same rules as the
+            items (ADR 0210).
+        nextReturnAt:
+          type: string
+          format: date-time
+          description: >-
+            When the next snoozed notification comes back to the inbox; absent when none is snoozed. A client can read the
+            inbox again then (ADR 0212).
     NotificationPreference:
       type: object
       required: [kind, inApp, email]
@@ -9702,6 +9781,12 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Issue" }
         nextCursor: { type: [string, "null"] }
+        total:
+          type: integer
+          format: int64
+          description: >-
+            Sent by listIssues with `trashed=true` only: how many trashed issues the list holds in all pages, by the same
+            filters and access rules as the items (ADR 0210).
     IssuePatch:
       description: >-
         Absent properties are unchanged. Nullable fields use a wrapper so that
@@ -10079,6 +10164,7 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/AgentRunEvent" } }
         hasMore: { type: boolean }
+        total: { type: integer, format: int64, description: "How many events the run has in all, from the first (ADR 0210)." }
     AgentRunPipeline:
       type: object
       required: [runId, state, pipelineVersion, definition, stages, approvals, repositories, issue, currency, mergePolicy, followCi]

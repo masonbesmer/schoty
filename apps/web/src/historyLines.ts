@@ -36,3 +36,19 @@ export function dayLabel(day: string, now: string): string {
   if (day === yesterday.toISOString().slice(0, 10)) return "Yesterday";
   return formatDay(day, { weekday: "short", month: "short", day: "numeric", ...(day.slice(0, 4) !== now.slice(0, 4) && { year: "numeric" }) });
 }
+
+/** The server's totals of an issue's comments and activity (ADR 0210); absent from a server older than them. */
+export type Totals = { comments?: number | undefined; activity?: number | undefined; commentEntries?: number | undefined };
+
+/**
+ * How many items a filter of the issue's Activity lists in all pages, and how many of them are not shown yet (Zeigarnik
+ * effect): Comments counts the root comments, Changes every activity entry, All the comments and the entries that are not
+ * about comments (the comments stand for those). Undefined when the server sends no totals, so nothing is guessed.
+ */
+export function olderCount(filter: "all" | "comments" | "changes", totals: Totals, shown: number): { total: number; left: number } | undefined {
+  const { comments, activity, commentEntries } = totals;
+  const total = filter === "comments" ? comments : filter === "changes" ? activity
+    : comments === undefined || activity === undefined || commentEntries === undefined ? undefined : comments + activity - commentEntries;
+  // A comment just posted can be on screen before the totals that count it.
+  return total === undefined ? undefined : { total: Math.max(total, shown), left: Math.max(0, total - shown) };
+}

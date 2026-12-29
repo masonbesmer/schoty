@@ -13,7 +13,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { Dialog } from "./Dialog.tsx";
 import { CreateIssue, setCreated, useCreated } from "./CreateIssue.tsx";
 import { focusAfter, focusSoon, nextRow } from "./focus.ts";
-import { LoadMore } from "./LoadMore.tsx";
+import { LoadMore, remaining } from "./LoadMore.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedMessage, blockedText } from "./rules.ts";
 import { APIError, api, data, problemCode, problemText, requestKey, versionTag } from "./api.ts";
@@ -377,7 +377,8 @@ function Trash({ project }: { project: Project }) {
         }); }}>Restore {issue.key}</button>
       </li>;
     })}</ul>
-    <LoadMore query={list} rows=".trash-row a" />
+    {/* "Show n more" with the server's count of the trash (ADR 0210). */}
+    <LoadMore query={list} rows=".trash-row a" left={remaining(list.data.pages[0]?.total, trashed.length, 50)} />
   </>;
 }
 

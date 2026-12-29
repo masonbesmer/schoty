@@ -4,6 +4,20 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-29 — Totals for paged lists; snooze and archive notifications (ADR 0210, ADR 0212)
+
+- **Server now:** comment, activity (`total`, `commentEntries`), notification, referenced-by, trash (`listIssues` with `trashed=true`) and
+  run event pages carry an optional `total`. Notifications have `snoozedUntil` and `archivedAt`; `PUT …/notifications/{id}` and
+  `PUT …/notifications` take any of `read` (now optional), `snoozedUntil` (a time, or null to end it) and `archived`; the list, its counts
+  and `read-all` take `state=inbox|snoozed|archived` (inbox when absent); `NotificationPage` has `nextReturnAt`. `unreadCount`, My work's
+  `unreadNotifications` and the push badge count only the inbox, and a snoozed notification counts again, unread, once its time passes.
+  A snooze or archive of one notification sends `notification.state_changed`.
+- **iOS today:** shows "load more" without a count; the inbox marks read or unread only and lists the inbox (the server's default), so
+  nothing it shows breaks; a notification snoozed or archived on the web leaves its list and its badge, as intended.
+- **iOS needs**, optional: counts on "load more" from `total`; swipe actions to snooze (with the three quick times and a picker) and to
+  archive, with Snoozed and Archived lists (`state`), a "Snoozed until …" line, and a refresh at `nextReturnAt`; refresh the inbox on
+  `notification.state_changed`.
+
 ## 2026-12-29 — The Laws of UX govern the web app (ADR 0208)
 
 - **Web now:** no API, schema or contract change; the web app was reworked to follow the 30 Laws of UX (docs/ux-laws.md). Nothing breaks on iOS without the items below.

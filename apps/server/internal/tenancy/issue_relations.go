@@ -100,6 +100,12 @@ func (s *Service) ListIssueReferencedBy(ctx context.Context, actor, workspace, i
 			rows = rows[:limit]
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
+		// Counted under the same rule as the items: references from issues the caller cannot read stay unknown (ADR 0210).
+		total, err := q.CountIssueBacklinks(ctx, sqlcdb.CountIssueBacklinksParams{WorkspaceID: workspace, TargetIssueID: id, ReadableProjectIds: projectIDs})
+		if err != nil {
+			return err
+		}
+		page.Total = &total
 		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		for _, row := range rows {
 			item := api.IssueBacklink{IssueId: row.IssueID, ProjectId: row.ProjectID, ProjectKey: prefixes[row.ProjectID],

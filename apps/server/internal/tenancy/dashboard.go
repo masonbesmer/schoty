@@ -108,5 +108,5 @@ func (m issueMutation) personalDashboard(ctx context.Context, today time.Time) (
 		m.workspace, projects, m.actor, dashboardCreatedLimit); err != nil {
 		return d, err
 	}
-	return d, m.q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, m.workspace, m.actor, projects).Scan(&d.Unread)
+	return d, m.q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+notificationInboxUnread, m.workspace, m.actor, projects).Scan(&d.Unread)
 }
