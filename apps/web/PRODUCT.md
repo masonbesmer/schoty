@@ -30,8 +30,9 @@ Supporting facts, not the lead claim: self-hosted with no cloud dependency, open
 - Issues, types, custom fields, sub-issues, epics, relations, milestones, recurring issues, CSV import/export, trash/restore; versioned workflows with transition rules and approvals; boards, ranked backlog, lists, saved views, dashboards, search, public read-only boards; rich-text editor, comments, attachments, activity, inbox, notifications, real-time updates; local accounts, passkeys, TOTP, OIDC, roles, grants, guests, audit logs; automation, webhooks, MCP, plugins; backups and instance admin.
 - Stack: React 19, Vite, TanStack Query, plain CSS, no component library. Tokens in `packages/design-tokens`. No new runtime dependencies for design work.
 - Accessible names, roles and keyboard behaviour are a test contract: the Playwright suite in `apps/web/e2e` drives the UI by role and name.
-- Use `ask()` from `confirm.tsx`, never `window.confirm`.
-- Visual changes that revise `docs/06-web-design.md` update that doc and add an ADR.
+- The Laws of UX govern design decisions (ADR 0208, docs/ux-laws.md); where an earlier ADR or design note disagrees with a law, the law wins. Build screens from the shared parts in `apps/web/src/ux/` (`ux/README.md`).
+- Use `ask()` from `confirm.tsx`, never `window.confirm`, and only for what cannot be undone; a reversible action happens at once and offers Undo (`announce(…, { undo })`).
+- Visual changes that revise `docs/06-web-design.md` update that doc and add an ADR, and say in `docs/ux-laws.md` which law they serve.
 - Terminology: workspace, project, issue, board, backlog, epic, milestone, workflow, transition, approval, agent run, inbox, My work.
 
 ## Brand Commitments
@@ -50,6 +51,7 @@ Supporting facts, not the lead claim: self-hosted with no cloud dependency, open
 3. Content over chrome: titles, keys, people and dates are the loudest thing on screen.
 4. Fast and keyboard-first; every action reachable without a mouse.
 5. The user owns the instance and the data; nothing depends on a cloud service.
+6. The Laws of UX govern design decisions (ADR 0208, docs/ux-laws.md): large enough targets, one filled button per view, searchable choices, forgiving input, undo over confirm, a skeleton for every wait, steps and progress for goals, and a designed end to every flow.
 
 ## Accessibility & Inclusion
-WCAG 2.2 AA target: keyboard navigation and a drag alternative, visible focus, accessible names and live-region announcements, focus trap and restoration in dialogs, colour never the only status signal, 200% zoom, 3:1 non-text contrast, reduced motion, touch-safe inputs (16px fields, no focus-on-open on coarse pointers). Light, dark and system modes (`docs/06-web-design.md`).
+WCAG 2.2 AA target: keyboard navigation and a drag alternative, visible focus, accessible names and live-region announcements, focus trap and restoration in dialogs, colour never the only status signal, 200% zoom, 3:1 non-text contrast, reduced motion, touch-safe inputs (16px fields, no focus-on-open on coarse pointers), targets of at least 32px with a mouse and 44px for touch with 8px between separate targets (ADR 0208). Light, dark and system modes (`docs/06-web-design.md`).

@@ -17,7 +17,7 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 |---|---|---|
 | Every target ≥ 32×32 (fine pointer), ≥ 44×44 (coarse). A smaller drawing needs a hit area of that size (padding or `::after`). Only a link inside a line of text may be 24px (`--hit-inline`). | `--target` (32/44), `--target-lg` (36/44: view header, New issue, dialog footer), `--row` (32/44: one row of a menu, picker, select, palette), `--hit` (= `--target`), `--hit-inline` (24) | Fitts |
 | ≥ 8px between separate targets side by side, unless they share one frame (segmented control, format toolbar, calendar grid). | `--gap-inline` | Fitts, Proximity |
-| Spacing encodes relation: label→control and field→its hint/error `--gap-label` (6px) < field→field `--gap-field` (16px) < group→group `--gap-group` (28px) < section→section `--gap-section` (35px). | also `--space-1…12` (quarter-rem scale: 1,2,3,4,5,6,8,10,12) | Proximity, Common region, Chunking |
+| Spacing encodes relation: label→control and field→its hint/error `--gap-label` (6px) < field→field `--gap-field` (14px: 1rem at the 14px root) < group→group `--gap-group` (28px) < section→section `--gap-section` (35px). | also `--space-1…12` (quarter-rem scale: 1,2,3,4,5,6,8,10,12) | Proximity, Common region, Chunking |
 | Radius: controls/chips `--radius-sm`/`--radius`, cards/panels/menus `--radius-md`, dialogs `--radius-xl`, pills `--radius-pill`. Elevation: `--shadow-1` (cards), `--shadow-2` (menus, popovers), `--shadow-3` (dialogs). | | Prägnanz, Aesthetic-usability |
 | Notice grounds by tone; each keeps AA for all text tokens. | `--notice` (info), `--warn-subtle`, `--danger-subtle`, `--success-subtle` | Selective attention |
 | Motion only for state changes: `--fast` (120ms), `--slow` (240ms), `--flash` (1.6s change cue), `--wait-delay` (150ms before any loader shows). Everything stops under `prefers-reduced-motion`. | | Doherty, Von Restorff |
@@ -132,8 +132,13 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 
 - `DuePopup` (NewIssuePopups.tsx) has its own typed field (bounds, month jump, quick days) rather than `TypedDate`; both read
   with `parseDate`, so they accept the same words. Fold them into one when either changes.
-- Plain `<input type="date">` remains in recurrences, automations' schedule, the schedule view's dialog, the list's date
-  filter field and date custom fields: give them `TypedDate` / `data-normalise="date"` where a typed date fits.
+- Native date inputs remain in recurrences (Starts), automations' schedule (Starting) and the audit log's From and Before
+  (`datetime-local`): give them `TypedDate` / `data-normalise="date"`. The schedule view's dialog, the list's date filter,
+  bulk dates, milestones and date custom fields already read typed dates.
+- Several settings number fields are still `type="number"` (pipelines, AI providers and budgets, backups, templates,
+  dashboards' widget settings): make them text fields with `data-normalise="number"` so "1,234" is read.
+- Board card property buttons and the card's assignee are 24px with a mouse, 2px apart (`css/board.css`); their hit boxes
+  exist only under a coarse pointer. Give them a fine-pointer `::after` of `--target` and `--gap-inline` between them.
 - **One filled button per view** (Von Restorff, decided in wave 3): the shell's New issue is `.tinted` now, so each view must
   choose its own single fill: make every other in-page submit `.secondary` (a class-less `<button>` and a default `<Button>`
   are filled). The rule: the shell's New issue is `tinted`; each view's own primary (view-head New issue / New epic / New
@@ -142,8 +147,8 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
   `SelectPopup`/`Picker` callers a `recentKey`.
 - Page waits now draw an outline by default; pass `shape` where the words do not say it ("table" for a settings table, "form"
   for a form page) and `rows` to match the usual count.
-- Area CSS still has gaps under 8px between separate targets (feeds.css, lists.css `.milestone-actions`, activity.css
-  `.composer-end`/`.entry-tools`, issue-view.css `.issue-tools`, navigator.css): use `--gap-inline`.
+- Area CSS still spaces mostly with raw `calc(n * var(--px))` values (board.css, lists.css, issue-view.css, navigator.css,
+  select-popup.css): move it onto `--gap-*` / `--space-*` when a surface is reworked.
 - Use `announce(…, { undo })` instead of `ask()` for reversible actions where the server can restore (moves to the trash do,
   through `useUndoTrash` in `trash.ts`; reuse it, never a second restore helper).
 - Toolbars and menus: most-used first, rare in `MoreMenu`, destructive last.
