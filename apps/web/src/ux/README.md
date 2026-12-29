@@ -136,7 +136,8 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
   filter field and date custom fields: give them `TypedDate` / `data-normalise="date"` where a typed date fits.
 - **One filled button per view** (Von Restorff, decided in wave 3): the shell's New issue is `.tinted` now, so each view must
   choose its own single fill: make every other in-page submit `.secondary` (a class-less `<button>` and a default `<Button>`
-  are filled). Header actions of a view (`.view-head .head-primary`) stay `.secondary`.
+  are filled). The rule: the shell's New issue is `tinted`; each view's own primary (view-head New issue / New epic / New
+  milestone, the issue view's next step, a form's Save) is the one filled button.
 - Replace native `<select>`s whose options come from data or exceed 7 with `SearchSelect` (pass `recentKey`), and give
   `SelectPopup`/`Picker` callers a `recentKey`.
 - Page waits now draw an outline by default; pass `shape` where the words do not say it ("table" for a settings table, "form"
