@@ -6,7 +6,12 @@ import { Alert, Form, FormError } from "./forms.tsx";
 import { issueCount } from "./naming.ts";
 import { href } from "./route.ts";
 import { runSeed, seedSizes, suggestDemo, type SeedResult, type SeedSize } from "./seed.ts";
+import { seedProgress, seedStages } from "./seedProgress.ts";
 import { Loading } from "./loading.tsx";
+import { Button, buttonClass } from "./ux/Button.tsx";
+import { Notice } from "./ux/Notice.tsx";
+import { ProgressBar, Steps } from "./ux/Progress.tsx";
+import { SuccessState } from "./ux/Result.tsx";
 
 type Workspace = { id: string; name: string };
 type Project = { key: string; name: string };
@@ -84,6 +89,7 @@ export function Seed() {
     return () => { removeEventListener("beforeunload", warn); };
   }, [running]);
   const validKey = /^[A-Z][A-Z0-9]{1,9}$/u.test(key);
+  const progress = seedProgress(log);
   const demos = projects.filter((project) => /^demo\b/iu.test(project.name)).length;
   return <AuthFrame title="Seed demo data">
     <p className="instruction">Creates a demo project with labels, milestones, issues of every type, priority and status, sub-issues, relations,
@@ -115,24 +121,45 @@ export function Seed() {
         </select></label>
         {demos > 0 && <p className="hint">This workspace already has {demos === 1 ? "a demo project" : `${String(demos)} demo projects`}; a run adds another one.</p>}
         <label className="field"><span>Project name</span><input value={name} maxLength={200} onChange={(event) => { setOwnName(event.target.value || undefined); }} /></label>
-        <label className="field"><span>Project key</span><input name="key" value={key} maxLength={10} aria-describedby={`${id}-key`}
-          onChange={(event) => { setOwnKey(event.target.value.toUpperCase()); }} /></label>
+        {/* Typed in any case and with spaces or dashes, the key is taken as it must be (Postel's law). */}
+        <label className="field"><span>Project key</span><input name="key" value={key} maxLength={10} aria-describedby={`${id}-key`} autoComplete="off" spellCheck={false}
+          autoCapitalize="characters" onChange={(event) => { setOwnKey(event.target.value.toUpperCase().replace(/[^A-Z0-9]/gu, "")); }} /></label>
         <span id={`${id}-key`} className="hint">2 to 10 capital letters or digits, starting with a letter. If it is taken, a number is added.</span>
+        {/* The sizes side by side with what differs, the usual one marked (choice overload, Hick's law). */}
         <fieldset className="choices"><legend>Size</legend>
           {(Object.keys(seedSizes) as SeedSize[]).map((item) => <label key={item} className="check">
-            <input type="radio" name="size" value={item} checked={size === item} onChange={() => { setSize(item); }} />{seedSizes[item].label}</label>)}
+            <input type="radio" name="size" value={item} checked={size === item} onChange={() => { setSize(item); }} />{seedSizes[item].label}
+            {item === "medium" && <span className="chip-note">Recommended</span>}</label>)}
         </fieldset>
         <FormError />
       </fieldset>
       <div className="actions">
-        <button type="submit" disabled={running}>{running ? "Creating…" : "Create demo data"}</button>
-        {running && <button type="button" className="secondary" onClick={() => { stop.current = true; }}>Stop</button>}
+        <Button type="submit" busy={running} busyLabel="Creating…">Create demo data</Button>
+        {running && <Button variant="secondary" onClick={() => { stop.current = true; }}>Stop</Button>}
       </div>
     </Form>}
     {!workspaces && !error && <Loading>Loading workspaces…</Loading>}
+    {/* Where the run stands, the done stages counted (goal-gradient effect); the log below says each thing made. */}
+    {running && <div className="seed-progress">
+      <Steps steps={seedStages} current={progress.stage} label="Demo data" />
+      {progress.issues !== undefined && <ProgressBar value={progress.issues} label="Issues" />}
+    </div>}
     {log.length > 0 && <Log lines={log} />}
     {workspaces && !done && !running && <p className="auth-links"><a href="/">Back to Schoty</a></p>}
-    {done && <Alert>{shortfall(done)}</Alert>}
-    {done && <p><a href={href({ workspace: done.workspace, project: done.project })}>Open the demo project ({done.key})</a></p>}
+    {done && <Ending done={done} />}
   </AuthFrame>;
+}
+
+/**
+ * The end of a run (peak-end rule): what was made, with its numbers, and the one next step. A run cut short says what came of it
+ * and what was kept, and still leads to the project.
+ */
+function Ending({ done }: { done: SeedResult & { workspace: string } }) {
+  const open = <a className={buttonClass("primary")} href={href({ workspace: done.workspace, project: done.project })}>Open the demo project ({done.key})</a>;
+  const problem = shortfall(done);
+  if (problem) return <><Alert>{problem}</Alert><p>{open}</p></>;
+  if (done.stopped) return <><Notice tone="info">You stopped the run. What it made so far is kept in {done.key}.</Notice><p>{open}</p></>;
+  return <SuccessState title="Your demo project is ready" next={<>{open}<a href="/">Back to Schoty</a></>}>
+    <p>{done.key} has {issueCount(done.planned - done.missing)} of every type, priority and status, with labels, milestones, sub-issues, relations, comments and a dashboard.</p>
+  </SuccessState>;
 }

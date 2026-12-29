@@ -3,11 +3,16 @@ import { Dialog, DialogActions } from "./Dialog.tsx";
 import { chord, shortcutKey } from "./keyboard.ts";
 import { followKey, inItems, wayOf } from "./listKeys.ts";
 
-export type ShortcutAction = "new-issue" | "home" | "inbox" | "boards" | "settings" | "help";
+export type ShortcutAction = "new-issue" | "search" | "home" | "inbox" | "boards" | "settings" | "help";
 
-/** The single-key shortcuts (V12-9), as shown in the shortcut list and beside palette commands; `aliases` find them in the palette. */
+/**
+ * The single-key shortcuts (V12-9), as shown in the shortcut list and beside palette commands; `aliases` find them in the palette.
+ * The two most used come first and the list of all of them last (serial position effect). "/" goes to the search field, as on
+ * most sites with a search (Jakob's law).
+ */
 export const shortcuts: { action: ShortcutAction; keys: string[]; label: string; aliases?: string }[] = [
   { action: "new-issue", keys: ["C"], label: "New issue", aliases: "create add" },
+  { action: "search", keys: ["/"], label: "Search", aliases: "find look up" },
   { action: "home", keys: ["G", "M"], label: "Go to My work" },
   { action: "inbox", keys: ["G", "I"], label: "Go to Inbox" },
   { action: "boards", keys: ["G", "B"], label: "Go to Board" },
@@ -15,6 +20,18 @@ export const shortcuts: { action: ShortcutAction; keys: string[]; label: string;
   { action: "help", keys: ["?"], label: "Show keyboard shortcuts", aliases: "help hotkeys" },
 ];
 export const shortcutOf = (action: ShortcutAction) => shortcuts.find((item) => item.action === action)?.keys;
+/** The keys of a shortcut as a tooltip shows them ("C", "G then I"). */
+export const tipKeys = (action: ShortcutAction) => shortcutOf(action)?.join(" then ");
+
+/** Opens the list of keyboard shortcuts from anywhere (the account menu), where the shell listens (`useShortcutListRequest`). */
+const listAsked = "schoty:shortcut-list";
+export const showShortcutList = () => { dispatchEvent(new Event(listAsked)); };
+export function useShortcutListRequest(open: () => void) {
+  useEffect(() => {
+    addEventListener(listAsked, open);
+    return () => { removeEventListener(listAsked, open); };
+  }, [open]);
+}
 /** For `aria-keyshortcuts`, which has no key sequences: single keys only. */
 export const ariaKeys = (action: ShortcutAction) => { const keys = shortcutOf(action); return keys?.length === 1 ? keys[0] : undefined; };
 
@@ -62,7 +79,7 @@ export function useShortcuts(run: (action: ShortcutAction) => void) {
       const key = shortcutKey(event);
       const second = leader && Date.now() - leader < 1500 ? ({ m: "home", i: "inbox", b: "boards", s: "settings" } as const)[key as "m"] : undefined;
       leader = 0;
-      const chosen: ShortcutAction | undefined = second ?? (key === "c" ? "new-issue" : key === "?" ? "help" : undefined);
+      const chosen: ShortcutAction | undefined = second ?? (key === "c" ? "new-issue" : key === "?" ? "help" : key === "/" ? "search" : undefined);
       if (key === "g" && !second) { leader = Date.now(); event.preventDefault(); return; }
       if (!chosen) { if (printable) typed = Date.now(); return; }
       event.preventDefault();

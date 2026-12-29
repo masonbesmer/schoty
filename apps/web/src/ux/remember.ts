@@ -60,9 +60,10 @@ export const withRecent = (ids: readonly string[], id: string, max = 5) => [id, 
 
 /**
  * The last few ids picked from a long list (labels, people, projects, emoji), newest first, and `add` to put one in front.
- * Pass the list to a `Picker` or `SelectPopup` as `recent`, which lists them first under "Recent".
+ * Pass the list to a `Picker` or `SelectPopup` as `recent`, which lists them first under "Recent". `clear` forgets them all
+ * (a "Clear recent searches" row: what a device remembers, its owner can take back).
  */
-export function useRecent(key: string, max = 5): [string[], (id: string) => void] {
+export function useRecent(key: string, max = 5): [string[], (id: string) => void, () => void] {
   const [ids, setIds] = useState(() => recentIds(key));
   const add = useCallback((id: string) => {
     setIds((now) => {
@@ -71,5 +72,6 @@ export function useRecent(key: string, max = 5): [string[], (id: string) => void
       return next;
     });
   }, [key, max]);
-  return [ids, add];
+  const clear = useCallback(() => { writePreference(key, undefined); setIds([]); }, [key]);
+  return [ids, add, clear];
 }

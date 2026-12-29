@@ -28,8 +28,10 @@
 .navigator .new-issue { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: var(--target-lg); padding: 0 12px 0 4px; border: 0;
   border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-size: var(--text-md); font-weight: 500; }
 .navigator .new-issue > .icon { margin-inline: 4px; }
+.navigator .new-issue-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .navigator .new-issue:has(+ .new-issue-more) { border-start-end-radius: 0; border-end-end-radius: 0; }
-.navigator .new-issue-more { position: relative; display: grid; place-items: center; flex: none; inline-size: 28px; min-height: var(--target-lg); padding: 0; border: 0;
+/* The caret is a whole target (Fitts's law): as wide as it is tall, joined to New issue in one frame. */
+.navigator .new-issue-more { position: relative; display: grid; place-items: center; flex: none; inline-size: var(--target); min-height: var(--target-lg); padding: 0; border: 0;
   border-radius: 0 var(--radius) var(--radius) 0; background: var(--accent); color: var(--on-accent); }
 .navigator .new-issue-more::before { content: ""; position: absolute; inset: 50% auto auto 0; inline-size: 1px; block-size: 20px; translate: 0 -50%; background: currentColor; opacity: .8; }
 .navigator .new-issue-more .icon { rotate: 90deg; }
@@ -50,16 +52,35 @@
 .navigator .nav-row[aria-current] { background: var(--accent-subtle); color: var(--ink); font-weight: 500; }
 .navigator .nav-row[aria-current] > .icon { color: var(--accent); }
 .navigator .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.navigator .nav-divider { margin: 12px 0; border: 0; border-block-start: 1px solid var(--line); }
 .navigator .nav-empty { margin: 0; padding: 4px 16px 4px 48px; }
 .navigator .load-failed { margin: 8px 16px; }
+
+/* Labelled groups of at most seven rows (Miller's law, chunking) replace the dividers: a caption says what a group is, and the
+   space before a caption (--gap-field) is larger than the space between rows (none), so the groups read apart (proximity). */
+.navigator .nav-group + .nav-group { margin-block-start: var(--space-2); }
+.navigator .nav-group > .nav-group-label { min-height: 0; padding-block: var(--space-2) var(--space-1); }
+.navigator .nav-group:first-child > .nav-group-label { padding-block-start: 0; }
+/* More: a row like the others whose caret turns when it is open (Hick's law: the rare pages wait under it). */
+.navigator .nav-more { inline-size: calc(100% - 24px); border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--text-base); text-align: start; }
+.navigator .nav-more:hover { color: var(--ink); filter: none; }
+.navigator .nav-more > .icon { transition: rotate var(--fast) var(--ease); }
+.navigator .nav-more:is([aria-expanded="true"], [data-open="true"]) > .icon { rotate: 90deg; }
+/* The filter at the top of a long list of projects: in the rows' edges, one row tall. */
+.navigator .nav-filter { margin: 0 12px var(--space-1); }
+.navigator .nav-filter input { inline-size: 100%; min-height: var(--row); }
+.navigator .nav-filter-outline { display: block; box-sizing: border-box; min-height: var(--row); border: 1px solid var(--control-line); border-radius: var(--radius); }
+/* A small caption inside Your projects: Recent, then all of them by name. */
+.navigator .nav-sub-label { padding: var(--space-1) 16px 2px 48px; color: var(--muted); font-size: var(--text-xs); font-weight: 500; }
+/* An unsent draft on New issue (Zeigarnik effect): the shared marker, in the button's own ink so it reads on the fill. */
+.new-issue-draft { display: inline-flex; margin-inline-start: auto; }
+.new-issue-draft .ux-marker { background: color-mix(in srgb, var(--on-accent) 18%, transparent); color: var(--on-accent); }
 
 /* Groups: Your projects, each project, and Views. Group labels are small muted captions; project names read in their own
    case, like the page header (ADR 0133). A project row has the rows' inset at rest, so its hover is their size (R01-17). */
 .navigator .nav-group-head { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 16px; }
 .navigator .nav-project-row { display: flex; align-items: center; gap: 6px; min-height: var(--row); margin: 0 12px; padding: 0 4px; border-radius: var(--radius); }
 .navigator .nav-project-row:hover { background: var(--hover); }
-.navigator :is(.nav-group-toggle, .nav-project-head) { display: flex; align-items: center; flex: 1; min-width: 0; min-height: 24px; padding: 0; border: 0;
+.navigator :is(.nav-group-toggle, .nav-project-head) { display: flex; align-items: center; flex: 1; min-width: 0; min-height: var(--row); padding: 0; border: 0;
   background: transparent; text-align: start; }
 .navigator .nav-group-toggle { gap: 4px; color: var(--muted); font-size: var(--text-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .navigator .nav-project-head { color: var(--ink); font-size: var(--text-base); font-weight: 500; }
@@ -76,14 +97,24 @@
 .navigator .project-tile { display: grid; place-items: center; flex: none; inline-size: 20px; block-size: 20px; margin-inline: 2px; border: 0; border-radius: var(--radius-sm);
   background: var(--accent-tint); color: var(--accent-text); font: 600 var(--text-xs)/1 var(--body); text-transform: uppercase; }
 .navigator .nav-project-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.navigator :is(.nav-tool, .project-menu) { display: grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px; min-width: 0; min-height: 0; padding: 0;
+/* "+" (New project) and a project's "…" are whole targets, 32px (44px on touch), not 24px drawings (Fitts's law); the row they
+   sit in is as tall. */
+.navigator :is(.nav-tool, .project-menu) { display: grid; place-items: center; flex: none; inline-size: var(--target); block-size: var(--target); min-width: 0; min-height: 0; padding: 0;
   border-radius: var(--radius); color: var(--muted); }
+.navigator .nav-group-head:has(.nav-tool) { padding-inline-end: 12px; }
+.navigator .nav-project-row:has(.project-menu) { padding-inline-end: 0; }
 .navigator :is(.nav-tool, .project-menu):hover { background: var(--hover); color: var(--ink); text-decoration: none; }
-.navigator .project-pages { list-style: none; margin: 0; padding: 0; }
+/* A project's pages hang from it on one guide line, with a short branch to each (uniform connectedness, common region): the
+   line starts under the project's tile (28px) and ends at the middle of the last row. */
+.navigator .project-pages { position: relative; list-style: none; margin: 0; padding: 0; }
+.navigator .project-pages::before { content: ""; position: absolute; inset-block: 0 calc(var(--row) / 2); inset-inline-start: 28px; border-inline-start: 1px solid var(--line-hover); pointer-events: none; }
+.navigator .project-pages > li { position: relative; }
+.navigator .project-pages > li::before { content: ""; position: absolute; inset-block-start: calc(var(--row) / 2); inset-inline-start: 28px; inline-size: 10px;
+  border-block-start: 1px solid var(--line-hover); pointer-events: none; }
 .navigator .project-pages .nav-row { padding-inline-start: 36px; }
 .navigator .project-pages .nav-row > .icon { margin-inline: 0; }
+@media (forced-colors: active) { .navigator .project-pages::before, .navigator .project-pages > li::before { border-color: CanvasText; } }
 @media (pointer: coarse) {
-  .navigator :is(.nav-tool, .project-menu) { inline-size: var(--target); block-size: var(--target); }
   /* The whole header row is the toggle, and the caret and the account button are as wide as they are tall. */
   .navigator :is(.nav-group-toggle, .nav-project-head) { min-height: var(--target); }
   .navigator .new-issue-more { inline-size: var(--target); }

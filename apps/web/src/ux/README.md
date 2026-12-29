@@ -104,7 +104,7 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 | `parseNumber`, `normaliseEmail`, `compactCode`, `digitsOnly`, `normaliseIssueKey`, `tidyText`, `groupChars` | `ux/forgiving.ts` | "1,234.5"; " Ann <A@X.org>"; "123 456"; "atl 12"→"ATL-12"; names; show codes as "ABCD EFGH" | Postel, Miller |
 | `fill.email()`, `.username()`, `.currentPassword()`, `.newPassword()`, `.oneTimeCode()`, `.name()`, `.thingName()`, `.url()`, `.token()`, `.search()` | `ux/remember.ts` | spread on an input: correct `type`, `autoComplete`, `inputMode`, spell-check | Parkinson |
 | `useLastUsed(key, fallback)`, `lastUsed(key)`, `rememberLastUsed(key, v)` | `ux/remember.ts` | prefill what was picked last (project, status, assignee, view). Keys `last:<area>:<field>`. | Parkinson |
-| `useRecent(key, max)`, `recentIds`, `withRecent` | `ux/remember.ts` | recent ids for `recent=` of pickers and palettes. Keys `recent:<what>[:<scope>]`. | Choice overload, Working memory |
+| `useRecent(key, max)`, `recentIds`, `withRecent` | `ux/remember.ts` | `[ids, add, clear]`: recent ids for `recent=` of pickers and palettes; `clear` forgets them ("Clear recent searches"). Keys `recent:<what>[:<scope>]`. | Choice overload, Working memory |
 
 ### Overlays and help
 
@@ -119,7 +119,6 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 ## 4. What each area still owes (found while building the foundation)
 
 - Board cards' property buttons (`board.css .card-button`) are drawn 24px and get their 44px hit area only on touch: give them the `::after` hit area of `--target` on fine pointers too, or make them `--target` tall.
-- Navigator tools (`navigator.css .nav-tool, .project-menu`) are 24px: same.
 - `DuePopup` (NewIssuePopups.tsx) still types dates with `<input type=date>`: put `TypedDate` (or `parseDate`) at its top.
 - Replace class-less primary buttons that are not the view's one primary with `.secondary`/`.quiet`.
 - Use `announce(…, { undo })` instead of `ask()` for reversible actions (move to trash, archive, remove a label, unassign) where the server can restore.

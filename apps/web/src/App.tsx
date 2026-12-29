@@ -89,14 +89,20 @@ export function App() {
       case "/account": view = user && <Account instance={instance} user={user} />; break;
       case "/admin": view = user && <InstanceAdmin user={user} />; break;
       // Demo data (ADR 0090): only while the instance serves it (the server answers 404 for /seed otherwise).
-      case "/seed": view = instance.seedUiEnabled ? user && <Seed /> : <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>; break;
+      case "/seed": view = instance.seedUiEnabled ? user && <Seed /> : <NotFound />; break;
       case "/": view = user && <Shell user={user} version={instance.version} />; break;
-      default: view = <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>;
+      default: view = <NotFound />;
     }
   }
   return <><a className="skip" href="#main-content">Skip to content</a>
     <Suspense fallback={<Waiting path={path} />}>{view}</Suspense><Confirmer /></>;
 }
+
+/** An address that is no page (P02-017): what happened in plain words and the way on, not a dead end (Flow, peak-end rule). */
+const NotFound = () => <AuthFrame title="Page not found">
+  <p>There is no page at this address. The link may be old or mistyped.</p>
+  <p><a className="button" href="/">Back to Schoty</a></p>
+</AuthFrame>;
 
 const signedInPaths = new Set(["/", "/account", "/admin", "/authorize", "/seed"]);
 const paths = new Set([...signedInPaths, "/setup", "/login", "/invite", "/reset"]);

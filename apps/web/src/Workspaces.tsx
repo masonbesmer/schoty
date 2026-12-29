@@ -10,13 +10,17 @@ import { PageLoading } from "./loading.tsx";
 import { TableScroll } from "./Table.tsx";
 import { slugify, slugPattern, slugRule } from "./naming.ts";
 import { formatDateTime } from "./time.ts";
+import { Button } from "./ux/Button.tsx";
 
 type Row = components["schemas"]["AdminWorkspacePage"]["items"][number];
 
-/** Account › New workspace: a workspace the caller owns (ADR 0081). */
-export function CreateWorkspace() {
+/**
+ * Account › New workspace: a workspace the caller owns (ADR 0081). `suggested` fills the name in for a first workspace, so one
+ * press creates it (Tesler's law, Parkinson's law); its address follows the name.
+ */
+export function CreateWorkspace({ suggested = "" }: { suggested?: string } = {}) {
   const action = useAdminAction();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(suggested);
   // The address follows the name until the person edits it (A17-14).
   const slug = useSuggested(slugify(name));
   // The workspace menu's "Create workspace…" lands here (A03-6).
@@ -46,11 +50,11 @@ export function CreateWorkspace() {
         location.assign(`/?workspace=${created.id}`);
       });
     }}>
-      <Field id="new-workspace" label="Workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
-      <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
-      <p id="workspace-slug-rule" className="hint">Use {slugRule}.</p>
+      <Field id="new-workspace" label="Workspace name" name="name" maxLength={200} value={name} autoComplete="off" onChange={(event) => { setName(event.target.value); }} />
+      <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} autoComplete="off" spellCheck={false} {...slug} />
+      <p id="workspace-slug-rule" className="hint">Filled in from the name. Use {slugRule}.</p>
       <FormError />
-      <button type="submit">{action.busy ? "Working…" : "Create workspace"}</button>
+      <Button type="submit" busy={action.busy} busyLabel="Creating workspace…">Create workspace</Button>
     </Form>
   </section>;
 }

@@ -131,12 +131,13 @@ td > .check-target { margin: -.2rem 0 -.2rem calc((1rem - var(--hit)) / 2); vert
 .notice > :last-child { margin-block-end: 0; }
 /* A warning before something that may be a mistake: louder than a note, not yet an error. */
 .notice.warning { background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: var(--warn); }
-.upgrade-notice { display: grid; gap: .5rem; margin: .75rem 1rem; }
-.upgrade-notice :is(ul, p) { margin: 0; }
-.upgrade-notice .upgrade-title { font: 600 var(--text-base)/1.3 var(--display); }
+/* The upgrade notice (Shell.tsx): an in-flow notice at the top of the page, in the page's column, not a banner across the shell
+   (selective attention). On a phone its list folds under "What changed". */
+.upgrade-notice { display: grid; gap: var(--gap-label); max-inline-size: 72rem; margin: 0 auto var(--gap-group); }
+.upgrade-notice .ux-notice-text :is(ul, p, details) { margin: 0; }
+.upgrade-notice .ux-notice-text { display: grid; gap: var(--space-2); }
 .upgrade-notice summary { min-block-size: var(--hit); color: var(--muted); cursor: pointer; }
 @media (min-width: 651px) { .upgrade-notice summary { display: none; } }
-@media (max-width: 650px) { .upgrade-notice { margin-block: .25rem .5rem; padding-block: .5rem; } }
 .error { color: var(--danger); border-inline-start: 3px solid var(--danger); padding-inline-start: .625rem; }
 /* A form's message at the field it is about (forms.tsx): close under it, and across a one-line form. */
 .notice.error.at-field { margin: .25rem 0 0; padding-block: .375rem; }
@@ -176,13 +177,23 @@ html:has(.auth-layout) { background: var(--canvas); }
 /* The top bar's height: 3.5rem, or taller where the controls in it are 44px for touch. The panels under it that fill the
    window subtract this, so the page does not scroll by the difference on a touch screen. */
 :root { --toolbar-size: max(3.5rem, calc(var(--target) + 1rem)); }
-/* While the upgrade notice stands under the bar its height counts too (Shell.tsx measures it), so the layout still ends at
-   the window's bottom edge (R01-25). */
-.shell:has(> .upgrade-notice) { --toolbar-size: calc(max(3.5rem, var(--target) + 1rem) + var(--notice-size, 0px)); }
 /* ADR 0084: the shell is a grey page; the content area is the one white panel, inset from the sidebar and top bar. */
 .shell { min-height: 100svh; background: var(--canvas); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-height: 3.5rem; padding: .5rem 1rem .5rem calc(12 * var(--px)); }
 .toolbar-actions { display: flex; gap: var(--gap-inline); align-items: center; margin-inline-start: auto; }
+/* New issue at the top bar's end while the navigator is hidden (Shell.tsx): the shell's one filled button, beside the account
+   (Fitts's law: the edge; Von Restorff effect: the only fill). Empty, its place takes no room. */
+.toolbar-create { display: flex; margin-inline-start: auto; }
+.toolbar-create:empty { display: none; }
+.toolbar-create:not(:empty) + .toolbar-actions { margin-inline-start: 0; }
+.toolbar-new-issue { display: inline-flex; align-items: center; gap: var(--space-2); padding-inline: var(--space-2) var(--space-3); }
+.toolbar-new-issue .new-issue-draft { margin-inline-start: var(--space-1); }
+@media (max-width: 650px) {
+  /* A square with its plus; its name is still "New issue", and a draft is a dot on it (Zeigarnik effect). */
+  .toolbar-new-issue { position: relative; justify-content: center; inline-size: var(--target-lg); padding: 0; }
+  .toolbar-new-issue :is(.new-issue-label, .new-issue-draft) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .toolbar-new-issue[data-draft]::after { content: ""; position: absolute; inset: 5px 5px auto auto; inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--on-accent); }
+}
 .toolbar-actions > a { padding: .25rem .5rem; border-radius: var(--radius); color: var(--ink); font-weight: 500; }
 .toolbar-actions > a:hover { background: var(--hover); text-decoration: none; }
 /* The select is as wide as its longest name asks for, up to a limit: a long one is cut and never widens the page (R08b-7). */
@@ -470,8 +481,11 @@ td .menu-button { margin-inline-start: var(--gap-inline); margin-block: calc((1l
 }
 /* 441px to 650px: one row that never wraps; the search and the indicator give way. Narrower: the search has the second row,
    and the account's part of the first takes what Menu and the name leave. */
-@media (min-width: 441px) and (max-width: 650px) { .toolbar { flex-wrap: nowrap; } .toolbar .search { min-inline-size: 7rem; } .toolbar > :is(.menu-toggle, .brand) { flex: none; } }
-@media (max-width: 440px) { .toolbar .search { order: 1; flex-basis: 100%; max-width: none; } .toolbar-actions { flex: 1 1 0; justify-content: flex-end; } }
+@media (min-width: 441px) and (max-width: 650px) { .toolbar { flex-wrap: nowrap; } .toolbar .search { min-inline-size: 7rem; } .toolbar > :is(.menu-toggle, .brand) { flex: none; }
+  /* New issue's square takes its room from the search, never from the page's width. */
+  .toolbar:has(.toolbar-create:not(:empty)) .search { min-inline-size: 5.5rem; } }
+@media (max-width: 440px) { .toolbar .search { order: 1; flex-basis: 100%; max-width: none; } .toolbar-actions { flex: 1 1 0; justify-content: flex-end; }
+  .toolbar-create:not(:empty) + .toolbar-actions { flex: 0 1 auto; } }
 @keyframes bar-in { from { transform: translateY(-50%); } }
 .inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gap-inline) var(--gap-field); margin-block: .75rem; }
 .inline-form .field { flex: 1 1 12rem; max-inline-size: 100%; }
@@ -1621,6 +1635,13 @@ a.key-title { gap: .35em; }
 .seed-form input[type=radio] { width: auto; min-height: 0; margin: 0; }
 .seed-form .actions { align-items: stretch; } /* Creating… and Stop are one height (P27-027). */
 .seed-log { max-height: 16rem; overflow-y: auto; margin: 1rem 0 0; padding: .5rem .5rem .5rem 1.75rem; border-radius: var(--radius); background: var(--sunken); font-size: .857rem; }
+.seed-form .choices .chip-note { margin-inline-start: var(--space-2); }
+/* While a run goes: its stages (the done ones counted) and the share of issues made, above the log (goal-gradient effect). */
+.seed-progress { display: grid; gap: var(--gap-field); margin-block: var(--gap-field) 0; }
+.seed-progress .ux-steps { margin-block-end: 0; }
+/* The first-run panel of an empty workspace (NoProjects.tsx): the steps, one sentence and the one next step. */
+.first-run { display: grid; gap: var(--gap-field); max-inline-size: 44rem; padding: var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--raised-bg); }
+.first-run :is(h2, p), .first-run .ux-steps { margin: 0; }
 /* A row that opens (a rule, a pipeline): its words wrap and its button keeps the row's end, whatever the words are (REV2-8). */
 .trash-row.opens { flex-wrap: nowrap; }
 .trash-row.opens > span { flex: 1 1 0; min-inline-size: 0; overflow-wrap: anywhere; }
