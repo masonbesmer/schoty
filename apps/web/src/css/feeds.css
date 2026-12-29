@@ -215,6 +215,12 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 .approval-effect > div { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--sunken); }
 .approval-effect dt { font-weight: 600; }
 .approval-effect dd { margin: 0; color: var(--muted); }
+/* On a phone the plan (its tools and why) and the answer buttons are seen together (P23-003): what each answer does is drawn
+   right under the buttons instead of between them and the plan. It holds no controls, so the focus order does not change, and
+   it stays in the card and in reading order before the buttons (cognitive bias: no is as plain as yes). */
+@media (max-width: 650px) {
+  .approval-card > article > .approval-effect { order: 1; }
+}
 
 /* The run page: stages done of all above the timeline; the result of an ended run between the head and the work. */
 .stage-progress { margin-block-end: var(--space-3); }

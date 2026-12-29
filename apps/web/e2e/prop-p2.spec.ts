@@ -111,9 +111,16 @@ test("A03-10: a grant's role changes in place from the project's access grants",
   await expect(role).toHaveAttribute("data-value", "viewer");
   await choose(grants, `Project role for ${person.name}`, "Contributor");
   await expect(role).toHaveAttribute("data-value", "contributor");
-  // A lower role asks first.
+  // Another person's lower role can be set back, so it changes at once and the toast offers Undo (Laws of UX: Tesler's law).
+  const toast = page.locator("#toast");
   await choose(grants, `Project role for ${person.name}`, "Viewer");
-  await page.getByRole("dialog", { name: `Change ${person.name}’s role on Grants ${run} to Viewer?` }).getByRole("button", { name: "Change to Viewer" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(toast).toContainText(`${person.name} is now a Viewer on Grants ${run}.`);
+  await expect(role).toHaveAttribute("data-value", "viewer");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(role).toHaveAttribute("data-value", "contributor");
+  await expect(toast).toContainText(`${person.name} is now a Contributor on Grants ${run}.`);
+  await choose(grants, `Project role for ${person.name}`, "Viewer");
   await expect(role).toHaveAttribute("data-value", "viewer");
   const listed = await call<{ items: { userId: string; role: string }[] }>(page, "GET", `/workspaces/${workspace}/projects/${project.id}/grants`);
   expect(listed.items.filter((item) => item.userId === person.id).map((item) => item.role)).toEqual(["viewer"]);
