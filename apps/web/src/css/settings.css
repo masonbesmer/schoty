@@ -235,6 +235,9 @@ ol.codes > li::marker { color: var(--muted); }
    lost in the chip's flex box). */
 nav.chips > a.button > code:first-child { margin-inline-end: .5em; }
 /* Access grants: the person's name keeps a readable width (no "Dev / Admin" on two lines) and the role picker is as wide as
-   its longest role, not the rest of the row (proximity: the role reads as the name's, not as a field of its own). */
-.trash-row:has(> .grant-role) > span:first-child { flex: 1 1 auto; min-inline-size: min(12rem, 100%); }
-.trash-row > .search-select.grant-role { flex: 0 1 auto; inline-size: auto; min-inline-size: 9rem; max-inline-size: 14rem; }
+   its longest role, not the rest of the row (proximity: the role reads as the name's, not as a field of its own).
+   Where the three do not fit on one line (a phone, 320 to 626px), the role and Revoke go to the next line under the name
+   instead of pushing the row wider than the page. */
+.settings .trash-row:has(> .grant-role) { flex-wrap: wrap; }
+.trash-row:has(> .grant-role) > span:first-child { flex: 1 1 12rem; min-inline-size: 0; }
+.trash-row > .search-select.grant-role { flex: 0 1 auto; inline-size: auto; min-inline-size: min(9rem, 100%); max-inline-size: min(14rem, 100%); }
