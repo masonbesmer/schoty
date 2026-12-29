@@ -215,11 +215,17 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 .approval-effect > div { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--sunken); }
 .approval-effect dt { font-weight: 600; }
 .approval-effect dd { margin: 0; color: var(--muted); }
-/* On a phone the plan (its tools and why) and the answer buttons are seen together (P23-003): what each answer does is drawn
-   right under the buttons instead of between them and the plan. It holds no controls, so the focus order does not change, and
-   it stays in the card and in reading order before the buttons (cognitive bias: no is as plain as yes). */
+/* On a phone the plan (its tools and why) and the answer stand together (P23-003): the decision row comes right after what the
+   agent sent, and the notes about it (its own words, the auto-merge warning, what each answer does, Technical details) follow
+   it. None of the moved notes holds a control, and Technical details comes after the answer in the page itself, so the focus
+   order is the order seen; what each answer does stays in reading order before the buttons (cognitive bias). */
 @media (max-width: 650px) {
-  .approval-card > article > .approval-effect { order: 1; }
+  .approval-card > article > .approval-decide { order: 1; }
+  .approval-card > article > :is(.approval-words, .approval-note, .notice, .approval-effect, .approval-details) { order: 2; }
+  .approval-card .grants { margin-block-end: 0; }
+  /* Each granted tool a compact block: tool, the part it may touch, then why, close together. */
+  .approval-card .as-cards[data-cards] > table > tbody > tr { gap: 0; padding-block: var(--space-2); }
+  .approval-card .as-cards[data-cards] > table > tbody > tr:last-child { border-block-end: 0; padding-block-end: 0; }
 }
 
 /* The run page: stages done of all above the timeline; the result of an ended run between the head and the work. */

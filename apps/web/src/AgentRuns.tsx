@@ -467,12 +467,7 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
         <blockquote>{visibleText(words)}</blockquote>
       </div>}
       {plan && a.mergePolicy === "auto" && <p className="notice warning" role="note"><WarningIcon /> This agent’s pull requests merge automatically once the repository’s checks and branch protection allow: approving the plan may let its code land without anyone reading the diff.</p>}
-      {permission && <p className="muted">The agent asks to make this one call outside its approved plan.</p>}
-      <details className="approval-details"><summary>Technical details<span className="visually-hidden"> of {label}</span></summary>
-        {a.kind === "start" && <pre tabIndex={0} aria-label={`Payload of ${label}`}>{JSON.stringify(a.payload, null, 2)}</pre>}
-        <p>Payload hash <code>{a.payloadHash}</code></p>
-        <p>Expires <time dateTime={a.expiresAt}>{formatDateTime(a.expiresAt)}</time></p>
-      </details>
+      {permission && <p className="muted approval-note">The agent asks to make this one call outside its approved plan.</p>}
       {/* What each answer does, side by side and in the same words (cognitive bias): no is as plain as yes. */}
       {!expiry.expired && <dl className="approval-effect">
         <div><dt>{yes}</dt><dd>{effect.yes}</dd></div>
@@ -493,6 +488,12 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
           <button type="button" className="secondary" disabled={action.busy} onClick={(event) => { decide(false, event.currentTarget); }}>{no}<span className="visually-hidden"> {label}</span></button>
         </div>
       </div>}
+      {/* After the answer, not between the plan and it: the plan's tools and the buttons are seen together (P23-003). */}
+      <details className="approval-details"><summary>Technical details<span className="visually-hidden"> of {label}</span></summary>
+        {a.kind === "start" && <pre tabIndex={0} aria-label={`Payload of ${label}`}>{JSON.stringify(a.payload, null, 2)}</pre>}
+        <p>Payload hash <code>{a.payloadHash}</code></p>
+        <p>Expires <time dateTime={a.expiresAt}>{formatDateTime(a.expiresAt)}</time></p>
+      </details>
     </article>
     {changing && <ChangesDialog approval={a} draft={comment} button={changing} onClose={() => { setChanging(undefined); }} />}
   </li>;

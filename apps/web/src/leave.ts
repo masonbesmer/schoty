@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { ask } from "./confirm.tsx";
 import { guardLeave, type Route } from "./route.ts";
 import { holdUnsaved } from "./unsaved.ts";
@@ -12,8 +12,10 @@ type Question = { title: string; detail: string; action?: string; onLeave?: () =
  */
 export function useLeaveGuard(dirty: boolean, question: Question | ((to: Route) => Question), stays: (to: Route) => boolean) {
   const now = useRef({ question, stays });
-  useEffect(() => { now.current = { question, stays }; });
-  useEffect(() => {
+  // In the commit, not after the paint: a click that leaves right after the change that made the page dirty (a select, then a
+  // mode link) must already meet the guard and its current words; passive effects can run after that click is handled.
+  useLayoutEffect(() => { now.current = { question, stays }; });
+  useLayoutEffect(() => {
     if (!dirty) return undefined;
     const release = holdUnsaved(() => true);
     const unguard = guardLeave((to, leave) => {
