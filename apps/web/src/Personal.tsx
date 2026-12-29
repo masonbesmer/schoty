@@ -27,7 +27,7 @@ import { Loading, PageLoading } from "./loading.tsx";
 import { Stays, useStill } from "./keep.tsx";
 import { useStands } from "./settled.ts";
 import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
-import { LoadMore } from "./LoadMore.tsx";
+import { LoadMore, remaining } from "./LoadMore.tsx";
 import "./css/feeds.css";
 import { TableScroll } from "./Table.tsx";
 import { cut, tip } from "./tooltip.ts";
@@ -809,7 +809,7 @@ export function Inbox() {
     })}</div>}
     {/* "Show 50 more" with the server's total (ADR 0210), so the list visibly goes on (Zeigarnik). */}
     <LoadMore className="secondary feed-more" query={list} rows=".inbox .feed-row > a, .inbox .feed-main > a, .inbox .feed-main > summary"
-      left={total === undefined ? undefined : Math.min(50, Math.max(0, total - items.length))} />
+      left={remaining(total, items.length, 50)} />
     </Stays>
     {choosing && <SnoozeDialog context={choosing.context} onClose={() => { setChoosing(undefined); }}
       onSnooze={(until) => { snooze(choosing.group, choosing.context, until, document.querySelector(`[data-notification="${choosing.group[0]?.id ?? ""}"] .feed-more-actions`)); }} />}

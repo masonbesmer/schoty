@@ -35,6 +35,31 @@ func pageAll(t *testing.T, c *client, path string, limit int) ([]map[string]any,
 	return nil, nil
 }
 
+// ADR 0210: a run's events say how many there are in all, for whoever may read the run, and nobody else gets them.
+func TestAgentRunEventTotal(t *testing.T) {
+	t.Parallel()
+	_, owner, workspace, _, _ := bootMembershipServer(t)
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	dev, devID := registerWorkspaceMember(t, owner, workspace, "dev@example.test", "member")
+	grantFixture(t, owner, eng, devID, "contributor")
+	outsider, _ := registerWorkspaceMember(t, owner, workspace, "outsider@example.test", "member")
+	profile, coder, _ := agentProfileFixture(t, owner, workspace, "Coder", []string{"coding"}, false, eng)
+	pipeline := publishedPipeline(t, owner, eng, "Implement", pipelineDef(stage("code", "coding", nil, false, nil, nil)))
+	issue := issueBody(t, dev, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Busy"}, "", "busy")["id"].(string)
+	run := issueBody(t, dev, 201, "POST", workspace+"/issues/"+issue+"/agent-runs", fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")["id"].(string)
+	events := workspace + "/agent-runs/" + run + "/events"
+	l := claim(t, coder, workspace, run)
+	for seq := 1; seq <= 5; seq++ {
+		issueBody(t, coder, 200, "POST", events, l.with(fieldObject{"seq": seq, "message": fmt.Sprintf("Step %d", seq)}), "", "")
+	}
+	first := issueBody(t, dev, 200, "GET", events+"?limit=2", nil, "", "")
+	later := issueBody(t, dev, 200, "GET", events+"?limit=2&after=4", nil, "", "")
+	if len(first["items"].([]any)) != 2 || first["hasMore"] != true || first["total"] != float64(5) || later["total"] != float64(5) || later["hasMore"] != false {
+		t.Fatalf("events: first %v, later %v", first, later)
+	}
+	issueRequest(t, outsider, 404, "GET", events+"?limit=2", nil, "", "")
+}
+
 // ADR 0210: comment and activity pages say how many items the list holds in all, so a client can say how many older
 // ones remain. Every reader of the issue gets the same total (the items are the same for all of them); a reader who
 // cannot read the issue, or another workspace, gets no total at all.
@@ -95,6 +120,19 @@ func TestCommentAndActivityTotals(t *testing.T) {
 				t.Fatalf("activity: total %v, paging found %d", total, len(entries))
 			}
 		}
+	}
+
+	// The trash says how many it holds, page after page; the list of issues outside it says nothing.
+	for at := range 3 {
+		_, gone := createGraphIssue(t, owner, workspace, project, fmt.Sprintf("Gone-%d", at), nil) // the title is its idempotency key
+		issueRequest(t, owner, 204, "DELETE", gone, nil, `"1"`, fmt.Sprintf("trash-%d", at))
+	}
+	trash, totals := pageAll(t, owner, workspace+"/issues?trashed=true&projectId="+leafID(project), 2)
+	if len(trash) != 3 || len(totals) != 2 || totals[0] != float64(3) || totals[1] != float64(3) {
+		t.Fatalf("trash: %d items, totals %v", len(trash), totals)
+	}
+	if open, _ := issueRequest(t, owner, 200, "GET", workspace+"/issues?projectId="+leafID(project), nil, "", ""); open["total"] != nil {
+		t.Fatalf("a total outside the trash: %v", open["total"])
 	}
 
 	// No total without the issue: a guest without the project, another workspace, an unknown parent.

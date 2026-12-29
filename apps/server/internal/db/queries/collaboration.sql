@@ -124,6 +124,11 @@ WHERE r.workspace_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.
 AND (sqlc.arg(before_id)::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.id < sqlc.arg(before_id)::uuid)
 ORDER BY r.id DESC LIMIT sqlc.arg(page_size);
 
+-- name: CountIssueBacklinks :one
+-- What ListIssueBacklinks pages through, in all pages: only references from readable issues (ADR 0210).
+SELECT count(*) FROM issue_references r JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_id, r.source_issue_id)
+WHERE r.workspace_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.project_id = ANY(sqlc.arg(readable_project_ids)::uuid[]);
+
 -- name: InitiateViewBackground :one
 INSERT INTO issue_attachments (workspace_id,view_id,uploader_id,name,byte_size,sha256,media_type) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *;
 

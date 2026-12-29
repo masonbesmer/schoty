@@ -6538,6 +6538,11 @@ export interface components {
         IssueBacklinkPage: {
             items: components["schemas"]["IssueBacklink"][];
             nextCursor?: string;
+            /**
+             * Format: int64
+             * @description How many references the list holds in all pages: only those from issues the caller can read, as the items (ADR 0210).
+             */
+            total?: number;
         };
         IssueReferenceIDs: string[];
         /** @description Quick create defaults to type Task, the type's initial status and no priority. A sub-issue (`parentId`) without a `type` takes its parent's type, epics included (ADR 0016); send `type` to choose another. The description accepts paragraphs, text, and hard breaks. */
@@ -7578,6 +7583,11 @@ export interface components {
         IssuePage: {
             items: components["schemas"]["Issue"][];
             nextCursor: string | null;
+            /**
+             * Format: int64
+             * @description Sent by listIssues with `trashed=true` only: how many trashed issues the list holds in all pages, by the same filters and access rules as the items (ADR 0210).
+             */
+            total?: number;
         };
         /** @description Absent properties are unchanged. Nullable fields use a wrapper so that "set to null" is distinguishable from "absent" in every generated client. Status and type are controlled by the project binding. */
         IssuePatch: {
@@ -7983,6 +7993,11 @@ export interface components {
         AgentRunEventList: {
             items: components["schemas"]["AgentRunEvent"][];
             hasMore: boolean;
+            /**
+             * Format: int64
+             * @description How many events the run has in all, from the first (ADR 0210).
+             */
+            total?: number;
         };
         AgentRunPipeline: {
             /** @description Stay with the pull request until its checks pass. */

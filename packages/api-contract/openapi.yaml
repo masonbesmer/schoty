@@ -8716,6 +8716,12 @@ components:
           type: array
           items: { $ref: "#/components/schemas/IssueBacklink" }
         nextCursor: { type: string }
+        total:
+          type: integer
+          format: int64
+          description: >-
+            How many references the list holds in all pages: only those from issues the caller can read, as the items
+            (ADR 0210).
     IssueReferenceIDs:
       type: array
       maxItems: 50
@@ -9775,6 +9781,12 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Issue" }
         nextCursor: { type: [string, "null"] }
+        total:
+          type: integer
+          format: int64
+          description: >-
+            Sent by listIssues with `trashed=true` only: how many trashed issues the list holds in all pages, by the same
+            filters and access rules as the items (ADR 0210).
     IssuePatch:
       description: >-
         Absent properties are unchanged. Nullable fields use a wrapper so that
@@ -10152,6 +10164,7 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/AgentRunEvent" } }
         hasMore: { type: boolean }
+        total: { type: integer, format: int64, description: "How many events the run has in all, from the first (ADR 0210)." }
     AgentRunPipeline:
       type: object
       required: [runId, state, pipelineVersion, definition, stages, approvals, repositories, issue, currency, mergePolicy, followCi]

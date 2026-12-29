@@ -22,7 +22,8 @@ import { useStands } from "./settled.ts";
 import { TableScroll } from "./Table.tsx";
 import { cut, tip } from "./tooltip.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
-import { LoadMore } from "./LoadMore.tsx";
+import { LoadMore, remaining } from "./LoadMore.tsx";
+import { counted } from "./naming.ts";
 import { ErrorState, Marker, Progress, SearchSelect, SkeletonList, SkeletonText, SuccessState, flashChanged, useFlashOnChange } from "./ux/index.ts";
 
 /** A stage's place on the timeline: done, at work and failed are drawn apart by shape as well as colour (ux.css). */
@@ -387,6 +388,7 @@ function Message({ text }: { text: string }) {
  */
 function EventLog({ run, events, stageName }: { run: AgentRun; events: ReturnType<typeof useRunEvents>; stageName: (id: string | undefined) => string | undefined }) {
   const items = events.data?.pages.flatMap((p) => p.items) ?? [];
+  const more = remaining(events.data?.pages.at(-1)?.total, items.length, 50);
   const links = items.some((e) => e.pullRequest ?? e.artifacts.length > 0);
   const groups = eventGroups(items);
   // Events of a run mostly share its day: show the time alone then, with the full stamp on hover.
@@ -413,7 +415,8 @@ function EventLog({ run, events, stageName }: { run: AgentRun; events: ReturnTyp
         </tr>)}
       </tbody>)}
     </table></TableScroll>}
-    <LoadMore query={events} rows=".events tbody tr:not(.event-stage-head)">Load more activity</LoadMore>
+    {/* With the server's count of the run's events (ADR 0210), how many the next page brings. */}
+    <LoadMore query={events} rows=".events tbody tr:not(.event-stage-head)">{more ? `Show ${counted(more, "more update")}` : "Load more activity"}</LoadMore>
   </section>;
 }
 
