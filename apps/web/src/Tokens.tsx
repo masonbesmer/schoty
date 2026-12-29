@@ -10,7 +10,10 @@ import { LoadFailed } from "./LoadFailed.tsx";
 import { ShownOnce } from "./ShownOnce.tsx";
 import { TableScroll } from "./Table.tsx";
 import { inUse, oldTokens, presetOf, tokenPresets } from "./tokenState.ts";
+import { FormActions } from "./Dialog.tsx";
+import { Button } from "./ux/Button.tsx";
 import { CompareChoice } from "./ux/Compare.tsx";
+import { FieldGroup } from "./ux/Layout.tsx";
 import { SkeletonTable } from "./ux/Skeleton.tsx";
 import { fill } from "./ux/remember.ts";
 
@@ -70,6 +73,8 @@ export function Tokens({ owner, personal = false, load, create, revoke }: {
   const [filter, setFilter] = useState("");
   const offered = scopes.filter((scope) => personal || scope.id !== "settings");
   const [chosen, setChosen] = useState<Scope[]>(["issues:read"]);
+  // The scope ticks are folded away until someone wants to change them one by one, or the scopes match no purpose.
+  const [customise, setCustomise] = useState(false);
   const scopesField = useRef<HTMLFieldSetElement>(null);
   useEffect(() => {
     let live = true;
@@ -138,39 +143,55 @@ export function Tokens({ owner, personal = false, load, create, revoke }: {
         setTokens((now) => [created.token, ...(now ?? [])]);
         form.reset();
         setChosen(["issues:read"]);
+        setCustomise(false);
         await refresh();
       });
     }}>
       <legend>New token</legend>
-      <label className="field"><span>Token name</span><input id={`${id}-name`} name="name" required maxLength={100} {...fill.thingName()} aria-describedby={`${id}-name-hint`} /></label>
-      <p id={`${id}-name-hint`} className="hint field-hint">Name it after what uses it, like “Nightly report”, so you know what stops if you revoke it.</p>
+      <FieldGroup legend="The token">
+        <label className="field"><span>Token name</span><input id={`${id}-name`} name="name" required maxLength={100} {...fill.thingName()} aria-describedby={`${id}-name-hint`} /></label>
+        <p id={`${id}-name-hint`} className="hint field-hint">Name it after what uses it, like “Nightly report”, so you know what stops if you revoke it.</p>
+        <label className="field"><span>Expires</span><select name="expires" defaultValue="90">
+          {lifetimes.map((d) => <option key={d} value={d}>In {d} days{d === 90 ? " (recommended)" : ""}</option>)}
+          <option value="0">Never</option>
+        </select></label>
+      </FieldGroup>
+      {/* The purposes side by side are the one place the scopes are compared (choice overload); the ticks are there to change them one by one (Occam's razor). */}
       <CompareChoice legend="What is it for?" name="purpose" value={preset} recommended="read" facts={offered.map((scope) => scope.label)}
-        hint="Pick the closest; the scopes below follow, and you can change them one by one."
+        hint="Pick the closest; it sets what the token may do."
         options={[...presets.map((item) => ({ id: item.id, title: item.title, summary: item.summary, has: offered.map((scope) => item.scopes.includes(scope.id)) })),
-          { id: "custom", title: "Something else", summary: "Pick the scopes yourself.", has: offered.map((scope) => chosen.includes(scope.id)) }]}
-        onChange={(pick) => { const found = tokenPresets.find((item) => item.id === pick); if (found) setChosen([...found.scopes]); }} />
-      <fieldset ref={scopesField} aria-describedby={`${id}-scopes`}>
-        <legend>Scopes</legend>
-        <p id={`${id}-scopes`} className="hint">A token can only use the operations its scopes allow.</p>
-        <div className="check-row">{offered.map((scope) => <label key={scope.id} className="check">
-          <input type="checkbox" name="scope" value={scope.id} checked={chosen.includes(scope.id)}
-            onChange={(event) => { setChosen((now) => event.target.checked ? [...now, scope.id] : now.filter((item) => item !== scope.id)); }} /> <span>{scope.label} (<code>{scope.id}</code>)</span>
-        </label>)}</div>
-        {personal && chosen.includes("settings") && <p className="notice warning">With <code>settings</code>, whoever has the token can change everything in the workspace’s settings that you can, without your password. Tokens, passwords, secrets, stored credentials and deleting the workspace stay out of its reach.</p>}
-      </fieldset>
-      <label className="field"><span>Expires</span><select name="expires" defaultValue="90">
-        {lifetimes.map((d) => <option key={d} value={d}>In {d} days{d === 90 ? " (recommended)" : ""}</option>)}
-        <option value="0">Never</option>
-      </select></label>
-      {/* Most tokens are not for an MCP client: its set-up is here when wanted (Pareto principle), opened by itself when the scope is picked. */}
+          { id: "custom", title: "Something else", summary: "Choose what it may do one by one.", has: offered.map((scope) => chosen.includes(scope.id)) }]}
+        onChange={(pick) => {
+          const found = tokenPresets.find((item) => item.id === pick);
+          if (found) { setChosen([...found.scopes]); return; }
+          setCustomise(true);
+          focusSoon(`${id}-scope-0`);
+        }} />
+      <details className="folded" open={customise || preset === "custom" || undefined} onToggle={(event) => { setCustomise(event.currentTarget.open); }}>
+        <summary>Choose scopes one by one</summary>
+        <fieldset ref={scopesField} aria-describedby={`${id}-scopes`}>
+          <legend>Scopes</legend>
+          <p id={`${id}-scopes`} className="hint">A token can only do what its scopes allow.</p>
+          <div className="check-row">{offered.map((scope, at) => <label key={scope.id} className="check">
+            <input id={`${id}-scope-${String(at)}`} type="checkbox" name="scope" value={scope.id} checked={chosen.includes(scope.id)}
+              aria-describedby={scope.id === "settings" ? `${id}-settings-hint` : undefined}
+              onChange={(event) => { setChosen((now) => event.target.checked ? [...now, scope.id] : now.filter((item) => item !== scope.id)); }} /> <span>{scope.label}</span>
+          </label>)}</div>
+          {/* What the settings scope can and cannot reach is said before it is ticked, and as a warning once it is (cognitive bias). */}
+          {personal && <p id={`${id}-settings-hint`} className={chosen.includes("settings") ? "notice warning" : "hint"}>
+            {chosen.includes("settings") ? "Whoever has this token" : "With workspace settings, whoever has the token"} can change everything in the workspace’s settings that you can, without your password. Tokens, passwords, secrets, stored credentials and deleting the workspace stay out of its reach.</p>}
+        </fieldset>
+      </details>
+      {/* Most tokens are not for an MCP client: its set-up is here when wanted (Pareto principle), opened by itself when the purpose is picked. */}
       <details className="folded" open={chosen.includes("mcp") || undefined}>
         <summary>Connecting an MCP client</summary>
-        <p className="hint">MCP clients connect to <code>{mcpURL}</code> with a token that has <code>mcp</code> plus the scopes its tools need. The token is a secret wherever it is stored; for Claude Code, keep it in the <code>SCHOTY_MCP_TOKEN</code> environment variable and add this to the project’s <code>.mcp.json</code>:</p>
+        <p className="hint">MCP clients connect to <code>{mcpURL}</code> with a token for an AI assistant (MCP), plus the scopes its tools need. The token is a secret wherever it is stored; for Claude Code, keep it in the <code>SCHOTY_MCP_TOKEN</code> environment variable and add this to the project’s <code>.mcp.json</code>:</p>
         <code className="command">{mcpConfig(mcpURL)}</code>
         <CopyButton text={mcpConfig(mcpURL)}>Copy configuration</CopyButton>
       </details>
       <FormError />
-      <button type="submit">Create token</button>
+      {/* Filled only while this form is being filled in: a page of several forms keeps one filled button (Von Restorff effect). */}
+      <FormActions><Button type="submit" variant="secondary" className="edit-primary" busy={action.busy} busyLabel="Creating token…">Create token</Button></FormActions>
     </Form>
   </div>;
 }

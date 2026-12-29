@@ -21,6 +21,7 @@ test("create an issue from a template (A01)", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Templates", exact: true }).click();
   const panel = page.getByRole("region", { name: "Issue templates" });
   await panel.getByRole("button", { name: "New template" }).click();
   const dialog = page.getByRole("dialog", { name: "New template" });
@@ -53,6 +54,7 @@ test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Recurring issues", exact: true }).click();
   const panel = page.getByRole("region", { name: "Recurring issues" });
   await panel.getByRole("button", { name: "New recurring issue" }).click();
   const dialog = page.getByRole("dialog", { name: "New recurring issue" });

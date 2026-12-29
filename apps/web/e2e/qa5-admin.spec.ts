@@ -127,7 +127,9 @@ test("P20-006, P20-008, P20-010, P01-016: an invitation link asks for the token 
 
   // The owner reads what a demotion does to the invitation before it happens.
   await owner.goto(`/?workspace=${workspace}&settings=members`);
-  await owner.getByLabel(`Role for ${admin.name}`).selectOption("member");
+  // The role is picked from a list that commits on Enter or a click, never on an arrow key (BUG-10).
+  await owner.getByRole("combobox", { name: `Role for ${admin.name}` }).click();
+  await owner.getByRole("listbox").getByRole("option", { name: "Member", exact: true }).click();
   const sure = owner.getByRole("dialog", { name: `Make ${admin.name} Member?` });
   await expect(sure).toContainText("1 open invitation they sent will be revoked.");
   await sure.getByRole("button", { name: "Make Member" }).click();
@@ -244,14 +246,17 @@ test("P21-014, P21-017: deleting, restoring and permanently deleting a workspace
   const region = owner.getByRole("region", { name: "Workspaces", exact: true });
   const row = region.getByRole("row").filter({ hasText: `doomed-${run}` });
   const heading = region.getByRole("heading", { name: "Workspaces" });
+  // Restorable, so deleting happens at once and offers Undo instead of asking (Laws of UX: Tesler's law, Flow).
   await row.getByRole("button", { name: `Delete ${doomed}` }).click();
-  await owner.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(owner.getByRole("dialog")).toHaveCount(0);
   await expect(region.getByRole("status")).toContainText(`${doomed} is deleted.`);
   await expect(heading).toBeFocused();
+  await owner.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await expect(region.getByRole("status")).toContainText(`${doomed} is restored.`);
+  await row.getByRole("button", { name: `Delete ${doomed}` }).click();
   await row.getByRole("button", { name: `Restore ${doomed}` }).click();
   await expect(region.getByRole("status")).toContainText(`${doomed} is restored.`);
   await row.getByRole("button", { name: `Delete ${doomed}` }).click();
-  await owner.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await row.getByRole("button", { name: `Delete permanently ${doomed}` }).click();
   await owner.getByRole("dialog").getByRole("textbox").fill(doomed);
   await owner.getByRole("dialog").getByRole("button", { name: "Delete permanently" }).click();

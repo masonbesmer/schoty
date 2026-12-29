@@ -125,7 +125,8 @@ test("admin configuration changes the board and is denied to members", async ({ 
     await member.getByLabel("Display name").fill("Plain Member");
     await member.getByLabel("Password", { exact: true }).fill("member fixture password only");
     await member.getByRole("button", { name: "Accept invitation" }).click();
-    await expect(member.getByRole("button", { name: "Account: Plain Member" })).toBeVisible();
+    // After the flow's designed last step ("You joined …"), which goes on by itself.
+    await expect(member.getByRole("button", { name: "Account: Plain Member" })).toBeVisible({ timeout: 10_000 });
     await member.goto(`/?workspace=${workspace}&settings=projects`);
     await expect(member.getByText("You don’t manage any projects.")).toBeVisible();
     await expect(member.getByRole("link", { name: "Workflows" })).toHaveCount(0);

@@ -290,6 +290,7 @@ test("R04-12: on a touch screen a card's menu moves it to Done in one press, and
 test("the fields of a project say None where no type requires them", async () => {
   await call(page, "POST", `${ws}/fields`, { name: `Optional ${run}`, kind: "short-text", active: true });
   await go(page, `settings=projects&item=${lists}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Fields", exact: true }).click();
   const field = page.getByRole("row").filter({ hasText: `Optional ${run}` });
   await expect(field.getByRole("cell").nth(3)).toHaveText("None");
 });

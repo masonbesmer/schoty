@@ -65,6 +65,7 @@ test("A08-1, A08-4, A17-10: CSV rows link parents and milestones; the same file 
 
 test("A17-8: the release-notes introduction is edited on the milestone and heads the notes", async ({ page }) => {
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Milestones", exact: true }).click();
   const panel = page.getByRole("region", { name: "Milestones" });
   const item = panel.getByRole("listitem", { name: `Spring ${run}` });
   await item.getByRole("button", { name: "Edit" }).click();
@@ -104,6 +105,7 @@ test("A08-11: a recurring rule's History lists its occurrences", async ({ page }
   await call(page, "POST", `/workspaces/${workspace}/projects/${project}/recurrences`,
     { templateId: template.id, frequency: "daily", interval: 1, startDate: "2026-12-14", time: "09:00", timeZone: "UTC" }, 201);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Recurring issues", exact: true }).click();
   const rule = page.getByRole("region", { name: "Recurring issues" }).getByRole("listitem", { name: `Weekly ${run}` });
   await rule.getByText("History").click();
   await expect(rule.getByRole("list", { name: "Occurrences" }).or(rule.getByText("No occurrences yet."))).toBeVisible();

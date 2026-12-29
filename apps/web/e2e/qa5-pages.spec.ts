@@ -72,8 +72,8 @@ const changes = [
     parts: () => ({ title: ".board-wrap .view-head-title", "lane heads": ".board .column-head .count, .column-strip button", cards: `.board [data-issue="${issues[0]?.id ?? ""}"]`, labels: ".board .card-label" }) },
   { to: "a list", from: () => `project=${id}&tab=epics`, before: ".epics-page .empty-state", link: () => `project=${id}&tab=issues`, last: () => `.issue-list [data-issue="${issues[0]?.id ?? ""}"]`,
     parts: () => ({ title: "[aria-labelledby=tab-issues] .view-head-title", count: ".view-count", rows: `.issue-list [data-issue="${issues[0]?.id ?? ""}"]`, groups: ".issue-list .group-head" }) },
-  { to: "settings", from: () => "page=labels", before: ".labels-group", link: () => "settings=projects", last: () => ".settings nav.chips button",
-    parts: () => ({ title: ".page-title h1", sections: ".settings-nav a", heading: "#projects-title", projects: ".settings nav.chips button", form: "input[name=slug]" }) },
+  { to: "settings", from: () => "page=labels", before: ".labels-group", link: () => "settings=projects", last: () => ".settings nav.chips a",
+    parts: () => ({ title: ".page-title h1", sections: ".settings-nav a", heading: "#projects-title", projects: ".settings nav.chips a", form: "input[name=slug]" }) },
   { to: "a section of settings", from: () => "settings=projects", before: "#projects-title", link: () => "settings=members", last: () => ".settings-content table td",
     parts: () => ({ heading: "#members-title", people: ".settings-content table td" }) },
 ];

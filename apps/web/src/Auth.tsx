@@ -1,9 +1,9 @@
 import type { components } from "@schoty/sdk";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, check, data, safeNext } from "./api.ts";
 import { Alert, Field, fieldError, Form, FormError, TokenField, totpCode, useAction, useWait, val } from "./forms.tsx";
 import { passkeyLogin, supportsPasskeys } from "./passkeys.ts";
-import { useAdminAction } from "./admin/common.tsx";
+import { useAdminAction, withArticle } from "./admin/common.tsx";
 import { useTitle } from "./title.ts";
 import { isTouch } from "./touch.ts";
 import { FieldGroup } from "./ux/Layout.tsx";
@@ -204,9 +204,23 @@ export function Invite({ user }: { user?: Me | undefined }) {
   const linked = query.get("workspace") ?? "";
   const [scoped, setScoped] = useState(Boolean(user) || Boolean(linked));
   const { step, at } = useStepByFocus();
+  // The designed end (peak-end rule, goal-gradient effect): where the person now is, then on into it by itself.
+  const [joined, setJoined] = useState<{ name: string; role?: string; to: string }>();
+  const steps = user ? ["Invitation", "Done"] : ["Invitation", "Your account", "Done"];
+  useEffect(() => {
+    if (!joined) return;
+    const timer = setTimeout(() => { finish(joined.to); }, 1600);
+    return () => { clearTimeout(timer); };
+  }, [joined]);
+  if (joined) return <AuthFrame title="Accept an invitation">
+    <Steps label="Accepting the invitation" steps={steps} current={steps.length - 1} />
+    <SuccessState title={joined.role ? `You joined ${joined.name}` : "Your account is ready"} next={<a className="button button-lg" href={joined.to} onClick={(event) => { event.preventDefault(); finish(joined.to); }}>Open {joined.name} now</a>}>
+      <p>{joined.role ? `You are ${withArticle(joined.role)} there. ` : ""}Opening {joined.name}…</p>
+    </SuccessState>
+  </AuthFrame>;
   return <AuthFrame title="Accept an invitation">
     {action.dialog}
-    {!user && <Steps label="Accepting the invitation" steps={["Invitation", "Your account"]} current={step} />}
+    <Steps label="Accepting the invitation" steps={steps} current={Math.min(step, steps.length - 2)} />
     <p>{linked ? "Enter the invitation token you were sent with this link to join the workspace." : "Enter the token from your administrator. For a workspace invitation, also enter its workspace ID."}</p>
     {user && <p>Accepting as {user.email}. <button className="quiet" disabled={action.busy} onClick={() => { action.run(async () => {
       check(await api.POST("/auth/logout"));
@@ -219,15 +233,17 @@ export function Invite({ user }: { user?: Me | undefined }) {
       if (scoped) {
         const workspace = workspaceIn(val(fields, "workspace"));
         if (!workspace) throw fieldError("Workspace ID needs the ID from the invitation link or message, like 0f8fad5b-d9cb-469f-a165-70867728950e. You can paste the whole link.", "workspace");
-        const joined = data(await api.POST("/workspaces/{workspace}/invites/redeem", {
+        const redeemed = data(await api.POST("/workspaces/{workspace}/invites/redeem", {
           params: { path: { workspace } }, body: { token, ...credentials },
         }));
-        finish("/?workspace=" + encodeURIComponent(joined.workspaceId));
+        // Now a member, the person can read the workspace's name; without it the end still says where they are going.
+        const name = (await api.GET("/workspaces/{workspace}", { params: { path: { workspace: redeemed.workspaceId } } }).catch(() => undefined))?.data?.name ?? "the workspace";
+        setJoined({ name, role: redeemed.role, to: "/?workspace=" + encodeURIComponent(redeemed.workspaceId) });
       } else {
         check(await api.POST("/invites/redeem", {
           body: { token, displayName: val(fields, "name").trim(), password: val(fields, "password") },
         }));
-        finish("/");
+        setJoined({ name: "Schoty", to: "/" });
       }
     }); }}>
       {/* The link says which workspace: its ID and the kind of invitation are not the person's to fill in (P01-016). */}

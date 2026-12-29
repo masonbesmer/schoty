@@ -56,7 +56,7 @@ test("A03-6, A03-11, A17-14: the new project form suggests key and slug, and wor
   await expect(page.getByRole("alert").filter({ hasText: "Choose another slug." })).toBeVisible();
 
   // A look at another project takes nothing typed away (REV1-4).
-  await page.getByRole("navigation", { name: "Managed projects" }).getByRole("button", { name: "Проект" }).click();
+  await page.getByRole("navigation", { name: "Managed projects" }).getByRole("link", { name: "Проект" }).click();
   await expect(form).toHaveCount(0);
   await page.getByRole("region", { name: "Projects you manage" }).getByRole("button", { name: "New project" }).click();
   await expect(form.getByLabel("New project name")).toHaveValue(`Again ${run}`);
@@ -69,6 +69,8 @@ test("A07-3: a custom issue type can be added to a project from its settings", a
   const project = await call<{ id: string; name: string }>(page, "POST", `/workspaces/${workspace}/projects`,
     { slug: `types-${run}`, key: `Y${run.toUpperCase()}`, name: `Types ${run}`, visibility: "private" }, {}, 201);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project.id}`);
+  // A project's settings show one group at a time; the part's link opens its group (Laws of UX: Hick's law, chunking).
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Issue types", exact: true }).click();
   const types = page.locator("section[aria-labelledby=types-title]");
   await types.getByRole("button", { name: `Add Incident ${run} to Types ${run}` }).click();
   // It opens at once, to choose its fields (ADR 0197).
@@ -104,7 +106,8 @@ test("A03-2: the invitation gives a link that fills in the workspace", async ({ 
     await invitee.getByLabel("Display name").fill(`Linked ${run}`);
     await invitee.getByLabel("Password", { exact: true }).fill("linked member fixture password only");
     await invitee.getByRole("button", { name: "Accept invitation" }).click();
-    await expect(invitee.getByRole("button", { name: `Account: Linked ${run}` })).toBeVisible();
+    // After the flow's designed last step ("You joined …"), which goes on by itself.
+    await expect(invitee.getByRole("button", { name: `Account: Linked ${run}` })).toBeVisible({ timeout: 10_000 });
   } finally {
     await invitee.close();
   }

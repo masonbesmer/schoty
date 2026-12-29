@@ -34,8 +34,18 @@
 .settings-content .ux-section.ux-danger { background: var(--raised-bg); }
 .settings-content .ux-section + .panel, .settings-content .panel + .ux-section { margin-block-start: var(--gap-group); }
 
-/* The end of a form (admin/common.tsx SaveBar): while it holds changes it stays at the bottom of the window, with "Not saved". */
+/* The end of a form (admin/common.tsx SaveBar): while it holds changes it stays at the bottom of the window, with "Not saved".
+   The page keeps the bar's height clear when it scrolls a field into view, so the bar never covers what is focused (WCAG 2.4.11). */
 .save-bar { gap: var(--gap-inline) var(--space-4); }
+html:has(.save-bar[data-dirty]) { scroll-padding-block-end: calc(var(--target) + var(--space-8)); }
+
+/*
+ * A page of several forms (the account page, a token form on a settings page) keeps one filled button (Von Restorff effect):
+ * each form's submit is outlined at rest and filled only while that form is being filled in (focus inside it). The recovery
+ * codes' "I've saved my codes" is filled while they are the thing in hand.
+ */
+:is(form, .recovery-codes):focus-within .secondary.edit-primary:not(:disabled, [aria-disabled="true"]) { color: var(--on-accent); background: var(--accent); border-color: transparent; }
+:is(form, .recovery-codes):focus-within .secondary.edit-primary:focus-visible { outline-color: var(--ink); }
 .save-bar[data-dirty] {
   position: sticky; inset-block-end: 0; z-index: 2; margin-inline: calc(-1 * var(--space-3)); padding: var(--space-2) var(--space-3);
   background: var(--raised-bg); border-block-start: 1px solid var(--line); border-radius: 0 0 var(--radius-md) var(--radius-md);
@@ -54,7 +64,16 @@
 /* In-page links to a long page's parts, in labelled groups (chunking). */
 .section-nav .section-nav-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 .25rem; }
 .section-nav .section-nav-group + .section-nav-group { margin-inline-start: var(--space-2); padding-inline-start: var(--space-2); border-inline-start: 1px solid var(--divider); }
-.section-nav .section-nav-label { color: var(--faint); font-size: var(--text-xs); font-weight: 500; padding-inline-end: .25rem; }
+.section-nav .section-nav-label { color: var(--muted); font-size: var(--text-xs); font-weight: 600; padding-inline-end: var(--space-1); }
+/* A project's settings, one group at a time (Projects.tsx Sections): the group in view is framed and its links in accent ink,
+   so where one is and what else there is read at a glance (working memory). Not colour alone: the frame and the label's weight. */
+.project-parts { row-gap: var(--space-1); }
+.project-parts .section-nav-group { padding-inline: var(--space-2); border-radius: var(--radius); }
+.project-parts .section-nav-group + .section-nav-group { margin-inline-start: var(--space-1); }
+.project-parts .section-nav-group[data-current] { background: var(--accent-subtle); box-shadow: var(--current-ring); }
+.project-parts .section-nav-group[data-current] .section-nav-label { color: var(--accent-text); font-weight: 600; }
+.project-parts a[aria-current="true"] { color: var(--accent-text); }
+@media (forced-colors: active) { .project-parts .section-nav-group[data-current] { outline: 2px solid Highlight; } }
 /* A filter over a table that can be long (choice overload). */
 .table-filter { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gap-inline) var(--space-4); margin-block: 0 var(--space-3); }
 .table-filter .field { margin: 0; min-inline-size: min(100%, 16rem); }
@@ -69,7 +88,8 @@
 .settings-trail ol { margin-block-end: var(--space-3); font-size: var(--text-sm); }
 .settings-trail [aria-current="page"] { color: var(--ink); font-weight: 500; }
 .settings-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
-.settings-group-label { display: block; padding: 0 .625rem .25rem; color: var(--faint); font-size: var(--text-xs); font-weight: 500; letter-spacing: .02em; }
+/* Group captions read as the headings of their lists (chunking): muted ink at AA, weight 600, a step larger than before (VIS-S3). */
+.settings-group-label { display: block; padding: 0 .625rem var(--space-1); color: var(--muted); font-size: var(--text-sm); font-weight: 600; letter-spacing: .01em; }
 .settings-nav a {
   display: flex; align-items: center; min-height: max(2rem, var(--target)); padding: .25rem .625rem; border-radius: var(--radius);
   color: var(--ink); font-size: var(--text-sm); font-weight: 400; text-decoration: none;
@@ -137,17 +157,30 @@
 .invite-form > .actions, .grant-form > .actions { margin-block: var(--gap-field) 0; }
 /* A hint that belongs to the field above it hugs it (proximity). */
 .field-hint { margin-block-start: calc(var(--gap-label) - var(--gap-field)); }
+/* Removing a member, or leaving, reads as destructive before it is hovered: the danger ink on its own words (VIS-S2). */
+.settings-content .issues.members td .quiet.danger:enabled:not(:disabled) { color: var(--danger); }
 /* A destructive action at the end of its row, apart from the rest (Von Restorff effect, Fitts's law). */
 .push-end { margin-inline-start: auto; }
 /* A current state as a tag beside its sentence (working memory). */
 .state-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 
-/* Account: one region for everything about signing in; its parts inside it are divided, not framed again. */
+/*
+ * Account: one region for everything about signing in. Its parts are tinted panes inside it (common region), not cut apart by
+ * rules (VIS-S1); the page's part links are a plain row, without a rule of their own above the first card.
+ */
 .account-group > h2 { margin-block-end: var(--space-2); }
+.account-page .account-group > .panel { margin-block: var(--space-4) 0; padding: var(--space-4) var(--space-5); border: 0; border-radius: var(--radius-md); background: var(--sunken); }
+@media (max-width: 40rem) { .account-page .account-group > .panel { padding: var(--space-3) var(--space-4); } }
 .account-who { color: var(--muted); }
-.account-parts { position: static; }
+.account-parts { position: static; border-block-end: 0; background: none; padding-block: 0; margin-block: var(--space-2) var(--space-5); }
+.account-parts a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2em; }
 .saved-note { font-size: var(--text-sm); min-block-size: 1lh; }
+/* Eight accents in even rows of four (two on a phone), never an orphan on a row of its own (VIS-S1). */
+.account-page .accents { display: grid; grid-template-columns: repeat(4, minmax(0, max-content)); gap: var(--gap-inline) var(--space-6); }
+@media (max-width: 30rem) { .account-page .accents { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .accents .check { min-block-size: var(--target); }
+/* A tag beside a choice stays by its words (proximity), not pushed to the row's end. */
+.check .badge.kind, .check > span > .badge.kind { margin-inline-start: var(--space-2); }
 .current-session { box-shadow: inset 3px 0 0 var(--accent); padding-inline-start: var(--space-3); }
 @media (forced-colors: active) { .current-session { border-inline-start: 3px solid Highlight; } }
 /* Recovery codes numbered in two columns (chunking): easy to copy out and tick off. */

@@ -230,6 +230,7 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
 
 test("public boards: reactivate, rotate shows a new URL once, slug, slow down, delete (V6-5, E01)", async ({ browser }) => {
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Public boards", exact: true }).click();
   const section = page.getByRole("region", { name: "Public boards" });
   await section.getByRole("button", { name: "Reactivate Roadmap" }).click();
   await reauthIfAsked(page, section.getByRole("button", { name: "Rotate link of Roadmap" }));
@@ -295,6 +296,7 @@ test("public boards hidden while the instance turns them off (V6-5, ADR 0052)", 
   await expect(other.getByText("Public boards are turned off on this server")).toBeVisible();
   await expect(other.getByLabel("Who may publish public boards")).toHaveCount(0);
   await other.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await other.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Public boards", exact: true }).click();
   const section = other.getByRole("region", { name: "Public boards" });
   await expect(section.getByText("You can still revoke and delete existing public boards.")).toBeVisible();
   await expect(section.getByRole("group", { name: "New public board" })).toHaveCount(0);

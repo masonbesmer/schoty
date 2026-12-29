@@ -90,8 +90,10 @@ test("redeems a workspace invitation and resets a password without URL secrets",
     await guest.getByLabel("Display name").fill("Invited Account");
     await guest.getByLabel("Password", { exact: true }).fill(secondary);
     await guest.getByRole("button", { name: "Accept invitation" }).click();
+    // The flow ends on a designed last step that says where the person now is, then goes on by itself (Laws of UX: peak-end rule).
+    await expect(guest.getByRole("heading", { name: "You joined East" })).toBeFocused();
     // Someone without projects lands on the workspace's Projects page (its heading since ADR 0171).
-    await expect(guest.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
+    await expect(guest.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible({ timeout: 10_000 });
     await expect(guest).toHaveURL(new RegExp(`workspace=${workspace}`, "u"));
     await expect(guest.getByText("Starter", { exact: true })).toHaveCount(0);
     const me = await (await guest.request.get("/api/v4/me")).json() as { id: string };

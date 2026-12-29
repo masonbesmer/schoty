@@ -93,11 +93,13 @@ test("A10-7: a webhook to a host that cannot be reached shows the failed attempt
   await call(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Hook ${run}` }, 201);
 
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Automations", exact: true }).click();
   const panel = page.getByRole("region", { name: "Automations" });
   await panel.getByRole("listitem", { name }).getByRole("button", { name: "Open" }).click();
   const runs = panel.getByRole("table");
   await expect(async () => {
     await page.reload();
+    await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Automations", exact: true }).click();
     await panel.getByRole("listitem", { name }).getByRole("button", { name: "Open" }).click();
     await expect(runs).toContainText(/Step out, attempt \d of 5: webhook failed: the destination could not be reached; retrying\./u, { timeout: 3_000 });
   }).toPass({ timeout: 60_000 });

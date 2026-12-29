@@ -8,6 +8,7 @@ import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, invitedRoles, workspaceRoles, roleLabel, TokenNotice, useAdminAction, withArticle, workspaceRoleFacts, workspaceRoleOptions } from "./common.tsx";
 import { Button } from "../ux/Button.tsx";
 import { CompareChoice } from "../ux/Compare.tsx";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
 import { SkeletonTable } from "../ux/Skeleton.tsx";
 import { fill } from "../ux/remember.ts";
 
@@ -21,6 +22,7 @@ import { LoadFailed } from "../LoadFailed.tsx";
 import { TableScroll } from "../Table.tsx";
 import { useFirstLoad } from "./firstLoad.ts";
 import { askToLeave } from "../Workspaces.tsx";
+import { FormActions } from "../Dialog.tsx";
 
 const rank: Record<string, number> = { owner: 3, admin: 2, member: 1, guest: 0 };
 
@@ -166,10 +168,10 @@ export function Members() {
             {/* A service identity has no address: the stored one is made up (R08-10). */}
             <td>{member.kind !== "service" && member.email}</td>
             {/* A role that cannot be changed here is text, not a select that looks as if it could (P20-021). */}
-            <td>{fixed ? roleLabel[member.role] : <select aria-label={`Role for ${member.displayName}`} value={member.role} disabled={action.busy}
-              onChange={(event) => { changeRole(member, event.target.value); }}>
-              {offered.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
-            </select>}</td>
+            {/* Picked with Enter or a click, never on each arrow key: a native select there changed the role once per key (BUG-10). */}
+            <td>{fixed ? roleLabel[member.role] : <SearchSelect aria-label={`Role for ${member.displayName}`} value={member.role} disabled={action.busy}
+              onChange={(next) => { if (next !== member.role) changeRole(member, next); }}
+              options={offered.map((item) => ({ value: item, label: roleLabel[item] ?? item }))} />}</td>
             <td>{own ? <button className="quiet danger" disabled={action.busy} onClick={() => {
               askToLeave({ id: workspace, name: workspaceQuery.data?.name ?? "this workspace" }, user, action.run, () => { location.assign("/"); });
             }}>Leave workspace</button> : !fixed && <button className="quiet danger" disabled={action.busy} onClick={() => {
@@ -206,7 +208,7 @@ export function Members() {
           options={workspaceRoleOptions(invitedRoles.filter((item) => owner || item !== "admin"))}
           hint={owner ? undefined : "Only owners invite admins."} />
         <FormError />
-        <div className="actions"><Button type="submit" busy={action.busy} busyLabel="Inviting…">Invite</Button></div>
+        <FormActions><Button type="submit" busy={action.busy} busyLabel="Inviting…">Invite</Button></FormActions>
       </Form>
       {/* The link names the workspace; the token goes separately, never in a URL (A03-2). */}
       {token && <TokenNotice key={token.token} link={inviteLink(workspace)} token={token.token}
@@ -216,7 +218,7 @@ export function Members() {
       {invites.error && <LoadFailed inline what="The open invitations" error={invites.error} busy={invites.isFetching} onRetry={() => invites.refetch()} />}
       {invites.isPending && <SkeletonTable label="Loading invitations…" columns={5} rows={2} />}
       {invites.data && <>
-      {invites.data.length === 0 && <p className="muted">No open invitations.</p>}
+      {invites.data.length === 0 && <p className="muted">No open invitations. Invite someone with the form above; their invitation waits here until it is accepted.</p>}
       {invites.data.length > 0 && <TableScroll label="Invitations nobody accepted yet" actions cards><table className="issues">
         <thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Sent</th><th scope="col">Expires</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{invites.data.map((invite) => {

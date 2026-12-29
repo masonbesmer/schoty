@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Me } from "./Auth.tsx";
 import { api, check, problemCode } from "./api.ts";
 import { Field, Form, FormError, fieldError, useAction, val } from "./forms.tsx";
+import { FormActions } from "./Dialog.tsx";
 import { Button } from "./ux/Button.tsx";
 import { Notice } from "./ux/Notice.tsx";
 
@@ -36,7 +37,8 @@ export function Password({ user, onChanged }: { user: Me; onChanged: () => Promi
       <Field label="New password" name="newPassword" type="password" autoComplete="new-password" />
       <Field label="Confirm new password" name="confirm" type="password" autoComplete="new-password" hint="" />
       <FormError />
-      <Button type="submit" busy={action.busy} busyLabel={has ? "Changing…" : "Setting…"}>{has ? "Change password" : "Set password"}</Button>
+      {/* Filled only while this form is being filled in: the account page has several forms and keeps one filled button (Von Restorff effect). */}
+      <FormActions><Button type="submit" variant="secondary" className="edit-primary" busy={action.busy} busyLabel={has ? "Changing…" : "Setting…"}>{has ? "Change password" : "Set password"}</Button></FormActions>
     </Form>
     {needSSO && <Notice tone="info">For your security, <a href={sso}>sign in again with single sign-on</a>, then set your password.</Notice>}
     {done && <Notice tone="success">{done}</Notice>}

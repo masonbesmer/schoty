@@ -86,9 +86,19 @@ export function TokenNotice({ link, token, both, onDone, children }: { link: str
  * stays whole.
  */
 export function Secret({ text, className = "one-time" }: { text: string; className?: string }) {
-  const cut = text.lastIndexOf("_") + 1;
-  const groups = text.slice(cut).match(/.{1,4}/gu) ?? [];
-  return <code className={`${className} grouped`}>{cut > 0 && <span>{text.slice(0, cut)}</span>}{groups.map((group, at) => <span key={at}>{group}</span>)}</code>;
+  const { prefix, groups } = secretGroups(text);
+  // The text of the element is the secret exactly (the groups are spans without spaces): what assistive technology reads,
+  // what a selection copies and what a test reads back.
+  return <code className={`${className} grouped`} translate="no">{prefix && <span>{prefix}</span>}{groups.map((group, at) => <span key={at}>{group}</span>)}</code>;
+}
+
+/**
+ * A secret's kind prefix ("schoty_pat_": one or two lower-case words, each ending in "_") and the rest in groups of four. The
+ * random part may itself hold "_" (base64url), so the prefix is read from the start, never from the last "_".
+ */
+export function secretGroups(text: string): { prefix: string; groups: string[] } {
+  const prefix = /^[a-z][a-z0-9]*_(?:[a-z][a-z0-9]*_)?/u.exec(text)?.[0] ?? "";
+  return { prefix, groups: text.slice(prefix.length).match(/.{1,4}/gu) ?? [] };
 }
 
 /**
@@ -97,7 +107,18 @@ export function Secret({ text, className = "one-time" }: { text: string; classNa
  * the bottom of the window, so the way to save is in reach however long the form is.
  */
 export function SaveBar({ dirty, saved = false, children }: { dirty: boolean; saved?: boolean; children: ReactNode }) {
-  return <div className="actions save-bar" data-dirty={dirty || undefined}>
+  const bar = useRef<HTMLDivElement>(null);
+  // Once it sticks to the bottom of the window it must not cover the field being typed in (WCAG 2.4.11, Fitts's law): that
+  // field moves up out from under it (the page's scroll padding keeps the bar's height clear, settings.css).
+  useLayoutEffect(() => {
+    const element = bar.current;
+    if (!dirty || !element) return;
+    const field = document.activeElement;
+    if (!(field instanceof HTMLElement) || field === document.body || element.contains(field)) return;
+    const box = field.getBoundingClientRect(), top = element.getBoundingClientRect().top;
+    if (box.bottom > top && box.top < window.innerHeight) field.scrollIntoView({ block: "nearest" });
+  }, [dirty]);
+  return <div ref={bar} className="actions save-bar" data-dirty={dirty || undefined}>
     {children}
     {dirty ? <Marker tone="unsaved">Not saved</Marker> : saved && <span role="status" className="muted">Saved.</span>}
   </div>;

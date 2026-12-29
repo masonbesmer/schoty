@@ -50,10 +50,12 @@ test("A15-20, A15-21, A10-2: an open rule fits a phone; cancelling a retried run
 
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Automations", exact: true }).click();
   const panel = page.getByRole("region", { name: "Automations" });
   const runs = panel.getByRole("table");
   await expect(async () => {
     await page.reload();
+    await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Automations", exact: true }).click();
     await panel.getByRole("listitem", { name }).getByRole("button", { name: "Open" }).click();
     await expect(runs).toContainText(/Step out, attempt \d of 5: webhook failed: the destination could not be reached; retrying\./u, { timeout: 3_000 });
   }).toPass({ timeout: 60_000 });

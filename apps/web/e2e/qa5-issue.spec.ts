@@ -227,9 +227,13 @@ test("P19-001, P18-005: project settings keep what is typed while the project ch
   const rule = await call<{ id: string }>(page, "POST", `${ws}/projects/${id}/automations`, { name: `Rule ${run}`, draft: { schemaVersion: 1, trigger: { type: "issue.created" }, nodes: [], edges: [] } });
   await call(page, "POST", `${ws}/fields`, { name: `Extra ${run}`, kind: "short-text", active: true });
   await go(page, `settings=projects&item=${id}`);
+  // A project's settings show one group at a time; a part's link opens its group, and the others keep what is typed in them.
+  const part = (label: string) => page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: label, exact: true }).click();
+  await part("Automations");
   await page.getByRole("button", { name: `Open Rule ${run}` }).click();
   const name = page.getByLabel("Rule name", { exact: true });
   await name.fill(`Unsaved ${run}`);
+  await part("Issue types");
   await page.getByRole("button", { name: "Edit Bug", exact: true }).click();
   await page.getByLabel(`Required: Extra ${run} on Bug`).check();
   // A required field is a used one.
@@ -240,7 +244,9 @@ test("P19-001, P18-005: project settings keep what is typed while the project ch
   await said(page, "Task saved.");
   const now = await call<{ version: number }>(mate, "GET", `${ws}/projects/${id}`);
   await call(mate, "PATCH", `${ws}/projects/${id}`, { name: `${project} renamed` }, at(now.version));
+  await part("General");
   await expect(page.getByLabel("Project name", { exact: true })).toHaveValue(`${project} renamed`);
+  await part("Issue types");
   await expect(name).toHaveValue(`Unsaved ${run}`);
   await expect(page.getByLabel(`Required: Extra ${run} on Bug`)).toBeChecked();
   await page.getByRole("button", { name: "Edit Task", exact: true }).click();
@@ -252,6 +258,7 @@ test("P19-001, P18-005: project settings keep what is typed while the project ch
   const rules = (await call<{ items: { id: string; version: number; draft: object }[] }>(mate, "GET", `${ws}/projects/${id}/automations`)).items;
   const theirs = rules.find((item) => item.id === rule.id);
   await call(mate, "PUT", `${ws}/projects/${id}/automations/${rule.id}`, { name: `Theirs ${run}`, draft: theirs?.draft }, at(theirs?.version ?? 0));
+  await part("Automations");
   // The change may show before the press, which then finds Save turned off.
   await page.getByRole("button", { name: "Save draft" }).first().click({ timeout: 3000 }).catch(() => undefined);
   await expect(page.locator(".automation-editor")).toContainText("This rule changed since you started editing");
