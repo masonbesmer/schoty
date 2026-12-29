@@ -512,6 +512,18 @@ type GitRepository struct {
 	CreatedAt        time.Time
 }
 
+type ImportProgress struct {
+	UserID      uuid.UUID
+	ProgressKey string
+	WorkspaceID *uuid.UUID
+	Kind        string
+	Phase       string
+	Done        int32
+	Total       int32
+	State       string
+	UpdatedAt   time.Time
+}
+
 type InstanceSetting struct {
 	Singleton        bool
 	SetupCompletedAt *time.Time

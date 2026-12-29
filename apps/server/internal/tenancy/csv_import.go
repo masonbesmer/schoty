@@ -26,7 +26,8 @@ type CSVImportInput struct {
 	FieldMapping   *string // JSON CsvImportFieldMapping: custom field columns (QA A17-4)
 	Preset         *string
 	StatusFallback bool
-	Unfollow       bool // the importer does not follow the created issues (ADR 0105)
+	Unfollow       bool    // the importer does not follow the created issues (ADR 0105)
+	ProgressKey    *string // names the import's progress reports (ADR 0211); nil: none
 }
 
 // errCSVRollback ends a preview, or an import with a failed row, without committing.
@@ -66,8 +67,24 @@ func (s *Service) runCSVImport(ctx context.Context, actor, workspace, project uu
 		replayed, err = csvReplay(ctx, m, project, key, digest, &result)
 		return err
 	})
-	if err != nil || replayed {
+	if err != nil {
 		return result, err
+	}
+	// Progress only for someone allowed to import here, after the check above (ADR 0211).
+	kind := progressCSVPreview
+	if commit {
+		kind = progressCSVImport
+	}
+	progress, err := s.startProgress(ctx, actor, &workspace, in.ProgressKey, kind)
+	if err != nil {
+		return result, err
+	}
+	succeeded := false
+	defer func() { progress.finish(ctx, succeeded) }()
+	if replayed {
+		progress.step(ctx, phaseFinishing, len(result.Rows), len(result.Rows))
+		succeeded = true
+		return result, nil
 	}
 	plan, err := planCSV(ctx, in.File, in.Mapping, in.Preset)
 	if err == nil {
@@ -107,6 +124,7 @@ func (s *Service) runCSVImport(ctx context.Context, actor, workspace, project uu
 			return err
 		}
 		ids := make([]uuid.UUID, len(plan.rows))
+		progress.step(ctx, phaseRows, 0, len(plan.rows))
 		for i, row := range plan.rows {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -117,11 +135,13 @@ func (s *Service) runCSVImport(ctx context.Context, actor, workspace, project uu
 			}
 			out.Row = int32(i + 1)
 			result.Rows[i], ids[i] = out, id
+			progress.step(ctx, phaseRows, i+1, len(plan.rows))
 		}
 		// Parents are set once every row's issue exists, so a row may name a later one.
 		if err := linkCSVParents(ctx, q, current, meta, &lookups, plan, ids, result.Rows); err != nil {
 			return err
 		}
+		progress.step(ctx, phaseFinishing, len(plan.rows), len(plan.rows))
 		failed := slices.ContainsFunc(result.Rows, func(row api.CsvRowResult) bool { return row.Outcome == api.CsvRowResultOutcomeFailed })
 		if !commit {
 			if err := csvImportedBefore(ctx, q, workspace, project, digest, plan, &result); err != nil {
@@ -149,6 +169,8 @@ func (s *Service) runCSVImport(ctx context.Context, actor, workspace, project uu
 	if errors.Is(err, errCSVRollback) {
 		err = nil
 	}
+	// An import whose rows failed created nothing: its progress ends failed, as an error does. A preview that answered succeeded.
+	succeeded = err == nil && (!commit || result.Committed)
 	return result, err
 }
 

@@ -8,6 +8,7 @@ import { ErrorState, SuccessState } from "./ux/Result.tsx";
 import { assignField, guessFieldMapping, type CsvFieldMapping } from "./csv.ts";
 import { projectFields } from "./grouping.ts";
 import { Alert, useAction } from "./forms.tsx";
+import { importBar, uploadFetch, useImportProgress } from "./importProgress.ts";
 import { isWorkspaceAdmin, useProjectTypes, useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
 import { href, follow, type Route } from "./route.ts";
 import { formatDateTime, today } from "./time.ts";
@@ -95,11 +96,15 @@ export function CsvImport({ project }: { project: Project }) {
     return body;
   };
   const fields = { file: "" };
+  // How far a preview or import has come (ADR 0211): the upload's bytes, then the server's count of rows.
+  const progress = useImportProgress();
+  const readProgress = async (key: string, signal: AbortSignal) => (await api.GET("/workspaces/{workspace}/imports/progress/{key}", {
+    params: { path: { workspace, key } }, signal })).data;
   const runPreview = (chosen: Source) => void action.run(async () => {
     setPhase("preview");
-    const next = data(await api.POST("/workspaces/{workspace}/projects/{project}/imports/csv/preview", {
-      params: { path: { workspace, project: project.id } }, body: fields, bodySerializer: () => form(chosen),
-    }).finally(() => { setPhase(undefined); }));
+    const next = data(await progress.run((key, onSent) => api.POST("/workspaces/{workspace}/projects/{project}/imports/csv/preview", {
+      params: { path: { workspace, project: project.id }, header: { "Progress-Key": key } }, body: fields, bodySerializer: () => form(chosen), fetch: uploadFetch(onSent),
+    }), readProgress).finally(() => { setPhase(undefined); }));
     // A preset becomes an explicit mapping that can be edited.
     setMapping(next.mapping);
     setFieldMapping(next.fieldMapping ?? {});
@@ -113,13 +118,16 @@ export function CsvImport({ project }: { project: Project }) {
     const key = importKey ?? requestKey();
     setImportKey(key);
     setPhase("import");
-    const next = data(await api.POST("/workspaces/{workspace}/projects/{project}/imports/csv", {
-      params: { path: { workspace, project: project.id }, header: { "Idempotency-Key": key } }, body: fields, bodySerializer: () => form(chosen),
-    }).finally(() => { setPhase(undefined); }));
+    const next = data(await progress.run((progressKey, onSent) => api.POST("/workspaces/{workspace}/projects/{project}/imports/csv", {
+      params: { path: { workspace, project: project.id }, header: { "Idempotency-Key": key, "Progress-Key": progressKey } }, body: fields,
+      bodySerializer: () => form(chosen), fetch: uploadFetch(onSent),
+    }), readProgress).finally(() => { setPhase(undefined); }));
     setResult(next);
     if (next.committed) await refresh();
   });
 
+  const bar = phase && importBar(progress.stage, phase === "import"
+    ? { reading: "Reading the file…", verb: "Importing", noun: "issues" } : { reading: "Reading the file…", verb: "Checking", noun: "rows" });
   const shown = result ?? preview;
   const ready = preview !== undefined && preview.rows.every((row) => row.outcome === "valid");
   const repeated = preview?.rows.filter((row) => row.importedAs).length ?? 0;
@@ -213,10 +221,10 @@ export function CsvImport({ project }: { project: Project }) {
           Import {preview ? `${issueCount(preview.rows.length)}${again ? " again" : ""}` : ""}</button>
       </div>
     </fieldset>
-    {/* A wait the reader can see (Doherty threshold): the server reads every row before it answers. */}
-    {/* The server answers for every row at once, so the words say how many rows it is working through. */}
-    {phase && <ProgressBar label={phase === "import" ? `Importing ${preview ? issueCount(preview.rows.length) : "the file"}` : "Reading every row of the file"}>
-      {phase === "import" ? `Creating ${preview ? issueCount(preview.rows.length) : "the issues"}…` : `Checking ${source ? `${String(Math.max(0, source.records.length - 1))} rows` : "each row"}…`}</ProgressBar>}
+    {/* A wait the reader can see and measure (Doherty threshold, goal-gradient effect, ADR 0211): the upload's bytes, then
+        "Importing 120 of 480 issues" as the server works through the rows; words alone while it reads the file. */}
+    {phase && <ProgressBar label={phase === "import" ? `Importing ${preview ? issueCount(preview.rows.length) : "the file"}` : "Checking every row of the file"}
+      value={bar?.value}>{bar?.text}</ProgressBar>}
     <Alert>{action.error}</Alert>
     {/* Here before it has anything to say, so that a screen reader says it when it does. */}
     <p role="status" className="import-summary">{preview && !result && previewSummary(preview.rows)}</p>

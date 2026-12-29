@@ -185,6 +185,25 @@ test("Goal-gradient, Postel and peak-end: a semicolon file with US dates imports
   expect(imported?.dueDate).toBe("2026-12-31");
 });
 
+test("Doherty threshold and goal-gradient: a CSV import shows how far it has come as a measured bar, and ends in its result", async () => {
+  const own = (await call<{ id: string }>(page, "POST", `${ws}/projects`, { slug: `imp-${run}`, key: `IM${run.toUpperCase()}`, name: `Imports ${run}`, visibility: "workspace" })).id;
+  await page.goto(`/?workspace=${workspace}&project=${own}&csv=1`);
+  const region = page.getByRole("region", { name: "Import CSV" });
+  const csv = `title\n${Array.from({ length: 300 }, (_, at) => `Measured row ${String(at + 1)} ${run}`).join("\n")}\n`;
+  await region.getByLabel("CSV file").setInputFiles({ name: "measured.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await region.getByRole("button", { name: "Preview" }).click();
+  const start = region.getByRole("button", { name: "Import 300 issues", exact: true });
+  await expect(start).toBeEnabled({ timeout: 30_000 });
+  await start.click();
+  // The upload's bytes, then the server's count of rows: a bar with a value and a maximum, not a moving band.
+  const bar = region.getByRole("progressbar", { name: "Importing 300 issues" });
+  await expect(bar).toHaveAttribute("aria-valuemax", "100");
+  await expect(bar).toHaveAttribute("aria-valuenow", /^\d+$/u);
+  const done = region.getByRole("status").filter({ hasText: "Imported 300 issues." });
+  await expect(done).toBeVisible({ timeout: 60_000 });
+  await expect(bar).toHaveCount(0);
+});
+
 test("Goal-gradient, Zeigarnik and Flow: a column's work-in-progress limit is counted in its head, and a move past it is made and said", async () => {
   // A project of its own, so the lane holds only this test's cards.
   const own = (await call<{ id: string }>(page, "POST", `${ws}/projects`, { slug: `wip-${run}`, key: `WP${run.toUpperCase()}`, name: `Limits ${run}`, visibility: "workspace" })).id;
