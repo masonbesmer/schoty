@@ -3357,9 +3357,9 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The caller's in-app notifications, newest first. Notifications about issues the caller can no longer read are left out of the list and the unread count. */
+        /** @description The caller's in-app notifications, newest first. Notifications about issues the caller can no longer read are left out of the list and the counts. `state` picks the inbox (the default: neither archived nor snoozed now), the snoozed or the archived ones (ADR 0212). */
         get: operations["listNotifications"];
-        /** @description Marks several of the caller's notifications read or unread at once. Ids that are not in the caller's inbox are left out; `updated` counts what changed. */
+        /** @description Changes several of the caller's notifications at once: read or unread, snoozed or not, archived or not (ADR 0212), as markNotification does for one. Ids that are not the caller's visible notifications are left out; `updated` counts the notifications that changed. */
         put: operations["markNotifications"];
         post?: never;
         delete?: never;
@@ -3379,7 +3379,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Marks the caller's unread in-app notifications read: all of them, or only those of one `kind`, as listNotifications filters them. `updated` counts what changed. */
+        /** @description Marks the caller's unread in-app notifications read: all of them in the `state` the list shows (the inbox unless said), or only those of one `kind`, as listNotifications filters them. `updated` counts what changed. */
         post: operations["markAllNotificationsRead"];
         delete?: never;
         options?: never;
@@ -3398,7 +3398,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Marks one notification read or unread. */
+        /** @description Changes one of the caller's notifications: marks it read or unread, snoozes it until a time or ends the snooze, archives it or moves it back to the inbox (ADR 0212). Snoozing ends an archive and archiving ends a snooze. A request that changes nothing answers the notification as it is. */
         put: operations["markNotification"];
         post?: never;
         delete?: never;
@@ -6243,6 +6243,11 @@ export interface components {
         CommentPage: {
             items: components["schemas"]["IssueComment"][];
             nextCursor?: string;
+            /**
+             * Format: int64
+             * @description How many comments the list holds in all pages: the issue's root comments, or the replies to `parentId`, deleted ones included as the items include them. Every reader of the issue reads the same comments, so the same total (ADR 0210).
+             */
+            total?: number;
         };
         IssueActivity: {
             /** Format: uuid */
@@ -6287,6 +6292,16 @@ export interface components {
         IssueActivityPage: {
             items: components["schemas"]["IssueActivity"][];
             nextCursor?: string;
+            /**
+             * Format: int64
+             * @description How many entries the issue's activity holds in all pages (ADR 0210).
+             */
+            total?: number;
+            /**
+             * Format: int64
+             * @description Of `total`, the entries about comments (kinds starting `comment.`), for a client that shows the comments themselves instead of those entries and counts what is left (ADR 0210).
+             */
+            commentEntries?: number;
         };
         AttachmentInitiate: {
             name: string;
@@ -7181,22 +7196,50 @@ export interface components {
             message?: string;
             /** Format: date-time */
             createdAt: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When it was read; absent while unread. A snoozed notification comes back unread when its snooze ends, even if it was read before (ADR 0212).
+             */
             readAt?: string;
+            /**
+             * Format: date-time
+             * @description While snoozed: when it comes back to the inbox (ADR 0212).
+             */
+            snoozedUntil?: string;
+            /**
+             * Format: date-time
+             * @description While archived (Done): when it was archived (ADR 0212).
+             */
+            archivedAt?: string;
         };
+        /**
+         * @description Where a notification is (ADR 0212): `inbox` (neither archived nor snoozed now, including one whose snooze has ended), `snoozed` (until a time still to come) or `archived` (Done).
+         * @enum {string}
+         */
+        NotificationState: "inbox" | "snoozed" | "archived";
         NotificationPage: {
             items: components["schemas"]["Notification"][];
             nextCursor?: string;
             /**
              * Format: int64
-             * @description Unread notifications of every kind
+             * @description Unread notifications of every kind in the inbox (not archived, not snoozed now), whatever the filters.
              */
             unreadCount: number;
             /**
              * Format: int64
-             * @description With `kind`: the unread notifications of that kind.
+             * @description With `kind`: the unread notifications of that kind in the inbox.
              */
             kindUnreadCount?: number;
+            /**
+             * Format: int64
+             * @description How many notifications match the filters (`state`, `unread`, `kind`) in all pages, by the same rules as the items (ADR 0210).
+             */
+            total?: number;
+            /**
+             * Format: date-time
+             * @description When the next snoozed notification comes back to the inbox; absent when none is snoozed. A client can read the inbox again then (ADR 0212).
+             */
+            nextReturnAt?: string;
         };
         NotificationPreference: {
             kind: components["schemas"]["NotificationKind"];
@@ -14495,6 +14538,7 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 unread?: boolean;
                 kind?: components["schemas"]["NotificationKind"];
+                state?: components["schemas"]["NotificationState"];
             };
             header?: never;
             path: {
@@ -14529,7 +14573,14 @@ export interface operations {
             content: {
                 "application/json": {
                     ids: string[];
-                    read: boolean;
+                    read?: boolean;
+                    /**
+                     * Format: date-time
+                     * @description A time to come, at most 366 days ahead: the notification leaves the inbox until then and comes back unread. Null ends a snooze at once.
+                     */
+                    snoozedUntil?: string | null;
+                    /** @description True archives (Done), false moves back to the inbox. */
+                    archived?: boolean;
                 };
             };
         };
@@ -14554,6 +14605,8 @@ export interface operations {
             query?: {
                 /** @description Mark only notifications of this kind. Without it every kind is marked. */
                 kind?: components["schemas"]["NotificationKind"];
+                /** @description Mark only notifications in this state (ADR 0212). Without it, those in the inbox. */
+                state?: components["schemas"]["NotificationState"];
             };
             header?: never;
             path: {
@@ -14591,7 +14644,14 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    read: boolean;
+                    read?: boolean;
+                    /**
+                     * Format: date-time
+                     * @description A time to come, at most 366 days ahead: the notification leaves the inbox until then and comes back unread. Null ends a snooze at once.
+                     */
+                    snoozedUntil?: string | null;
+                    /** @description True archives (Done), false moves back to the inbox. */
+                    archived?: boolean;
                 };
             };
         };

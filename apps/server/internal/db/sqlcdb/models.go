@@ -814,6 +814,8 @@ type Notification struct {
 	CreatedAt     time.Time
 	ReadAt        *time.Time
 	Message       *string
+	SnoozedUntil  *time.Time
+	ArchivedAt    *time.Time
 }
 
 type NotificationPreference struct {
