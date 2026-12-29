@@ -270,14 +270,17 @@ test("P04-002, P04-018: Mark all read marks the kind shown, and a run of notific
   const assigned = await unread("assigned");
   expect(assigned).toBeGreaterThanOrEqual(4);
   await go(page, "page=inbox");
-  await page.getByRole("combobox", { name: "Kind" }).selectOption({ label: "Comments" });
+  // The kind is a searchable choice (choice overload): open it, pick the option.
+  await page.getByRole("combobox", { name: "Kind" }).click();
+  await page.getByRole("option", { name: "Comments" }).click();
   await expect(page.locator(".plan-summary")).toContainText("unread in Comments");
   await page.getByRole("button", { name: "Mark all read in Comments" }).click();
   await expect(page.locator(".plan-summary")).toContainText("Nothing unread in Comments");
   expect([await unread("commented"), await unread("assigned")]).toEqual([0, assigned]);
   await expect(page.getByRole("button", { name: "Mark all read in Comments" })).toBeDisabled();
 
-  await page.getByRole("combobox", { name: "Kind" }).selectOption({ label: "All" });
+  await page.getByRole("combobox", { name: "Kind" }).click();
+  await page.getByRole("option", { name: /^All/u }).click();
   const group = page.getByRole("list", { name: "For you" }).getByRole("listitem").filter({ hasText: `Writer ${run} assigned you to 4 issues` });
   const puts: string[] = [];
   page.on("request", (request) => { if (request.method() === "PUT") puts.push(request.url()); });
@@ -304,12 +307,14 @@ test("P05-001, P05-008, P05-011: the dashboard editor names views, asks for one,
   await page.getByRole("button", { name: "Edit dashboard" }).click();
   const list = page.getByRole("group", { name: "Widget 3: Issue list" });
   await expect(list.getByRole("note")).toContainText("Not everyone who sees this dashboard can see this view");
-  await list.getByLabel("Saved view").selectOption({ label: `Plans ${run} · Agents ${run}` });
+  // The saved view is a searchable choice in the views' groups (choice overload): open it, pick the option.
+  await list.getByRole("combobox", { name: "Saved view" }).click();
+  await page.getByRole("option", { name: `Plans ${run} · Agents ${run}` }).click();
   await expect(list.getByRole("note")).toHaveCount(0);
   // For everyone in the workspace, no view is a fair guess: the new widget asks for one.
   await page.getByLabel("Visible to").selectOption("workspace");
   await page.getByRole("button", { name: "Add widget" }).click();
-  await expect(page.getByRole("group", { name: "Widget 4: Issue list" }).getByLabel("Saved view")).toHaveValue("");
+  await expect(page.getByRole("group", { name: "Widget 4: Issue list" }).getByRole("combobox", { name: "Saved view" })).toHaveText("Choose a view…");
   await page.getByRole("button", { name: "Save dashboard" }).click();
   await expect(page.getByRole("button", { name: "Save dashboard" })).toBeVisible();
 });

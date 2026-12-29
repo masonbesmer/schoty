@@ -5,7 +5,9 @@ import { priorityLabel } from "./issues.ts";
 import { StatusLozenge } from "./Badges.tsx";
 import { issueCount } from "./naming.ts";
 import { focusAfter, pageHeading } from "./focus.ts";
-import { SkeletonList } from "./ux/index.ts";
+import { ErrorState } from "./ux/Result.tsx";
+import { SkeletonBoard } from "./loading.tsx";
+import { tip } from "./tooltip.ts";
 import { TableScroll } from "./Table.tsx";
 import "./css/feeds.css";
 
@@ -61,13 +63,15 @@ export function PublicBoardPage({ source }: { source: string | undefined }) {
   };
   let content;
   switch (state.kind) {
-    case "loading": content = <><h1>Public board</h1><SkeletonList rows={5} label="Loading the board…" /></>; break;
+    // Most shared pages are boards: their columns are drawn while it loads, so a board lands without a jump (Doherty threshold).
+    case "loading": content = <><h1>Public board</h1><div className="public-skeleton"><SkeletonBoard label="Loading the board…" /></div></>; break;
     case "not-found": content = <><h1>Board not found</h1><p>This public board does not exist or is no longer shared. Ask whoever sent you the link for a new one.</p>
       <p className="muted">Public boards are read-only pages that a team shares from Schoty, its issue tracker.</p></>; break;
-    case "rate-limited": content = <><h1>Slow down</h1><p role="alert">Too many requests from your network. Wait a minute, then try again.</p>
-      <button onClick={again}>Try again</button></>; break;
-    case "error": content = <><h1>Public board</h1><p role="alert">The board could not be loaded. Check your connection and try again.</p>
-      <button onClick={again}>Try again</button></>; break;
+    // A failure says what happened, that nothing is lost, and the one way on, as everywhere in the app (similarity, peak-end rule).
+    case "rate-limited": content = <><h1>Slow down</h1><ErrorState level={2} focus={false} title="Too many requests from your network" onRetry={again}>
+      <p>Wait a minute, then try again. The board itself is fine.</p></ErrorState></>; break;
+    case "error": content = <><h1>Public board</h1><ErrorState level={2} focus={false} title="The board could not be loaded" onRetry={again}>
+      <p>Check your connection and try again.</p></ErrorState></>; break;
     case "ok": content = <>
       <div className="public-title">
         <h1>{state.board.name}</h1>
@@ -89,7 +93,7 @@ const label: Record<string, string> = { key: "Key", status: "Status", priority: 
 function day(value: string | undefined) {
   if (!value) return "";
   const { short, full } = shortDate(value);
-  return <time dateTime={value} title={full}>{short}</time>;
+  return <time dateTime={value} {...tip(full)}>{short}</time>;
 }
 
 /** What an issue shows for a field; nothing for one that is not set. */

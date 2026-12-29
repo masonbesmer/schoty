@@ -5,7 +5,7 @@ import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { EmptyState } from "./EmptyState.tsx";
 import { useEffect, useId, useState } from "react";
 import { Dialog, DialogActions } from "./Dialog.tsx";
-import { approvalExpiry, approvalKindLabel, byExpiry, canDelete, canFollowUp, cancelEffect, decisionEffect, isHttps, waitsForPerson, newestRunOn, planOf, questionOf, repeatsCall, runStateLabel, runTone, visibleText, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type Plan, type PlanGrant, type RunTone } from "./agents.ts";
+import { prefilled, approvalExpiry, approvalKindLabel, byExpiry, canDelete, canFollowUp, cancelEffect, decisionEffect, isHttps, waitsForPerson, newestRunOn, planOf, questionOf, repeatsCall, runStateLabel, runTone, visibleText, useAgentProfiles, useIssuesAwaitingApproval, usePendingApprovals, usePipelines, type AgentRun, type Approval, type Plan, type PlanGrant, type RunTone } from "./agents.ts";
 import { announce } from "./announce.tsx";
 import { api, check, data, message, versionTag } from "./api.ts";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
@@ -18,7 +18,7 @@ import { isWorkspaceAdmin, statusName, useKey, useRefresh, useScope, useTypesOf,
 import { money } from "./admin/AI.tsx";
 import { useMay } from "./may.ts";
 import { useStreamStatus } from "./realtime.tsx";
-import { href, follow } from "./route.ts";
+import { href, follow, navigate } from "./route.ts";
 import { useLookups } from "./settled.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
 import { formatDateTime } from "./time.ts";
@@ -26,10 +26,12 @@ import "./css/lists.css";
 import "./css/feeds.css";
 import { TableScroll } from "./Table.tsx";
 import { InfoTip } from "./Tip.tsx";
-import { Marker, MoreMenu, SkeletonList, type MoreItem } from "./ux/index.ts";
+import { Marker, MoreMenu, SearchSelect, SkeletonList, useRecent, type MoreItem } from "./ux/index.ts";
 
 const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" || s === "waiting_approval";
 
+/** An agent profile as a choice: its name, and whether a run of it waits for a start approval. */
+const agentOption = (p: { id: string; displayName: string; startApproval: boolean }) => ({ value: p.id, label: `${p.displayName}${p.startApproval ? " (needs start approval)" : ""}` });
 /** Issue › Agent runs (ADR 0046): queue a run and follow its state and pull request. */
 export function IssueAgentRuns({ issue }: { issue: Issue }) {
   const scope = useScope();
@@ -139,7 +141,7 @@ export function RunControls({ run, fix = true, onDeleted, primary = false }: { r
   ];
   return <span className="actions run-controls">
     {fixable && <RequestChanges run={run} />}
-    {requeueable && <button className={primary && !fixable ? undefined : "secondary"} disabled={action.busy} onClick={() => { control("requeue"); }}>Requeue<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
+    {requeueable && <button type="button" className={primary && !fixable ? "primary" : "secondary"} disabled={action.busy} onClick={() => { control("requeue"); }}>Requeue<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
     {forward && risky.length > 0 && <MoreMenu label={`More actions for the run of ${run.pipelineName}`} items={risky} />}
     {!forward && cancelable && <button className="quiet danger run-cancel" disabled={action.busy} onClick={askCancel}>Cancel<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
     {!forward && deletable && <button className="quiet danger run-cancel" disabled={action.busy} onClick={askDelete}>Delete<span className="visually-hidden"> run of {run.pipelineName}</span></button>}
@@ -178,7 +180,8 @@ function RequestChangesDialog({ run, onClose }: { run: AgentRun; onClose: () => 
   const failed = merged ? [] : link?.checks.filter((check) => check.status === "failure") ?? [];
   const profiles = (agents.data ?? []).filter((p) => p.enabled && p.serviceIdentityActive);
   const same = profiles.some((p) => p.id === run.agentProfileId) ? run.agentProfileId : undefined;
-  return <Dialog title={`Request changes to pull request #${String(run.pullRequestNumber)}`} onClose={onClose}>
+  const [agent, setAgent] = useState<string>();
+  return <Dialog title={`Request changes to pull request #${String(run.pullRequestNumber)}`} context={`${run.issueKey} ${run.issueTitle}`} onClose={onClose}>
     <Form action={action} submit={(f) => {
       void action.run(async () => {
         const instructions = val(f, "instructions").trim();
@@ -198,15 +201,15 @@ function RequestChangesDialog({ run, onClose }: { run: AgentRun; onClose: () => 
         : !merged && <p className="muted">Schoty knows of no failed check on it, so say what to change.</p>}
       {agents.error && <LoadFailed inline what="The agents" error={agents.error} busy={agents.isFetching} onRetry={agents.refetch} />}
       {agents.data && profiles.length === 0 && <p className="notice">No enabled agent profiles. A workspace admin adds them in settings.</p>}
-      {/* Drawn once the agents are known, so that it opens on the one that did the work. */}
-      {agents.data && <label className="field"><span>Agent</span><select name="agentProfileId" required defaultValue={same}>
-        {profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.startApproval ? " (needs start approval)" : ""}</option>)}</select></label>}
+      {/* Drawn once the agents are known, so that it opens on the one that did the work, marked recommended (Tesler's law, Hick's law). */}
+      {agents.data && <SearchSelect label="Agent" name="agentProfileId" required value={agent ?? same ?? profiles[0]?.id ?? ""} onChange={setAgent}
+        recentKey={`recent:run-agent:${workspace}`} recommended={same} placeholder="Choose an agent" options={profiles.map(agentOption)} />}
       <label className="field"><span>What should change?{failed.length > 0 && " (optional)"}</span>
         <textarea name="instructions" rows={4} maxLength={8000} required={failed.length === 0} data-autofocus /></label>
       <FollowCI on={run.followCi} />
       <FormError />
       {refusedBy && isWorkspaceAdmin(role) && <BudgetLeft id={refusedBy} />}
-      <DialogActions><button type="submit" disabled={profiles.length === 0}>Start agent</button></DialogActions>
+      <DialogActions><button type="submit" className="primary" disabled={profiles.length === 0}>Start agent</button></DialogActions>
     </Form>
   </Dialog>;
 }
@@ -246,30 +249,46 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
   const published = usePipelines(issue.projectId);
   const profiles = (agents.data ?? []).filter((p) => p.enabled && p.serviceIdentityActive);
   const pipelines = (published.data ?? []).filter((p) => p.publishedVersion !== undefined);
-  return <Dialog title="Run agent" onClose={onClose}>
+  // What was run last starts chosen and is marked recommended (Parkinson's law, Hick's law); a long list is searchable (choice overload).
+  const agentKey = `recent:run-agent:${workspace}`, pipelineKey = `recent:run-pipeline:${issue.projectId}`;
+  const [usedAgents, addAgent] = useRecent(agentKey, 5);
+  const [usedPipelines, addPipeline] = useRecent(pipelineKey, 5);
+  const [agent, setAgent] = useState<string>();
+  const [pipeline, setPipeline] = useState<string>();
+  const suggestedAgent = prefilled(usedAgents, profiles), suggestedPipeline = prefilled(usedPipelines, pipelines);
+  const chosenAgent = agent ?? suggestedAgent, chosenPipeline = pipeline ?? suggestedPipeline;
+  return <Dialog title="Run agent" context={`${issue.key} ${issue.title}`} onClose={onClose}>
     <Form action={action} submit={(f) => {
       void action.run(async () => {
+        const agentProfileId = val(f, "profile"), pipelineId = val(f, "pipeline");
         const result = await api.POST("/workspaces/{workspace}/issues/{issue}/agent-runs", { params: { path: { workspace, issue: issue.id } },
-          body: { agentProfileId: val(f, "profile"), pipelineId: val(f, "pipeline"), followCi: f.has("followCi") } });
+          body: { agentProfileId, pipelineId, followCi: f.has("followCi") } });
         setRefusedBy(result.error?.budgetId);
-        data(result);
+        const queued = data(result);
+        addAgent(agentProfileId);
+        addPipeline(pipelineId);
         await refresh();
         onClose();
+        // The run is confirmed with the way to it (Flow, peak-end rule), not a dialog that just closes.
+        const name = pipelines.find((p) => p.id === pipelineId)?.name ?? "the pipeline";
+        const waits = profiles.find((p) => p.id === agentProfileId)?.startApproval;
+        announce(`Queued ${name} on ${issue.key}.${waits ? " It waits for its start approval." : ""}`,
+          { action: { label: "View run", run: () => { navigate({ workspace, page: "agents", item: queued.id }); } } });
       });
     }}>
       {agents.error && <LoadFailed inline what="The agents" error={agents.error} busy={agents.isFetching} onRetry={agents.refetch} />}
       {published.error && <LoadFailed inline what="The pipelines" error={published.error} busy={published.isFetching} onRetry={published.refetch} />}
       {agents.data && profiles.length === 0 && <p className="notice">No enabled agent profiles. A workspace admin adds them in settings.</p>}
       {published.data && pipelines.length === 0 && <p className="notice">This project has no published pipelines. A project manager publishes them in project settings.</p>}
-      <label className="field"><span>Agent</span><select name="profile" required data-autofocus>
-        {profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.startApproval ? " (needs start approval)" : ""}</option>)}</select></label>
-      <label className="field"><span>Pipeline</span><select name="pipeline" required>
-        {pipelines.map((p) => <option key={p.id} value={p.id}>{p.name} (version {p.publishedVersion})</option>)}</select></label>
+      <SearchSelect label="Agent" name="profile" required value={chosenAgent} onChange={setAgent} recentKey={agentKey} recommended={suggestedAgent || undefined}
+        placeholder={agents.data ? "Choose an agent" : "Loading agents…"} options={profiles.map(agentOption)} />
+      <SearchSelect label="Pipeline" name="pipeline" required value={chosenPipeline} onChange={setPipeline} recentKey={pipelineKey} recommended={suggestedPipeline || undefined}
+        placeholder={published.data ? "Choose a pipeline" : "Loading pipelines…"} options={pipelines.map((p) => ({ value: p.id, label: `${p.name} (version ${String(p.publishedVersion)})` }))} />
       {repositories.length > 0 && <FollowCI />}
       <p className="muted">The agent reads this issue as untrusted input and acts as its service identity.</p>
       <FormError />
       {refusedBy && isWorkspaceAdmin(role) && <BudgetLeft id={refusedBy} />}
-      <DialogActions><button type="submit" disabled={profiles.length === 0 || pipelines.length === 0}>Queue run</button></DialogActions>
+      <DialogActions><button type="submit" className="primary" disabled={profiles.length === 0 || pipelines.length === 0}>Queue run</button></DialogActions>
     </Form>
   </Dialog>;
 }
@@ -433,7 +452,7 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
         <span>{a.kind === "start" ? `Runs as ${agent}` : `Asked by ${agent}`}</span>
         <span>{approvalKindLabel[a.kind]}{a.kind !== "question" && " approval"}{a.stageId && a.kind !== "stage" && <>, stage <code>{a.stageId}</code></>}</span>
         <span className={expiry.soon ? "approval-expiry soon" : "approval-expiry"}>{expiry.soon && <WarningIcon />}
-          <time dateTime={a.expiresAt} title={formatDateTime(a.expiresAt)}>{expiry.text}</time>
+          <time dateTime={a.expiresAt}>{expiry.text}</time>
           <span className="visually-hidden"> ({formatDateTime(a.expiresAt)})</span></span>
       </p>
       {question !== undefined ? <>
@@ -462,12 +481,14 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
           ? <label className="field"><span>Answer</span><textarea value={answer} maxLength={8000} rows={4} required onChange={(e) => { setAnswer(e.target.value); }} /></label>
           : <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>}
         <Alert>{action.error}</Alert>
+        {/* Yes and no carry equal weight (cognitive bias, Von Restorff): both outlined, the same size, neither focused by itself, so a
+            page of requests never shows a row of filled buttons and the answer is the person's own. What each does is said above. */}
         <div className="actions approval-actions">
           {question !== undefined
-            ? <button disabled={action.busy || answer.trim() === ""} onClick={(event) => { decide(true, event.currentTarget); }}>Send answer<span className="visually-hidden"> to {label}</span></button>
-            : <button disabled={action.busy} onClick={(event) => { decide(true, event.currentTarget); }}>{yes}<span className="visually-hidden"> {label}</span></button>}
-          {a.revisable && <button className="secondary" disabled={action.busy} onClick={(event) => { setChanging(event.currentTarget); }}>Request changes<span className="visually-hidden"> to {label}</span></button>}
-          <button className="secondary danger" disabled={action.busy} onClick={(event) => { decide(false, event.currentTarget); }}>{no}<span className="visually-hidden"> {label}</span></button>
+            ? <button type="button" className="secondary" disabled={action.busy || answer.trim() === ""} onClick={(event) => { decide(true, event.currentTarget); }}>Send answer<span className="visually-hidden"> to {label}</span></button>
+            : <button type="button" className="secondary" disabled={action.busy} onClick={(event) => { decide(true, event.currentTarget); }}>{yes}<span className="visually-hidden"> {label}</span></button>}
+          {a.revisable && <button type="button" className="secondary" disabled={action.busy} onClick={(event) => { setChanging(event.currentTarget); }}>Request changes<span className="visually-hidden"> to {label}</span></button>}
+          <button type="button" className="secondary" disabled={action.busy} onClick={(event) => { decide(false, event.currentTarget); }}>{no}<span className="visually-hidden"> {label}</span></button>
         </div>
       </div>}
     </article>
@@ -494,7 +515,7 @@ function ChangesDialog({ approval: a, draft, button, onClose }: { approval: Appr
       <p>{a.agentName ?? "The agent"} changes its plan in the same session. The new plan replaces this one and waits for your approval again.</p>
       <label className="field"><span>What should change?</span><textarea name="changes" rows={6} maxLength={8000} required defaultValue={draft} data-autofocus /></label>
       <FormError />
-      <DialogActions><button type="submit">Send to agent</button></DialogActions>
+      <DialogActions><button type="submit" className="primary">Send to agent</button></DialogActions>
     </Form>
   </Dialog>;
 }

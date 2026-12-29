@@ -1,10 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { approvalExpiry, byExpiry, canDelete, canFollowUp, cancelEffect, decisionEffect, decisionLabel, eventGroups, isWorking, newestRunOn, repeatsCall, runDuration, runOutcome, runStart, runStateLabel, runTone, stageProgress, stateGroups, visibleText, waitingFirst, waitsForPerson, type AgentRun, type Approval } from "./agents.ts";
+import { prefilled, approvalExpiry, byExpiry, canDelete, canFollowUp, cancelEffect, decisionEffect, decisionLabel, eventGroups, isWorking, newestRunOn, repeatsCall, runDuration, runOutcome, runStart, runStateLabel, runTone, stageProgress, stateGroups, visibleText, waitingFirst, waitsForPerson, type AgentRun, type Approval } from "./agents.ts";
 
 const run = (over: Partial<AgentRun>): AgentRun => ({
   id: "r", projectId: "p", issueId: "i", issueKey: "ATL-120", issueTitle: "Search", agentProfileId: "a", agentName: "Coder", avatarColor: "#000",
   pipelineId: "pl", pipelineName: "Fix the issue", pipelineVersion: 1, state: "queued", stale: false, requestedBy: "u", followCi: false, budgetBreached: false,
   costUnknown: false, createdAt: "2026-12-18T17:40:00Z", updatedAt: "2026-12-18T17:40:00Z", version: 1, ...over,
+});
+
+describe("prefilled (Run agent starts on what was used last)", () => {
+  const offered = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  it("takes the newest used choice that is still offered", () => {
+    expect(prefilled(["gone", "b", "a"], offered)).toBe("b");
+  });
+  it("falls back to the first offered, or to none", () => {
+    expect(prefilled(["gone"], offered)).toBe("a");
+    expect(prefilled([], offered)).toBe("a");
+    expect(prefilled(["a"], [])).toBe("");
+  });
 });
 
 describe("runDuration", () => {

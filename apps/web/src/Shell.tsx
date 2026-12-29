@@ -34,6 +34,8 @@ import { Marker } from "./ux/Marker.tsx";
 import { Notice as InlineNotice } from "./ux/Notice.tsx";
 import { Steps } from "./ux/Progress.tsx";
 import { ErrorState } from "./ux/Result.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
+import { InfoTip } from "./Tip.tsx";
 import { fill, recentIds, withRecent } from "./ux/remember.ts";
 import { FirstRun, firstRunSteps } from "./NoProjects.tsx";
 import { Resizer } from "./Resizer.tsx";
@@ -43,7 +45,7 @@ import { APIError, api, check, data, pages, safeNext } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useProject, useScope, useViews, viewsQuery, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
-import { entry, href, isAhead, navigate, PageRoute, pageOf, uncovered, useAhead, useRoute, type Route, follow } from "./route.ts";
+import { entry, href, isAhead, navigate, PageRoute, pageOf, startsDay, uncovered, useAhead, useRoute, type Route, follow } from "./route.ts";
 import { useHeldRoute, useWarmIssues } from "./opening.ts";
 import { ISSUE_FRESH_MS } from "./issueReads.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
@@ -149,13 +151,14 @@ function NewIssueButton({ className, draft, ahead, onClick }: { className: strin
 const NavCount = ({ count, more = false, what }: { count: number; more?: boolean; what: string }) => count > 0 && <>
   <span className="visually-hidden"> {count}{more && "+"} {what}</span><span className="nav-count" aria-hidden="true">{count}{more && "+"}</span></>;
 
-/** The workspace select in the top bar, shown when no navigator is (no workspace open, or two-step verification refused). */
+/**
+ * The workspace choice in the top bar, shown when no navigator is (no workspace open, or two-step verification refused): a
+ * searchable select, filtered past seven workspaces, the ones chosen lately first (choice overload, working memory).
+ */
 function WorkspaceSwitcher({ workspaces, current }: { workspaces: Workspace[]; current: Workspace | undefined }) {
   return <label className="switcher"><span>Workspace</span>
-    <select value={current?.id ?? ""} onChange={(event) => { navigate({ workspace: event.target.value }); }}>
-      {!current && <option value="" disabled>Choose a workspace</option>}
-      {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select>
+    <SearchSelect value={current?.id ?? ""} placeholder="Choose a workspace" recentKey="recent:workspace"
+      options={workspaces.map((item) => ({ value: item.id, label: item.name }))} onChange={(id) => { navigate({ workspace: id }); }} />
   </label>;
 }
 
@@ -178,7 +181,7 @@ function WorkspaceNotAvailable({ workspaces }: { workspaces: Workspace[] }) {
 function WorkspaceBadge({ workspaces, current }: { workspaces: Workspace[]; current: Workspace }) {
   const menu = useMenuButton();
   return <>
-    <button {...menu.props} className="workspace-badge" title={current.name}>
+    <button {...menu.props} className="workspace-badge" {...cut(current.name)}>
       <span className="workspace-tile" aria-hidden="true">{initials(current.name)}</span>
       <span className="workspace-name"><span className="visually-hidden">Workspace: </span>{current.name}</span><NavIcon name="expand" /></button>
     {menu.at && <Menu label="Workspaces" at={menu.at} trigger={menu.button} onClose={menu.close} className="workspace-menu">
@@ -274,17 +277,6 @@ function ProjectLink({ project, views }: { project: Project; views: SavedView[] 
   </div>;
 }
 
-/** The caret of the split New issue button: the other things a workspace admin can create here (New project). */
-function CreateMenu({ to }: { to: Route }) {
-  const menu = useMenuButton();
-  return <>
-    <button {...menu.props} className="tinted new-issue-more" aria-label="More create actions" {...tip("More create actions")}><NavIcon name="expand" /></button>
-    {menu.at && <Menu label="More create actions" at={menu.at} trigger={menu.button} onClose={menu.close}>
-      <a role="menuitem" tabIndex={-1} href={href(to)} onClick={(event) => { event.preventDefault(); menu.close(true); navigate(to); }}>New project</a>
-    </Menu>}
-  </>;
-}
-
 /** The order projects are listed in, here and as the landing page's other projects: by name, not by age. */
 const byName = (projects: Project[]) => [...projects].sort((a, b) => a.name.localeCompare(b.name));
 
@@ -319,8 +311,8 @@ function useProjectOrder(projects: Project[], workspace: string, filter: string)
 
 /**
  * The navigator (ADR 0168), one column, in labelled groups of at most seven rows (Miller's law, chunking), the most used first
- * and last (serial position effect): the workspace (opens the workspaces), the split New issue button (the shell's one filled
- * button), Personal (My work, Inbox and Approvals with what waits for the person, My issues), Workspace (Projects, All issues,
+ * and last (serial position effect): the workspace (opens the workspaces), New issue (the shell's tinted create button; New
+ * project is the "+" beside Your projects: one control each, Occam's razor), Personal (My work, Inbox and Approvals with what waits for the person, My issues), Workspace (Projects, All issues,
  * Agents, and the rarely used pages under More), then the projects with their pages and saved views, and the other views. At
  * the bottom: Settings, the account menu and the server's version.
  */
@@ -368,7 +360,6 @@ function Sidebar({ open, collapsed, badge, account, version, draft, onNewIssue, 
       <div className="nav-head">{badge}</div>
       {creates && <div className="new-issue-split">
         <NewIssueButton className="tinted new-issue" draft={draft} ahead={ahead} onClick={onNewIssue} />
-        {newProject && <CreateMenu to={newProject} />}
       </div>}
       <div className="nav-scroll" ref={rows}>
         <nav aria-label="Areas">
@@ -434,7 +425,9 @@ function Sidebar({ open, collapsed, badge, account, version, draft, onNewIssue, 
   </aside>;
 }
 
-const Version = ({ version }: { version: string | undefined }) => version && <span className="nav-version" {...tip(version)}>{shortVersion(version)}</span>;
+/** The server's version, short; the whole of it on hover, keyboard focus or a tap, not in a hover-only tooltip (paradox of the active user). */
+const Version = ({ version }: { version: string | undefined }) => version && <InfoTip className="nav-version" text={`Schoty ${version}`}>
+  <span className="visually-hidden">Version </span>{shortVersion(version)}</InfoTip>;
 
 /**
  * Whether the navigator had New issue and the New project buttons when this device last drew it, for the outline: those
@@ -467,8 +460,7 @@ function NavigatorOutline({ open, collapsed, badge, account, version, failed = f
   return <aside className="navigator" id="workspace-nav" aria-label="Workspace navigation" data-open={open} data-collapsed={collapsed}>
     <div className="nav-panel" id="nav-panel">
       <div className="nav-head" inert={!failed}>{badge ?? <button type="button" className="workspace-badge" inert><span className="workspace-tile" /><span className="skeleton-line" /></button>}</div>
-      {shape.issue && <div className="new-issue-split" inert><button type="button" className="tinted new-issue"><NavIcon name="plus" /><span className="new-issue-label">New issue</span></button>
-        {shape.project && <button type="button" className="tinted new-issue-more"><NavIcon name="expand" /></button>}</div>}
+      {shape.issue && <div className="new-issue-split" inert><button type="button" className="tinted new-issue"><NavIcon name="plus" /><span className="new-issue-label">New issue</span></button></div>}
       <div className="nav-scroll" inert>
         <div className="nav-group"><div className="nav-group-label">Personal</div>
           <RowOutline icon="my-work" label="My work" /><RowOutline icon="inbox" label="Inbox" /><RowOutline icon="approvals" label="Approvals" />
@@ -781,8 +773,9 @@ function Main({ workspace, notice, onWhole }: { workspace: Workspace; notice: Re
     <main className="workspace-main" id="main-content">
       <PageName key={pageOf(route)} route={route} />
       <div {...box}>
-        {/* A notice about the workspace stands in the page, above what it is about, not as a banner over the shell (selective attention). */}
-        {notice}
+        {/* A notice about the workspace stands in the page, above what it is about, not as a banner over the shell (selective attention):
+            on the pages a visit starts on, My work and Projects, not over every page as a strip that is learnt to skip. */}
+        {startsDay(route) && notice}
         <div ref={pagePlace} className="view-slot" />
         {pages.map((item) => <PageOf key={pageOf(item)} workspace={workspace} route={item} first={!whole} shown={item === route} place={pagePlace} onReady={show}
           onDrawn={() => { arrive(); if (!route.issue) drawn(); }} />)}

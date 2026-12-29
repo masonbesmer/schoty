@@ -224,8 +224,12 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   const runs = page.getByRole("region", { name: "Agent runs" });
   await runs.getByRole("button", { name: "Run agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Run agent" });
-  await dialog.getByLabel("Agent").selectOption({ label: "Coder (needs start approval)" });
-  await dialog.getByLabel("Pipeline").selectOption({ label: "Fix the issue (version 1)" });
+  // Searchable choices (choice overload): open one, pick the option.
+  await dialog.getByRole("combobox", { name: "Agent" }).click();
+  await dialog.getByRole("option", { name: "Coder (needs start approval)" }).click();
+  await dialog.getByRole("combobox", { name: "Pipeline" }).click();
+  await dialog.getByRole("option", { name: "Fix the issue (version 1)" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Pipeline" })).toHaveText("Fix the issue (version 1)");
   result = await new AxeBuilder({ page }).include("dialog").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   await dialog.getByRole("button", { name: "Queue run" }).click();
@@ -344,8 +348,11 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issue.id}`);
   await page.getByRole("region", { name: "Agent runs" }).getByRole("button", { name: "Run agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Run agent" });
-  await dialog.getByLabel("Agent").selectOption({ label: "Releaser (needs start approval)" });
-  await dialog.getByLabel("Pipeline").selectOption({ label: "Review and ship (version 1)" });
+  await dialog.getByRole("combobox", { name: "Agent" }).click();
+  await dialog.getByRole("option", { name: "Releaser (needs start approval)" }).click();
+  await dialog.getByRole("combobox", { name: "Pipeline" }).click();
+  await dialog.getByRole("option", { name: "Review and ship (version 1)" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Agent" })).toHaveText("Releaser (needs start approval)");
   await dialog.getByRole("button", { name: "Queue run" }).click();
   await expect(dialog).toHaveCount(0);
   await post(page, `/workspaces/${workspace}/issues/${other.id}/agent-runs`, { agentProfileId: profile.id, pipelineId: pipeline });
@@ -353,7 +360,8 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   // The dashboard lists both, filtered by agent; the approvals badge counts pending approvals.
   await page.getByRole("link", { name: "Agents", exact: true }).click();
   await expect(page.getByRole("link", { name: /Approvals \d+ pending/u })).toBeVisible();
-  await page.getByRole("combobox", { name: "Agent", exact: true }).selectOption({ label: "Releaser" });
+  await page.getByRole("combobox", { name: "Agent", exact: true }).click();
+  await page.getByRole("option", { name: "Releaser", exact: true }).click();
   const dashboard = page.getByRole("region", { name: "Agent runs" });
   const runLink = (title: string) => page.getByRole("link", { name: new RegExp(`^${title}\\s*—\\s*Releaser`, "u") });
   await expect(dashboard.getByRole("listitem")).toHaveCount(2);
