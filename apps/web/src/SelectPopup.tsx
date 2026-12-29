@@ -28,7 +28,8 @@ export function withRecentFirst(items: readonly SelectItem[], recent: readonly s
 /**
  * Choosing from a list (Laws of UX: Hick's law, choice overload, serial position, working memory). A list of more than seven
  * rows gets a filter field at its top even without `search`; `recent` ids are listed first under "Recent"; the current value
- * carries a check (and `aria-selected`); `recommended` marks one row "Recommended" in words. Group rows of one kind with
+ * carries a check (and `aria-selected`); `recommended` marks one row "Recommended" in words (drawn as a tag, heard as the row's
+ * description, so the row's name and text stay its label). Group rows of one kind with
  * `group` (headings split by a line).
  *
  * The list inside a property chip's popover, laid out as a select popup (ADR 0088): an optional search field over
@@ -111,13 +112,13 @@ export function SelectPopup({ label, items, selected, onPick: picked, search: as
         return [
           heading && index > 0 && <li key={`${item.group ?? ""}-line`} role="presentation" className="select-line" />,
           heading && <li key={`${item.group ?? ""}-head`} role="presentation" className="select-group">{item.group}</li>,
-          <li key={item.id} id={`${id}-${String(index)}`} role="option" aria-selected={selected.includes(item.id)} aria-disabled={disabled || item.disabled || undefined} className={index === at ? "active" : undefined}
+          <li key={item.id} id={`${id}-${String(index)}`} role="option" aria-selected={selected.includes(item.id)} aria-describedby={item.id === recommended ? `${id}-recommended` : undefined} aria-disabled={disabled || item.disabled || undefined} className={index === at ? "active" : undefined}
             onMouseDown={(event) => { event.preventDefault(); }} onMouseMove={() => { if (byKeys) setByKeys(false); if (index !== at) setActive(index); }} onClick={() => { if (!disabled && !item.disabled) onPick(item.id); }}>
             {item.icon && <span className="select-icon">{item.icon}</span>}
             {item.detail !== undefined && <span className="select-detail">{item.detail}</span>}
             <span className="select-text"><span className="select-label">{item.label}</span>
               {item.via !== undefined && <span className="select-via">{item.via}</span>}
-              {item.id === recommended && <span className="select-tag">Recommended</span>}
+              {item.id === recommended && <span className="select-tag" data-tag="Recommended" aria-hidden="true" />}
               {item.note !== undefined && <span className="select-note">{item.note}</span>}</span>
             {selected.includes(item.id) && <CheckIcon />}
           </li>,
@@ -125,5 +126,7 @@ export function SelectPopup({ label, items, selected, onPick: picked, search: as
       })}
     </ul>
     {shown.length === 0 && <p className="select-empty" role="status">{empty}</p>}
+    {/* The recommended row is heard as "To do, Recommended": its name stays the status alone, the word is its description. */}
+    {recommended !== undefined && <span id={`${id}-recommended`} hidden>Recommended</span>}
   </div>;
 }

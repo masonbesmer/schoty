@@ -57,13 +57,17 @@ export function SearchSelect({ label, "aria-label": ariaLabel, id, name, value, 
   // Named by the first span of a label around it (the `<label className="field"><span>Agent</span>` of a native select), so its
   // name is the label's words and not the label plus the current choice.
   const [labelledBy, setLabelledBy] = useState<string>();
+  const [labelWords, setLabelWords] = useState<string>();
   useLayoutEffect(() => {
     if (label || ariaLabel) return;
     const words = button.current?.labels[0]?.querySelector(":scope > span:first-child");
     if (!words) return;
     if (!words.id) words.id = `${own}-label`;
     setLabelledBy(words.id);
+    setLabelWords(words.textContent.trim() || undefined);
   }, [label, ariaLabel, own]);
+  // The list in the popup has the control's name too; the popup around it has none, so the closed popup never answers to it.
+  const listName = label ?? ariaLabel ?? labelWords ?? placeholder;
   // A click (and Enter or Space) opens the popup through popoverTarget, which also leaves the button out of the popup's light
   // dismiss; a key that opens it from here shows it once its list is drawn.
   const pending = useRef(false);
@@ -101,11 +105,11 @@ export function SearchSelect({ label, "aria-label": ariaLabel, id, name, value, 
   return <>
     {label ? <div className="field search-select-field"><span id={`${own}-label`}>{label}</span>{control}</div> : control}
     {name !== undefined && <input type="hidden" name={name} value={value} data-control={buttonId} data-required={required ? (label ?? ariaLabel ?? "an option").toLowerCase() : undefined} />}
-    <Popover id={`${own}-pop`} anchor={button} label={label ?? ariaLabel ?? placeholder} className="select-pop search-select-pop" onClosed={() => { setOpen(false); }}>
+    <Popover id={`${own}-pop`} anchor={button} className="select-pop search-select-pop" onClosed={() => { setOpen(false); }}>
       {/* Inside a `<label>` (the README's pattern) a press on a row or the filter would also "click" the labelled button, which
           opens the popup again right after a pick: the press is the popup's own, so the label's activation is cancelled. */}
       {open && <div className="search-select-body" style={{ inlineSize: `max(calc(234 * var(--px)), ${String(width)}px)` }} onClick={(event) => { event.preventDefault(); }}>
-        <SelectPopup label={label ?? ariaLabel ?? placeholder} items={searchSelectItems(options)} selected={empty ? [] : [value]} recentKey={recentKey} recommended={recommended}
+        <SelectPopup label={listName} items={searchSelectItems(options)} selected={empty ? [] : [value]} recentKey={recentKey} recommended={recommended}
           query={typed} onPick={(picked) => { close(); if (picked !== value) onChange(picked); }} />
       </div>}
     </Popover>

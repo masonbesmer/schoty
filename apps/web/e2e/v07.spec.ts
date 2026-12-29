@@ -399,8 +399,8 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
   await expect(preview.getByRole("row", { name: new RegExp(`Imported alpha ${run}`, "u") })).toContainText("To do");
   await expect(preview.getByRole("row", { name: new RegExp(`Imported alpha ${run}`, "u") })).toContainText(`Creates labels csv-${run}, imported-${run}`);
   // The preset became an editable mapping.
-  await expect(owner.getByLabel("Import column Summary as")).toHaveValue("title");
-  await expect(owner.getByLabel("Import column Issue key as")).toHaveValue("externalKey");
+  await expect(owner.getByRole("combobox", { name: "Import column Summary as" })).toHaveAttribute("data-value", "title");
+  await expect(owner.getByRole("combobox", { name: "Import column Issue key as" })).toHaveAttribute("data-value", "externalKey");
   await noViolations(owner, "CSV preview");
   // Nothing was written by the preview.
   const before = await api<{ total: number }>(owner, "POST", `/workspaces/${workspace}/issues/query`, { filter: { kind: "project", id: project } });

@@ -3,6 +3,7 @@ import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me
 import { SessionEnded, Shell, ShellOutline } from "./Shell.tsx";
 import { useSessionEnded } from "./session.ts";
 import { Confirmer } from "./confirm.tsx";
+import { Announcer } from "./announce.tsx";
 import { api, check, data, message, safeNext } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { applyAccent, cachedAccent, showAccent } from "./accent.ts";
@@ -95,7 +96,8 @@ export function App() {
     }
   }
   return <><a className="skip" href="#main-content">Skip to content</a>
-    <Suspense fallback={<Waiting path={path} />}>{view}</Suspense><Confirmer /></>;
+    {/* On every page, not only in the workspace: /account and /admin announce too, and their Undo toasts need it (Tesler's law, Flow). */}
+    <Suspense fallback={<Waiting path={path} />}>{view}</Suspense><Confirmer /><Announcer /></>;
 }
 
 /** An address that is no page (P02-017): what happened in plain words and the way on, not a dead end (Flow, peak-end rule). */

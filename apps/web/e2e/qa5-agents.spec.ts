@@ -377,7 +377,7 @@ test("ADR 0199: a finished run's pull request with failed checks is handed back 
   const dialog = page.getByRole("dialog", { name: "Request changes to pull request #874" });
   await expect(dialog.getByRole("link", { name: "prettier" })).toBeVisible();
   await expect(dialog).not.toContainText("tests");
-  await expect(dialog.getByLabel("Agent")).toHaveValue(profile);
+  await expect(dialog.getByRole("combobox", { name: "Agent", exact: true })).toHaveAttribute("data-value", profile);
   await expect(dialog.getByLabel("What should change? (optional)")).toBeFocused();
   await dialog.getByLabel("What should change? (optional)").fill("Run yarn prettier and push.");
   await expect(dialog.getByLabel("Follow CI and fix failed checks")).not.toBeChecked(); // as the run before it

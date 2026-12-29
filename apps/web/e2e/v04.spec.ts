@@ -218,6 +218,9 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   await editor.getByRole("button", { name: "Publish" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("list", { name: "Published versions" }).first()).toContainText("Version 1: Implement");
+  // Checked from the top of the page: scrolled, the stage fields pass under the project's sticky section links, and axe counts
+  // a field half under them as a small target.
+  await page.evaluate(() => { document.scrollingElement?.scrollTo(0, 0); });
   result = await new AxeBuilder({ page }).include(".settings").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
@@ -343,6 +346,8 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await editor.getByRole("button", { name: "Publish" }).focus();
   await page.keyboard.press("Enter");
   await expect(editor.getByRole("list", { name: "Published versions" })).toContainText("Version 1: Implement → Ship");
+  // From the top of the page, clear of the sticky section links (as in the test before).
+  await page.evaluate(() => { document.scrollingElement?.scrollTo(0, 0); });
   await axe(".settings");
   const pipelineList = await json<{ items: { id: string; name: string }[] }>(await page.request.get(`/api/v4/workspaces/${workspace}/projects/${project}/pipelines`));
   const pipeline = pipelineList.items.find((p) => p.name === "Review and ship")?.id ?? "";

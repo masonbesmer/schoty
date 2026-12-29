@@ -82,7 +82,8 @@ test("Von Restorff, Tesler: the recommended next status is the one filled button
   await expect(status).toHaveText(before);
   // The status list marks the same step as recommended.
   await status.click();
-  await expect(page.getByRole("option", { name: new RegExp(`${target}.*Recommended`, "u") })).toBeVisible();
+  // "Recommended" is drawn as a tag and heard as the row's description: the row's name stays the status.
+  await expect(page.getByRole("option", { name: target })).toHaveAccessibleDescription("Recommended");
   await page.keyboard.press("Escape");
 });
 

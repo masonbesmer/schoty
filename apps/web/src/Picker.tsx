@@ -103,13 +103,14 @@ export function Picker({ label, options, selected, onChange, single = false, nam
       tabIndex={-1}>
       {matches.map((option, at) => <Fragment key={option.id}>
         {option.group !== undefined && option.group !== matches[at - 1]?.group && <li role="presentation" className="picker-group">{option.group}</li>}
-        <li id={`${id}-${option.id}`} role="option" aria-selected={selected.includes(option.id)}
+        <li id={`${id}-${option.id}`} role="option" aria-selected={selected.includes(option.id)} aria-describedby={option.id === recommended ? `${id}-recommended` : undefined}
           className={option === current ? "active" : undefined} onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { toggle(option.id); }}>
           {option.label}
-          {option.id === recommended && <span className="select-tag">Recommended</span>}
+          {option.id === recommended && <span className="select-tag" data-tag="Recommended" aria-hidden="true" />}
         </li>
       </Fragment>)}
       {matches.length === 0 && <li className="muted" role="presentation">No matches</li>}
     </ul>
+    {recommended !== undefined && <span id={`${id}-recommended`} hidden>Recommended</span>}
   </div>;
 }

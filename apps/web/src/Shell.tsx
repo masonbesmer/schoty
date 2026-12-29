@@ -12,7 +12,6 @@ import { ask } from "./confirm.tsx";
 import { Board } from "./Board.tsx";
 import { EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
-import { Announcer } from "./announce.tsx";
 import { ProjectIssues } from "./IssueList.tsx";
 import { ProjectMenu, ViewHead } from "./ProjectHeader.tsx";
 import { Labels, WorkspaceIssues } from "./WorkspaceIssues.tsx";
@@ -784,7 +783,6 @@ function Main({ workspace, notice, onWhole }: { workspace: Workspace; notice: Re
       {issues.map((item) => <PageRoute key={item.issue} value={item === live ? undefined : item}><OwnScope>
         <IssueView reference={item.issue ?? ""} place={issuePlace} shown={item === route} first={!whole} onReady={show} onDrawn={drawn} />
       </OwnScope></PageRoute>)}
-      <Announcer />
     </main>
   </div>;
 }

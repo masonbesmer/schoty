@@ -37,7 +37,7 @@ test("A15-19, A08-3: focus stays on the file field and Preview; the same file pr
   const file = region.getByLabel("CSV file");
   await file.focus();
   await file.setInputFiles({ name: "same.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
-  await expect(region.getByLabel("Import column Title as")).toHaveValue("title");
+  await expect(region.getByRole("combobox", { name: "Import column Title as" })).toHaveAttribute("data-value", "title");
   await expect(file).toBeFocused();
   const preview = region.getByRole("button", { name: "Preview" });
   await preview.focus();

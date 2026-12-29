@@ -110,6 +110,9 @@ test("P06-012: a drag shows where the card will land, and it lands there", async
   await expect(page.locator(".board")).toHaveAttribute("aria-busy", "false");
   await drag(page, card(page, b), lane(page, "To do"), .9);
   await expect.poll(async () => (await inLane(page, "To do")).length).toBe(4);
+  // A move stands in its new place at once (Doherty threshold), before it is saved: the next tests start from the saved board.
+  await expect(page.locator(".board")).toHaveAttribute("aria-busy", "false");
+  await expect.poll(async () => (await call<Issue>(page, "GET", `${ws}/issues/${b?.id ?? ""}`)).status).toBe("todo");
 });
 
 test("P06-001: dragging within a column of a sorted or filtered board changes nothing", async ({ page }) => {

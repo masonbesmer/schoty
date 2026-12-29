@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, choose, login, searchSelect } from "./helpers.ts";
 
 // Setup, account and administration proposals from the 2026-12-14 QA run (batch P2): reset links and invitations on
 // /admin, the authenticator QR code, signing out other sessions, grant roles in place, who deleted a workspace and typing
@@ -103,18 +103,18 @@ test("A03-10: a grant's role changes in place from the project's access grants",
     { slug: `grants-${run}`, key: `G${run.toUpperCase()}`, name: `Grants ${run}`, visibility: "private" }, {}, 201);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project.id}`);
   const grants = page.locator("section[aria-labelledby=grants-title]");
-  await grants.getByLabel("Grant access to").selectOption({ label: person.name });
+  await choose(grants, "Grant access to", person.name);
   // The project roles stand side by side (Laws of UX: choice overload); each card is a radio.
   await grants.locator("input[type=radio][name=role][value=viewer]").check();
   await grants.getByRole("button", { name: "Grant" }).click();
-  const role = grants.getByLabel(`Project role for ${person.name}`);
-  await expect(role).toHaveValue("viewer");
-  await role.selectOption("contributor");
-  await expect(role).toHaveValue("contributor");
+  const role = searchSelect(grants, `Project role for ${person.name}`);
+  await expect(role).toHaveAttribute("data-value", "viewer");
+  await choose(grants, `Project role for ${person.name}`, "Contributor");
+  await expect(role).toHaveAttribute("data-value", "contributor");
   // A lower role asks first.
-  await role.selectOption("viewer");
+  await choose(grants, `Project role for ${person.name}`, "Viewer");
   await page.getByRole("dialog", { name: `Change ${person.name}’s role on Grants ${run} to Viewer?` }).getByRole("button", { name: "Change to Viewer" }).click();
-  await expect(role).toHaveValue("viewer");
+  await expect(role).toHaveAttribute("data-value", "viewer");
   const listed = await call<{ items: { userId: string; role: string }[] }>(page, "GET", `/workspaces/${workspace}/projects/${project.id}/grants`);
   expect(listed.items.filter((item) => item.userId === person.id).map((item) => item.role)).toEqual(["viewer"]);
 });

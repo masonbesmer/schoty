@@ -92,7 +92,7 @@ test("P14-002: View settings and Edit columns do not undo someone else's change"
   expect((await views()).find((item) => item.id === view.id)?.name).toBe(`Theirs ${run}`);
   await dialog.getByRole("button", { name: "Discard my edits and load it" }).click();
   await expect(dialog.getByLabel("View name")).toHaveValue(`Theirs ${run}`);
-  await expect(dialog.getByLabel("Board background")).toHaveValue("sage");
+  await expect(dialog.getByRole("combobox", { name: "Board background" })).toHaveAttribute("data-value", "sage");
   await dialog.getByLabel("View name").fill(`Mine ${run}`);
   await call(mate, "PUT", `${ws}/views/${view.id}`, { name: "Theirs again", scope: view.scope, scopeId: id, query: view.query, display: view.display }, at(renamed.version));
   await dialog.getByRole("button", { name: "Save view" }).click();

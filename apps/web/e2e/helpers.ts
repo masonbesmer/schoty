@@ -194,3 +194,15 @@ export async function allPages<T>(page: Page, path: string): Promise<T[]> {
   } while (cursor);
   return items;
 }
+
+/**
+ * Picks `option` in the searchable select named `label` inside `scope` (ux/SearchSelect: a combobox button that opens a listbox
+ * of the same name). It stands in for `selectOption` on what used to be a native select.
+ */
+export async function choose(scope: Locator | Page, label: string, option: string | RegExp) {
+  await scope.getByRole("combobox", { name: label, exact: true }).click();
+  await scope.getByRole("listbox", { name: label, exact: true }).getByRole("option", { name: option, exact: typeof option === "string" }).click();
+}
+
+/** The closed searchable select named `label` inside `scope`; its `data-value` is the value a native select would have. */
+export const searchSelect = (scope: Locator | Page, label: string) => scope.getByRole("combobox", { name: label, exact: true });

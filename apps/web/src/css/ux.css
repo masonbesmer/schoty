@@ -173,7 +173,9 @@ button[aria-busy="true"]:not(.ux-button, .insert-button)::before { content: ""; 
 /* The recommended item of a menu says so in words. */
 .menu [data-recommended]::after { content: "Recommended"; margin-inline-start: auto; padding-inline-start: var(--space-4); color: var(--muted); font-size: var(--text-xs); font-weight: 500; }
 
-/* The recommended row of a select popup or picker: a quiet tag after its name. */
+/* The recommended row of a select popup or picker: a quiet tag after its name. The word is drawn here, not written in the row,
+   so the row's name and text stay its label; screen readers hear it as the row's description ("To do, Recommended"). */
+.select-tag::before { content: attr(data-tag); }
 .select-tag { flex: none; margin-inline-start: var(--space-2); padding: 0 calc(6 * var(--px)); border-radius: var(--radius-sm); background: var(--accent-subtle); color: var(--accent-text);
   font-size: var(--text-xs); font-weight: 500; line-height: 1.6; }
 .picker-options li .select-tag { margin-inline-start: auto; }

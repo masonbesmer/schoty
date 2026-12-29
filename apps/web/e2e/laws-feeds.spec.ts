@@ -168,8 +168,9 @@ test("the inbox marks read at once and can undo it, by button and by keyboard (D
   await expect(row).toHaveCount(0);
   await page.keyboard.press("Control+z");
   await expect(row).toHaveCount(1, { timeout: 15_000 });
-  // J goes to the first row from anywhere on the page that is not a field.
-  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
+  // J goes to the first row from anywhere on the page that is not a field. (A press on the page's heading: after E, focus
+  // went on to the next row and is kept there for a moment, so a blur alone would be put back; a press is the person moving on.)
+  await page.getByRole("heading", { level: 1, name: "Inbox" }).click();
   await page.keyboard.press("j");
   await expect(page.locator(".inbox .feed-row").first().locator(".feed-title")).toBeFocused();
 });

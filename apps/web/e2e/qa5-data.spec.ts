@@ -86,7 +86,7 @@ test("Import CSV: a file that cannot work is refused before the preview, in word
   // Postel's law: a semicolon-separated file (Excel's "CSV" in many locales) is read, and says how.
   await input.setInputFiles(file("x.csv", "Title;Priority\nOne;high\n"));
   await expect(page.getByText(/Read as semicolon-separated/u)).toBeVisible();
-  await expect(page.getByLabel("Import column Priority as")).toHaveValue("priority");
+  await expect(page.getByRole("combobox", { name: "Import column Priority as" })).toHaveAttribute("data-value", "priority");
   await expect(preview).toBeEnabled();
   await refused("Title,Title\nOne,Two\n", /2 columns named “Title”/u);
   // What only the server sees is in words too.

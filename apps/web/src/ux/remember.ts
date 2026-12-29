@@ -65,13 +65,13 @@ export const withRecent = (ids: readonly string[], id: string, max = 5) => [id, 
  */
 export function useRecent(key: string, max = 5): [string[], (id: string) => void, () => void] {
   const [ids, setIds] = useState(() => recentIds(key));
+  // Written at once, not in a state updater: the picker or palette that calls this usually closes in the same moment, and
+  // React drops the updates of a component that is gone, so what was picked would never be remembered.
   const add = useCallback((id: string) => {
-    setIds((now) => {
-      const next = withRecent(now, id, max);
-      writePreference(key, JSON.stringify(next));
-      return next;
-    });
-  }, [key, max]);
+    const next = withRecent(ids, id, max);
+    writePreference(key, JSON.stringify(next));
+    setIds(next);
+  }, [ids, key, max]);
   const clear = useCallback(() => { writePreference(key, undefined); setIds([]); }, [key]);
   return [ids, add, clear];
 }
