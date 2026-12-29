@@ -169,7 +169,6 @@ Each is listed under its law in `docs/ux-laws.md`.
   workspace member to guest or a demotion that revokes invitations they sent (other demotions happen at once with Undo).
 - **Spacing** (Aesthetic-usability, Proximity): values equal to a token step were swapped for it; raw values on a 4px grid remain in
   area CSS outside settings (417 of 919 spacing declarations in `css/*.css`), and `styles.css` was not swept.
-- **Page forms off `FormActions`** (Jakob): some may still put the action before Cancel.
 
 ## Not done because the server lacks it
 

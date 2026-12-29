@@ -112,8 +112,9 @@ People expect a product to work like the others they already use.
   menu lists every key"; laws-settings "sign-in: the conventions people know", "settings: … and old addresses"; laws-issue (Cancel beside
   the primary in New issue).
 - **Known limits.** In the comment box Enter still sends and Shift+Enter breaks the line (kept from ADR 0086; Ctrl/⌘ Enter sends too),
-  while other multi-line fields use Ctrl/⌘ Enter. Page forms that do not use `FormActions` may still put the action first at the left
-  (ADR 0196 §3); conflict notices, the bulk bar and the forms on `FormActions` use the dialog order.
+  while other multi-line fields use Ctrl/⌘ Enter. Page forms off `FormActions` that end with a way out put it first and
+  the action last, as dialogs do (consent in `Auth.tsx`, plugin install, the editor's link field, a reply's Cancel, New issue, a
+  transition's Back); this was checked by the buttons' words (Cancel, Back), so a form whose way out is worded otherwise may still differ.
 
 ### 6. Miller's law
 Working memory holds about 7 (±2) items; chunk content, and do not use the number to cap what people need.
