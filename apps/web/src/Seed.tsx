@@ -12,6 +12,7 @@ import { Button, buttonClass } from "./ux/Button.tsx";
 import { Notice } from "./ux/Notice.tsx";
 import { ProgressBar, Steps } from "./ux/Progress.tsx";
 import { SuccessState } from "./ux/Result.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
 
 type Workspace = { id: string; name: string };
 type Project = { key: string; name: string };
@@ -115,10 +116,10 @@ export function Seed() {
       });
     }}>
       <fieldset disabled={running}>
-        <label className="field"><span>Workspace</span><select value={workspace} required onChange={(event) => { setProjects([]); setWorkspace(event.target.value); }}>
-          {workspaces.length > 1 && <option value="" disabled>Choose a workspace…</option>}
-          {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label>
+        {/* The person's workspaces are data, possibly many: a searchable choice (choice overload). Nothing is chosen for them when
+            there is a choice, since a run writes up to 96 issues. */}
+        <SearchSelect label="Workspace" name="workspace" required value={workspace} placeholder="Choose a workspace…"
+          options={workspaces.map((item) => ({ value: item.id, label: item.name }))} onChange={(id) => { setProjects([]); setWorkspace(id); }} />
         {demos > 0 && <p className="hint">This workspace already has {demos === 1 ? "a demo project" : `${String(demos)} demo projects`}; a run adds another one.</p>}
         <label className="field"><span>Project name</span><input value={name} maxLength={200} onChange={(event) => { setOwnName(event.target.value || undefined); }} /></label>
         {/* Typed in any case and with spaces or dashes, the key is taken as it must be (Postel's law). */}
@@ -134,7 +135,8 @@ export function Seed() {
         <FormError />
       </fieldset>
       <div className="actions">
-        <Button type="submit" busy={running} busyLabel="Creating…">Create demo data</Button>
+        {/* Once a run has ended, opening its project is the one filled next step (Von Restorff); another run stays a press away. */}
+        <Button type="submit" variant={done ? "secondary" : "primary"} busy={running} busyLabel="Creating…">{done ? "Create more demo data" : "Create demo data"}</Button>
         {running && <Button variant="secondary" onClick={() => { stop.current = true; }}>Stop</Button>}
       </div>
     </Form>}

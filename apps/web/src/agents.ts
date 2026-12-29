@@ -199,6 +199,10 @@ export function repeatsCall(a: Approval): boolean {
  */
 export const waitsForPerson = (run: Pick<AgentRun, "state">): boolean => run.state === "queued" || run.state === "waiting_approval";
 
+/** The choice a picker starts on (Parkinson's law): the newest one used here that is still offered, else the first offered, else none. */
+export const prefilled = (recent: readonly string[], offered: readonly { id: string }[]): string =>
+  recent.find((id) => offered.some((item) => item.id === id)) ?? offered[0]?.id ?? "";
+
 /** Runs that wait for a person first, the rest in the order given (newest first, as listed). */
 export const waitingFirst = <T extends Pick<AgentRun, "state">>(runs: readonly T[]): T[] =>
   [...runs.filter(waitsForPerson), ...runs.filter((run) => !waitsForPerson(run))];

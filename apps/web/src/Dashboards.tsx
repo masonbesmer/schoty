@@ -26,7 +26,7 @@ import { EmptyState } from "./EmptyState.tsx";
 import { useLookups } from "./settled.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { PageLoading } from "./loading.tsx";
-import { SkeletonList } from "./ux/index.ts";
+import { FieldGroup, FormActions, SearchSelect, SkeletonList, fill } from "./ux/index.ts";
 
 /** Rows a widget's placeholder draws at most (Miller's law). */
 const CHUNK = 7;
@@ -74,9 +74,9 @@ function ScopeFields({ scope, project, onScope, onProject }: {
     }}>
       {allowed.map((item) => <option key={item} value={item}>{scopeLabel[item]}</option>)}
     </select></label>
-    {scope === "project" && <label className="field"><span>Project</span><select value={project} onChange={(event) => { onProject(event.target.value); }}>
-      {projects.filter((p) => p.id === project || managed.includes(p)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-    </select></label>}
+    {/* The projects are data, possibly many: a searchable choice, the ones chosen lately first (choice overload). */}
+    {scope === "project" && <SearchSelect label="Project" value={project} onChange={onProject} placeholder="Choose a project" recentKey="recent:dashboard-project"
+      options={projects.filter((p) => p.id === project || managed.includes(p)).map((p) => ({ value: p.id, label: p.name }))} />}
   </>;
 }
 
@@ -102,7 +102,10 @@ function DashboardList() {
     <ViewHead top title={<h1 className="view-project">Dashboards</h1>} />
     {list.error && <LoadFailed what="The dashboards" error={list.error} busy={list.isFetching} onRetry={list.refetch} />}
     {!shown && !list.error && <SkeletonList rows={4} label="Loading dashboards…" />}
-    {shown?.length === 0 && <EmptyState icon="dashboards" title="No dashboards yet.">A dashboard shows lists, counts and dates from your saved views on one page. Name one below to start; it opens with a recommended set of widgets you can change.</EmptyState>}
+    {/* What a dashboard is, and the one way to start it, right here (paradox of the active user, Flow). */}
+    {shown?.length === 0 && <EmptyState icon="dashboards" title="No dashboards yet."
+      action={<button type="button" className="secondary" onClick={() => { const field = document.getElementById("new-dashboard-name"); field?.scrollIntoView({ block: "center" }); field?.focus(); }}>Name your first dashboard</button>}>
+      A dashboard shows lists, counts and dates from your saved views on one page. It opens with a recommended set of widgets you can change.</EmptyState>}
     {shown && shown.length > 0 && <ul className="records" aria-label="Dashboards">{shown.map((d) => <li key={d.id}>
       <a href={href({ workspace, page: "dashboards", item: d.id })} onClick={(event) => { follow(event, { workspace, page: "dashboards", item: d.id }); }}>{d.name}</a>
       <span className="muted"> · {d.scope === "project" ? `Everyone in ${projects.find((item) => item.id === d.scopeId)?.name ?? "a project"}` : scopeLabel[d.scope]}
@@ -120,10 +123,10 @@ function DashboardList() {
           focusAfter("dashboard-title");
         });
       }}>
-        <label className="field"><span>Dashboard name</span><input name="name" required maxLength={200} /></label>
+        <label className="field"><span>Dashboard name</span><input id="new-dashboard-name" name="name" required maxLength={200} {...fill.thingName()} /></label>
         <ScopeFields scope={scope} project={project} onScope={setScope} onProject={setProject} />
         <FormError />
-        <button type="submit">Create dashboard</button>
+        <FormActions><button type="submit" className="primary">Create dashboard</button></FormActions>
       </Form>
     </section>}
   </>;
@@ -177,7 +180,7 @@ function DashboardPage({ id }: { id: string }) {
   if (gone) return <>{head("Dashboard")}<Alert>This dashboard is not available.</Alert></>;
   // The header waits for the dashboard, unless the list has already said its name: a name and an Edit button that arrive in a
   // drawn header give it a second line on a phone and push the page down. The widgets then come each in its own frame.
-  const waiting = <PageLoading>Loading dashboard…</PageLoading>;
+  const waiting = <PageLoading shape="grid" rows={4}>Loading dashboard…</PageLoading>;
   // In a box as large as the page with its header, so that the page does not start higher than its loader did.
   const alone = <div className="page-to-come">{waiting}</div>;
   if (!d) return failed ? <>{head("Dashboard")}{failed}</> : listed ? <>{heading(listed)}{waiting}</> : alone;
@@ -450,9 +453,13 @@ function DashboardForm({ dashboard, live, title, onLoad, onDone }: { dashboard: 
       onDone();
     });
   };
+  // Two titled groups (chunking): what the dashboard is and who sees it, then its widgets, each widget a group of its own.
   return <><Form className="dashboard-editor" action={action} submit={() => { save(dashboard.version); }}>
-    <label className="field"><span>Dashboard name</span><input id="dashboard-name" name="name" value={name} onChange={(event) => { setName(event.target.value); }} required maxLength={200} /></label>
-    <ScopeFields scope={scope} project={project} onScope={setScope} onProject={setProject} />
+    <FieldGroup legend="Dashboard">
+      <label className="field"><span>Dashboard name</span><input id="dashboard-name" name="name" value={name} onChange={(event) => { setName(event.target.value); }} required maxLength={200} {...fill.thingName()} /></label>
+      <ScopeFields scope={scope} project={project} onScope={setScope} onProject={setProject} />
+    </FieldGroup>
+    <FieldGroup legend="Widgets">
     <div className="inline-form">
       <label className="field"><span>New widget</span><select value={kind} aria-describedby="new-widget-hint" onChange={(event) => { setKind(event.target.value as Kind); }}>
         {kindGroups.map((group) => <optgroup key={group.label} label={group.label}>
@@ -482,11 +489,11 @@ function DashboardForm({ dashboard, live, title, onLoad, onDone }: { dashboard: 
       const hidden = views.data !== undefined && !views.data.some((v) => v.id === w.viewId);
       return <fieldset key={at} className="widget-settings">
         <legend>Widget {n}: {kindLabel[w.kind]}</legend>
-        {w.kind !== "my_work" && <label className="field"><span>Saved view</span><select value={w.viewId ?? ""} onChange={(event) => { set(at, { viewId: event.target.value }); }} required>
-          {!views.data ? <option value={w.viewId ?? ""}>Loading views…</option> : !w.viewId ? <option value="">Choose a view…</option> : hidden && <option value={w.viewId}>A view you can’t see (kept)</option>}
-          {viewGroups(views.data ?? [], projects).map((group) => <optgroup key={group.name} label={group.name}>
-            {group.views.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</optgroup>)}
-        </select></label>}
+        {/* Every saved view the person can see: a searchable choice in the views' groups, the ones used lately first (choice overload). */}
+        {w.kind !== "my_work" && <SearchSelect label="Saved view" name={`widget-${n}-view`} required value={w.viewId ?? ""} disabled={!views.data}
+          placeholder={views.data ? "Choose a view…" : "Loading views…"} recentKey="recent:dashboard-view" onChange={(value) => { set(at, { viewId: value }); }}
+          options={[...hidden && w.viewId ? [{ value: w.viewId, label: "A view you can’t see (kept)" }] : [],
+            ...viewGroups(views.data ?? [], projects).flatMap((group) => group.views.map((v) => ({ value: v.id, label: v.label, group: group.name })))]} />}
         {narrowerThan(views.data?.find((v) => v.id === w.viewId), scope, project) && <p className="notice" role="note">Not everyone who sees this dashboard can see this view.
           The others read “You don’t have access to this widget’s view.” Choose a view shared as widely, or share this one.</p>}
         {w.kind === "view_list" && <label className="field"><span>Issues shown</span>
@@ -514,13 +521,13 @@ function DashboardForm({ dashboard, live, title, onLoad, onDone }: { dashboard: 
         </div>
       </fieldset>;
     })}
+    </FieldGroup>
     {theirs && <Conflict what="This dashboard" onOverwrite={() => { setTheirs(undefined); save(theirs.version); }} onLoad={() => { onLoad(theirs); void refresh(); }} />}
     <FormError />
-    <div className="actions dashboard-actions">
-      <button type="button" className="quiet danger" onClick={() => { setDeleting(true); }}>Delete dashboard</button>
-      <button type="button" className="secondary" onClick={onDone}>Cancel</button>
-      <button type="submit" disabled={theirs !== undefined}>Save dashboard</button>
-    </div>
+    {/* The footer every form has (Jakob's law): Delete apart at the start, then Cancel, then Save, the one primary, at the end. */}
+    <FormActions onCancel={onDone} apart={<button type="button" className="quiet danger" onClick={() => { setDeleting(true); }}>Delete dashboard</button>}>
+      <button type="submit" className="primary" disabled={theirs !== undefined}>Save dashboard</button>
+    </FormActions>
   </Form>
     {deleting && <DeleteDashboard dashboard={live} onClose={() => { setDeleting(false); }} onDeleted={() => { deleted.current = true; }} />}</>;
 }

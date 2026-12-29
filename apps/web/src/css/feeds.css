@@ -13,18 +13,27 @@
 .feed-page .plan-summary .attention strong { color: inherit; }
 
 /* Tools: compact labelled selects and a two-way switch, on one line where they fit. */
-.feed-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0; }
+.feed-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-inline) var(--space-4); margin: 0; }
 .feed-tools label { display: inline-flex; align-items: center; gap: .5rem; color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
 /* A long name in a list is cut in the closed field, so the row of tools does not grow with it. */
-.feed-tools select { min-inline-size: 7rem; max-inline-size: 12rem; color: var(--ink); }
+.feed-tools :is(select, .search-select) { inline-size: auto; min-inline-size: 7rem; max-inline-size: 12rem; color: var(--ink); }
+/* A filter's label stands on the control's line, in the control's size, centred on it: not a small caption above and to the left
+   (alignment, proximity). The switch, the filters and Mark all read are all one target tall. */
+.feed-tools > :is(label, .search-select-field) { display: inline-flex; flex-direction: row; align-items: center; gap: var(--gap-label); margin: 0;
+  color: var(--muted); font-size: var(--text-base); font-weight: 500; line-height: 1.2; }
+.feed-tools > .search-select-field > .search-select { font-size: var(--text-base); font-weight: 400; }
+.feed-tools > :is(.segmented, label, .search-select-field, button) { min-block-size: var(--target); }
 /* The count keeps its usual room before it is known, so the tools do not move to another line when it arrives. */
 .feed-head > .plan-summary:empty { min-inline-size: min(21rem, 100%); min-block-size: 1lh; }
 /* Narrow: the selects share one row, each under its label, instead of a ragged row each (P28-017). */
 @container (max-width: 45rem) {
   form.feed-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; inline-size: 100%; }
   form.feed-tools label { display: grid; gap: .25rem; }
-  form.feed-tools select { min-inline-size: 0; max-inline-size: none; inline-size: 100%; }
+  form.feed-tools > :is(label, .search-select-field) { display: grid; gap: var(--space-1); font-size: var(--text-sm); line-height: normal; }
+  form.feed-tools :is(select, .search-select) { min-inline-size: 0; max-inline-size: none; inline-size: 100%; }
 }
+/* Under the inbox: the way to what reaches the person, a quiet line. */
+.feed-foot { margin: 0; font-size: var(--text-sm); }
 .segmented { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--lane); }
 .segmented button { min-block-size: calc(var(--target) - 6px); min-inline-size: var(--hit); padding: 0 .75rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font-weight: 500; }
 .segmented button:not(:disabled):hover { filter: none; color: var(--ink); }
@@ -127,7 +136,8 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 @media (prefers-reduced-motion: reduce) { .inbox-group > summary > .icon:first-child { transition: none; } }
 .inbox-group[open] > summary { margin-block-end: .25rem; }
 /* One column for the keys, so every title starts at the same edge; the keys start under the heading's text. */
-.inbox-group ul { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .125rem .75rem; margin: 0; padding: 0; padding-inline-start: calc(14px + .375rem); list-style: none; }
+/* Each issue's link is a whole target, 8px from the next (Fitts's law). */
+.inbox-group ul { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--gap-inline) .75rem; margin: 0; padding: 0; padding-inline-start: calc(14px + .375rem); list-style: none; }
 .inbox-group li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; font-size: var(--text-sm); }
 .inbox-group li .feed-key { white-space: nowrap; }
 .inbox-group li a { min-inline-size: 0; color: var(--ink); }
@@ -140,7 +150,7 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 .feed-group .approval-list { max-inline-size: none; margin: 0; gap: 0; }
 .feed-group .approval-card { padding: 1rem .75rem 1.125rem; border: 0; border-block-end: 1px solid var(--divider); border-radius: 0; background: none; }
 .feed-group .approval-card:last-child { border-block-end: 0; }
-.approval-decide { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; }
+.approval-decide { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gap-inline) var(--space-4); }
 .approval-decide > .field { flex: 1 1 18rem; max-inline-size: 32rem; margin: 0; }
 .approval-decide > :not(.field, .actions) { flex-basis: 100%; }
 .approval-decide > .actions { margin: 0; }
@@ -216,13 +226,28 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 .event-more > summary { cursor: pointer; min-block-size: var(--hit-inline, 24px); }
 .event-more > pre { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--sunken); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* My work: the day's progress under the date; sections of bordered groups, each with its "Show n more". */
-.home-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.home-progress .ux-progress { min-inline-size: min(18rem, 100%); }
+/* My work: the date, then the day at a glance on one line where it fits: the day's progress with its "?" beside its words, and
+   the inbox's count (proximity: one row of what the day holds, starting at the column's edge, not a button floating at the far
+   right). Then sections of bordered groups, each with its "Show n more". */
+.home > .home-summary { display: grid; justify-content: start; gap: var(--space-2); }
+.home-summary > .home-glance { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-inline) var(--gap-group); }
+.home-progress { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); }
+.home-progress .ux-progress { flex-wrap: nowrap; }
+.home-glance > .home-inbox { min-block-size: var(--target); }
+/* The outline of My work while it loads: the day's two lines, then two groups of rows in their frames. */
+.home-skeleton { display: grid; gap: var(--space-4); }
+.home-skeleton > .home-summary { display: grid; gap: var(--space-3); padding-block: var(--space-1); }
+.home-skeleton-head { display: flex; align-items: center; min-block-size: 2.75rem; padding-inline: var(--space-3); border-block-end: 1px solid var(--line); }
+.home-skeleton .home-bucket .ux-skeleton-list > li { padding-inline: var(--space-3); }
+.home-skeleton .home-bucket .ux-skeleton-list > li:last-child { border-block-end: 0; }
 .home-section > .ux-section-body { display: grid; gap: var(--space-4); }
 .home-bucket.active .home-bucket-icon { color: var(--cat-active); }
 .home-more { justify-self: start; margin: var(--space-2) var(--space-3); min-block-size: var(--target); }
-.home-group-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-inline); margin: 0; padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--divider); }
+/* The group's foot is a row of its own across the whole card (common region): its line meets both edges, Show more at the start
+   and Open Approvals at the end. A paragraph's reading measure would stop it short. */
+.home-group-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-inline); inline-size: 100%; max-inline-size: none; box-sizing: border-box;
+  margin: 0; padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--divider); }
+.home-group-foot > .home-more { margin: 0; }
 .home-group-foot > a { display: inline-flex; align-items: center; min-block-size: var(--target); margin-inline-start: auto; }
 .home-bucket > .home-more { display: block; }
 
@@ -238,6 +263,10 @@ a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-off
 .public-title { display: grid; gap: var(--space-2); margin-block-end: var(--space-5); }
 .public-title > h1 { margin: 0; }
 .public-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin: 0; }
+/* The board's outline while it loads: its lanes stay inside the page rather than widening it. */
+.public-skeleton { overflow: hidden; }
+.public-skeleton > .skeleton-board { margin-inline: 0; }
+.public-skeleton .skeleton-column:first-of-type { margin-inline-start: 0; }
 
 /* Live updates: the retry beside "Reconnecting…", a full target in the top bar. */
 .stream-said { display: inline-flex; align-items: center; gap: .4rem; min-inline-size: 0; }

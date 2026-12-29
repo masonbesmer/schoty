@@ -102,7 +102,9 @@ export function SearchSelect({ label, "aria-label": ariaLabel, id, name, value, 
     {label ? <div className="field search-select-field"><span id={`${own}-label`}>{label}</span>{control}</div> : control}
     {name !== undefined && <input type="hidden" name={name} value={value} data-control={buttonId} data-required={required ? (label ?? ariaLabel ?? "an option").toLowerCase() : undefined} />}
     <Popover id={`${own}-pop`} anchor={button} label={label ?? ariaLabel ?? placeholder} className="select-pop search-select-pop" onClosed={() => { setOpen(false); }}>
-      {open && <div className="search-select-body" style={{ inlineSize: `max(calc(234 * var(--px)), ${String(width)}px)` }}>
+      {/* Inside a `<label>` (the README's pattern) a press on a row or the filter would also "click" the labelled button, which
+          opens the popup again right after a pick: the press is the popup's own, so the label's activation is cancelled. */}
+      {open && <div className="search-select-body" style={{ inlineSize: `max(calc(234 * var(--px)), ${String(width)}px)` }} onClick={(event) => { event.preventDefault(); }}>
         <SelectPopup label={label ?? ariaLabel ?? placeholder} items={searchSelectItems(options)} selected={empty ? [] : [value]} recentKey={recentKey} recommended={recommended}
           query={typed} onPick={(picked) => { close(); if (picked !== value) onChange(picked); }} />
       </div>}

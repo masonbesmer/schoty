@@ -80,17 +80,23 @@ test("the navigator is in labelled groups, keeps the rare pages under More, mark
   await expect(filter).toHaveValue("");
   await expect(nav().getByRole("button", { name: /^Pages of /u }).nth(1)).toBeVisible();
 
-  // "+", a project's "…" and New issue's caret are 32px targets, not 24px drawings.
-  for (const target of [nav().getByRole("link", { name: "New project" }), nav().getByRole("button", { name: `Actions for project Laws ${run}` }),
-    nav().getByRole("button", { name: "More create actions" })]) {
+  // "+" and a project's "…" are 32px targets, not 24px drawings, at least 8px from the toggle beside them. New project is that "+"
+  // alone: New issue has no caret with a menu of one item (Occam's razor).
+  const plus = nav().getByRole("link", { name: "New project" });
+  for (const target of [plus, nav().getByRole("button", { name: `Actions for project Laws ${run}` })]) {
     const box = await target.boundingBox();
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(32);
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(32);
   }
+  const toggle = await nav().getByRole("button", { name: "Your projects" }).boundingBox();
+  expect(((await plus.boundingBox())?.x ?? 0) - ((toggle?.x ?? 0) + (toggle?.width ?? 0))).toBeGreaterThanOrEqual(7.5);
+  await expect(nav().getByRole("button", { name: "More create actions" })).toHaveCount(0);
 });
 
 test("the palette sets the best match apart, forgives a slip and an issue key's form, and lists recent commands first", async () => {
   await open("&page=home");
+  // The shell listens for the key once it is drawn: a key pressed while the page still loads went nowhere, and the palette never came.
+  await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   await palette().fill("inbx");
   const best = page.getByRole("listbox", { name: "Commands" }).getByRole("group", { name: "Best match" }).getByRole("option");

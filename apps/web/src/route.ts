@@ -64,6 +64,12 @@ export function pageOf({ workspace, project, view, q, trash, csv, settings, item
 }
 
 /**
+ * The pages a visit starts on: My work and the workspace's landing page (Projects, or the first run). A notice about the workspace
+ * stands on these, not over every page (selective attention: a strip on every page is learnt to skip).
+ */
+export const startsDay = (route: Route) => route.page === "home" || (!route.page && !route.project && !route.view && !route.settings && !route.q);
+
+/**
  * With `replace`, the change takes no history entry (filter edits). A new entry remembers the page it was
  * opened from, so closing an issue can go back to that entry instead of adding another.
  */

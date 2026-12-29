@@ -12,7 +12,7 @@ import { approvalExpiry, askLabel, byExpiry, useIssuesAwaitingApproval, usePendi
 import { WarningIcon } from "./icons/approvals.tsx";
 import { busy } from "./shortcuts.tsx";
 import { InfoTip } from "./Tip.tsx";
-import { Marker, Progress, Section, SkeletonList, SuccessState, flashChanged } from "./ux/index.ts";
+import { Marker, Progress, SearchSelect, Section, SkeletonList, SuccessState, flashChanged } from "./ux/index.ts";
 import { announce } from "./announce.tsx";
 import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
@@ -74,6 +74,23 @@ function Bucket({ title, kind, issues }: { title: string; kind: BucketKind; issu
   </section>;
 }
 
+const line = (inlineSize: string, kind?: string) => <span className={kind ? `skeleton-line ${kind}` : "skeleton-line"} style={{ inlineSize }} />;
+
+/**
+ * My work while its five reads come (Doherty threshold): the outline of the page that comes, the day's line and two bordered
+ * groups of two-line rows where the first groups will stand, instead of a page spinner; nothing jumps when they land.
+ */
+function HomeSkeleton() {
+  return <div className="ux-skeleton home-skeleton">
+    <Loading className="visually-hidden">Loading your work…</Loading>
+    <div className="home-summary" aria-hidden="true">{line("14rem", "head")}{line("min(24rem, 100%)", "sub")}</div>
+    {[3, 4].map((rows) => <div key={rows} className="home-bucket" aria-hidden="true">
+      <div className="home-skeleton-head">{line("8rem")}</div>
+      <SkeletonList rows={rows} tall label="" />
+    </div>)}
+  </div>;
+}
+
 /** The person's issues that entered Done in the last day, counted for the day's progress (goal-gradient effect). */
 function useFinishedToday() {
   const { workspace } = useScope();
@@ -117,7 +134,7 @@ export function Home() {
   // count are waited for too (they fail quietly: the Approvals page says why), so the first section does not grow after drawing.
   const { settled, missing } = useNamesSettled(d && [...issues, ...d.createdByMe].map((issue) => issue.projectId));
   const asking = requests.isPending || toApprove.isPending || finished.isPending;
-  if (!d || !settled || asking) return <div className="home page-column">{failed ?? <PageLoading>Loading your work…</PageLoading>}</div>;
+  if (!d || !settled || asking) return <div className="home page-column">{failed ?? <HomeSkeleton />}</div>;
   const category = (issue: Issue) => workflowStatus(types[projectIds.indexOf(issue.projectId)]?.data, issue)?.category;
   const buckets = workBuckets(d, (issue) => category(issue) === "active");
   const asks = byExpiry((requests.data ?? []).filter((a) => !approvalExpiry(a.expiresAt, now).expired), requests.dataUpdatedAt);
@@ -140,16 +157,18 @@ export function Home() {
     <h2 className="visually-hidden">Your work</h2>
     {failed}
     <NamesMissing missing={missing} />
+    {/* The day at a glance, in one place (proximity): the date, then the day's progress with its explanation beside its words,
+        and what waits in the inbox, on one line where they fit. */}
     <div className="home-summary">
-      <div>
-        <p className="home-today">{formatDay(d.today, { weekday: "long", month: "long", day: "numeric" })}</p>
+      <p className="home-today">{formatDay(d.today, { weekday: "long", month: "long", day: "numeric" })}</p>
+      <div className="home-glance">
         {day > 0 && finished.data !== undefined && <div className="home-progress">
           <Progress done={done} total={day} label="Today" unit="done" />
-          <InfoTip text="Issues assigned to you that you finished in the last day, of those plus the ones still due today or overdue." />
+          <InfoTip label="About today’s progress" text="Issues assigned to you that you finished in the last day, of those plus the ones still due today or overdue." />
         </div>}
+        <a className="home-inbox" href={href(inbox)} onClick={(event) => { follow(event, inbox); }}>
+          <NavIcon name="inbox" /><span><strong>{d.unreadNotifications}</strong> unread in your inbox</span></a>
       </div>
-      <a className="home-inbox" href={href(inbox)} onClick={(event) => { follow(event, inbox); }}>
-        <NavIcon name="inbox" /><span><strong>{d.unreadNotifications}</strong> unread in your inbox</span></a>
     </div>
     {!assigned && decisions === 0 ? (projects.length === 0 ? <NoProjects /> : <EmptyState icon="my-work" title="No open issues are assigned to you."
       action={<a className="button secondary" href={href(all)} onClick={(event) => { follow(event, all); }}>Browse all issues</a>}>
@@ -220,8 +239,8 @@ export function NotificationSettings() {
   const rules = useRules();
   const prefs = usePreferences();
   // Once: a panel that failed and is asked for again waits in its own place, beside the one that arrived.
-  if (!rules.query.isFetched || !prefs.query.isFetched) return <PageLoading>Loading notification settings…</PageLoading>;
-  return <><ProjectLevels /><Preferences page /></>;
+  if (!rules.query.isFetched || !prefs.query.isFetched) return <PageLoading shape="table" rows={6}>Loading notification settings…</PageLoading>;
+  return <><ProjectLevels /><Preferences /></>;
 }
 
 function usePreferences() {
@@ -232,10 +251,10 @@ function usePreferences() {
 }
 
 /**
- * Which notifications reach the person where: folded under the Inbox, or (`page`) a section of Settings › Notifications. Its
- * frame is drawn at once; what it waits for, or could not read, shows inside it.
+ * Which notifications reach the person where: a section of Settings › Notifications (the Inbox links to it rather than mixing
+ * settings into the triage page: cognitive load). Its frame is drawn at once; what it waits for, or could not read, shows inside it.
  */
-function Preferences({ page = false }: { page?: boolean }) {
+function Preferences() {
   const { workspace } = useScope();
   const key = useKey();
   const { read, query: prefs } = usePreferences();
@@ -251,7 +270,7 @@ function Preferences({ page = false }: { page?: boolean }) {
   };
   const settings = <>
     {prefs.error && <LoadFailed inline what="Notification settings" error={prefs.error} busy={prefs.isFetching} onRetry={prefs.refetch} />}
-    {prefs.isPending && (page ? <PageLoading>Loading notification settings…</PageLoading> : <Loading>Loading notification settings…</Loading>)}
+    {prefs.isPending && <Loading shape="table" rows={9}>Loading notification settings…</Loading>}
     {prefs.data && <>
       {!prefs.data.emailAvailable && <p className="muted">This server does not send email; email settings take effect once an administrator configures it.</p>}
       {push && <p className="muted">Push goes to the Schoty iOS app on devices where you allowed notifications. A kind is pushed only while “In Schoty” is also on for it.</p>}
@@ -264,8 +283,7 @@ function Preferences({ page = false }: { page?: boolean }) {
         </tr>)}</tbody></table></InstantTable>
     </>}
   </>;
-  return page ? <section className="panel" aria-labelledby="channels-title"><h2 id="channels-title">Notification channels</h2>{settings}</section>
-    : <details className="panel folded"><summary><NavIcon name="expand" />Notification settings</summary>{settings}</details>;
+  return <section className="panel" aria-labelledby="channels-title"><h2 id="channels-title">Notification channels</h2>{settings}</section>;
 }
 
 /**
@@ -353,7 +371,7 @@ function ProjectLevels() {
     <p className="muted">Participating: issues you created, are assigned to, are mentioned on or watch. All activity: also every new issue, comment and status change
       in the project. Mute: only mentions, assignments and agent approval requests.</p>
     {rules.error && <LoadFailed inline what="Project notifications" error={rules.error} busy={rules.isFetching} onRetry={rules.refetch} />}
-    {rules.isPending && <PageLoading>Loading project notifications…</PageLoading>}
+    {rules.isPending && <Loading shape="table" rows={Math.min(Math.max(projects.length, 1), 7)}>Loading project notifications…</Loading>}
     {rules.data && (projects.length === 0 ? <p>No projects are available to this account.</p> :
       <InstantTable label="Projects and levels" refused={saves.refused}><table className="issues levels"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
         <tbody>{projects.map((project) => <tr key={project.id}>
@@ -379,6 +397,9 @@ const kindGroups: { label: string; kinds: Kind[] }[] = [
   { label: "For you", kinds: ["mentioned", "assigned", "approval"] },
   { label: "Updates", kinds: ["commented", "status_changed", "agent", "approved", "created", "automation"] },
 ];
+
+/** The kind a filter value names, or "" (every kind). */
+const kindOf = (value: string): Kind | "" => (Object.keys(kindLabel) as Kind[]).find((item) => item === value) ?? "";
 
 /** The rows the inbox's keys move between, and what takes focus in each. */
 const ROWS = ".inbox .feed-row";
@@ -424,6 +445,7 @@ export function Inbox() {
   // Unread mode lists only unread rows, so its For you group can say how many are unread; All mixes in read ones (P04-016).
   const mine = unreadOnly && !kind ? items.filter((n) => forYou.has(n.kind)).length : 0;
   const refresh = () => client.invalidateQueries({ queryKey: key("notifications") });
+  const settings = { workspace, settings: "notifications" };
 
   // What arrived since the list was last drawn (another person's mention, a run's report) is cued, one row at a time, and said.
   const filter = `${String(unreadOnly)} ${kind}`;
@@ -511,17 +533,25 @@ export function Inbox() {
     event.preventDefault();
   };
   // From anywhere on the page that is not a field, J goes to the first row (Jakob's law: the keys of mail clients).
+  // Heard first (capture), before the shell's own keys, which treat a letter typed soon after another (E, then Ctrl Z) as more
+  // typing, and so with nothing focused (the page's body) J still reaches the list. A field, an open dialog, menu or popover
+  // (a picker's list takes letters) keeps the key; a toast or tooltip does not.
   useEffect(() => {
     const keys = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || busy(event.target)) return;
-      if (event.key.toLowerCase() !== "j" || (event.target instanceof Element && event.target.closest(ROWS))) return;
-      const first = document.querySelector<HTMLElement>(`${ROWS} > .feed-main > a.feed-title, ${ROWS} > .feed-main > summary.feed-title`);
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing || event.key.toLowerCase() !== "j") return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest(`${ROWS}, [popover], dialog, input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox']`)
+        || document.querySelector("dialog[open], [role='menu']")) return;
+      const first = [...document.querySelectorAll<HTMLElement>(`${ROWS} > .feed-main > a.feed-title, ${ROWS} > .feed-main > summary.feed-title`)]
+        .find((title) => title.checkVisibility());
       if (!first) return;
       event.preventDefault();
+      event.stopPropagation();
       first.focus();
+      first.closest(ROWS)?.scrollIntoView({ block: "nearest" });
     };
-    addEventListener("keydown", keys);
-    return () => { removeEventListener("keydown", keys); };
+    addEventListener("keydown", keys, true);
+    return () => { removeEventListener("keydown", keys, true); };
   }, []);
 
   const markAll = () => void action.run(async () => {
@@ -542,10 +572,9 @@ export function Inbox() {
           <button type="button" aria-pressed={unreadOnly} onClick={() => { setUnreadOnly(true); }}>Unread</button>
           <button type="button" aria-pressed={!unreadOnly} onClick={() => { setUnreadOnly(false); }}>All</button>
         </div>
-        <label><span>Kind</span><select value={kind} onChange={(e) => { setKind(e.target.value as Kind | ""); }}>
-          <option value="">All</option>{kindGroups.map((group) => <optgroup key={group.label} label={group.label}>
-            {group.kinds.map((k) => <option key={k} value={k}>{kindLabel[k]}</option>)}</optgroup>)}
-        </select></label>
+        {/* Ten kinds: a searchable choice in the two groups the list has, its label on the same line as the other tools (choice overload). */}
+        <SearchSelect label="Kind" value={kind} recommended="" onChange={(value) => { setKind(kindOf(value)); }}
+          options={[{ value: "", label: "All" }, ...kindGroups.flatMap((group) => group.kinds.map((k) => ({ value: k, label: kindLabel[k], group: group.label })))]} />
         <button className="secondary" disabled={action.busy || unreadShown === 0} onClick={markAll}>Mark all read<span className="visually-hidden">{kind && ` in ${kindLabel[kind]}`}</span></button>
         <InfoTip label="Inbox keys" text="J and K move between notifications, E marks the focused one read or unread, Enter opens its issue. Undo with Ctrl or ⌘ Z while the message shows." />
       </div>
@@ -604,8 +633,9 @@ export function Inbox() {
     })}</div>}
     <LoadMore className="secondary feed-more" query={list} rows=".inbox .feed-row > a, .inbox .feed-main > a, .inbox .feed-main > summary" />
     </Stays>
-    {/* With the list, not before it: one loader fills the page, and the panel does not move when the rows arrive. Hidden, not
-        gone, while another filter's list loads: it stays open. */}
-    <div hidden={list.isPending}><Preferences /></div>
+    {/* What reaches the person, and where, is a setting: one link to it under the list, not the settings table on the triage page
+        (cognitive load). With the list, not before it, so it does not move when the rows arrive. */}
+    {!list.isPending && <p className="feed-foot muted">Choose which notifications reach you, in Schoty and by email, in{" "}
+      <a href={href(settings)} onClick={(event) => { follow(event, settings); }}>Settings › Notifications</a>.</p>}
   </div>;
 }

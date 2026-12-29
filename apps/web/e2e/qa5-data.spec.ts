@@ -246,11 +246,13 @@ test("Demo data: signing in leads back to /seed, and the workspace is the person
 
 test("Demo data: refused and lost steps are told, and the project is always linked", async () => {
   await openSeed(page);
-  const mine = (await call<{ items: { role: string }[] }>("GET", "/workspaces")).items.filter((item) => item.role === "owner" || item.role === "admin");
+  const mine = (await call<{ items: { id: string; name: string; role: string }[] }>("GET", "/workspaces")).items.filter((item) => item.role === "owner" || item.role === "admin");
   await page.goto("/seed");
-  const picker = page.getByLabel("Workspace");
-  if (mine.length > 1) await expect(picker).toHaveValue("");
-  await picker.selectOption(workspace);
+  // A searchable choice (choice overload) that starts on nothing when there is a choice.
+  const picker = page.getByRole("combobox", { name: "Workspace" });
+  if (mine.length > 1) await expect(picker).toHaveText("Choose a workspace…");
+  await picker.click();
+  await page.getByRole("option", { name: mine.find((item) => item.id === workspace)?.name ?? "", exact: true }).click();
   const key = `S${run}`.toUpperCase();
   await page.getByLabel("Project key").fill(key);
   // The name follows the key, so that demo projects can be told apart.

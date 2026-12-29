@@ -23,7 +23,7 @@ import { TableScroll } from "./Table.tsx";
 import { cut, tip } from "./tooltip.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { LoadMore } from "./LoadMore.tsx";
-import { ErrorState, Marker, Progress, SkeletonList, SkeletonText, SuccessState, flashChanged, useFlashOnChange } from "./ux/index.ts";
+import { ErrorState, Marker, Progress, SearchSelect, SkeletonList, SkeletonText, SuccessState, flashChanged, useFlashOnChange } from "./ux/index.ts";
 
 /** A stage's place on the timeline: done, at work and failed are drawn apart by shape as well as colour (ux.css). */
 const markTone: Partial<Record<NonNullable<AgentRun["stages"]>[number]["state"], "done" | "active" | "failed">> = { succeeded: "done", running: "active", failed: "failed" };
@@ -82,7 +82,7 @@ function useRunGroup(group: RunGroup, filters: { state?: State; projectId?: stri
  * (the link to the run) over its key, agent, pipeline and requester; its state, pull request and last update line up at the right.
  */
 function RunList() {
-  const { projects, role } = useScope();
+  const { workspace, projects, role } = useScope();
   // A guest sees agents only through their runs (P12-014), so there is nothing to choose from.
   const guest = role === "guest";
   const profiles = useAgentProfiles(!guest).data ?? [];
@@ -115,14 +115,14 @@ function RunList() {
           {(finished.count > 0 || !filtered) && <span><strong>{finished.count}</strong> finished</span>}
         </>}
       </p></Stays>
+      {/* Searchable filters, Any recommended, the projects and agents chosen lately first (choice overload, working memory). */}
       <form className="feed-tools" aria-label="Filter runs" onSubmit={(e) => { e.preventDefault(); }}>
-        <label><span>State</span><select value={state} onChange={(e) => { show({ state: e.target.value || undefined }); }}>
-          <option value="">Any</option>{stateGroups.map((group) => <optgroup key={group.label} label={group.label}>
-            {group.states.map((s) => <option key={s} value={s}>{runStateLabel[s]}</option>)}</optgroup>)}</select></label>
-        <label><span>Project</span><select value={project} onChange={(e) => { show({ in: e.target.value || undefined }); }}>
-          <option value="">Any</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        {!guest && <label><span>Agent</span><select value={profile} onChange={(e) => { show({ agent: e.target.value || undefined }); }}>
-          <option value="">Any</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>}
+        <SearchSelect label="State" value={state} recommended="" onChange={(value) => { show({ state: value || undefined }); }}
+          options={[{ value: "", label: "Any" }, ...stateGroups.flatMap((group) => group.states.map((s) => ({ value: s, label: runStateLabel[s], group: group.label })))]} />
+        <SearchSelect label="Project" value={project} recommended="" recentKey={`recent:runs-project:${workspace}`} onChange={(value) => { show({ in: value || undefined }); }}
+          options={[{ value: "", label: "Any" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]} />
+        {!guest && <SearchSelect label="Agent" value={profile} recommended="" recentKey={`recent:run-agent:${workspace}`} onChange={(value) => { show({ agent: value || undefined }); }}
+          options={[{ value: "", label: "Any" }, ...profiles.map((p) => ({ value: p.id, label: p.displayName }))]} />}
       </form>
     </div>
     {error && <LoadFailed what="Agent runs" error={error} busy={all.some((g) => g.query.isFetching)} onRetry={() => { for (const g of all) if (g.query.error) void g.query.refetch(); }} />}

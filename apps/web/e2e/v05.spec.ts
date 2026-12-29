@@ -282,12 +282,25 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   await page.getByRole("combobox", { name: "New widget" }).selectOption("view_list");
   await press("Add widget");
   const first = page.getByRole("group", { name: "Widget 1: Issue list" });
-  await first.getByRole("combobox", { name: "Saved view" }).selectOption({ label: "Owner private plans" });
+  // The saved view is a searchable choice (choice overload), by keyboard too: Enter opens it, typing finds the view, Enter picks it.
+  const view = first.getByRole("combobox", { name: "Saved view" });
+  await view.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listbox", { name: "Saved view" })).toBeVisible();
+  await page.keyboard.type("Owner private plans");
+  await page.keyboard.press("Enter");
+  await expect(view).toHaveText("Owner private plans");
+  await expect(view).toBeFocused();
   await page.getByRole("combobox", { name: "New widget" }).selectOption("view_count");
   await press("Add widget");
   await expect(page.getByRole("status").filter({ hasText: "Added widget 2" })).toContainText("column 7, row 1");
   const second = page.getByRole("group", { name: "Widget 2: Issue count" });
-  await second.getByRole("combobox", { name: "Saved view" }).selectOption({ label: "Everyone’s work" });
+  await second.getByRole("combobox", { name: "Saved view" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listbox", { name: "Saved view" })).toBeVisible();
+  await page.keyboard.type("Everyone’s work");
+  await page.keyboard.press("Enter");
+  await expect(second.getByRole("combobox", { name: "Saved view" })).toHaveText("Everyone’s work");
   await second.getByRole("combobox", { name: "Group by" }).selectOption("priority");
   await press("Move widget 2 right");
   await press("Make widget 2 wider");
