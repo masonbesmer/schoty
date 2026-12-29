@@ -174,11 +174,11 @@ Each is listed under its law in `docs/ux-laws.md`.
 
 These are candidates for follow-up issues; each needs a server change first.
 
-- **WIP limits per board column** (Goal-gradient, Selective attention): no column limit is stored.
 - **Snooze and archive for notifications** (Zeigarnik, Flow): the Inbox can only mark read or unread.
 - **Totals for "n older" in comments and activity** (Zeigarnik): the activity API pages without a count, so "Show older activity" cannot say how many.
-- **Determinate CSV import progress** (Doherty): the import is one request with no progress; the bar stays indeterminate with words.
 - **Undo for administrative actions without a restore endpoint** (Tesler): those keep a confirmation that names the consequence.
+
+Done since: WIP limits per board column (ADR 0209) and determinate progress for CSV and workspace imports (ADR 0211).
 
 ## iOS
 

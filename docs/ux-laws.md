@@ -73,11 +73,16 @@ Motivation grows as the goal gets closer; showing progress, even a head start, h
   data (`Seed.tsx`), workspace import (`admin/Export.tsx`), Git setup (`admin/GitHub.tsx`), plugin install (`admin/Plugins.tsx`), workflow
   publishing (`admin/Workflows.tsx`), accepting an invitation (`Auth.tsx`: Invitation, Your account when there is none, Done). Progress: sub-issues (`SubIssues.tsx`, and a progress row on board cards in `Board.tsx`),
   checklists (`Checklist` in `forms.tsx`, same `.ux-bar`), a run's stages (`AgentDashboard.tsx`), today's work on My work (`Personal.tsx`).
-- **Tested.** `ux/global.test.tsx` "Steps reach the last mark"; laws-shell "an empty workspace shows the way to a first issue, the step
-  done counted"; laws-issue "a parent shows how far its sub-issues are"; laws-feeds "a run at work shows its stages done of all";
-  laws-views "a semicolon file … imports in steps".
-- **Known limits.** The CSV and workspace imports show an indeterminate bar with words, since the server reports no progress (ADR 0208,
-  "Not done because the server lacks it"). Board columns have no WIP limit to count towards (server).
+  A board column's work-in-progress limit (ADR 0209): `LimitMeter` (`ux/Progress.tsx`) under the column's head, which counts "n of m", full at
+  the limit and "Over limit by k" with an icon past it (`Board.tsx`, `css/board.css`); the phone's column strip says "n of m" and "Over by k"
+  (`ColumnStrip.tsx`); the limit is set per column in Edit columns (`BoardSettings.tsx`, a `CountInput`, empty for none). The CSV and
+  workspace imports fill a determinate bar as they go (ADR 0211; see Doherty threshold).
+- **Tested.** `ux/global.test.tsx` "Steps reach the last mark"; `ux/primitives.test.ts` "a count against a limit"; laws-shell "an empty
+  workspace shows the way to a first issue, the step done counted"; laws-issue "a parent shows how far its sub-issues are"; laws-feeds "a
+  run at work shows its stages done of all"; laws-views "a semicolon file … imports in steps", "a column's work-in-progress limit is counted
+  in its head, and a move past it is made and said", "a CSV import shows how far it has come as a measured bar"; server
+  `TestBoardColumnWIPLimits`.
+- **Known limits.** None found in the code.
 
 ### 4. Hick's law
 The time to decide grows with the number and complexity of choices.
@@ -289,9 +294,14 @@ Respond within 400ms; perceived speed matters as much as real speed.
 - **Where.** `ux/Skeleton.tsx`, `loading.tsx` (`PageLoading`, `Loading` with `shape`; `useShownAfter`); `ux/Button.tsx` and
   `button[aria-busy="true"]` in `styles.css`; `Form` sets `aria-busy` on its submitter; optimistic moves (`Board.tsx`), mark read
   (`Personal.tsx`); each dashboard widget its own skeleton (`Dashboards.tsx`); the issue's skeleton (`IssueSkeleton` in `IssueDetail.tsx`).
-- **Tested.** `ux/global.test.tsx` "waits take the shape of what comes"; laws-views "a card moved into Done is said to be done, at once";
-  laws-feeds "the inbox marks read at once".
-- **Known limits.** Imports show an indeterminate bar (server). A spinner beside words remains by design for a wait inside a line
+  Imports (ADR 0211): the CSV preview and import (`CsvImport.tsx`) and the workspace import (`admin/Export.tsx`) send their file through
+  `uploadFetch` (`importProgress.ts`: XMLHttpRequest under the API client, so the upload says its bytes), then `useImportProgress` reads the
+  server's count every 400ms and `ProgressBar` shows "Uploading 1.2 MB of 4.2 MB", "Importing 120 of 480 issues" or "Storing attachment
+  files: 3,010 of 3,020 done"; words alone ("Reading the file…") only while the server reads the file and has no total yet.
+- **Tested.** `ux/global.test.tsx` "waits take the shape of what comes"; `importProgress.test.ts`; laws-views "a card moved into Done is
+  said to be done, at once", "a CSV import shows how far it has come as a measured bar"; laws-feeds "the inbox marks read at once"; server
+  `TestCSVImportProgress`, `TestWorkspaceImportProgress`.
+- **Known limits.** A spinner beside words remains by design for a wait inside a line
   (`Loading inline`, as `LoadFailed.tsx`'s "Trying again…"; a late part in `late.tsx`) and for a code chunk whose page is unknown
   (`shape="spinner"`).
 

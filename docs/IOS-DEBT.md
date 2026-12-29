@@ -4,6 +4,17 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-29 — Board column WIP limits (ADR 0209) and import progress (ADR 0211)
+
+- **Server/web now:** `BoardColumn.wipLimit` and `BoardColumnInput.wipLimit` (1–999, absent or null for none); `BoardMoveResult.wipLimit` and
+  `columnCount` when the target column has a limit. An optional `Progress-Key` header on CSV preview, CSV import and workspace import, and
+  `GET /workspaces/{workspace}/imports/progress/{key}`, `GET /workspaces/import/progress/{key}` (`ImportProgress`). The web shows "n of m" and
+  "Over limit by k" on column heads, sets the limit in Edit columns, and fills a determinate bar during imports.
+- **iOS today:** the app knows none of the new optional fields (not checked against the app, per the freeze rules).
+- **iOS needs:** regenerate the Swift SDK; wherever it saves board columns, send each column's `wipLimit` back (a column save replaces every
+  column setting, so leaving it out clears the limit); optionally show "n of m" and the over-limit state on its board columns and the move's
+  "is over its limit" message; if it ever imports, send a `Progress-Key` and show the count.
+
 ## 2026-12-29 — The Laws of UX govern the web app (ADR 0208)
 
 - **Web now:** no API, schema or contract change; the web app was reworked to follow the 30 Laws of UX (docs/ux-laws.md). Nothing breaks on iOS without the items below.

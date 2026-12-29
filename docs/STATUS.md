@@ -3549,3 +3549,16 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   archive, totals for older activity, determinate import progress, undo for admin actions without a restore endpoint.
 - Not changed: the iOS app (freeze); what it would take over is in `docs/IOS-DEBT.md`.
 - Next: the operator's review of ADR 0208.
+
+### 2026-12-29: WIP limits on board columns and determinate import progress (ADR 0209, ADR 0211)
+- Asked by the operator ("Do server changes if needed") to close two limits ADR 0208 left to the server. A board column may carry a
+  work-in-progress limit (1–999, migration 00204), saved with the columns; a move into a full column is made and its answer carries the limit
+  and the caller's count; the column head counts "n of m" with a bar and says "Over limit by k", the phone strip too, the toast says the column is
+  over. CSV preview, CSV import and workspace import take a `Progress-Key` and record their counts beside their one transaction (migration
+  00206); `GET …/imports/progress/{key}` and `GET /workspaces/import/progress/{key}` read them; the web sends imports through XMLHttpRequest
+  for upload bytes and shows "Importing 120 of 480 issues".
+- Checks: server fmt, vet, build, unit tests; integration `TestBoardColumnWIPLimits`, `TestCSVImportProgress`, `TestWorkspaceImportProgress`
+  with neighbours (board moves, CSV import, archive round trip, purge, request input); web typecheck, lint, unit tests (new
+  `importProgress.test.ts`, additions to `boardMoves.test.ts` and `ux/primitives.test.ts`). New browser specs in `laws-views.spec.ts`, not run by
+  this agent (the orchestrator runs the suite).
+- Not changed: the iOS app and the Swift SDK (freeze; `docs/IOS-DEBT.md`).
