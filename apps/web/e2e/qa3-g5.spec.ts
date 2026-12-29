@@ -71,8 +71,8 @@ test("A08-4: one open issue reads singular in the Release dialog", async ({ page
 test("A17-3: an administrator's new label goes to the workspace by default", async ({ page }) => {
   await page.goto(`/?workspace=${workspace}&page=labels`);
   const scope = page.getByRole("region", { name: "Labels" }).getByRole("combobox", { name: "In", exact: true });
-  await expect(scope).toHaveValue("");
-  await expect(scope.locator("option:checked")).toHaveText("Workspace (every project)");
+  await expect(scope).toHaveAttribute("data-value", "");
+  await expect(scope).toHaveText("Workspace (every project)");
   await expect(page.getByText("A workspace label is offered in every project")).toBeVisible();
 });
 

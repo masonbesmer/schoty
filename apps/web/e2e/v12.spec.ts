@@ -644,7 +644,8 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   await card.getByRole("button", { name: `Actions for ${issue.key}` }).click();
   await menu.getByRole("menuitem", { name: "Move to project…" }).click();
   const move = owner.getByRole("dialog", { name: `Move to project: ${issue.key}` });
-  await move.getByRole("combobox", { name: "Project" }).selectOption({ label: `Filter ops ${run}` });
+  await move.getByRole("combobox", { name: "Project" }).click();
+  await owner.getByRole("listbox", { name: "Project" }).getByRole("option", { name: `Filter ops ${run}` }).click();
   await expect(move.getByRole("status")).toContainText(`${issue.key} gets a new key in Filter ops ${run}: ${opsKey}-`);
   await expect(move.getByRole("status")).toContainText(`It follows ${opsKey}’s Task workflow (the same workflow as now) and keeps the status Backlog.`);
   await expect(move.getByRole("status")).toContainText("Its labels belong to this project and are removed.");

@@ -156,8 +156,10 @@ test("P06-005, P06-010: Move… opens on the card's own place, and open blockers
   await card(page, second).hover();
   await moveCard(page, second?.key ?? "");
   const dialog = page.getByRole("dialog", { name: `Move ${second?.key ?? ""}` });
-  await expect(dialog.getByLabel("Column")).toBeFocused();
-  await expect(dialog.getByLabel("Position")).toHaveValue("1");
+  await expect(dialog.getByRole("combobox", { name: "Column" })).toBeFocused();
+  // Its place is after the card above it, named by key and title (Laws of UX: working memory).
+  const first = cards.find((item) => item.id === order[0]);
+  await expect(dialog.getByRole("combobox", { name: "Position" })).toHaveText(`After ${first?.key ?? ""} ${first?.title ?? ""}`);
   await dialog.getByRole("button", { name: "Move card" }).click();
   await said(page, `${second?.key ?? ""} stays where it is.`);
   expect(await stored(page, "To do")).toEqual(order);
@@ -287,7 +289,8 @@ test("P10-006, P10-001: an epic's page reads like its row; milestone actions lin
     await page.setViewportSize({ width, height: 900 });
     const [open, closed] = [await box(notes.nth(0)), await box(notes.nth(1))];
     expect(Math.abs(open.x - closed.x), `${String(width)}px`).toBeLessThan(1);
-    const remove = await box(page.getByRole("button", { name: `Delete Sprint ${run}` }));
+    // Edit and Delete are in the row's "…", at its end (Laws of UX: Hick's law).
+    const remove = await box(page.getByRole("button", { name: `More actions for Sprint ${run}` }));
     expect(Math.abs(remove.y - open.y), `${String(width)}px`).toBeLessThan(2);
   }
 });
@@ -426,7 +429,8 @@ test("Review: changes collected for several issues are asked about, kept for one
   await expect(bar).toContainText("2 selected");
   // One of them left: a second pick joins the first instead of being sent without it.
   await row(page, two).getByRole("checkbox").uncheck();
-  await bar.getByLabel("Move to status").selectOption("done");
+  await bar.getByRole("combobox", { name: "Move to status" }).click();
+  await page.getByRole("listbox", { name: "Move to status" }).getByRole("option", { name: "Done", exact: true }).click();
   await expect(bar).toContainText("Not applied yet: Priority: High; Status: Done.");
   await bar.getByRole("button", { name: "Apply to 1 issue" }).click();
   await expect(bar).toHaveCount(0);

@@ -22,6 +22,7 @@ import { href, navigate, type Route } from "./route.ts";
 import { Loading } from "./loading.tsx";
 import { SkeletonList } from "./ux/Skeleton.tsx";
 import { Marker } from "./ux/Marker.tsx";
+import { MoreMenu } from "./ux/Menu.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import "./css/lists.css";
@@ -38,7 +39,9 @@ const fieldCodes: Record<string, string> = {
 
 export { useMilestones };
 
-function MilestoneForm({ project, milestone: opened, onClose }: { project: Project; milestone?: Milestone | undefined; onClose: () => void }) {
+function MilestoneForm({ project, milestone: opened, onClose, onSaved }: { project: Project; milestone?: Milestone | undefined; onClose: () => void;
+  /** Said once it is saved, with the way to its issues (flow, peak-end rule): the milestone and whether it was new. */
+  onSaved: (milestone: Milestone, created: boolean) => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
@@ -54,6 +57,7 @@ function MilestoneForm({ project, milestone: opened, onClose }: { project: Proje
     };
     action.run(async () => {
       const path = { workspace, project: project.id };
+      let saved: Milestone;
       try {
         if (milestone) {
           const result = await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
@@ -64,15 +68,16 @@ function MilestoneForm({ project, milestone: opened, onClose }: { project: Proje
             setTheirs(latest);
             return;
           }
-          data(result);
+          saved = data(result);
         } else {
-          data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", { params: { path }, body }));
+          saved = data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", { params: { path }, body }));
         }
       } catch (error) {
         throw withFieldErrors(error, fieldLabels, fieldCodes);
       }
       await refresh();
       onClose();
+      onSaved(saved, !milestone);
     });
   };
   return <Dialog title={milestone ? `Edit ${milestone.name}` : "New milestone"} onClose={onClose}>
@@ -259,8 +264,10 @@ export function Milestones({ project, page = false }: { project: Project; page?:
       </div>
       <div className="milestone-progress">
         {/* How far it is (goal-gradient effect): done and canceled issues out of all, as a bar with its values, and in words beside it. */}
-        <div className="milestone-track" role="progressbar" aria-label={`Progress of ${m.releaseName ?? m.name}`} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done + canceled}
-          aria-valuetext={total === 0 ? "No issues" : `${String(done)} of ${String(total)} done${canceled > 0 ? `, ${String(canceled)} canceled` : ""}${when ? `; ${when.text}` : ""}`}>
+        {/* An empty milestone has no range to report (0 of 0): its bar is drawn only, and the words beside it say "No issues" (BUG-08). */}
+        <div className="milestone-track" {...total > 0 ? { role: "progressbar", "aria-label": `Progress of ${m.releaseName ?? m.name}`, "aria-valuemin": 0, "aria-valuemax": total,
+          "aria-valuenow": done + canceled, "aria-valuetext": `${String(done)} of ${String(total)} done${canceled > 0 ? `, ${String(canceled)} canceled` : ""}${when ? `; ${when.text}` : ""}` }
+          : { "aria-hidden": true }}>
           <span className="milestone-parts">
             <span className="milestone-done" style={{ inlineSize: share(done) }} />
             <span className="milestone-canceled" style={{ inlineSize: share(canceled) }} />
@@ -272,8 +279,8 @@ export function Milestones({ project, page = false }: { project: Project; page?:
       </div>
       <div className="actions milestone-actions">
         {/* Release… and Reopen share the first place, so the actions line up down both groups (P28-021). */}
-        {manage && live && <button className={total > 0 && done + canceled === total ? "quiet milestone-release ready" : "quiet milestone-release"} onClick={() => { setReleasing(m); }}>Release…<span className="visually-hidden"> {m.name}</span></button>}
-        {manage && m.state === "closed" && <button className="quiet milestone-reopen" disabled={action.busy} onClick={() => {
+        {manage && live && <button type="button" className={total > 0 && done + canceled === total ? "quiet milestone-release ready" : "quiet milestone-release"} onClick={() => { setReleasing(m); }}>Release…<span className="visually-hidden"> {m.name}</span></button>}
+        {manage && m.state === "closed" && <button type="button" className="quiet milestone-reopen" disabled={action.busy} onClick={() => {
             action.run(async () => {
               data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
                 params: { path: { workspace, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } },
@@ -283,11 +290,12 @@ export function Milestones({ project, page = false }: { project: Project; page?:
               focusAfter(() => document.querySelector(`[data-milestone="${m.id}"]:not(:has(.milestone-reopen)) .milestone-name a`));
             });
           }}>Reopen<span className="visually-hidden"> {m.name}</span></button>}
-        <button className="quiet" onClick={() => { setNotes(m); }}>Release notes<span className="visually-hidden"> of {m.name}</span></button>
-        {manage && <>
-          <button className="quiet milestone-more" onClick={() => { setEditing(m); }}>Edit<span className="visually-hidden"> {m.name}</span></button>
-          <button className="quiet danger milestone-more" disabled={action.busy} onClick={(event) => {
-            const next = nextRow(event.currentTarget, "li", ".milestone-name a");
+        <button type="button" className="quiet" onClick={() => { setNotes(m); }}>Release notes<span className="visually-hidden"> of {m.name}</span></button>
+        {/* The rare ones behind "…", Delete last and apart (Hick's law, Fitts's law: it no longer stands next to Edit). */}
+        {manage && <MoreMenu label={`More actions for ${m.name}`} className="quiet menu-button milestone-more" items={[
+          { label: "Edit…", run: () => { setEditing(m); } },
+          { label: "Delete…", danger: true, disabled: action.busy, run: () => {
+            const next = nextRow(document.querySelector(`[data-milestone="${m.id}"] .milestone-more`) ?? undefined, "li", ".milestone-name a");
             // Not undoable (a deleted milestone cannot be restored), so it asks, naming what goes and for how many issues (cognitive bias).
             ask({ title: `Delete ${m.name}?`, object: fullName(m),
               detail: `${total === 0 ? "It has no issues." : `Its ${total === 1 ? "issue stays" : `${String(total)} issues stay`} and ${total === 1 ? "loses" : "lose"} the milestone.`} A deleted milestone can’t be restored.`, action: "Delete" }, () => {
@@ -299,15 +307,15 @@ export function Milestones({ project, page = false }: { project: Project; page?:
                 focusAfter(next, "milestones-title");
               });
             });
-          }}>Delete<span className="visually-hidden"> {m.name}</span></button>
-        </>}
+          } },
+        ]} />}
       </div>
     </li>;
   };
   // On the project page the header sits inside the section, as on the Issues page, so both share one column, and `data-list` makes it
   // the Issues page's own, so the header stays in place from tab to tab (R05-11, lists.css).
   return <section className={page ? "milestones-page plan-page" : "panel"} data-list={page ? "table" : undefined} aria-labelledby="milestones-title">
-    {page && <ProjectHeader project={project} current="milestones" actions={manage && <button type="button" className="secondary head-primary" onClick={create}>New milestone</button>} />}
+    {page && <ProjectHeader project={project} current="milestones" actions={manage && <button type="button" className="primary head-primary" onClick={create}>New milestone</button>} />}
     {page && project.archivedAt && <ReadOnlyNote project={project} />}
     {action.dialog}
     {/* On the project's Milestones page the header names it: the heading stays for screen readers, one level under the project. */}
@@ -335,7 +343,12 @@ export function Milestones({ project, page = false }: { project: Project; page?:
       <ul className="records milestone-list" aria-label="Released and closed milestones">{finished.map(row)}</ul>
     </div>}
     {manage && !page && milestones.data && <button type="button" className="secondary" onClick={create}>New milestone</button>}
-    {editing !== undefined && <MilestoneForm project={project} milestone={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
+    {editing !== undefined && <MilestoneForm project={project} milestone={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }}
+      onSaved={(saved, created) => {
+        // A designed end (peak-end rule): what was saved, with its issues one press away; focus goes to its row's name.
+        announce(created ? `Created ${saved.name}.` : `Saved ${saved.name}.`, { action: { label: "Show issues", run: () => { navigate(issuesOf(saved)); } } });
+        focusAfter(() => document.querySelector(`[data-milestone="${saved.id}"] .milestone-name a`));
+      }} />}
     {releasingNow && <ReleaseForm project={project} milestone={releasingNow} onClose={() => { setReleasing(undefined); }} />}
     {notes && <Notes project={project} milestone={notes} onClose={() => { setNotes(undefined); }} />}
   </section>;

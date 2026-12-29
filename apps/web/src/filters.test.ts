@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chipKeys, chipsFromParam, combine, filterProjects, fits, fromFilter, invalidValue, joinFilter, paramFromChips, ruleText, savedFilter, splitFilter, toFilter, type Chip, type IssueFilter } from "./filters.ts";
+import { chipKeys, chipsFromParam, combine, filterProjects, fits, fromFilter, invalidValue, joinFilter, parseDateTime, paramFromChips, ruleText, savedFilter, splitFilter, toFilter, type Chip, type IssueFilter } from "./filters.ts";
 import { summary } from "./FilterBar.tsx";
 import { formatDay } from "./time.ts";
 
@@ -146,5 +146,28 @@ describe("a chip's text", () => {
     expect(summary(due, { field: "due-date", operator: "lte", values: ["2027-06-30"] })).toBe(`Due date on or before ${formatDay("2027-06-30")}`);
     const points = { field: "custom-field" as const, id: "p", label: "Points", input: "number" as const, operators: ["eq" as const] };
     expect(summary(points, { field: "custom-field", id: "p", operator: "eq", values: ["3"] })).toBe("Points = 3");
+  });
+});
+
+describe("typed date and time (Postel's law)", () => {
+  const today = "2026-12-29";
+  it("reads a date with a time in common forms", () => {
+    expect(parseDateTime("2026-12-31T14:30", today)).toBe("2026-12-31T14:30");
+    expect(parseDateTime("2026-12-31 14:30", today)).toBe("2026-12-31T14:30");
+    expect(parseDateTime("tomorrow 9:30", today)).toBe("2026-12-30T09:30");
+    expect(parseDateTime("12/31, 2pm", today)).toBe("2026-12-31T14:00");
+    expect(parseDateTime("12/31 at 9.15 am", today)).toBe("2026-12-31T09:15");
+    expect(parseDateTime("12/31 12am", today)).toBe("2026-12-31T00:00");
+  });
+  it("takes a time alone as today and a date alone as midnight", () => {
+    expect(parseDateTime("16:05", today)).toBe("2026-12-29T16:05");
+    expect(parseDateTime("12/31", today)).toBe("2026-12-31T00:00");
+    expect(parseDateTime("31.12.2026", today)).toBe("2026-12-31T00:00");
+    expect(parseDateTime("Dec 31", today)).toBe("2026-12-31T00:00");
+  });
+  it("refuses what it cannot read", () => {
+    expect(parseDateTime("", today)).toBeUndefined();
+    expect(parseDateTime("someday 25:00", today)).toBeUndefined();
+    expect(parseDateTime("13pm", today)).toBeUndefined();
   });
 });

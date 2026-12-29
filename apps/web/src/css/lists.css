@@ -92,7 +92,8 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 @media (hover: hover) { .issue-list .issue-row [data-tooltip]:not(a) { position: relative; z-index: 2; } }
 .issue-list .row-title > :not(a) { flex: none; }
 /* A selected row is tinted and edged (R02b-19); its checkbox is the cue that is not colour. Hover still shows, over the tint. */
-.issue-list .issue-row:has(> .row-check input:checked) { background: var(--accent-subtle); box-shadow: var(--current-bar); }
+/* A selected row is framed all round, not barred like the current page in a nav (similarity: one meaning per mark, GLOB-16). */
+.issue-list .issue-row:has(> .row-check input:checked) { background: var(--accent-subtle); box-shadow: var(--current-ring); }
 @media (hover: hover) { .issue-list .issue-row:has(> .row-check input:checked):hover { background: linear-gradient(var(--hover), var(--hover)) var(--accent-subtle); } }
 @media (forced-colors: active) { .issue-list .issue-row:has(> .row-check input:checked) { outline: 1px solid Highlight; outline-offset: -1px; } }
 /* How to reorder the backlog: neither dragging nor Alt and an arrow key is there on a touch screen, so it is not shown. */
@@ -328,7 +329,9 @@ ul.milestone-list .milestone-name a:hover { text-decoration: underline; }
 /* Released and closed milestones are history: quieter names, no hover lift, a thinner bar. */
 .milestone-row.finished .milestone-name { color: var(--muted); font-weight: 500; }
 .milestone-row.finished .milestone-track { block-size: 4px; background: color-mix(in srgb, var(--ink) 14%, transparent); box-shadow: none; /* too thin for an edge */ }
-.actions.milestone-actions { flex-wrap: nowrap; align-self: center; justify-content: flex-end; gap: .125rem; margin: 0; white-space: nowrap; }
+.actions.milestone-actions { flex-wrap: nowrap; align-self: center; justify-content: flex-end; gap: var(--gap-inline); margin: 0; white-space: nowrap; }
+/* The row's "…" (Edit, Delete) is a square target at the end of the row. */
+.milestone-actions .milestone-more { justify-content: center; inline-size: var(--target); padding: 0; }
 .milestone-actions :is(.milestone-release, .milestone-reopen) { justify-content: flex-start; min-inline-size: 5.75rem; }
 .milestone-actions :is(a, button) { display: inline-flex; align-items: center; min-block-size: var(--target); padding: 0 .5rem; border: 0; border-radius: var(--radius);
   background: transparent; color: var(--muted); font-size: var(--text-md); font-weight: 500; text-decoration: none; cursor: pointer; }
@@ -497,7 +500,9 @@ html:has(.issue-list[data-layout="table"] > .row-table-head) { scroll-padding-bl
 /* ── Laws of UX ── */
 /* Sub-issues right under their parent, indented, with a guide line from the parent down to them (uniform connectedness). */
 .issue-list .issue-row[data-depth] > .row-main { position: relative; padding-inline-start: calc(var(--depth, 1) * 1.25rem); }
-.issue-list .issue-row[data-depth] > .row-main::before { content: ""; position: absolute; inset-block: -.625rem 50%; inset-inline-start: calc(var(--depth, 1) * 1.25rem - .875rem);
+/* The guide starts under the text of the row above (the parent, or the sibling before), so the rows read as one tree with the
+   line coming from the parent row, not as an indented title floating beside the key column (VIS-V4). */
+.issue-list .issue-row[data-depth] > .row-main::before { content: ""; position: absolute; inset-block: calc(-50% - .625rem + .875em) 50%; inset-inline-start: calc(var(--depth, 1) * 1.25rem - .875rem);
   inline-size: .5rem; border-inline-start: 1px solid var(--line-hover); border-block-end: 1px solid var(--line-hover); border-end-start-radius: var(--radius-sm); pointer-events: none; }
 @media (forced-colors: active) { .issue-list .issue-row[data-depth] > .row-main::before { border-color: CanvasText; } }
 

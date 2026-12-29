@@ -86,7 +86,11 @@ test("Peak-end rule and Doherty threshold: a card moved into Done is said to be 
   await expect(lane("In progress").getByRole("link", { name: new RegExp(issue.key, "u") })).toBeVisible();
   await moveCard(page, issue.key);
   const dialog = page.getByRole("dialog", { name: `Move ${issue.key}` });
-  await dialog.getByLabel("Column").selectOption({ label: "Done" });
+  // The place is the top, the bottom or after a card named by key and title, found by typing (choice overload, working memory).
+  await expect(dialog.getByRole("combobox", { name: "Position" })).toBeVisible();
+  await dialog.getByRole("combobox", { name: "Column" }).click();
+  await page.getByRole("listbox", { name: "Column" }).getByRole("option", { name: "Done", exact: true }).click();
+  await expect(dialog.getByRole("combobox", { name: "Position" })).toHaveText("At the bottom");
   await dialog.getByRole("button", { name: "Move card" }).click();
   await expect(lane("Done").getByRole("link", { name: new RegExp(issue.key, "u") })).toBeVisible();
   await expect(toast()).toHaveText(`${issue.key} is done.`);
@@ -134,12 +138,30 @@ test("Uniform connectedness and Hick's law: a sub-issue stands under its parent;
   await row(parent).getByRole("checkbox").check();
   await row(child).getByRole("checkbox").check();
   const bulk = page.getByRole("region", { name: "Bulk edit" });
-  await expect(bulk.getByLabel("Move to status")).toBeVisible();
+  await expect(bulk.getByRole("combobox", { name: "Move to status" })).toBeVisible();
   await expect(bulk.getByLabel("Set priority")).toBeVisible();
-  await expect(bulk.getByLabel("Add label")).toBeHidden();
+  await expect(bulk.getByRole("combobox", { name: "Add label" })).toBeHidden();
   await bulk.getByText("More changes").click();
-  await expect(bulk.getByLabel("Add label")).toBeVisible();
+  await expect(bulk.getByRole("combobox", { name: "Add label" })).toBeVisible();
   await bulk.getByRole("button", { name: "Clear selection" }).click();
+});
+
+test("Hick's law, Fitts's law and peak-end: a milestone row keeps Edit and Delete in its menu, Delete last, and a save ends on a way to its issues", async () => {
+  await call(page, "POST", `${ws}/projects/${project}/milestones`, { name: `Menu ${run}` });
+  await go("tab=milestones");
+  const item = page.getByRole("listitem", { name: `Menu ${run}` });
+  await expect(item.getByRole("button", { name: `Release… Menu ${run}` })).toBeVisible();
+  await expect(item.getByRole("button", { name: `Release notes of Menu ${run}` })).toBeVisible();
+  await item.hover();
+  await item.getByRole("button", { name: `More actions for Menu ${run}` }).click();
+  const menu = page.getByRole("menu", { name: `More actions for Menu ${run}` });
+  await expect(menu.getByRole("menuitem")).toHaveText(["Edit…", "Delete…"]);
+  await menu.getByRole("menuitem", { name: "Edit…" }).click();
+  const form = page.getByRole("dialog", { name: `Edit Menu ${run}` });
+  await form.getByRole("button", { name: "Save milestone" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(toast()).toHaveText(`Saved Menu ${run}.`);
+  await expect(page.locator("#toast-action")).toHaveText("Show issues");
 });
 
 test("Goal-gradient, Postel and peak-end: a semicolon file with US dates imports in steps and ends in its result", async () => {
@@ -149,7 +171,7 @@ test("Goal-gradient, Postel and peak-end: a semicolon file with US dates imports
   const csv = `title;due date\nImported in steps ${run};12/31/2026\n`;
   await region.getByLabel("CSV file").setInputFiles({ name: "steps.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(region.getByText(/Read as semicolon-separated/u)).toBeVisible();
-  await expect(region.getByLabel("Import column due date as")).toHaveValue("dueDate");
+  await expect(region.getByRole("combobox", { name: "Import column due date as" })).toHaveAttribute("data-value", "dueDate");
   await expect(region.getByText("Step 2 of 4")).toBeVisible();
   await region.getByRole("button", { name: "Preview" }).click();
   await expect(region.getByText("Step 3 of 4")).toBeVisible();

@@ -37,9 +37,10 @@ test("A17-1, A08-4, A08-5: Assignee and ID are guessed; one issue reads singular
   await expect(region).toHaveCount(1);
   const csv = ["ID,Title,Assignee", `OLD-1,Only ${run},nobody@example.test`].join("\r\n") + "\r\n";
   await region.getByLabel("CSV file").setInputFiles({ name: "one.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
-  await expect(region.getByLabel("Import column ID as")).toHaveValue("externalKey");
-  await expect(region.getByLabel("Import column Assignee as")).toHaveValue("assignees");
-  await region.getByLabel("Import column Assignee as").selectOption("");
+  await expect(region.getByRole("combobox", { name: "Import column ID as" })).toHaveAttribute("data-value", "externalKey");
+  await expect(region.getByRole("combobox", { name: "Import column Assignee as" })).toHaveAttribute("data-value", "assignees");
+  await region.getByRole("combobox", { name: "Import column Assignee as" }).click();
+  await page.getByRole("listbox", { name: "Import column Assignee as" }).getByRole("option", { name: "Not imported" }).click();
   await region.getByRole("button", { name: "Preview" }).click();
   await expect(region.getByRole("button", { name: "Import 1 issue", exact: true })).toBeEnabled();
 });
@@ -47,10 +48,15 @@ test("A17-1, A08-4, A08-5: Assignee and ID are guessed; one issue reads singular
 test("A15-13: closing a milestone's Edit or Release notes dialog returns focus to its button", async ({ page }) => {
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   const item = page.getByRole("region", { name: "Milestones" }).getByRole("listitem", { name: `Spring ${run}` });
-  for (const [button, title] of [["Edit", `Edit Spring ${run}`], ["Release notes", `Release notes: Spring ${run}`]] as const) {
+  // Edit is in the row's "…" menu (Laws of UX: Hick's law): its dialog gives focus back to that button.
+  for (const [button, title] of [[`More actions for Spring ${run}`, `Edit Spring ${run}`], ["Release notes", `Release notes: Spring ${run}`]] as const) {
     const opener = item.getByRole("button", { name: button });
     await opener.focus();
     await page.keyboard.press("Enter");
+    if (button !== "Release notes") {
+      await expect(page.getByRole("menuitem", { name: "Edit…" })).toBeFocused();
+      await page.keyboard.press("Enter");
+    }
     const dialog = page.getByRole("dialog", { name: title });
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");

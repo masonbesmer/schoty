@@ -379,14 +379,16 @@ test("board background applied from view settings; push column only when configu
   await expect(page.locator(".board")).toBeVisible();
   await viewAction(page, "View settings");
   const dialog = page.getByRole("dialog", { name: "View settings" });
-  await dialog.getByRole("combobox", { name: "Board background" }).selectOption("lagoon");
+  await dialog.getByRole("combobox", { name: "Board background" }).click();
+  await page.getByRole("listbox", { name: "Board background" }).getByRole("option", { name: "Lagoon", exact: true }).click();
   await dialog.getByRole("button", { name: "Save view" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".board")).toHaveAttribute("data-background", "lagoon");
   expect(await page.locator(".board").evaluate((element) => getComputedStyle(element).backgroundImage)).toContain("linear-gradient");
   expect((await get<{ display: { background?: string } }>(page, `/workspaces/${workspace}/views/${view.id}`)).display.background).toBe("lagoon");
   await viewAction(page, "View settings");
-  await dialog.getByRole("combobox", { name: "Board background" }).selectOption({ label: "Default" });
+  await dialog.getByRole("combobox", { name: "Board background" }).click();
+  await page.getByRole("listbox", { name: "Board background" }).getByRole("option", { name: "Default", exact: true }).click();
   await dialog.getByRole("button", { name: "Save view" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".board")).not.toHaveAttribute("data-background");

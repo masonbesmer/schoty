@@ -125,7 +125,8 @@ test("A06-1: a card moved into a column that hides it gives focus to that column
   // Move… into Done.
   await moveCard(page, alpha.key);
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Column").selectOption({ label: "Done" });
+  await dialog.getByRole("combobox", { name: "Column" }).click();
+  await page.getByRole("listbox", { name: "Column" }).getByRole("option", { name: "Done", exact: true }).click();
   await dialog.getByRole("button", { name: "Move card" }).click();
   await expect(page.locator(`[data-issue="${alpha.id}"]`)).toHaveCount(0);
   await expect(status).toHaveText(`Moved ${alpha.key} to Done. It is no longer shown on this board. Done and Canceled issues in a released milestone are hidden.`);

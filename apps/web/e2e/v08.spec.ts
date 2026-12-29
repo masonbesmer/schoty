@@ -183,7 +183,8 @@ test("board background: upload an image, see it behind a scrim, refuse an SVG, r
   await viewAction(owner, "View settings");
   await settings.getByLabel(/background image \(/iu).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: png });
   await expect(settings.getByRole("img", { name: "Current background image" })).toBeVisible();
-  await settings.getByLabel("Board background").selectOption("slate");
+  await settings.getByRole("combobox", { name: "Board background" }).click();
+  await owner.getByRole("listbox", { name: "Board background" }).getByRole("option", { name: "Slate", exact: true }).click();
   await settings.getByRole("button", { name: "Save view" }).click();
   await expect(settings).toHaveCount(0);
   await expect(boardArea).toHaveAttribute("data-background", "slate");

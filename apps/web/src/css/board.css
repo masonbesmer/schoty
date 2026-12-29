@@ -15,7 +15,7 @@
 .view-head.two-rows .view-head-row:first-child { border-block-end: 1px solid var(--divider); }
 /* A bar that wraps keeps the count and the switch level with its first line. */
 .view-head-row.second { align-items: flex-start; padding-block: calc(12 * var(--px)); }
-.view-head-tools { display: flex; flex-wrap: wrap; align-items: center; gap: calc(4 * var(--px)); }
+.view-head-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-inline); }
 .view-head-title { display: flex; align-items: center; gap: calc(4 * var(--px)); flex: 1 1 auto; min-width: 0; }
 .view-head-title :is(h1, h2) { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-head .view-project { padding-inline-start: calc(8 * var(--px)); color: var(--ink); font: 600 var(--text-lg) / calc(28 * var(--px)) var(--display); letter-spacing: -.011em; }
@@ -37,7 +37,7 @@
 }
 
 /* The view switcher: a 68×32 group, items 32px, the current one tinted with an edge (--current-ring, styles.css). */
-.view-switch { display: flex; gap: calc(4 * var(--px)); border-radius: var(--radius); }
+.view-switch { display: flex; gap: var(--gap-inline); border-radius: var(--radius); }
 .view-switch a { display: grid; place-items: center; inline-size: var(--target-lg); block-size: var(--target-lg);
   border-radius: var(--radius); color: var(--muted); }
 .view-switch a:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
@@ -72,7 +72,7 @@
 /* On touch the chip's two halves reach over its 1px edge, so each is a whole target. */
 @media (pointer: coarse) { .view-head .chip > button { min-height: var(--target); margin-block: -1px; } }
 .view-head .view-count { display: inline-flex; align-items: center; min-block-size: var(--target-lg); font-size: var(--text-md); }
-.view-head .mode-switch { gap: calc(4 * var(--px)); margin-inline-start: auto; padding: 0; border-radius: var(--radius); background: none; }
+.view-head .mode-switch { gap: var(--gap-inline); margin-inline-start: auto; padding: 0; border-radius: var(--radius); background: none; }
 .view-head .mode-switch label { min-height: var(--target-lg); padding-inline: calc(12 * var(--px)); border-radius: var(--radius); color: var(--muted);
   font-size: var(--text-base); font-weight: 400; }
 .view-head .mode-switch label:hover { background: var(--hover); color: var(--ink); }
@@ -339,16 +339,18 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
    its status and its parent has a full head and keeps the last row. */
 @media (hover: hover) and (pointer: fine) {
   .board .card:not(:has(> .card-labels, > .card-progress, > .card-foot .checklist, > .card-buttons > :is(.card-button, .blocked):not(.empty, .priority-none), > .card-head > .card-status ~ .card-parent)) {
-    --head-end: calc(12 * var(--px)); --head-unset: 0px; --unset-end: calc(var(--head-end) + var(--target) + 2 * var(--px));
-    &:has(> .card-head > .card-assignee) { --head-end: calc(40 * var(--px)); }
-    &:has(> .card-head > .card-assignee > .more) { --head-end: calc(60 * var(--px)); }
+    /* Each target's box stands 8px clear of the next (Fitts's law): the avatar's is a whole target wide, the "…" one target,
+       an unset button 24px drawn in a 32px box (VIS-V2: the "…" used to lie over the avatar's box). */
+    --head-end: calc(12 * var(--px)); --head-unset: 0px; --unset-end: calc(var(--head-end) + var(--target) + 4 * var(--px) + var(--gap-inline));
+    &:has(> .card-head > .card-assignee) { --head-end: calc(12 * var(--px) + var(--target) + var(--gap-inline)); }
+    &:has(> .card-head > .card-assignee > .more) { --head-end: calc(56 * var(--px) + var(--gap-inline)); }
     &:has(> .card-buttons > :is(.empty, .priority-none)) { --head-unset: var(--unset-step); }
     &:has(> .card-buttons > .priority-none):has(> .card-buttons > .empty) { --head-unset: calc(2 * var(--unset-step)); }
     > .card-buttons { min-block-size: 0; margin-block-start: 0; }
     > .card-buttons > :is(.empty, .priority-none) { inset-block: calc(9 * var(--px)) auto; }
     > .card-foot { inset: calc(21 * var(--px) - var(--target) / 2) var(--head-end) auto auto; }
     > .card-head:has(> .card-status) { flex-wrap: nowrap; }
-    > .card-head::after { content: ""; flex: none; inline-size: calc(var(--target) + var(--head-unset)); }
+    > .card-head::after { content: ""; flex: none; inline-size: calc(var(--target) + var(--gap-inline) + 4 * var(--px) + var(--head-unset)); }
     > .card-head > .card-assignee { order: 1; }
     > .card-head > .card-assignee:has(> .more) { min-inline-size: calc(44 * var(--px)); justify-content: end; }
   }
@@ -446,7 +448,7 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   /* The column strip (R2): one button per column with its name and count, the one in view tinted like the view switcher's
      current item. It stays at the top while the page scrolls, panel-coloured so the cards pass under it, and scrolls
      sideways itself when the names do not fit. */
-  .column-strip { --px: calc(1rem / 14); position: sticky; inset-block-start: 0; z-index: 3; display: flex; gap: calc(4 * var(--px)); margin-inline: -1rem;
+  .column-strip { --px: calc(1rem / 14); position: sticky; inset-block-start: 0; z-index: 3; display: flex; gap: var(--gap-inline); margin-inline: -1rem;
     padding: calc(6 * var(--px)) 1rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; border-block-end: 1px solid var(--divider); background: var(--panel); }
   .column-strip button { --col-icon: var(--faint); display: inline-flex; align-items: center; gap: calc(6 * var(--px)); flex: none; min-height: max(calc(32 * var(--px)), var(--target));
     padding: 0 calc(10 * var(--px)); border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); font: 500 var(--text-md) / 1.3 var(--body); white-space: nowrap; }
@@ -538,11 +540,16 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .board-empty select { inline-size: auto; max-inline-size: 20rem; }
 
 /* ── Laws of UX (Fitts's law, Parkinson's law, goal-gradient effect, Hick's law) ── */
-/* View options and Card properties say their names beside their icons where the header has room. */
+/* View options and Card properties say their names beside their icons where the header has room, on one line inside the
+   button (VIS-V1: the icon rule above is more specific than a plain `.view-head .head-button`, which drew the words under the
+   icon, past the 36px box, over the next button). Narrower, they are icons with the name as tooltip. */
 .view-head .head-button .head-button-text { display: none; }
 @media (min-width: 1280px) {
-  .view-head .head-button { display: inline-flex; align-items: center; gap: calc(6 * var(--px)); inline-size: auto; padding-inline: calc(8 * var(--px)) calc(10 * var(--px)); }
-  .view-head .head-button .head-button-text { display: inline; font-size: var(--text-sm); font-weight: 500; white-space: nowrap; }
+  .view-head .view-head-tools .head-button { display: inline-flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: var(--space-2);
+    inline-size: auto; min-inline-size: var(--target-lg); padding-inline: var(--space-2) var(--space-3); }
+  .view-head .view-head-tools .head-button > :is(svg, .icon) { flex: none; }
+  .view-head .view-head-tools .head-button .head-button-text { display: inline; font-size: var(--text-sm); font-weight: 500; line-height: 1; white-space: nowrap; }
+  .view-head .view-head-tools { gap: var(--gap-inline); }
 }
 /* Every card button is a whole target on a mouse too (32px; 44px on touch above): its drawing stays 24px, an invisible box
    around it takes the press, and buttons stand 8px apart, so no press lands on the wrong one. */
@@ -552,6 +559,31 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   .board button.card-button.icon-only::after, .board .card-buttons > button:is(.card-button.empty, .card-button.priority-none)::after { inset-inline: calc((24 * var(--px) - var(--target)) / 2); }
   .board .card { --unset-step: calc(var(--target) + 4 * var(--px)); }
 }
+/* On a mouse the corner's targets keep their boxes 8px apart, and the last row ends 8px before the first of them, so no box
+   lies over another (Fitts's law; axe target-size, VIS-V2): the "…" is a 32px box 6px in (8px over a checklist), an unset
+   button a 24px drawing in a 32px box, a row's button a 24px drawing whose box reaches 4px past it. */
+@media (pointer: fine) {
+  .board .card { --unset-end: calc(10 * var(--px) + var(--target) + var(--gap-inline)); --unset-step: calc(var(--target) + var(--gap-inline)); }
+  .board .card:has(> .card-foot .checklist) { --unset-end: calc(12 * var(--px) + var(--target) + var(--gap-inline)); }
+  .board .card:not(:has(> .card-foot .checklist)) > :has(+ .card-foot) { padding-inline-end: calc(10 * var(--px) + var(--target)); }
+  .board .card:not(:has(> .card-foot .checklist)):has(> .card-buttons > :is(.card-button.empty, .card-button.priority-none)) > :has(+ .card-foot) {
+    padding-inline-end: calc(var(--unset-end) + 32 * var(--px)); }
+  .board .card:not(:has(> .card-foot .checklist)):has(> .card-buttons > .card-button.empty):has(> .card-buttons > .card-button.priority-none) > :has(+ .card-foot) {
+    padding-inline-end: calc(var(--unset-end) + var(--unset-step) + 32 * var(--px)); }
+}
+/* VIS-V3: the rows of a card closer together, so more cards fit a screen; the hit boxes still reach over the gaps. */
+.board .card { padding-block-end: calc(8 * var(--px)); }
+.board .card-head { padding-block-start: calc(8 * var(--px)); }
+.board .card-title { margin-block-start: calc(4 * var(--px)); }
+.board .card-buttons, .board .card-labels { margin-block-start: calc(4 * var(--px)); }
+.board .card-progress { margin-block-start: calc(6 * var(--px)); }
+@media (hover: hover) and (pointer: fine) {
+  .board .card:not(:has(> .card-labels, > .card-progress, > .card-foot .checklist, > .card-buttons > :is(.card-button, .blocked):not(.empty, .priority-none), > .card-head > .card-status ~ .card-parent)) {
+    > .card-buttons > :is(.empty, .priority-none) { inset-block: calc(7 * var(--px)) auto; }
+    > .card-foot { inset: calc(19 * var(--px) - var(--target) / 2) var(--head-end) auto auto; }
+  }
+}
+
 /* The assignee avatar is a whole target at every pointer, without making the card's head taller. */
 .board .card-assignee { min-inline-size: var(--target); min-height: var(--target); margin-block: calc((20px - var(--target)) / 2); justify-content: end; }
 

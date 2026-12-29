@@ -63,7 +63,8 @@ test("board and issue panel", async ({ page }) => {
   // Spread the cards: VIS-2 to To do, VIS-3 to In progress.
   for (const [key, target] of [["VIS-2", "To do"], ["VIS-3", "To do"], ["VIS-3", "In progress"]] as const) {
     await moveCard(page, key);
-    await page.getByRole("dialog").getByLabel("Column").selectOption({ label: target });
+    await page.getByRole("dialog").getByRole("combobox", { name: "Column" }).click();
+    await page.getByRole("listbox", { name: "Column" }).getByRole("option", { name: target, exact: true }).click();
     await page.getByRole("button", { name: "Move card" }).click();
     await expect(column(page, target).getByRole("link", { name: new RegExp(`^${key} `, "u") })).toBeVisible();
   }

@@ -158,7 +158,8 @@ function useReschedule(restore: (item: Item) => void) {
     <RescheduleBody preview={plan.preview} />
     {plan.refused && <div className="notice error" role="alert">
       <p>{plan.refused === "stale" ? "Some of these issues changed after the preview, so nothing was applied." : "This preview expired or was already used, so nothing was applied. Preview again."}</p>
-      <button type="button" onClick={retry} disabled={action.busy}>Preview again</button>
+      {/* Outlined: the footer's Apply stays the dialog's one filled button (Von Restorff). */}
+      <button type="button" className="secondary" onClick={retry} disabled={action.busy} aria-busy={action.busy || undefined}>Preview again</button>
     </div>}
     <Alert>{action.error}</Alert>
     <DialogActions>
@@ -196,7 +197,10 @@ function RescheduleBody({ preview }: { preview: Preview }) {
   </>;
 }
 
-/** Keyboard path for every date change: plain date fields, then the same preview. */
+/**
+ * Keyboard path for every date change: two typed dates ("fri", "+3d", "12/31", ISO: Postel's law), then the same preview.
+ * `Form` reads them with `data-normalise="date"` and sends YYYY-MM-DD.
+ */
 function DatesDialog({ item, action, returnFocus, onClose, onSubmit }: {
   item: Item; action: Action; returnFocus: () => Element | undefined; onClose: () => void; onSubmit: (dates: Dates) => void;
 }) {
@@ -207,8 +211,13 @@ function DatesDialog({ item, action, returnFocus, onClose, onSubmit }: {
       onSubmit(dates);
     }}>
       <p className="instruction">{item.title}</p>
-      <label className="field"><span>Start date</span><input type="date" name="startDate" max={MAX_DAY} defaultValue={item.startDate} data-autofocus /></label>
-      <label className="field"><span>Due date</span><input type="date" name="dueDate" max={MAX_DAY} defaultValue={item.dueDate} /></label>
+      <div className="row">
+        <label className="field"><span>Start date</span><input type="text" name="startDate" data-normalise="date" autoComplete="off" spellCheck={false}
+          placeholder="e.g. next mon" defaultValue={item.startDate} aria-describedby="dates-hint" data-autofocus /></label>
+        <label className="field"><span>Due date</span><input type="text" name="dueDate" data-normalise="date" autoComplete="off" spellCheck={false}
+          placeholder="e.g. 12/31 or +2w" defaultValue={item.dueDate} aria-describedby="dates-hint" /></label>
+      </div>
+      <p id="dates-hint" className="hint">Dates as 2026-12-31, 12/31, fri or +2w; up to {formatDay(MAX_DAY)}. Leave one empty to keep it unset.</p>
       <p className="instruction">Issues this one blocks may move too; you’ll see every change before it’s applied.</p>
       <FormError />
       <DialogActions><button type="submit">Preview changes</button></DialogActions>
@@ -431,8 +440,8 @@ export function Calendar({ view }: { view: SavedView }) {
             aria-label={`${longDate(day)}, ${issueCount(items.length)}${marks.length ? `, ${counted(marks.length, "milestone")}` : ""}`}
             onClick={() => { setSelected(day); }} onKeyDown={(event) => { keyboard(event, day); }}><span>{Number(day.slice(8))}</span></button>
           <ul className="chips-day">
-            {marks.map((m) => <li key={m.id} className="milestone" title={m.name}>◆ {m.name}</li>)}
-            {items.slice(0, DAY_CHIPS).map((item) => <li key={item.id} className={closed(item) ? "day-chip closed" : "day-chip"} draggable={movable(item) && !closed(item)} title={`${item.key} ${item.title}`}
+            {marks.map((m) => <li key={m.id} className="milestone" {...cut(m.name)}>◆ {m.name}</li>)}
+            {items.slice(0, DAY_CHIPS).map((item) => <li key={item.id} className={closed(item) ? "day-chip closed" : "day-chip"} draggable={movable(item) && !closed(item)} {...cut(`${item.key} ${item.title}`)}
               onDragStart={(event) => { event.dataTransfer.setData("text/plain", `${item.id}|${day}`); event.dataTransfer.effectAllowed = "move"; }}>
               <a tabIndex={-1} draggable={false} {...open(item)}>{item.key} {item.title}</a>
             </li>)}
@@ -599,7 +608,7 @@ export function Timeline({ view }: { view: SavedView }) {
           {days.map((day, at) => at > 0 && day.endsWith("-01") && <span key={day} className="month-line" style={{ left: at * px }} />)}
           {axisTicks(range, px, today).map((tick) => <span key={tick.day} className={`tick${tick.centred ? " centred" : ""}${tick.today ? " today" : ""}`}
             style={{ left: tick.left, width: tick.width }}>{tick.text}</span>)}
-          {s?.milestones.map((m) => { const day = milestoneDay(m); return inRange(day) && <span key={m.id} className="milestone-mark" style={{ left: daysBetween(range.from, day) * px + px / 2 }} title={m.name}>◆</span>; })}
+          {s?.milestones.map((m) => { const day = milestoneDay(m); return inRange(day) && <span key={m.id} className="milestone-mark" style={{ left: daysBetween(range.from, day) * px + px / 2 }} {...tip(m.name)}>◆</span>; })}
         </div>
       </div>
       {/* The today line, the milestones' lines and the arrows come before the rows, so the bars and their keys are drawn over them. */}

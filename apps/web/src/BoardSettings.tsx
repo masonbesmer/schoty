@@ -16,6 +16,7 @@ import { FilterBar, useViewProjects } from "./FilterBar.tsx";
 import { joinFilter, savedFilter, splitFilter, withFilter } from "./filters.ts";
 import { tip } from "./tooltip.ts";
 import { TableScroll } from "./Table.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Mapping = components["schemas"]["BoardColumnMapping"];
@@ -114,12 +115,9 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
         requestAnimationFrame(() => { const field = document.getElementById(`column-${id}`); if (field instanceof HTMLInputElement) { field.focus(); field.select(); } });
       }}>Add column</button>
       <h3>Statuses</h3>
-      <label className="field"><span>Show statuses from</span>
-        <select value="" onChange={(event) => { if (event.target.value) setIncluded([...included, event.target.value]); }}>
-          <option value="">Add a project…</option>
-          {projects.filter((p) => !included.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </label>
+      {/* Projects can be many: searchable (choice overload). */}
+      <SearchSelect label="Show statuses from" value="" placeholder="Add a project…" onChange={(value) => { if (value) setIncluded([...included, value]); }}
+        options={projects.filter((p) => !included.includes(p.id)).map((p) => ({ value: p.id, label: p.name }))} />
       {included.map((project, at) => {
         const name = projects.find((p) => p.id === project)?.name ?? "Project";
         return <TableScroll key={project} label={`Statuses of ${name}`}><table className="issues">
@@ -130,11 +128,9 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
             const current = placement.get(target);
             return <tr key={target}>
               <td>{t.type.settings.name} · {status.name}</td>
-              <td><select aria-label={`Column for ${name} ${t.type.settings.name} ${status.name}`} value={current?.column ?? ""}
-                onChange={(event) => { place(target, event.target.value); }}>
-                <option value="">Not on this board</option>
-                {columns.map((column) => <option key={column.key} value={column.key}>{column.name}</option>)}
-              </select></td>
+              <td><SearchSelect aria-label={`Column for ${name} ${t.type.settings.name} ${status.name}`} value={current?.column ?? ""}
+                onChange={(value) => { place(target, value); }}
+                options={[{ value: "", label: "Not on this board" }, ...columns.map((column) => ({ value: column.key, label: column.name || "Column without a name" }))]} /></td>
               <td><label className="check-target"><input type="checkbox" aria-label={`Default for ${name} ${t.type.settings.name} in its column`} disabled={!current}
                 checked={current?.isDefault ?? false} onChange={(event) => {
                   const next = new Map(placement);
@@ -229,6 +225,7 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
   if (grouping === "field" && !groupField && fields[0]) setGroupField(fields[0].id);
   const hiddenField = view.display.groupFieldId !== undefined && !fields.some((field) => field.id === view.display.groupFieldId) ? view.display.groupFieldId : undefined;
   const [scope, setScope] = useState(view.scope);
+  const [scopeProject, setScopeProject] = useState(projectOfView(view) ?? "");
   // Only the scopes this person may share with, as in Save as view (P09-007), and the one the view already has.
   const shareable = projects.filter((project) => may(project).configure || (view.scope === "project" && project.id === view.scopeId));
   const everyone = isWorkspaceAdmin(role) || view.scope === "workspace";
@@ -290,9 +287,8 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
       </select></label>
       {(shareable.length === 0 || !everyone) && <p className="hint">{shareable.length === 0 ? "Only managers of a project can share a view with everyone in it" : "You can share it with the projects you manage"}; workspace owners and admins can share one with the whole workspace.</p>}
       {/* A personal or workspace view whose filter names one project starts on that project (A06-4). */}
-      {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={projectOfView(view)}>
-        {shareable.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-      </select></label>}
+      {scope === "project" && <SearchSelect label="Project" name="scopeId" value={scopeProject || shareable[0]?.id || ""} onChange={setScopeProject}
+        options={shareable.map((project) => ({ value: project.id, label: project.name }))} />}
       {view.query && <fieldset className="filter-editor"><legend>Issues shown</legend>
         <FilterBar chips={chips} onChange={setChips} base={joinFilter(rest, [])} saved={joinFilter(rest, [])} projects={filterProjects} />
         {savedFilter(joinFilter(rest, [])).other.length > 0 && <p className="hint">A rule without a × can’t be changed here. Saving keeps it.</p>}
@@ -300,12 +296,9 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
       <label className="field"><span>Show as</span><select value={layout} onChange={(event) => { setLayout(event.target.value as SavedView["display"]["layout"]); }}>
         <option value="board">Board</option><option value="list">List</option>
       </select></label>
-      {layout === "board" && <label className="field"><span>Board background</span>
-        <select value={background ?? ""} onChange={(event) => { setBackground(backgrounds.find((item) => item === event.target.value)); }}>
-          <option value="">Default</option>
-          {backgrounds.map((item) => <option key={item} value={item}>{item.charAt(0).toUpperCase() + item.slice(1)}</option>)}
-        </select>
-      </label>}
+      {/* Eleven choices: a searchable list, plain colours and gradients apart (choice overload, chunking). */}
+      {layout === "board" && <SearchSelect label="Board background" value={background ?? ""} onChange={(value) => { setBackground(backgrounds.find((item) => item === value)); }}
+        options={[{ value: "", label: "Default" }, ...backgrounds.map((item, at) => ({ value: item, label: item.charAt(0).toUpperCase() + item.slice(1), group: at < 6 ? "Colours" : "Gradients" }))]} />}
       {layout === "board" && <BackgroundImage view={view} onChanged={(next) => { onImage(next); if (next.display.backgroundImage) setBackground(undefined); }} />}
       {layout === "board" && <CardFieldChoices fields={cardFields} onChange={setCardFields} />}
       {layout === "list" && <>

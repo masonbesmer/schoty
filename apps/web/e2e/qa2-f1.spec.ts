@@ -63,7 +63,8 @@ test("A07-1: moving a Done issue into a closed workflow whose rules it does not 
   await page.locator(".issue-head").getByRole("button", { name: `Actions for ${issue.key}` }).click();
   await page.getByRole("menuitem", { name: "Move to project…" }).click();
   const move = page.getByRole("dialog", { name: `Move to project: ${issue.key}` });
-  await move.getByRole("combobox", { name: "Project" }).selectOption({ label: `Gate m ${run}` });
+  await move.getByRole("combobox", { name: "Project" }).click();
+  await page.getByRole("listbox", { name: "Project" }).getByRole("option", { name: `Gate m ${run}` }).click();
   const gateKey = `GM${run.toUpperCase()}`;
   await expect(move.getByRole("status")).toContainText("keeps the status Done");
   await move.getByRole("button", { name: `Move to ${gateKey}` }).click();
@@ -88,7 +89,8 @@ test("A07-3: a bulk edit says the issues whose status change failed got none of 
   for (const key of keys) await page.getByLabel(`Select ${key}`, { exact: true }).check();
   const bar = page.getByRole("region", { name: "Bulk edit" });
   await bar.getByLabel("Set priority").selectOption("urgent");
-  await bar.getByLabel("Move to status").selectOption("done");
+  await bar.getByRole("combobox", { name: "Move to status" }).click();
+  await page.getByRole("listbox", { name: "Move to status" }).getByRole("option", { name: "Done", exact: true }).click();
   await expect(bar).toContainText("Not applied yet: Priority: Urgent; Status: Done.");
   await bar.getByRole("button", { name: "Apply to 2 issues" }).click();
   const result = page.getByRole("status").filter({ hasText: "Updated 0 of 2." });

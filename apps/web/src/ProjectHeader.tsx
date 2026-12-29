@@ -226,7 +226,7 @@ export function CardProperties({ view }: { view: SavedView }) {
   };
   return <HeadButton label="Card properties" icon={<PropertiesIcon />}>
     <div className="card-props">
-      <button type="button" className="restore" aria-disabled={!display.cardFields}
+      <button type="button" className="quiet restore" aria-disabled={!display.cardFields}
         onClick={() => { if (display.cardFields) set(undefined); }}>Restore defaults</button>
       {(Object.keys(cardFieldLabel) as CardField[]).map((field) => <label key={field} className="switch-row">
         <span>{cardFieldLabel[field]}</span>
