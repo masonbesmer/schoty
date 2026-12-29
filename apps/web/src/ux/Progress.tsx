@@ -6,23 +6,38 @@
  *   <ProgressBar value={0.42} label="Uploading report.pdf" />                   an upload, import, export or backup
  *   <ProgressBar label="Preparing the export" />                                 the same while its size is unknown
  *
- * Steps start visibly part-filled (the line before the first step is already done: starting counts), are joined by one
- * line, and mark completed (check), current (ring, bold, `aria-current="step"`) and upcoming steps by shape and words, not
- * colour alone. Progress says the count in words beside the bar, so it reads without the bar; a finished one says "All
+ * Steps start visibly part-filled (the line already reaches half way to the second mark: starting counts), are joined by
+ * one line from the first mark to the last, and mark completed (check), current (ring, bold, `aria-current="step"`) and
+ * upcoming steps by shape and words, not colour alone; a finished flow draws its last step done. Progress says the count in words beside the bar, so it reads without the bar; a finished one says "All
  * done". Every bar is a `role="progressbar"` with its values; under reduced motion it does not animate.
  */
 import type { CSSProperties, ReactNode } from "react";
 
-/** Steps of a flow, `current` counted from 0. `label` names the flow for assistive tech ("Setup"). */
-export function Steps({ steps, current, label = "Progress" }: { steps: readonly string[]; current: number; label?: string }) {
+/**
+ * How far the line between the marks of `count` steps is filled, from the first mark's centre (0) to the last one's (1), at
+ * step `at` (from 0). Starting counts: the line already reaches half way to the next mark (goal-gradient effect). A finished
+ * flow (`complete`, or the last step) reaches the last mark.
+ */
+export function stepsFilled(count: number, at: number, complete = false): number {
+  if (count <= 1 || complete) return 1;
+  return Math.min(1, (Math.max(0, at) + 0.5) / (count - 1));
+}
+
+/**
+ * Steps of a flow, `current` counted from 0. `label` names the flow for assistive tech ("Setup"). `complete` draws every step
+ * done (the last one too, with its check): the end of a flow. It is implied when `current` is past the last step, or when the
+ * flow stands on a last step named "Done".
+ */
+export function Steps({ steps, current, label = "Progress", complete: finished }: { steps: readonly string[]; current: number; label?: string; complete?: boolean }) {
   const at = Math.max(0, Math.min(current, steps.length - 1));
-  // Starting counts: the line is already a step's worth in before the first step is done (goal-gradient effect).
-  const filled = steps.length === 0 ? 0 : (at + 1) / (steps.length + 1);
-  return <div className="ux-steps" role="group" aria-label={label} style={{ "--ux-filled": String(filled) } as CSSProperties}>
-    <p className="ux-steps-count">Step {at + 1} of {steps.length}<span className="visually-hidden">: {steps[at]}</span></p>
+  const complete = finished ?? (steps.length > 0 && (current >= steps.length || (at === steps.length - 1 && /^done$/iu.test(steps[at] ?? ""))));
+  const filled = stepsFilled(steps.length, at, complete);
+  return <div className="ux-steps" role="group" aria-label={label} data-complete={complete || undefined}
+    style={{ "--ux-filled": String(filled), "--ux-count": String(Math.max(1, steps.length)) } as CSSProperties}>
+    <p className="ux-steps-count">Step {at + 1} of {steps.length}<span className="visually-hidden">: {complete ? "all done" : steps[at]}</span></p>
     <ol>
       {steps.map((step, index) => {
-        const state = index < at ? "done" : index === at ? "current" : "upcoming";
+        const state = complete || index < at ? "done" : index === at ? "current" : "upcoming";
         return <li key={step} data-state={state} aria-current={state === "current" ? "step" : undefined}>
           <span className="ux-step-mark" aria-hidden="true">{state === "done" ? <Check /> : index + 1}</span>
           <span className="ux-step-name">{step}{state === "done" && <span className="visually-hidden"> (done)</span>}</span>

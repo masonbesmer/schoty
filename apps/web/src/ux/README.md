@@ -24,13 +24,13 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 
 ## 2. Visual system (plain classes, same look everywhere)
 
-- **Buttons** (Von Restorff, Similarity): primary = class-less `<button>` or `.primary` (accent fill) — **exactly one per view or dialog**, at the end of its row; `.secondary` (outlined); `.quiet` (no edge); `.danger-fill` (red fill, only in a confirmation of something destructive); `.quiet.danger` (a row's remove: neutral at rest, red on hover/focus). `.button-lg` = 36px. `.icon-only` = square `--target`. Links drawn as buttons: `<a className="button secondary">` or `buttonClass("secondary")`.
+- **Buttons** (Von Restorff, Similarity): primary = class-less `<button>` or `.primary` (accent fill) — **exactly one filled button per view or dialog: the view's one primary**, at the end of its row. Every other in-page action is `.secondary` or `.quiet`, so each area chooses the one fill on purpose (a form being edited, the recommended next step). The shell's persistent **New issue** (navigator and top bar) is global chrome and is **`.tinted`**, never filled: accent tint ground, accent ink, 1px accent edge, weight 600 and its "+" (AA in both themes for every accent, `accent.test.ts`); `.tinted` is for that create action only. `.secondary` (outlined); `.quiet` (no edge); `.danger-fill` (red fill, only in a confirmation of something destructive); `.quiet.danger` (a row's remove: neutral at rest, red on hover/focus). `.button-lg` = 36px. `.icon-only` = square `--target`. Links drawn as buttons: `<a className="button secondary">` or `buttonClass("secondary")`.
 - **Links** (Similarity): links in text are underlined at rest (`p a`, `.muted a`, hints, notices, section descriptions, results, `dd`); `button.link` is underlined too. Links drawn as rows, tabs or chips carry their own row/tab/chip look instead. Never colour alone.
 - **Inputs**: one style (`input`, `select`, `textarea`: `--target` tall, `--control-line` edge, focus halo). Label above (`.field` / `Field`), hint under (`.hint`).
 - **Chips** (Similarity): status = `.lozenge.status-*`; label = `.label-chip`; removable filter = `.chip` (`.chip-edit` + `.chip-remove`, each a full target); quiet tag beside a name = `.chip-note` (accent tint), `.chip-off` (off/disabled), `.badge.kind` (what it is). Nothing else.
 - **Regions**: `Section` (below) or `.panel`; cards `--raised-bg` + `--line` + `--radius-md`. One section-header style: `Section`'s head.
-- **Notices**: `.notice.info|warning|error|success` get the tone's icon automatically; plain `.notice` stays neutral.
-- **Current item**: `--current-ring` (compact items) or `--current-bar` (rows), never tint or weight alone.
+- **Notices**: `.notice.info|warning|error|success` get the tone's icon automatically; plain `.notice` stays neutral. An error at a field is `notice error at-field` (what `Form` draws) or `.field-error`, which now draws the same icon, tint and edge: never red ink alone.
+- **Current item**: `--current-ring` (compact items) or `--current-bar` (rows), never tint or weight alone. A change cue (`flashChanged`) is a 2px inset frame all round with a fading tint, so it never reads as "current".
 - **Connected structures** (Uniform connectedness), CSS only: `ul.ux-tree` (nested `ul`s get a guide line from parent to children: sub-issue trees, parent–child lists); `ol.ux-timeline` with a `<span className="ux-timeline-mark" data-tone="done|active|failed" />` first in each `li` (one line through the marks: activity, run stages, status history).
 - **Busy buttons**: any `button[aria-busy="true"]` shows a spinner before its words at once (`Button busy` also swaps the label without changing width).
 
@@ -40,7 +40,7 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 
 | Primitive | Import | Props | Laws |
 |---|---|---|---|
-| `Button` | `ux/Button.tsx` | `variant?: "primary"\|"secondary"\|"quiet"\|"danger"\|"danger-quiet"` (default primary), `size?: "md"\|"lg"`, `busy?`, `busyLabel?`, `icon?`, `type?` (default `"button"`), plus any button attribute. Busy: spinner + `busyLabel` at once, same width, `aria-busy`, stays focusable (`aria-disabled`). | Von Restorff, Doherty, Fitts, Similarity |
+| `Button` | `ux/Button.tsx` | `variant?: "primary"\|"secondary"\|"tinted"\|"quiet"\|"danger"\|"danger-quiet"` (default primary; `tinted` is the shell's New issue only), `size?: "md"\|"lg"`, `busy?`, `busyLabel?`, `icon?`, `type?` (default `"button"`), plus any button attribute. Busy: spinner + `busyLabel` at once, same width, `aria-busy`, stays focusable (`aria-disabled`). | Von Restorff, Doherty, Fitts, Similarity |
 | `IconButton` | `ux/Button.tsx` | `label` (name + tooltip), `icon`, `shortcut?` (key hint in the tooltip), `variant?` (default quiet) | Fitts, Paradox of the active user |
 | `buttonClass(variant, size)` | `ux/Button.tsx` | class string for `<a>` drawn as a button | Similarity |
 | `announce(text, opts)` | `announce.tsx` | `{ failure?: true }` stays until dismissed; `{ undo: fn }` adds **Undo** (10s, also Ctrl/⌘Z outside fields) — use instead of a confirmation for anything reversible; `{ action: { label, run } }` the one next step after a result ("Open"); `{ seen: true }` only shows the toast, for a caller whose own live region already says it (a board's move status), so it is not said twice. | Flow, Tesler, Peak-end, Doherty |
@@ -51,11 +51,12 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 
 | Primitive | Import | Props | Laws |
 |---|---|---|---|
-| `Steps` | `ux/Progress.tsx` | `steps: string[]`, `current` (0-based), `label?`. "Step n of m", one connecting line already part-filled, done/current/upcoming by shape and words, `aria-current="step"`. | Goal-gradient, Zeigarnik, Uniform connectedness |
+| `Steps` | `ux/Progress.tsx` | `steps: string[]`, `current` (0-based), `label?`, `complete?`. "Step n of m", one line from the first mark's centre to the last one's, already half way to the second mark, done/current/upcoming by shape and words, `aria-current="step"`. `complete` (implied when `current` is past the end or the flow stands on a last step named "Done") draws every step done and fills the line to the last mark. | Goal-gradient, Zeigarnik, Uniform connectedness, Peak-end |
 | `Progress` | `ux/Progress.tsx` | `done`, `total`, `label`, `unit?` ("done"), `compact?`. Bar + "3 of 8 done" / "All 8 done"; `role="progressbar"`. For milestones, epics, sub-issues, checklists, agent runs. | Goal-gradient, Zeigarnik |
 | `ProgressBar` | `ux/Progress.tsx` | `value?` (0–1; omit = indeterminate), `label`, `children?` (words beside it). For uploads, imports, exports, backups. | Doherty |
 | `SkeletonText` / `SkeletonList` / `SkeletonGrid` / `SkeletonTable` | `ux/Skeleton.tsx` | `lines` / `rows`,`tall` / `count`,`minWidth` / `columns`,`rows`; `label` (the one status). Hidden for 150ms, in by 300ms, content-shaped, no layout shift. | Doherty, Aesthetic-usability |
-| `SkeletonRows` / `SkeletonBoard` / `SkeletonCards` / `PageLoading` / `Loading` | `loading.tsx` | whole issue list / board / board cards / page / part of a page | Doherty |
+| `SkeletonRows` / `SkeletonBoard` / `SkeletonCards` | `loading.tsx` | whole issue list / board / board cards | Doherty |
+| `Loading` / `PageLoading` | `loading.tsx` | `children` (the words: the one status, said after --wait-delay), `shape?: "text"\|"list"\|"table"\|"grid"\|"form"\|"editor"\|"page"\|"spinner"`, `rows?`. **Both draw an outline of what comes by default**, never a spinner over an empty area: `PageLoading` defaults to "page" (a title, a paragraph, rows), `Loading` to "list"; with no `shape`, the words choose ("Loading editor…" → an editor-sized box, "…notes…" → text, "…settings…" → form). `Loading inline` and `shape="spinner"` keep the spinner beside the words (a wait inside a line, a code chunk whose page is unknown); `Loading className="visually-hidden"` says the status only. | Doherty, Aesthetic-usability |
 | `useShownAfter(active, delay = 150)` | `loading.tsx` | the same delay rule for a wait drawn by script | Doherty |
 | `LoadFailed` | `LoadFailed.tsx` | `what` ("The issues"), `error`, `onRetry`, `busy?`, `inline?`, `kept?` ("Your filter is kept.") | Peak-end, Flow |
 | `LoadMore` | `LoadMore.tsx` | `query`, `rows` (selector), `left?` → "Show 25 more" | Zeigarnik |
@@ -86,19 +87,29 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 
 | Primitive | Import | Props | Laws |
 |---|---|---|---|
-| `Menu` + `useMenuButton` | `ux/Menu.tsx` (also re-exported by `IssueMenu.tsx`) | `label`, `at`, `trigger`, `onClose`, `className?`, `filter?` (`true`/placeholder/`false`). Over 7 items → filter field at the top, typing filters. Items: `<button role="menuitem" tabIndex={-1}>`; checked = `menuitemradio`/`menuitemcheckbox` + `aria-checked`; recommended = `data-recommended`; danger last after `<div role="separator" />`. | Hick, Choice overload, Serial position, Jakob |
+| `Menu` + `useMenuButton` | `ux/Menu.tsx` (also re-exported by `IssueMenu.tsx`) | `label`, `at`, `trigger`, `onClose`, `className?`, `filter?` (`true`/placeholder/`false`). Over 7 items (counted through `MenuGroup`s and, once drawn, from the page) → filter field at the top, typing filters. The popup is `.menu`; its items are in `.menu-list[role=menu]`, and the filter field stands beside that list, not in it (a menu owns menu items only): style items with `.menu [role^=menuitem]` or `.menu-list > …`, never `.menu > …`. Items: `<button role="menuitem" tabIndex={-1}>`; checked = `menuitemradio`/`menuitemcheckbox` + `aria-checked`; recommended = `data-recommended`; danger last after `<div role="separator" />`. | Hick, Choice overload, Serial position, Jakob |
 | `MenuGroup` | `ux/Menu.tsx` | `label`, `children` — a headed group of items (5–9) | Chunking, Miller |
 | `MoreMenu` | `ux/Menu.tsx` | `label?` ("More actions"), `items: { label, run?, href?, danger?, disabled?, hint? }[]`, `className?`, `end?`. The overflow "…" for rare actions; danger items forced last. | Hick, Pareto |
-| `SelectPopup` | `SelectPopup.tsx` | as before + `recent?: string[]` (listed first under "Recent"), `recommended?: string`. Over 7 rows → filter field automatically. Current value checked. | Hick, Choice overload, Working memory |
-| `Picker` | `Picker.tsx` | as before + `recent?`, `recommended?`. Always searchable, groups via `option.group`. | Choice overload, Postel |
+| `SelectPopup` | `SelectPopup.tsx` | as before + `recentKey?` (one prop: remembers picks under the key and lists them first under "Recent"), or `recent?: string[]` if the caller keeps them; `recommended?: string`; `query?` (the filter's starting text). Over 7 rows → filter field automatically. Current value checked. | Hick, Choice overload, Working memory |
+| `Picker` | `Picker.tsx` | as before + `recentKey?` (or `recent?`), `recommended?`. Always searchable, groups via `option.group`. | Choice overload, Postel |
+| `SearchSelect` | `ux/SearchSelect.tsx` | drop-in for a native `<select>`: `value`, `onChange(value)`, `options: { value, label, group?, hint?, disabled? }[]`, and `label?` (drawn above) or `aria-label?` (else the first `<span>` of a `<label>` around it names it), `id?`, `name?` (a hidden input for `Form`), `placeholder?` ("Choose…"), `recentKey?`, `recommended?`, `disabled?`, `required?` (an empty value is refused at the button), `className?`. A button (`role="combobox"`, `aria-haspopup="listbox"`) that names the choice and opens the select popup: filter field over 7 options, group headings, recent first, recommended tagged, current checked; arrows / Enter / Space open it, a letter opens it and starts the filter, Home/End/Esc inside; works in dialogs and tables (top layer). **Native `<select>` only for fixed lists of ≤ 7 options**; anything data-driven or longer uses this. | Choice overload, Hick, Working memory, Fitts |
 | `CompareChoice` | `ux/Compare.tsx` | `legend`, `name`, `options: { id, title, summary?, has: (boolean\|string)[], disabled?, note? }[]`, `facts: string[]`, `value`, `onChange`, `recommended?`, `hint?`. Side-by-side radio cards; differing facts emphasised. For roles, permission levels, plans, project types. | Choice overload, Cognitive bias |
 | `DateChoice` / `TypedDate` | `DatePicker.tsx` | `TypedDate`: `label`, `onPick(day)`, `min?`, `max?` — type "tomorrow", "fri", "+3d", "12/31"; says the day before taking it. Put it at the top of any date popup (`DuePopup` has its own field on the same `parseDate`). | Postel |
+
+```tsx
+// Instead of <select name="agent">{profiles.map(…<option>)}</select> inside a Form:
+<label className="field"><span>Agent</span>
+  <SearchSelect name="agent" required value={agent} onChange={setAgent} recentKey={`recent:agents:${workspace}`} recommended={suggested}
+    options={profiles.map((p) => ({ value: p.id, label: p.displayName, hint: p.harness, group: p.enabled ? "Ready" : "Turned off" }))} />
+</label>
+```
 
 ### Forms and input
 
 | Primitive | Import | Props | Laws |
 |---|---|---|---|
-| `Form` + `useAction` | `forms.tsx` | inline, specific errors at the field (focused, `aria-invalid`, nothing cleared); Enter submits, **Ctrl/⌘ Enter submits from a textarea**; email fields normalised; `data-normalise="text\|code\|token\|key\|number\|date"` on any input makes it strict before submit or names what is wanted. | Postel, Flow, Jakob |
+| `Form` + `useAction` | `forms.tsx` | **`noValidate`: the browser's bubbles never show.** On submit: normalise first (email, `data-normalise="text\|code\|token\|key\|number\|date"`, a `pattern` field fitted by case, spaces and dashes), then check `required`, email/url type, number (bad input, `min`/`max`, `step`), `pattern` (message = `title`, else the field's hint), `minlength`/`maxlength`, custom validity, a `data-normalise="number"` text field's `min`/`max`, and a `SearchSelect`'s required value; the first problem is shown at its field (focused, `aria-invalid`, nothing cleared) in words that say how to fix it. The submit button gets `aria-busy` (spinner) while the action runs. Enter submits, **Ctrl/⌘ Enter submits from a textarea**. | Postel, Flow, Jakob, Doherty |
+| `Alert` | `forms.tsx` | an action's failure where no field answers for it: `children` (what happened), `kept?` (what was kept), `code?` (adds the way on for `forbidden`, `rate_limited`, `version_conflict`… via `wayOn(code)`), `onRetry?`, `retryLabel?`, `busy?`. | Peak-end, Flow |
 | `Field`, `TokenField` | `forms.tsx` | `label`, `hint?`, `data-normalise?` | Proximity, Postel |
 | `parseDate(text, today)` | `ux/forgiving.ts` | ISO, compact, today/tomorrow/yesterday, weekdays, "next fri", next week/month, eow/eom, "+3d"/"in 2 weeks"/"2 days ago", 12/31, 31.12.2026, "Dec 31", "5th of jan" → `YYYY-MM-DD` or `undefined` | Postel |
 | `parseNumber`, `normaliseEmail`, `compactCode`, `digitsOnly`, `normaliseIssueKey`, `tidyText`, `groupChars` | `ux/forgiving.ts` | "1,234.5"; " Ann <A@X.org>"; "123 456"; "atl 12"→"ATL-12"; names; show codes as "ABCD EFGH" | Postel, Miller |
@@ -110,6 +121,7 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 
 | Primitive | Import | Props | Laws |
 |---|---|---|---|
+| `FormActions` | `Dialog.tsx` | the end of an inline form in a dialog footer's order: `apart?` (Delete, Clear: first, set apart), Cancel (`onCancel`; left out without it), then the one primary (`children`) at the end edge. `DialogActions` takes the same `onCancel` and `apart`. | Jakob, Similarity |
 | `Dialog` + `DialogActions` | `Dialog.tsx` | `title`, `context?` (line under the title: the issue key + title it is about), `onClose`, `returnFocus?`, `bare?`, `className?`. Esc closes, × top right, focus trapped and restored, Ctrl/⌘ Enter submits. `DialogActions`: `cancel?`, `safe?`; children = the ONE primary at the far right, Cancel beside it. | Jakob, Working memory, Fitts |
 | `Popover` | `Popover.tsx` | anchored; Esc, press outside and Tab past its end close it; focus returns | Jakob |
 | `tip(text, keys?)` / `pressTip` / `cut` | `tooltip.ts` | tooltip with an optional key hint (`tip("New issue", "C")`) | Paradox of the active user |
@@ -122,8 +134,15 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
   with `parseDate`, so they accept the same words. Fold them into one when either changes.
 - Plain `<input type="date">` remains in recurrences, automations' schedule, the schedule view's dialog, the list's date
   filter field and date custom fields: give them `TypedDate` / `data-normalise="date"` where a typed date fits.
-- Header actions of a view (`.view-head .head-primary`: New issue, New epic, New sub-issue, New milestone) are `.secondary`:
-  the shell's New issue is the one filled button on screen. Keep any new view-head action outlined too.
+- **One filled button per view** (Von Restorff, decided in wave 3): the shell's New issue is `.tinted` now, so each view must
+  choose its own single fill: make every other in-page submit `.secondary` (a class-less `<button>` and a default `<Button>`
+  are filled). Header actions of a view (`.view-head .head-primary`) stay `.secondary`.
+- Replace native `<select>`s whose options come from data or exceed 7 with `SearchSelect` (pass `recentKey`), and give
+  `SelectPopup`/`Picker` callers a `recentKey`.
+- Page waits now draw an outline by default; pass `shape` where the words do not say it ("table" for a settings table, "form"
+  for a form page) and `rows` to match the usual count.
+- Area CSS still has gaps under 8px between separate targets (feeds.css, lists.css `.milestone-actions`, activity.css
+  `.composer-end`/`.entry-tools`, issue-view.css `.issue-tools`, navigator.css): use `--gap-inline`.
 - Use `announce(…, { undo })` instead of `ask()` for reversible actions where the server can restore (moves to the trash do,
   through `useUndoTrash` in `trash.ts`; reuse it, never a second restore helper).
 - Toolbars and menus: most-used first, rare in `MoreMenu`, destructive last.

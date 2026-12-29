@@ -130,7 +130,8 @@ function NavMore({ here, children }: { here: boolean; children: ReactNode }) {
 }
 
 /**
- * New issue, the one filled button of the shell (Von Restorff effect): in the navigator's top corner, and at the top bar's end
+ * New issue, the shell's create button (Von Restorff effect): tinted, not filled, so the one filled button on screen stays the
+ * view's own primary; in the navigator's top corner, and at the top bar's end
  * when the navigator is hidden (Fitts's law). An unsent draft is marked on it, and the button opens with it (Zeigarnik effect).
  * Its name stays "New issue"; the mark is a picture of what the description says.
  */
@@ -277,7 +278,7 @@ function ProjectLink({ project, views }: { project: Project; views: SavedView[] 
 function CreateMenu({ to }: { to: Route }) {
   const menu = useMenuButton();
   return <>
-    <button {...menu.props} className="new-issue-more" aria-label="More create actions" {...tip("More create actions")}><NavIcon name="expand" /></button>
+    <button {...menu.props} className="tinted new-issue-more" aria-label="More create actions" {...tip("More create actions")}><NavIcon name="expand" /></button>
     {menu.at && <Menu label="More create actions" at={menu.at} trigger={menu.button} onClose={menu.close}>
       <a role="menuitem" tabIndex={-1} href={href(to)} onClick={(event) => { event.preventDefault(); menu.close(true); navigate(to); }}>New project</a>
     </Menu>}
@@ -366,7 +367,7 @@ function Sidebar({ open, collapsed, badge, account, version, draft, onNewIssue, 
     <div className="nav-panel" id="nav-panel">
       <div className="nav-head">{badge}</div>
       {creates && <div className="new-issue-split">
-        <NewIssueButton className="new-issue" draft={draft} ahead={ahead} onClick={onNewIssue} />
+        <NewIssueButton className="tinted new-issue" draft={draft} ahead={ahead} onClick={onNewIssue} />
         {newProject && <CreateMenu to={newProject} />}
       </div>}
       <div className="nav-scroll" ref={rows}>
@@ -466,8 +467,8 @@ function NavigatorOutline({ open, collapsed, badge, account, version, failed = f
   return <aside className="navigator" id="workspace-nav" aria-label="Workspace navigation" data-open={open} data-collapsed={collapsed}>
     <div className="nav-panel" id="nav-panel">
       <div className="nav-head" inert={!failed}>{badge ?? <button type="button" className="workspace-badge" inert><span className="workspace-tile" /><span className="skeleton-line" /></button>}</div>
-      {shape.issue && <div className="new-issue-split" inert><button type="button" className="new-issue"><NavIcon name="plus" /><span className="new-issue-label">New issue</span></button>
-        {shape.project && <button type="button" className="new-issue-more"><NavIcon name="expand" /></button>}</div>}
+      {shape.issue && <div className="new-issue-split" inert><button type="button" className="tinted new-issue"><NavIcon name="plus" /><span className="new-issue-label">New issue</span></button>
+        {shape.project && <button type="button" className="tinted new-issue-more"><NavIcon name="expand" /></button>}</div>}
       <div className="nav-scroll" inert>
         <div className="nav-group"><div className="nav-group-label">Personal</div>
           <RowOutline icon="my-work" label="My work" /><RowOutline icon="inbox" label="Inbox" /><RowOutline icon="approvals" label="Approvals" />
@@ -940,7 +941,7 @@ function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout })
       draft={draft} onNewIssue={newIssue} />
     {/* With the navigator hidden, New issue is at the top bar's end, so capturing an issue is one press from every page (Pareto, Fitts). */}
     {creatable && !layout.navShown && layout.createSlot && createPortal(
-      <NewIssueButton className="primary button-lg toolbar-new-issue" draft={draft} ahead={readAhead} onClick={newIssue} />, layout.createSlot)}
+      <NewIssueButton className="tinted button-lg toolbar-new-issue" draft={draft} ahead={readAhead} onClick={newIssue} />, layout.createSlot)}
     {open === "new-issue" && <CreateIssue onClose={close} />}
     {open === "help" && <ShortcutList onClose={close} />}
     {layout.palette && <CommandPalette onClose={layout.closePalette} theme={layout.theme} setTheme={layout.setTheme} signOut={layout.signOut} run={run} />}

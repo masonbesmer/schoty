@@ -158,7 +158,7 @@ test("shortcuts are learnt in context: / goes to search, and the account menu li
   await expect(page.getByRole("button", { name: /^Account: /u })).toBeFocused();
 });
 
-test("New issue is the one filled button: in the top bar while the navigator is hidden, and it marks a kept draft", async () => {
+test("New issue is the shell's tinted create button, not a fill: in the top bar while the navigator is hidden, and it marks a kept draft", async () => {
   await open(`&project=${project.id}&tab=milestones`);
   const toggle = page.getByRole("button", { name: "Sidebar", exact: true });
   const topBar = page.getByRole("banner");
@@ -167,6 +167,7 @@ test("New issue is the one filled button: in the top bar while the navigator is 
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   const button = topBar.getByRole("button", { name: "New issue", exact: true });
   await expect(button).toBeVisible();
+  await expect(button).toHaveClass(/\btinted\b/u);
   await button.click();
   const create = page.getByRole("dialog", { name: /^New issue/u });
   await create.getByLabel("Title").fill(`Kept draft ${run}`);

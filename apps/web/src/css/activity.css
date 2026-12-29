@@ -86,8 +86,8 @@
   background: var(--panel); color: var(--ink); font-size: var(--text-md); font-weight: 500; }
 .clamp:not([data-faded]) .clamp-toggle { margin-block-start: 4px; }
 /* The comment's More actions menu: a 16px icon, 8px, the label. */
-.menu > [role="menuitem"]:has(> .icon) { display: flex; align-items: center; gap: 8px; }
-.menu > [role="menuitem"] > .icon { flex: none; }
+.menu-list > [role="menuitem"]:has(> .icon) { display: flex; align-items: center; gap: 8px; }
+.menu-list > [role="menuitem"] > .icon { flex: none; }
 
 /* ---------- Laws of UX (activity) ---------- */
 /* Uniform connectedness: one line runs down through the entries' avatars, so the activity reads as one connected timeline;

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useRecent } from "./ux/remember.ts";
 
 /** `keywords` are matched by the search too, unseen (a time zone's old name, A02-3); options with a `group` are listed under it. */
 export type Option = { id: string; label: string; keywords?: string; group?: string };
@@ -38,11 +39,15 @@ export function recentFirst(options: Option[], recent: readonly string[] | undef
  * content is this choice (R02b-2, R12-1): nothing has to be focused or tapped to see the options, the surface has its
  * final height from the start, and Escape is left to the popover or dialog.
  */
-export function Picker({ label, options, selected, onChange, single = false, nameOf, invalid = false, inline = false, recent, recommended }: {
+export function Picker({ label, options, selected, onChange, single = false, nameOf, invalid = false, inline = false, recent: given, recentKey, recommended }: {
   label: string; options: Option[]; selected: string[]; onChange: (ids: string[]) => void; single?: boolean; nameOf?: (id: string) => string; invalid?: boolean;
-  inline?: boolean; recent?: readonly string[] | undefined; recommended?: string | undefined;
+  inline?: boolean; recent?: readonly string[] | undefined;
+  /** Remembers what is chosen under this key (`recent:<what>[:<scope>]`, this device) and lists it first: `recent` without the bookkeeping. */
+  recentKey?: string | undefined; recommended?: string | undefined;
 }) {
   const id = useId();
+  const [remembered, remember] = useRecent(recentKey ?? "recent:unused");
+  const recent = given ?? (recentKey ? remembered : undefined);
   const [query, setQuery] = useState("");
   const [opened, setOpen] = useState(false);
   const open = opened || inline;
@@ -62,6 +67,7 @@ export function Picker({ label, options, selected, onChange, single = false, nam
   }, [currentId, id]);
   const name = (value: string) => options.find((option) => option.id === value)?.label ?? nameOf?.(value) ?? "Unknown";
   const toggle = (value: string) => {
+    if (recentKey && !selected.includes(value)) remember(value);
     if (single) onChange(selected.includes(value) ? [] : [value]);
     else onChange(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value]);
     setQuery("");

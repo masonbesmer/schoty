@@ -24,9 +24,9 @@ const columnPages: Partial<Record<string, { title: string; preload: () => Promis
 /** What an address other than the workspace shows until its page is here: that page's own frame, or the signed-out card. */
 function Waiting({ path }: { path: string }) {
   const page = columnPages[path];
-  const wait = <PageLoading>{booting}</PageLoading>;
-  return page ? <main className={page.className} id="main-content"><a href={safeNext(new URLSearchParams(location.search).get("next"))} className="back">← Workspace</a><h1>{page.title}</h1>{wait}</main>
-    : <AuthFrame title="Schoty">{wait}</AuthFrame>;
+  return page ? <main className={page.className} id="main-content"><a href={safeNext(new URLSearchParams(location.search).get("next"))} className="back">← Workspace</a><h1>{page.title}</h1>
+    <PageLoading shape="form">{booting}</PageLoading></main>
+    : <AuthFrame title="Schoty"><PageLoading shape="form" rows={2}>{booting}</PageLoading></AuthFrame>;
 }
 
 type Context = { instance: Instance; user?: Me | undefined; mfaPending: boolean };

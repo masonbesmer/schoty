@@ -117,7 +117,8 @@ type TextControl = HTMLInputElement | HTMLTextAreaElement;
  * as YYYY-MM-DD. What cannot be understood is left as typed and refused at its field with a sentence that says what is wanted.
  */
 export type Normalise = "text" | "code" | "token" | "key" | "number" | "date";
-const wanted: Partial<Record<Normalise, (label: string) => string>> = {
+const wanted: Partial<Record<Normalise | "email", (label: string) => string>> = {
+  email: (label) => `${label} needs an email address, like ann@example.com.`,
   key: (label) => `${label} needs an issue key, like ATL-12.`,
   number: (label) => `${label} needs a number, like 12 or 1,234.5.`,
   date: (label) => `${label} needs a date, like 2026-12-31, 12/31, tomorrow, fri or +3d.`,
@@ -137,7 +138,7 @@ function normalise(form: HTMLFormElement): { field: HTMLInputElement; text: stri
     const convert = (strictly as Partial<Record<string, (text: string) => string | undefined>>)[how];
     const strict = convert ? convert(value) : value;
     if (strict === undefined) {
-      const said = wanted[how as Normalise];
+      const said = wanted[how as Normalise | "email"];
       return { field, text: said ? said(labelOf(field)) : `${labelOf(field)} could not be understood.` };
     }
     if (strict !== value) field.value = strict;
@@ -150,6 +151,95 @@ const isBlank = (item: Element): item is TextControl =>
   (item instanceof HTMLTextAreaElement || (item instanceof HTMLInputElement && ["text", "search", "url", "email", "tel"].includes(item.type)))
   && item.required && item.value.trim() === "";
 const labelOf = (item: TextControl) => (item.getAttribute("aria-label") ?? (item.labels?.[0]?.querySelector("span") ?? item.labels?.[0])?.textContent ?? "This field").replace(/\s*\(.*$/u, "").trim();
+
+/**
+ * The first form of `value` that matches `pattern` (the whole value, as the browser reads a `pattern` attribute), trying the
+ * forgiving ones in turn: as typed, trimmed, lower case, upper case, without spaces, without spaces, dashes and dots, digits
+ * only. Undefined when none matches (Postel's law: "ABC", " abc " and "a b c" are the same key to a lower-case pattern).
+ */
+export function forgivePattern(value: string, pattern: string): string | undefined {
+  let test: RegExp;
+  try { test = new RegExp(`^(?:${pattern})$`, "v"); } catch { return undefined; }
+  const trimmed = value.trim();
+  const tight = trimmed.replace(/\s+/gu, "");
+  const candidates = [value, trimmed, trimmed.toLowerCase(), trimmed.toUpperCase(), tight, tight.toLowerCase(), tight.toUpperCase(), trimmed.replace(/[\s\-.]+/gu, ""),
+    trimmed.replace(/\D+/gu, "")];
+  return candidates.find((candidate) => candidate !== "" && test.test(candidate));
+}
+
+/** What the browser's constraint check knows about a control: the `ValidityState` flags read here. */
+export type Validity = Pick<ValidityState, "valueMissing" | "typeMismatch" | "patternMismatch" | "tooShort" | "tooLong" | "rangeUnderflow" | "rangeOverflow" | "stepMismatch" | "badInput" | "customError">;
+
+/**
+ * The sentence for a control the browser's own check would refuse, saying what to do (Postel's law), or undefined. The form
+ * shows it at the field instead of the browser's bubble, which vanishes and cannot be styled or read again.
+ */
+export function validityProblem(control: { kind: string; label: string; value: string; validity: Validity; min?: string | null; max?: string | null;
+  minLength?: number | undefined; maxLength?: number | undefined; step?: string | null; title?: string | null; hint?: string | null; message?: string }): string | undefined {
+  const { kind, label, value, validity: v } = control;
+  const length = Array.from(value).length;
+  if (v.valueMissing) {
+    if (kind === "checkbox") return `Tick “${label}” to continue.`;
+    if (kind === "radio") return `Choose one of the options for ${label} to continue.`;
+    if (kind === "select" || kind === "select-one" || kind === "select-multiple" || kind === "file") return `Choose ${label} to continue.`;
+    return `${label} can’t be blank. Fill it in to continue.`;
+  }
+  if (v.badInput) return kind === "number" ? `${label} needs a number, like 12.` : kind === "date" ? `${label} needs a date, like 2026-12-31.` : `${label} could not be understood.`;
+  if (v.typeMismatch) return kind === "email" ? `${label} needs an email address, like ann@example.com.` : kind === "url" ? `${label} needs a web address, like https://example.com.` : `${label} could not be understood.`;
+  if (v.tooShort) return `${label} needs at least ${String(control.minLength ?? 0)} characters. This has ${String(length)}.`;
+  if (v.tooLong) return `${label} takes at most ${String(control.maxLength ?? 0)} characters. This has ${String(length)}.`;
+  if (v.rangeUnderflow) return `${label} needs to be ${String(control.min)} or more.`;
+  if (v.rangeOverflow) return `${label} needs to be ${String(control.max)} or less.`;
+  if (v.stepMismatch) return !control.step || control.step === "1" ? `${label} needs a whole number, like ${String(Math.max(1, Math.round(Number(value))))}.` : `${label} goes in steps of ${control.step}.`;
+  if (v.patternMismatch) return control.title ? `${label}: ${control.title}` : control.hint ? `${label} is not in the form it needs. ${control.hint}` : `${label} is not in the form it needs. Check it and try again.`;
+  if (v.customError) return control.message || `${label} could not be understood.`;
+  return undefined;
+}
+
+type Checked = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+/** The text of what describes a control (its hint, not a message shown at it), for a message that says what form a value takes. */
+const hintOf = (control: Element) => (control.getAttribute("aria-describedby") ?? "").split(/\s+/u).filter(Boolean)
+  .flatMap((id) => document.getElementById(id) ?? []).filter((item) => !item.matches('[role="alert"]')).map((item) => item.textContent.trim()).join(" ") || null;
+/** The name a control's message uses: its label, or a radio group's legend. */
+const nameOf = (control: Checked) => {
+  const legend = control instanceof HTMLInputElement && control.type === "radio" ? control.closest("fieldset")?.querySelector("legend")?.textContent.trim() : undefined;
+  return legend || labelOf(control as TextControl);
+};
+
+/**
+ * The form's own constraint check (it sets noValidate): the first control in document order that the browser would refuse,
+ * with the sentence to show at it. A field with a `pattern` is made to fit first where a forgiving form of its text does
+ * (case, spaces, dashes); a text field marked `data-normalise="number"` is held to its `min` and `max`; the hidden value of a
+ * picker marked `data-required` (what to choose) is refused at the picker's own button, which `data-control` names.
+ */
+function constraintProblem(form: HTMLFormElement): { field: HTMLElement; text: string } | undefined {
+  for (const item of form.elements) {
+    if (item instanceof HTMLInputElement && item.type === "hidden") {
+      const control = item.dataset.control ? document.getElementById(item.dataset.control) : null;
+      if (item.dataset.required !== undefined && item.value === "" && control && !control.matches(":disabled")) {
+        return { field: control, text: `Choose ${item.dataset.required || "an option"} to continue.` };
+      }
+      continue;
+    }
+    if (!(item instanceof HTMLInputElement || item instanceof HTMLSelectElement || item instanceof HTMLTextAreaElement) || !item.willValidate) continue;
+    const control: Checked = item;
+    if (control instanceof HTMLInputElement && control.pattern && control.value !== "" && control.validity.patternMismatch) {
+      const fitted = forgivePattern(control.value, control.pattern);
+      if (fitted !== undefined) control.value = fitted;
+    }
+    const label = nameOf(control);
+    if (control instanceof HTMLInputElement && control.dataset.normalise === "number" && control.value !== "") {
+      const number = Number(control.value), min = control.getAttribute("min"), max = control.getAttribute("max");
+      if (min !== null && number < Number(min)) return { field: control, text: `${label} needs to be ${min} or more.` };
+      if (max !== null && number > Number(max)) return { field: control, text: `${label} needs to be ${max} or less.` };
+    }
+    const text = validityProblem({ kind: control.type, label, value: control.value, validity: control.validity, min: control.getAttribute("min"), max: control.getAttribute("max"),
+      step: control.getAttribute("step"), title: control.getAttribute("title"), minLength: "minLength" in control ? control.minLength : undefined,
+      maxLength: "maxLength" in control ? control.maxLength : undefined, hint: hintOf(control), message: control.validationMessage });
+    if (text) return { field: control, text };
+  }
+  return undefined;
+}
 
 /** The length of a new password as the server counts it (ADR 0127): characters, not the UTF-16 units `minlength` counts. */
 const PASSWORD_MIN = 12, PASSWORD_MAX = 256;
@@ -212,6 +302,10 @@ export const FormError = () => <span data-form-error="" hidden />;
  * (`data-normalise`, email fields). Lay fields out with `FieldGroup` (ux/FieldGroup.tsx) so that a label sits closer to its
  * control than fields to each other, and fields closer than groups.
  *
+ * The browser's own check is off (`noValidate`): the form checks `required`, `type` (email, url, number), `pattern`, `min`/`max`,
+ * `minlength`/`maxlength` and `step` itself, after making the text strict (a `pattern` field is fitted by case and spaces
+ * first), and shows the first problem at its field. Its submit button says busy while the action runs.
+ *
  * A form whose fieldset is disabled while its action runs. `submit` gets the fields and runs the action, which restores
  * focus. A required text field with only white space, and a new password of a wrong length, are refused before that. An error appears in the form (see
  * `showFailure`) and goes away on the next edit; `refuses` names the fields a problem code is about, for a refusal that does
@@ -219,29 +313,44 @@ export const FormError = () => <span data-form-error="" hidden />;
  */
 export function Form({ children, action, submit, refuses = {}, fieldset = true, ...rest }: {
   action: Action; submit: (fields: FormData, form: HTMLFormElement) => void; refuses?: Record<string, string[]>; fieldset?: boolean;
-} & Omit<ComponentProps<"form">, "action" | "ref" | "onSubmit" | "onInput">) {
+} & Omit<ComponentProps<"form">, "action" | "ref" | "onSubmit" | "onInput" | "noValidate">) {
   const key = useId();
   const ref = useRef<HTMLFormElement>(null);
   const failure = action.failure?.form === key ? action.failure : undefined;
   const codes = useRef(refuses);
   useLayoutEffect(() => { codes.current = refuses; });
   useLayoutEffect(() => failure && ref.current ? showFailure(ref.current, failure, codes.current) : undefined, [failure]);
+  // The button that sent the form says busy while its action runs (Doherty threshold): a spinner before its words at once
+  // (ux.css), not only the greyed-out look of the disabled fieldset.
+  const sender = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const button = sender.current;
+    if (!action.busy || !button) return;
+    button.setAttribute("aria-busy", "true");
+    return () => { button.removeAttribute("aria-busy"); };
+  }, [action.busy]);
   function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     // A form in a dialog rendered inside this one reports its submit here too.
     if (event.target !== event.currentTarget) return;
     event.preventDefault();
     const form = event.currentTarget;
+    // Forgiving first, then strict (Postel's law): what can be understood is made strict, and only then is anything refused,
+    // at its field, in words that say what to do. The browser's own bubbles are off (noValidate).
     const blank = [...form.elements].find(isBlank);
     if (blank) { action.fail(`${labelOf(blank)} can’t be blank. Fill it in to continue.`, blank); return; }
     const unclear = normalise(form);
     if (unclear) { action.fail(unclear.text, unclear.field); return; }
+    const refused = constraintProblem(form);
+    if (refused) { action.fail(refused.text, refused.field); return; }
     for (const item of form.querySelectorAll<HTMLInputElement>("input[autocomplete=new-password]")) {
       const problem = passwordProblem(item.value);
       if (problem) { action.fail(problem, item); return; }
     }
+    const { submitter } = event.nativeEvent;
+    sender.current = submitter instanceof HTMLElement && form.contains(submitter) ? submitter : form.querySelector<HTMLElement>("button[type=submit], button:not([type])");
     submit(new FormData(form), form);
   }
-  return <form {...rest} ref={ref} data-form={key} data-action={action.id} onSubmit={onSubmit}
+  return <form {...rest} ref={ref} noValidate data-form={key} data-action={action.id} onSubmit={onSubmit}
     onKeyDown={(event) => {
       rest.onKeyDown?.(event);
       // Ctrl/Cmd Enter sends the form from a multi-line field too (Enter there starts a new line).
@@ -320,16 +429,50 @@ export function val(fields: FormData, key: string) {
   const value = fields.get(key);
   return typeof value === "string" ? value : "";
 }
-export function Alert({ children, id }: { children: ReactNode; id?: string }) {
-  return children ? <p className="notice error" role="alert" id={id}>{children}</p> : null;
+/**
+ * The next step after a refusal that people can take themselves, by the problem's code (peak-end rule: a failure says how to
+ * go on), or undefined where the server's own words already say it.
+ */
+export function wayOn(code: string | undefined): string | undefined {
+  switch (code) {
+    case "forbidden": case "not_allowed": case "insufficient_role": return "Ask a workspace administrator if you need to do this.";
+    case "rate_limited": case "too_many_requests": return "Wait a moment, then try again.";
+    case "version_conflict": case "stale_version": return "Nothing you typed is lost: copy it, open the item again, then paste it back.";
+    case "unavailable": case "service_unavailable": return "Try again in a moment.";
+    default: return undefined;
+  }
 }
 
-/** Task items done out of all in the description (ADR 0060); nothing when it has none. */
+/**
+ * An action's failure, in words, where the action was started (no field answers for it). Optional: `kept` (what was kept:
+ * "Your changes are still here."), `code` (the problem's code, for a next step people can take: `wayOn`), and `onRetry` with
+ * `retryLabel` and `busy` for a failure that trying again can fix. Without them it is the plain error notice it always was.
+ */
+export function Alert({ children, id, kept, code, onRetry, retryLabel = "Try again", busy = false }: {
+  children: ReactNode; id?: string; kept?: ReactNode; code?: string | undefined; onRetry?: (() => void) | undefined; retryLabel?: string; busy?: boolean;
+}) {
+  if (!children) return null;
+  const next = wayOn(code);
+  if (!kept && !next && !onRetry) return <p className="notice error" role="alert" id={id}>{children}</p>;
+  return <div className="notice error alert-more" role="alert" id={id}>
+    <p>{children}{next && <> {next}</>}</p>
+    {kept && <p className="alert-kept">{kept}</p>}
+    {onRetry && <p><button type="button" className="secondary" aria-busy={busy || undefined} onClick={() => { if (!busy) onRetry(); }}>{retryLabel}</button></p>}
+  </div>;
+}
+
+/**
+ * Task items done out of all in the description (ADR 0060); nothing when it has none. The bar is the shared one (`.ux-bar`,
+ * ux/Progress.tsx), so every count of done things looks the same (similarity); complete, it turns the success colour.
+ */
 export function Checklist({ checklist }: { checklist?: { total: number; done: number } | undefined }) {
   if (!checklist) return null;
   const { done, total } = checklist;
-  return <span className="checklist">
-    <progress max={total} value={done} aria-label={`Checklist: ${String(done)} of ${String(total)} done`} />
+  const words = `${String(done)} of ${String(total)} done`;
+  return <span className={total > 0 && done >= total ? "checklist ux-progress complete" : "checklist ux-progress"}>
+    <span className="ux-bar" role="progressbar" aria-label={`Checklist: ${words}`} aria-valuemin={0} aria-valuemax={total} aria-valuenow={Math.min(done, total)} aria-valuetext={words}>
+      <span style={{ inlineSize: `${String(total > 0 ? (Math.min(done, total) / total) * 100 : 0)}%` }} />
+    </span>
     <span aria-hidden="true">{done}/{total}</span>
   </span>;
 }

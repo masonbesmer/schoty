@@ -52,14 +52,17 @@ export function useMenuButton(how: boolean | { beside?: boolean; end?: boolean }
 /** More items than this and a menu gets its filter field (Hick's law; Miller's 7 ± 2). */
 export const FILTER_AFTER = 7;
 
-/** The menu items among `children`, counted from the React tree (elements whose `role` starts with "menuitem"). */
-function countItems(children: ReactNode): number {
+/**
+ * The menu items among `children`, counted from the React tree (elements whose `role` starts with "menuitem"), through
+ * Fragments, host elements and `MenuGroup`s. Items that other components draw are counted from the page once it is drawn.
+ */
+export function countItems(children: ReactNode): number {
   let count = 0;
   Children.forEach(children, (child) => {
     if (!isValidElement<{ role?: unknown; children?: ReactNode }>(child)) return;
     const { role, children: inner } = child.props;
     if (typeof role === "string" && role.startsWith("menuitem")) count += 1;
-    else if (child.type === Fragment || typeof child.type === "string") count += countItems(inner);
+    else if (child.type === Fragment || typeof child.type === "string" || child.type === MenuGroup) count += countItems(inner);
   });
   return count;
 }
@@ -81,12 +84,16 @@ export function Menu({ label, at, trigger, onClose, className, children, filter 
   filter?: boolean | string | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const id = useId();
   const [place, setPlace] = useState({ left: at.x, top: at.y });
   const [query, setQuery] = useState("");
   const count = useRef<HTMLSpanElement>(null);
-  const filtering = filter === false ? false : filter !== undefined || countItems(children) > FILTER_AFTER;
+  // Items drawn by components of their own are not in the tree `countItems` reads: the page counts them once drawn.
+  const [drawn, setDrawn] = useState(0);
+  useLayoutEffect(() => { setDrawn(list.current?.querySelectorAll("[role^=menuitem]").length ?? 0); }, [children]);
+  const filtering = filter === false ? false : filter !== undefined || Math.max(countItems(children), drawn) > FILTER_AFTER;
   // A menu opened from inside a modal dialog belongs to it: the page behind is inert and painted under the top layer, so a
   // menu in the body could be neither seen nor used there (request F4-2). Fixed positioning still measures from the window.
   const [host] = useState<Element>(() => trigger.current?.closest("dialog[open]") ?? document.body);
@@ -137,12 +144,11 @@ export function Menu({ label, at, trigger, onClose, className, children, filter 
     if (!menu || !filtering) return;
     const wanted = query.trim().toLowerCase();
     let found = 0;
-    for (const item of menu.querySelectorAll<HTMLElement>("[role^=menuitem]")) {
+    for (const item of (list.current ?? menu).querySelectorAll<HTMLElement>("[role^=menuitem]")) {
       const hit = !wanted || item.textContent.toLowerCase().includes(wanted);
       item.toggleAttribute("data-filtered-out", !hit);
       if (hit) found += 1;
     }
-    menu.toggleAttribute("data-filtering", wanted !== "");
     // Said to screen readers as the list narrows; nothing while the field is empty.
     if (count.current) count.current.textContent = !wanted ? "" : found === 0 ? "No matches" : `${String(found)} ${found === 1 ? "match" : "matches"}`;
   }, [query, filtering, children]);
@@ -189,14 +195,16 @@ export function Menu({ label, at, trigger, onClose, className, children, filter 
     event.stopPropagation();
   }
 
-  return createPortal(<div ref={ref} id={id} role="menu" aria-label={label} className={className ? `menu ${className}` : "menu"} style={place} onKeyDown={keys}
+  // A menu owns menu items only (ARIA): the filter field stands beside the role="menu" list, in the same popup, not in it.
+  // The popup (`.menu`) is the same element with or without the field, so the items are never drawn anew when it appears.
+  return createPortal(<div ref={ref} className={className ? `menu ${className}` : "menu"} style={place} onKeyDown={keys} data-filtering={filtering && query.trim() ? "" : undefined}
     onContextMenu={(event) => { event.preventDefault(); }}>
-    {filtering && <div role="group" aria-label={`Filter ${label.toLowerCase()}`} className="menu-filter">
+    {filtering && <div className="menu-filter">
       <input ref={field} type="text" role="searchbox" aria-label={`Filter ${label.toLowerCase()}`} aria-controls={id} autoComplete="off" spellCheck={false}
         placeholder={typeof filter === "string" ? filter : "Type to filter…"} value={query} onChange={(event) => { setQuery(event.target.value); }} />
       <span ref={count} role="status" className="menu-filter-count" />
     </div>}
-    {children}
+    <div ref={list} id={id} role="menu" aria-label={label} className="menu-list">{children}</div>
   </div>, host);
 }
 

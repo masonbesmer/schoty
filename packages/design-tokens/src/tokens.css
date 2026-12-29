@@ -97,6 +97,15 @@
   /* The canvas as it looks under the backdrop (the same wash, opaque): for the part of the window a backdrop cannot
      cover, the scrollbar's reserved strip (styles.css). Keep the two in step. */
   --backdrop-canvas: light-dark(color-mix(in srgb, rgb(15 23 42) 32%, var(--canvas)), color-mix(in srgb, rgb(0 0 0) 60%, var(--canvas)));
+  /* The tooltip's bubble, dark in both themes (ADR 0092), and its text. */
+  --tooltip-bg: light-dark(#1b1f27, #2f333b);
+  --tooltip-text: light-dark(#ffffff, #e6e8ec);
+  /* A see-through ground for text over a picture (a board's background image), and the ink on it. */
+  --scrim: light-dark(rgb(255 255 255 / .85), rgb(13 17 23 / .85));
+  --scrim-text: light-dark(#1f2328, #f0f3f6);
+  /* A switch's knob: white on its track in both themes, lifted by a hairline shadow. */
+  --knob: #ffffff;
+  --shadow-hair: 0 1px 2px rgb(0 0 0 / .2);
   /* Radius: controls and chips, cards and panels, dialogs, pills. --radius and --radius-lg are the older names. */
   --radius-sm: 4px;
   --radius: 6px;

@@ -124,7 +124,7 @@
 .card-props input[role="switch"] { appearance: none; position: relative; flex: none; inline-size: calc(36 * var(--px)); block-size: calc(20 * var(--px)); min-height: 0; margin: 0;
   border-radius: 999px; background: var(--control-line); cursor: pointer; }
 .card-props input[role="switch"]::before { content: ""; position: absolute; inset: calc(2 * var(--px)) auto auto calc(2 * var(--px)); inline-size: calc(16 * var(--px)); block-size: calc(16 * var(--px));
-  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: translate var(--fast) var(--ease); }
+  border-radius: 50%; background: var(--knob); box-shadow: var(--shadow-hair); transition: translate var(--fast) var(--ease); }
 .card-props input[role="switch"]:checked { background: var(--accent); }
 .card-props input[role="switch"]:checked::before { translate: calc(16 * var(--px)) 0; background: var(--on-accent); }
 .card-props input[role="switch"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -561,6 +561,12 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .board .column-top:has(> .column-add) > .column-head { padding-inline-end: calc(var(--target) + 8 * var(--px)); }
 .board .column-add { position: absolute; z-index: 3; inset-block-start: calc((40 * var(--px) + 2px - var(--target)) / 2); inset-inline-end: calc(4 * var(--px)); color: var(--muted); }
 .board .column-add:hover { color: var(--ink); }
+/* On a phone the column's head is hidden (the column strip names it): the "+" then takes a line of its own at the column's top
+   end, in the flow, instead of lying over the first card's assignee (axe target-size, VIS-V2). */
+@media (max-width: 650px) {
+  .board .column-top:has(> .column-add) { display: flex; justify-content: flex-end; margin-block-end: calc(4 * var(--px)); }
+  .board .column-add { position: static; }
+}
 @media (min-width: 651px) {
   .board .column-top { position: sticky; inset-block-start: 0; z-index: 2; }
   .board .column-top > h3.column-head { position: relative; inset: auto; }

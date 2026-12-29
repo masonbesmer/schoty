@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { typeAhead } from "./overlay.ts";
+import { useRecent } from "./ux/remember.ts";
 import { FILTER_AFTER } from "./ux/Menu.tsx";
 import "./css/select-popup.css";
 
@@ -36,20 +37,27 @@ export function withRecentFirst(items: readonly SelectItem[], recent: readonly s
  * go to the next row that starts with them (R03c-20). With `onQuery` the caller filters (a server search); otherwise the
  * rows are filtered by name here. The row the keys are on is ringed (`data-keys`), the row under the pointer only tinted (R03c-1).
  */
-export function SelectPopup({ label, items, selected, onPick, search: asked, multi = false, onQuery, empty = "No matches", wide = false, disabled = false, recent, recommended }: {
+export function SelectPopup({ label, items, selected, onPick: picked, search: asked, multi = false, onQuery, empty = "No matches", wide = false, disabled = false, recent: given, recentKey, recommended, query: start = "" }: {
   label: string; items: SelectItem[]; selected: string[]; onPick: (id: string) => void; search?: string | undefined; multi?: boolean;
   onQuery?: ((query: string) => void) | undefined; empty?: string; wide?: boolean;
   /** Rows stay listed but cannot be picked (a status change waiting for the blocker confirmation). */
   disabled?: boolean;
   /** Ids picked lately (`useRecent` in ux/remember.ts), listed first while nothing is typed. */
   recent?: readonly string[] | undefined;
+  /** Remembers what is picked under this key (`recent:<what>[:<scope>]`, this device) and lists it first: `recent` without the bookkeeping. */
+  recentKey?: string | undefined;
+  /** The text the filter field starts with (a letter typed on the closed control that opened it). */
+  query?: string | undefined;
   /** The id of the row to suggest; it says "Recommended". */
   recommended?: string | undefined;
 }) {
   const id = useId();
+  const [remembered, remember] = useRecent(recentKey ?? "recent:unused");
+  const recent = given ?? (recentKey ? remembered : undefined);
+  const onPick = (value: string) => { if (recentKey) remember(value); picked(value); };
   // A long list is filtered rather than scanned (Hick's law): it gets a search field of its own.
   const search = asked ?? (items.length > FILTER_AFTER ? "Filter…" : undefined);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(search === undefined ? "" : start);
   const ordered = query.trim() ? items : withRecentFirst(items, recent);
   const [active, setActive] = useState(() => Math.max(0, ordered.findIndex((item) => selected.includes(item.id))));
   // Whether the active row was last moved by a key (ringed) or by the pointer (tinted only).

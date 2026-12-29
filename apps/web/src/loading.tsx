@@ -4,8 +4,8 @@ import { waitClock } from "./waitClock.ts";
 /*
  * Waiting (Laws of UX: Doherty threshold, aesthetic-usability). The rule for every wait in the app:
  *   - under 150ms (--wait-delay) nothing changes, so a quick answer never flashes a loader;
- *   - by 300ms the loader is fully shown: a skeleton shaped like what comes (ux/Skeleton.tsx, `SkeletonRows`, `SkeletonBoard`)
- *     where the shape is known, else `Loading` (a part) or `PageLoading` (a page);
+ *   - by 300ms the loader is fully shown: a skeleton shaped like what comes (ux/Skeleton.tsx, `SkeletonRows`, `SkeletonBoard`,
+ *     and `Loading` / `PageLoading`, which draw an outline by `shape`: text, list, table, grid, form, editor or page);
  *   - a pressed control says busy at once (ux/Button.tsx `busy`), a reversible change shows its result at once (optimistic);
  *   - a wait of known size shows how far it is (`ProgressBar`);
  *   - nothing moves when the data lands, and under reduced motion nothing pulses or spins.
@@ -50,22 +50,83 @@ const oneWait = waitSince(0);
 const longWait = waitSince(1000);
 
 /**
- * A part of the page waiting for its data (ADR 0164): a spinner beside the text that names what is loading. It stays a
- * status, so assistive technology hears the same text as before, and it fades in after a short delay, so an answer that
- * comes at once never flashes it. Only the part that waits shows it: the rest of the page stays usable. For a part of a
- * page; a whole page that waits shows `PageLoading` or a skeleton that fills it (ADR 0185).
+ * The shape a wait takes until its content lands (Doherty threshold): the outline of what comes, so nothing moves when it is
+ * there. "text" (lines of a paragraph), "list" (rows), "table" (a header and rows), "grid" (cards), "form" (labels and
+ * fields), "editor" (a text box of the editor's height), "page" (a title, a paragraph and rows) or "spinner" (a spinner beside
+ * the words, for a wait inside a line of text).
  */
-export function Loading({ children, className, inline = false }: { children: ReactNode; className?: string | undefined; inline?: boolean }) {
+export type LoadShape = "text" | "list" | "table" | "grid" | "form" | "editor" | "page" | "spinner";
+
+/** The shape of a wait whose caller named none, read from what it says is loading ("Loading editor…", "Loading runs…"). */
+export function shapeOf(words: ReactNode, fallback: LoadShape): LoadShape {
+  const text = typeof words === "string" ? words.toLowerCase() : "";
+  if (/\beditor\b/u.test(text)) return "editor";
+  if (/\b(notes|description|summary|text|preview)\b/u.test(text)) return "text";
+  if (/\b(settings|form)\b/u.test(text)) return "form";
+  return fallback;
+}
+
+/** The one status a wait says to assistive technology; it is said only once the wait has lasted --wait-delay (ux.css). */
+const Status = ({ children, inline = false }: { children: ReactNode; inline?: boolean }) => {
   const Tag = inline ? "span" : "p";
-  return <Tag role="status" className={className ? `loading ${className}` : "loading"}><span className="spinner" aria-hidden="true" />{children}</Tag>;
+  return <Tag role="status" className="loading visually-hidden"><span className="spinner" aria-hidden="true" />{children}</Tag>;
+};
+
+const widths = ["92%", "78%", "86%", "64%", "71%", "83%"];
+/** The bars of a shape, hidden from assistive technology (the status speaks for them). */
+function Outline({ shape, rows }: { shape: Exclude<LoadShape, "spinner">; rows?: number | undefined }) {
+  const count = (fallback: number) => lines(rows ?? fallback);
+  switch (shape) {
+    case "editor": return <div className="load-outline load-editor" aria-hidden="true">{bar("62%")}{bar("44%")}</div>;
+    case "text": return <div className="load-outline load-text" aria-hidden="true">{count(3).map((i, _, all) => <span key={i}>{bar(i === all.length - 1 ? "48%" : widths[i % widths.length] ?? "80%")}</span>)}</div>;
+    case "form": return <div className="load-outline load-form" aria-hidden="true">{count(3).map((i) => <span key={i} className="load-field">{bar(`${String(18 + ((i * 11) % 14))}%`, "sub")}<span className="load-box" /></span>)}
+      <span className="load-button" /></div>;
+    case "grid": return <ul className="load-outline ux-skeleton-cards" aria-hidden="true">{count(3).map((i) => <li key={i} className="skeleton-card">{bar("42%")}{bar(widths[i % widths.length] ?? "80%", "sub")}{bar("66%", "sub")}{bar("28%", "sub")}</li>)}</ul>;
+    case "table": return <table className="load-outline issues ux-skeleton-table" aria-hidden="true">
+      <thead><tr>{lines(4).map((c) => <th key={c}>{bar(c === 0 ? "40%" : "60%", "sub")}</th>)}</tr></thead>
+      <tbody>{count(5).map((r) => <tr key={r}>{lines(4).map((c) => <td key={c}>{bar(c === 0 ? widths[r % widths.length] ?? "80%" : "55%")}</td>)}</tr>)}</tbody>
+    </table>;
+    case "page": return <div className="load-outline load-page" aria-hidden="true">
+      <span className="load-title">{bar("34%", "head")}</span>
+      <span className="load-text">{bar("72%", "sub")}{bar("58%", "sub")}</span>
+      <Outline shape="list" rows={rows ?? 6} />
+    </div>;
+    case "list": return <ul className="load-outline ux-skeleton-list" aria-hidden="true">{count(4).map((i) => <li key={i}>
+      <span className="skeleton-line face" /><span className="ux-skeleton-main">{bar(widths[i % widths.length] ?? "80%")}</span>{bar("3.5rem", "sub")}</li>)}</ul>;
+  }
 }
 
 /**
- * A whole page waiting for its data (ADR 0185): the status centred in the content area, which it fills, with a large
- * spinner over text at reading size. Page loaders that follow each other fade in once (`oneWait`). Pages whose shape is known before their data show `SkeletonRows` or `SkeletonBoard`.
+ * A part of the page waiting for its data (ADR 0164): by default the outline of what comes (`shape`, else read from the
+ * words: "Loading editor…" is an editor-sized box, other waits are rows), never a spinner over an empty area. The words stay
+ * the status, so assistive technology hears the same text as before; it fades in after --wait-delay, so an answer that comes
+ * at once never flashes it. Only the part that waits shows it: the rest of the page stays usable. `inline` (a wait inside a
+ * line of text) and `shape="spinner"` keep the spinner beside the words; `className="visually-hidden"` says the status only,
+ * for a page whose outline is drawn already. `rows` sets how many rows or lines the outline has.
  */
-export function PageLoading({ children, held = false }: { children: ReactNode; held?: boolean }) {
-  return <div ref={held ? longWait : oneWait} className="page-loading"><p role="status" className="loading"><span className="spinner" aria-hidden="true" />{children}</p></div>;
+export function Loading({ children, className, inline = false, shape: asked, rows }: {
+  children: ReactNode; className?: string | undefined; inline?: boolean; shape?: LoadShape | undefined; rows?: number | undefined;
+}) {
+  const shape = inline ? "spinner" : asked ?? shapeOf(children, "list");
+  if (className?.split(" ").includes("visually-hidden")) return <Status inline={inline}>{children}</Status>;
+  if (shape === "spinner") {
+    const Tag = inline ? "span" : "p";
+    return <Tag role="status" className={className ? `loading ${className}` : "loading"}><span className="spinner" aria-hidden="true" />{children}</Tag>;
+  }
+  return <div className={className ? `ux-skeleton load-part ${className}` : "ux-skeleton load-part"}><Status>{children}</Status><Outline shape={shape} rows={rows} /></div>;
+}
+
+/**
+ * A whole page waiting for its data (ADR 0185): the outline of the page that comes (`shape`, default "page": a title, a
+ * paragraph and rows; "table", "list", "grid", "form" or "text" where the page is one of those), filling the content area so
+ * nothing moves when it lands, with the words as its status. Page loaders that follow each other fade in once (`oneWait`).
+ * `shape="spinner"` keeps the large centred spinner over the words, for a wait whose page is not known yet (a code chunk).
+ * Pages whose shape is known in detail show `SkeletonRows` or `SkeletonBoard`.
+ */
+export function PageLoading({ children, held = false, shape: asked, rows }: { children: ReactNode; held?: boolean; shape?: LoadShape | undefined; rows?: number | undefined }) {
+  const shape = asked ?? shapeOf(children, "page");
+  if (shape === "spinner") return <div ref={held ? longWait : oneWait} className="page-loading"><p role="status" className="loading"><span className="spinner" aria-hidden="true" />{children}</p></div>;
+  return <div ref={held ? longWait : oneWait} className="skeleton-page load-page-wait"><Status>{children}</Status><Outline shape={shape} rows={rows} /></div>;
 }
 
 const lines = (count: number) => Array.from({ length: count }, (_, i) => i);
@@ -87,7 +148,7 @@ export function SkeletonCards({ count = 3 }: { count?: number }) {
  */
 export function SkeletonBoard({ label }: { label: string }) {
   return <div ref={oneWait} className="skeleton-board skeleton-page">
-    <Loading className="visually-hidden">{label}</Loading>
+    <Status>{label}</Status>
     {[4, 2, 5, 3].map((cards, i) => <div key={i} className="skeleton-column" aria-hidden="true">
       <span className="skeleton-column-head">{bar("45%")}</span><SkeletonCards count={cards} />
     </div>)}
@@ -120,7 +181,7 @@ export function SkeletonRows({ label, table = false, grouped = table }: { label:
     <ul className="issue-rows">{lines(count).map((i) => row(from + i))}</ul>
   </div>;
   return <div ref={oneWait} className="skeleton-rows skeleton-page" data-layout={table ? "table" : undefined}>
-    <Loading className="visually-hidden">{label}</Loading>
+    <Status>{label}</Status>
     <div className="issue-list" data-layout={table ? "table" : undefined} aria-hidden="true">
       {table && <div className="issue-row row-table-head">
         <span className="row-check" /><span className="row-priority" /><span className="row-key">Key</span><span className="row-main">Title</span>

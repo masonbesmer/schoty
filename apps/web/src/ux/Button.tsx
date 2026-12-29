@@ -4,12 +4,14 @@
  *   <Button variant="primary" busy={action.busy} busyLabel="Saving…" type="submit">Save</Button>
  *   <Button variant="secondary" onClick={…}>Cancel</Button>
  *   <Button variant="quiet" icon={<NavIcon name="filter" />}>Filter</Button>
+ *   <Button variant="tinted" icon={<NavIcon name="plus" />}>New issue</Button>   the shell's create action, never a page's
  *   <Button variant="danger" onClick={…}>Delete project</Button>        the filled red one, in a confirmation only
  *   <Button variant="danger-quiet" onClick={…}>Remove</Button>          a row's remove: neutral at rest, red on hover/focus
  *   <IconButton label="Close" icon="×" />                               a square target of --target, its name in a tooltip
  *
  * Hierarchy: exactly ONE `primary` (filled) per view or dialog, at the end of its row; everything else `secondary` (outlined)
- * or `quiet` (no edge). `danger` replaces the primary only where the action destroys. The same classes work on a plain
+ * or `quiet` (no edge). `tinted` (accent tint, accent ink and edge) is the shell's persistent create action only (New issue):
+ * global chrome that stays distinct without competing with the view's fill. `danger` replaces the primary only where the action destroys. The same classes work on a plain
  * `<button>` or an `<a className="button …">`: `primary` (or no class), `secondary`, `quiet`, `danger-fill`, `quiet danger`.
  *
  * Busy: pressed, it shows a spinner and `busyLabel` at once, keeps its width (the two labels share one cell, so nothing
@@ -19,8 +21,8 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { tip } from "../tooltip.ts";
 
-export type Variant = "primary" | "secondary" | "quiet" | "danger" | "danger-quiet";
-const classes: Record<Variant, string> = { primary: "primary", secondary: "secondary", quiet: "quiet", danger: "danger-fill", "danger-quiet": "quiet danger" };
+export type Variant = "primary" | "secondary" | "tinted" | "quiet" | "danger" | "danger-quiet";
+const classes: Record<Variant, string> = { primary: "primary", secondary: "secondary", tinted: "tinted", quiet: "quiet", danger: "danger-fill", "danger-quiet": "quiet danger" };
 
 /** The class names of a variant, for a link drawn as a button: `<a className={buttonClass("secondary")}>`. */
 export const buttonClass = (variant: Variant = "primary", size: "md" | "lg" = "md") => `button ${classes[variant]}${size === "lg" ? " button-lg" : ""}`;

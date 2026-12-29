@@ -146,7 +146,7 @@ export function Dialog({ title, children, onClose, className, bare = false, retu
       const form = event.target instanceof Element ? event.target.closest("form") : null;
       if (!form || !event.currentTarget.contains(form)) return;
       // An open popup or menu inside the dialog keeps its keys, unless the form is its own.
-      const layer = event.target instanceof Element ? event.target.closest("[popover], [role=listbox], [role=menu]") : null;
+      const layer = event.target instanceof Element ? event.target.closest("[popover], [role=listbox], [role=menu], .menu") : null;
       if (layer && !layer.contains(form)) return;
       event.preventDefault();
       form.requestSubmit();
@@ -168,10 +168,26 @@ export function Dialog({ title, children, onClose, className, bare = false, retu
  * `cancel` names it where nothing is cancelled. A form in a popover, or a step inside a dialog, draws the same row with the
  * classes `actions dialog-actions`; a button that is neither (Clear, Delete) comes first with the class `apart`.
  */
-export function DialogActions({ children, cancel = "Cancel", safe = false }: { children?: ReactNode; cancel?: string; safe?: boolean }) {
+export function DialogActions({ children, cancel = "Cancel", safe = false, onCancel, apart }: {
+  children?: ReactNode; cancel?: string | false; safe?: boolean;
+  /** Outside a dialog (an inline form, an editor under a row): what Cancel does. The same order everywhere (Jakob's law). */
+  onCancel?: (() => void) | undefined;
+  /** A button that is neither Cancel nor the action (Delete, Clear): first in the row, set apart from them. */
+  apart?: ReactNode;
+}) {
   const close = use(Close);
-  return <div className="actions dialog-actions">
-    <button type="button" className="secondary" data-autofocus={safe || undefined} onClick={close}>{cancel}</button>
+  return <div className={onCancel ? "actions form-actions" : "actions dialog-actions"}>
+    {apart && <span className="apart">{apart}</span>}
+    {cancel !== false && <button type="button" className="secondary" data-autofocus={safe || undefined} onClick={onCancel ?? close}>{cancel}</button>}
     {children}
   </div>;
 }
+
+/**
+ * The end of an inline form (not in a dialog), drawn in a dialog footer's order: `apart` first, then Cancel (`onCancel`; left
+ * out for a form with nothing to cancel), then the one primary (`children`) last, at the end edge (Jakob's law, Fitts's law).
+ */
+export function FormActions({ children, onCancel, cancel = "Cancel", apart }: { children: ReactNode; onCancel?: (() => void) | undefined; cancel?: string; apart?: ReactNode }) {
+  return <DialogActions onCancel={onCancel ?? noop} cancel={onCancel ? cancel : false} apart={apart}>{children}</DialogActions>;
+}
+const noop = () => undefined;

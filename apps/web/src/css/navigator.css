@@ -16,23 +16,24 @@
 .navigator .workspace-badge .icon { flex: none; color: var(--muted); rotate: 90deg; }
 /* Its menu: a long name wraps instead of setting the menu's width, and Create workspace starts where the names do (R08b-1). */
 .menu.workspace-menu { max-inline-size: min(20rem, calc(100vw - 8px)); }
-.menu.workspace-menu > [role^="menuitem"] { padding-block: 4px; overflow-wrap: anywhere; text-align: start; }
-.menu.workspace-menu > a[role="menuitem"]::before { content: ""; flex: none; inline-size: 1.25em; }
+.menu.workspace-menu .menu-list > [role^="menuitem"] { padding-block: 4px; overflow-wrap: anywhere; text-align: start; }
+.menu.workspace-menu .menu-list > a[role="menuitem"]::before { content: ""; flex: none; inline-size: 1.25em; }
 /* Inbox and Approvals show their count at the end of the row; the count is also in the link's name. */
 .navigator .nav-count { margin-inline-start: auto; padding: 0 6px; border-radius: 999px; background: var(--accent-subtle); color: var(--accent-text);
   font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.5; }
 
-/* The panel: title, split New issue button, then rows that scroll. New issue is the 32px filled primary (R13-8). */
+/* The panel: title, split New issue button, then rows that scroll. New issue is the shell's tinted create button (.tinted,
+   styles.css): global chrome, set apart without taking the fill that marks a view's one primary (Von Restorff). */
 .navigator .nav-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .navigator .new-issue-split { display: flex; align-items: stretch; margin: 0 12px; }
-.navigator .new-issue { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: var(--target-lg); padding: 0 12px 0 4px; border: 0;
-  border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-size: var(--text-md); font-weight: 500; }
+.navigator .new-issue { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: var(--target-lg); padding: 0 12px 0 4px;
+  border-radius: var(--radius); font-size: var(--text-md); }
 .navigator .new-issue > .icon { margin-inline: 4px; }
 .navigator .new-issue-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.navigator .new-issue:has(+ .new-issue-more) { border-start-end-radius: 0; border-end-end-radius: 0; }
+.navigator .new-issue:has(+ .new-issue-more) { border-start-end-radius: 0; border-end-end-radius: 0; border-inline-end: 0; }
 /* The caret is a whole target (Fitts's law): as wide as it is tall, joined to New issue in one frame. */
-.navigator .new-issue-more { position: relative; display: grid; place-items: center; flex: none; inline-size: var(--target); min-height: var(--target-lg); padding: 0; border: 0;
-  border-radius: 0 var(--radius) var(--radius) 0; background: var(--accent); color: var(--on-accent); }
+.navigator .new-issue-more { position: relative; display: grid; place-items: center; flex: none; inline-size: var(--target); min-height: var(--target-lg); padding: 0; border-inline-start: 0;
+  border-radius: 0 var(--radius) var(--radius) 0; }
 .navigator .new-issue-more::before { content: ""; position: absolute; inset: 50% auto auto 0; inline-size: 1px; block-size: 20px; translate: 0 -50%; background: currentColor; opacity: .8; }
 .navigator .new-issue-more .icon { rotate: 90deg; }
 /* The rows' box contains their visually hidden texts: unpositioned, those of rows below the fold sat outside it and made the
@@ -71,9 +72,9 @@
 .navigator .nav-filter-outline { display: block; box-sizing: border-box; min-height: var(--row); border: 1px solid var(--control-line); border-radius: var(--radius); }
 /* A small caption inside Your projects: Recent, then all of them by name. */
 .navigator .nav-sub-label { padding: var(--space-1) 16px 2px 48px; color: var(--muted); font-size: var(--text-xs); font-weight: 500; }
-/* An unsent draft on New issue (Zeigarnik effect): the shared marker, in the button's own ink so it reads on the fill. */
+/* An unsent draft on New issue (Zeigarnik effect): the shared marker on the panel's ground, so it reads on the tint. */
 .new-issue-draft { display: inline-flex; margin-inline-start: auto; }
-.new-issue-draft .ux-marker { background: color-mix(in srgb, var(--on-accent) 18%, transparent); color: var(--on-accent); }
+.new-issue-draft .ux-marker { background: var(--panel); color: var(--accent-text); }
 
 /* Groups: Your projects, each project, and Views. Group labels are small muted captions; project names read in their own
    case, like the page header (ADR 0133). A project row has the rows' inset at rest, so its hover is their size (R01-17). */
