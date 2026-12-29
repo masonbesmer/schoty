@@ -9,8 +9,10 @@ import { firstLoaded, focusNext } from "./focus.ts";
  * and a message says how many came (R02b-17).
  * `rows` is a selector for what takes focus in each item, usually its link. Render it always: it draws nothing on the last page.
  */
-export function LoadMore({ query, rows, className = "secondary", children = "Load more" }: {
+export function LoadMore({ query, rows, className = "secondary", children, left }: {
   query: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown }; rows: string; className?: string; children?: ReactNode;
+  /** How many are not shown yet, when the server says: the button then says so ("Show 25 more"), so the list visibly goes on (Zeigarnik). */
+  left?: number | undefined;
 }) {
   const busy = query.isFetchingNextPage;
   const next = useRef<(() => void) | undefined>(undefined);
@@ -42,5 +44,5 @@ export function LoadMore({ query, rows, className = "secondary", children = "Loa
       focus();
     };
     query.fetchNextPage();
-  }}>{children}</button>;
+  }}>{children ?? (left ? `Show ${String(left)} more` : "Load more")}</button>;
 }

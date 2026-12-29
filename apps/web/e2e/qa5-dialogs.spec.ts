@@ -144,7 +144,7 @@ test("P05-013, P05-016, P01-005, P06-009: an error is at its field, takes focus 
   await page.getByRole("button", { name: "Create dashboard" }).click();
   await expect(field).toBeFocused();
   await expect(field).toHaveAttribute("aria-invalid", "true");
-  await expect(field).toHaveAccessibleDescription("Dashboard name can’t be blank.");
+  await expect(field).toHaveAccessibleDescription("Dashboard name can’t be blank. Fill it in to continue.");
   await field.pressSequentially("x");
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(field).not.toHaveAttribute("aria-invalid", "true");

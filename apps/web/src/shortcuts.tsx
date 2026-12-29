@@ -88,6 +88,10 @@ const elsewhere: { place: string; keys: [string, string][] }[] = [
     ["Heading 1, 2 or 3", `${chord("Ctrl Alt 1")}, 2, 3`], ["Numbered, bulleted or check list", `${chord("Ctrl Shift 7")}, 8, 9`], ["Quote", chord("Ctrl Shift B")],
     ["Mention a person", "@"], ["Start a code block", "```"], ["Paste as plain text", chord("Ctrl Shift V")]] },
   { place: "In a calendar", keys: [["Move by day or week", "← ↑ ↓ →"], ["Move by month", "Page Up, Page Down"]] },
+  // The conventions every dialog, menu and form keeps (Jakob's law); Undo follows an action that can be taken back.
+  { place: "In dialogs, menus and forms", keys: [
+    ["Close the dialog, menu or popup", "Esc"], ["Send a one-line form", "Enter"], ["Send a form from a field of several lines", chord("Ctrl Enter")],
+    ["Filter a long menu", "Type"], ["Undo the last action, while its message shows", chord("Ctrl Z")]] },
 ];
 
 export function ShortcutList({ onClose }: { onClose: () => void }) {

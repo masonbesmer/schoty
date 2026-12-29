@@ -12,6 +12,10 @@
 .ux-button .spinner { inline-size: .875rem; block-size: .875rem; border-color: color-mix(in srgb, currentColor 30%, transparent); border-block-start-color: currentColor; }
 /* Busy is said at once on press (Doherty threshold): no fade, no delay. */
 .ux-button[aria-busy="true"] { opacity: 1; cursor: progress; }
+/* Any other button that is busy (Load more, Try again) shows the spinner before its words, at once. */
+button[aria-busy="true"]:not(.ux-button, .insert-button) { display: inline-flex; align-items: center; justify-content: center; gap: calc(6 * var(--px)); }
+button[aria-busy="true"]:not(.ux-button, .insert-button)::before { content: ""; flex: none; inline-size: .875rem; block-size: .875rem; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-block-start-color: currentColor; animation: spinner .7s linear infinite; }
 
 /* ---------- Links ---------- */
 /* Every link that is text is recognisable without hovering (similarity, WCAG 1.4.1): links in hints, notices, section

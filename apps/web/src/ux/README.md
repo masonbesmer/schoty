@@ -1,0 +1,125 @@
+# Shared UX primitives (Laws of UX)
+
+Every screen of the web app is built from these parts. Area code uses them and adds no primitives of its own; when one is
+missing, extend it here. One import serves all of them:
+
+```ts
+import { Button, Notice, Section, Steps, announce, ask } from "./ux/index.ts";      // from src/
+import { Button, Notice } from "../ux/index.ts";                                     // from src/admin/
+```
+
+CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the global system is `src/styles.css`; tokens are
+`packages/design-tokens/src/tokens.css`. Use tokens only: no raw colours, sizes, radii, shadows or durations.
+
+## 1. Rules the tokens enforce
+
+| Rule | Tokens / classes | Laws |
+|---|---|---|
+| Every target ≥ 32×32 (fine pointer), ≥ 44×44 (coarse). A smaller drawing needs a hit area of that size (padding or `::after`). Only a link inside a line of text may be 24px (`--hit-inline`). | `--target` (32/44), `--target-lg` (36/44: view header, New issue, dialog footer), `--row` (32/44: one row of a menu, picker, select, palette), `--hit` (= `--target`), `--hit-inline` (24) | Fitts |
+| ≥ 8px between separate targets side by side, unless they share one frame (segmented control, format toolbar, calendar grid). | `--gap-inline` | Fitts, Proximity |
+| Spacing encodes relation: label→control and field→its hint/error `--gap-label` (6px) < field→field `--gap-field` (16px) < group→group `--gap-group` (28px) < section→section `--gap-section` (35px). | also `--space-1…12` (quarter-rem scale: 1,2,3,4,5,6,8,10,12) | Proximity, Common region, Chunking |
+| Radius: controls/chips `--radius-sm`/`--radius`, cards/panels/menus `--radius-md`, dialogs `--radius-xl`, pills `--radius-pill`. Elevation: `--shadow-1` (cards), `--shadow-2` (menus, popovers), `--shadow-3` (dialogs). | | Prägnanz, Aesthetic-usability |
+| Notice grounds by tone; each keeps AA for all text tokens. | `--notice` (info), `--warn-subtle`, `--danger-subtle`, `--success-subtle` | Selective attention |
+| Motion only for state changes: `--fast` (120ms), `--slow` (240ms), `--flash` (1.6s change cue), `--wait-delay` (150ms before any loader shows). Everything stops under `prefers-reduced-motion`. | | Doherty, Von Restorff |
+
+## 2. Visual system (plain classes, same look everywhere)
+
+- **Buttons** (Von Restorff, Similarity): primary = class-less `<button>` or `.primary` (accent fill) — **exactly one per view or dialog**, at the end of its row; `.secondary` (outlined); `.quiet` (no edge); `.danger-fill` (red fill, only in a confirmation of something destructive); `.quiet.danger` (a row's remove: neutral at rest, red on hover/focus). `.button-lg` = 36px. `.icon-only` = square `--target`. Links drawn as buttons: `<a className="button secondary">` or `buttonClass("secondary")`.
+- **Links** (Similarity): links in text are underlined at rest (`p a`, `.muted a`, hints, notices, section descriptions, results, `dd`); `button.link` is underlined too. Links drawn as rows, tabs or chips carry their own row/tab/chip look instead. Never colour alone.
+- **Inputs**: one style (`input`, `select`, `textarea`: `--target` tall, `--control-line` edge, focus halo). Label above (`.field` / `Field`), hint under (`.hint`).
+- **Chips** (Similarity): status = `.lozenge.status-*`; label = `.label-chip`; removable filter = `.chip` (`.chip-edit` + `.chip-remove`, each a full target); quiet tag beside a name = `.chip-note` (accent tint), `.chip-off` (off/disabled), `.badge.kind` (what it is). Nothing else.
+- **Regions**: `Section` (below) or `.panel`; cards `--raised-bg` + `--line` + `--radius-md`. One section-header style: `Section`'s head.
+- **Notices**: `.notice.info|warning|error|success` get the tone's icon automatically; plain `.notice` stays neutral.
+- **Current item**: `--current-ring` (compact items) or `--current-bar` (rows), never tint or weight alone.
+
+## 3. Components
+
+### Actions and feedback
+
+| Primitive | Import | Props | Laws |
+|---|---|---|---|
+| `Button` | `ux/Button.tsx` | `variant?: "primary"\|"secondary"\|"quiet"\|"danger"\|"danger-quiet"` (default primary), `size?: "md"\|"lg"`, `busy?`, `busyLabel?`, `icon?`, `type?` (default `"button"`), plus any button attribute. Busy: spinner + `busyLabel` at once, same width, `aria-busy`, stays focusable (`aria-disabled`). | Von Restorff, Doherty, Fitts, Similarity |
+| `IconButton` | `ux/Button.tsx` | `label` (name + tooltip), `icon`, `shortcut?` (key hint in the tooltip), `variant?` (default quiet) | Fitts, Paradox of the active user |
+| `buttonClass(variant, size)` | `ux/Button.tsx` | class string for `<a>` drawn as a button | Similarity |
+| `announce(text, opts)` | `announce.tsx` | `{ failure?: true }` stays until dismissed; `{ undo: fn }` adds **Undo** (10s, also Ctrl/⌘Z outside fields) — use instead of a confirmation for anything reversible; `{ action: { label, run } }` the one next step after a result ("Open"). | Flow, Tesler, Peak-end, Doherty |
+| `ask(question, onConfirm)` | `confirm.tsx` | `title` (the question with its verb), `object?` (exactly what is affected: key + title, name), `detail?` (the consequence, shown as a warning), `action` (the verb: "Delete project"; "OK/Yes" become "Continue"), `typed?` (type the name to enable), `dismiss?`, `tone?: "danger"\|"primary"`. Cancel has focus; the action is red. Only for what cannot be undone. | Cognitive bias, Tesler, Jakob |
+| `flashChanged(el, text?)` / `useFlashOnChange(value, text?)` | `ux/changed.ts` | marks an element changed by an action or by someone else for 1.6s (tint + accent edge; still under reduced motion) and says `text` politely. One change at a time. | Selective attention, Working memory |
+
+### Waiting and progress
+
+| Primitive | Import | Props | Laws |
+|---|---|---|---|
+| `Steps` | `ux/Progress.tsx` | `steps: string[]`, `current` (0-based), `label?`. "Step n of m", one connecting line already part-filled, done/current/upcoming by shape and words, `aria-current="step"`. | Goal-gradient, Zeigarnik, Uniform connectedness |
+| `Progress` | `ux/Progress.tsx` | `done`, `total`, `label`, `unit?` ("done"), `compact?`. Bar + "3 of 8 done" / "All 8 done"; `role="progressbar"`. For milestones, epics, sub-issues, checklists, agent runs. | Goal-gradient, Zeigarnik |
+| `ProgressBar` | `ux/Progress.tsx` | `value?` (0–1; omit = indeterminate), `label`, `children?` (words beside it). For uploads, imports, exports, backups. | Doherty |
+| `SkeletonText` / `SkeletonList` / `SkeletonGrid` / `SkeletonTable` | `ux/Skeleton.tsx` | `lines` / `rows`,`tall` / `count`,`minWidth` / `columns`,`rows`; `label` (the one status). Hidden for 150ms, in by 300ms, content-shaped, no layout shift. | Doherty, Aesthetic-usability |
+| `SkeletonRows` / `SkeletonBoard` / `SkeletonCards` / `PageLoading` / `Loading` | `loading.tsx` | whole issue list / board / board cards / page / part of a page | Doherty |
+| `useShownAfter(active, delay = 150)` | `loading.tsx` | the same delay rule for a wait drawn by script | Doherty |
+| `LoadFailed` | `LoadFailed.tsx` | `what` ("The issues"), `error`, `onRetry`, `busy?`, `inline?`, `kept?` ("Your filter is kept.") | Peak-end, Flow |
+| `LoadMore` | `LoadMore.tsx` | `query`, `rows` (selector), `left?` → "Show 25 more" | Zeigarnik |
+
+### States
+
+| Primitive | Import | Props | Laws |
+|---|---|---|---|
+| `EmptyState` | `EmptyState.tsx` | `icon` (NavIcon), `title` (sentence), `children` (what belongs here), `action` (the one starting action, outlined). | Paradox of the active user, Flow |
+| `SuccessState` | `ux/Result.tsx` | `title`, `children` (the result, with numbers), `next?` (the next step), `focus?`, `level?`. The designed last screen of a flow. | Peak-end |
+| `ErrorState` | `ux/Result.tsx` | `title`, `children` (what happened, plain words), `kept?` (what was kept), `onRetry?`, `retryLabel?`, `busy?`, `other?` (another way on), `detail?` (technical, folded). | Peak-end, Cognitive bias, Flow |
+| `Notice` | `ux/Notice.tsx` | `tone?: "info"\|"warn"\|"error"\|"success"`, `title?`, `children`, `action?`, `onDismiss?`, `live?` (false for one present on load). Icon + words + colour; in the flow next to what it concerns, never a promo-style top banner. | Selective attention, Von Restorff |
+| `NotAvailable` | `NotAvailable.tsx` | `title`, `children` (why) — page the reader cannot open, with a way on | Flow |
+
+### Layout
+
+| Primitive | Import | Props | Laws |
+|---|---|---|---|
+| `Section` | `ux/Layout.tsx` | `title`, `description?`, `actions?` (end of the head row), `tone?: "plain"\|"bordered"\|"tinted"\|"danger"`, `level?: 2\|3`, `id?`. `<section aria-labelledby>`. | Common region, Chunking, Proximity |
+| `FieldGroup` | `ux/Layout.tsx` | `legend`, `hint?`, `bordered?`, `disabled?`. Fieldset whose fields are `--gap-field` apart; groups `--gap-group` apart. Long forms: groups of ≤ 7 fields, rare ones in a closed `<details className="folded">`. | Proximity, Chunking, Hick |
+| `Toolbar` | `ux/Layout.tsx` | `label`, `children` (start), `end?` (primary at the far end), `plain?` | Common region, Serial position |
+| `Divider` | `ux/Layout.tsx` | `label?`. Only where space alone does not separate two groups. | Occam |
+| `Breadcrumbs` | `ux/Breadcrumbs.tsx` | `items: { label, to?: Route, href? }[]` (last = current page, `aria-current`), `label?`. Long trails fold the middle. | Working memory, Jakob |
+| `TableScroll` | `Table.tsx` | `label`, `actions?`, `cards?` | Fitts, Aesthetic-usability |
+
+### Choosing
+
+| Primitive | Import | Props | Laws |
+|---|---|---|---|
+| `Menu` + `useMenuButton` | `ux/Menu.tsx` (also re-exported by `IssueMenu.tsx`) | `label`, `at`, `trigger`, `onClose`, `className?`, `filter?` (`true`/placeholder/`false`). Over 7 items → filter field at the top, typing filters. Items: `<button role="menuitem" tabIndex={-1}>`; checked = `menuitemradio`/`menuitemcheckbox` + `aria-checked`; recommended = `data-recommended`; danger last after `<div role="separator" />`. | Hick, Choice overload, Serial position, Jakob |
+| `MenuGroup` | `ux/Menu.tsx` | `label`, `children` — a headed group of items (5–9) | Chunking, Miller |
+| `MoreMenu` | `ux/Menu.tsx` | `label?` ("More actions"), `items: { label, run?, href?, danger?, disabled?, hint? }[]`, `className?`, `end?`. The overflow "…" for rare actions; danger items forced last. | Hick, Pareto |
+| `SelectPopup` | `SelectPopup.tsx` | as before + `recent?: string[]` (listed first under "Recent"), `recommended?: string`. Over 7 rows → filter field automatically. Current value checked. | Hick, Choice overload, Working memory |
+| `Picker` | `Picker.tsx` | as before + `recent?`, `recommended?`. Always searchable, groups via `option.group`. | Choice overload, Postel |
+| `CompareChoice` | `ux/Compare.tsx` | `legend`, `name`, `options: { id, title, summary?, has: (boolean\|string)[], disabled?, note? }[]`, `facts: string[]`, `value`, `onChange`, `recommended?`, `hint?`. Side-by-side radio cards; differing facts emphasised. For roles, permission levels, plans, project types. | Choice overload, Cognitive bias |
+| `DateChoice` / `TypedDate` | `DatePicker.tsx` | `TypedDate`: `label`, `onPick(day)`, `min?`, `max?` — type "tomorrow", "fri", "+3d", "12/31"; says the day before taking it. Put it at the top of any date popup (the issue view's `DuePopup` included). | Postel |
+
+### Forms and input
+
+| Primitive | Import | Props | Laws |
+|---|---|---|---|
+| `Form` + `useAction` | `forms.tsx` | inline, specific errors at the field (focused, `aria-invalid`, nothing cleared); Enter submits, **Ctrl/⌘ Enter submits from a textarea**; email fields normalised; `data-normalise="text\|code\|token\|key\|number\|date"` on any input makes it strict before submit or names what is wanted. | Postel, Flow, Jakob |
+| `Field`, `TokenField` | `forms.tsx` | `label`, `hint?`, `data-normalise?` | Proximity, Postel |
+| `parseDate(text, today)` | `ux/forgiving.ts` | ISO, compact, today/tomorrow/yesterday, weekdays, "next fri", next week/month, eow/eom, "+3d"/"in 2 weeks"/"2 days ago", 12/31, 31.12.2026, "Dec 31", "5th of jan" → `YYYY-MM-DD` or `undefined` | Postel |
+| `parseNumber`, `normaliseEmail`, `compactCode`, `digitsOnly`, `normaliseIssueKey`, `tidyText`, `groupChars` | `ux/forgiving.ts` | "1,234.5"; " Ann <A@X.org>"; "123 456"; "atl 12"→"ATL-12"; names; show codes as "ABCD EFGH" | Postel, Miller |
+| `fill.email()`, `.username()`, `.currentPassword()`, `.newPassword()`, `.oneTimeCode()`, `.name()`, `.thingName()`, `.url()`, `.token()`, `.search()` | `ux/remember.ts` | spread on an input: correct `type`, `autoComplete`, `inputMode`, spell-check | Parkinson |
+| `useLastUsed(key, fallback)`, `lastUsed(key)`, `rememberLastUsed(key, v)` | `ux/remember.ts` | prefill what was picked last (project, status, assignee, view). Keys `last:<area>:<field>`. | Parkinson |
+| `useRecent(key, max)`, `recentIds`, `withRecent` | `ux/remember.ts` | recent ids for `recent=` of pickers and palettes. Keys `recent:<what>[:<scope>]`. | Choice overload, Working memory |
+
+### Overlays and help
+
+| Primitive | Import | Props | Laws |
+|---|---|---|---|
+| `Dialog` + `DialogActions` | `Dialog.tsx` | `title`, `context?` (line under the title: the issue key + title it is about), `onClose`, `returnFocus?`, `bare?`, `className?`. Esc closes, × top right, focus trapped and restored, Ctrl/⌘ Enter submits. `DialogActions`: `cancel?`, `safe?`; children = the ONE primary at the far right, Cancel beside it. | Jakob, Working memory, Fitts |
+| `Popover` | `Popover.tsx` | anchored; Esc, press outside and Tab past its end close it; focus returns | Jakob |
+| `tip(text, keys?)` / `pressTip` / `cut` | `tooltip.ts` | tooltip with an optional key hint (`tip("New issue", "C")`) | Paradox of the active user |
+| `InfoTip` | `Tip.tsx` | `text`, `children?` (omitted → "?" help mark named by `label`), `shortcut?` | Paradox of the active user |
+| `chord("Ctrl K")`, `isSubmitChord(e)` | `keyboard.ts` | key names as this device writes them; Ctrl/⌘ Enter test | Jakob |
+
+## 4. What each area still owes (found while building the foundation)
+
+- Board cards' property buttons (`board.css .card-button`) are drawn 24px and get their 44px hit area only on touch: give them the `::after` hit area of `--target` on fine pointers too, or make them `--target` tall.
+- Navigator tools (`navigator.css .nav-tool, .project-menu`) are 24px: same.
+- `DuePopup` (NewIssuePopups.tsx) still types dates with `<input type=date>`: put `TypedDate` (or `parseDate`) at its top.
+- Replace class-less primary buttons that are not the view's one primary with `.secondary`/`.quiet`.
+- Use `announce(…, { undo })` instead of `ask()` for reversible actions (move to trash, archive, remove a label, unassign) where the server can restore.
+- Multi-step flows (setup, two-step verification, CSV import, passkey, invitation) use `Steps`; milestones, epics, sub-issues and runs use `Progress`.
+- Long settings forms use `Section` + `FieldGroup`; role and permission choices use `CompareChoice`.
+- Toolbars and menus: most-used first, rare in `MoreMenu`, destructive last.
