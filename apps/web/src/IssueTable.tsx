@@ -3,6 +3,7 @@ import { fieldText } from "./CustomFields.tsx";
 import { cardFieldLabel, columnLabel, type CardField, type Column } from "./display.ts";
 import { statusName, statusUnread, useAssignableOf, useDirectory, useLabelsOf, usePeople, useScope, useTypesOf, useUnnamed, type Issue, type ProjectIssueType } from "./issues.ts";
 import { useLookups } from "./settled.ts";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
 
 /** Display names for the issues' projects, types, labels and people, and the fields they can be grouped by. */
 export function useNames(issues: Issue[]) {
@@ -83,11 +84,10 @@ export function GroupBy({ grouping, fieldId, fields, withProject, hiddenField, h
       <option value="priority">Priority</option>{withProject && <option value="project">Project</option>}<option value="label">Label</option>
       {(fields.length > 0 || hiddenField) && <option value="field">Custom field</option>}
     </select></label>
+    {/* The custom fields come from the project and can be many: searchable (choice overload). */}
     {grouping === "field" && <label className={className}><span>Group by field</span>
-      <select value={fieldId} required onChange={(event) => { onChange("field", event.target.value); }}>
-        {hiddenField && <option value={hiddenField}>{hiddenName ?? "Not available"}</option>}
-        {fields.map((field) => <option key={field.id} value={field.id}>{field.definition.name}</option>)}
-      </select>
+      <SearchSelect value={fieldId} required onChange={(value) => { onChange("field", value); }}
+        options={[...hiddenField ? [{ value: hiddenField, label: hiddenName ?? "Not available" }] : [], ...fields.map((field) => ({ value: field.id, label: field.definition.name }))]} />
     </label>}
   </>;
 }

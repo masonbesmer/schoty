@@ -65,7 +65,8 @@ test("admin configuration changes the board and is denied to members", async ({ 
   // The board maps the new status into an existing column.
   await sidebarView(page, "Starter", "Journey board");
   await viewAction(page, "Edit columns");
-  await page.getByLabel("Column for Starter Task Review").selectOption({ label: "In progress" });
+  await page.getByRole("combobox", { name: "Column for Starter Task Review" }).click();
+  await page.getByRole("listbox", { name: "Column for Starter Task Review" }).getByRole("option", { name: "In progress", exact: true }).click();
   await page.getByRole("button", { name: "Save columns" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -74,7 +75,8 @@ test("admin configuration changes the board and is denied to members", async ({ 
   const key = (await rowKey(page.getByRole("listitem", { name: /Config card/u })).innerText()).trim();
   await sidebarView(page, "Starter", "Journey board");
   await moveCard(page, key);
-  await page.getByRole("dialog").getByLabel("Column").selectOption({ label: "To do" });
+  await page.getByRole("dialog").getByRole("combobox", { name: "Column" }).click();
+  await page.getByRole("listbox", { name: "Column" }).getByRole("option", { name: "To do", exact: true }).click();
   await page.getByRole("button", { name: "Move card" }).click();
   await expect(column(page, "To do").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
   // Columns load separately; wait until Backlog has refetched too.
@@ -82,7 +84,8 @@ test("admin configuration changes the board and is denied to members", async ({ 
 
   // Two transitions now lead into In progress, so the board asks which one.
   await moveCard(page, key);
-  await page.getByRole("dialog").getByLabel("Column").selectOption({ label: "In progress" });
+  await page.getByRole("dialog").getByRole("combobox", { name: "Column" }).click();
+  await page.getByRole("listbox", { name: "Column" }).getByRole("option", { name: "In progress", exact: true }).click();
   await page.getByRole("button", { name: "Move card" }).click();
   await expect(page.getByRole("heading", { name: "Choose a transition" })).toBeVisible();
   const prompt = page.getByRole("dialog", { name: "Choose a transition" });

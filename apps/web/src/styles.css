@@ -1337,8 +1337,10 @@ button[aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 /* A lane is a light wash of the panel over the image, so it reads as a place to drop. */
 .board[data-image] .column { background: color-mix(in srgb, var(--panel) 45%, transparent); }
 /* Text on an image sits on an 85% band of the default surface (ADR 0061); cards keep their own surface. */
-.board[data-image] .column > :is(h3, .instruction, .column-empty) { background: var(--scrim); color: var(--scrim-text); border-radius: var(--radius); padding: .2rem .4rem; }
-.board[data-image] .column > :is(h3, .instruction) .count { color: inherit; }
+.board[data-image] .column > :is(.instruction, .column-empty) { background: var(--scrim); color: var(--scrim-text); border-radius: var(--radius); padding: var(--space-1) var(--space-2); }
+/* The head stands in .column-top beside its "+": the band covers both, and the head keeps its own padding. */
+.board[data-image] .column > .column-top > h3.column-head { background: var(--scrim); color: var(--scrim-text); }
+.board[data-image] .column :is(.column-head, .instruction) .count { color: inherit; }
 .board[data-image] .column > .column-empty { border-color: var(--control-line); }
 .board[data-image] .column > .secondary { background: var(--scrim); }
 .background-image { display: grid; justify-items: start; gap: var(--space-2); }
@@ -1720,12 +1722,14 @@ html:has(.bulk-bar:not(.bulk-dock) ~ .issue-list[data-layout="table"] > .row-tab
 /* The quick picks share what the count and buttons leave (a long status name is cut short rather than pushing "More…" off),
    up to a comfortable width on a wide, short window. */
 .bulk-dock .bulk-quick { display: flex; flex: 1 1 0; min-inline-size: 0; gap: var(--gap-inline); margin: 0; padding: 0; border: 0; }
-.bulk-dock .bulk-quick select { flex: 1 1 0; min-inline-size: 0; max-inline-size: calc(200 * var(--px)); inline-size: auto; padding-inline: calc(6 * var(--px)) calc(2 * var(--px)); }
+.bulk-dock .bulk-quick :is(select, .search-select) { flex: 1 1 0; min-inline-size: 0; max-inline-size: calc(200 * var(--px)); inline-size: auto; padding-inline: var(--space-2) var(--space-1); }
 .bulk-dock-row > button { flex: none; padding-inline: calc(10 * var(--px)); }
 .bulk-dock-row > .bulk-clear { min-inline-size: var(--target); padding-inline: 0; font-size: var(--text-lg); }
 /* Staged changes sit above the row: what waits, then Apply and Discard side by side. */
-.bulk-dock .bulk-pending { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: calc(6 * var(--px)) calc(8 * var(--px)); margin: 0 0 calc(6 * var(--px)); }
-@media (max-width: 650px) { .bulk-dock .bulk-pending { grid-template-columns: auto auto minmax(0, 1fr); } .bulk-dock .bulk-pending p { grid-column: 1 / -1; } }
+.bulk-dock .bulk-pending { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--gap-label) var(--gap-inline); margin: 0 0 var(--gap-label); }
+@media (max-width: 650px) { .bulk-dock .bulk-pending { grid-template-columns: minmax(0, 1fr); } }
+/* Discard, then Apply at the end edge, in the bar as in the sheet (Jakob's law). */
+.bulk-bar .bulk-pending-actions { display: flex; flex-wrap: wrap; gap: var(--gap-inline); margin: 0; }
 .bulk-dock > .notice { margin: 0 0 calc(6 * var(--px)); }
 html:has(.bulk-dock) { scroll-padding-block-end: calc(var(--bulk-bar-size, 0px) + .75rem); }
 :has(> .bulk-dock) { padding-block-end: calc(var(--bulk-bar-size, 0px) + .75rem); }

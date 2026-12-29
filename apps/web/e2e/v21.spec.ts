@@ -174,7 +174,8 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   await page.goto(list);
   await expect(headings).toHaveText(["Backlog 2", "To do 0", "In progress 0", "Done 1", "Canceled 0"]);
   await expect(page.getByRole("columnheader")).toHaveCount(0);
-  await expect(page.locator("#main-content input:not([type=checkbox], [type=radio])")).toHaveCount(0);
+  // A closed popover (the filter field of "Add a filter") holds its input out of sight.
+  await expect(page.locator("#main-content input:not([type=checkbox], [type=radio])").filter({ visible: true })).toHaveCount(0);
   const doneGroup = page.getByRole("button", { name: "Done 1" });
   await expect(doneGroup).toHaveAttribute("aria-expanded", "false");
   await expect(row(done)).toHaveCount(0);

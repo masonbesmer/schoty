@@ -67,7 +67,8 @@ async function openMove(page: Page, workspace: string, from: string, issue: Issu
   await page.locator(".issue-head").getByRole("button", { name: `Actions for ${issue.key}` }).click();
   await page.getByRole("menuitem", { name: "Move to project…" }).click();
   const move = page.getByRole("dialog", { name: `Move to project: ${issue.key}` });
-  await move.getByRole("combobox", { name: "Project" }).selectOption({ label: to });
+  await move.getByRole("combobox", { name: "Project" }).click();
+  await page.getByRole("listbox", { name: "Project" }).getByRole("option", { name: to }).click();
   return move;
 }
 

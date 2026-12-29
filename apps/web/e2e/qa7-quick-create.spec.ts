@@ -97,7 +97,9 @@ test("pasting several lines offers one issue a line", async () => {
   await typePicker(page).selectOption({ label: "Task" });
   await paste(page, `  Paste one ${run}\n\nPaste two ${run}\r\nPaste three ${run}\n`);
   const offer = page.getByRole("group", { name: "Pasted lines" });
-  await expect(offer).toContainText("Create 3 issues, one per line?");
+  // Worded and weighted as the New issue dialog's offer (Laws of UX: similarity).
+  await expect(offer).toContainText("You pasted 3 lines");
+  await expect(offer).toContainText("Create one issue per line?");
   await expect(field(page)).toHaveValue("");
   await offer.getByRole("button", { name: "Create 3 issues" }).click();
   await expect(page.locator("#announcer")).toHaveText("Created 3 issues in Backlog.");
@@ -105,9 +107,9 @@ test("pasting several lines offers one issue a line", async () => {
   await expect(field(page)).toBeFocused();
   await expect(rowTitles(page)).toHaveText([`Existing ${run}`, `First bug ${run}`, `Second bug ${run}`, `Paste one ${run}`, `Paste two ${run}`, `Paste three ${run}`]);
 
-  // "Paste as one title" puts the lines into the title, joined by spaces.
+  // "Keep as one title" puts the lines into the title, joined by spaces.
   await paste(page, `Joined a ${run}\nJoined b ${run}`);
-  await page.getByRole("button", { name: "Paste as one title" }).click();
+  await page.getByRole("button", { name: "Keep as one title" }).click();
   await expect(field(page)).toHaveValue(`Joined a ${run} Joined b ${run}`);
   await expect(field(page)).toBeFocused();
   await page.keyboard.press("Escape");

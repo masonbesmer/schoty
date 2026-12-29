@@ -175,13 +175,16 @@ test("P18-015, P18-016, P18-020: a refused board move and bulk change name the i
   await page.keyboard.press("Alt+ArrowRight");
   await expect(page.getByRole("alert")).toContainText(`${waiting.key} can’t move from Legacy to In progress`);
   expect((await page.locator(".board").boundingBox())?.y).toBe(before?.y);
-  await page.getByRole("button", { name: "Dismiss" }).click();
+  // Its own name: the toast of the move before has a Dismiss too.
+  await page.getByRole("button", { name: "Dismiss the message about the move" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await go(page, `project=${id}&tab=issues`);
   await page.getByRole("checkbox", { name: `Select ${waiting.key}` }).check();
-  const pick = page.getByLabel("Move to status");
-  await expect(pick.locator("option")).toHaveText(["Choose…", "Backlog", "To do", "Legacy", "In progress", "In review", "Done", "Canceled"]);
-  await pick.selectOption("review");
+  // A searchable list of the workflow's statuses (Laws of UX: choice overload).
+  await page.getByRole("combobox", { name: "Move to status" }).click();
+  const statuses = page.getByRole("listbox", { name: "Move to status" }).getByRole("option");
+  await expect(statuses).toHaveText(["Backlog", "To do", "Legacy", "In progress", "In review", "Done", "Canceled"]);
+  await statuses.filter({ hasText: /^In review$/u }).click();
   await expect(page.getByRole("status").filter({ hasText: "Updated 0 of 1." })).toContainText("its workflow has no transition from Legacy to In review");
 });
 

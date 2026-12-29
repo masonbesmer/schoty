@@ -7,7 +7,7 @@ import { pressTip } from "./tooltip.ts";
 import { categoryLabel } from "./IssueRows.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { MAX_VALUES, ME, UNASSIGNED, chipKeys, chipsFromParam, combine, filterProjects, fits, invalidValue, kindsIn, leafChip, namedLeaf, paramFromChips, ruleText, savedFilter, toFilter, withFilter, type Chip, type ChipField, type Condition, type IssueFilter, type Operator } from "./filters.ts";
+import { MAX_VALUES, ME, UNASSIGNED, parseDateTime, chipKeys, chipsFromParam, combine, filterProjects, fits, invalidValue, kindsIn, leafChip, namedLeaf, paramFromChips, ruleText, savedFilter, toFilter, withFilter, type Chip, type ChipField, type Condition, type IssueFilter, type Operator } from "./filters.ts";
 import { mergeLabels, pickedOptions, valuesOf } from "./labels.tsx";
 import { fieldGone } from "./grouping.ts";
 import { priorities, priorityLabel, statusesOf, useDirectory, useEpics, useLabelsOf, useMilestonesOf, usePeople, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
@@ -161,8 +161,10 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
   const dayId = useId();
   // Postel's law: a date is typed in any common way ("tomorrow", "fri", "+3d", "12/31", "Dec 31"), a number with commas or
   // spaces, an address with spaces around it; what is sent stays strict (YYYY-MM-DD, a plain number, the address).
-  const day = spec.input === "date" && value.trim() ? parseDate(value, today()) : undefined;
-  const strict = (raw: string) => spec.input === "date" ? parseDate(raw, today())
+  // A date and time too: "tomorrow 9:30", "fri 2pm", "12/31 14:00" (no browser date-time control, which takes one form only: VIEWS-04).
+  const dated = spec.input === "date" || spec.input === "datetime";
+  const day = !value.trim() ? undefined : spec.input === "date" ? parseDate(value, today()) : spec.input === "datetime" ? parseDateTime(value, today()) : undefined;
+  const strict = (raw: string) => spec.input === "date" ? parseDate(raw, today()) : spec.input === "datetime" ? parseDateTime(raw, today())
     : spec.input === "number" ? (() => { const number = parseNumber(raw); return number === undefined ? raw : String(number); })() : raw;
   const apply = () => {
     const raw = value.trim();
@@ -173,7 +175,8 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
     }
     const sent = strict(raw);
     if (sent === undefined) {
-      setProblem("Could not read that date. Try 2026-12-31, 12/31, tomorrow, fri or +3d.");
+      setProblem(spec.input === "datetime" ? "Could not read that date and time. Try 2026-12-31 14:30, tomorrow 9:00 or fri 2pm."
+        : "Could not read that date. Try 2026-12-31, 12/31, tomorrow, fri or +3d.");
       input.current?.focus();
       return;
     }
@@ -191,12 +194,14 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
     <label className="field"><span>{spec.label}</span>
       <input ref={input} value={value} onChange={(event) => { setValue(event.target.value); setProblem(undefined); }}
         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); apply(); } }}
-        type={spec.input === "datetime" ? "datetime-local" : "text"} autoComplete="off" spellCheck={false}
+        type="text" autoComplete="off" spellCheck={false}
         inputMode={spec.input === "number" ? "decimal" : spec.input === "url" ? "url" : undefined} maxLength={4096}
-        placeholder={spec.input === "url" ? "https://…" : spec.input === "date" ? "tomorrow, fri, +3d, 12/31…" : undefined}
-        aria-invalid={problem ? true : undefined} aria-describedby={[problem && errorId, spec.input === "date" && dayId].filter(Boolean).join(" ") || undefined} /></label>
-    {/* The day the typed words mean, before it is taken (recognition over recall). */}
-    {spec.input === "date" && <p id={dayId} className="hint filter-day" aria-live="polite">{day ? formatDay(day, { dateStyle: "full" }) : "Type a date or a word: today, tomorrow, fri, next week, +3d, 12/31."}</p>}
+        placeholder={spec.input === "url" ? "https://…" : spec.input === "date" ? "tomorrow, fri, +3d, 12/31…" : spec.input === "datetime" ? "tomorrow 9:00, fri 2pm, 12/31 14:30…" : undefined}
+        aria-invalid={problem ? true : undefined} aria-describedby={[problem && errorId, dated && dayId].filter(Boolean).join(" ") || undefined} /></label>
+    {/* The day (and time) the typed words mean, before it is taken (recognition over recall). */}
+    {dated && <p id={dayId} className="hint filter-day" aria-live="polite">{day
+      ? spec.input === "datetime" ? formatDateTime(fromZonedInput(day) ?? day) : formatDay(day, { dateStyle: "full" })
+      : spec.input === "datetime" ? "Type a date and a time: tomorrow 9:00, fri 2pm, 12/31 14:30." : "Type a date or a word: today, tomorrow, fri, next week, +3d, 12/31."}</p>}
     {problem && <p id={errorId} className="field-error" role="alert">{problem}</p>}
     <div className="actions dialog-actions"><button type="button" onClick={apply}>Apply</button></div>
   </div>;

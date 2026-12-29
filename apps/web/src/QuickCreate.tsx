@@ -12,6 +12,7 @@ type IssueCreate = components["schemas"]["IssueCreate"];
 import { usePreference } from "./prefs.ts";
 import { creatableTypes, pastedTitles, pasteLimit, startingType, statusFor, titleLimit } from "./quickCreate.ts";
 import { ruleReasons } from "./rules.ts";
+import { Notice } from "./ux/Notice.tsx";
 
 /**
  * Creates an issue of `type` in the project and brings it to `target` by the route the server gives (ADR 0179): a direct move with
@@ -188,10 +189,15 @@ export function QuickCreate({ project, target, label, onClose, onCreated }: {
           event.preventDefault();
           setPasted({ titles, left, text });
         }} />
+      {/* The same offer, words and weight as the New issue dialog's (similarity, VIEWS-13): a notice with Keep as one title, then
+          Create n issues, both outlined: the page keeps its one filled button. */}
       {pasted && <div className="quick-create-paste" role="group" aria-label="Pasted lines">
-        <p>Create {count}, one per line?{pasted.left > 0 && ` Only the first ${String(pasteLimit)} lines are used: ${String(pasted.left)} more ${pasted.left === 1 ? "is" : "are"} left out.`}</p>
-        <button type="button" autoFocus disabled={action.busy} onClick={() => { several(pasted); }}>{progress ?? `Create ${count}`}</button>
-        <button type="button" className="secondary" disabled={action.busy} onClick={() => { asOne(pasted); }}>Paste as one title</button>
+        <Notice tone="info" title={`You pasted ${String(pasted.titles.length)} lines`} action={<>
+          <button type="button" className="secondary" disabled={action.busy} onClick={() => { asOne(pasted); }}>Keep as one title</button>
+          <button type="button" className="secondary" autoFocus disabled={action.busy} aria-busy={progress ? true : undefined} onClick={() => { several(pasted); }}>{progress ?? `Create ${count}`}</button>
+        </>}>
+          <p>Create one issue per line?{pasted.left > 0 && ` Only the first ${String(pasteLimit)} lines are used: ${String(pasted.left)} more ${pasted.left === 1 ? "is" : "are"} left out.`}</p>
+        </Notice>
       </div>}
       {refused && !pasted && <button type="button" className="secondary quick-create-full" onClick={() => { setFull(title); }}>Open full form</button>}
       {/* What the new issue takes from the filter in effect is said, so nothing about it surprises (mental model). */}

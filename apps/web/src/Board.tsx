@@ -7,12 +7,13 @@ import { Dialog, DialogActions } from "./Dialog.tsx";
 import { LoadMore } from "./LoadMore.tsx";
 import { QuickCreate } from "./QuickCreate.tsx";
 import { Progress } from "./ux/Progress.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
 import { flashChanged } from "./ux/changed.ts";
 import { APIError, api, data, message, pages, problemCode, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { Alert, Checklist, Form, FormError, useAction } from "./forms.tsx";
 import { blockedMessage, unmetNote } from "./rules.ts";
-import { useTransitions } from "./Transitions.tsx";
+import { recommendedStep, statusSteps, useTransitions } from "./Transitions.tsx";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ViewMenu } from "./ViewList.tsx";
@@ -218,36 +219,34 @@ function Card({ issue, column, columns, order, manual, fields, mark, saving, onD
   </li>;
 }
 
-/** Accessible alternative to dragging: choose a column and a position. */
+/**
+ * Accessible alternative to dragging: choose a column and a position. The position is the top, the bottom or "after" one of
+ * the column's cards, each named by key and title and found by typing (choice overload, working memory: VIEWS-02).
+ */
 function MoveDialog({ issue, from, columns, order, manual, returnFocus, onClose, onMove }: {
   issue: Issue; from: string; columns: Column[]; order: Order; manual: boolean; returnFocus: () => Element | null | undefined; onClose: () => void; onMove: (move: Move) => void;
 }) {
   const [column, setColumn] = useState(from);
   const others = (order[column] ?? []).filter((item) => item.id !== issue.id);
-  // It opens on the card's own place, so confirming it unchanged moves nothing (P06-005).
+  // It opens on the card's own place, so confirming it unchanged moves nothing (P06-005): the top, the bottom, or after the card before it.
   const own = (order[from] ?? []).findIndex((item) => item.id === issue.id);
-  const at = own < 0 || own >= (order[from]?.length ?? 0) - 1 ? "end" : String(own);
+  const at = own < 0 || own >= (order[from]?.length ?? 0) - 1 ? "end" : own === 0 ? "start" : String(own - 1);
   const [position, setPosition] = useState(at);
-  return <Dialog title={`Move ${issue.key}`} returnFocus={returnFocus} onClose={onClose}>
+  const places = [{ value: "start", label: "At the top" }, { value: "end", label: "At the bottom" },
+    ...others.map((item, index) => ({ value: String(index), label: `After ${item.key} ${item.title}`, group: "After a card" }))];
+  return <Dialog title={`Move ${issue.key}`} context={issue.title} returnFocus={returnFocus} onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault();
       if (column === from && (!manual || position === at)) { announce(`${issue.key} stays where it is.`); onClose(); return; }
-      if (position === "end") { onMove({ issue, column, previousId: others.at(-1)?.id }); return; }
+      if (position === "end" || !manual) { onMove({ issue, column, previousId: others.at(-1)?.id }); return; }
+      if (position === "start") { onMove({ issue, column, nextId: others[0]?.id }); return; }
       const index = Number(position);
-      onMove({ issue, column, previousId: others[index - 1]?.id, nextId: others[index]?.id });
+      onMove({ issue, column, previousId: others[index]?.id, nextId: others[index + 1]?.id });
     }}>
       <fieldset>
-        <label className="field"><span>Column</span>
-          <select value={column} onChange={(event) => { setColumn(event.target.value); setPosition(event.target.value === from ? at : "end"); }}>
-            {columns.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
-        {manual && <label className="field"><span>Position</span>
-          <select value={position} onChange={(event) => { setPosition(event.target.value); }}>
-            {others.map((item, index) => <option key={item.id} value={String(index)}>Before {item.key}</option>)}
-            <option value="end">At the end</option>
-          </select>
-        </label>}
+        <SearchSelect label="Column" value={column} onChange={(next) => { setColumn(next); setPosition(next === from ? at : "end"); }}
+          options={columns.map((item) => ({ value: item.id, label: item.name }))} />
+        {manual && <SearchSelect label="Position" value={position} onChange={setPosition} options={places} />}
         <DialogActions><button type="submit">Move card</button></DialogActions>
       </fieldset>
     </form>
@@ -333,6 +332,8 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
     if (escaped) from.current?.focus();
   }} />;
   const left = total === undefined ? 0 : Math.max(0, total - items.length);
+  // The lane's "Show n more" says it is busy at once and takes no second press meanwhile (Doherty threshold, Zeigarnik effect).
+  const [loadingMore, setLoadingMore] = useState(false);
   // Before the paint, so a key pressed as soon as a moved card stands here finds it among its new neighbours.
   useLayoutEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
   // Where the dragged card would land, while it is over this column.
@@ -401,11 +402,13 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
     {(total === undefined || (!ready && total > 0)) && !failed && <SkeletonCards count={5} />}
     {total === 0 && !failed && <p className="column-empty">No issues</p>}
     {/* Focus goes on to the first card it loaded, since the button may be gone by then. It says how many are left (Zeigarnik). */}
-    {cards.more && <button type="button" className="secondary" data-load-more onClick={(event) => {
+    {cards.more && <button type="button" className="secondary" data-load-more aria-busy={loadingMore || undefined} onClick={(event) => {
+      if (loadingMore) return;
       const lane = event.currentTarget.closest(".column"), loaded = items.length;
       const next = focusNext(() => lane?.querySelectorAll(".cards .card-link")[loaded]);
-      void cards.more?.().then(next);
-    }}>{left > 0 ? `Show ${String(Math.min(100, left))} more` : "Load more"}<span className="visually-hidden"> in {name}</span></button>}
+      setLoadingMore(true);
+      void cards.more?.().then(next).finally(() => { setLoadingMore(false); });
+    }}>{left > 0 ? `Show ${String(Math.min(100, left))} more` : "Load more"}<span className="visually-hidden"> in {name}{left > 100 && `, ${String(left)} left`}</span></button>}
     {adder && (adding === "foot" ? composer : <button ref={footAdd} type="button" className="quiet column-foot-add" data-opens-composer=""
       onClick={() => { setAdding("foot"); }}><NavIcon name="plus" />Add issue<span className="visually-hidden"> to {name}</span></button>)}
   </section>;
@@ -492,11 +495,18 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
   { pending, target = "this column", returnFocus, onChoose, onClose }: { pending: T; target?: string | undefined; returnFocus: () => Element | null; onChoose: (next: T) => void; onClose: () => void }) {
   const id = useId();
   const known = useTransitions(pending.issue).data;
+  const types = useProjectTypes(pending.issue.projectId).data;
   const note = (edge: Transition) => {
     const offered = known?.items.find((item) => item.id === edge.id), refused = known?.unavailable?.find((item) => item.id === edge.id);
     const unmet = refused ?? (offered?.unmetRules?.length ? offered : undefined);
     return unmet && unmetNote(unmet);
   };
+  // One of them is recommended and is the dialog's one filled button (Hick's law, Von Restorff): the step the issue view
+  // recommends when it is one of these, else the first that can be taken now.
+  const offered = (pending.transitions ?? []).filter((item) => !note(item));
+  const step = known && recommendedStep(statusSteps(known, pending.issue.status), workflowStatus(types, pending.issue)?.category);
+  const stepId = step?.move && "transitionId" in step.move ? step.move.transitionId : undefined;
+  const recommended = offered.find((item) => item.id === stepId) ?? offered[0];
   if (pending.warning) {
     return <Dialog title="Open blockers" returnFocus={returnFocus} onClose={onClose}>
       <p>{pending.issue.key} has open blockers. Move it anyway?</p>
@@ -508,8 +518,11 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
     <p>More than one transition leads to {target} for {pending.issue.key}.</p>
     <div className="transitions"><ul className="actions" aria-label="Transitions">{(pending.transitions ?? []).map((item) => {
       const why = note(item);
-      return <li key={item.id}><button type="button" className="secondary" disabled={Boolean(why)} aria-describedby={why && `${id}-${item.id}`}
+      const best = item === recommended;
+      return <li key={item.id}><button type="button" className={best ? "primary" : "secondary"} disabled={Boolean(why)} data-recommended={best || undefined}
+        aria-describedby={[why && `${id}-${item.id}`, best && `${id}-best`].filter(Boolean).join(" ") || undefined}
         onClick={() => { onChoose({ ...pending, transitions: undefined, transitionId: item.id, via: item.name }); }}>{item.name}</button>
+        {best && (pending.transitions?.length ?? 0) > 1 && <span id={`${id}-best`} className="hint">Recommended</span>}
         {why && <span id={`${id}-${item.id}`} className="hint">{why}</span>}</li>;
     })}</ul></div>
     <DialogActions />
@@ -797,7 +810,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {/* The page's primary action, on every board and at every width (ADR 0133, RSP-01). On a project's default board a new
         issue starts in the backlog, which the board leaves out; the "Created … in …" note then offers Move to board (A17-17). */}
     {/* Only where the reader may create issues: a project viewer or guest commenter gets none (A03-1). */}
-    {canAdd && <button type="button" className="secondary head-primary" {...tip("Create an issue", "C")} onClick={() => { setEditing("issue"); }}>New issue</button>}
+    {canAdd && <button type="button" className="primary head-primary" {...tip("Create an issue", "C")} onClick={() => { setEditing("issue"); }}>New issue</button>}
   </>;
   const projectPage = readable.find((item) => item.id === project);
   return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap" {...useStill(waits)}>
@@ -812,7 +825,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {board && settled.names && <NamesMissing missing={settled.missing} />}
     {(note ?? hidden) && <p className="muted view-note">{note && <span>{note}</span>} {hidden && <span>{hidden}</span>}</p>}
     {/* Over the columns, not above them: a refused move leaves the board where it was (P18-016). */}
-    {action.error && <div className="board-alert"><div><Alert>{action.error}</Alert><button type="button" className="quiet icon-only" aria-label="Dismiss" onClick={action.clear}>×</button></div></div>}
+    {action.error && <div className="board-alert"><div><Alert kept="The card stays where it was.">{action.error}</Alert><button type="button" className="quiet icon-only" aria-label="Dismiss the message about the move" {...tip("Dismiss")} onClick={action.clear}>×</button></div></div>}
     {columns.error && <LoadFailed what="This board" error={columns.error} onRetry={() => columns.refetch()} busy={columns.isFetching} />}
     {/* A filtered board is one request for all its columns: it fails once, not in every lane. */}
     {queried && filtered.error && <LoadFailed what="The matching issues" error={filtered.error} onRetry={() => filtered.refetch()} busy={filtered.isFetching} />}
@@ -896,13 +909,11 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
     <p className="muted">Create one column for each workflow status of a project.</p>
     {unmapped}
     <fieldset disabled={action.busy || !types.data}>
-      <label className="field"><span>Project</span>
-        <select value={project} onChange={(event) => { setProject(event.target.value); }}>
-          {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-      </label>
+      <SearchSelect label="Project" value={project} onChange={setProject} recentKey={`recent:projects:${workspace}`}
+        options={projects.map((item) => ({ value: item.id, label: item.name }))} />
       <FormError />
-      <button type="submit">Add status columns</button>
+      {/* Outlined, as an empty state's starting action is: the header's New issue stays the page's one filled button. */}
+      <button type="submit" className="secondary">Add status columns</button>
     </fieldset>
   </Form>;
 }

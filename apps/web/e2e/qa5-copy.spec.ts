@@ -79,7 +79,8 @@ test("P12-004: moving says what the other project calls the status it keeps", as
   await page.getByRole("button", { name: `Actions for ${issue.key}` }).last().click();
   await page.getByRole("menuitem", { name: /^Move to project/u }).click();
   const move = page.getByRole("dialog", { name: `Move to project: ${issue.key}` });
-  await move.getByLabel("Project").selectOption(target.id);
+  await move.getByRole("combobox", { name: "Project" }).click();
+  await page.getByRole("listbox", { name: "Project" }).getByRole("option", { name: `Ideas ${run}` }).click();
   await expect(move.getByRole("status")).toContainText("keeps the status Backlog, called Ideas there");
   await page.keyboard.press("Escape");
 });

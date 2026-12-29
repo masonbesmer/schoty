@@ -223,7 +223,10 @@ test("board: dragging a card into a column whose transition needs approvals name
   await settled(owner);
   // A personal board's columns come from the project chosen here; the task type follows the Approval flow.
   const empty = owner.locator("form", { has: owner.getByRole("heading", { name: "This board has no columns yet" }) });
-  await empty.getByRole("combobox", { name: "Project" }).selectOption(project);
+  // A searchable list of the projects (Laws of UX: choice overload).
+  const named = (await api<{ name: string }>(owner, "GET", `/workspaces/${workspace}/projects/${project}`)).name;
+  await empty.getByRole("combobox", { name: "Project" }).click();
+  await owner.getByRole("listbox", { name: "Project" }).getByRole("option", { name: named, exact: true }).click();
   await empty.getByRole("button", { name: "Add status columns" }).click();
   const column = (name: string) => owner.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
   const card = column("To do").getByRole("link", { name: new RegExp(issue.key, "u") });
@@ -361,7 +364,8 @@ test("grouping: a list view grouped by a select field", async () => {
   await viewAction(owner, "View settings");
   const dialog = owner.getByRole("dialog", { name: "View settings" });
   await dialog.getByRole("combobox", { name: "Group by", exact: true }).selectOption("field");
-  await dialog.getByRole("combobox", { name: "Group by field" }).selectOption({ label: `Size ${run}` });
+  await dialog.getByRole("combobox", { name: "Group by field" }).click();
+  await owner.getByRole("listbox", { name: "Group by field" }).getByRole("option", { name: `Size ${run}`, exact: true }).click();
   await noViolations(owner, "view settings with field grouping");
   await dialog.getByRole("button", { name: "Save view" }).click();
   await expect(dialog).toHaveCount(0);

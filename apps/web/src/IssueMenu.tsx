@@ -21,6 +21,7 @@ import { href, navigate, useRoute } from "./route.ts";
 import { ruleReasons } from "./rules.ts";
 import { useTransitions } from "./Transitions.tsx";
 import { Menu } from "./ux/Menu.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
 
 /** The shared menu moved to ux/Menu.tsx; these names stay importable from here. */
 export { Menu, useMenuButton, type MenuPoint } from "./ux/Menu.tsx";
@@ -494,9 +495,9 @@ function Move({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
       await onDone(`Moved ${issue.key} to ${project.name} as ${moved.key}.`);
     });
   }}>
-    <label className="field"><span>Project</span><select value={target} data-autofocus onChange={(event) => { setTarget(event.target.value); }}>
-      {targets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select></label>
+    {/* Projects can be many: searchable, the ones moved to lately first (choice overload, working memory). */}
+    <SearchSelect label="Project" value={target} onChange={setTarget} recentKey={`recent:move-to:${workspace}`}
+      options={targets.map((item) => ({ value: item.id, label: item.name, hint: item.key }))} />
     {project && targetTypes.data && <div className="notice" role="status">
       {!targetType ? <p>{project.name} has no active {typeName} type, so {issue.key} can’t move there.</p> : <>
         <p>{issue.key} gets a new key in {project.name}: <strong>{project.key}-</strong> and the project’s next number. Links to {issue.key} keep working.</p>

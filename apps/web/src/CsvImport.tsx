@@ -17,6 +17,7 @@ import { issueCount } from "./naming.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { Popover } from "./Popover.tsx";
 import { TableScroll } from "./Table.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
 
 type Result = components["schemas"]["CsvImportResult"];
 type Preset = "jira" | "linear";
@@ -128,6 +129,9 @@ export function CsvImport({ project }: { project: Project }) {
   // Where the reader is in the import (goal-gradient effect): the first step counts as begun.
   const step = result?.committed ? 3 : preview ? 2 : source ? 1 : 0;
   const separator = source && delimiterNote(source.delimiter);
+  const mappingOptions = [{ value: "", label: "Not imported" },
+    ...(Object.keys(fieldLabel) as CsvField[]).map((field) => ({ value: field, label: fieldLabel[field], group: "Fields" })),
+    ...customFields.map((field) => ({ value: `field:${field.id}`, label: field.definition.name, group: "Custom fields" }))];
   const issuesOf: Route = { workspace, project: project.id, tab: "issues" };
   return <div className="import-page">
     {/* The project header names the page; the heading stays for screen readers and names the region. */}
@@ -142,6 +146,7 @@ export function CsvImport({ project }: { project: Project }) {
         <li>Dates as 2026-12-31, 12/31/2026, 31.12.2026 or Dec 31 2026.</li>
         <li>Assignees as emails of members who can be assigned here. A column can also fill a custom field: options by name, people by email.</li>
         <li>Rows go straight to the status and milestone the file names, open or closed: an import is not a workflow move. Descriptions are read as Markdown.</li>
+        <li>Importing runs {project.name}’s automations on each new issue, as for issues created by hand: they may change the assignees, labels, dates or status the file gives.</li>
       </ul>
     </details>
     <fieldset disabled={action.busy} className="import-form">
@@ -185,19 +190,13 @@ export function CsvImport({ project }: { project: Project }) {
         <thead><tr><th scope="col">Column</th><th scope="col">Imported as</th></tr></thead>
         <tbody>{distinctHeaders(source.headers).map((header) => <tr key={header}>
           <th scope="row">{header || <em>(no name)</em>}</th>
-          <td><select aria-label={`Import column ${header} as`} value={mapping[header] ?? (fieldMapping[header] ? `field:${fieldMapping[header]}` : "")} onChange={(event) => {
-            const value = event.target.value;
+          {/* A dozen fields and the project's custom fields: searchable, in groups (choice overload). */}
+          <td><SearchSelect aria-label={`Import column ${header} as`} value={mapping[header] ?? (fieldMapping[header] ? `field:${fieldMapping[header]}` : "")} onChange={(value) => {
             const custom = value.startsWith("field:") ? value.slice(6) : "";
             setMapping(assign(mapping, header, custom ? "" : value as CsvField | ""));
             setFieldMapping(assignField(fieldMapping, header, custom));
             changed();
-          }}>
-            <option value="">Not imported</option>
-            {(Object.keys(fieldLabel) as CsvField[]).map((field) => <option key={field} value={field}>{fieldLabel[field]}</option>)}
-            {customFields.length > 0 && <optgroup label="Custom fields">
-              {customFields.map((field) => <option key={field.id} value={`field:${field.id}`}>{field.definition.name}</option>)}
-            </optgroup>}
-          </select>
+          }} options={mappingOptions} />
           {source.names.includes(header) && <p className="hint">This column lists names, not emails, so it is not imported: assignees are matched by email only.
             A Schoty export lists assignees by name; assign them after importing.</p>}</td>
         </tr>)}</tbody>
@@ -215,17 +214,18 @@ export function CsvImport({ project }: { project: Project }) {
       </div>
     </fieldset>
     {/* A wait the reader can see (Doherty threshold): the server reads every row before it answers. */}
+    {/* The server answers for every row at once, so the words say how many rows it is working through. */}
     {phase && <ProgressBar label={phase === "import" ? `Importing ${preview ? issueCount(preview.rows.length) : "the file"}` : "Reading every row of the file"}>
-      {phase === "import" ? "Creating the issues…" : "Checking each row…"}</ProgressBar>}
+      {phase === "import" ? `Creating ${preview ? issueCount(preview.rows.length) : "the issues"}…` : `Checking ${source ? `${String(Math.max(0, source.records.length - 1))} rows` : "each row"}…`}</ProgressBar>}
     <Alert>{action.error}</Alert>
     {/* Here before it has anything to say, so that a screen reader says it when it does. */}
     <p role="status" className="import-summary">{preview && !result && previewSummary(preview.rows)}</p>
+    {/* One thing asks for attention at a time (selective attention, VIEWS-06): rows to fix first, else the duplicates warning.
+        The automations note lives in "What an import reads". */}
     {preview && !ready && !result && <p className="notice error" role="alert">Fix the rows with errors in the file or the mapping, then preview again.</p>}
-    {preview && !result && <p className="notice" role="status">
-      Importing runs {project.name}’s automations on each new issue, as for issues created by hand: they may change the assignees, labels, dates or status the file gives.</p>}
-    {again && !result && <div className="notice warning" role="alert">
+    {again && ready && !result && <div className="notice warning" role="alert">
       <strong>Importing creates duplicates.</strong>{" "}
-      {preview?.importedAt && `This file was already imported into ${project.name} on ${formatDateTime(preview.importedAt)}. `}
+      {preview.importedAt && `This file was already imported into ${project.name} on ${formatDateTime(preview.importedAt)}. `}
       {repeated > 0 && `${repeated === 1 ? "1 row is" : `${String(repeated)} rows are`} already here from an earlier import (see Notes below); remove ${repeated === 1 ? "it" : "them"} from the file to avoid a second copy.`}</div>}
     {/* The end of the flow, designed (peak-end rule): a failure says what was kept and how to go on; a success gives the count,
         every new issue and the next step. */}
@@ -251,7 +251,8 @@ export function CsvImport({ project }: { project: Project }) {
       <tbody>{shown.rows.map((row) => {
         const title = row.title ?? preview?.rows.find((item) => item.row === row.row)?.title;
         const notes = [
-          ...row.errors.map((error, at) => <li key={`${String(at)}:${error.field}:${error.code}`} className="danger">{rowError(error, definitions)}</li>),
+          // An error is marked by its icon and words, not by red ink alone (GLOB-12).
+          ...row.errors.map((error, at) => <li key={`${String(at)}:${error.field}:${error.code}`} className="danger"><WarningIcon /><span className="visually-hidden">Error: </span>{rowError(error, definitions)}</li>),
           row.statusFallback && <li key="status">Status is not in the workflow; imported at the first status</li>,
           row.newLabels && row.newLabels.length > 0 && <li key="labels">Creates labels {row.newLabels.join(", ")}</li>,
           row.externalKey && <li key="external">External key {row.externalKey}</li>,
