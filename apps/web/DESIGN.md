@@ -186,7 +186,7 @@ Name: Schoty
 Colors: primary: signal-blue #0c66e4; neutral: bench-grey #f4f5f7; status: danger #b42318; primary: focus-blue #2f7cf6; neutral: paper-panel #ffffff; neutral: lane #f6f7f9; neutral: ink #1b1f27 (+10 more in the sidecar)
 Fonts: -apple-system (page-title, section, title, body, label, caption); ui-monospace (mono)
 Type sizes: page-title 1.429rem, section 1.143rem, title 1rem, body 1rem, label 0.857rem, caption 0.786rem, mono 0.786rem
-Spacing: 1 0.25rem, 2 0.5rem, 3 0.75rem, 4 1rem, 6 1.5rem, 8 2rem, 10 2.5rem; target 32px, target-lg 36px, row 32px, target-touch 44px, hit-inline 24px (links in text only), gap-inline 8px; proximity ladder gap-label 6px < gap-field 1rem (14px) < gap-group 2rem (28px) < gap-section 2.5rem (35px)
+Spacing: 1 0.25rem, 2 0.5rem, 3 0.75rem, 4 1rem, 5 1.25rem, 6 1.5rem, 8 2rem, 10 2.5rem, 12 3rem (the one rhythm: area CSS uses these steps, not a raw 4px grid; a gap between targets is gap-inline); target 32px, target-lg 36px, row 32px, target-touch 44px, hit-inline 24px (links in text only), gap-inline 8px; proximity ladder gap-label 6px < gap-field 1rem (14px) < gap-group 2rem (28px) < gap-section 2.5rem (35px)
 Radius: sm 4px, default 6px, md 8px, xl 12px, pill 999px
 North Star: "The Quiet Workbench"
 Rules:

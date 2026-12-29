@@ -159,16 +159,18 @@ board gains a header (its name, "Read only", "Published by").
 
 ## Not done yet in the client
 
-Each is listed under its law in `docs/ux-laws.md`.
+Each is listed under its law in `docs/ux-laws.md`. Wave 4 (commit 381b800) closed the client-side limits that were listed here: the
+three data-driven native selects are `SearchSelect`s; the editor's task-list checkbox and the search field's clear button are whole
+targets; the 4px-grid spacing left in area CSS and `styles.css` moved onto the token ladder (194 values, each at most 2px); epic and
+milestone bars draw with the shared `Bar`; settings rows show one action and a "…" menu; workflow status ids and automation step ids
+moved under "Technical details"; every multi-line field says what Enter and Ctrl/⌘ Enter do; small empty lists are `EmptyState`s and an
+unavailable menu item says why in view; every `.panel` is a framed region; one tree pattern (`.ux-tree-item`) connects sub-issues; flows
+that ended on a bare page load end on a carried toast; and a browser test counts filled buttons on eleven main pages. What remains:
 
-- **Data-driven native selects** (Choice overload): quick create's type, a single-select custom field's value and a plugin setting's
-  `enum`; the other 45 or so native selects are fixed lists of 7 or fewer.
-- **Small targets** (Fitts): the editor's task-list checkbox is 24×24 with a mouse; the search field's own clear button cannot take a
-  hit area.
-- **Confirmations that stay** (Tesler): an owner deleting their own workspace, stepping down one's own role, moving another
-  workspace member to guest or a demotion that revokes invitations they sent (other demotions happen at once with Undo).
-- **Spacing** (Aesthetic-usability, Proximity): values equal to a token step were swapped for it; raw values on a 4px grid remain in
-  area CSS outside settings (417 of 919 spacing declarations in `css/*.css`), and `styles.css` was not swept.
+- **Confirmations that stay** (Tesler): an owner deleting their own workspace, stepping down one’s own role, moving another
+  workspace member to guest or a demotion that revokes invitations they sent; none can be taken back by the person doing it.
+- **Raw spacing off the 4px grid** (Aesthetic-usability, Proximity): 2, 6 and 10px steps, values inside other `calc()`s, `px` literals,
+  negative margins and the padding of controls stay as they are (379 raw lengths in spacing declarations, 1147 token uses).
 
 ## Not done because the server lacks it
 
