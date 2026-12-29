@@ -7,7 +7,8 @@ import { focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
-import { PageLoading } from "../loading.tsx";
+import { SkeletonTable } from "../ux/Skeleton.tsx";
+import { fill } from "../ux/remember.ts";
 import { href, navigate, useRoute } from "../route.ts";
 import { Tokens, type TokenInput } from "../Tokens.tsx";
 import { Forbidden, useAdminAction } from "./common.tsx";
@@ -45,7 +46,7 @@ export function ServiceIdentities() {
       <p className="muted">Automations and agents act as service identities. They are workspace members that cannot sign in;
         give them project access with project grants and use them through API tokens.</p>
       <Alert>{action.error}</Alert>
-      {list.isPending && <PageLoading>Loading service identities…</PageLoading>}
+      {list.isPending && <SkeletonTable label="Loading service identities…" columns={4} rows={2} />}
       {list.error && <LoadFailed inline what="The service identities" error={list.error} busy={list.isFetching} onRetry={() => list.refetch()} />}
       {list.data && list.data.length > 0 && <TableScroll label="Identities and their tokens" actions cards><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Description</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
@@ -72,7 +73,7 @@ export function ServiceIdentities() {
           </td>}
         </tr>)}</tbody>
       </table></TableScroll>}
-      {list.data?.length === 0 && <p className="muted">No service identities yet.</p>}
+      {list.data?.length === 0 && <p className="muted">No service identities yet. Make one below for a script, an automation or an agent, then give it a token.</p>}
       {/* One thing to finish at a time (R07b-9): while an identity's tokens are open, its own form is the page's. */}
       {selected && <button type="button" className="secondary" onClick={() => { navigate({ workspace, settings: "service-identities" }); focusSoon("new-identity-name"); }}>New service identity</button>}
       {/* Hidden, not gone: what was typed in it is still there afterwards (REV1-4). */}
@@ -88,8 +89,8 @@ export function ServiceIdentities() {
           announce(`Service identity ${created.name} created.`);
         });
       }}>
-        <label className="field"><span>Service identity name</span><input id="new-identity-name" name="name" required maxLength={100} /></label>
-        <label className="field"><span>Description</span><input name="description" maxLength={1000} /></label>
+        <label className="field"><span>Service identity name</span><input id="new-identity-name" name="name" required maxLength={100} {...fill.thingName()} /></label>
+        <label className="field"><span>Description</span><input name="description" maxLength={1000} {...fill.thingName()} /></label>
         <FormError />
         <button type="submit" disabled={action.busy}>Create service identity</button>
       </Form>}

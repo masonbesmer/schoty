@@ -21,18 +21,21 @@ export type SectionTone = "plain" | "bordered" | "tinted" | "danger";
  * A titled part of a page: `<section aria-labelledby>` with its heading (`level` 2 or 3), an optional one-line description and
  * actions at the end of the header row (the action sits next to what it acts on). `id` goes on the section.
  */
-export function Section({ title, description, actions, tone = "plain", level = 2, id, className, role, children }: {
+export function Section({ title, description, actions, tone = "plain", level = 2, id, headingId, className, role, children }: {
   title: ReactNode; description?: ReactNode; actions?: ReactNode; tone?: SectionTone; level?: 2 | 3; id?: string | undefined; className?: string | undefined;
+  /** A stable id for the heading, which then takes focus by script (`tabIndex=-1`): where focus goes back to after an action, or an in-page link. */
+  headingId?: string | undefined;
   /** "group": a part of something larger (a group of rows in a column) rather than a landmark region of the page. */
   role?: "group" | undefined; children?: ReactNode;
 }) {
-  const heading = useId();
+  const own = useId();
+  const heading = headingId ?? own;
   const Heading = level === 2 ? "h2" : "h3";
   const Frame = role === "group" ? "div" : "section";
   return <Frame id={id} role={role} aria-labelledby={heading} className={["ux-section", tone !== "plain" && `ux-${tone}`, className].filter(Boolean).join(" ")}>
     <header className="ux-section-head">
       <div className="ux-section-title">
-        <Heading id={heading}>{title}</Heading>
+        <Heading id={heading} tabIndex={headingId ? -1 : undefined}>{title}</Heading>
         {description && <p className="ux-section-description">{description}</p>}
       </div>
       {actions && <div className="ux-section-actions">{actions}</div>}

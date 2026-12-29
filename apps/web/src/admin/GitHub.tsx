@@ -3,12 +3,14 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { api, check, data } from "../api.ts";
 import { focusSoon } from "../focus.ts";
-import { Alert, Form, FormError, val, type Action } from "../forms.tsx";
+import { Alert, CopyButton, fieldError, Form, FormError, val, type Action } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { PageLoading } from "../loading.tsx";
 import { ShownOnce } from "../ShownOnce.tsx";
-import { useAdminAction } from "./common.tsx";
+import { Secret, useAdminAction } from "./common.tsx";
+import { repositoryName } from "./repositoryName.ts";
+import { Steps } from "../ux/Progress.tsx";
 import { useChanges } from "./changes.ts";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
@@ -59,12 +61,15 @@ export function GitHub() {
   // Both lists, and the projects named on the repositories' buttons, come together: the second part of the page never moves.
   const loading = connections.isPending || repos.isPending || (repos.data !== undefined && repos.data.length > 0 && mappings.some((m) => m.isPending));
   const connectionName = (id: string) => connections.data?.find((c) => c.id === id)?.name ?? "—";
+  const setup = !connections.data?.length ? 0 : !repos.data?.length ? 1 : mappings.some((m) => (m.data?.length ?? 0) > 0) ? 3 : 2;
 
   return <>
     {action.dialog}
     <section className="panel" aria-labelledby="git-connections-title">
       <h2 id="git-connections-title">Git connections</h2>
       <p className="muted">Schoty reads from GitHub and GitLab. It checks mapped repositories every few minutes, so no inbound access is needed. Pull requests and commits that mention an issue key of a mapped project link to that issue.</p>
+      {/* Setting up Git takes three things; until all are done, where it stands and what is next (goal-gradient, Zeigarnik effect). */}
+      {!loading && setup < 3 && <Steps label="Connecting Git" steps={["Connect GitHub or GitLab", "Add a repository", "Choose its projects"]} current={setup} />}
       <Alert>{action.error}</Alert>
       {loading && <PageLoading>Loading Git connections…</PageLoading>}
       {connections.error && <LoadFailed inline what="The Git connections" error={connections.error} busy={connections.isFetching} onRetry={() => connections.refetch()} />}
@@ -112,13 +117,15 @@ export function GitHub() {
         ? "Connection created. To receive updates instantly, add a project or group webhook on GitLab (triggers: push events, merge request events, job events):"
         : <>Connection created. To receive updates instantly, add a repository webhook on GitHub (content type <code>application/json</code>; events: pull requests, pushes, statuses, check runs):</>}>
         <p>{created.gitlab ? "URL" : "Payload URL"}: <code className="one-time">{location.origin + created.path}</code></p>
-        <p>{created.gitlab ? "Secret token" : "Secret"} (shown once): <code className="one-time">{created.secret}</code></p>
+        <p>{created.gitlab ? "Secret token" : "Secret"} (shown once):</p>
+        <Secret text={created.secret} />
+        <div className="actions"><CopyButton text={created.secret}>Copy secret</CopyButton></div>
         <button className="secondary" onClick={() => { setCreated(undefined); focusSoon("git-connection-name"); }}>Done</button>
       </ShownOnce>}
       {!loading && connections.data && <Form action={action} submit={(f, form) => {
         const baseUrl = val(f, "baseUrl").trim();
         const body = gitlab || kind === "pat"
-          ? { name: val(f, "name"), provider, kind: "pat" as const, token: val(f, "token"), ...(baseUrl && { baseUrl }) }
+          ? { name: val(f, "name"), provider, kind: "pat" as const, token: val(f, "token").trim(), ...(baseUrl && { baseUrl }) }
           : { name: val(f, "name"), provider, kind, appId: Number(val(f, "appId")), installationId: Number(val(f, "installationId")), privateKey: val(f, "privateKey"), ...(baseUrl && { baseUrl }) };
         action.run(async () => {
           const res = data(await api.POST("/workspaces/{workspace}/git/connections", { params: { path: { workspace } }, body }));
@@ -185,14 +192,18 @@ export function GitHub() {
       </table></TableScroll>}
       {repos.data && connections.data && (connections.data.length > 0 ? <Form action={action} submit={(f, form) => {
         action.run(async () => {
-          data(await api.POST("/workspaces/{workspace}/git/repositories", { params: { path: { workspace } }, body: { connectionId: val(f, "connection"), fullName: val(f, "fullName").trim() } }));
+          // A pasted address works as well as owner/name (Postel's law): "https://github.com/acme/widgets.git" is acme/widgets.
+          const fullName = repositoryName(val(f, "fullName"));
+          if (!fullName) throw fieldError("Repository needs owner/name, like acme/widgets, or the repository’s address.", "fullName");
+          data(await api.POST("/workspaces/{workspace}/git/repositories", { params: { path: { workspace } }, body: { connectionId: val(f, "connection"), fullName } }));
           form.reset();
           await refresh();
         });
       }}>
         <legend>Add a repository</legend>
         <label className="field"><span>Connection</span><select name="connection">{connections.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        <label className="field"><span>Repository (owner/name, or group/subgroup/project on GitLab)</span><input name="fullName" required pattern="[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)+" autoComplete="off" /></label>
+        <label className="field"><span>Repository (owner/name, or group/subgroup/project on GitLab)</span><input name="fullName" required autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby="git-repo-hint" /></label>
+        <p id="git-repo-hint" className="hint">Pasting the repository’s address works too.</p>
         <FormError />
         <button type="submit" className="secondary">Add repository</button>
       </Form> : <p className="muted">Create a connection first.</p>)}

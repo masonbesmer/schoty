@@ -8,7 +8,12 @@ import { isWorkspaceAdmin, useAssignable, useKey, usePeople, useScope, type Proj
 import { callOff, follow, href, navigate, useRoute } from "../route.ts";
 import { useMembers } from "./Access.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
-import { grantRoles, roleLabel, useAdminAction, withArticle } from "./common.tsx";
+import { grantRoleFacts, grantRoleOptions, grantRoles, roleLabel, SaveBar, useAdminAction, withArticle } from "./common.tsx";
+import { Button } from "../ux/Button.tsx";
+import { CompareChoice } from "../ux/Compare.tsx";
+import { Section } from "../ux/Layout.tsx";
+import { Notice } from "../ux/Notice.tsx";
+import { fill } from "../ux/remember.ts";
 import { slugify, slugPattern, slugRule, suggestKey } from "../naming.ts";
 import { useFields, useIssueTypes, useWorkflows } from "./Config.tsx";
 import { ProjectTypes, useConfiguredTypes } from "./ProjectTypes.tsx";
@@ -52,10 +57,9 @@ function useEverythingRefresh() {
 }
 
 function ProjectSettings({ project }: { project: Project }) {
-  const { workspace, role, instanceAdmin } = useScope();
+  const { workspace } = useScope();
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
-  const tag = versionTag(project.version);
   const settingsOf = (item: Project) => ({ name: item.name, visibility: item.visibility, defaultAssigneeId: item.defaultAssigneeId ?? "" });
   const edits = useEdits(project.version, settingsOf(project));
   const route = useRoute();
@@ -80,51 +84,75 @@ function ProjectSettings({ project }: { project: Project }) {
     <Form action={action} fieldset={false} submit={() => { save(edits.version); }}>
       <fieldset disabled={action.busy || Boolean(project.archivedAt)}>
         <div className="row">
-          <label className="field"><span>Project name</span><input name="name" value={edits.value.name} onChange={(event) => { edits.set({ ...edits.value, name: event.target.value }); }} required maxLength={200} /></label>
+          <label className="field"><span>Project name</span><input name="name" {...fill.thingName()} value={edits.value.name} onChange={(event) => { edits.set({ ...edits.value, name: event.target.value }); }} required maxLength={200} /></label>
           <VisibilityField value={edits.value.visibility} onChange={(visibility) => { edits.set({ ...edits.value, visibility }); }} />
           <DefaultAssigneeField project={project} value={edits.value.defaultAssigneeId} onChange={(defaultAssigneeId) => { edits.set({ ...edits.value, defaultAssigneeId }); }} />
         </div>
         <p id="default-assignee-hint" className="hint">New issues go to the default assignee unless someone else, or nobody, is chosen. Imported issues keep the assignees of the file.</p>
         <FormError />
         <Behind edits={edits} what="This project" busy={action.busy} onOverwrite={() => { save(project.version); }} onLoad={edits.load} />
-        <button type="submit" disabled={edits.behind}>Save project</button>
+        <SaveBar dirty={edits.dirty && !edits.behind}><button type="submit" disabled={edits.behind}>Save project</button></SaveBar>
       </fieldset>
     </Form>
     <Alert>{action.error}</Alert>
-    <div className="settings-danger">
-    <h4>Danger zone</h4>
-    <p>{project.archivedAt ? "Archived: its issues are read-only until it is restored." : "Archiving makes its issues read-only."}
-      {(isWorkspaceAdmin(role) || instanceAdmin) && " Deleting hides it from everyone; owners and admins can restore it under Deleted projects."}</p>
+  </section>;
+}
+
+/**
+ * Archiving and deleting a project: last on its page, in a danger region of their own, away from Save project (Von Restorff
+ * effect, serial position, Fitts's law). Each asks first, naming the project and what happens.
+ */
+function ProjectLifecycle({ project }: { project: Project }) {
+  const { workspace, role, instanceAdmin } = useScope();
+  const refresh = useEverythingRefresh();
+  const action = useAdminAction();
+  const tag = versionTag(project.version);
+  const admin = isWorkspaceAdmin(role) || instanceAdmin === true;
+  return <Section tone="danger" level={3} title="Danger zone" headingId="project-danger-title"
+    description={<>{project.archivedAt ? "Archived: its issues are read-only until it is restored." : "Archiving makes its issues read-only; it can be restored at any time."}
+      {admin && " Deleting hides it from everyone; owners and admins can restore it under Deleted projects."}</>}>
+    {action.dialog}
     <div className="actions">
-      {project.archivedAt
-        ? <button className="secondary" disabled={action.busy} onClick={() => {
+      {!project.archivedAt && <button className="secondary danger" disabled={action.busy} onClick={() => {
+        ask({ title: `Archive ${project.name}?`, object: `${project.key} ${project.name}`, detail: "Its issues become read-only until it is restored.", action: "Archive" }, () => {
           action.run(async () => {
-            data(await api.POST("/workspaces/{workspace}/projects/{project}/restore", { params: { path: { workspace, project: project.id }, header: { "If-Match": tag } } }));
+            data(await api.POST("/workspaces/{workspace}/projects/{project}/archive", { params: { path: { workspace, project: project.id }, header: { "If-Match": tag } } }));
             await refresh();
+            announce(`${project.name} archived. Restore it from its settings when you need it again.`);
           });
-        }}>Restore project</button>
-        : <button className="secondary danger" disabled={action.busy} onClick={() => {
-          ask({ title: `Archive ${project.name}?`, detail: "Its issues become read-only.", action: "Archive" }, () => {
-            action.run(async () => {
-              data(await api.POST("/workspaces/{workspace}/projects/{project}/archive", { params: { path: { workspace, project: project.id }, header: { "If-Match": tag } } }));
-              await refresh();
-            });
-          });
-        }}>Archive project</button>}
-      {(isWorkspaceAdmin(role) || instanceAdmin) && <button className="secondary danger" disabled={action.busy} onClick={() => {
-        ask({ title: `Delete ${project.name}?`, detail: "It disappears for everyone at once. Owners and admins can restore it under Deleted projects.", action: "Delete" }, () => {
+        });
+      }}>Archive project</button>}
+      {admin && <button className="secondary danger" disabled={action.busy} onClick={() => {
+        ask({ title: `Delete ${project.name}?`, object: `${project.key} ${project.name}`, detail: "It disappears for everyone at once. Owners and admins can restore it under Deleted projects.", action: "Delete" }, () => {
           action.run(async () => {
             check(await api.DELETE("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: project.id } } }));
-            // Nothing is left to save, so leaving the page asks nothing.
-            edits.load();
             await refresh();
             navigate({ workspace, settings: "projects" });
+            announce(`${project.name} deleted. Owners and admins can restore it under Deleted projects.`);
           });
         });
       }}>Delete project</button>}
     </div>
-    </div>
-  </section>;
+    <Alert>{action.error}</Alert>
+  </Section>;
+}
+
+/** An archived project says so where its settings start, with the way back beside it (selective attention, Tesler's law). */
+function ArchivedNotice({ project }: { project: Project }) {
+  const { workspace } = useScope();
+  const refresh = useEverythingRefresh();
+  const action = useAdminAction();
+  return <Notice tone="warn" live={false} action={<Button variant="secondary" busy={action.busy} busyLabel="Restoring…" onClick={() => {
+    action.run(async () => {
+      data(await api.POST("/workspaces/{workspace}/projects/{project}/restore", { params: { path: { workspace, project: project.id }, header: { "If-Match": versionTag(project.version) } } }));
+      await refresh();
+      announce(`${project.name} restored.`);
+    });
+  }}>Restore project</Button>}>
+    {action.dialog}
+    {project.name} is archived. Restore it to change its types, templates, rules, milestones or pipelines; access can still be changed.
+    <Alert>{action.error}</Alert>
+  </Notice>;
 }
 
 function VisibilityField({ value, onChange }: { value?: Project["visibility"]; onChange?: (value: Project["visibility"]) => void }) {
@@ -200,6 +228,9 @@ function Grants({ project }: { project: Project }) {
   const chosen = choices.find((person) => person.id === target) ?? choices[0];
   // A guest can be only a viewer or guest commenter (ADR 0010), so the add form offers only those (A03-4).
   const roles = chosen?.role === "guest" ? grantRoles.filter((item) => item === "viewer" || item === "guest-commenter") : [...grantRoles];
+  // The role picked for the next grant; one the chosen person may not have falls back to the safe default for them.
+  const [picked, setPicked] = useState<string>("contributor");
+  const grantRole = (roles as string[]).includes(picked) ? picked : chosen?.role === "guest" ? "viewer" : "contributor";
 
   /** Changes a grant's role in one request (A03-10, ADR 0103); taking rights away asks first. */
   function changeRole(grant: Grant, name: string, next: Grant["role"]) {
@@ -261,11 +292,12 @@ function Grants({ project }: { project: Project }) {
       </li>;
     })}</ul>
     {grants.data.length === 0 && <p className="muted">Only workspace owners and admins have access{project.visibility === "workspace" && ", and everyone in the workspace can view it"}.</p>}
-    {choices.length > 0 ? <Form className="inline-form" action={action} fieldset={false} submit={(fields) => {
+    {/* Who, then which role: the project roles side by side with what each may do (choice overload, cognitive bias). */}
+    {choices.length > 0 ? <Form className="grant-form" action={action} fieldset={false} submit={(fields) => {
       action.run(async () => {
         data(await api.POST("/workspaces/{workspace}/projects/{project}/grants", {
           params: { path: { workspace, project: project.id }, header: { "If-Match": tag } },
-          body: { userId: val(fields, "target"), role: val(fields, "role") as (typeof grantRoles)[number] },
+          body: { userId: val(fields, "target"), role: (val(fields, "role") || grantRole) as (typeof grantRoles)[number] },
         }));
         await refresh();
         announce(`${chosen?.name ?? "This person"} has access.`);
@@ -274,11 +306,10 @@ function Grants({ project }: { project: Project }) {
       <label className="field"><span>Grant access to</span><select name="target" required value={chosen?.id ?? ""} onChange={(event) => { setTarget(event.target.value); }}>
         {choices.map((person) => <option key={person.id} value={person.id}>{person.name}{person.service && " (service identity)"}{person.role === "guest" && " (guest: viewer or guest commenter only)"}</option>)}
       </select></label>
-      <label className="field"><span>Project role</span><select key={chosen?.role === "guest" ? "guest" : "member"} name="role" defaultValue={chosen?.role === "guest" ? "viewer" : "contributor"}>
-        {roles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
-      </select></label>
+      <CompareChoice legend="Project role" name="role" value={grantRole} onChange={setPicked} recommended={chosen?.role === "guest" ? "viewer" : "contributor"}
+        facts={grantRoleFacts} options={grantRoleOptions(roles, "Not for guests")} />
       <FormError />
-      <button type="submit" className="secondary" disabled={action.busy}>Grant</button>
+      <div className="actions"><Button type="submit" variant="secondary" busy={action.busy} busyLabel="Granting…">Grant</Button></div>
     </Form> : <p className="muted">Everyone in the workspace who could get a grant already has one.</p>}
     </>}
     <Alert>{action.error}</Alert>
@@ -355,7 +386,7 @@ function OpenProject({ project, shown, onReady }: { project: Project; shown: boo
     <h2 id="project-title"><code>{project.key}</code> {project.name}</h2>
     {/* From the project's settings to the project itself, e.g. right after creating it (A17-14 b). */}
     <p className="link-line"><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>Open the project</a></p>
-    {project.archivedAt && <p className="notice">{project.name} is archived. Restore it under General to change its types, templates, rules, milestones or pipelines; access can still be changed.</p>}
+    {project.archivedAt && <ArchivedNotice project={project} />}
     {waits && <PageLoading held>Loading project…</PageLoading>}
     <div className="admin-parts" data-waits={waits || undefined}><Sections>
       <ProjectSettings project={project} />
@@ -367,13 +398,22 @@ function OpenProject({ project, shown, onReady }: { project: Project; shown: boo
       <Automations project={project} />
       <Pipelines project={project} />
       <Publications project={project} />
+      <ProjectLifecycle project={project} />
     </Sections></div>
   </div>;
 }
 
-/** The parts of a project's settings, by the id of their heading. */
-const sections = [["project-settings", "General"], ["grants-title", "Access"], ["types-title", "Issue types"], ["project-fields-title", "Fields"], ["templates-title", "Templates"], ["recurrences-title", "Recurring issues"],
-  ["milestones-title", "Milestones"], ["automations-title", "Automations"], ["pipelines-title", "Pipelines"], ["publications-title", "Public boards"]] as const;
+/**
+ * The parts of a project's settings, by the id of their heading, in labelled groups of at most five (chunking, Miller's law):
+ * the project itself first, the danger zone last (serial position).
+ */
+const sections = [
+  ["Project", [["project-settings", "General"], ["grants-title", "Access"]]],
+  ["Issues", [["types-title", "Issue types"], ["project-fields-title", "Fields"], ["templates-title", "Templates"], ["recurrences-title", "Recurring issues"], ["milestones-title", "Milestones"]]],
+  ["Automation", [["automations-title", "Automations"], ["pipelines-title", "Pipelines"]]],
+  ["Sharing", [["publications-title", "Public boards"], ["project-danger-title", "Danger zone"]]],
+] as const;
+const sectionIds = sections.flatMap(([, items]) => items.map(([id]) => id));
 
 /** A project's settings under links to their parts, since the page is several screens long (P19-018). A part the reader does not get has no link. */
 function Sections({ children }: { children: ReactNode }) {
@@ -383,7 +423,7 @@ function Sections({ children }: { children: ReactNode }) {
     const element = box.current;
     if (!element) return undefined;
     const look = () => {
-      const found = sections.map(([id]) => id).filter((id) => element.querySelector(`#${id}`));
+      const found = sectionIds.filter((id) => element.querySelector(`#${id}`));
       setShown((now) => now.join() === found.join() ? now : found);
     };
     // Parts come and go with their data; each is a child of the box.
@@ -393,8 +433,13 @@ function Sections({ children }: { children: ReactNode }) {
     return () => { watch.disconnect(); };
   }, []);
   return <>
-    <nav className="section-nav" aria-label="Project settings">{sections.filter(([id]) => shown.includes(id)).map(([id, label]) =>
-      <a key={id} href={`#${id}`} onClick={(event) => { event.preventDefault(); focusOn(id); document.getElementById(id)?.scrollIntoView({ block: "start" }); }}>{label}</a>)}</nav>
+    <nav className="section-nav" aria-label="Project settings">{sections.map(([group, items]) => {
+      const here = items.filter(([id]) => shown.includes(id));
+      return here.length > 0 && <span key={group} className="section-nav-group" role="group" aria-label={group}>
+        <span className="section-nav-label" aria-hidden="true">{group}</span>
+        {here.map(([id, label]) => <a key={id} href={`#${id}`} onClick={(event) => { event.preventDefault(); focusOn(id); document.getElementById(id)?.scrollIntoView({ block: "start" }); }}>{label}</a>)}
+      </span>;
+    })}</nav>
     <div ref={box}>{children}</div>
   </>;
 }

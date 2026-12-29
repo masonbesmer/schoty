@@ -25,6 +25,9 @@ test("guarded setup, workspace switch, and password sign-in", async ({ page }) =
   await page.getByLabel("Email").fill(ownerEmail);
   await page.getByLabel("Password", { exact: true }).fill(ownerPassword);
   await page.getByRole("button", { name: "Create administrator" }).click();
+  // Setup ends on a designed last screen with the one next step (Laws of UX: peak-end rule).
+  await expect(page.getByRole("heading", { name: "Schoty is set up" })).toBeFocused();
+  await page.getByRole("link", { name: "Open Schoty" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
   const secondWorkspace = await (await post(page, "/workspaces", { slug: "east", name: "East" })).json() as { id: string };

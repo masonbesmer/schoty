@@ -3,6 +3,9 @@ import { Dialog, DialogActions } from "../Dialog.tsx";
 import { api, check, problemCode } from "../api.ts";
 import { trigger } from "../focus.ts";
 import { CopyButton, Field, Form, FormError, useAction, val } from "../forms.tsx";
+import type { CompareOption } from "../ux/Compare.tsx";
+import { Marker } from "../ux/Marker.tsx";
+import { Notice } from "../ux/Notice.tsx";
 
 /** Thrown by an action to have the password asked before it goes on, as the server's `recent_auth_required` does. */
 export class ConfirmPassword extends Error {}
@@ -53,7 +56,8 @@ export function useAdminAction() {
 
 /**
  * A link and the one-time token that goes with it, shown once: the token is never in the link (A03-2). It takes focus and
- * the middle of the window when it appears, as `ShownOnce` does; Done puts it away, and the caller moves focus on.
+ * the middle of the window when it appears, as `ShownOnce` does; Done puts it away, and the caller moves focus on. The two
+ * things to send are numbered, and the token is shown in groups (chunking).
  */
 export function TokenNotice({ link, token, both, onDone, children }: { link: string; token: string; both: string; onDone: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -63,14 +67,39 @@ export function TokenNotice({ link, token, both, onDone, children }: { link: str
   }, []);
   return <div ref={ref} className="notice token-notice" role="status" tabIndex={-1}>
     <p>{children}</p>
+    <p className="token-notice-step"><span className="token-notice-number" aria-hidden="true">1</span>The link</p>
     <code className="command">{link}</code>
     <div className="actions"><CopyButton text={link}>Copy link</CopyButton></div>
-    <code className="one-time">{token}</code>
+    <p className="token-notice-step"><span className="token-notice-number" aria-hidden="true">2</span>The one-time token</p>
+    <Secret text={token} />
     <div className="actions">
       <CopyButton text={token}>Copy token</CopyButton>
       <CopyButton text={both}>Copy link and token</CopyButton>
     </div>
     <button type="button" className="secondary" onClick={onDone}>Done</button>
+  </div>;
+}
+
+/**
+ * A secret, token or key shown once, in groups of four that are easier to read over and type (Miller's law, chunking). The
+ * gaps are drawn, not typed: copying or selecting it gives the secret exactly, without spaces. A prefix such as `schoty_pat_`
+ * stays whole.
+ */
+export function Secret({ text, className = "one-time" }: { text: string; className?: string }) {
+  const cut = text.lastIndexOf("_") + 1;
+  const groups = text.slice(cut).match(/.{1,4}/gu) ?? [];
+  return <code className={`${className} grouped`}>{cut > 0 && <span>{text.slice(0, cut)}</span>}{groups.map((group, at) => <span key={at}>{group}</span>)}</code>;
+}
+
+/**
+ * The end of a settings form: its one primary button first, by the last field (Fitts's law), then "Not saved" while it holds
+ * changes (Zeigarnik effect), or "Saved." once a save went through (Doherty threshold). While it has changes the bar stays at
+ * the bottom of the window, so the way to save is in reach however long the form is.
+ */
+export function SaveBar({ dirty, saved = false, children }: { dirty: boolean; saved?: boolean; children: ReactNode }) {
+  return <div className="actions save-bar" data-dirty={dirty || undefined}>
+    {children}
+    {dirty ? <Marker tone="unsaved">Not saved</Marker> : saved && <span role="status" className="muted">Saved.</span>}
   </div>;
 }
 
@@ -101,9 +130,46 @@ export const withArticle = (role: string) => {
   return `${/^[aeiou]/iu.test(label) ? "an" : "a"} ${label}`;
 };
 
-/** Said in a settings page to someone who may not use it: what it is, and who may. */
+/*
+ * Roles side by side (choice overload, cognitive bias): each role with one sentence and the same list of what it may do, so the
+ * differences are seen, not remembered between screens. The safe everyday role is recommended and is the default.
+ */
+export const workspaceRoleFacts = [
+  "Read the projects they are granted",
+  "Read projects shared with the whole workspace",
+  "Create, edit and move issues where granted",
+  // Not "email": the Members page's own Email field is found by that word.
+  "See the full member list and contact details",
+  "Create projects, invite people, change settings",
+  "Manage owners and admins, require two-step verification, delete the workspace",
+] as const;
+const workspaceRoleCards: Record<string, Pick<CompareOption, "summary" | "has">> = {
+  owner: { summary: "Runs the workspace.", has: [true, true, true, true, true, true] },
+  admin: { summary: "Manages projects, people and settings.", has: [true, true, true, true, true, false] },
+  member: { summary: "Does the daily work in their projects.", has: [true, true, true, false, false, false] },
+  guest: { summary: "Sees only the projects shared with them.", has: [true, false, false, false, false, false] },
+};
+/** The cards of these workspace roles, least power first. */
+export const workspaceRoleOptions = (roles: readonly string[]): CompareOption[] =>
+  [...roles].reverse().map((role) => ({ id: role, title: roleLabel[role] ?? role, ...(workspaceRoleCards[role] ?? { has: [] }) }));
+
+export const grantRoleFacts = ["Read issues", "Comment", "Create, edit and move issues", "Approve plans and status changes", "Change the project’s settings and access"] as const;
+const grantRoleCards: Record<string, Pick<CompareOption, "summary" | "has">> = {
+  viewer: { summary: "Reads, changes nothing.", has: [true, false, false, false, false] },
+  "guest-commenter": { summary: "Reads and comments.", has: [true, true, false, false, false] },
+  contributor: { summary: "Does the work.", has: [true, true, true, true, false] },
+  manager: { summary: "Runs the project.", has: [true, true, true, true, true] },
+};
+/** The cards of the project roles, least power first; one not in `allowed` is shown but off, with `why`. */
+export const grantRoleOptions = (allowed: readonly string[], why: string): CompareOption[] =>
+  ["viewer", "guest-commenter", "contributor", "manager"].map((role) => ({
+    id: role, title: roleLabel[role] ?? role, ...(grantRoleCards[role] ?? { has: [] }),
+    ...(!allowed.includes(role) && { disabled: true, note: why }),
+  }));
+
+/** Said in a settings page to someone who may not use it: what it is, who may, and the way on (Flow: no dead ends). */
 export function Forbidden({ what = "this", who = "workspace owners and admins" }: { what?: string | undefined; who?: string }) {
-  return <p className="notice">Only {who} manage {what}.</p>;
+  return <Notice tone="info" live={false} title={`Only ${who} manage ${what}.`}>Ask one of them if something here needs to change.</Notice>;
 }
 
 export { slugify } from "../naming.ts";

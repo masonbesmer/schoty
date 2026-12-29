@@ -8,7 +8,8 @@ import { issueCount } from "../naming.ts";
 import { useEdits } from "../edits.ts";
 import { Behind } from "../Conflict.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
-import { StoredSelect, useAdminAction } from "./common.tsx";
+import { SaveBar, StoredSelect, useAdminAction } from "./common.tsx";
+import { useSettingsGuard } from "./guard.ts";
 import { ask } from "../confirm.tsx";
 import { Loading, PageLoading } from "../loading.tsx";
 import { LoadFailed } from "../LoadFailed.tsx";
@@ -283,6 +284,7 @@ function WorkspaceForm({ current, publicBoards }: { current: components["schemas
   const action = useAdminAction();
   const [saved, setSaved] = useState(false);
   const edits = useEdits(current.version, { name: current.name, publicBoards: current.publicBoards ?? "off" });
+  useSettingsGuard(edits.dirty, "the workspace settings");
   const { value } = edits;
   const refresh = () => Promise.all([client.invalidateQueries({ queryKey: key("workspace") }), client.invalidateQueries({ queryKey: key("admin", "workspace") }), client.invalidateQueries({ queryKey: ["schoty", user, "workspaces"] })]);
   const save = (version: number) => {
@@ -314,11 +316,8 @@ function WorkspaceForm({ current, publicBoards }: { current: components["schemas
         Existing public boards stay unreachable; owners and admins can still revoke and delete them in each project’s settings.</p>}
       <Behind edits={edits} what="The workspace" busy={action.busy} onOverwrite={() => { save(current.version); }} onLoad={() => { action.clear(); edits.load(); }} />
       <FormError />
-      <div className="actions row-actions">
-        <button type="submit" disabled={edits.behind}>Save workspace settings</button>
-        {/* Beside the button, so that saying it moves nothing (R08b-9). */}
-        {saved && <span role="status" className="muted">Saved.</span>}
-      </div>
+      {/* "Saved." beside the button, so that saying it moves nothing (R08b-9); "Not saved" while it holds changes. */}
+      <SaveBar dirty={edits.dirty && !edits.behind} saved={saved}><button type="submit" disabled={edits.behind}>Save workspace settings</button></SaveBar>
     </Form>
   </>;
 }

@@ -10,6 +10,7 @@ import { useMilestones } from "../Milestones.tsx";
 import { isWorkspaceAdmin, priorities, priorityLabel, statusesOf, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAgentProfiles, usePipelines } from "../agents.ts";
 import { useAdminAction } from "./common.tsx";
+import { Marker } from "../ux/Marker.tsx";
 import { days, describeRule, weekdayOf, ZoneInput, zoneProblem } from "./schedule.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { ask } from "../confirm.tsx";
@@ -364,7 +365,7 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
     </div>
     <Alert>{action.error}</Alert>
     <Behind edits={edits} what="This rule" busy={action.busy} onOverwrite={() => { save(rule.version); }} onLoad={edits.load} />
-    {dirty ? <p className="muted" role="status">Unsaved changes. Save the draft to check it; publishing uses the saved draft.</p>
+    {dirty ? <p className="muted" role="status"><Marker tone="unsaved">Not saved</Marker> Save the draft to check it; publishing uses the saved draft.</p>
       : rule.publishedVersion !== undefined && rule.publishedVersion > 0 && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(rule.publishedVersion)}, which is live.`
         : `The saved draft has changes that are not live yet; version ${String(rule.publishedVersion)} is live until you publish.`}</p>}
     {!dirty && empty && <p className="muted">This rule has no steps yet. Add a condition, an action or a delay after the trigger, then save the draft.</p>}

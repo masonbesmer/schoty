@@ -13,7 +13,7 @@ export function Password({ user, onChanged }: { user: Me; onChanged: () => Promi
   const [needSSO, setNeedSSO] = useState(false);
   const sso = "/api/v4/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: "/account" }).toString();
   return <section className="panel" aria-labelledby="password-title">
-    <h2 id="password-title">Password</h2>
+    <h3 id="password-title">Password</h3>
     {!has && <p>You signed in with single sign-on and have no password yet. Set one to also sign in with your email.</p>}
     <Form action={action} submit={(fields, form) => void action.run(async () => {
       setDone("");

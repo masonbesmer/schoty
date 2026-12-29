@@ -14,6 +14,7 @@ import { PageLoading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
 import { cut } from "../tooltip.ts";
 import { currencyClash } from "./budgets.ts";
+import { FieldGroup } from "../ux/Layout.tsx";
 
 type Provider = components["schemas"]["ModelProvider"];
 type Kind = components["schemas"]["ModelProviderKind"];
@@ -126,7 +127,8 @@ function ProviderForm({ provider, action, onSubmit, onCancel }: {
   const chosen = kinds.find((k) => k.id === kind);
   const keyOptional = kind === "ollama" || kind === "openai_compatible";
   return <Form action={action} submit={(f) => {
-    const apiKey = val(f, "apiKey");
+    // A key pasted with a space or a line break around it is the same key (Postel's law).
+    const apiKey = val(f, "apiKey").trim();
     const baseUrl = val(f, "baseUrl").trim();
     const body: ProviderBody = {
       name: val(f, "name").trim(), model: val(f, "model").trim(), currency: val(f, "currency").trim().toUpperCase(),
@@ -139,6 +141,8 @@ function ProviderForm({ provider, action, onSubmit, onCancel }: {
     onSubmit(body);
   }}>
     <legend id="provider-form-title">{provider ? `Edit ${provider.name}` : "New provider"}</legend>
+    {/* Three groups (chunking): how to reach the model, what it costs, and what it may read. */}
+    <FieldGroup legend="Connection">
     <div className="row">
       <label className="field"><span>Provider name</span><input name="name" required maxLength={100} defaultValue={provider?.name} /></label>
       <label className="field"><span>Kind</span>
@@ -157,6 +161,8 @@ function ProviderForm({ provider, action, onSubmit, onCancel }: {
         placeholder={provider?.hasKey ? "Stored — leave blank to keep it" : undefined} />
     </label>
     {provider?.hasKey && keyOptional && <label className="check"><input type="checkbox" name="clearKey" /> Remove the stored key</label>}
+    </FieldGroup>
+    <FieldGroup legend="Cost" hint="Budgets work out what runs cost from these prices. Left at 0, only token limits apply.">
     <div className="row">
       <label className="field"><span>Input price</span>
         <input name="inputPrice" aria-describedby="provider-price-hint" type="number" min={0} max={1_000_000_000} step={1} required defaultValue={provider?.inputPriceMinor ?? 0} /></label>
@@ -166,6 +172,7 @@ function ProviderForm({ provider, action, onSubmit, onCancel }: {
       <label className="field"><span>Price version</span><input name="priceVersion" maxLength={100} defaultValue={provider?.priceVersion} /></label>
     </div>
     <p id="provider-price-hint" className="hint">Per million tokens, in the currency’s smallest unit: 300 = $3.00.</p>
+    </FieldGroup>
     <fieldset className="checks">
       <legend>Issue fields this provider may receive</legend>
       <div className="check-row">{assistFields.map((a) => <label key={a.id} className="check">
@@ -174,9 +181,10 @@ function ProviderForm({ provider, action, onSubmit, onCancel }: {
     </fieldset>
     <label className="check"><input type="checkbox" name="enabled" defaultChecked={provider?.enabled ?? true} /> Enabled</label>
     <FormError />
+    {/* The one primary at the end, Cancel beside it (Jakob's law). */}
     <div className="actions">
-      <button type="submit">{provider ? "Save provider" : "Create provider"}</button>
       <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+      <button type="submit">{provider ? "Save provider" : "Create provider"}</button>
     </div>
   </Form>;
 }

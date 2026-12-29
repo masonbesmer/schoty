@@ -14,6 +14,9 @@ import { Forbidden, useAdminAction } from "./common.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { ask } from "../confirm.tsx";
 import { TableScroll } from "../Table.tsx";
+import { CompareChoice } from "../ux/Compare.tsx";
+import { FieldGroup } from "../ux/Layout.tsx";
+import { fill } from "../ux/remember.ts";
 
 type ProfileBody = components["schemas"]["AgentProfileUpdate"] & { serviceIdentityId?: string };
 
@@ -107,8 +110,10 @@ function ProfileForm({ profile, identities, repositories, action, onSubmit, onCa
   profile: AgentProfile | undefined; identities: components["schemas"]["ServiceIdentity"][]; repositories: components["schemas"]["GitRepository"][] | null | undefined;
   action: Action; onSubmit: (body: ProfileBody) => void; onCancel: () => void;
 }) {
+  const [merge, setMerge] = useState<string>(profile?.mergePolicy ?? "manual");
   return <Form action={action} submit={(f) => {
-    const capabilities = [...new Set(val(f, "capabilities").split(",").map((c) => c.trim().toLowerCase()).filter(Boolean))];
+    // Commas, semicolons or spaces between them, any case (Postel's law).
+    const capabilities = [...new Set(val(f, "capabilities").split(/[\s,;]+/u).map((c) => c.trim().toLowerCase()).filter(Boolean))];
     const wrong = capabilities.find((c) => !/^[a-z0-9][a-z0-9_.-]{0,49}$/u.test(c));
     if (wrong !== undefined) {
       action.fail(`“${wrong}” cannot be a capability. Use one word of up to 50 letters, digits, dots, dashes or underscores, starting with a letter or digit, and commas between them.`, "capabilities");
@@ -126,33 +131,44 @@ function ProfileForm({ profile, identities, repositories, action, onSubmit, onCa
     onSubmit(body);
   }}>
     <legend id="profile-form-title">{profile ? `Edit ${profile.displayName}` : "New agent profile"}</legend>
-    {!profile && <label className="field"><span>Service identity</span><select name="serviceIdentityId" required>
-      {identities.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>}
-    <div className="row">
-      <label className="field"><span>Agent name</span><input name="displayName" required maxLength={100} defaultValue={profile?.displayName} /></label>
-      <label className="field"><span>Avatar color</span><input name="avatarColor" type="color" defaultValue={profile?.avatarColor ?? "#336699"} /></label>
-    </div>
-    <label className="field"><span>Capabilities (comma-separated)</span>
-      <input name="capabilities" defaultValue={profile?.capabilities.join(", ")} placeholder="planning, coding, review" /></label>
-    <label className="field"><span>Harness</span><input name="harness" maxLength={100} defaultValue={profile?.harness} placeholder="claude-code" /></label>
-    <label className="field"><span>Concurrent runs</span><input name="concurrency" type="number" min={1} max={10} required defaultValue={profile?.concurrency ?? 1} /></label>
-    {!repositories && profile && profile.repositoryIds.length > 0 && <p className="muted">The repositories could not be loaded; this agent keeps the {profile.repositoryIds.length} it has.</p>}
-    {repositories && repositories.length > 0 && <fieldset>
-      <legend>Repositories</legend>
-      {repositories.map((r) => <label key={r.id} className="check"><input type="checkbox" name="repository" value={r.id}
-        defaultChecked={profile?.repositoryIds.includes(r.id)} /> {r.fullName}</label>)}
-    </fieldset>}
-    <label className="check"><input type="checkbox" name="startApproval" defaultChecked={profile?.startApproval ?? true} /> Runs need a start approval</label>
-    <label className="field"><span>Pull requests</span><select name="mergePolicy" defaultValue={profile?.mergePolicy ?? "manual"} aria-describedby="merge-policy-help">
-      <option value="manual">Wait for a person’s review</option>
-      <option value="auto">Merge automatically after an approved plan</option>
-    </select></label>
-    <p id="merge-policy-help" className="hint">Automatic merging also needs autoMerge on the repository in the adapter’s configuration. The Git provider merges only when branch protection allows; without a required review, code from an approved plan lands once checks pass, without anyone reading the diff.</p>
+    {/* Three groups of few fields each (chunking, proximity): who the agent is, what it works on, and how far it may go alone. */}
+    <FieldGroup legend="Who it is">
+      {!profile && <label className="field"><span>Service identity</span><select name="serviceIdentityId" required>
+        {identities.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>}
+      <div className="row">
+        <label className="field"><span>Agent name</span><input name="displayName" required maxLength={100} defaultValue={profile?.displayName} {...fill.thingName()} /></label>
+        <label className="field"><span>Avatar color</span><input name="avatarColor" type="color" defaultValue={profile?.avatarColor ?? "#336699"} /></label>
+      </div>
+    </FieldGroup>
+    <FieldGroup legend="What it works on">
+      <label className="field"><span>Capabilities (comma-separated)</span>
+        <input name="capabilities" defaultValue={profile?.capabilities.join(", ")} placeholder="planning, coding, review" aria-describedby="capabilities-help" {...fill.thingName()} /></label>
+      <p id="capabilities-help" className="hint field-hint">Pipeline stages pick an agent by these words. Commas or spaces between them.</p>
+      <label className="field"><span>Harness</span><input name="harness" maxLength={100} defaultValue={profile?.harness} placeholder="claude-code" {...fill.thingName()} /></label>
+      {!repositories && profile && profile.repositoryIds.length > 0 && <p className="muted">The repositories could not be loaded; this agent keeps the {profile.repositoryIds.length} it has.</p>}
+      {repositories && repositories.length > 0 && <fieldset>
+        <legend>Repositories</legend>
+        {repositories.map((r) => <label key={r.id} className="check"><input type="checkbox" name="repository" value={r.id}
+          defaultChecked={profile?.repositoryIds.includes(r.id)} /> {r.fullName}</label>)}
+      </fieldset>}
+    </FieldGroup>
+    <FieldGroup legend="How far it may go alone" hint="The safe choices are the defaults: a person starts each run and reads each change.">
+      <label className="check"><input type="checkbox" name="startApproval" defaultChecked={profile?.startApproval ?? true} /> Runs need a start approval</label>
+      <label className="field"><span>Concurrent runs</span><input name="concurrency" type="number" min={1} max={10} required defaultValue={profile?.concurrency ?? 1} /></label>
+      <CompareChoice legend="Pull requests" name="mergePolicy" value={merge} onChange={setMerge} recommended="manual"
+        facts={["A person reads the change before it merges", "Merges once checks pass", "Needs autoMerge in the adapter’s configuration"]}
+        options={[
+          { id: "manual", title: "Wait for a person’s review", summary: "The pull request waits for someone to merge it.", has: [true, false, false] },
+          { id: "auto", title: "Merge automatically after an approved plan", summary: "Code from an approved plan lands without anyone reading the diff, where branch protection allows.", has: [false, true, true] },
+        ]}
+        hint="The Git provider merges only when branch protection allows." />
+    </FieldGroup>
     <label className="check"><input type="checkbox" name="enabled" defaultChecked={profile?.enabled ?? true} /> Enabled</label>
     <FormError />
+    {/* The one primary at the end, Cancel beside it (Jakob's law). */}
     <div className="actions">
-      <button type="submit">{profile ? "Save agent profile" : "Create agent profile"}</button>
       <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+      <button type="submit">{profile ? "Save agent profile" : "Create agent profile"}</button>
     </div>
   </Form>;
 }

@@ -6,7 +6,7 @@ import { Alert, Field, Form, FormError, val } from "../forms.tsx";
 import { ask } from "../confirm.tsx";
 import { counted } from "../naming.ts";
 import { formatDateTime } from "../time.ts";
-import { TokenNotice, useAdminAction } from "./common.tsx";
+import { SaveBar, TokenNotice, useAdminAction } from "./common.tsx";
 import { useChanges } from "./changes.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { TableScroll } from "../Table.tsx";
@@ -145,7 +145,7 @@ function Person({ user: u, self, load, onClose }: { user: User; self: boolean; l
         <option value="active">Active</option><option value="disabled">Disabled (signed out everywhere)</option></select></label>
       <label className="check"><input type="checkbox" name="admin" checked={form.value.isInstanceAdmin} onChange={(event) => { form.set({ isInstanceAdmin: event.target.checked }); }} disabled={self} /> Instance administrator</label>
       <FormError />
-      <button type="submit">Save</button>
+      <SaveBar dirty={Object.keys(form.changes).length > 0}><button type="submit">Save</button></SaveBar>
       {said("details")}
     </Form>
     {/* One's own password and sessions are on the account page, which asks for the current password (P21-013). */}

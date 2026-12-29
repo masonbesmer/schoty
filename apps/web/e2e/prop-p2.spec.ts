@@ -104,7 +104,8 @@ test("A03-10: a grant's role changes in place from the project's access grants",
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project.id}`);
   const grants = page.locator("section[aria-labelledby=grants-title]");
   await grants.getByLabel("Grant access to").selectOption({ label: person.name });
-  await grants.locator("select[name=role]").selectOption("viewer");
+  // The project roles stand side by side (Laws of UX: choice overload); each card is a radio.
+  await grants.locator("input[type=radio][name=role][value=viewer]").check();
   await grants.getByRole("button", { name: "Grant" }).click();
   const role = grants.getByLabel(`Project role for ${person.name}`);
   await expect(role).toHaveValue("viewer");
