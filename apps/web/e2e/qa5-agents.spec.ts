@@ -131,9 +131,13 @@ test("a request that is not in the form of its kind is shown as it was sent, and
   const show = async (payload: object) => {
     await page.unroute(pending);
     await page.route(pending, async (route) => {
-      const response = await route.fetch();
-      const { items } = await response.json() as { items: { issueKey: string }[] };
-      await route.fulfill({ response, json: { items: items.map((item) => item.issueKey === issue.key ? { ...item, kind: "plan", payload } : item) } });
+      // A read still running when the page goes on (the approvals badge, the list of the page before) is gone with it: its
+      // answer has nowhere to go, which is no failure of this test.
+      try {
+        const response = await route.fetch();
+        const { items } = await response.json() as { items: { issueKey: string }[] };
+        await route.fulfill({ response, json: { items: items.map((item) => item.issueKey === issue.key ? { ...item, kind: "plan", payload } : item) } });
+      } catch { /* the request was cancelled or already answered */ }
     });
     await go(page, "page=approvals");
   };

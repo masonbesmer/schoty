@@ -287,7 +287,9 @@ test("P05-010, P10-008: a dashboard asks before its edits are left, and a milest
   const milestones = `${ws}/projects/${id}/milestones`;
   const made = await call<{ id: string; version: number }>(page, "POST", milestones, { name: `Stone ${run}`, description: "", releaseNotes: "" });
   await go(page, `project=${id}&tab=milestones`);
-  await page.getByRole("button", { name: `Edit Stone ${run}` }).click();
+  // Edit is in the row's "…" (Laws of UX: Hick's law).
+  await page.getByRole("button", { name: `More actions for Stone ${run}` }).click();
+  await page.getByRole("menuitem", { name: "Edit…" }).click();
   await ask.getByLabel("Description").fill("Mine");
   await call(mate, "PUT", `${milestones}/${made.id}`, { name: `Stone moved ${run}`, description: "", releaseNotes: "", state: "open" }, at(made.version));
   await ask.getByRole("button", { name: "Save milestone" }).click();

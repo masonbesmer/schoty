@@ -102,8 +102,12 @@ test("Import CSV: an exported label with a comma stays one label, and a repeated
     // The form is disabled until an import's refresh has finished; a file set before that is not read.
     await expect(page.getByLabel("CSV file")).toBeEnabled();
     await page.getByLabel("CSV file").setInputFiles(file("export.csv", exported));
-    await page.getByRole("button", { name: "Preview" }).click();
-    await expect(page.getByRole("table", { name: "Preview" }).getByRole("row")).toHaveCount(3);
+    // The workspace has a budget of 6 CSV previews and imports a minute, shared with the other spec files' imports into it: a
+    // refused preview ("Too many CSV previews…") is tried again once the minute has moved on.
+    await expect(async () => {
+      await page.getByRole("button", { name: "Preview" }).click();
+      await expect(page.getByRole("table", { name: "Preview" }).getByRole("row")).toHaveCount(3, { timeout: 5_000 });
+    }).toPass({ intervals: [15_000], timeout: 80_000 });
   };
   await choose();
   await expect(page.getByRole("table", { name: "Preview" })).toContainText(`Creates labels ${label}`);

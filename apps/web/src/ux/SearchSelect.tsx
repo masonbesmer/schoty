@@ -58,14 +58,17 @@ export function SearchSelect({ label, "aria-label": ariaLabel, id, name, value, 
   // name is the label's words and not the label plus the current choice.
   const [labelledBy, setLabelledBy] = useState<string>();
   const [labelWords, setLabelWords] = useState<string>();
+  // Looked at again whenever the popup opens or closes, not only on the first render: the label around it can be drawn anew
+  // (its span without the id given here); until then the name would be the label's words plus the choice.
   useLayoutEffect(() => {
     if (label || ariaLabel) return;
     const words = button.current?.labels[0]?.querySelector(":scope > span:first-child");
     if (!words) return;
     if (!words.id) words.id = `${own}-label`;
-    setLabelledBy(words.id);
-    setLabelWords(words.textContent.trim() || undefined);
-  }, [label, ariaLabel, own]);
+    const text = words.textContent.trim() || undefined;
+    if (words.id !== labelledBy) setLabelledBy(words.id);
+    if (text !== labelWords) setLabelWords(text);
+  }, [label, ariaLabel, own, labelledBy, labelWords, open]);
   // The list in the popup has the control's name too; the popup around it has none, so the closed popup never answers to it.
   const listName = label ?? ariaLabel ?? labelWords ?? placeholder;
   // A click (and Enter or Space) opens the popup through popoverTarget, which also leaves the button out of the popup's light

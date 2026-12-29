@@ -200,8 +200,11 @@ export async function allPages<T>(page: Page, path: string): Promise<T[]> {
  * of the same name). It stands in for `selectOption` on what used to be a native select.
  */
 export async function choose(scope: Locator | Page, label: string, option: string | RegExp) {
-  await scope.getByRole("combobox", { name: label, exact: true }).click();
-  await scope.getByRole("listbox", { name: label, exact: true }).getByRole("option", { name: option, exact: typeof option === "string" }).click();
+  const box = scope.getByRole("combobox", { name: label, exact: true });
+  await box.click();
+  // The popup the button controls (aria-controls), wherever the list in it is drawn.
+  const popup = (("keyboard" in scope) ? scope : scope.page()).locator(`[id="${await box.getAttribute("aria-controls") ?? ""}"]`);
+  await popup.getByRole("option", { name: option, exact: typeof option === "string" }).click();
 }
 
 /** The closed searchable select named `label` inside `scope`; its `data-value` is the value a native select would have. */

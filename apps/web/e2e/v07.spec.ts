@@ -231,7 +231,9 @@ test("board: dragging a card into a column whose transition needs approvals name
   const column = (name: string) => owner.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
   const card = column("To do").getByRole("link", { name: new RegExp(issue.key, "u") });
   await card.dragTo(column("In progress"));
-  await expect(owner.getByRole("alert")).toHaveText(`${issue.key} can’t move to In progress: it needs 2 approvals from other people and has 0.`);
+  await expect(owner.getByRole("alert")).toContainText(`${issue.key} can’t move to In progress: it needs 2 approvals from other people and has 0.`);
+  // A failure also says what was kept (peak-end rule).
+  await expect(owner.getByRole("alert")).toContainText("The card stays where it was.");
   await expect(card).toBeVisible();
   expect((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).version).toBe(issue.version);
 });

@@ -10,7 +10,7 @@
  * Kept per device with prefs.ts (no secrets, no canonical data, and everything works when storage is blocked). Use a stable,
  * namespaced key, e.g. `last:new-issue:project` or `recent:labels:<project id>`.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { readPreference, usePreference, writePreference } from "../prefs.ts";
 
 type FieldFill = { type?: string; autoComplete: string; inputMode?: "email" | "numeric" | "text" | "url" | "tel" | "search"; autoCapitalize?: string; spellCheck?: boolean; enterKeyHint?: "done" | "go" | "next" | "search" | "send" };
@@ -67,11 +67,16 @@ export function useRecent(key: string, max = 5): [string[], (id: string) => void
   const [ids, setIds] = useState(() => recentIds(key));
   // Written at once, not in a state updater: the picker or palette that calls this usually closes in the same moment, and
   // React drops the updates of a component that is gone, so what was picked would never be remembered.
+  // `add` keeps its identity (callers list it in effect dependencies: a changed `add` would run them again, and remember again
+  // what was just cleared), so it reads the latest list from a ref.
+  const latest = useRef(ids);
+  useLayoutEffect(() => { latest.current = ids; });
   const add = useCallback((id: string) => {
-    const next = withRecent(ids, id, max);
+    const next = withRecent(latest.current, id, max);
+    latest.current = next;
     writePreference(key, JSON.stringify(next));
     setIds(next);
-  }, [ids, key, max]);
-  const clear = useCallback(() => { writePreference(key, undefined); setIds([]); }, [key]);
+  }, [key, max]);
+  const clear = useCallback(() => { latest.current = []; writePreference(key, undefined); setIds([]); }, [key]);
   return [ids, add, clear];
 }

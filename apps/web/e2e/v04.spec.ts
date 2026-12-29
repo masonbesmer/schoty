@@ -506,7 +506,8 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await page.reload();
   const permission = page.getByRole("article", { name: `Tool outside the plan approval for ${third.key}` });
   await expect(permission).toBeVisible({ timeout: 15_000 });
-  await expect(permission).toContainText("Rejecting denies only this call");
+  // What each answer does stands beside the other, in the same words (cognitive bias).
+  await expect(permission.locator(".approval-effect")).toContainText("only this call is refused; the stage goes on.");
   await permission.getByRole("button", { name: /^Deny/u }).click();
   await expect(permission).toHaveCount(0);
   const denied = await act("heartbeat", proof2) as { state: string; approval?: { kind: string; state: string } };
