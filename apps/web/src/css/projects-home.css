@@ -47,6 +47,14 @@
   .projects-issues a:hover { background: var(--hover); }
 }
 
+/* The line that says nothing is assigned, in place of the panels: the next step is in it. */
+.projects-idle { margin: 0; }
+/* The heading of the other projects and, beside it, the filter of a long row (choice overload): close to what it filters. */
+.projects-rest-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-label) var(--gap-field); margin-block-end: var(--space-3); }
+.projects-rest-head .projects-group { margin: 0; }
+.projects-filter { inline-size: min(100%, 16rem); }
+.projects-rest-head + p { margin-block: 0 var(--space-3); }
+
 /* Every other project: a row of compact links that wraps. */
 .projects-rest { display: flex; flex-wrap: wrap; gap: .5rem; }
 .projects-rest li { position: relative; display: inline-flex; align-items: center; gap: .5rem; min-block-size: var(--target); padding: .25rem .75rem .25rem .375rem;

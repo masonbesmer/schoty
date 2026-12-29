@@ -10,6 +10,7 @@ import type { Theme } from "./prefs.ts";
 import { navigate, useRoute } from "./route.ts";
 import { maxSearch } from "./search.ts";
 import { Keys, shortcuts, type ShortcutAction } from "./shortcuts.tsx";
+import { useRecent } from "./ux/remember.ts";
 
 let pageCommands: Command[] = [];
 /**
@@ -50,6 +51,8 @@ export function CommandPalette({ onClose, theme, setTheme, signOut, run: act }: 
   const { workspace, role, projects } = useScope();
   const views = useViews();
   const route = useRoute();
+  // What was run here lately comes first when nothing is typed (Hick's law, working memory): most people repeat a few commands.
+  const [recent, used] = useRecent(`recent:commands:${workspace}`, 5);
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
   const list = useId();
@@ -58,9 +61,10 @@ export function CommandPalette({ onClose, theme, setTheme, signOut, run: act }: 
   const commands: Command[] = [
     ...pageCommands,
     // The navigator's destinations by name (A17-12): "my issues", "issues", "epics", "milestones", "labels" find them.
-    ...([["home", "My work"], ["my-issues", "My issues"], ["issues", "All issues"], ["inbox", "Inbox"], ["labels", "Labels"], ["dashboards", "Dashboards"],
-      ["approvals", "Approvals"], ["agents", "Agents"]] as const).map(([page, label]) => ({ id: `page:${page}`, group: "Pages", label, run: go({ workspace, page }) })),
-    { id: "page:projects", group: "Pages", label: "All projects", run: go({ workspace }), aliases: "home" },
+    ...([["home", "My work"], ["inbox", "Inbox"], ["approvals", "Approvals"], ["my-issues", "My issues"], ["issues", "All issues"], ["agents", "Agents"],
+      ["dashboards", "Dashboards"], ["labels", "Labels"]] as const).map(([page, label]) => ({ id: `page:${page}`, group: "Pages", label, run: go({ workspace, page }) })),
+    // Named as the navigator and the page call it (mental model); "all projects" still finds it.
+    { id: "page:projects", group: "Pages", label: "Projects", run: go({ workspace }), aliases: "all projects home" },
     ...projects.map((p) => ({ id: `project:${p.id}`, group: "Projects", label: `${p.key} ${p.name}`, run: go({ workspace, project: p.id }) })),
     ...projects.flatMap((p) => (["issues", "epics", "milestones"] as const).map((tab) => ({ id: `${tab}:${p.id}`, group: "Projects",
       label: `${tab.charAt(0).toUpperCase()}${tab.slice(1)} in ${p.name}`, run: go({ workspace, project: p.id, tab }) }))),
@@ -90,8 +94,19 @@ export function CommandPalette({ onClose, theme, setTheme, signOut, run: act }: 
   // over the page the palette was opened on, as a result of the search box does.
   const named = namedIssue(query, projects, route.project ?? views.data?.find((v) => v.id === route.view && v.scope === "project")?.scopeId);
   const issue: Command[] = named ? [{ id: "issue", group: "Issues", label: `Open ${named.key}`, run: go({ ...route, workspace, issue: named.key }) }] : [];
-  // Matching commands come first; a full-text search is always the last choice.
-  const matches = [...(named?.exact ? issue : []), ...rank(commands, query), ...(named?.exact ? [] : issue), ...(query ? [{ id: "search", group: "Search", label: `Search for “${query}”`, run: go({ workspace, q: query }) }] : [])];
+  const search: Command[] = query ? [{ id: "search", group: "Search", label: `Search for “${query}”`, run: go({ workspace, q: query }) }] : [];
+  let matches: Command[];
+  if (!query) {
+    // Nothing typed: the recent commands, then the rest as declared (the page's own, the destinations, …).
+    const again = recent.flatMap((id) => commands.filter((command) => command.id === id)).map((command) => ({ ...command, group: "Recent" }));
+    matches = [...again, ...rank(commands.filter((command) => !recent.includes(command.id)), "")];
+  } else {
+    // One recommended choice stands apart at the top (Hick's law): the issue the text names, else the best command. A
+    // full-text search is always the last choice.
+    const ranked = [...(named?.exact ? issue : []), ...rank(commands, query), ...(named?.exact ? [] : issue)];
+    const [best, ...rest] = ranked;
+    matches = [...(best ? [{ ...best, group: "Best match" }] : []), ...rest, ...search];
+  }
   const current = Math.min(active, matches.length - 1);
   const grouped = [...new Set(matches.map((command) => command.group))].map((name) => ({ name, commands: matches.filter((command) => command.group === name) }));
   // The option the arrows reach is brought into view (P03-008).
@@ -101,6 +116,7 @@ export function CommandPalette({ onClose, theme, setTheme, signOut, run: act }: 
     if (!command) return;
     // The palette is gone before the command runs, so a command may move focus (Go to Boards).
     flushSync(onClose);
+    if (command.id !== "search" && command.id !== "issue") used(command.id);
     command.run();
   }
   function keys(event: KeyboardEvent<HTMLInputElement>) {
@@ -124,13 +140,15 @@ export function CommandPalette({ onClose, theme, setTheme, signOut, run: act }: 
           {name !== "Search" && <div className="menu-heading" aria-hidden="true">{name}</div>}
           {rows.map((command) => {
             const at = matches.indexOf(command);
-            return <div key={command.id} id={`${list}-${String(at)}`} role="option" aria-selected={at === current} onClick={() => { run(command); }}>
+            return <div key={command.id} id={`${list}-${String(at)}`} role="option" aria-selected={at === current} data-recommended={name === "Best match" || undefined}
+              onClick={() => { run(command); }} onMouseMove={() => { if (at !== current) setActive(at); }}>
               <span>{command.label}</span>{command.keys && <>{" "}<Keys keys={command.keys} /></>}
             </div>;
           })}
         </div>)}
       </div>
-      <p className="instruction">Use the arrow keys to choose, Enter to run, Escape to close.</p>
+      {/* Contextual help instead of documentation (paradox of the active user): what can be typed here, and how to choose. */}
+      <p className="instruction">{query ? "Use the arrow keys to choose, Enter to run, Escape to close." : "Type a page, project, setting or an issue key such as ABC-12."}</p>
     </div>
   </Dialog>;
 }

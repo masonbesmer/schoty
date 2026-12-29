@@ -47,7 +47,8 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await page.getByLabel("Kind").selectOption({ label: "Whole number" });
   await page.getByRole("button", { name: "Create field" }).click();
   await expect(page.getByRole("cell", { name: "Estimate", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  // Settings' own section link: the navigator has a "Projects" link too (the landing page).
+  await page.getByRole("main").getByRole("link", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "START Starter" }).click();
   await page.getByRole("button", { name: "Edit Task", exact: true }).click();
   await page.getByLabel("Use Estimate on Task").check();

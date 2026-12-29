@@ -1,6 +1,6 @@
 import { NavIcon } from "@schoty/design-tokens";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { api, data, pages } from "./api.ts";
 import { DateText } from "./Badges.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
@@ -8,8 +8,9 @@ import { follow, href, type Route } from "./route.ts";
 import { useTimeZone } from "./time.ts";
 import { cut, tip } from "./tooltip.ts";
 import "./css/projects-home.css";
-import { PageLoading } from "./loading.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
+import { fill, recentIds } from "./ux/remember.ts";
+import { SkeletonGrid } from "./ux/Skeleton.tsx";
 
 type Project = ReturnType<typeof useScope>["projects"][number];
 type Work = { issues: Issue[]; overdue: number };
@@ -39,14 +40,20 @@ function Link({ to, className, label, children }: { to: Route; className?: strin
   return <a className={className} href={href(to)} aria-label={label} onClick={(event) => { follow(event, to); }}>{children}</a>;
 }
 
+/** Other projects beyond this many get a filter field above them (choice overload). */
+const FILTER_AFTER = 7;
+
 /**
  * The workspace's landing page (ADR 0163): projects holding open issues assigned to the user come first, each with its
- * nearest-due issues; the other projects follow as one compact row of links.
+ * nearest-due issues (Pareto principle: the daily loop is the most prominent path); the other projects follow as one compact
+ * row of links, those opened last on this device first, with a filter above a long row (choice overload, Hick's law).
  */
 export function ProjectsHome() {
   const { workspace, role, projects } = useScope();
   const key = useKey();
   const zone = useTimeZone();
+  const [opened] = useState(() => recentIds(`recent:project:${workspace}`));
+  const [filter, setFilter] = useState("");
   // The same query as My work, so either page fills the other's cache.
   const dashboard = useQuery({
     queryKey: key("home", zone),
@@ -69,7 +76,13 @@ export function ProjectsHome() {
   const overdueIds = new Set(d?.overdue.map((issue) => issue.id));
   const busy = projects.flatMap((project) => { const entry = work.get(project.id); return entry ? [{ project, ...entry }] : []; })
     .sort((a, b) => b.overdue - a.overdue || b.issues.length - a.issues.length || a.project.name.localeCompare(b.project.name));
-  const rest = projects.filter((project) => !work.has(project.id));
+  // Opened lately first, then by name: the projects a person returns to are where the eye starts.
+  const recency = (id: string) => { const at = opened.indexOf(id); return at < 0 ? opened.length : at; };
+  const rest = projects.filter((project) => !work.has(project.id))
+    .sort((a, b) => recency(a.id) - recency(b.id) || a.name.localeCompare(b.name));
+  // Any case, any spacing, the key or the name (Postel's law).
+  const typed = filter.trim().toLowerCase().replace(/\s+/gu, " ");
+  const shown = typed ? rest.filter((project) => project.name.toLowerCase().includes(typed) || project.key.toLowerCase().startsWith(typed.replace(/[\s-]/gu, ""))) : rest;
   const create = { workspace, settings: "projects" };
   const myWork = { workspace, page: "home" as const };
 
@@ -79,7 +92,10 @@ export function ProjectsHome() {
       {isWorkspaceAdmin(role) && <Link to={create} className="button secondary"><NavIcon name="plus" />New project</Link>}
     </header>
     {dashboard.error && <LoadFailed what="Your assigned issues" error={dashboard.error} busy={dashboard.isFetching} onRetry={dashboard.refetch} />}
-    {!d && !dashboard.error ? <PageLoading>Loading your work…</PageLoading> : <>
+    {/* Shaped like the panels that come (Doherty threshold): nothing moves when they arrive. */}
+    {!d && !dashboard.error ? <SkeletonGrid label="Loading your work…" count={2} minWidth="24rem" /> : <>
+      {/* Nothing assigned: say so plainly and point to where the day starts, instead of leaving the place empty (Flow). */}
+      {d && busy.length === 0 && <p className="projects-idle muted">Nothing open is assigned to you. <Link to={myWork}>My work</Link> shows what is due, what you follow and what agents wait for.</p>}
       {busy.length > 0 && <section aria-labelledby="projects-busy">
         <h2 id="projects-busy" className="projects-group">Where your work is</h2>
         <ul className="projects-busy">{busy.map(({ project, issues, overdue }) => {
@@ -108,8 +124,13 @@ export function ProjectsHome() {
         })}</ul>
       </section>}
       {rest.length > 0 && <section aria-labelledby="projects-rest">
-        <h2 id="projects-rest" className="projects-group">{busy.length > 0 ? "Other projects" : dashboard.error ? "Projects" : "All projects"}</h2>
-        <ul className="projects-rest">{rest.map((project) => <li key={project.id}>
+        <div className="projects-rest-head">
+          <h2 id="projects-rest" className="projects-group">{busy.length > 0 ? "Other projects" : dashboard.error ? "Projects" : "All projects"}</h2>
+          {rest.length > FILTER_AFTER && <input className="projects-filter" aria-label="Filter projects" placeholder="Filter by name or key" value={filter}
+            {...fill.search()} onChange={(event) => { setFilter(event.target.value); }} onKeyDown={(event) => { if (event.key === "Escape" && filter) { event.preventDefault(); setFilter(""); } }} />}
+        </div>
+        {shown.length === 0 && <p className="muted" role="status">No project matches “{filter.trim()}”. <button type="button" className="link" onClick={() => { setFilter(""); }}>Show all projects</button></p>}
+        <ul className="projects-rest">{shown.map((project) => <li key={project.id}>
           <Link to={{ workspace, project: project.id }}>
             <Tile project={project} /><span className="projects-key">{project.key}</span>{" "}<span className="projects-rest-name">{project.name}</span>
           </Link>
