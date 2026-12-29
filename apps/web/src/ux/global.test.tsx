@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { forgivePattern, validityProblem, wayOn, type Validity } from "../forms.tsx";
 import { shapeOf } from "../loading.tsx";
-import { countItems, MenuGroup } from "./Menu.tsx";
+import { countItems } from "./Menu.tsx";
 import { stepsFilled } from "./Progress.tsx";
 import { searchSelectItems, searchSelectKey, searchSelectText } from "./SearchSelect.tsx";
 
@@ -87,8 +87,8 @@ describe("Steps reach the last mark (goal-gradient effect, Prägnanz)", () => {
 });
 
 describe("menus count their items (Hick's law)", () => {
-  it("counts items inside MenuGroups and plain groups", () => {
+  it("counts items inside groups", () => {
     const item = (name: string) => <button key={name} type="button" role="menuitem">{name}</button>;
-    expect(countItems(<>{item("a")}<MenuGroup label="Theme">{item("b")}{item("c")}</MenuGroup><div role="group">{item("d")}</div></>)).toBe(4);
+    expect(countItems(<>{item("a")}<div role="group" aria-label="Theme">{item("b")}{item("c")}</div><div role="group">{item("d")}</div></>)).toBe(4);
   });
 });

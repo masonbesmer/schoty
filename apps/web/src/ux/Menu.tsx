@@ -4,7 +4,7 @@
  *   const menu = useMenuButton();
  *   <button {...menu.props} className="quiet">Sort</button>
  *   {menu.at && <Menu label="Sort" at={menu.at} trigger={menu.button} onClose={menu.close}>
- *     <MenuGroup label="Order">…menuitemradio buttons…</MenuGroup>
+ *     <div role="group" aria-label="Order">…menuitemradio buttons…</div>
  *     <div role="separator" />
  *     <button type="button" role="menuitem" tabIndex={-1} className="danger">Delete…</button>
  *   </Menu>}
@@ -15,7 +15,7 @@
  * filter field at its top and typing filters it (fewer choices to scan); Escape, Tab and a press outside close it and focus
  * goes back to its button; arrows, Home, End and type-ahead move. What callers decide: put the most used item first and the
  * last-resort or destructive one last, apart, under a separator (serial position); group items of one kind under
- * `MenuGroup` headings of 5–9 items (chunking); keep the current choice marked (`menuitemradio` + `aria-checked`) and a
+ * labelled `role="group"` blocks of 5–9 items (chunking); keep the current choice marked (`menuitemradio` + `aria-checked`) and a
  * recommended one marked with `data-recommended` (its row says "Recommended").
  */
 import { Children, Fragment, isValidElement, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
@@ -54,7 +54,7 @@ export const FILTER_AFTER = 7;
 
 /**
  * The menu items among `children`, counted from the React tree (elements whose `role` starts with "menuitem"), through
- * Fragments, host elements and `MenuGroup`s. Items that other components draw are counted from the page once it is drawn.
+ * Fragments and host elements (a `role="group"` block). Items that other components draw are counted from the page once it is drawn.
  */
 export function countItems(children: ReactNode): number {
   let count = 0;
@@ -62,7 +62,7 @@ export function countItems(children: ReactNode): number {
     if (!isValidElement<{ role?: unknown; children?: ReactNode }>(child)) return;
     const { role, children: inner } = child.props;
     if (typeof role === "string" && role.startsWith("menuitem")) count += 1;
-    else if (child.type === Fragment || typeof child.type === "string" || child.type === MenuGroup) count += countItems(inner);
+    else if (child.type === Fragment || typeof child.type === "string") count += countItems(inner);
   });
   return count;
 }
@@ -206,15 +206,6 @@ export function Menu({ label, at, trigger, onClose, className, children, filter 
     </div>}
     <div ref={list} id={id} role="menu" aria-label={label} className="menu-list">{children}</div>
   </div>, host);
-}
-
-/** A labelled group of menu items with a heading (chunking). Its children are the items. */
-export function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
-  const id = useId();
-  return <div role="group" aria-labelledby={id} className="menu-group">
-    <div id={id} className="menu-heading">{label}</div>
-    {children}
-  </div>;
 }
 
 /** One item of an overflow menu. `href` opens a link in a new tab; `danger` draws it in the danger ink and it is listed last. */

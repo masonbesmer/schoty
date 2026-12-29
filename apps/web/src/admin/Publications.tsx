@@ -254,12 +254,12 @@ function PublicationForm({ project, existing, onSaved, onCancel }: {
     </fieldset>
     <label className="field"><span>Slug (optional)</span>
       {/* Typed as words, it becomes a slug when the field is left (Postel's law): "Q1 Roadmap" → "q1-roadmap". */}
-      <input name="slug" defaultValue={existing?.slug} pattern="[a-z0-9\-]{3,40}" title="3 to 40 lowercase letters, digits or hyphens" required={false} spellCheck={false} autoComplete="off"
+      <input name="slug" defaultValue={existing?.slug} pattern="[a-z0-9\-]{3,40}" required={false} spellCheck={false} autoComplete="off"
         aria-describedby={`${id}-slug`} aria-invalid={Boolean(errors.slug) || undefined}
         onBlur={(event) => { const tidy = slugify(event.target.value).slice(0, 40); if (tidy !== event.target.value.trim() || event.target.value !== event.target.value.trim()) event.target.value = tidy; }} />
     </label>
     <p id={`${id}-slug`} className={errors.slug ? "notice error" : "muted"} role={errors.slug ? "alert" : undefined}>
-      {errors.slug || "Also serves the board at /p/s/your-slug. Leave empty for the private link only."}</p>
+      {errors.slug || "3 to 40 lowercase letters, digits or hyphens. Also serves the board at /p/s/your-slug. Leave empty for the private link only."}</p>
     <label className="check"><input type="checkbox" name="indexable" defaultChecked={existing?.indexable} /> Allow search engines to index this board</label>
     <Alert>{errors.form || action.error}</Alert>
     <FormError />

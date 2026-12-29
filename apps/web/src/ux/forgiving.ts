@@ -5,11 +5,11 @@
  *
  *   parseDate("next fri", today)    → "2027-01-08"      dates in many formats and natural words
  *   parseNumber("1,234.5")          → 1234.5            numbers with separators, either decimal mark
+ *   parseTime("9pm")                → "21:00"           times of day: "9", "9:00", "9am", "0900", "21.30", "noon"
  *   normaliseEmail(" Ann <A@X.ORG>") → "A@x.org"         trimmed, unwrapped, domain in lower case
  *   compactCode("123 456")          → "123456"          pasted codes and tokens with spaces or dashes
  *   normaliseIssueKey("atl 12")     → "ATL-12"          issue keys in any case, with a space, a # or in a link
  *   tidyText("  two   words ")      → "two words"       names and titles
- *   groupChars("ABCDEFGH", 4)       → "ABCD EFGH"       long codes shown in chunks (Miller's law)
  *
  * Pure functions: no DOM, no time zone (the caller passes today's date as YYYY-MM-DD, `dateAfter(0)` in dates.ts).
  */
@@ -138,6 +138,27 @@ export function parseNumber(input: string): number | undefined {
 }
 
 /**
+ * A time of day as HH:MM (24-hour), from what people type: "9" and "21" (whole hours), "9:00", "9.30", "21h30", "0900" and
+ * "930" (hours and minutes run together), "9am", "9:30 p.m.", "12am" (midnight), "noon" and "midnight". Seconds ("09:00:00")
+ * are dropped. Undefined for anything else, also an hour past 23 or minutes past 59.
+ */
+export function parseTime(input: string): string | undefined {
+  const text = input.trim().toLowerCase().replace(/\s+/gu, " ");
+  if (text === "noon" || text === "midday") return "12:00";
+  if (text === "midnight") return "00:00";
+  const match = /^(\d{1,2})(?:[:.h ]?(\d{2}))?(?::\d{2})? ?(?:(a|p)\.?m?\.?)?$/u.exec(text) ?? /^(\d{1,2})(\d{2})$/u.exec(text);
+  if (!match?.[1]) return undefined;
+  let hour = Number(match[1]);
+  const minute = Number(match[2] ?? 0);
+  const half = match[3];
+  if (half) {
+    if (hour < 1 || hour > 12) return undefined;
+    hour = (hour % 12) + (half === "p" ? 12 : 0);
+  }
+  return hour > 23 || minute > 59 ? undefined : `${pad(hour)}:${pad(minute)}`;
+}
+
+/**
  * An email address as it is sent: trimmed, without "mailto:", angle brackets, quotes or a display name ("Ann <ann@x.org>"),
  * white space inside dropped, and the domain in lower case (the part before @ is left as typed). "" stays "".
  */
@@ -170,9 +191,3 @@ export function normaliseIssueKey(input: string): string | undefined {
 
 /** A name or title as sent: trimmed, runs of white space (also line breaks and tabs) as one space. */
 export const tidyText = (input: string) => input.replace(/\s+/gu, " ").trim();
-
-/** A long code shown in chunks of `size` characters (Miller's law: "ABCD EFGH IJKL"), for reading and copying by eye. */
-export function groupChars(code: string, size = 4, separator = " "): string {
-  const clean = compactCode(code);
-  return clean.match(new RegExp(`.{1,${String(size)}}`, "gu"))?.join(separator) ?? clean;
-}

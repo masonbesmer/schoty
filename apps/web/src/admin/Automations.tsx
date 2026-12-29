@@ -5,7 +5,7 @@ import { Background, Controls, Handle, Position, ReactFlow, type Connection, typ
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, check, data, problemCode, versionTag } from "../api.ts";
-import { Alert, CopyButton, fieldError, Form, FormError, val } from "../forms.tsx";
+import { Alert, CopyButton, fieldError, Form, FormError, TimeField, val } from "../forms.tsx";
 import { useMilestones } from "../Milestones.tsx";
 import { isWorkspaceAdmin, priorities, priorityLabel, statusesOf, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAgentProfiles, usePipelines } from "../agents.ts";
@@ -538,7 +538,7 @@ function TriggerForm({ trigger, problem, onChange, children }: { trigger: Trigge
         options={[...((schedule.byMonthDay?.length ?? 0) > 1 ? [{ value: "several", label: schedule.byMonthDay?.join(", ") ?? "" }] : []),
           ...Array.from({ length: 31 }, (_, at) => ({ value: String(at + 1), label: String(at + 1) })), { value: "-1", label: "Last day" }]} /></label>}
       <StartDate value={schedule.startDate} onChange={(startDate) => { setSchedule({ startDate }); }} />
-      <label className="field"><span>At</span><input type="time" value={schedule.time} onChange={(e) => { setSchedule({ time: e.target.value }); }} /></label>
+      <TimeField label="At" value={schedule.time} onTime={(time) => { setSchedule({ time }); }} />
       <label className="field"><span>Time zone</span><ZoneInput value={schedule.timeZone} aria-invalid={zone ? true : undefined} aria-describedby={zone ? "schedule-zone-error" : undefined} onChange={(e) => { setSchedule({ timeZone: e.target.value }); }} /></label>
       {/* An error at its field: icon, tint and words, never red ink alone (BUG-06, GLOB-12). */}
       {zone ? <p id="schedule-zone-error" className="notice error at-field">{zone}</p> : schedule.startDate && <p className="hint">{describeRule(schedule)}.</p>}

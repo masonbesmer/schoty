@@ -4,14 +4,14 @@
  *
  *   - `fill.email()`, `fill.newPassword()` …: the right `type`, `autoComplete`, `inputMode` and spell-check settings for a field,
  *     so the browser and password managers fill it. Spread them on the input: `<input name="email" {...fill.email()} />`.
- *   - `useLastUsed(key, fallback)`: a value the person picked last time (project, status, view, assignee) to prefill next time.
+ *   - `lastUsed(key)` / `rememberLastUsed(key, value)`: a value the person picked last time (project, status, view, assignee) to prefill next time.
  *   - `useRecent(key)`: the last few ids picked from a long list, to list first ("Recent") in a picker or palette.
  *
  * Kept per device with prefs.ts (no secrets, no canonical data, and everything works when storage is blocked). Use a stable,
  * namespaced key, e.g. `last:new-issue:project` or `recent:labels:<project id>`.
  */
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { readPreference, usePreference, writePreference } from "../prefs.ts";
+import { readPreference, writePreference } from "../prefs.ts";
 
 type FieldFill = { type?: string; autoComplete: string; inputMode?: "email" | "numeric" | "text" | "url" | "tel" | "search"; autoCapitalize?: string; spellCheck?: boolean; enterKeyHint?: "done" | "go" | "next" | "search" | "send" };
 
@@ -34,15 +34,7 @@ export const fill = {
   search: (): FieldFill => ({ type: "search", autoComplete: "off", inputMode: "search", enterKeyHint: "search", spellCheck: false }),
 };
 
-/**
- * The value picked last time under `key` (this device), and a setter that remembers a new one. `fallback` is used when nothing
- * was remembered or storage is blocked. Call the setter when a choice is confirmed (an issue created), not on every change.
- */
-export function useLastUsed(key: string, fallback: string): [string, (value: string) => void] {
-  return usePreference(key, fallback);
-}
-
-/** Reads a remembered value outside React (an event handler that builds defaults). */
+/** Reads the value picked last time under `key` (this device); remember one when a choice is confirmed (an issue created), not on every change. */
 export const lastUsed = (key: string) => readPreference(key);
 /** Remembers a value outside React. */
 export const rememberLastUsed = (key: string, value: string | undefined) => { writePreference(key, value); };

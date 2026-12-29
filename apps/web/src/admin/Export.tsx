@@ -154,7 +154,7 @@ export function Import() {
       <div onFocus={() => { setStep(1); }}>
         <Field label="New workspace name" name="name" {...fill.thingName()} maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
         {/* Typed as words, it becomes an address when the field is left (Postel's law): "Acme Team" → "acme-team". */}
-        <Field label="Address (slug)" name="slug" {...fill.thingName()} aria-describedby="import-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug}
+        <Field label="Address (slug)" name="slug" {...fill.thingName()} aria-describedby="import-slug-rule" placeholder="e.g. acme" pattern={slugPattern} maxLength={63} {...slug}
           onBlur={(event) => { const tidy = slugify(event.target.value); if (tidy && tidy !== event.target.value) slug.onChange({ target: { value: tidy } }); }} />
         <p id="import-slug-rule" className="hint">Use {slugRule}.</p>
       </div>

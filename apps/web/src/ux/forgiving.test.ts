@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactCode, digitsOnly, groupChars, normaliseEmail, normaliseIssueKey, parseDate, parseNumber, tidyText } from "./forgiving.ts";
+import { compactCode, digitsOnly, normaliseEmail, normaliseIssueKey, parseDate, parseNumber, parseTime, tidyText } from "./forgiving.ts";
 
 // Tuesday, 29 December 2026.
 const today = "2026-12-29";
@@ -66,9 +66,13 @@ describe("codes and keys", () => {
     ["https://schoty.example/?workspace=x&issue=atl-9", "ATL-9"],
   ])("reads the issue key %s", (text, wanted) => { expect(normaliseIssueKey(text)).toBe(wanted); });
   it.each(["", "12", "ATL-", "not a key", "ATL-12-3"])("finds no key in %j", (text) => { expect(normaliseIssueKey(text)).toBeUndefined(); });
-  it("tidies names and groups long codes", () => {
+  it("tidies names", () => {
     expect(tidyText("  two \n  words\t")).toBe("two words");
-    expect(groupChars("ABCDEFGHIJ")).toBe("ABCD EFGH IJ");
-    expect(groupChars("123456", 3)).toBe("123 456");
   });
+  it.each([
+    ["9", "09:00"], ["21", "21:00"], ["9:00", "09:00"], ["09:05", "09:05"], ["9am", "09:00"], ["9 AM", "09:00"], ["9pm", "21:00"],
+    ["9:30 p.m.", "21:30"], ["12am", "00:00"], ["12pm", "12:00"], ["0900", "09:00"], ["930", "09:30"], ["2130", "21:30"],
+    ["21.30", "21:30"], ["21h30", "21:30"], ["09:00:00", "09:00"], [" noon ", "12:00"], ["Midnight", "00:00"], ["0", "00:00"],
+  ])("reads the time %j", (text, wanted) => { expect(parseTime(text)).toBe(wanted); });
+  it.each(["", "24", "25:00", "9:60", "13pm", "0am", "abc", "9:5", "12345", "9 o'clock"])("finds no time in %j", (text) => { expect(parseTime(text)).toBeUndefined(); });
 });

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { api, data, requestKey, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
-import { Alert, Form, FormError, val } from "../forms.tsx";
+import { Alert, CountInput, Form, FormError, val } from "../forms.tsx";
 import { byCategory, isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { announce } from "../announce.tsx";
 import { changedMeanwhile, useEdits } from "../edits.ts";
@@ -224,8 +224,7 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
         </select></label>
         <label className="check"><input type="checkbox" checked={checks.ci} onChange={(event) => { setChecks({ ...checks, ci: event.target.checked }); }} /> CI passes on every linked pull request</label>
         <div className="row">
-          <label className="field"><span>Approvals needed from others</span><input type="number" min={0} max={10} value={checks.approvals?.count ?? 0} onChange={(event) => {
-            const count = Math.min(10, Math.max(0, Math.trunc(Number(event.target.value))));
+          <label className="field"><span>Approvals needed from others</span><CountInput min={0} max={10} value={checks.approvals?.count ?? 0} onCount={(count) => {
             setChecks({ ...checks, approvals: count > 0 ? { count, role: checks.approvals?.role ?? "contributor" } : undefined });
           }} /></label>
           {checks.approvals && <label className="field"><span>Approvers</span><select value={checks.approvals.role} onChange={(event) => {

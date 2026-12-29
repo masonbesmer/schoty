@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog, DialogActions } from "../Dialog.tsx";
 import { api, check, data, pages, versionTag } from "../api.ts";
-import { Alert, fieldError, Form, FormError, val } from "../forms.tsx";
+import { Alert, fieldError, Form, FormError, TimeField, val } from "../forms.tsx";
 import { useKey, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { days, describeRule, ZoneInput, zoneProblem } from "./schedule.tsx";
@@ -116,12 +116,12 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
         <label key={key}><input type="checkbox" name="byDay" value={key} defaultChecked={rule?.byDay.includes(key)} /> {label}</label>)}
       </fieldset>}
       {frequency === "monthly" && <label className="field"><span>Days of the month</span>
-        <input name="byMonthDay" pattern="\s*-?\d+([\s,;]+-?\d+)*\s*" title="Days 1 to 31, separated by commas or spaces, like 1, 15; -1 is the last day." aria-describedby="month-days-hint" defaultValue={rule?.byMonthDay.join(", ") ?? "1"} />
-        <span id="month-days-hint" className="hint">Like 1, 15. -1 is the last day of the month.</span></label>}
+        <input name="byMonthDay" pattern="\s*-?\d+([\s,;]+-?\d+)*\s*" aria-describedby="month-days-hint" defaultValue={rule?.byMonthDay.join(", ") ?? "1"} />
+        <span id="month-days-hint" className="hint">Days 1 to 31, separated by commas or spaces, like 1, 15. -1 is the last day of the month.</span></label>}
       </div>
       <div className="row">
         <label className="field"><span>Starts</span><input name="startDate" type="text" data-normalise="date" required placeholder="e.g. today, mon, 2027-01-04" autoComplete="off" defaultValue={rule?.startDate ?? startDay} /></label>
-        <label className="field"><span>Time</span><input name="time" type="time" required defaultValue={rule?.time ?? "09:00"} /></label>
+        <TimeField label="Time" name="time" required defaultValue={rule?.time ?? "09:00"} />
         <label className="field"><span>Time zone</span><ZoneInput name="timeZone" defaultValue={rule?.timeZone ?? timeZone()} /></label>
       </div>
       </FieldGroup>

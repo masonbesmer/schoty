@@ -108,7 +108,7 @@
 .subissues .subissues-head h3 { margin-inline-end: 0; }
 @media (max-width: 30em) { .subissues .subissues-progress .ux-progress-text { display: none; } }
 
-/* Uniform connectedness (ux-tree's look): a guide line from the header's chevron down the side of the list into each group
+/* Uniform connectedness (the timeline's guide-line look): a guide line from the header's chevron down the side of the list into each group
    ("└", and "├" for every group but the last), so the rows read as this issue's children. */
 .subissue-list { --tree-x: calc(-1 * var(--space-5) + 9 * var(--px)); --tree-y: calc(22 * var(--px)); position: relative; padding-inline-start: var(--space-5); }
 .subissue-list > .subissue-group::before { content: ""; position: absolute; inset-block-start: calc(-8 * var(--px)); inset-inline-start: var(--tree-x);

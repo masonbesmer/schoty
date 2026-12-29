@@ -4,7 +4,7 @@ import { whenHere } from "./route.ts";
 import { actionRuns, around, focusLost, settle, trigger } from "./focus.ts";
 import { dateAfter } from "./dates.ts";
 import { isSubmitChord } from "./keyboard.ts";
-import { compactCode, normaliseEmail, normaliseIssueKey, parseDate, parseNumber, tidyText } from "./ux/forgiving.ts";
+import { compactCode, normaliseEmail, normaliseIssueKey, parseDate, parseNumber, parseTime, tidyText } from "./ux/forgiving.ts";
 
 /** Why an action failed: the text, the fields it is about (names, or the control itself) and the form it was run from. */
 export type Failure = { text: string; fields: (string | HTMLElement)[]; code?: string | undefined; form?: string | undefined; /** Seconds to wait before trying again. */ retryAfter?: number | undefined };
@@ -114,20 +114,22 @@ type TextControl = HTMLInputElement | HTMLTextAreaElement;
  * (type=email) is always normalised. "text": trimmed, runs of spaces as one. "code": spaces, dashes and dots dropped (a
  * one-time code). "token": white space dropped (a pasted secret). "key": an issue key in its one form ("atl 12" → "ATL-12").
  * "number": separators understood ("1,234.5"). "date": a typed date in any common form or word ("tomorrow", "fri", "12/31")
- * as YYYY-MM-DD. What cannot be understood is left as typed and refused at its field with a sentence that says what is wanted.
+ * as YYYY-MM-DD. "time": a time of day as people write it ("9", "9am", "0900", "21.30") as HH:MM. What cannot be understood is left as typed and refused at its field with a sentence that says what is wanted.
  */
-export type Normalise = "text" | "code" | "token" | "key" | "number" | "date";
+export type Normalise = "text" | "code" | "token" | "key" | "number" | "date" | "time";
 const wanted: Partial<Record<Normalise | "email", (label: string) => string>> = {
   email: (label) => `${label} needs an email address, like ann@example.com.`,
   key: (label) => `${label} needs an issue key, like ATL-12.`,
   number: (label) => `${label} needs a number, like 12 or 1,234.5.`,
   date: (label) => `${label} needs a date, like 2026-12-31, 12/31, tomorrow, fri or +3d.`,
+  time: (label) => `${label} needs a time of day, like 9:00, 9am or 21:30.`,
 };
 /** The strict form of a field's text by its kind, undefined when it cannot be understood. */
 const strictly: Record<Normalise | "email", (text: string) => string | undefined> = {
   email: normaliseEmail, text: tidyText, code: compactCode, token: (text) => text.replace(/\s/gu, ""), key: normaliseIssueKey,
   number: (text) => { const number = parseNumber(text); return number === undefined ? undefined : String(number); },
   date: (text) => parseDate(text, dateAfter(0)),
+  time: parseTime,
 };
 /** Makes each field's text strict; returns the first field it could not understand, with what it wants. */
 function normalise(form: HTMLFormElement): { field: HTMLInputElement; text: string } | undefined {
@@ -377,6 +379,45 @@ export function Field({ label, hint: said, ...props }: InputHTMLAttributes<HTMLI
   return <label className="field"><span id={`${id}-label`}>{label}</span>
     {password ? <PasswordInput required {...named} {...props} /> : <input required {...named} {...props} />}
     {hint && <span id={id} className="hint">{hint}</span>}</label>;
+}
+
+/**
+ * A time of day typed as people write it: "9", "9:00", "9am", "0900", "21.30", "noon" (Postel's law), sent as HH:MM like the
+ * browser's time input did. While it is typed the time it was read as is said under it; `onTime` gets each time it
+ * understands, and leaving the field shows that time in its strict form. In a `Form` (`data-normalise="time"`) the text is
+ * made strict on submit too, and refused at the field when it cannot be read. Controlled with `value`, or not with `defaultValue`.
+ */
+export function TimeField({ label, value, defaultValue, onTime, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange" | "type"> & {
+  label: string; value?: string; defaultValue?: string; onTime?: (time: string) => void;
+}) {
+  const id = useId();
+  const [typed, setTyped] = useState<string>();
+  const [own, setOwn] = useState(defaultValue ?? "");
+  const text = typed ?? value ?? own;
+  const read = parseTime(text);
+  const unread = typed !== undefined && typed.trim() !== "" && !read;
+  return <label className="field"><span id={`${id}-label`}>{label}</span>
+    <input {...props} type="text" autoComplete="off" spellCheck={false} data-normalise="time" placeholder="e.g. 9:00, 9am or 21:30" value={text}
+      aria-labelledby={`${id}-label`} aria-describedby={typed !== undefined ? id : undefined} aria-invalid={unread ? true : undefined}
+      onChange={(event) => { setTyped(event.target.value); const next = parseTime(event.target.value); if (next) { setOwn(next); onTime?.(next); } }}
+      onBlur={() => { if (read) setTyped(undefined); }} />
+    {typed !== undefined && <span id={id} className="hint">{read ? `Read as ${read}.` : "Type a time like 9:00, 9am or 21:30."}</span>}</label>;
+}
+
+/**
+ * A whole number typed as people write it ("1,234", " 12 "; Postel's law) for a field held in state: `onCount` gets each number
+ * it understands, cut to a whole number and held to `min`..`max`; leaving the field shows the number that was taken. Text
+ * it cannot read is kept as typed and marked invalid (and refused at the field by a `Form`, `data-normalise="number"`).
+ */
+export function CountInput({ value, onCount, min, max, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange" | "type" | "min" | "max"> & {
+  value: number | undefined; onCount: (count: number) => void; min: number; max: number;
+}) {
+  const [typed, setTyped] = useState<string>();
+  const read = (text: string) => { const number = parseNumber(text); return number === undefined ? undefined : Math.min(max, Math.max(min, Math.trunc(number))); };
+  return <input {...props} type="text" inputMode="numeric" data-normalise="number" autoComplete="off" min={min} max={max}
+    value={typed ?? (value === undefined ? "" : String(value))} aria-invalid={typed?.trim() && read(typed) === undefined ? true : undefined}
+    onChange={(event) => { setTyped(event.target.value); const count = read(event.target.value); if (count !== undefined) onCount(count); }}
+    onBlur={() => { if (typed === undefined || !typed.trim() || read(typed) !== undefined) setTyped(undefined); }} />;
 }
 
 /** A one-time token typed or pasted from a message: shown, so that it can be checked, and left alone by the browser's helpers (P01-007). White space pasted with it is dropped. */

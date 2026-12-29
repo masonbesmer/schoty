@@ -509,15 +509,15 @@ function NewProject({ action, hidden, onCreated }: { action: ReturnType<typeof u
     <div className="row">
     <label className="field"><span>New project name</span><input id="new-project-name" name="name" required maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} /></label>
     {/* Typed in any case or with spaces, a key and a slug are made strict when the field is left (Postel's law): "atl 2" → "ATL2", "My Team" → "my-team". */}
-    <label className="field"><span>Key</span><input name="key" required pattern="[A-Za-z][A-Za-z0-9]{1,9}" maxLength={12} title="2 to 10 letters or digits, starting with a letter" autoCapitalize="characters" spellCheck={false} {...key}
+    <label className="field"><span>Key</span><input name="key" required pattern="[A-Za-z][A-Za-z0-9]{1,9}" maxLength={12} aria-describedby="project-slug-rule" autoCapitalize="characters" spellCheck={false} {...key}
       onBlur={(event) => { const tidy = event.target.value.replace(/[^A-Za-z0-9]/gu, "").toUpperCase(); if (tidy !== event.target.value) key.onChange({ target: { value: tidy } }); }} /></label>
     </div>
     <div className="row">
-    <label className="field"><span>Slug</span><input name="slug" required pattern={slugPattern} maxLength={63} title={`Use ${slugRule}.`} aria-describedby="project-slug-rule" spellCheck={false} {...slug}
+    <label className="field"><span>Slug</span><input name="slug" required pattern={slugPattern} maxLength={63} aria-describedby="project-slug-rule" spellCheck={false} {...slug}
       onBlur={(event) => { const tidy = slugify(event.target.value); if (tidy && tidy !== event.target.value) slug.onChange({ target: { value: tidy } }); }} /></label>
     <VisibilityField />
     </div>
-    <p id="project-slug-rule" className="hint">Key and slug must be unique in the workspace. The slug uses {slugRule}.</p>
+    <p id="project-slug-rule" className="hint">The key takes 2 to 10 letters or digits, starting with a letter; the slug uses {slugRule}. Both must be unique in the workspace.</p>
     <FormError />
     <button type="submit" disabled={action.busy}>Create project</button>
   </Form>;

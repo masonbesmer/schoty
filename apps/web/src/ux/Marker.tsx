@@ -7,9 +7,8 @@
  * setup not finished. It has a dot (shape) and words, never colour alone, and the place it stands in should offer the way to
  * resume (the row opens it, or a button beside it). Use it sparingly: one marker per item, only for what needs the person.
  *
- * Connected structures (uniform connectedness) are plain CSS classes in ux.css: `ul.ux-tree` (nested lists with guide lines
- * from parent to child: sub-issue trees, parent–child settings) and `ol.ux-timeline` (one vertical line through the markers of
- * its items: activity, run stages, status history).
+ * Connected structures (uniform connectedness) are plain CSS in ux.css: `ol.ux-timeline` (one vertical line through the
+ * markers of its items: activity, run stages, status history).
  */
 import type { ReactNode } from "react";
 

@@ -26,7 +26,7 @@ import { EmptyState } from "./EmptyState.tsx";
 import { useLookups } from "./settled.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { PageLoading } from "./loading.tsx";
-import { FieldGroup, FormActions, SearchSelect, SkeletonList, fill } from "./ux/index.ts";
+import { CountInput, FieldGroup, FormActions, SearchSelect, Section, SkeletonList, fill } from "./ux/index.ts";
 
 /** Rows a widget's placeholder draws at most (Miller's law). */
 const CHUNK = 7;
@@ -111,8 +111,8 @@ function DashboardList() {
       <span className="muted"> · {d.scope === "project" ? `Everyone in ${projects.find((item) => item.id === d.scopeId)?.name ?? "a project"}` : scopeLabel[d.scope]}
         {d.ownerId !== user && ` · by ${people.get(d.ownerId) ?? unnamed("Former member")}`}</span>
     </li>)}</ul>}
-    {shown && <section className="panel" aria-labelledby="new-dashboard">
-      <h2 id="new-dashboard">New dashboard</h2>
+    {/* A framed region of its own (common region), not only a line above it. */}
+    {shown && <Section title="New dashboard" headingId="new-dashboard" tone="bordered">
       <Form action={action} submit={(fields) => {
         void action.run(async () => {
           const created = data(await api.POST("/workspaces/{workspace}/dashboards", {
@@ -128,7 +128,7 @@ function DashboardList() {
         <FormError />
         <FormActions><button type="submit" className="primary">Create dashboard</button></FormActions>
       </Form>
-    </section>}
+    </Section>}
   </>;
 }
 
@@ -497,9 +497,9 @@ function DashboardForm({ dashboard, live, title, onLoad, onDone }: { dashboard: 
         {narrowerThan(views.data?.find((v) => v.id === w.viewId), scope, project) && <p className="notice" role="note">Not everyone who sees this dashboard can see this view.
           The others read “You don’t have access to this widget’s view.” Choose a view shared as widely, or share this one.</p>}
         {w.kind === "view_list" && <label className="field"><span>Issues shown</span>
-          <input type="number" min={1} max={50} required value={w.limit ?? ""} onChange={(event) => { set(at, { limit: Number(event.target.value) }); }} /></label>}
+          <CountInput min={1} max={50} required value={w.limit} onCount={(limit) => { set(at, { limit }); }} /></label>}
         {w.kind === "calendar" && <label className="field"><span>Days ahead</span>
-          <input type="number" min={1} max={60} required value={w.days ?? ""} onChange={(event) => { set(at, { days: Number(event.target.value) }); }} /></label>}
+          <CountInput min={1} max={60} required value={w.days} onCount={(days) => { set(at, { days }); }} /></label>}
         {w.kind === "view_count" && <label className="field"><span>Group by</span><select value={w.groupBy ?? ""} onChange={(event) => {
           const groupBy = (["status_category", "assignee", "priority"] as const).find((g) => g === event.target.value);
           const next = { ...w };

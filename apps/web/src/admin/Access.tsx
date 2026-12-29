@@ -15,6 +15,7 @@ import { fill } from "../ux/remember.ts";
 /** Rows over which a table gets a filter field (choice overload, Miller's law). */
 const FILTER_FROM = 7;
 import { ask } from "../confirm.tsx";
+import { announce } from "../announce.tsx";
 import { counted } from "../naming.ts";
 import { formatDateTime } from "../time.ts";
 import { inviteLink } from "../Auth.tsx";
@@ -93,20 +94,34 @@ export function Members() {
 
   function changeRole(member: Member, next: string) {
     const own = member.userId === user;
-    const apply = () => {
+    const set = (role: string, version: string | undefined, after?: () => void) => {
       action.run(async () => {
-        if (!tag) return;
+        if (!version) return;
         const result = await api.PATCH("/workspaces/{workspace}/members/{user}", {
-          params: { path: { workspace, user: member.userId }, header: { "If-Match": tag } }, body: { role: next as Member["role"] },
+          params: { path: { workspace, user: member.userId }, header: { "If-Match": version } }, body: { role: role as Member["role"] },
         });
         if (own && result.error?.code === "last_owner") throw new Error("You are the only active owner. Make somebody else an owner first.");
         data(result);
         // The caller's own role decides what the whole workspace offers.
-        if (own) location.reload(); else await refresh();
+        if (own) location.reload(); else { await refresh(); after?.(); }
       });
     };
-    // A demotion takes access away, and a move to guest drops manager and contributor grants (ADR 0010): ask first (A03-10).
+    const apply = () => { set(next, tag); };
     if ((rank[next] ?? 0) >= (rank[member.role] ?? 0)) { apply(); return; }
+    // Demoting somebody else loses nothing that cannot be given back when it keeps their project grants and the invitations
+    // they sent: it happens at once and the toast offers Undo, which sets the role back (Tesler's law). The workspace's
+    // version moves with the change, so the undo reads it again rather than send a stale one.
+    if (!own && next !== "guest" && revoked(member, next) === "") {
+      const readVersion = async () => versionTag(data(await api.GET("/workspaces/{workspace}", { params: { path: { workspace } } })).version);
+      set(next, tag, () => {
+        announce(`${member.displayName} is now ${withArticle(next)}. They can no longer do what ${withArticle(member.role)} can.`, {
+          undo: () => { void readVersion().then((version) => { set(member.role, version, () => { announce(`${member.displayName} is ${withArticle(member.role)} again.`); }); }); },
+        });
+      });
+      return;
+    }
+    // A move to guest drops manager and contributor grants, and a demotion revokes invitations beyond the new role (ADR 0010,
+    // ADR 0180): neither comes back with the role, so that asks first (A03-10).
     if (own) {
       ask({ title: `Step down to ${roleLabel[next] ?? next}?`, action: "Step down",
         detail: `You lose what ${withArticle(member.role)} can do in this workspace, and only another owner can give it back.${revoked(member, next).replace("they sent", "you sent")}` }, apply);

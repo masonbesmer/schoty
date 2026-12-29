@@ -26,6 +26,7 @@ import { useStands } from "./settled.ts";
 import { focusAfter, pageHeading } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
 import { announce } from "./announce.tsx";
+import { tip } from "./tooltip.ts";
 
 type Page = components["schemas"]["IssueQueryPage"];
 
@@ -82,7 +83,7 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
   return <>
     <button {...menu.props} className="quiet menu-button" aria-label={name} disabled={action.busy}>…</button>
     {menu.at && <Menu label={name} at={menu.at} trigger={menu.button} onClose={menu.close}>
-      {items.map((item) => <button key={item.label} type="button" role="menuitem" tabIndex={-1} aria-disabled={item.unavailable ? true : undefined} title={item.unavailable}
+      {items.map((item) => <button key={item.label} type="button" role="menuitem" tabIndex={-1} aria-disabled={item.unavailable ? true : undefined} {...tip(item.unavailable)}
         onClick={() => { if (item.unavailable) return; menu.close(true); item.run(); }}>{item.label}</button>)}
     </Menu>}
     <Alert>{action.error}</Alert>

@@ -62,7 +62,7 @@ export function CreateWorkspace({ suggested = "" }: { suggested?: string } = {})
     }}>
       <Field id="new-workspace" label="Workspace name" name="name" maxLength={200} value={name} autoComplete="off" onChange={(event) => { setName(event.target.value); }} />
       {/* Typed as words, it becomes an address when the field is left (Postel's law): "My Team" → "my-team". */}
-      <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} autoComplete="off" spellCheck={false}
+      <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="e.g. acme" pattern={slugPattern} maxLength={63} autoComplete="off" spellCheck={false}
         {...slug} onBlur={(event) => { const tidy = slugify(event.target.value); if (tidy && tidy !== event.target.value) slug.onChange({ target: { value: tidy } }); }} />
       <p id="workspace-slug-rule" className="hint">Filled in from the name. Use {slugRule}.</p>
       <FormError />

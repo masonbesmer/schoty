@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, data } from "../api.ts";
-import { Alert, Form, FormError } from "../forms.tsx";
+import { Alert, Form, FormError, TimeField } from "../forms.tsx";
 import { useKey } from "../issues.ts";
 import { SaveBar, useAdminAction } from "./common.tsx";
 import { useChanges } from "./changes.ts";
@@ -138,7 +138,7 @@ function Schedule({ stored, locked, action }: { stored: Stored; locked: boolean;
   }}>
     <fieldset disabled={locked} className="schedule-fields">
       <label className="check"><input type="checkbox" name="enabled" checked={form.value.enabled} onChange={(event) => { form.set({ enabled: event.target.checked }); }} /> Back up daily</label>
-      <label className="field"><span>Time (UTC)</span><input type="time" name="time" required value={form.value.time} onChange={(event) => { form.set({ time: event.target.value }); }} /></label>
+      <TimeField label="Time (UTC)" name="time" required value={form.value.time} onTime={(time) => { form.set({ time }); }} />
       {/* Counts typed as people write them, held to 1 to 1,000 by the form (Postel's law). */}
       <label className="field"><span>Daily backups to keep</span><input type="text" inputMode="numeric" data-normalise="number" name="keepDaily" min={1} max={1000} required autoComplete="off" value={form.value.keepDaily} onChange={(event) => { form.set({ keepDaily: event.target.value }); }} /></label>
       <label className="field"><span>Weekly backups to keep</span><input type="text" inputMode="numeric" data-normalise="number" name="keepWeekly" min={1} max={1000} required autoComplete="off" value={form.value.keepWeekly} onChange={(event) => { form.set({ keepWeekly: event.target.value }); }} /></label>

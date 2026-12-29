@@ -123,8 +123,9 @@ function IssueTypes() {
       });
     }}>
       <label className="field"><span>New type name</span><input name="name" required maxLength={100} value={name} onChange={(event) => { setName(event.target.value); }} /></label>
-      <label className="field"><span>Key (permanent)</span><input name="key" required pattern="[a-z][a-z0-9\-]{0,39}" title="Lower-case letters, digits and hyphens, starting with a letter, like “incident”." spellCheck={false} {...typeKey}
-        onBlur={(event) => { const tidy = typeKeyOf(event.target.value); if (tidy && tidy !== event.target.value) typeKey.onChange({ target: { value: tidy } }); }} /></label>
+      <label className="field"><span id="type-key-label">Key (permanent)</span><input name="key" required pattern="[a-z][a-z0-9\-]{0,39}" aria-labelledby="type-key-label" aria-describedby="type-key-hint" spellCheck={false} {...typeKey}
+        onBlur={(event) => { const tidy = typeKeyOf(event.target.value); if (tidy && tidy !== event.target.value) typeKey.onChange({ target: { value: tidy } }); }} />
+        <span id="type-key-hint" className="hint">Lower-case letters, digits and hyphens, starting with a letter, like “incident”.</span></label>
       <FormError />
       <button type="submit" className="secondary" disabled={action.busy}>Create type</button>
     </Form>
