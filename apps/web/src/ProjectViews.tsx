@@ -100,7 +100,7 @@ export function Epics({ project }: { project: Project }) {
   return <>
     <section aria-labelledby="tab-epics" className="plan-page epics-page" data-list="table">
       <ProjectHeader project={project} current="epics"
-        actions={canCreate && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New epic</button>} />
+        actions={canCreate && <button type="button" className="secondary head-primary" onClick={() => { setCreating(true); }}>New epic</button>} />
       {project.archivedAt && <ReadOnlyNote project={project} />}
       <h2 className="visually-hidden">Epics</h2>
       {failed[0] ? <LoadFailed what="The epics" error={failed[0].error} busy={failed.some((query) => query.isFetching)} onRetry={() => Promise.all(failed.map((query) => query.refetch()))} />
@@ -175,7 +175,7 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
   // The rows are the header's siblings, as on the Issues page, so they share its column and bordered groups (lists.css).
   return <section aria-labelledby={item ? "epic-key epic-title" : "tab-epics"} className="plan-page epics-page" data-list="table">
     <ProjectHeader project={project} current="epics"
-      actions={canCreate && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New sub-issue</button>} />
+      actions={canCreate && <button type="button" className="secondary head-primary" onClick={() => { setCreating(true); }}>New sub-issue</button>} />
     {project.archivedAt && <ReadOnlyNote project={project} />}
     <p className="epic-back"><a href={href(list)} onClick={(event) => { follow(event, list); }}><NavIcon name="expand" />All epics</a></p>
     {epic.error && !epic.data && <LoadFailed what="This epic" error={epic.error} busy={epic.isFetching} onRetry={() => epic.refetch()} />}

@@ -797,7 +797,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {/* The page's primary action, on every board and at every width (ADR 0133, RSP-01). On a project's default board a new
         issue starts in the backlog, which the board leaves out; the "Created … in …" note then offers Move to board (A17-17). */}
     {/* Only where the reader may create issues: a project viewer or guest commenter gets none (A03-1). */}
-    {canAdd && <button type="button" className="head-primary" {...tip("Create an issue", "C")} onClick={() => { setEditing("issue"); }}>New issue</button>}
+    {canAdd && <button type="button" className="secondary head-primary" {...tip("Create an issue", "C")} onClick={() => { setEditing("issue"); }}>New issue</button>}
   </>;
   const projectPage = readable.find((item) => item.id === project);
   return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap" {...useStill(waits)}>

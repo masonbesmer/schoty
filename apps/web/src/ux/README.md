@@ -43,7 +43,7 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 | `Button` | `ux/Button.tsx` | `variant?: "primary"\|"secondary"\|"quiet"\|"danger"\|"danger-quiet"` (default primary), `size?: "md"\|"lg"`, `busy?`, `busyLabel?`, `icon?`, `type?` (default `"button"`), plus any button attribute. Busy: spinner + `busyLabel` at once, same width, `aria-busy`, stays focusable (`aria-disabled`). | Von Restorff, Doherty, Fitts, Similarity |
 | `IconButton` | `ux/Button.tsx` | `label` (name + tooltip), `icon`, `shortcut?` (key hint in the tooltip), `variant?` (default quiet) | Fitts, Paradox of the active user |
 | `buttonClass(variant, size)` | `ux/Button.tsx` | class string for `<a>` drawn as a button | Similarity |
-| `announce(text, opts)` | `announce.tsx` | `{ failure?: true }` stays until dismissed; `{ undo: fn }` adds **Undo** (10s, also Ctrl/⌘Z outside fields) — use instead of a confirmation for anything reversible; `{ action: { label, run } }` the one next step after a result ("Open"). | Flow, Tesler, Peak-end, Doherty |
+| `announce(text, opts)` | `announce.tsx` | `{ failure?: true }` stays until dismissed; `{ undo: fn }` adds **Undo** (10s, also Ctrl/⌘Z outside fields) — use instead of a confirmation for anything reversible; `{ action: { label, run } }` the one next step after a result ("Open"); `{ seen: true }` only shows the toast, for a caller whose own live region already says it (a board's move status), so it is not said twice. | Flow, Tesler, Peak-end, Doherty |
 | `ask(question, onConfirm)` | `confirm.tsx` | `title` (the question with its verb), `object?` (exactly what is affected: key + title, name), `detail?` (the consequence, shown as a warning), `action` (the verb: "Delete project"; "OK/Yes" become "Continue"), `typed?` (type the name to enable), `dismiss?`, `tone?: "danger"\|"primary"`. Cancel has focus; the action is red. Only for what cannot be undone. | Cognitive bias, Tesler, Jakob |
 | `flashChanged(el, text?)` / `useFlashOnChange(value, text?)` | `ux/changed.ts` | marks an element changed by an action or by someone else for 1.6s (tint + accent edge; still under reduced motion) and says `text` politely. One change at a time. | Selective attention, Working memory |
 
@@ -66,7 +66,7 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 |---|---|---|---|
 | `EmptyState` | `EmptyState.tsx` | `icon` (NavIcon), `title` (sentence), `children` (what belongs here), `action` (the one starting action, outlined). | Paradox of the active user, Flow |
 | `SuccessState` | `ux/Result.tsx` | `title`, `children` (the result, with numbers), `next?` (the next step), `focus?`, `level?`. The designed last screen of a flow. | Peak-end |
-| `ErrorState` | `ux/Result.tsx` | `title`, `children` (what happened, plain words), `kept?` (what was kept), `onRetry?`, `retryLabel?`, `busy?`, `other?` (another way on), `detail?` (technical, folded). | Peak-end, Cognitive bias, Flow |
+| `ErrorState` | `ux/Result.tsx` | `title`, `children` (what happened, plain words), `kept?` (what was kept), `onRetry?`, `retryLabel?`, `busy?`, `other?` (another way on), `detail?` (technical, folded), `live?` (default true = `role="alert"`; false for a failure already there when the page opens, such as a failed run's page, read in order). | Peak-end, Cognitive bias, Flow |
 | `Notice` | `ux/Notice.tsx` | `tone?: "info"\|"warn"\|"error"\|"success"`, `title?`, `children`, `action?`, `onDismiss?`, `live?` (false for one present on load). Icon + words + colour; in the flow next to what it concerns, never a promo-style top banner. | Selective attention, Von Restorff |
 | `NotAvailable` | `NotAvailable.tsx` | `title`, `children` (why) — page the reader cannot open, with a way on | Flow |
 | `Marker` | `ux/Marker.tsx` | `tone?: "draft"\|"unsaved"\|"attention"`, `children` ("Draft", "Not saved", "Waiting for you"). A dot + words beside something half-done; its row offers the way to resume. | Zeigarnik, Selective attention |
@@ -75,7 +75,7 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 
 | Primitive | Import | Props | Laws |
 |---|---|---|---|
-| `Section` | `ux/Layout.tsx` | `title`, `description?`, `actions?` (end of the head row), `tone?: "plain"\|"bordered"\|"tinted"\|"danger"`, `level?: 2\|3`, `id?`, `headingId?` (a stable heading id that focus can return to; the heading gets `tabIndex=-1`). `<section aria-labelledby>`. | Common region, Chunking, Proximity |
+| `Section` | `ux/Layout.tsx` | `title`, `description?`, `actions?` (end of the head row), `tone?: "plain"\|"bordered"\|"tinted"\|"danger"`, `level?: 2\|3`, `id?`, `headingId?` (a stable heading id that focus can return to; the heading gets `tabIndex=-1`), `role?: "group"` (a part of something larger, such as a group of rows in a column: drawn as `<div role="group">` instead of a landmark). `<section aria-labelledby>` otherwise. | Common region, Chunking, Proximity |
 | `FieldGroup` | `ux/Layout.tsx` | `legend`, `hint?`, `bordered?`, `disabled?`. Fieldset whose fields are `--gap-field` apart; groups `--gap-group` apart. Long forms: groups of ≤ 7 fields, rare ones in a closed `<details className="folded">`. | Proximity, Chunking, Hick |
 | `Toolbar` | `ux/Layout.tsx` | `label`, `children` (start), `end?` (primary at the far end), `plain?` | Common region, Serial position |
 | `Divider` | `ux/Layout.tsx` | `label?`. Only where space alone does not separate two groups. | Occam |
@@ -92,7 +92,7 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 | `SelectPopup` | `SelectPopup.tsx` | as before + `recent?: string[]` (listed first under "Recent"), `recommended?: string`. Over 7 rows → filter field automatically. Current value checked. | Hick, Choice overload, Working memory |
 | `Picker` | `Picker.tsx` | as before + `recent?`, `recommended?`. Always searchable, groups via `option.group`. | Choice overload, Postel |
 | `CompareChoice` | `ux/Compare.tsx` | `legend`, `name`, `options: { id, title, summary?, has: (boolean\|string)[], disabled?, note? }[]`, `facts: string[]`, `value`, `onChange`, `recommended?`, `hint?`. Side-by-side radio cards; differing facts emphasised. For roles, permission levels, plans, project types. | Choice overload, Cognitive bias |
-| `DateChoice` / `TypedDate` | `DatePicker.tsx` | `TypedDate`: `label`, `onPick(day)`, `min?`, `max?` — type "tomorrow", "fri", "+3d", "12/31"; says the day before taking it. Put it at the top of any date popup (the issue view's `DuePopup` included). | Postel |
+| `DateChoice` / `TypedDate` | `DatePicker.tsx` | `TypedDate`: `label`, `onPick(day)`, `min?`, `max?` — type "tomorrow", "fri", "+3d", "12/31"; says the day before taking it. Put it at the top of any date popup (`DuePopup` has its own field on the same `parseDate`). | Postel |
 
 ### Forms and input
 
@@ -116,12 +116,14 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 | `InfoTip` | `Tip.tsx` | `text`, `children?` (omitted → "?" help mark named by `label`), `shortcut?` | Paradox of the active user |
 | `chord("Ctrl K")`, `isSubmitChord(e)` | `keyboard.ts` | key names as this device writes them; Ctrl/⌘ Enter test | Jakob |
 
-## 4. What each area still owes (found while building the foundation)
+## 4. What each area still owes
 
-- Board cards' property buttons (`board.css .card-button`) are drawn 24px and get their 44px hit area only on touch: give them the `::after` hit area of `--target` on fine pointers too, or make them `--target` tall.
-- `DuePopup` (NewIssuePopups.tsx) still types dates with `<input type=date>`: put `TypedDate` (or `parseDate`) at its top.
-- Replace class-less primary buttons that are not the view's one primary with `.secondary`/`.quiet`.
-- Use `announce(…, { undo })` instead of `ask()` for reversible actions (move to trash, archive, remove a label, unassign) where the server can restore.
-- Multi-step flows (setup, two-step verification, CSV import, passkey, invitation) use `Steps`; milestones, epics, sub-issues and runs use `Progress`.
-- Long settings forms use `Section` + `FieldGroup`; role and permission choices use `CompareChoice`.
+- `DuePopup` (NewIssuePopups.tsx) has its own typed field (bounds, month jump, quick days) rather than `TypedDate`; both read
+  with `parseDate`, so they accept the same words. Fold them into one when either changes.
+- Plain `<input type="date">` remains in recurrences, automations' schedule, the schedule view's dialog, the list's date
+  filter field and date custom fields: give them `TypedDate` / `data-normalise="date"` where a typed date fits.
+- Header actions of a view (`.view-head .head-primary`: New issue, New epic, New sub-issue, New milestone) are `.secondary`:
+  the shell's New issue is the one filled button on screen. Keep any new view-head action outlined too.
+- Use `announce(…, { undo })` instead of `ask()` for reversible actions where the server can restore (moves to the trash do,
+  through `useUndoTrash` in `trash.ts`; reuse it, never a second restore helper).
 - Toolbars and menus: most-used first, rare in `MoreMenu`, destructive last.

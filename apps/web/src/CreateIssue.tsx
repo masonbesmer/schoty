@@ -24,6 +24,7 @@ import "./css/new-issue.css";
 import { formatDay } from "./time.ts";
 import { Loading } from "./loading.tsx";
 import { cut } from "./tooltip.ts";
+import { pastedTitles } from "./quickCreate.ts";
 import { lastUsed, rememberLastUsed } from "./ux/remember.ts";
 import { Notice } from "./ux/Notice.tsx";
 
@@ -56,10 +57,10 @@ const lastType = (project: string) => `last:new-issue:type:${project}`;
  */
 const opensIn = (writable: Project[], draft: Draft, page: string | undefined) => [draft.project, page, lastUsed(LAST_PROJECT)].find((id) => writable.some((item) => item.id === id)) ?? writable[0]?.id;
 
-/** The lines of a pasted list, as titles: one issue each (Postel's law). Fewer than two, or more than 50, is no list. */
-export function pastedTitles(text: string): string[] {
-  const lines = text.split(/\r?\n/u).map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)]|\[[ x]\])\s+/iu, "").trim()).filter(Boolean).map((line) => line.slice(0, 500));
-  return lines.length >= 2 && lines.length <= 50 ? lines : [];
+/** The lines of a pasted list, as titles: one issue each (Postel's law), read as quick create reads them. Fewer than two, or more than 50, is no list. */
+function pastedList(text: string): string[] {
+  const { titles, left } = pastedTitles(text);
+  return titles.length >= 2 && left === 0 ? titles : [];
 }
 
 /** Asks ahead for what the New issue dialog shows, for the pointer or focus coming to its button. */
@@ -365,7 +366,7 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
           breaks become spaces and Enter submits, as the field it replaces did. */}
       <textarea className="new-issue-title" aria-label="Title" placeholder={template?.title || "Issue title"} maxLength={500} value={title} data-autofocus rows={1}
         onChange={(event) => { update({ title: event.target.value.replace(/[\r\n]+/gu, " ") }); }}
-        onPaste={(event) => { const lines = pastedTitles(event.clipboardData.getData("text/plain")); setList(lines); }}
+        onPaste={(event) => { const lines = pastedList(event.clipboardData.getData("text/plain")); setList(lines); }}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
           event.preventDefault(); event.currentTarget.form?.requestSubmit();

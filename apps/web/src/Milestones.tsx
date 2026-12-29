@@ -307,7 +307,7 @@ export function Milestones({ project, page = false }: { project: Project; page?:
   // On the project page the header sits inside the section, as on the Issues page, so both share one column, and `data-list` makes it
   // the Issues page's own, so the header stays in place from tab to tab (R05-11, lists.css).
   return <section className={page ? "milestones-page plan-page" : "panel"} data-list={page ? "table" : undefined} aria-labelledby="milestones-title">
-    {page && <ProjectHeader project={project} current="milestones" actions={manage && <button type="button" className="head-primary" onClick={create}>New milestone</button>} />}
+    {page && <ProjectHeader project={project} current="milestones" actions={manage && <button type="button" className="secondary head-primary" onClick={create}>New milestone</button>} />}
     {page && project.archivedAt && <ReadOnlyNote project={project} />}
     {action.dialog}
     {/* On the project's Milestones page the header names it: the heading stays for screen readers, one level under the project. */}

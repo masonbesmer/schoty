@@ -799,7 +799,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           }))} /></div>
         </ViewOptions>
       </>}
-      actions={editable && <button type="button" className="head-primary" {...tip("Create an issue", "C")} onClick={() => { setCreating(true); }}>New issue</button>}>
+      actions={editable && <button type="button" className="secondary head-primary" {...tip("Create an issue", "C")} onClick={() => { setCreating(true); }}>New issue</button>}>
       <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id}
         sort={route.sort ? { label: (sortKey ? sortLabel[sortKey] : fieldSorts.find(([value]) => value === route.sort)?.[1]) ?? "Custom field", clear: () => { show({ sort: undefined }); } } : undefined} />
       <Stays ready={!waiting || !stands}>{drawn && <span className="muted view-count">{/* Grouped by status, each group counts and loads its own; the page says how many there are (P07-013). */}

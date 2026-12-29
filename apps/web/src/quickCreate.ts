@@ -6,11 +6,12 @@ export const pasteLimit = 50;
 export const titleLimit = 500;
 
 /**
- * The titles in pasted text, one a line (ADR 0206): each line trimmed, empty lines dropped, a title cut at the longest the
- * server takes, at most `pasteLimit` of them; `left` counts the lines beyond that.
+ * The titles in pasted text, one a line (ADR 0206): each line trimmed and without a list marker ("- ", "* ", "• ", "1. ",
+ * "2) ", "[ ] ", "[x] ": Postel's law), empty lines dropped, a title cut at the longest the server takes, at most `pasteLimit`
+ * of them; `left` counts the lines beyond that. Quick create and the New issue dialog both read a pasted list with it.
  */
 export function pastedTitles(text: string): { titles: string[]; left: number } {
-  const lines = text.split(/\r\n|\r|\n/u).map((line) => line.trim()).filter(Boolean).map((line) => line.slice(0, titleLimit));
+  const lines = text.split(/\r\n|\r|\n/u).map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)]|\[[ x]\])\s+/iu, "").trim()).filter(Boolean).map((line) => line.slice(0, titleLimit));
   return { titles: lines.slice(0, pasteLimit), left: Math.max(0, lines.length - pasteLimit) };
 }
 
