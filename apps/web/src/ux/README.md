@@ -31,7 +31,7 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 - **Regions**: `Section` (below) or `.panel`; cards `--raised-bg` + `--line` + `--radius-md`. One section-header style: `Section`'s head.
 - **Notices**: `.notice.info|warning|error|success` get the tone's icon automatically; plain `.notice` stays neutral. An error at a field is `notice error at-field` (what `Form` draws) or `.field-error`, which now draws the same icon, tint and edge: never red ink alone.
 - **Current item**: `--current-ring` (compact items) or `--current-bar` (rows), never tint or weight alone. A change cue (`flashChanged`) is a 2px inset frame all round with a fading tint, so it never reads as "current".
-- **Connected structures** (Uniform connectedness), CSS only: `ul.ux-tree` (nested `ul`s get a guide line from parent to children: sub-issue trees, parent–child lists); `ol.ux-timeline` with a `<span className="ux-timeline-mark" data-tone="done|active|failed" />` first in each `li` (one line through the marks: activity, run stages, status history).
+- **Connected structures** (Uniform connectedness), CSS only: `ol.ux-timeline` with a `<span className="ux-timeline-mark" data-tone="done|active|failed" />` first in each `li` (one line through the marks: activity, run stages, status history).
 - **Busy buttons**: any `button[aria-busy="true"]` shows a spinner before its words at once (`Button busy` also swaps the label without changing width).
 
 ## 3. Components
@@ -87,8 +87,7 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 
 | Primitive | Import | Props | Laws |
 |---|---|---|---|
-| `Menu` + `useMenuButton` | `ux/Menu.tsx` (also re-exported by `IssueMenu.tsx`) | `label`, `at`, `trigger`, `onClose`, `className?`, `filter?` (`true`/placeholder/`false`). Over 7 items (counted through `MenuGroup`s and, once drawn, from the page) → filter field at the top, typing filters. The popup is `.menu`; its items are in `.menu-list[role=menu]`, and the filter field stands beside that list, not in it (a menu owns menu items only): style items with `.menu [role^=menuitem]` or `.menu-list > …`, never `.menu > …`. Items: `<button role="menuitem" tabIndex={-1}>`; checked = `menuitemradio`/`menuitemcheckbox` + `aria-checked`; recommended = `data-recommended`; danger last after `<div role="separator" />`. | Hick, Choice overload, Serial position, Jakob |
-| `MenuGroup` | `ux/Menu.tsx` | `label`, `children` — a headed group of items (5–9) | Chunking, Miller |
+| `Menu` + `useMenuButton` | `ux/Menu.tsx` (also re-exported by `IssueMenu.tsx`) | `label`, `at`, `trigger`, `onClose`, `className?`, `filter?` (`true`/placeholder/`false`). Over 7 items (counted through `role="group"` blocks and, once drawn, from the page) → filter field at the top, typing filters. The popup is `.menu`; its items are in `.menu-list[role=menu]`, and the filter field stands beside that list, not in it (a menu owns menu items only): style items with `.menu [role^=menuitem]` or `.menu-list > …`, never `.menu > …`. Items: `<button role="menuitem" tabIndex={-1}>`; checked = `menuitemradio`/`menuitemcheckbox` + `aria-checked`; recommended = `data-recommended`; danger last after `<div role="separator" />`. | Hick, Choice overload, Serial position, Jakob |
 | `MoreMenu` | `ux/Menu.tsx` | `label?` ("More actions"), `items: { label, run?, href?, danger?, disabled?, hint? }[]`, `className?`, `end?`. The overflow "…" for rare actions; danger items forced last. | Hick, Pareto |
 | `SelectPopup` | `SelectPopup.tsx` | as before + `recentKey?` (one prop: remembers picks under the key and lists them first under "Recent"), or `recent?: string[]` if the caller keeps them; `recommended?: string`; `query?` (the filter's starting text). Over 7 rows → filter field automatically. Current value checked. | Hick, Choice overload, Working memory |
 | `Picker` | `Picker.tsx` | as before + `recentKey?` (or `recent?`), `recommended?`. Always searchable, groups via `option.group`. | Choice overload, Postel |
@@ -112,9 +111,9 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 | `Alert` | `forms.tsx` | an action's failure where no field answers for it: `children` (what happened), `kept?` (what was kept), `code?` (adds the way on for `forbidden`, `rate_limited`, `version_conflict`… via `wayOn(code)`), `onRetry?`, `retryLabel?`, `busy?`. | Peak-end, Flow |
 | `Field`, `TokenField` | `forms.tsx` | `label`, `hint?`, `data-normalise?` | Proximity, Postel |
 | `parseDate(text, today)` | `ux/forgiving.ts` | ISO, compact, today/tomorrow/yesterday, weekdays, "next fri", next week/month, eow/eom, "+3d"/"in 2 weeks"/"2 days ago", 12/31, 31.12.2026, "Dec 31", "5th of jan" → `YYYY-MM-DD` or `undefined` | Postel |
-| `parseNumber`, `normaliseEmail`, `compactCode`, `digitsOnly`, `normaliseIssueKey`, `tidyText`, `groupChars` | `ux/forgiving.ts` | "1,234.5"; " Ann <A@X.org>"; "123 456"; "atl 12"→"ATL-12"; names; show codes as "ABCD EFGH" | Postel, Miller |
+| `parseNumber`, `parseTime`, `normaliseEmail`, `compactCode`, `digitsOnly`, `normaliseIssueKey`, `tidyText` | `ux/forgiving.ts` | "1,234.5"; "9am"/"0900"/"21.30"→"21:30"; " Ann <A@X.org>"; "123 456"; "atl 12"→"ATL-12"; names | Postel |
 | `fill.email()`, `.username()`, `.currentPassword()`, `.newPassword()`, `.oneTimeCode()`, `.name()`, `.thingName()`, `.url()`, `.token()`, `.search()` | `ux/remember.ts` | spread on an input: correct `type`, `autoComplete`, `inputMode`, spell-check | Parkinson |
-| `useLastUsed(key, fallback)`, `lastUsed(key)`, `rememberLastUsed(key, v)` | `ux/remember.ts` | prefill what was picked last (project, status, assignee, view). Keys `last:<area>:<field>`. | Parkinson |
+| `lastUsed(key)`, `rememberLastUsed(key, v)` | `ux/remember.ts` | prefill what was picked last (project, status, assignee, view). Keys `last:<area>:<field>`. | Parkinson |
 | `useRecent(key, max)`, `recentIds`, `withRecent` | `ux/remember.ts` | `[ids, add, clear]`: recent ids for `recent=` of pickers and palettes; `clear` forgets them ("Clear recent searches"). Keys `recent:<what>[:<scope>]`. | Choice overload, Working memory |
 
 ### Overlays and help
@@ -145,9 +144,8 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 - Three native selects still take their options from data: quick create's type (`QuickCreate.tsx`), a single-select custom
   field's value (`CustomFields.tsx`) and a plugin setting's `enum` (`StoredSelect` in `admin/Plugins.tsx`): make them
   `SearchSelect`s.
-- Native `title=` tooltips remain on `ViewList.tsx`'s unavailable menu items and on a few `pattern` inputs: move what they say
-  on screen or into `tip()` / `InfoTip`.
-- `ul.ux-tree`, `MenuGroup` and `useLastUsed` have no caller yet.
+- No native `title=` tooltips: put the words in the field's hint (`Form` reads it for its message) or in `tip()` / `InfoTip`.
+- Typed numbers held in state use `CountInput`, times of day `TimeField` (both `forms.tsx`); never `type="number"` or `type="time"`.
 - **One filled button per view** (Von Restorff, decided in wave 3): the shell's New issue is `.tinted` now, so each view must
   choose its own single fill: make every other in-page submit `.secondary` (a class-less `<button>` and a default `<Button>`
   are filled). The rule: the shell's New issue is `tinted`; each view's own primary (view-head New issue / New epic / New
@@ -158,10 +156,11 @@ CSS for the new parts is `src/css/ux.css` (imported once by `main.tsx`); the glo
 - Give `SelectPopup`/`Picker` callers a `recentKey`.
 - Page waits now draw an outline by default; pass `shape` where the words do not say it ("table" for a settings table, "form"
   for a form page) and `rows` to match the usual count.
-- Area CSS outside settings still spaces largely with raw `calc(n * var(--px))` values (board.css, lists.css, issue-view.css,
-  navigator.css, select-popup.css): move it onto `--gap-*` / `--space-*` when a surface is reworked.
+- Area CSS outside settings still spaces partly with raw 4px-grid `calc(n * var(--px))` values (board.css, lists.css,
+  issue-view.css, navigator.css, select-popup.css; values equal to a token step are already tokens): move the rest onto
+  `--gap-*` / `--space-*` when a surface is reworked, accepting the half-pixel shifts.
 - Use `announce(…, { undo })` instead of `ask()` for reversible actions where the server can restore (moves to the trash do,
   through `useUndoTrash` in `trash.ts`; reuse it, never a second restore helper). `App.tsx` renders the `Announcer` on every
   page, so Undo toasts work on `/account` and `/admin` too. What still asks: an owner deleting their own workspace, stepping
-  down one's own role, demoting another workspace member.
+  down one's own role, moving another member to guest or a demotion that revokes their invitations.
 - Toolbars and menus: most-used first, rare in `MoreMenu`, destructive last.

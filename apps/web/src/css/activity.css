@@ -1,6 +1,6 @@
 /* ADR 0086: the issue's Activity: header with the filter, the comment box on top, then entries newest first, each a
    round avatar, a name line and its content indented under the name. */
-.activity-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 40px; margin-block-end: 12px;
+.activity-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 40px; margin-block-end: 12px;
   border-block-end: 1px solid var(--divider); }
 .activity-head h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: var(--text-base); font-weight: 600; color: var(--ink); }
 .activity-head h2 .icon { color: var(--muted); }
@@ -11,7 +11,7 @@
 .activity-filter[aria-expanded="true"] { background: var(--pressed); color: var(--ink); }
 
 .composer { margin-block-end: 24px; }
-.composer fieldset { display: grid; gap: .5rem; }
+.composer fieldset { display: grid; gap: var(--space-2); }
 .composer-box { position: relative; min-height: 88px; border: 1px solid var(--control-line); border-radius: var(--radius-md); background: var(--panel); transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
 /* Typing in it lights the box as it does a text field. */
 .composer-box:has(.ProseMirror:focus) { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent); }

@@ -19,6 +19,7 @@ import { FormActions } from "../Dialog.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { slugify } from "../naming.ts";
 import { InfoTip } from "../Tip.tsx";
+import { MoreMenu } from "../ux/Menu.tsx";
 
 type Publication = components["schemas"]["Publication"];
 type PublicationField = components["schemas"]["PublicationField"];
@@ -121,37 +122,40 @@ export function Publications({ project }: { project: Project }) {
           {/* A published board is edited in place: its links stay the same (A10-14). */}
           {canPublish && <button id={`edit-publication-${item.id}`} className="secondary" disabled={action.busy} aria-expanded={editing === item.id}
             onClick={() => { setEditing(editing === item.id ? undefined : item.id); }}>Edit<span className="visually-hidden"> {item.name}</span></button>}
-          {canPublish && item.active && <button className="secondary" disabled={action.busy} onClick={() => {
-            ask({ title: `Rotate the link of ${item.name}?`, detail: item.slug ? `The current URL and the slug URL /p/s/${item.slug} stop working. You can set a slug again afterwards.` : "The current URL stops working.", action: "Rotate link" }, () => {
-              action.run(async () => {
-                const rotated = data(await api.POST("/workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token", { params: path(item) }));
-                setURL(rotated.url);
-                await refresh();
-              });
-            });
-          }}>Rotate link<span className="visually-hidden"> of {item.name}</span></button>}
-          {/* Revoking can be taken back, so it happens at once and the toast offers Undo (Tesler's law, Flow). */}
-          {(item.active || canPublish) && <button className={item.active ? "secondary danger" : "secondary"} disabled={action.busy} onClick={() => {
-            const active = !item.active;
-            action.run(async () => {
-              const changed = data(await api.PUT("/workspaces/{workspace}/projects/{project}/publications/{publication}", { params: path(item), body: input(item, active) }));
-              await refresh();
-              announce(active ? `${item.name} is shared again; its links work.` : `${item.name} is revoked: its links show nothing until it is reactivated.`, { undo: () => {
+          {/* The rarer actions wait behind "…" (Hick's law); Delete, which cannot be undone, comes last under a line. */}
+          <MoreMenu label={`More actions for ${item.name}`} items={[
+            ...canPublish && item.active ? [{ label: "Rotate link", run: () => {
+              ask({ title: `Rotate the link of ${item.name}?`, detail: item.slug ? `The current URL and the slug URL /p/s/${item.slug} stop working. You can set a slug again afterwards.` : "The current URL stops working.", action: "Rotate link" }, () => {
                 action.run(async () => {
-                  data(await api.PUT("/workspaces/{workspace}/projects/{project}/publications/{publication}", { params: path(changed), body: input(changed, !active) }));
+                  const rotated = data(await api.POST("/workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token", { params: path(item) }));
+                  setURL(rotated.url);
                   await refresh();
                 });
-              } });
-            });
-          }}>{item.active ? "Revoke" : "Reactivate"}<span className="visually-hidden"> {item.name}</span></button>}
-          <button className="quiet danger" disabled={action.busy} onClick={() => {
-            ask({ title: `Delete the public board ${item.name}?`, detail: "Its links stop working and it cannot be restored.", action: "Delete" }, () => {
-              action.run(async () => {
-                check(await api.DELETE("/workspaces/{workspace}/projects/{project}/publications/{publication}", { params: path(item) }));
-                await refresh();
               });
-            });
-          }}>Delete<span className="visually-hidden"> {item.name}</span></button>
+            } }] : [],
+            // Revoking can be taken back, so it happens at once and the toast offers Undo (Tesler's law, Flow).
+            ...item.active || canPublish ? [{ label: item.active ? "Revoke" : "Reactivate", disabled: action.busy, run: () => {
+              const active = !item.active;
+              action.run(async () => {
+                const changed = data(await api.PUT("/workspaces/{workspace}/projects/{project}/publications/{publication}", { params: path(item), body: input(item, active) }));
+                await refresh();
+                announce(active ? `${item.name} is shared again; its links work.` : `${item.name} is revoked: its links show nothing until it is reactivated.`, { undo: () => {
+                  action.run(async () => {
+                    data(await api.PUT("/workspaces/{workspace}/projects/{project}/publications/{publication}", { params: path(changed), body: input(changed, !active) }));
+                    await refresh();
+                  });
+                } });
+              });
+            } }] : [],
+            { label: "Delete…", danger: true, disabled: action.busy, run: () => {
+              ask({ title: `Delete the public board ${item.name}?`, detail: "Its links stop working and it cannot be restored.", action: "Delete" }, () => {
+                action.run(async () => {
+                  check(await api.DELETE("/workspaces/{workspace}/projects/{project}/publications/{publication}", { params: path(item) }));
+                  await refresh();
+                });
+              });
+            } },
+          ]} />
         </td>
       </tr>)}</tbody>
     </table></TableScroll>}

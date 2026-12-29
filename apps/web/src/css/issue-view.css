@@ -183,7 +183,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 
 /* The latest version, in a conflict: a page of its own height that scrolls inside the notice, in the page's colours, so
    the two choices under it stay in view (R03b-14). */
-.conflict-text { max-block-size: 40vh; overflow: auto; overscroll-behavior: contain; margin-block-start: .5rem; padding: .5rem .75rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.conflict-text { max-block-size: 40vh; overflow: auto; overscroll-behavior: contain; margin-block-start: var(--space-2); padding: var(--space-2) var(--space-3); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 
 /* A web address field: the link on one line, and Edit at the row's end (P13-007). */
 .issue-view .prop-link { display: flex; align-items: center; min-width: 0; min-height: calc(32 * var(--px)); padding-inline-start: calc(12 * var(--px) + 1px); font-size: var(--text-md); }
@@ -192,7 +192,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* In place of an issue that went away (R03b-29): one column of one width and one rhythm for the message, Restore, the
    other workspaces and the unsent texts. It takes focus when the issue disappears under the reader; the message is the
    focus mark, so the box draws no ring of its own. */
-.issue-gone { display: grid; gap: 1rem; max-inline-size: 40rem; }
+.issue-gone { display: grid; gap: var(--space-4); max-inline-size: 40rem; }
 .issue-gone > * { margin: 0; }
 .issue-gone:focus { outline: 0; }
 /* Drawn only while it has focus: a keyboard's way from the title to the panel beside it (P12-017). */
@@ -211,7 +211,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   border-radius: var(--radius-sm); }
 /* A relation tag: one box of icon, key, title and × (4px radius), shaded on hover. */
 @media (hover: hover) { .relation-list li:hover { background: var(--hover); } }
-.relation-list a { display: inline-flex; flex: 1; align-items: center; gap: .5rem; min-width: 0; min-height: calc(32 * var(--px));
+.relation-list a { display: inline-flex; flex: 1; align-items: center; gap: var(--space-2); min-width: 0; min-height: calc(32 * var(--px));
   font-size: var(--text-md); color: var(--ink); text-decoration: none; }
 .relation-list a .icon { flex: none; color: var(--muted); }
 .relation-list a:hover { text-decoration: none; }
@@ -417,7 +417,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-view .issue-aside .prop-group > .ux-section-head { min-block-size: var(--target); align-items: center; margin: 0; }
 .issue-view .issue-aside .prop-group > .ux-section-head h3 { margin: 0; font-size: var(--text-md); font-weight: 600; color: var(--ink); }
 .issue-view .issue-aside .prop-group + .prop-group, .issue-view .issue-aside .prop-group + .prop-more, .issue-view .issue-aside .prop-more + .prop-group { margin-block-start: var(--gap-field); }
-.issue-view .issue-aside > :first-child { margin-block-start: calc(14 * var(--px)); }
+.issue-view .issue-aside > :first-child { margin-block-start: var(--space-4); }
 .issue-view .issue-aside > .prop-more { padding-inline: calc(12 * var(--px)); }
 .issue-view .issue-aside .prop { grid-template-columns: calc(120 * var(--px)) minmax(0, 1fr); }
 .issue-view .issue-aside .relation-prop > .prop-label { flex-basis: calc(120 * var(--px)); }

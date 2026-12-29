@@ -161,19 +161,15 @@ board gains a header (its name, "Read only", "Published by").
 
 Each is listed under its law in `docs/ux-laws.md`.
 
-- **Native inputs** (Postel): three `type="number"` fields (a transition's approvals count in `admin/Workflows.tsx`, a dashboard
-  widget's row limit and days in `Dashboards.tsx`) and three `type="time"` fields (`admin/Recurrences.tsx`, `admin/Backups.tsx`,
-  `admin/Automations.tsx`).
 - **Data-driven native selects** (Choice overload): quick create's type, a single-select custom field's value and a plugin setting's
   `enum`; the other 45 or so native selects are fixed lists of 7 or fewer.
 - **Small targets** (Fitts): the editor's task-list checkbox is 24×24 with a mouse; the search field's own clear button cannot take a
   hit area.
-- **Native `title=` tooltips** (Paradox of the active user): on unavailable items of a view's menu (`ViewList.tsx`) and on a few
-  `pattern` inputs.
-- **Confirmations that stay** (Tesler): an owner deleting their own workspace, stepping down one's own role, demoting another
-  workspace member.
-- **Spacing** (Aesthetic-usability, Proximity): about as many raw spacing values as token uses remain in area CSS outside settings.
-- **Unused primitives**: `ul.ux-tree`, `MenuGroup` and `useLastUsed` have no caller yet.
+- **Confirmations that stay** (Tesler): an owner deleting their own workspace, stepping down one's own role, moving another
+  workspace member to guest or a demotion that revokes invitations they sent (other demotions happen at once with Undo).
+- **Spacing** (Aesthetic-usability, Proximity): values equal to a token step were swapped for it; raw values on a 4px grid remain in
+  area CSS outside settings (417 of 919 spacing declarations in `css/*.css`), and `styles.css` was not swept.
+- **Page forms off `FormActions`** (Jakob): some may still put the action before Cancel.
 
 ## Not done because the server lacks it
 

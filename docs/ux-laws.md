@@ -35,9 +35,12 @@ People see an attractive design as more usable and forgive small problems in it,
   (`SuccessState`, `ErrorState`), `ux/Notice.tsx`; `loading.tsx` (`PageLoading` and `Loading` draw an outline by default).
 - **Tested.** `tokens.test.ts` (contrast of every text token on every surface and notice tint, both themes, every accent); the existing
   visual specs (`visual`, `qa5-visual`) for board, issue view and sign-in.
-- **Known limits.** Area CSS still mixes two spacing rhythms: at e252242 about 765 margin, padding and gap declarations in
-  `styles.css` and `css/*.css` use raw values (mostly `calc(n * var(--px))` on a 4px grid, heaviest in `css/board.css`, `css/lists.css`,
-  `css/issue-view.css`), against about 760 uses of `--space-*` and `--gap-*` (the settings CSS, `css/settings.css`, is on the token scale). The epic bar (`ProjectViews.tsx`, `.epic-bar`) and the
+- **Known limits.** Area CSS still mixes two spacing rhythms. In `css/*.css` outside `settings.css` and `ux.css`, every margin, padding
+  and gap value that equals a `--space-*` step exactly (in rem, or `calc(n * var(--px))` with n = 3.5, 7, 10.5, 14, 17.5, 21, 28, 35 or
+  42) was swapped for the token without changing any computed value (206 values): of 919 such declarations, 417 still hold a raw length
+  (571 before) and 275 use a token (98 before). What is left is mostly on a 4px grid (`calc(4 * var(--px))`, `calc(8 * var(--px))`,
+  `calc(12 * var(--px))`, `calc(16 * var(--px))`), between the token steps of 3.5px, so moving it changes the look; px values and
+  negative margins were left alone. `styles.css` was not part of that pass. The epic bar (`ProjectViews.tsx`, `.epic-bar`) and the
   milestone bar (`Milestones.tsx`, `.milestone-track`, which shows canceled issues and a marker at today) keep drawings of their own
   beside `Progress`.
 
@@ -93,8 +96,9 @@ The time to decide grows with the number and complexity of choices.
   properties come in labelled groups and the rare ones are folded behind a count", "the New issue dialog shows the essentials first",
   "typing / in the description lists the blocks in groups"; laws-views "rare bulk changes are folded", "a milestone row keeps Edit and
   Delete in its menu"; laws-feeds "a new dashboard starts from the recommended set".
-- **Known limits.** Some settings rows still show several actions side by side, for example a public board's Edit, Rotate link, Revoke and
-  Delete (`admin/Publications.tsx`). `MenuGroup` (`ux/Menu.tsx`) has no caller yet: the editor's grouped "/" menu draws its own groups.
+- **Known limits.** Other settings rows may still show two or three actions side by side; a public board's row keeps Edit in view and
+  puts Rotate link, Revoke or Reactivate and Delete… (last, under a line) in its "…" menu (`admin/Publications.tsx`). The editor's
+  grouped "/" menu draws its own groups (the unused `MenuGroup` was removed).
 
 ### 5. Jakob's law
 People expect a product to work like the others they already use.
@@ -120,10 +124,9 @@ Working memory holds about 7 (±2) items; chunk content, and do not use the numb
   (`CHUNK` in `Personal.tsx`); dashboard list widgets default to 7 rows (`Dashboards.tsx`); a project's settings in four groups of at most
   five parts (`admin/Projects.tsx`); secrets, tokens and keys shown once in groups of four that copy without spaces, the kind prefix kept
   whole (`Secret` and `secretGroups` in `admin/common.tsx`, used by `Tokens.tsx`, `Account.tsx`, `admin/GitHub.tsx` and `TokenNotice`
-  for invitation and reset tokens); menus filter past 7 items (`ux/Menu.tsx`). `groupChars` (`ux/forgiving.ts`) does the same for text but has no
-  caller outside its tests now.
+  for invitation and reset tokens); menus filter past 7 items (`ux/Menu.tsx`).
 - **Tested.** laws-settings "settings: groups of at most seven", "API tokens: … the secret is shown once in groups that copy whole";
-  laws-shell navigator test; laws-feeds My work test; `ux/forgiving.test.ts` "tidies names and groups long codes"; `admin/common.test.ts`
+  laws-shell navigator test; laws-feeds My work test; `admin/common.test.ts`
   (`secretGroups`); laws-settings "project settings: one group of parts at a time …".
 
 ### 7. Paradox of the active user
@@ -137,10 +140,10 @@ People start using a product at once and do not read manuals; help must be in co
   the server operator" (`admin/AI.tsx`, `admin/Plugins.tsx`, `admin/Publications.tsx`), not in the page's own words.
 - **Tested.** laws-shell "shortcuts are learnt in context", "an empty workspace shows the way to a first issue", "a search that finds
   nothing, or is too long, still has a way on"; laws-settings "settings: … a filter that opens the first match".
-- **Known limits.** A few small lists still say only "No … yet." (a recurring issue's occurrences in `admin/Recurrences.tsx`). Native
-  `title=` tooltips remain on `ViewList.tsx`'s unavailable menu items (why an item is unavailable, seen only on hover) and on a few
-  `pattern` inputs, where `Form` also uses the title as the message at the field (workspace and project slugs and keys, a public board's
-  slug, a recurrence's days of the month, a type key in `admin/Config.tsx`).
+- **Known limits.** A few small lists still say only "No … yet." (a recurring issue's occurrences in `admin/Recurrences.tsx`). Why a
+  view menu's item is unavailable (`ViewList.tsx`) is a `tip()` bubble, so it is still seen only on hover or focus. The `pattern` inputs
+  (workspace, import and project slugs, project keys, a public board's slug, a recurrence's days of the month, a type key) say their form
+  in the hint under the field, which `Form` reads for its message; none carries `title=`.
 
 ### 8. Pareto principle
 About 80% of the effect comes from 20% of the causes; put effort where most people benefit.
@@ -160,7 +163,7 @@ A task swells to fill the time it is given; autofill and remembered values short
   `QuickCreate.tsx` (last type per project); a board column's composer creates in that column's status (`Board.tsx`).
 - **Tested.** laws-views "a column's + adds a card in that column, title only, and stays open for the next"; laws-issue "Create another
   keeps it open for the next"; laws-settings "sign-in: … filled in by the browser"; laws-shell "it marks a kept draft".
-- **Known limits.** The `useLastUsed` hook itself has no caller yet; New issue uses `lastUsed`/`rememberLastUsed` directly.
+- **Known limits.** None found in the code (the unused `useLastUsed` hook was removed; callers use `lastUsed`/`rememberLastUsed`).
 
 ### 10. Postel's law
 Be liberal in what you accept and conservative in what you send.
@@ -175,16 +178,17 @@ Be liberal in what you accept and conservative in what you send.
   `admin/repositoryName.ts`, `gitRef.ts` (a pasted URL reduced to what is needed). Settings: typed dates in the recurrence's Starts
   (`data-normalise="date"`) and the automation schedule's Starting (`parseDate`, `admin/Automations.tsx`), typed dates and times in the
   audit log's From and Before and in date-time field bounds (`zonedInput` in `admin/zoned.ts`: "2026-12-31 17:00", "12/31 5:30 pm",
-  "yesterday"); number fields are text fields with `data-normalise="number"` ("1,234" is read); slugs and keys are tidied when the field
+  "yesterday"); number fields are text fields with `data-normalise="number"` ("1,234" is read), and those held in state use `CountInput`
+  (`forms.tsx`: a transition's approvals, a dashboard widget's row limit and days); times of day are `TimeField` (`forms.tsx`, `parseTime`
+  in `ux/forgiving.ts`: "9", "9am", "0900", "21.30", saying "Read as 21:30.") in a recurrence's Time, the backup schedule's Time (UTC) and
+  an automation schedule's At; slugs and keys are tidied when the field
   is left (workspace, project, import and public-board slugs, project keys and type keys: `slugify`, `typeKeyOf` or upper-casing, on blur).
 - **Tested.** `ux/forgiving.test.ts`; `forms.dom.test.tsx` "turns the browser's own check off and refuses at the field … keeping what
   was typed"; `ux/global.test.tsx` "forms check themselves, forgiving first"; `typedDate.test.ts`; `csv.test.ts`; `search.test.ts`;
   `admin/repositoryName.test.ts`; `gitRef.test.ts`; `admin/zoned.test.ts`; laws-issue "a due date is typed in words"; laws-views "a due
   date is typed in words", "a semicolon file with US dates imports"; laws-shell "the search box opens an issue key typed any way".
-- **Known limits.** Three number fields are still `type="number"`, so "1,234" is not read there: a transition's "Approvals needed from
-  others" (`admin/Workflows.tsx`) and a dashboard widget's row limit and days (`Dashboards.tsx`). Times of day are still the browser's
-  `type="time"` input: a recurrence's Time (`admin/Recurrences.tsx`), the backup schedule's Time (UTC) (`admin/Backups.tsx`) and an
-  automation schedule's At (`admin/Automations.tsx`).
+- **Known limits.** No `type="number"` or `type="time"` field is left in `apps/web/src`. Two time parsers exist: `parseTime` in
+  `ux/forgiving.ts` (fields) and the stricter one in `typedDate.ts` (inside a typed date and time, where "2027" must not read as 20:27).
 
 ### 11. Tesler's law
 Every system has complexity that cannot be removed; the system, not the user, should carry it.
@@ -195,7 +199,8 @@ Every system has complexity that cannot be removed; the system, not the user, sh
   `Transitions.tsx` (status changes); `CreateIssue.tsx` (Undo moves a just-created issue to the trash); `IssueLinks.tsx` (relation
   removal); `GitLinks.tsx` (unlink); `Personal.tsx` (mark read or unread); `AgentRuns.tsx` (approving an issue); `Dashboards.tsx`
   (removing a widget); `BoardSettings.tsx` (removing a column before saving). Settings: archiving or deleting a project and changing
-  another person's project role (`admin/Projects.tsx`), an instance administrator deleting a workspace (`Workspaces.tsx`), turning a
+  another person's project role (`admin/Projects.tsx`), demoting another workspace member when nothing else is lost
+  (`admin/Access.tsx`), an instance administrator deleting a workspace (`Workspaces.tsx`), turning a
   custom field off (`admin/Config.tsx`), turning open transitions on or off (`admin/Workflows.tsx`), revoking or reactivating a public
   board (`admin/Publications.tsx`), binding an issue type to another workflow (`admin/ProjectTypes.tsx`; it asks first only when the type leaves
   the built-in default, which cannot be taken back) and no longer requiring
@@ -208,7 +213,8 @@ Every system has complexity that cannot be removed; the system, not the user, sh
 - **Known limits.** Only an issue with sub-issues still asks before the trash (a restore would not reattach them). What the person doing
   it could not undo still asks: an owner deleting their own workspace (only an instance administrator can restore it, `Workspaces.tsx`),
   stepping down one's own workspace role (`admin/Access.tsx`) or one's own project role or access (`admin/Projects.tsx`). Demoting another
-  workspace member also still asks, since a move to guest drops their manager and contributor grants (`admin/Access.tsx`).
+  workspace member happens at once with Undo (sets the role back), except a move to guest (it drops their manager and contributor
+  grants) or a demotion that revokes invitations they sent: neither comes back with the role, so those still ask (`admin/Access.tsx`).
   Administrative actions without a restore endpoint keep a confirmation (server).
 
 ### 12. Occam's razor
@@ -337,8 +343,8 @@ Elements inside one bounded area are seen as a group.
   `Toolbar`; every part of a settings or account page is a framed card (`.panel` inside `.settings-content` and `.account-page`,
   `css/settings.css`; a part inside a part stays plain, so frames never nest).
 - **Tested.** laws-issue properties test.
-- **Known limits.** Outside settings and account, `.panel` is still only a top divider (`styles.css`), for example Dashboards' new
-  dashboard form (`Dashboards.tsx`) and the first-run panel (`NoProjects.tsx`).
+- **Known limits.** Dashboards' new-dashboard form is a bordered `Section` and the first-run panel (`NoProjects.tsx`) has its own frame
+  (`.first-run`); `.panel` (`styles.css`) is still only a top divider where other pages use it.
 
 ### 23. Law of proximity
 Things near each other are seen as related.
@@ -346,8 +352,8 @@ Things near each other are seen as related.
   hug their field.
 - **Where.** Tokens; `Field`, `FieldGroup`, `Form` errors at the field (`forms.tsx`); `css/ux.css`.
 - **Tested.** `tokens.test.ts` "spacing encodes relation".
-- **Known limits.** As under the aesthetic-usability effect: much area CSS outside settings still spaces with raw values rather than the
-  ladder.
+- **Known limits.** As under the aesthetic-usability effect: area CSS outside settings still spaces partly with raw values on a 4px grid
+  rather than the ladder.
 
 ### 24. Law of Prägnanz
 People read ambiguous or complex images in their simplest form.
@@ -374,8 +380,8 @@ Elements joined by a line, colour or frame are seen as more related.
   their parent in lists while no sort is chosen (`IssueRows.tsx`, `lists.ts`, `css/lists.css` `[data-depth]`); the `Steps` line;
   segmented controls sharing one frame.
 - **Tested.** laws-views "a sub-issue stands under its parent"; laws-feeds "a run at work shows its stages … joined in order".
-- **Known limits.** The `ul.ux-tree` class (`css/ux.css`) still has no user in the code; the sub-issue list borrows its guide-line look in
-  `css/subissues.css` but shows direct children only, flat.
+- **Known limits.** The sub-issue list draws a guide line (`css/subissues.css`) but shows direct children only, flat; the unused
+  `ul.ux-tree` class was removed.
 
 ## Cognitive effects on memory and attention
 
