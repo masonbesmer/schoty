@@ -1,18 +1,21 @@
 import { BlockedIcon, StatusIcon, type StatusCategory } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { flashChanged } from "./ux/changed.ts";
 import { statusFill } from "./Badges.tsx";
 import { newer } from "./conflict.ts";
+import { cueChange } from "./issueSave.ts";
 import { focusAfter, nextRow, type Target } from "./focus.ts";
 import { Alert, Form, FormError, useAction } from "./forms.tsx";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
 import { byCategory, categoryRank, useKey, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type WorkflowStatus } from "./issues.ts";
 import { Chip } from "./PropertyChip.tsx";
-import { marked } from "./Popover.tsx";
+import { marked, Popover } from "./Popover.tsx";
+import { tip } from "./tooltip.ts";
+import { Button } from "./ux/Button.tsx";
 import { SelectPopup, type SelectItem } from "./SelectPopup.tsx";
 import { blockedMessage, fieldsToFill, needsFields, unmetNote } from "./rules.ts";
 import { Loading } from "./loading.tsx";
@@ -159,27 +162,48 @@ export function useMoveFeedback(issue: Issue) {
  * acknowledge, fields to fill) opens the status list instead, where it is asked for; nothing shows when no step is ahead.
  */
 export function NextStep({ issue }: { issue: Issue }) {
+  const id = useId();
+  // The button the status list opens under (Button takes no ref: it is found by its id once drawn).
+  const anchor = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { anchor.current = document.getElementById(`${id}-step`); });
   const transitions = useTransitions(issue);
   const current = workflowStatus(useProjectTypes(issue.projectId).data, issue);
   const move = useMove(issue);
   const said = useMoveFeedback(issue);
   const refresh = useRefresh();
   const [busy, setBusy] = useState(false);
+  // Each opening of the status list starts fresh (no box ticked, no field half filled from the last time).
+  const [round, setRound] = useState(0);
   if (!transitions.data || !current) return null;
   const step = recommendedStep(statusSteps(transitions.data, issue.status), current.category);
   const way = step?.move;
   if (!step || !way) return null;
   const asks = Boolean(step.fields) || waitsForBox(way, transitions.data.warnings.includes("blocked"), false);
-  return <button type="button" className="primary next-step" aria-busy={busy || undefined} aria-disabled={busy || undefined}
-    data-tooltip={asks ? `Choose how to move to ${step.status.name}` : `The recommended next step for ${issue.key}`}
-    onClick={() => {
-      if (busy) return;
-      if (asks) { document.querySelector<HTMLElement>('.issue-view .issue-aside [data-prop="Status"]')?.click(); return; }
-      setBusy(true);
-      move(way, false).then(async (moved) => { said(moved, step.status); await refresh(); },
-        (error: unknown) => { announce(`${issue.key} was not moved to ${step.status.name}. ${message(error)}`, { failure: true }); })
-        .finally(() => { setBusy(false); });
-    }}>{busy ? "Moving…" : `Move to ${step.status.name}`}</button>;
+  const pop = `${id}-pop`;
+  // By id: `close` runs during render of the popup, where refs are not read.
+  const close = () => { document.getElementById(`${id}-step`)?.focus(); document.getElementById(pop)?.hidePopover(); };
+  // Busy, it keeps its width and says so at once (Doherty); a step that asks for something first (open blockers, fields) opens
+  // the status list under this very button, whether or not the properties panel is shown, so a press always does something
+  // visible (Fitts, flow).
+  return <>
+    <Button id={`${id}-step`} className="next-step" busy={busy} busyLabel="Moving…" popoverTarget={asks ? pop : undefined}
+      aria-haspopup={asks ? "dialog" : undefined} {...tip(asks ? `Choose how to move to ${step.status.name}` : `The recommended next step for ${issue.key}`)}
+      onClick={() => {
+        if (asks) { setRound(round + 1); return; }
+        setBusy(true);
+        move(way, false).then(async (moved) => { said(moved, step.status); await refresh(); },
+          (error: unknown) => { announce(`${issue.key} was not moved to ${step.status.name}. ${message(error)}`, { failure: true }); })
+          .finally(() => { setBusy(false); });
+      }}>{`Move to ${step.status.name}`}</Button>
+    {asks && <Popover id={pop} anchor={anchor} label={`Status: ${issue.key}`} className="select-pop" placement={{ gap: 8, align: "end" }}>
+      <Fragment key={round}><StatusChoices issue={issue} onClose={close} onPick={async (run, to) => {
+        const moved = await run();
+        close();
+        said(moved, to);
+        await refresh();
+      }} /></Fragment>
+    </Popover>}
+  </>;
 }
 
 /** `first`: the popover holding it opens on it, as the changes under it wait for it. */
@@ -273,7 +297,7 @@ export function StatusProperty({ issue, editable, onChanged }: { issue: Issue; e
     if (seen.current === issue.status) return;
     seen.current = issue.status;
     const mine = movedHere.delete(`${issue.id}:${issue.status}`);
-    if (!moving && !mine) flashChanged(row.current, `${issue.key} is now ${name}.`);
+    if (!moving && !mine) cueChange(row.current, `${issue.key} is now ${name}.`);
   }, [issue.status, issue.key, issue.id, moving, name]);
   if (!editable) return <div className="prop status-static" ref={row}><span className="prop-label">Status</span><span className="prop-static">
     <span className={`lozenge ${tone ?? ""}`} style={fill}>{icon}<span id={`${id}-value`}>{name}</span></span></span></div>;

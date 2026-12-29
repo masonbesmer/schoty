@@ -23,9 +23,10 @@ import { SelectPopup } from "./SelectPopup.tsx";
 import "./css/new-issue.css";
 import { formatDay } from "./time.ts";
 import { Loading } from "./loading.tsx";
-import { cut } from "./tooltip.ts";
+import { cut, tip } from "./tooltip.ts";
 import { pastedTitles } from "./quickCreate.ts";
-import { lastUsed, rememberLastUsed } from "./ux/remember.ts";
+import { lastUsed, recentIds, rememberLastUsed } from "./ux/remember.ts";
+import { Button } from "./ux/Button.tsx";
 import { Notice } from "./ux/Notice.tsx";
 
 
@@ -169,7 +170,7 @@ export function CreateIssue({ project: fixed, parent, type, title, returnFocus, 
 function Head({ children, onClose }: { children: ReactNode; onClose: () => void }) {
   return <header className="new-issue-head">
     <div className="new-issue-crumbs">{children}</div>
-    <button type="button" className="new-issue-close" aria-label="Close" title="Close" onClick={onClose}><CloseIcon /></button>
+    <button type="button" className="quiet new-issue-close" aria-label="Close" {...tip("Close", "Esc")} onClick={onClose}><CloseIcon /></button>
   </header>;
 }
 
@@ -322,9 +323,12 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
   const hasFields = (config?.fields.length ?? 0) > 0;
   const fieldsWanted = missingRequired(config, fields).length > 0 || Object.values(fields).some((value) => value !== null) || missing !== undefined;
   const opened = more === "open";
+  // A milestone picked lately here that is still open: the chip stands with the essentials, as the next issue often goes there too (Parkinson, choice overload).
+  const milestoneKey = `recent:milestones:${project.id}`;
+  const recentMilestone = recentIds(milestoneKey).some((id) => id !== "" && milestones.some((item) => item.id === id));
   // Each rare property shows when More is open or when it holds a value (or must be filled); the button counts the rest.
   const show = {
-    milestone: milestones.length > 0 && (opened || milestone !== ""),
+    milestone: milestones.length > 0 && (opened || milestone !== "" || recentMilestone),
     start: opened || startDate !== "" || template?.startOffsetDays !== undefined,
     parent: Boolean(parent) || opened || parentRef !== undefined,
     fields: hasFields && (opened || fieldsWanted),
@@ -345,7 +349,7 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
     <Head onClose={onClose}>
       {projectChip}
       {templates && templates.length > 0 && <Chip label="Template" small text={template?.name ?? ""} placeholder="No template" icon={<TemplateIcon />}
-        popup={(close) => <SelectPopup label="Template" search="Search…" items={templateItems} selected={[templateId]} onPick={(value) => {
+        popup={(close) => <SelectPopup label="Template" search="Search…" items={templateItems} selected={[templateId]} recentKey={`recent:templates:${project.id}`} onPick={(value) => {
           const next = templates.find((item) => item.id === value);
           // Its people, labels, dates and fields show as chips and can be changed before creating (A04-5).
           setTemplateId(value);
@@ -379,7 +383,8 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
         </Suspense>
       </div>
       {/* A pasted list (Postel): the text went into the title as usual, and the dialog offers to make one issue per line. */}
-      {list.length > 0 && <Notice tone="info" className="new-issue-list" title={`You pasted ${String(list.length)} lines`} onDismiss={() => { setList([]); }}
+      {/* One way to decline (Occam): "Keep as one title", no × beside it that did the same. */}
+      {list.length > 0 && <Notice tone="info" className="new-issue-list" title={`You pasted ${String(list.length)} lines`}
         action={<><button type="button" className="secondary" onClick={() => { setList([]); }}>Keep as one title</button>
           <button type="button" className="secondary" disabled={action.busy} onClick={() => { submit(list); }}>{`Create ${String(list.length)} issues`}</button></>}>
         <p>Create one issue per line, each with the properties chosen below{staged.length > 0 ? " (the files are attached only to a single issue)" : ""}?</p>
@@ -391,13 +396,13 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
         popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems} selected={[priority]}
           onPick={(value) => { choose({ priority: value as Issue["priority"] }); close(); }} />} />
       <Chip label="Assignees" text={names(assignees, people)} placeholder="Assignee" icon={<PersonIcon />}
-        popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={assignees} empty="No people"
+        popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={assignees} empty="No people" recentKey={`recent:people:${project.id}`}
           onPick={(value) => { choose({ assigneeIds: toggle(assignees, value) }); }} />} />
       <Chip label="Labels" text={names(labelIds, labels)} placeholder="Labels" icon={<TagIcon />}
-        popup={() => <SelectPopup label="Labels" search="Search…" multi items={labelItems} selected={labelIds} empty="No labels"
+        popup={() => <SelectPopup label="Labels" search="Search…" multi items={labelItems} selected={labelIds} empty="No labels" recentKey={`recent:labels:${project.id}`}
           onPick={(value) => { choose({ labelIds: toggle(labelIds, value) }); }} />} />
       {show.milestone && <Chip label="Milestone" text={milestones.find((item) => item.id === milestone)?.name ?? ""} placeholder="Milestone" icon={<NavIcon name="milestones" />}
-        popup={(close) => <SelectPopup label="Milestone" search="Search…" items={milestoneItems} selected={[milestone]} onPick={(value) => { setMilestone(value); close(); }} />} />}
+        popup={(close) => <SelectPopup label="Milestone" search="Search…" items={milestoneItems} selected={[milestone]} recentKey={milestoneKey} onPick={(value) => { setMilestone(value); close(); }} />} />}
       {/* A template's start date is shown, and can be taken off, where it sets one (P11-002); else it waits behind More. */}
       {show.start && <Chip label="Start date" over placeholder="Start date" icon={<CalendarIcon />}
         text={startDate ? `Starts ${formatDay(startDate)}` : ""}
@@ -420,7 +425,7 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
     <Alert>{missing?.text ?? action.error}</Alert>
     <footer className="new-issue-foot">
       <div className="new-issue-files">
-        <button type="button" className="new-issue-attach" aria-label="Attach files" title="Attach files" disabled={action.busy} onClick={() => { files.current?.click(); }}><PaperclipIcon /></button>
+        <button type="button" className="quiet new-issue-attach" aria-label="Attach files" {...tip("Attach files")} disabled={action.busy} onClick={() => { files.current?.click(); }}><PaperclipIcon /></button>
         <input ref={files} type="file" multiple hidden onChange={(event) => {
           const chosen = [...(event.currentTarget.files ?? [])];
           event.currentTarget.value = "";
@@ -428,7 +433,7 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
         }} />
         {staged.length > 0 && <ul aria-label="Files to attach">{staged.map((file, at) => <li key={`${file.name}-${String(at)}`}>
           <span {...cut(file.name)}>{file.name}</span>
-          <button type="button" aria-label={`Remove ${file.name}`} title="Remove" onClick={() => { setStaged(staged.filter((_, index) => index !== at)); }}><CloseIcon /></button>
+          <button type="button" className="quiet" aria-label={`Remove ${file.name}`} {...tip("Remove")} onClick={() => { setStaged(staged.filter((_, index) => index !== at)); }}><CloseIcon /></button>
         </li>)}</ul>}
       </div>
       {/* Stay for the next issue (Jakob: as other trackers' "Create more"); remembered on this device. */}
@@ -437,8 +442,9 @@ function IssueForm({ project, parent, type, draft, update, own, setOwn, staged, 
       {/* The shortcut, shown where there is a keyboard; the button names it to assistive tech (aria-keyshortcuts). */}
       <kbd className="new-issue-shortcut" aria-hidden="true">{shortcut}</kbd>
       <button type="button" className="secondary new-issue-cancel" onClick={onClose}>Cancel</button>
-      <button type="submit" className="new-issue-create" disabled={!ready || action.busy} aria-busy={action.busy || undefined} aria-keyshortcuts="Control+Enter Meta+Enter"
-        data-tooltip={shortcut}>{action.busy ? "Creating…" : "Create issue"}</button>
+      {/* Busy, it says so at once in its own width, so neither it nor the shortcut beside it moves (Doherty, R12-4). */}
+      <Button type="submit" className="new-issue-create" disabled={!ready} busy={action.busy} busyLabel="Creating…" aria-keyshortcuts="Control+Enter Meta+Enter"
+        {...tip("Create issue", shortcut)}>Create issue</Button>
     </footer>
   </form>;
 }

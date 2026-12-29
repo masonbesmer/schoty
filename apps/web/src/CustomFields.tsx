@@ -5,9 +5,73 @@ import { useAssignable, usePeople, useUnnamed, type ProjectIssueType } from "./i
 import { Picker } from "./Picker.tsx";
 import { decimalProblem } from "./fieldErrors.ts";
 import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.ts";
+import { useId, useState, type ReactNode } from "react";
+import { dateAfter } from "./dates.ts";
+import { parseDate, parseNumber } from "./ux/forgiving.ts";
+import { parseDateTime } from "./typedDate.ts";
+
+/**
+ * A date (or, with `time`, a date and time) typed in words or numbers (Laws of UX: Postel's law) instead of the browser's date
+ * control: "2027-03-01", "12/31", "tomorrow", "fri", "+3d", and for a time "tomorrow 9:00" or "fri 3pm". The line under it
+ * says which day it reads before anything is taken; leaving the field or Enter takes it, and what cannot be read stays as typed,
+ * said at the field, with the value before it kept. `value` is "YYYY-MM-DD" (or "YYYY-MM-DDTHH:MM" in the display time zone).
+ */
+function TypedDay({ label, value, time = false, required, min, max, invalid, onChange }: {
+  label: ReactNode; value: string; time?: boolean; required: boolean; min?: string | undefined; max?: string | undefined; invalid: boolean;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const shown = time ? value.replace("T", " ") : value;
+  const [typed, setTyped] = useState(shown);
+  // A value set from elsewhere (a template, Discard) replaces what is shown.
+  const [from, setFrom] = useState(shown);
+  if (shown !== from) { setFrom(shown); setTyped(shown); }
+  const today = dateAfter(0);
+  const read = typed.trim() ? time ? parseDateTime(typed, today) : parseDate(typed, today) : "";
+  const outside = read && ((min && read < min) || (max && read > max));
+  const name = (day: string) => time ? `${formatDay(day.slice(0, 10))}, ${day.slice(11)}` : formatDay(day);
+  const bounds = [min && `no earlier than ${name(min)}`, max && `no later than ${name(max)}`].filter(Boolean).join(", ");
+  const line = read === undefined ? `Could not read that. Try ${time ? "2027-03-01 14:30, tomorrow 9:00 or fri 3pm" : "2027-03-01, 12/31, tomorrow, fri or +3d"}; nothing was changed.`
+    : outside ? `${name(read)} is outside what this field takes: ${bounds}.` : read && read !== value ? `Reads as ${name(read)}.` : bounds ? `A date ${bounds}.` : "";
+  const take = () => {
+    if (read === undefined || outside) return;
+    onChange(read);
+    setTyped(read ? time ? read.replace("T", " ") : read : "");
+  };
+  return <label className="field typed-date">{label}
+    <input type="text" inputMode="text" autoComplete="off" spellCheck={false} required={required} value={typed} aria-describedby={line ? `${id}-hint` : undefined}
+      aria-invalid={invalid || read === undefined || Boolean(outside) || undefined} placeholder={time ? "Type a date and time…" : "Type a date…"}
+      onChange={(event) => { setTyped(event.target.value); }} onBlur={take}
+      onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); take(); } }} />
+    {line && <span id={`${id}-hint`} className={read === undefined || outside ? "hint refused" : "hint"} role="status">{line}</span>}
+  </label>;
+}
+
+/**
+ * A whole number typed as people write it (Postel's law): "1,000", "1 000", " 12 " are read as the number; the browser's
+ * number control is not used, so nothing typed is refused before it is read. What is no whole number is kept as typed and
+ * refused, with what the field takes, when the values are saved (`refusedValues`).
+ */
+function TypedInteger({ label, value, required, invalid, onChange }: {
+  label: ReactNode; value: number | undefined; required: boolean; invalid: boolean; onChange: (value: FieldValue | null) => void;
+}) {
+  const shown = value === undefined || Number.isNaN(value) ? "" : String(value);
+  const [typed, setTyped] = useState(shown);
+  // A value set from elsewhere (a template, Discard) replaces what is shown; this field's own reading of the text does not.
+  const [seen, setSeen] = useState(value);
+  const [mine, setMine] = useState(value);
+  if (!Object.is(value, seen)) { setSeen(value); if (!Object.is(value, mine)) setTyped(shown); }
+  return <label className="field">{label}<input type="text" inputMode="numeric" autoComplete="off" required={required} aria-invalid={invalid || undefined} value={typed}
+    onChange={(event) => {
+      const raw = event.target.value;
+      setTyped(raw);
+      const next = raw.trim() ? parseNumber(raw) ?? Number.NaN : undefined;
+      setMine(next);
+      onChange(next === undefined ? null : { integer: next });
+    }} /></label>;
+}
 
 type FieldValue = components["schemas"]["FieldValue"];
-const maxSafe = Number.MAX_SAFE_INTEGER;
 type Definition = components["schemas"]["FieldDefinition"];
 export type FieldValues = Record<string, FieldValue | null>;
 
@@ -19,7 +83,7 @@ export const fieldChanges = (values: FieldValues) =>
 export function fieldText(field: Definition, value: FieldValue | null | undefined, people: { id: string; label: string }[], nameless = "Unknown") {
   if (!value) return "";
   if (value.text !== undefined) return value.text;
-  if (value.integer !== undefined) return String(value.integer);
+  if (value.integer !== undefined) return Number.isNaN(value.integer) ? "Not a whole number" : String(value.integer);
   if (value.decimal !== undefined) return value.decimal;
   if (value.date !== undefined) return formatDay(value.date);
   if (value.dateTime !== undefined) return formatDateTime(value.dateTime);
@@ -92,9 +156,8 @@ export function FieldInput({ field, value, required, onChange, people, named, na
       return <label className="field">{label}<textarea {...bad} rows={3} required={required} maxLength={maxLength}
         value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} /></label>;
     case "integer":
-      // Without bounds of its own the field still takes only safe integers, which the server can read (A07-8).
-      return <label className="field">{label}<input {...bad} type="number" step={1} required={required} min={minimum ?? -maxSafe} max={maximum ?? maxSafe}
-        value={value?.integer ?? ""} onChange={(event) => { onChange(event.target.value ? { integer: Number(event.target.value) } : null); }} /></label>;
+      // Without bounds of its own the field still takes only safe integers, which the server can read (A07-8): `refusedValues`.
+      return <TypedInteger label={label} value={value?.integer} required={required} invalid={invalid} onChange={onChange} />;
     case "decimal":
       return <label className="field">{label}<input {...bad} inputMode="decimal" required={required}
         value={value?.decimal ?? ""} onChange={(event) => {
@@ -106,14 +169,12 @@ export function FieldInput({ field, value, required, onChange, people, named, na
           if (tidy !== event.target.value) { event.target.setCustomValidity(decimalProblem(name, tidy, minimum, maximum)); text("decimal")(tidy); }
         }} /></label>;
     case "date":
-      return <label className="field">{label}<input {...bad} type="date" required={required} min={minimum} max={maximum}
-        value={value?.date ?? ""} onChange={(event) => { text("date")(event.target.value); }} /></label>;
+      return <TypedDay label={label} value={value?.date ?? ""} required={required} min={minimum} max={maximum} invalid={invalid} onChange={text("date")} />;
     case "datetime": {
       // Entered and shown in the display time zone (ADR 0095).
       const local = value?.dateTime ? toZonedInput(value.dateTime) : "";
-      return <label className="field">{label}<input {...bad} type="datetime-local" required={required} value={local}
-        min={minimum && toZonedInput(minimum)} max={maximum && toZonedInput(maximum)}
-        onChange={(event) => { const at = fromZonedInput(event.target.value); onChange(at ? { dateTime: at } : null); }} /></label>;
+      return <TypedDay time label={label} value={local} required={required} min={minimum && toZonedInput(minimum)} max={maximum && toZonedInput(maximum)} invalid={invalid}
+        onChange={(typed) => { const at = typed ? fromZonedInput(typed) : undefined; onChange(at ? { dateTime: at } : null); }} />;
     }
     case "boolean":
       return <label className="field">{label}<select {...bad} required={required} value={value?.boolean === undefined ? "" : String(value.boolean)}

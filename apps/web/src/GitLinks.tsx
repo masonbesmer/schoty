@@ -4,6 +4,7 @@ import { useState } from "react";
 import { RequestChanges, useFixable } from "./AgentRuns.tsx";
 import { newestRunOn } from "./agents.ts";
 import { api, data, message } from "./api.ts";
+import { FormActions } from "./Dialog.tsx";
 import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
 import { agentRunsRead, gitLinksRead, repositoriesRead } from "./issueReads.ts";
 import { useKey, useScope } from "./issues.ts";
@@ -13,6 +14,20 @@ import { counted } from "./naming.ts";
 import { formatDate, formatDateTime } from "./time.ts";
 import { announce } from "./announce.tsx";
 import { Section } from "./ux/Layout.tsx";
+import { Button } from "./ux/Button.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
+import { recentIds } from "./ux/remember.ts";
+import { tip } from "./tooltip.ts";
+import { branchName, gitRef } from "./gitRef.ts";
+
+/** The project's repositories, searchable once they are many, the last one picked first (Laws of UX: choice overload, Parkinson). */
+function RepositoryField({ repositories, value, onChange, name, projectId }: {
+  repositories: components["schemas"]["ProjectRepository"][]; value: string; onChange: (id: string) => void; name?: string; projectId: string;
+}) {
+  return <label className="field"><span>Repository</span>
+    <SearchSelect name={name} value={value} onChange={onChange} recentKey={`recent:repositories:${projectId}`} options={repositories.map((r) => ({ value: r.id, label: r.fullName }))} />
+  </label>;
+}
 
 type Issue = components["schemas"]["Issue"];
 type Link = components["schemas"]["GitLink"];
@@ -45,6 +60,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
   const client = useQueryClient();
   const action = useAction();
   const [adding, setAdding] = useState(false);
+  const [chosen, setRepository] = useState("");
   const [branching, setBranching] = useState<string>();
   // What the last Refresh did when it could not check anything (A11-9).
   const [refreshNote, setRefreshNote] = useState("");
@@ -60,7 +76,8 @@ export function GitLinks({ issue }: { issue: Issue }) {
   const path = { workspace, issue: issue.id };
 
   const refreshing = action.busy;
-  const refresh = (links.data?.length ?? 0) > 0 && <button type="button" className="quiet" disabled={refreshing} onClick={() => {
+  // Busy at once and in its own width (Doherty): the head's other buttons do not move while it checks.
+  const refresh = (links.data?.length ?? 0) > 0 && <Button variant="quiet" busy={refreshing} busyLabel="Refreshing…" onClick={() => {
     setRefreshNote("");
     void action.run(async () => {
       const before = new Map((links.data ?? []).map((link) => [link.id, link.refreshedAt]));
@@ -71,8 +88,11 @@ export function GitLinks({ issue }: { issue: Issue }) {
         setRefreshNote("Nothing was checked: the Git connection is paused or rate limited, so the links show their last checked values. An administrator can resume it in Settings › Git.");
       }
     });
-  }}>{refreshing ? "Refreshing…" : "Refresh"}</button>;
+  }}>Refresh</Button>;
   const linkable = canEdit && (repos.data?.length ?? 0) > 0;
+  // The repository picked last for this project, else the first (Parkinson's law).
+  const repository = (repos.data ?? []).some((r) => r.id === chosen) ? chosen
+    : recentIds(`recent:repositories:${issue.projectId}`).find((id) => repos.data?.some((r) => r.id === id)) ?? repos.data?.[0]?.id ?? "";
   // Linking again what was unlinked: the same repository and pull request or commit (a branch cannot be linked by hand).
   const relink = (link: Link) => link.kind === "branch" ? undefined : () => {
     void api.POST("/workspaces/{workspace}/issues/{issue}/git-links", { params: { path },
@@ -85,7 +105,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
   return <Section level={2} title="Git" id="git-section" actions={<>
     {refresh}
     {linkable && !adding && <button type="button" className="secondary" onClick={() => { setAdding(true); }}>Link pull request or commit</button>}
-    {linkable && branching === undefined && <button type="button" className="secondary" onClick={() => { setBranching(repos.data?.[0]?.id ?? ""); }}>Create branch</button>}
+    {linkable && branching === undefined && <button type="button" className="secondary" onClick={() => { setBranching(repository); }}>Create branch</button>}
   </>}>
     {links.error && <LoadFailed inline what="The Git links" error={links.error} busy={links.isFetching} onRetry={() => links.refetch()} />}
     <Alert>{action.error}</Alert>
@@ -100,7 +120,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
         {link.repositoryName}
         {link.state && <> · {stateLabel[link.state]}</>}
         {link.ciStatus && <> · <Outcome status={link.ciStatus}>{ciLabel[link.ciStatus]}</Outcome></>}
-        {" · "}<time dateTime={link.refreshedAt} title={formatDateTime(link.refreshedAt)}>checked {age(link.refreshedAt)}</time>
+        {" · "}<time dateTime={link.refreshedAt} {...tip(`Checked ${formatDateTime(link.refreshedAt)}`)}>checked {age(link.refreshedAt)}</time>
         {link.ciStale && <> · <span className="ci-outcome ci-stale"><span className="ci-mark" aria-hidden="true">!</span> CI may be out of date</span></>}
         {link.source === "key" && " · linked by issue key"}
       </p>
@@ -125,8 +145,10 @@ export function GitLinks({ issue }: { issue: Issue }) {
         }}>Unlink</button>}
     </li>)}</ul>
     {links.data?.length === 0 && <p className="muted">Mention {issue.key} in a pull request or commit to link it here.</p>}
-    {linkable && adding && <Form action={action} submit={(fields) => {
-      const ref = val(fields, "ref").trim().replace(/^#/u, "").replace(/\s+/gu, "");
+    {linkable && adding && <Form action={action} submit={(fields, form) => {
+      // A pull request's or commit's address is taken as well as its number or SHA (Postel's law).
+      const ref = gitRef(val(fields, "ref"));
+      if (!ref) { action.fail("Enter a pull request number (#123), a commit SHA of 7 to 40 characters, or paste the address of either.", form.querySelector<HTMLElement>("[name=ref]") ?? "ref"); return; }
       const body = { repositoryId: val(fields, "repository"), ...(/^\d+$/u.test(ref) ? { pullRequest: Number(ref) } : { commit: ref.toLowerCase() }) };
       void action.run(async () => {
         const res = await api.POST("/workspaces/{workspace}/issues/{issue}/git-links", { params: { path }, body });
@@ -136,11 +158,12 @@ export function GitLinks({ issue }: { issue: Issue }) {
         await links.refetch();
       });
     }}>
-      <label className="field"><span>Repository</span><select name="repository">{repos.data?.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}</select></label>
-      <label className="field"><span>Pull request number or commit SHA</span>
-        <input name="ref" required pattern="\s*#?[0-9]{1,10}\s*|\s*[0-9a-fA-F]{7,40}\s*" autoComplete="off" spellCheck={false} data-autofocus placeholder="#123 or a1b2c3d" /></label>
+      <RepositoryField repositories={repos.data ?? []} value={repository} onChange={setRepository} name="repository" projectId={issue.projectId} />
+      <label className="field"><span id="git-ref-label">Pull request number or commit SHA</span>
+        <input name="ref" required autoComplete="off" spellCheck={false} data-autofocus placeholder="#123, a1b2c3d or its address" aria-labelledby="git-ref-label" aria-describedby="git-ref-hint" />
+        <span id="git-ref-hint" className="hint">A pasted pull request or commit address works too.</span></label>
       <FormError />
-      <div className="actions"><button type="button" className="secondary" onClick={() => { setAdding(false); }}>Cancel</button><button type="submit">Link</button></div>
+      <FormActions onCancel={() => { setAdding(false); }}><button type="submit">Link</button></FormActions>
     </Form>}
     {linkable && branching !== undefined && <BranchForm issue={issue} repositories={repos.data ?? []} repository={branching} onRepository={setBranching}
       onDone={async (created) => { setBranching(undefined); if (created) await links.refetch(); }} />}
@@ -168,8 +191,12 @@ function BranchForm({ issue, repositories, repository, onRepository, onDone }: {
       params: { path: { workspace, issue: issue.id }, query: { repositoryId: repository } }, signal })),
   });
   const enabled = suggestion.data?.enabled ?? false;
-  return <Form action={action} submit={(fields) => {
-    const name = val(fields, "branch").trim();
+  return <Form action={action} submit={(fields, form) => {
+    // Typed or pasted with spaces, the name is made into one a Git host takes instead of being refused (Postel's law).
+    const name = branchName(val(fields, "branch"));
+    const input = form.querySelector<HTMLInputElement>("[name=branch]");
+    if (input && name !== input.value) input.value = name;
+    if (enabled && !name) { action.fail("Enter a branch name: letters, digits, dots, underscores, slashes and hyphens.", input ?? "branch"); return; }
     void action.run(async () => {
       const res = await api.POST("/workspaces/{workspace}/issues/{issue}/git-branches", { params: { path: { workspace, issue: issue.id } },
         body: { repositoryId: repository, ...(name && name !== suggestion.data?.name && { name }) } });
@@ -179,15 +206,14 @@ function BranchForm({ issue, repositories, repository, onRepository, onDone }: {
     });
   }}>
     <legend>Create branch</legend>
-    <label className="field"><span>Repository</span><select value={repository} onChange={(e) => { onRepository(e.target.value); }}>
-      {repositories.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}</select></label>
+    <RepositoryField repositories={repositories} value={repository} onChange={onRepository} projectId={issue.projectId} />
     {suggestion.error && <Alert>{message(suggestion.error)}</Alert>}
     {suggestion.data && !enabled && <p className="muted">A workspace admin has not turned on branch creation for this repository’s connection.</p>}
-    {suggestion.data && enabled && <label className="field"><span>Branch name</span>
-      <input name="branch" key={suggestion.data.name} defaultValue={suggestion.data.name} required maxLength={100}
-        pattern="[A-Za-z0-9._\/\-]+" title="Letters, digits, dots, underscores, slashes and hyphens" autoComplete="off" spellCheck={false} data-autofocus /></label>}
+    {suggestion.data && enabled && <label className="field"><span id="git-branch-label">Branch name</span>
+      <input name="branch" key={suggestion.data.name} defaultValue={suggestion.data.name} required maxLength={100} aria-labelledby="git-branch-label" aria-describedby="git-branch-hint"
+        autoComplete="off" spellCheck={false} data-autofocus />
+      <span id="git-branch-hint" className="hint">Spaces become hyphens; letters, digits, dots, underscores, slashes and hyphens are kept.</span></label>}
     <FormError />
-    <div className="actions"><button type="button" className="secondary" onClick={() => { void onDone(false); }}>Cancel</button>
-      {enabled && <button type="submit">Create</button>}</div>
+    <FormActions onCancel={() => { void onDone(false); }}>{enabled && <button type="submit">Create</button>}</FormActions>
   </Form>;
 }

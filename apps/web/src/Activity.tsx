@@ -28,6 +28,7 @@ import { Loading } from "./loading.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { initials } from "./initials.ts";
 import { Marker } from "./ux/Marker.tsx";
+import { Button } from "./ux/Button.tsx";
 
 type Comment = components["schemas"]["IssueComment"];
 type Entry = components["schemas"]["IssueActivity"];
@@ -175,12 +176,19 @@ const lastLine = (paragraph: Element | null | undefined) => {
 /**
  * Enter sends the form and Shift+Enter breaks the line (docs/06), in the comment box, a reply and Edit comment alike
  * (A17-4). In a list, code block or table of the text, or after a ```lang fence (also on a line of its own after
- * Shift+Enter), Enter stays the editor's.
+ * Shift+Enter), Enter stays the editor's. Ctrl/⌘ Enter sends from anywhere in the text, a list or code block included, as it
+ * submits every other multi-line field of the app (Laws of UX: Jakob's law, similarity).
  */
 function enterSends(event: KeyboardEvent<HTMLFormElement>) {
-  if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+  if (event.key !== "Enter" || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return;
   const text = event.target as HTMLElement;
   if (!text.classList.contains("ProseMirror")) return;
+  if (event.ctrlKey || event.metaKey) {
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.requestSubmit();
+    return;
+  }
   // Enter picks a person while "@" suggestions are listed (ADR 0109).
   if (text.hasAttribute("data-suggesting")) return;
   const at = getSelection()?.anchorNode;
@@ -261,15 +269,16 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone, onD
         {/* Cancel stands beside Send, the two ways to end a reply in one place (R03b-17). */}
         <div className="composer-end">
           {cancel && <button type="button" className="quiet" onClick={cancel}>Cancel</button>}
-          <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} aria-keyshortcuts="Enter"
-            {...tip(files.uploading ? "Send once the file is uploaded" : "Send (Enter)")} disabled={empty || files.uploading}><ActivityIcon name="send" /></button>
+          <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} aria-keyshortcuts="Enter Control+Enter Meta+Enter"
+            {...tip(files.uploading ? "Send once the file is uploaded" : "Send", files.uploading ? undefined : "Enter")} disabled={empty || files.uploading}><ActivityIcon name="send" /></button>
         </div>
       </div>
       {/* The Attach button shows the upload (a spinner in place of its icon); the words are for a screen reader, so that
           nothing under the box moves while a file is on its way (R03b-12). */}
       <p className="visually-hidden" role="status">{files.uploading ? "Uploading. You can send the comment once the file is in it." : ""}</p>
       <NotAttached files={files.failed} />
-      <Alert>{action.error}</Alert>
+      {/* What was kept, so a failure is not read as lost work (peak-end). */}
+      <Alert kept={`Your ${parent ? "reply" : "comment"} is still here; send it again when you are ready.`}>{action.error}</Alert>
     </fieldset>
   </form>;
 }
@@ -321,9 +330,12 @@ function useComments(issue: string, parent?: string, enabled = true) {
   return { ...query, items: (query.data?.pages.flatMap((page) => page.items) ?? []).reverse() };
 }
 
-/** Loads the page before what a list shows. Only aria-disabled while it loads, so the keyboard keeps its place. */
+/**
+ * Loads the page before what a list shows. Busy at once, in its own width, and only aria-disabled while it loads, so the keyboard
+ * keeps its place (Doherty).
+ */
 function Older({ children, busy, onClick }: { children: ReactNode; busy: boolean; onClick: () => void }) {
-  return <button type="button" className="secondary" aria-disabled={busy} onClick={() => { if (!busy) onClick(); }}>{busy ? "Loading…" : children}</button>;
+  return <Button variant="secondary" busy={busy} busyLabel="Loading…" onClick={onClick}>{children}</Button>;
 }
 
 function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
@@ -506,7 +518,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const returnFocus = () => (open && document.querySelector(`[data-comment="${open.comment.id}"] > .comment-actions [data-more]`)) ?? menu.button.current;
   return <section className="activity" aria-labelledby={`${id}-title`}>
     <div className="activity-head">
-      <h3 aria-level={2} id={`${id}-title`}><ActivityIcon name="activity" />Activity{unsent && can.comment && <> <Marker>Unsent comment</Marker></>}</h3>
+      <h2 id={`${id}-title`}><ActivityIcon name="activity" />Activity{unsent && can.comment && <> <Marker>Unsent comment</Marker></>}</h2>
       <button {...menu.props} className="quiet activity-filter"><span className="visually-hidden">Show in activity: </span>{label}</button>
       {menu.at && <Menu label="Show in activity" at={menu.at} trigger={menu.button} onClose={menu.close}>
         {filters.map((item) => <button key={item.id} type="button" role="menuitemradio" tabIndex={-1} aria-checked={filter === item.id}
@@ -516,13 +528,14 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
     {can.comment && <CommentForm key={issue.id} issue={issue} label="Add a comment" people={options} attach={can.attach} onDraft={setUnsent} />}
     {error && <LoadFailed inline what="Activity" error={error} busy={comments.isFetching || history.isFetching}
       onRetry={() => { if (comments.error) void comments.refetch(); if (history.error) void history.refetch(); }} />}
-    {(comments.isPending || history.isPending) && <Loading className="muted">Loading activity…</Loading>}
+    {(comments.isPending || history.isPending) && <Loading className="muted" shape="list" rows={3}>Loading activity…</Loading>}
     {/* One connected line through the entries (uniform connectedness), in days (chunking): a separator where the day changes. */}
     <ol ref={list} className="activity-list" aria-label={label}>
       {shown.map((row, at) => {
         const day = dayIn(row.at);
         const before = shown[at - 1];
-        const separator = (!before || dayIn(before.at) !== day) && <li key={`day-${day}`} className="activity-day"><span>{dayLabel(day, today())}</span></li>;
+        // Seen only: each entry's own time names its day, and a list that counted the separators as entries misled ("25 items").
+        const separator = (!before || dayIn(before.at) !== day) && <li key={`day-${day}`} className="activity-day" aria-hidden="true"><span>{dayLabel(day, today())}</span></li>;
         return <Fragment key={row.id}>{separator}{"comment" in row
         ? <CommentItem issue={issue} comment={row.comment} can={can} people={options} onOpen={setOpen} />
         : <li className="entry change-group">
@@ -543,7 +556,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
     </ol>
     {/* The list goes on: it says how much is shown and offers the rest (Zeigarnik). */}
     {more.length > 0 && <div className="activity-more">
-      <span className="muted">{`The latest ${String(shown.length)} shown.`}</span>
+      <span className="muted">{`The latest ${String(shown.length)} shown; there is more before them.`}</span>
       <Older busy={comments.isFetchingNextPage || history.isFetchingNextPage} onClick={() => {
         focusFrom.current = shown.length;
         for (const load of more) void load();

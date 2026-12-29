@@ -66,7 +66,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 @media (hover: hover) { .parent-card-issue:hover { background: var(--hover); text-decoration: none; } }
 .parent-card-key { flex: none; color: var(--muted); }
 .parent-card-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.parent-card .siblings { flex: none; display: flex; align-items: center; gap: calc(2 * var(--px)); padding: 0 calc(6 * var(--px)); border-inline-start: 1px solid var(--line); color: var(--ink); }
+.parent-card .siblings { flex: none; display: flex; align-items: center; gap: var(--gap-inline); padding: 0 calc(6 * var(--px)); border-inline-start: 1px solid var(--line); color: var(--ink); }
 .parent-card .siblings button { display: inline-grid; place-items: center; inline-size: calc(24 * var(--px)); min-width: 0; min-height: calc(24 * var(--px)); padding: 0; border-radius: var(--radius-sm); }
 
 /* Title: a borderless field that reads as the page's heading, 24px/600 on a 32px line (BRD-11); a focus ring only for
@@ -93,29 +93,9 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 
 /* Sections (attachments, references, agent runs, Git, plugins, activity) open with a 40px header: 14px/600 in the text
    colour over a hairline, so a section reads by weight rather than by size. */
-.issue-column > section > h3, .issue-view .activity-head h3 { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(40 * var(--px)); margin: 0;
+.issue-column > section > h3, .issue-view .activity-head h2 { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(40 * var(--px)); margin: 0;
   font-size: var(--text-base); font-weight: 600; color: var(--ink); }
 .issue-column > section > h3 { border-block-end: 1px solid var(--divider); margin-block-end: calc(12 * var(--px)); }
-/* A section whose whole body is its buttons or a single entry (AI assist, Agent runs before any run, one plugin link,
-   one attachment or reference) is one row between hairlines: the heading in a 128px column, as the properties panel's
-   labels, the body beside it. Rows that follow each other share a hairline and drop the column gap, so they read as one
-   list of tools instead of headings over lone buttons. */
-.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) {
-  display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)) calc(16 * var(--px)); min-height: calc(48 * var(--px));
-  padding-block: calc(8 * var(--px)); border-block: 1px solid var(--divider); }
-.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) + section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) { margin-block-start: calc(-25 * var(--px)); }
-.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > h3 { flex: 0 0 calc(128 * var(--px)); min-height: calc(32 * var(--px)); margin: 0; border: 0; }
-.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > :last-child { margin: 0; }
-.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > :is(.actions, .records) { flex: 1 1 16rem; min-width: 0; gap: calc(8 * var(--px)); }
-.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > .records > li { padding: 0; border: 0; }
-
-/* Where the row has no room for a body of two buttons beside the 128px heading (a phone), every one-row section stacks
-   the same way, heading over body: before, "AI assist" wrapped its buttons under the heading while "Agent runs" beside it
-   kept its one button on the heading's line (R03-15). */
-@container (max-width: 30rem) {
-  .issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > h3 { flex-basis: 100%; }
-}
-
 /* Wide (the panel beside the column): the column reads as three bands, not an even list. The header (parent card,
    title, description and its insert row) is one tight group (16px, 10px); 36px separates the parts below it; Activity
    starts a further 16px down (52px). 920px wide, 40px above and 64px below. Narrow keeps the 24px stack. */
@@ -124,7 +104,6 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .issue-column > .parent-card { margin-block-end: calc(-20 * var(--px)); }
   .issue-column > .title-field + .description-field { margin-block-start: calc(-26 * var(--px)); }
   .issue-column > .description-field .insert-row { margin-block-start: 0; }
-  .issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) + section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) { margin-block-start: calc(-37 * var(--px)); }
   .issue-column > .activity { margin-block-start: calc(16 * var(--px)); }
 }
 
@@ -311,7 +290,6 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 }
 @media (max-width: 30rem) {
   .issue-view .crumb-type { display: none; }
-  .issue-view .issue-tools { gap: 0; }
   .issue-view .issue-head .crumbs { gap: calc(4 * var(--px)); }
   .issue-view .issue-head .crumbs::before { margin-inline: 0 calc(4 * var(--px)); }
   .issue-view .issue-head .crumbs li:nth-child(2)::before { margin-inline: calc(4 * var(--px)); }
@@ -366,7 +344,20 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 
 /* Von Restorff: the view's one filled button, at the end of the header bar, a full 36px target. */
 .issue-view .issue-tools .next-step { min-block-size: var(--target-lg); padding-inline: calc(12 * var(--px)); font-size: var(--text-md); white-space: nowrap; }
-@media (max-width: 30em) { .issue-view .issue-tools .next-step { max-inline-size: 9rem; overflow: hidden; text-overflow: ellipsis; } }
+/* VIS-I1: an icon button never gives up its width (the "…" menu was squeezed to nothing and its dots drawn over the key). On a
+   phone the header keeps close, the path and the icon buttons on its first line, and the next step takes a full-width line of
+   its own under them, never cut ("Move to In pro…"). */
+.issue-view .issue-head :is(.icon-button, .menu-button) { flex: none; }
+@media (max-width: 32em) {
+  .issue-view .issue-head { flex-wrap: wrap; column-gap: var(--gap-inline); row-gap: var(--space-2); padding-block: var(--space-2); }
+  .issue-view .issue-tools { display: contents; }
+  .issue-view .issue-head .crumbs { flex: 1 1 0; min-inline-size: 0; }
+  .issue-view .issue-head .next-step { order: 1; flex: 1 0 100%; }
+}
+/* The path never paints under the buttons beside it, at any width; the ring of a focused link keeps its pixels. */
+.issue-view .issue-head .crumbs { overflow: clip; overflow-clip-margin: var(--space-2); }
+/* The narrowest phones: Copy link is in the "…" menu too, so the header keeps room for the path (Occam, Fitts). */
+@media (max-width: 26em) { .issue-view .issue-tools .copy-link { display: none; } }
 
 /* Peak-end: the calm completion note under the title. */
 .issue-column > .issue-completed { margin: 0; }
@@ -405,3 +396,36 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 
 /* Fitts: the relations' remove and the attachments' delete are full targets. */
 .issue-view .relation-remove, .issue-view .attachment-delete { min-block-size: var(--target); min-inline-size: var(--target); }
+
+/* VIS-I2, similarity: AI assist and Agent runs are titled sections like Similarity and Git (their actions at the end of the
+   head); a section with nothing under its head has no gap under it. */
+.issue-column > .ux-section:not(:has(> .ux-section-body > *)) > .ux-section-head { margin-block-end: 0; }
+.issue-column > .ux-section > .ux-section-body:not(:has(> *)) { display: none; }
+.issue-column > .ux-section > .ux-section-head .ux-section-description { font-size: var(--text-sm); }
+.issue-column .section-empty { margin: 0; font-size: var(--text-md); }
+/* Plugin links: one compact list, each link a full row, no rule under each (common region, Occam). */
+.plugin-link-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.plugin-link-list > li { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-1); min-block-size: var(--target); }
+.plugin-link-list a { text-decoration: underline; text-underline-offset: .2em; }
+
+/* VIS-I3, common region: each group of the properties column is a bounded card (hairline, the card radius, the panel's ground
+   on the lane colour), its heading in the text colour and weight, so the groups read as groups. The column is narrower inside
+   for it, so a row's 128px label and its value still fit. */
+.issue-view .issue-aside { padding-inline: calc(20 * var(--px)); }
+/* 12px inside: the rows' hover shade reaches 12px past them, to the card's edge and no further. */
+.issue-view .issue-aside .prop-group { padding: var(--space-1) calc(12 * var(--px)) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
+.issue-view .issue-aside .prop-group > .ux-section-head { min-block-size: var(--target); align-items: center; margin: 0; }
+.issue-view .issue-aside .prop-group > .ux-section-head h3 { margin: 0; font-size: var(--text-md); font-weight: 600; color: var(--ink); }
+.issue-view .issue-aside .prop-group + .prop-group, .issue-view .issue-aside .prop-group + .prop-more, .issue-view .issue-aside .prop-more + .prop-group { margin-block-start: var(--gap-field); }
+.issue-view .issue-aside > :first-child { margin-block-start: calc(14 * var(--px)); }
+.issue-view .issue-aside > .prop-more { padding-inline: calc(12 * var(--px)); }
+.issue-view .issue-aside .prop { grid-template-columns: calc(120 * var(--px)) minmax(0, 1fr); }
+.issue-view .issue-aside .relation-prop > .prop-label { flex-basis: calc(120 * var(--px)); }
+.issue-view .issue-aside .prop-row > .blocked { margin-inline-start: calc(136 * var(--px)); }
+@container (max-width: 59.99rem) { .issue-view .issue-body > .issue-aside { padding: calc(16 * var(--px)) calc(24 * var(--px)); } .issue-view .issue-body > .issue-aside > :first-child { margin-block-start: 0; } }
+@media (max-width: 23rem) { .issue-view .issue-body > .issue-aside { padding-inline: calc(12 * var(--px)); } }
+
+/* Von Restorff: while a form inside the view with its own filled submit (link a pull request, create a branch) has the focus,
+   that submit is the one fill on screen and the next step steps down to the outlined look until focus leaves the form. */
+.issue-view:has(.issue-body form:focus-within :is(button[type="submit"]:not([class]), button[type="submit"].primary)) .issue-tools .next-step:not([aria-busy="true"]) {
+  color: var(--ink); background: var(--panel); border-color: var(--control-line); }

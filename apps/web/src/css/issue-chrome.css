@@ -1,13 +1,13 @@
 /* Issue header bar, status property and properties panel (ADR 0086). Colours are Schoty's tokens. */
 
 /* Header: a 56px bar with close, a divider, the breadcrumb and 32px icon buttons on the right. */
-.issue-head { display: flex; align-items: center; gap: .5rem; min-height: 3.5rem; box-shadow: inset 0 -1px var(--divider); }
+.issue-head { display: flex; align-items: center; gap: var(--gap-inline); min-height: 3.5rem; box-shadow: inset 0 -1px var(--divider); }
 .issue-head .crumbs { display: flex; align-items: center; gap: .75rem; min-width: 0; flex: 1; font-size: var(--text-md); }
 .issue-head .crumbs::before { content: ""; flex: none; inline-size: 1px; block-size: 2rem; margin-inline-start: .25rem; background: var(--divider); }
 .issue-head .crumbs ol { margin: 0; align-items: center; }
 .issue-head .crumbs li:first-child a { color: var(--ink); }
 .issue-head .crumbs li:nth-child(2)::before { content: "›"; }
-.issue-tools { display: flex; gap: .5rem; margin-inline-start: auto; }
+.issue-tools { display: flex; gap: var(--gap-inline); margin-inline-start: auto; }
 .issue-head :is(.icon-button, .menu-button) { display: inline-grid; place-items: center; inline-size: var(--target); min-width: var(--target); padding: 0; border-radius: var(--radius); }
 .issue-tools [aria-pressed="true"] { background: var(--pressed); color: var(--ink); }
 

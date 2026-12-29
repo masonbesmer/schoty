@@ -9,14 +9,16 @@
   margin-inline-start: calc(-6 * var(--px)); border-radius: var(--radius); font-size: var(--text-base); font-weight: 600; color: var(--ink); }
 .subissues .subissues-toggle > .icon { color: var(--muted); transition: rotate var(--fast) var(--ease); }
 .subissues-toggle[aria-expanded="true"] > .icon { rotate: 90deg; }
-.subissues-tools { display: flex; align-items: center; gap: calc(4 * var(--px)); }
+.subissues-tools { display: flex; align-items: center; gap: var(--gap-inline); }
 .subissues-tool { display: inline-grid; place-items: center; inline-size: var(--target-lg); min-width: 0; min-height: var(--target-lg);
   padding: 0; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--muted); }
 .subissues-tool:is(:hover, :popover-open, [aria-expanded="true"]) { background: var(--hover); color: var(--ink); text-decoration: none; filter: none; }
 .subissues-tool:active { background: var(--pressed); }
 
 /* On a phone the header stays one line: the tools keep their height and give up some width (P12-020). */
-@media (max-width: 30em) { .subissues-head { flex-wrap: nowrap; gap: calc(4 * var(--px)); } .subissues-tools { gap: 0; } .subissues-tool { inline-size: calc(36 * var(--px)); } }
+/* Fitts: the tools keep --gap-inline between them; the progress bar gives way first, then the tools wrap under the name on the
+   narrowest phones rather than touch. */
+@media (max-width: 30em) { .subissues-head { gap: var(--gap-inline); } .subissues .subissues-progress { flex: 1 1 0; min-inline-size: 0; } .subissues-tools { margin-inline-start: auto; } }
 
 /* The list: one container per group (a 1px hairline, 8px radius), 8px apart. One column no wider than the panel: a row's
    nowrap title must not size the column (470px at 375px, A15-4). */
@@ -105,3 +107,19 @@
 .subissues .subissues-progress { margin-inline-end: auto; }
 .subissues .subissues-head h3 { margin-inline-end: 0; }
 @media (max-width: 30em) { .subissues .subissues-progress .ux-progress-text { display: none; } }
+
+/* Uniform connectedness (ux-tree's look): a guide line from the header's chevron down the side of the list into each group
+   ("└", and "├" for every group but the last), so the rows read as this issue's children. */
+.subissue-list { --tree-x: calc(-1 * var(--space-5) + 9 * var(--px)); --tree-y: calc(22 * var(--px)); position: relative; padding-inline-start: var(--space-5); }
+.subissue-list > .subissue-group::before { content: ""; position: absolute; inset-block-start: calc(-8 * var(--px)); inset-inline-start: var(--tree-x);
+  inline-size: calc(-1 * var(--tree-x)); block-size: calc(var(--tree-y) + 8 * var(--px)); border-inline-start: 1px solid var(--line-hover);
+  border-block-end: 1px solid var(--line-hover); pointer-events: none; }
+.subissue-list > .subissue-group:not(:last-child) > .subissue-group-head::before { content: ""; position: absolute; inset-block: var(--tree-y) calc(-8 * var(--px));
+  inset-inline-start: var(--tree-x); border-inline-start: 1px solid var(--line-hover); pointer-events: none; }
+/* Fitts: the whole 44px row opens the sub-issue, not only its 24px title line (the title's link covers the row); the chips whose
+   names may be cut, and the assignee, stay above it so their hover text still shows. */
+.subissue-row { position: relative; }
+.subissue-title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.subissue-row :is(.subissue-pill, .subissue-assignee) { position: relative; z-index: 1; }
+.subissue-row:has(.subissue-title:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+.subissue-title:focus-visible { outline: 0; }

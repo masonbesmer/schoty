@@ -27,6 +27,7 @@ import "./css/feeds.css";
 import { TableScroll } from "./Table.tsx";
 import { InfoTip } from "./Tip.tsx";
 import { Marker, MoreMenu, SkeletonList, type MoreItem } from "./ux/index.ts";
+import { Section } from "./ux/Layout.tsx";
 
 const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" || s === "waiting_approval";
 
@@ -42,8 +43,9 @@ export function IssueAgentRuns({ issue }: { issue: Issue }) {
   const late = useLate("agent runs", edit && profiles.isPending ? profiles : runs, !canRun && (runs.data?.length ?? 0) === 0);
   if (late) return late;
   if (!canRun && (runs.data?.length ?? 0) === 0) return null; // like AI assist: nothing to show without agents
-  return <section aria-labelledby="agent-runs-title">
-    <h3 aria-level={2} id="agent-runs-title">Agent runs</h3>
+  // A titled section like its neighbours in the issue view, Run agent at the end of its head (Laws of UX: similarity, proximity).
+  return <Section level={2} title="Agent runs" headingId="agent-runs-title" className="issue-agent-runs"
+    actions={canRun && <button type="button" className="secondary" onClick={() => { setOpen(true); }}>Run agent</button>}>
     {runs.error && <LoadFailed inline what="Agent runs" error={runs.error} busy={runs.isFetching} onRetry={runs.refetch} />}
     {(runs.data?.length ?? 0) > 0 && <ul className="plain" aria-label="Agent runs">{runs.data?.map((run) => <li key={run.id} className="agent-run">
       <span>{waitsForPerson(run) && canRun && <><Marker tone="attention">Waiting for you</Marker> </>}<span className="avatar-dot" style={{ background: run.avatarColor }} aria-hidden="true" /><strong>{run.agentName}</strong> · {run.pipelineName} v{run.pipelineVersion}{run.followUpOf && ", follow-up"}: <RunState run={run} />
@@ -53,9 +55,9 @@ export function IssueAgentRuns({ issue }: { issue: Issue }) {
           Details<span className="visually-hidden"> of the run of {run.pipelineName}</span></a></span>
       {canRun && <RunControls run={run} fix={newestRunOn(run.pullRequestUrl, runs.data)?.id === run.id} />}
     </li>)}</ul>}
-    {canRun && <button type="button" className="secondary" onClick={() => { setOpen(true); }}>Run agent</button>}
+    {runs.data?.length === 0 && <p className="muted section-empty">No agent has worked on this issue yet. Run agent hands it to one.</p>}
     {open && <RunAgentDialog issue={issue} onClose={() => { setOpen(false); }} />}
-  </section>;
+  </Section>;
 }
 
 /** Refetch interval when the event stream is not live (polling fallback). */

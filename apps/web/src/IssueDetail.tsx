@@ -28,7 +28,7 @@ import { AsideIcon, CloseIcon, LinkIcon } from "./icons/issue-chrome.tsx";
 import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import "./css/issue-chrome.css";
 import "./css/issue-view.css";
-import { booting, PageLoading } from "./loading.tsx";
+import { booting, Loading, PageLoading } from "./loading.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { focusAfter, focusOn } from "./focus.ts";
 import { useRestore, useTrash } from "./trash.ts";
@@ -49,8 +49,9 @@ function PluginLinks({ issue }: { issue: Issue }) {
   const late = useLate("plugin links", links, safe.length === 0);
   if (late) return late;
   if (safe.length === 0) return links.error ? <LoadFailed inline what="The plugin links" error={links.error} busy={links.isFetching} onRetry={() => links.refetch()} /> : null;
-  return <Section level={2} title="Plugin links">
-    <ul className="records">{safe.map((link) => <li key={`${link.installId}:${link.url}`}>
+  // One compact list, no rule under each link: a short list of links reads as one group (Laws of UX: common region, Occam).
+  return <Section level={2} title="Plugin links" className="plugin-links">
+    <ul className="plugin-link-list">{safe.map((link) => <li key={`${link.installId}:${link.url}`}>
       <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
       <span className="muted"> · {link.pluginName}</span>
     </li>)}</ul>
@@ -213,7 +214,9 @@ function Completed({ issue }: { issue: Issue }) {
 const IssueSkeleton = () => <div className="issue-skeleton">
   <div className="issue-skeleton-column">
     <span className="skeleton-line issue-skeleton-title" aria-hidden="true" />
-    <SkeletonText lines={4} label="Loading issue…" />
+    {/* The status is said after the same delay as the shapes appear, so a quick answer says nothing (BUG-11). */}
+    <Loading className="visually-hidden">Loading issue…</Loading>
+    <SkeletonText lines={4} />
     <SkeletonList rows={3} label="" />
   </div>
 </div>;
@@ -356,14 +359,15 @@ export function IssueView({ reference, place, shown, first, onReady, onDrawn }: 
         {complete && project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>
           <NavIcon name="boards" /><span className="crumb-project" {...cut(project.name)}>{project.name}</span></a></li>}
         {complete && <ParentCrumb key={current.parentId} issue={current} first={firstDrawn?.parentId === current.parentId} />}
-        {answered && <li aria-current="page"><span className="crumb-key">{name}</span>{complete && <CrumbType issue={current} />}
-          {/* Shown once the title is out of view; the heading already names the issue to assistive technology. */}
-          {complete && <span className="crumb-title" aria-hidden="true" {...cut(current.title)}>{current.title}</span>}</li>}
-      </ol></nav>
+        {answered && <li aria-current="page"><span className="crumb-key">{name}</span>{complete && <CrumbType issue={current} />}</li>}
+      </ol>
+      {/* Shown once the title is out of view, beside the path but not a part of it; the heading already names the issue to
+          assistive technology. */}
+      {complete && <span className="crumb-title" aria-hidden="true" {...cut(current.title)}>{current.title}</span>}</nav>
       <span className="issue-tools">
         {menu.trigger}
         {!gone && <>
-          <button type="button" className="quiet icon-button" disabled={!complete} aria-label="Copy link" data-tooltip="Copy issue URL to clipboard"
+          <button type="button" className="quiet icon-button copy-link" disabled={!complete} aria-label="Copy link" data-tooltip="Copy issue URL to clipboard"
             onClick={() => { copy(link, `Copied the link to ${current?.key ?? ""}.`); }}><LinkIcon /></button>
           <button type="button" className="quiet icon-button" aria-label="Properties" data-tooltip={aside === "shown" ? "Hide properties" : "Show properties"} aria-pressed={aside === "shown"}
             aria-controls={current && aside === "shown" ? "issue-aside" : undefined} onClick={() => { setAside(aside === "shown" ? "hidden" : "shown"); }}><AsideIcon /></button>

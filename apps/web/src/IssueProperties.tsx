@@ -11,7 +11,7 @@ import { announce } from "./announce.tsx";
 import { CONTROLS } from "./focus.ts";
 import { LazyEditor as DescriptionEditor } from "./chunk.tsx";
 import { imageSource, NotAttached, Relations, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
-import type { Save } from "./issueSave.ts";
+import { cueChange, savedHere, type Save } from "./issueSave.ts";
 import { priorityLabel, useAssignable, useMentionable, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { useLate } from "./late.tsx";
@@ -32,10 +32,10 @@ import { plainText, sameDoc, sameText } from "./richtext.ts";
 import { useRoute } from "./route.ts";
 import { Loading } from "./loading.tsx";
 import { usePreference } from "./prefs.ts";
-import { flashChanged } from "./ux/changed.ts";
 import { Section } from "./ux/Layout.tsx";
 import { Marker } from "./ux/Marker.tsx";
 import { Progress } from "./ux/Progress.tsx";
+import { tip } from "./tooltip.ts";
 
 /** A date as the chips show it ("Dec 12, 2026"), or nothing. */
 const shortDay = (day: string) => day ? formatDay(day) : "";
@@ -56,10 +56,12 @@ function Trouble({ problem, field, kept = `Your ${field} edit is still here.`, o
 }) {
   if ("error" in problem) return <div className="notice error" role="alert">
     <p>{problem.error} {kept}</p>
+    {/* Secondary: the issue view's one filled button is its next step (Von Restorff). Discard first, the way on last at the end
+        edge, in the order of every dialog footer (Jakob's law). */}
     <div className="actions">
-      {problem.refused && change ? <button type="button" onClick={change.open}>{change.name}</button>
-        : <button type="button" onClick={() => { onRetry(); }}>Try again</button>}
       <button type="button" className="secondary" onClick={onDiscard}>Discard my edits</button>
+      {problem.refused && change ? <button type="button" className="secondary" onClick={change.open}>{change.name}</button>
+        : <button type="button" className="secondary" onClick={() => { onRetry(); }}>Try again</button>}
     </div>
   </div>;
   return <div className="notice warning" role="alert">
@@ -67,8 +69,8 @@ function Trouble({ problem, field, kept = `Your ${field} edit is still here.`, o
     <p>This issue changed since you started editing, in another tab or by someone else. {kept} Review the latest version, then save again or discard your edit.</p>
     {children}
     <div className="actions">
-      <button type="button" className="secondary" onClick={() => { onRetry(problem.conflict); }}>Save my edits over the newer version</button>
       <button type="button" className="secondary" onClick={onDiscard}>Discard my edits</button>
+      <button type="button" className="secondary" onClick={() => { onRetry(problem.conflict); }}>Save my edits over the newer version</button>
     </div>
   </div>;
 }
@@ -180,8 +182,8 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
   useLayoutEffect(() => {
     if (seen.current === issue.title) return;
     seen.current = issue.title;
-    if (now.current.sent !== issue.title && flying(line).length === 0) flashChanged(field.current, `The title of ${issue.key} changed.`);
-  }, [issue.title, issue.key, line]);
+    if (now.current.sent !== issue.title && flying(line).length === 0 && !savedHere(issue.id, issue.version, "title")) cueChange(field.current, `The title of ${issue.key} changed.`);
+  }, [issue.title, issue.key, issue.id, issue.version, line]);
   return <div className="title-field">
     {/* A text area, so a long title wraps (A17-18); it stays one paragraph: Enter saves and line breaks become spaces. */}
     <textarea ref={field} className="title-input" aria-label="Title" value={draft} required maxLength={500} readOnly={!editable} aria-busy={busy > 0} rows={1}
@@ -477,7 +479,7 @@ function ApprovalsRow({ issue }: { issue: Issue }) {
   if (list.error && !list.data) return <LoadFailed inline what="The approvals" error={list.error} busy={list.isFetching} onRetry={() => list.refetch()} />;
   if (!list.data?.length) return null;
   return <Static label="Approvals"><ul className="prop-list" aria-label="Approved by">{list.data.map((item) =>
-    <li key={item.userId} title={formatDateTime(item.approvedAt)}>{item.userId === user ? "You" : item.displayName}</li>)}</ul></Static>;
+    <li key={item.userId}><span {...tip(`Approved ${formatDateTime(item.approvedAt)}`)}>{item.userId === user ? "You" : item.displayName}</span></li>)}</ul></Static>;
 }
 
 /**
@@ -505,23 +507,27 @@ function useScrollStop(panel: RefObject<HTMLElement | null>) {
 
 /**
  * A ref for a property row that flashes when the issue's `value` changes while nothing of this view's own is on its way
- * (`own`): a change by someone else, or in another tab, is cued where it shows (Laws of UX: selective attention, change
- * blindness), and said with `text`. One's own pick is not cued: the person is looking at it.
+ * (`own`) and the version was not saved from this tab (a popup of the issue's menu): a change by someone else, or in another
+ * tab, is cued where it shows (Laws of UX: selective attention, change blindness), and said with `text`. One's own pick is not
+ * cued: the person is looking at it, and its own message says it.
  */
-function useChangedElsewhere<T extends Element>(value: string, own: boolean, text: string) {
+function useChangedElsewhere<T extends Element>(value: string, own: boolean, text: string, issue: Pick<Issue, "id" | "version">, field: keyof IssuePatch) {
   const ref = useRef<T>(null);
   const last = useRef(value);
+  const { id, version } = issue;
   useLayoutEffect(() => {
     if (last.current === value) return;
     last.current = value;
-    if (!own) flashChanged(ref.current, text);
-  }, [value, own, text]);
+    if (!own && !savedHere(id, version, field)) cueChange(ref.current, text);
+  }, [value, own, text, id, version, field]);
   return ref;
 }
 
 /** A property row whose value can change under the reader: it flashes when someone else changes it. */
-function Watched({ value, own, text, children }: { value: string; own: boolean; text: string; children: ReactNode }) {
-  const ref = useChangedElsewhere<HTMLDivElement>(value, own, text);
+function Watched({ issue, field, value, own, text, children }: {
+  issue: Pick<Issue, "id" | "version">; field: keyof IssuePatch; value: string; own: boolean; text: string; children: ReactNode;
+}) {
+  const ref = useChangedElsewhere<HTMLDivElement>(value, own, text, issue, field);
   return <div ref={ref} className="prop-row">{children}</div>;
 }
 
@@ -536,8 +542,8 @@ function PropGroup({ title, children }: { title: string; children: ReactNode }) 
 /**
  * The properties column (ADR 0086): label/value rows whose values are buttons that open the ADR 0073 pickers, no
  * inputs at rest (ADR 0084); each pick saves on change with If-Match (docs/26, V12-6), shown at once (Doherty). Laws of UX:
- * the rows come in labelled groups of at most seven (chunking, Miller): status and people first (serial position: Status is
- * the first row, the most used values next), then planning, relations, custom fields, and the rarely needed facts (type,
+ * the rows come in labelled groups of at most seven, each a bounded card (chunking, Miller, common region): status, priority and
+ * people first (serial position: Status is the first row, the most used values next, in the order they always had), then planning, relations, custom fields, and the rarely needed facts (type,
  * project, creator, last update) folded behind "Show 4 more" (Hick, Pareto); the status history ends the column. A value
  * someone else changes flashes in its row (selective attention); a save that fails or meets a newer version says so in the
  * row itself, with what was kept (conflicts at the field, peak-end).
@@ -588,13 +594,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
         {issue.blocked && <BlockedBadge />}
       </Row>
       <ApprovalsRow issue={issue} />
-      <Watched value={sorted(issue.assigneeIds)} own={assignees.pending !== undefined} text={`Assignees of ${issue.key} changed.`}>
-        <Chip label="Assignees" text={assigneeText} placeholder={editable ? "Add assignee" : "None"} disabled={!editable} icon={<PersonIcon />}
-          popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={shownAssignees} empty="No people"
-            onPick={(value) => { assignees.send({ ...assignees.pending?.value, [value]: !shownAssignees.includes(value) }); }} />} />
-        {assignees.trouble("assignees")}
-      </Watched>
-      <Watched value={issue.priority} own={priority.pending !== undefined} text={`Priority of ${issue.key} changed to ${priorityLabel[issue.priority] ?? issue.priority}.`}>
+      <Watched issue={issue} field="priority" value={issue.priority} own={priority.pending !== undefined} text={`Priority of ${issue.key} changed to ${priorityLabel[issue.priority] ?? issue.priority}.`}>
         {/* "none" is the empty value (X03): the button shows "Set priority" (nothing read-only); picking "No priority" saves "none". */}
         <Chip label="Priority" text={priorityText} placeholder={editable ? "Set priority" : "None"} disabled={!editable}
           icon={shownPriority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={shownPriority} />}
@@ -602,30 +602,36 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
             onPick={(value) => { close(); if (value !== shownPriority) priority.send(value as Issue["priority"]); }} />} />
         {priority.trouble("priority")}
       </Watched>
-      <Watched value={sorted(issue.labelIds)} own={labelIds.pending !== undefined} text={`Labels of ${issue.key} changed.`}>
+      <Watched issue={issue} field="assigneeIds" value={sorted(issue.assigneeIds)} own={assignees.pending !== undefined} text={`Assignees of ${issue.key} changed.`}>
+        <Chip label="Assignees" text={assigneeText} placeholder={editable ? "Add assignee" : "None"} disabled={!editable} icon={<PersonIcon />}
+          popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={shownAssignees} empty="No people" recentKey={`recent:people:${issue.projectId}`}
+            onPick={(value) => { assignees.send({ ...assignees.pending?.value, [value]: !shownAssignees.includes(value) }); }} />} />
+        {assignees.trouble("assignees")}
+      </Watched>
+      <Watched issue={issue} field="labelIds" value={sorted(issue.labelIds)} own={labelIds.pending !== undefined} text={`Labels of ${issue.key} changed.`}>
         {/* Empty, a rounded "Add label" button. */}
         <Chip label="Labels" pill text={labelText} placeholder={editable ? "Add label" : "None"} disabled={!editable} icon={<TagIcon />}
-          popup={() => <SelectPopup label="Labels" search="Search…" multi items={labelItems} selected={shownLabels} empty="No labels"
+          popup={() => <SelectPopup label="Labels" search="Search…" multi items={labelItems} selected={shownLabels} empty="No labels" recentKey={`recent:labels:${issue.projectId}`}
             onPick={(value) => { labelIds.send({ ...labelIds.pending?.value, [value]: !shownLabels.includes(value) }); }} />} />
         {labelIds.trouble("labels")}
       </Watched>
     </PropGroup>
     <PropGroup title="Planning">
-      <Watched value={issue.dueDate ?? ""} own={due.pending !== undefined} text={`Due date of ${issue.key} changed.`}>
+      <Watched issue={issue} field="dueDate" value={issue.dueDate ?? ""} own={due.pending !== undefined} text={`Due date of ${issue.key} changed.`}>
         <Chip label="Due date" over text={shortDay(shownDue)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
           popup={(close) => <DuePopup key={shownDue} value={shownDue} min={shownStart} close={close} onPick={(value) => { if (value !== shownDue) due.send(value); }} />} />
         {due.trouble("due date", change("Due date"))}
       </Watched>
-      <Watched value={issue.startDate ?? ""} own={start.pending !== undefined} text={`Start date of ${issue.key} changed.`}>
+      <Watched issue={issue} field="startDate" value={issue.startDate ?? ""} own={start.pending !== undefined} text={`Start date of ${issue.key} changed.`}>
         <Chip label="Start date" over text={shortDay(shownStart)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
           popup={(close) => <DuePopup key={shownStart} title="Start date" caption="Work starts on this date" value={shownStart} max={shownDue} close={close}
             onPick={(value) => { if (value !== shownStart) start.send(value); }} />} />
         {start.trouble("start date", change("Start date"))}
       </Watched>
-      {lateMilestones ?? ((milestones.length > 0 || issue.milestoneId) && <Watched value={issue.milestoneId ?? ""} own={milestone.pending !== undefined} text={`Milestone of ${issue.key} changed.`}>
+      {lateMilestones ?? ((milestones.length > 0 || issue.milestoneId) && <Watched issue={issue} field="milestoneId" value={issue.milestoneId ?? ""} own={milestone.pending !== undefined} text={`Milestone of ${issue.key} changed.`}>
         <Chip label="Milestone" text={milestoneText} placeholder={editable ? "Add milestone" : "None"} disabled={!editable}
           icon={<NavIcon name="milestones" />}
-          popup={(close) => <SelectPopup label="Milestone" search="Select milestone" items={milestoneRows} selected={[shownMilestone]}
+          popup={(close) => <SelectPopup label="Milestone" search="Select milestone" items={milestoneRows} selected={[shownMilestone]} recentKey={`recent:milestones:${issue.projectId}`}
             onPick={(value) => { close(); if (value !== shownMilestone) milestone.send(value); }} />} />
         {milestone.trouble("milestone")}
       </Watched>)}

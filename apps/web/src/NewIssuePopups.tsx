@@ -11,6 +11,7 @@ import "./css/select-popup.css";
 import "./css/due-popup.css";
 import { useMedia } from "./swipe.ts";
 import { formatDay } from "./time.ts";
+import { tip } from "./tooltip.ts";
 
 const monthName = (day: string) => formatDay(day, { month: "long", year: "numeric" });
 const longDate = (day: string) => formatDay(day, { dateStyle: "full" });
@@ -99,7 +100,7 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
   return <div className="due-popup" data-single={single ? "" : undefined}>
     <div className="due-head">
       <strong>{title}</strong>
-      <button type="button" className="due-close" aria-label="Close" title="Close" onClick={close}><CloseIcon /></button>
+      <button type="button" className="quiet due-close" aria-label="Close" {...tip("Close", "Esc")} onClick={close}><CloseIcon /></button>
     </div>
     <div className="due-body">
       <div className="due-entry"><label className="due-label"><span>{caption}</span>
@@ -125,8 +126,8 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
           <div className="due-month-head">
             <strong aria-live={at === 0 ? "polite" : undefined}>{monthName(month)}</strong>
             {at === months.length - 1 && <span className="due-arrows">
-              <button type="button" aria-label="Previous month" title="Previous month" onClick={() => { setShownMonth(addMonths(shownMonth, -1)); }}>←</button>
-              <button type="button" aria-label="Next month" title="Next month" onClick={() => { setShownMonth(addMonths(shownMonth, 1)); }}>→</button>
+              <button type="button" className="quiet" aria-label="Previous month" {...tip("Previous month", "Page Up")} onClick={() => { setShownMonth(addMonths(shownMonth, -1)); }}>←</button>
+              <button type="button" className="quiet" aria-label="Next month" {...tip("Next month", "Page Down")} onClick={() => { setShownMonth(addMonths(shownMonth, 1)); }}>→</button>
             </span>}
           </div>
           <table role="grid" className="due-grid" aria-label={monthName(month)}>

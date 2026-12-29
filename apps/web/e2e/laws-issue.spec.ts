@@ -71,7 +71,8 @@ test("Von Restorff, Tesler: the recommended next status is the one filled button
   const next = page.locator(".issue-view .issue-tools").getByRole("button", { name: /^Move to /u });
   await expect(next).toHaveCount(1);
   await expect(page.locator(".issue-view .issue-tools .next-step")).toHaveClass(/primary/u);
-  const target = ((await next.textContent()) ?? "").replace(/^Move to /u, "");
+  // The label alone: the busy words ("Moving…") share the button's cell, hidden until it is pressed.
+  const target = ((await next.locator(".ux-button-label").textContent()) ?? "").replace(/^Move to /u, "");
   await next.click();
   await expect(status).toContainText(target);
   await expect(toast(page)).toContainText(item.key);
@@ -83,6 +84,28 @@ test("Von Restorff, Tesler: the recommended next status is the one filled button
   await status.click();
   await expect(page.getByRole("option", { name: new RegExp(`${target}.*Recommended`, "u") })).toBeVisible();
   await page.keyboard.press("Escape");
+});
+
+test("flow, Fitts: a next step that needs something first opens the status list under itself, also with the properties hidden", async ({ page }) => {
+  await signIn(page);
+  const item = await make(page, `Blocked step ${run}`);
+  const blocker = await make(page, `Blocker ${run}`);
+  await call(page, "POST", `${ws}/issues/${item.id}/relations`, { kind: "blocked-by", issueId: blocker.id }, at(item.version));
+  await open(page, item);
+  const toggle = page.getByRole("button", { name: "Properties", exact: true });
+  if (await toggle.getAttribute("aria-pressed") === "true") await toggle.click();
+  await expect(aside(page)).toHaveCount(0);
+  const next = page.locator(".issue-view .issue-tools").getByRole("button", { name: /^Move to /u });
+  const target = ((await next.locator(".ux-button-label").textContent()) ?? "").replace(/^Move to /u, "");
+  await next.click();
+  const list = page.getByRole("dialog", { name: `Status: ${item.key}` });
+  await expect(list).toBeVisible();
+  await list.getByRole("checkbox", { name: /open blockers/u }).check();
+  await list.getByRole("option", { name: new RegExp(`^${target}`, "u") }).first().click();
+  await expect(list).toBeHidden();
+  await expect(toast(page)).toContainText(`Moved ${item.key} to ${target}.`);
+  await expect.poll(async () => (await read(page, item)).status).not.toBe(item.status);
+  await toggle.click();
 });
 
 test("peak-end, goal-gradient: a parent shows how far its sub-issues are, and finishing one ends on a calm note with the next step", async ({ page }) => {
