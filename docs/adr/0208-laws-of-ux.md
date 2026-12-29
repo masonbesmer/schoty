@@ -45,7 +45,9 @@ flows that ended with a redirect instead of a designed last screen (Peak-end).
       hint or error, `--gap-label` (6px) < one field and the next `--gap-field` (14px) < one group and the next `--gap-group` (28px) <
       one section and the next `--gap-section` (35px). Related things share one bordered or tinted region (`Section`, `FieldGroup`, cards).
    3. *One filled button per view or dialog (Von Restorff).* The view's own primary is the only accent fill: a view head's New issue,
-      New epic or New milestone, the issue view's recommended next step ("Move to …"), a dialog's action, a form's Save. The shell's
+      New epic or New milestone, the issue view's recommended next step ("Move to …"), a dialog's action, a form's Save. On a page of
+      several forms each submit is `.edit-primary`, outlined until focus is in its form, so only the form being edited is filled; a
+      project's settings show one group (Project, Issues, Automation, Sharing) at a time. The shell's
       persistent New issue (navigator, and the top bar while the navigator is hidden) is `.tinted` (accent tint, accent ink, accent edge,
       weight 600), never filled; `.tinted` is for that action only. Everything else is `.secondary` or `.quiet`. `.danger-fill` is only for
       the action of a confirmation that destroys something. A busy button shows a spinner before its words at once and keeps its width.
@@ -66,8 +68,12 @@ flows that ended with a redirect instead of a designed last screen (Peak-end).
    7. *Undo over confirm (Tesler, Flow, Cognitive bias).* A reversible action happens at once and its message offers **Undo** for 10
       seconds (also Ctrl/⌘ Z outside text fields): moving issues to the trash (one or many), a board move between columns, a status
       change, creating an issue, removing a relation, unlinking a Git link, marking notifications read or unread, approving an issue,
-      removing a dashboard widget. `ask()` remains only for what cannot be undone, or where the undo would not restore everything (an
-      issue with sub-issues to the trash). A confirmation names the object and the consequence, opens on Cancel, keeps its dangerous
+      removing a dashboard widget; in settings, archiving or deleting a project, changing another person's project role, an instance
+      administrator deleting a workspace, turning a custom field off, turning open transitions on or off, revoking or reactivating a
+      public board and binding an issue type to another workflow. Choices that apply at once (a workflow binding, a member's or a grant's
+      role) are `SearchSelect`s that commit on pick. `ask()` remains only for what cannot be undone, or not by the person doing it (an
+      owner deleting their own workspace, stepping down one's own role), or where the undo would not restore everything (an issue with
+      sub-issues to the trash). A confirmation names the object and the consequence, opens on Cancel, keeps its dangerous
       button off the default focus, and never labels it "OK" or "Yes" ("Continue" instead).
    8. *Waits (Doherty).* A wait draws an outline shaped like what comes (`Skeleton*`, `PageLoading`, `Loading`), hidden for 150ms
       (`--wait-delay`) so a quick answer never flashes, and fully in by 300ms. Reversible changes are optimistic (a board card stands in its
@@ -147,9 +153,27 @@ board gains a header (its name, "Read only", "Published by").
 - Buttons and rows are taller with a mouse (32px instead of 28px, 36px instead of 32px), so dense pages show slightly less at once.
 - Area CSS still holds many raw spacing values on the 4px grid next to the token scale; moving it onto the proximity tokens is ongoing
   work, not done here (docs/ux-laws.md, Aesthetic-usability effect).
-- The settings area had a fix pass of its own running when this ADR was written; `docs/ux-laws.md` describes settings without over-specific
-  claims and lists what was still open at the time.
+- The settings area had a fix pass of its own (searchable choices, Undo, typed dates and times, forgiving numbers, one primary per form,
+  success screens for accepting an invitation and creating a workspace); `docs/ux-laws.md` was brought up to date after it.
 - No API, schema or contract changed. Everything is web only.
+
+## Not done yet in the client
+
+Each is listed under its law in `docs/ux-laws.md`.
+
+- **Native inputs** (Postel): three `type="number"` fields (a transition's approvals count in `admin/Workflows.tsx`, a dashboard
+  widget's row limit and days in `Dashboards.tsx`) and three `type="time"` fields (`admin/Recurrences.tsx`, `admin/Backups.tsx`,
+  `admin/Automations.tsx`).
+- **Data-driven native selects** (Choice overload): quick create's type, a single-select custom field's value and a plugin setting's
+  `enum`; the other 45 or so native selects are fixed lists of 7 or fewer.
+- **Small targets** (Fitts): the editor's task-list checkbox is 24×24 with a mouse; the search field's own clear button cannot take a
+  hit area.
+- **Native `title=` tooltips** (Paradox of the active user): on unavailable items of a view's menu (`ViewList.tsx`) and on a few
+  `pattern` inputs.
+- **Confirmations that stay** (Tesler): an owner deleting their own workspace, stepping down one's own role, demoting another
+  workspace member.
+- **Spacing** (Aesthetic-usability, Proximity): about as many raw spacing values as token uses remain in area CSS outside settings.
+- **Unused primitives**: `ul.ux-tree`, `MenuGroup` and `useLastUsed` have no caller yet.
 
 ## Not done because the server lacks it
 

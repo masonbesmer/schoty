@@ -4,8 +4,8 @@ import { accountMenu, base, login } from "./helpers.ts";
 // Laws of UX, the shell: the navigator in labelled groups with the rare pages under More and whole targets (Miller's law,
 // chunking, Hick's law, Fitts's law), the palette's recent commands, best match and forgiven slips (Hick's law, Postel's law),
 // the search box's issue keys and recent searches (Postel's law, working memory), results that never end in a dead end (Flow,
-// peak-end rule), shortcuts in context (paradox of the active user), New issue as the one filled button that keeps a draft
-// (Von Restorff, Fitts, Zeigarnik), and a first run with its steps (goal-gradient effect).
+// peak-end rule), shortcuts in context (paradox of the active user), the shell's New issue drawn tinted, never filled, which
+// keeps a draft (Von Restorff, Fitts, Zeigarnik), and a first run with its steps (goal-gradient effect).
 test.describe.configure({ mode: "serial", timeout: 90_000 });
 
 const run = Date.now().toString(36).slice(-6);

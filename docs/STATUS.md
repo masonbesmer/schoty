@@ -3533,11 +3533,19 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   `apps/web/PRODUCT.md` updated.
 - Tests: new browser specs `laws-shell`, `laws-views`, `laws-issue`, `laws-settings` and `laws-feeds` (registered after `qa7-quick-create`); new unit tests
   in `apps/web/src/ux/` (`forgiving`, `global`, `primitives`), `forms.dom.test.tsx`, `typedDate.test.ts`, `gitRef.test.ts`, `admin/repositoryName.test.ts`,
-  `seedProgress.test.ts` and additions to others; `tokens.test.ts` pins the target sizes and the spacing order. Evidence: see the pull request.
-- Open (listed per law in `docs/ux-laws.md`): board card property buttons are still 24px and 2px apart with a mouse; area CSS still spaces mostly with raw
-  values; a few settings date and number fields still use the browser's inputs, some reversible settings actions still ask first, and about 80 native
-  selects remain, mostly in settings (a settings fix pass was running when this was written); accepting an invitation and creating a workspace end on a
-  page load; `ul.ux-tree` has no user. Needs the server first: WIP limits, notification snooze and archive, totals for older activity, determinate import
-  progress, undo for admin actions without a restore endpoint.
+  `seedProgress.test.ts`, `admin/zoned.test.ts` and additions to others (`admin/common.test.ts` for secret groups); `tokens.test.ts` pins the target sizes and the spacing order. Evidence: see the pull request.
+- Then: a settings fix pass (searchable choices that commit on pick, Undo instead of confirmations for project archive and delete,
+  another person's project role, an instance administrator deleting a workspace, turning a field off, open transitions and public
+  boards; typed dates and times; forgiving numbers; slugs and keys tidied on leaving the field; secrets in groups; one filled button
+  per form being edited; a project's settings one group at a time; success screens for accepting an invitation and creating a
+  workspace; "Find a setting"), two rounds of browser-test fixes (the Announcer on every page, `useRecent` saving at once,
+  `SearchSelect` naming, the e2e helpers `choose()` and `searchSelect()`) and a final polish (32px hit boxes 8px apart on board cards
+  with a mouse).
+- Open (listed per law in `docs/ux-laws.md`): three `type="number"` and three `type="time"` fields; three native selects that take
+  their options from data (quick create's type, a single-select field's value, a plugin setting's enum); the editor's task checkbox
+  (24px with a mouse) and the search field's clear button; native `title=` tooltips on unavailable view-menu items and a few pattern
+  inputs; deleting one's own workspace and stepping down one's own role still ask; area CSS outside settings still spaces largely with
+  raw values; `ul.ux-tree`, `MenuGroup` and `useLastUsed` have no caller. Needs the server first: WIP limits, notification snooze and
+  archive, totals for older activity, determinate import progress, undo for admin actions without a restore endpoint.
 - Not changed: the iOS app (freeze); what it would take over is in `docs/IOS-DEBT.md`.
 - Next: the operator's review of ADR 0208.
