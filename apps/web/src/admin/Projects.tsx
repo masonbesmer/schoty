@@ -413,7 +413,7 @@ function OpenProject({ project, shown, onReady }: { project: Project; shown: boo
     {/* From the project's settings to the project itself, e.g. right after creating it (A17-14 b). */}
     <p className="link-line"><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>Open the project</a></p>
     {project.archivedAt && <ArchivedNotice project={project} />}
-    {waits && <PageLoading held>Loading project…</PageLoading>}
+    {waits && <PageLoading held shape="form" rows={6}>Loading project…</PageLoading>}
     <div className="admin-parts" data-waits={waits || undefined}><Sections parts={{
       project: <><ProjectSettings project={project} /><Grants project={project} /><ProjectLifecycle project={project} /></>,
       issues: <><ProjectTypes project={project} /><Templates project={project} /><Recurrences project={project} /><Milestones project={project} /></>,

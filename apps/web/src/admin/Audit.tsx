@@ -17,6 +17,7 @@ import { LoadMore } from "../LoadMore.tsx";
 import { announce } from "../announce.tsx";
 import { focusAfter } from "../focus.ts";
 import { SearchSelect } from "../ux/SearchSelect.tsx";
+import { tip } from "../tooltip.ts";
 import { zonedInput } from "./zoned.ts";
 
 type Page = components["schemas"]["AuditEventPage"];
@@ -40,8 +41,8 @@ const targetLabel = (type: string) => { const words = type.replace(/_/gu, " "); 
 /** A stored name ("project.recurrence_deleted") that takes a new line between its words, not inside one. */
 const Name = ({ text }: { text: string }) => text.split(/(?<=[._])/u).map((part, at) => <Fragment key={at}>{at > 0 && <wbr />}{part}</Fragment>);
 
-/** The end of a long id; the whole of it on hover. */
-const Id = ({ id }: { id: string }) => <code title={id}>{shortId(id)}</code>;
+/** The end of a long id; the whole of it in the app's own tooltip, not the browser's (GLOB-15). */
+const Id = ({ id }: { id: string }) => <code {...tip(id)}>{shortId(id)}</code>;
 
 /**
  * Settings › Audit log (ADR 0054): workspace events for owners and admins, instance

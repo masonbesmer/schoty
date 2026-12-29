@@ -9,6 +9,7 @@ import { EmptyState } from "../EmptyState.tsx";
 import { slugify } from "../naming.ts";
 import { zonedInput } from "./zoned.ts";
 import { Marker } from "../ux/Marker.tsx";
+import { FieldGroup } from "../ux/Layout.tsx";
 import { Notice } from "../ux/Notice.tsx";
 import { SearchSelect } from "../ux/SearchSelect.tsx";
 import { announce } from "../announce.tsx";
@@ -281,10 +282,13 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
         await apply(input);
       });
     }}>
+      {/* What it is, then what it takes (chunking): the kind decides the fields of the second group. */}
+      <FieldGroup legend="What it is">
       <label className="field"><span>Field name</span><input name="name" defaultValue={field?.definition.name} required maxLength={100} data-autofocus /></label>
       {/* Twelve kinds: a searchable list, the everyday one recommended (choice overload, Hick's law). */}
       <label className="field"><span>Kind</span><SearchSelect value={kind} onChange={(next) => { setKind(next as FieldKind); }} recommended="short-text"
         options={kindOptions} /></label>
+      </FieldGroup>
       {(kind === "short-text" || kind === "long-text") && <label className="field"><span>Maximum length</span>
         <input name="maxLength" type="text" inputMode="numeric" data-normalise="number" min={1} max={16000} defaultValue={field?.definition.maxLength} aria-describedby="max-length-hint" />
         <span id="max-length-hint" className="hint">Up to 16,000 characters. Empty means no limit.</span></label>}
