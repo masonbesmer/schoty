@@ -1152,6 +1152,8 @@ details.folded[open] > summary > .icon { rotate: 90deg; }
 .tile-target { z-index: 1; border: 2px solid var(--accent); border-radius: var(--radius-lg); background: var(--accent-subtle); pointer-events: none; }
 .tile-target.refused { border: 2px dashed var(--danger); background: none; }
 .resize { position: absolute; inset: auto 0 0 auto; width: 1rem; height: 1rem; cursor: nwse-resize; background: var(--accent); border-radius: var(--radius-sm) 0 var(--radius-md) 0; }
+/* Fitts: the 14px corner draws small, but the press lands in a whole target in the tile's corner. */
+.resize::after { content: ""; position: absolute; inset: auto 0 0 auto; inline-size: var(--target); block-size: var(--target); }
 .widget-settings { border: 1px solid var(--divider); border-radius: var(--radius); padding: .8rem; }
 .widget-settings legend { font-weight: 600; padding-inline: .3rem; }
 .widget-settings .actions { margin-block: 0; }

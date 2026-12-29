@@ -551,12 +551,17 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   .view-head .view-head-tools .head-button .head-button-text { display: inline; font-size: var(--text-sm); font-weight: 500; line-height: 1; white-space: nowrap; }
   .view-head .view-head-tools { gap: var(--gap-inline); }
 }
-/* Every card button is a whole target on a mouse too (32px; 44px on touch above): its drawing stays 24px, an invisible box
-   around it takes the press, and buttons stand 8px apart, so no press lands on the wrong one. */
+/* Every card button is a whole target on a mouse too (32px; 44px on touch above): its drawing stays 24px tall, an invisible
+   box takes the press, and the boxes themselves stand --gap-inline apart, side by side and row to row, so no press lands on
+   the wrong one (VIEWS-01). A button with words is at least a target wide, so its box reaches only above and below it; an
+   icon's 24px drawing sits in a box a target wide, and keeps the half-difference clear beside it in the row. */
 @media (pointer: fine) {
-  .board .card-buttons { gap: calc(var(--target) - 24 * var(--px)) calc(8 * var(--px)); }
-  .board button.card-button::after { content: ""; position: absolute; inset-block: calc((24 * var(--px) - var(--target)) / 2); inset-inline: calc(-4 * var(--px)); }
+  .board .card-buttons { gap: calc(var(--target) - 24 * var(--px) + var(--gap-inline)) var(--gap-inline); }
+  .board .card-button:not(.icon-only, .empty) { min-inline-size: var(--target); }
+  .board button.card-button::after { content: ""; position: absolute; inset-block: calc((24 * var(--px) - var(--target)) / 2); inset-inline: 0; }
   .board button.card-button.icon-only::after, .board .card-buttons > button:is(.card-button.empty, .card-button.priority-none)::after { inset-inline: calc((24 * var(--px) - var(--target)) / 2); }
+  .board .card-buttons > .card-button.icon-only:not(.priority-none) { margin-inline-end: calc((var(--target) - 24 * var(--px)) / 2); }
+  .board .card-buttons > .card-button.icon-only:not(.priority-none, :first-child) { margin-inline-start: calc((var(--target) - 24 * var(--px)) / 2); }
   .board .card { --unset-step: calc(var(--target) + 4 * var(--px)); }
 }
 /* On a mouse the corner's targets keep their boxes 8px apart, and the last row ends 8px before the first of them, so no box
@@ -598,6 +603,12 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 @media (max-width: 650px) {
   .board .column-top:has(> .column-add) { display: flex; justify-content: flex-end; margin-block-end: calc(4 * var(--px)); }
   .board .column-add { position: static; }
+  /* That line is a whole-width quiet button that says what it does ("+ New issue in To do": its own hidden words shown), not a
+     lone "+" at the end of an empty row (signifier, Fitts: a phone's widest target, where the thumb starts a column). */
+  .board .column-top > .column-add { flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-start; gap: calc(6 * var(--px));
+    inline-size: auto; margin-inline: calc(6 * var(--px)); padding-inline: calc(8 * var(--px)); font-weight: 500; text-align: start; }
+  .board .column-top > .column-add > .visually-hidden { position: static; width: auto; height: auto; overflow: hidden; clip-path: none; text-overflow: ellipsis; }
+  .board .column-top > .column-add > :is(svg, .icon) { flex: none; }
 }
 @media (min-width: 651px) {
   .board .column-top { position: sticky; inset-block-start: 0; z-index: 2; }
