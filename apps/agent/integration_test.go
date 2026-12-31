@@ -1253,7 +1253,7 @@ printf '{"cwd":"%s","last_assistant_message":"done","session_id":"local-1"}' "$P
 	if r := j.runState(); r["state"] != "succeeded" {
 		t.Fatalf("run: %v", r)
 	}
-	// The session had stopped, so it may be opened again to read it (ADR 0208).
+	// The session had stopped, so it may be opened again to read it (ADR 0213).
 	if b, _ := os.ReadFile(filepath.Join(j.dir, "work", "self-hosted-sessions.json")); !strings.Contains(string(b), `"stopped:01T1"`) {
 		t.Fatalf("sessions file: %s", b)
 	}

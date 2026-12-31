@@ -1,7 +1,7 @@
-# ADR 0208 — Opening a self-hosted session after its stage
+# ADR 0213 — Opening a self-hosted session after its stage
 
 - Status — Accepted (the owner asked for the fix on 2026-12-27; how it works was chosen while building and is not reviewed by him yet)
-- Date — 2026-12-27
+- Date — 2026-12-27 (merged as ADR 0208 in pull request 104, renumbered 2026-12-31)
 - Amends — ADR 0079 ("Sessions the adapter gave up on")
 
 ## Context

@@ -3518,13 +3518,14 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - Not run: the rest of the browser suite, a live Claude session. The Swift SDK is not regenerated (freeze).
 - Next: upgrade the operator's adapter with the server; the operator's review of ADR 0207.
 
-### 2026-12-27: opening a self-hosted session after its stage (ADR 0208)
+### 2026-12-27: opening a self-hosted session after its stage (ADR 0213)
 - Asked by the owner: finished sessions showed "The session process exited with code 1 … HTTP 410" in Claude Code when opened. A session that had stopped now
   opens read-only; one that was still at work when its stage ended is refused for 8 hours with a message that says why. Ended sessions are remembered
   for 90 days instead of 8 hours, after which they ran unchanged. No server change.
 - Checks: `go vet` with and without the integration tag, and the whole adapter suite against a real server and PostgreSQL (in `golang:1.27.5`): passed.
-- Not run: a live session on the operator's environment; a real Claude Code in the read-only mode (no login for a one-off `claude -p` there).
-- Next: upgrade the operator's adapter once this is merged; the operator's review of ADR 0208.
+- Live (2026-12-31, the operator's adapter on `nightly-4022e2d`): a session that had failed with HTTP 410 opened, read a file, and was denied a file through Write and through Bash.
+- Renumbered from ADR 0208 on 2026-12-31: pull request 101 uses 0208. The commit and pull request 104 still say 0208.
+- Next: the operator's review of ADR 0213.
 
 ### 2026-12-30: dev deploys into Kubernetes (ADR 0087, third amendment)
 - Asked by the owner: the dev instance moved into the Kubernetes cluster, and the pipeline with it. New `.github/workflows/dev-image.yml` pushes
