@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -26,6 +27,8 @@ type sessionSettings struct {
 	PermissionMode string         `json:"permissionMode"`
 	AllowedTools   []string       `json:"allowedTools"`
 	MCPServers     map[string]any `json:"mcpServers,omitempty"`
+	// Ended: the session's stage is over, so its stops are not reported (ADR 0208).
+	Ended bool `json:"ended,omitempty"`
 }
 
 // stopResult is what the Stop hook reports when the session stops.
@@ -57,22 +60,39 @@ type sessions struct {
 	byKey    map[string]*remoteSession
 	inFlight int           // dispatches whose session id is not known yet
 	changed  chan struct{} // closed and replaced on every change
-	// gone are the sessions this adapter gave up on, and when: a session that starts
-	// late is refused instead of running unchanged. Kept for goneFor.
-	gone map[string]time.Time
-	// file keeps the sessions dispatched and given up on across restarts ("": memory only).
+	// ended are the sessions whose stage is over. They never run unchanged again: one that
+	// may still act on its stage is refused, the others open read-only. Kept for endedFor.
+	ended map[string]endedSession
+	// file keeps the sessions dispatched and ended across restarts ("": memory only).
 	file string
 	log  *log.Logger
 }
+
+type endedSession struct {
+	at time.Time
+	// stopped: it had nothing left to do when its stage ended, whatever the stage's result.
+	stopped bool
+}
+
+// readOnly reports that starting the session's process again cannot carry on its stage.
+func (e endedSession) readOnly() bool { return e.stopped || time.Since(e.at) > goneFor }
+
+// stoppedPrefix marks a stopped session's key in the file, whose values are only times: an
+// adapter from before ADR 0208 can still read it.
+const stoppedPrefix = "stopped:"
+
+// endedFor is how long an ended session opens read-only; after that it is an ordinary
+// session of the runner.
+const endedFor = 90 * 24 * time.Hour
 
 // goneFor is how long a session may still start after it was dispatched or given up on:
 // the longest stage, then a runner assignment's token lifetime.
 const goneFor = 2 * maxRemoteTimeout * time.Second
 
 // newSessions loads the sessions an earlier run of the adapter dispatched. This run has no
-// stage for any of them, so all are gone.
+// stage for any of them, so all have ended.
 func newSessions(file string, logger *log.Logger) (*sessions, error) {
-	s := &sessions{byKey: map[string]*remoteSession{}, changed: make(chan struct{}), gone: map[string]time.Time{}, file: file, log: logger}
+	s := &sessions{byKey: map[string]*remoteSession{}, changed: make(chan struct{}), ended: map[string]endedSession{}, file: file, log: logger}
 	if file == "" {
 		return s, nil
 	}
@@ -83,8 +103,13 @@ func newSessions(file string, logger *log.Logger) (*sessions, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(b, &s.gone); err != nil {
+	var all map[string]time.Time
+	if err := json.Unmarshal(b, &all); err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	for k, t := range all {
+		k, stopped := strings.CutPrefix(k, stoppedPrefix)
+		s.ended[k] = endedSession{at: t, stopped: stopped}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -93,20 +118,16 @@ func newSessions(file string, logger *log.Logger) (*sessions, error) {
 
 // save prunes expired sessions and writes the rest to file; s.mu is held.
 func (s *sessions) save() error {
-	now := time.Now()
-	keep := map[string]time.Time{}
-	for k, t := range s.gone {
-		if now.Sub(t) <= goneFor {
-			keep[k] = t
-		}
-	}
-	s.gone = keep
+	maps.DeleteFunc(s.ended, func(_ string, e endedSession) bool { return time.Since(e.at) > endedFor })
 	if s.file == "" {
 		return nil
 	}
 	all := map[string]time.Time{}
-	for k, t := range keep {
-		all[k] = t
+	for k, e := range s.ended {
+		if e.stopped {
+			k = stoppedPrefix + k
+		}
+		all[k] = e.at
 	}
 	for k, r := range s.byKey {
 		all[k] = r.dispatched
@@ -163,13 +184,14 @@ func (s *sessions) dispatching(settings sessionSettings) (done func(id string) *
 	}
 }
 
-// forget ends the adapter's interest in a session; its later callbacks are refused.
-func (s *sessions) forget(id string) {
+// end ends the adapter's interest in a session; its later stops are refused. stopped says
+// that it had stopped and was sent nothing since.
+func (s *sessions) end(id string, stopped bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if k := sessionKey(id); k != "" {
 		delete(s.byKey, k)
-		s.gone[k] = time.Now()
+		s.ended[k] = endedSession{at: time.Now(), stopped: stopped}
 		s.saved()
 	}
 }
@@ -186,25 +208,28 @@ func (s *sessions) start(r *remoteSession) {
 }
 
 // lookup finds a session, waiting up to 15 seconds while a dispatch is in flight; busy
-// reports that a dispatch was still in flight when it gave up, gone that the adapter gave
-// up on the session.
-func (s *sessions) lookup(ctx context.Context, id string) (r *remoteSession, busy, gone bool) {
+// reports that a dispatch was still in flight when it gave up, ended is set when the
+// session's stage is over.
+func (s *sessions) lookup(ctx context.Context, id string) (r *remoteSession, busy bool, ended *endedSession) {
 	deadline := time.After(15 * time.Second)
 	for {
 		s.mu.Lock()
 		k := sessionKey(id)
 		r, waiting, changed := s.byKey[k], s.inFlight > 0, s.changed
-		_, gone = s.gone[k]
+		e, over := s.ended[k]
 		s.mu.Unlock()
-		if r != nil || gone || !waiting {
-			return r, false, gone
+		if over && r == nil {
+			return nil, false, &e
+		}
+		if r != nil || !waiting {
+			return r, false, nil
 		}
 		select {
 		case <-changed:
 		case <-deadline:
-			return nil, true, false
+			return nil, true, nil
 		case <-ctx.Done():
-			return nil, true, false
+			return nil, true, nil
 		}
 	}
 }
@@ -220,36 +245,54 @@ func (s *sessions) taken(r *remoteSession, id string) bool {
 	return false
 }
 
+// endedSettings open an ended session to read it and ask about it: nothing prompts, and what
+// is not allowed is denied. More work goes through Schoty, which takes its result.
+func endedSettings(model string) sessionSettings {
+	return sessionSettings{Model: model, PermissionMode: "dontAsk", AllowedTools: []string{"Read", "Glob", "Grep"}, Ended: true}
+}
+
 func (a *agent) callbackHandler(v *tokenVerifier) http.Handler {
-	auth := func(w http.ResponseWriter, r *http.Request) *remoteSession {
+	auth := func(w http.ResponseWriter, r *http.Request) (*remoteSession, *endedSession) {
 		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		id, err := v.verify(tok)
 		if !ok || err != nil {
 			a.log.Printf("callback %s refused: %v", r.URL.Path, errors.Join(err, errSessionToken))
 			http.Error(w, "invalid session token", http.StatusUnauthorized)
-			return nil
+			return nil, nil
 		}
-		s, busy, gone := a.sessions.lookup(r.Context(), id)
+		s, busy, ended := a.sessions.lookup(r.Context(), id)
 		switch {
 		case busy:
 			http.Error(w, "a dispatch is in progress; retry", http.StatusServiceUnavailable)
-		case gone:
-			http.Error(w, "this adapter gave up on the session", http.StatusGone)
-		case s == nil:
+		case s == nil && ended == nil:
 			http.Error(w, "not a session of this adapter", http.StatusNotFound)
 		}
-		return s
+		return s, ended
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/session/settings", func(w http.ResponseWriter, r *http.Request) {
-		if s := auth(w, r); s != nil {
+		s, ended := auth(w, r)
+		var settings sessionSettings
+		switch {
+		case s != nil:
 			a.sessions.start(s)
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(s.settings)
+			settings = s.settings
+		case ended == nil:
+			return
+		case ended.readOnly():
+			settings = endedSettings(a.cfg.SelfHosted.Model)
+		default:
+			http.Error(w, "the session's stage ended before the session did", http.StatusGone)
+			return
 		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(settings)
 	})
 	mux.HandleFunc("POST /v1/session/stop", func(w http.ResponseWriter, r *http.Request) {
-		s := auth(w, r)
+		s, ended := auth(w, r)
+		if ended != nil {
+			http.Error(w, "the session's stage is over", http.StatusGone)
+		}
 		if s == nil {
 			return
 		}

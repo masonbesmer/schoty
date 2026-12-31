@@ -115,10 +115,11 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 		return nil, err
 	}
 	sess := done(res.SessionID)
-	keep := false // the plan's conversation goes on in the session
+	stopped := false // it stopped, and was sent nothing since
+	keep := false    // the plan's conversation goes on in the session
 	defer func() {
 		if !keep {
-			x.sessions.forget(res.SessionID)
+			x.sessions.end(res.SessionID, stopped)
 		}
 	}()
 	ev := event{Message: "Stage " + st.ID + " runs in a self-hosted session: " + truncate(res.URL, 500)}
@@ -136,6 +137,7 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 		for len(sess.stops) > 0 { // late duplicates of the stop just handled
 			<-sess.stops
 		}
+		stopped = false
 		_, err := x.dispatch(ctx, dir, prompt, res.SessionID, []string{"--cloud", "{session}"})
 		return err
 	}
@@ -150,7 +152,7 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 			for got := false; !got; {
 				select {
 				case stop = <-sess.stops:
-					got = true
+					got, stopped = true, true
 				case <-started:
 					started, startBy = nil, nil
 				case <-startBy:
@@ -204,7 +206,7 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 	pr, err := converse()
 	if err == nil && st.Plan {
 		keep = true
-		x.planning = &planning{stage: st, close: func() { x.sessions.forget(res.SessionID) }, revise: func(changes string) error {
+		x.planning = &planning{stage: st, close: func() { x.sessions.end(res.SessionID, stopped) }, revise: func(changes string) error {
 			turn, questions = turn+1, 0
 			if err := send(changesPrompt(changes, x.full, x.red)); err != nil {
 				return err

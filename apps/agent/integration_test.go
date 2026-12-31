@@ -1253,6 +1253,10 @@ printf '{"cwd":"%s","last_assistant_message":"done","session_id":"local-1"}' "$P
 	if r := j.runState(); r["state"] != "succeeded" {
 		t.Fatalf("run: %v", r)
 	}
+	// The session had stopped, so it may be opened again to read it (ADR 0208).
+	if b, _ := os.ReadFile(filepath.Join(j.dir, "work", "self-hosted-sessions.json")); !strings.Contains(string(b), `"stopped:01T1"`) {
+		t.Fatalf("sessions file: %s", b)
+	}
 	first, _ := os.ReadFile(filepath.Join(j.dir, "dispatch-0.args"))
 	second, _ := os.ReadFile(filepath.Join(j.dir, "dispatch-1.args"))
 	if !strings.Contains(string(first), "--environment\n"+testPool+"\n--ref\nmain\n") || !strings.Contains(string(first), "push your current working branch") ||
@@ -1353,6 +1357,9 @@ echo '{"ok":true,"session_id":"session_01NS","url":"https://claude.ai/code/sessi
 	}
 	if !saw {
 		t.Fatalf("events: %v", j.events())
+	}
+	if b, _ := os.ReadFile(filepath.Join(j.dir, "work", "self-hosted-sessions.json")); !strings.Contains(string(b), `"01NS"`) {
+		t.Fatalf("a session that may still start is refused: %s", b)
 	}
 }
 
