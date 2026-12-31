@@ -30,7 +30,7 @@ import (
 // The wrapper is the runner's --exec-path (through a small script): for a session the
 // adapter dispatched it adds the stage's model, permission mode, allowed tools and MCP
 // servers, and marks the session so the Stop hook reports it. A session whose stage is over
-// opens read-only and unmarked (ADR 0208). Other sessions run unchanged.
+// opens read-only and unmarked (ADR 0213). Other sessions run unchanged.
 
 const sessionMark = "SCHOTY_SESSION"
 

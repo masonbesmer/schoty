@@ -76,7 +76,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | Asking for changes to a plan | ADR 0205 (amends ADR 0046, 0077, 0078, 0194): a third decision on a plan, sent to the session that wrote it; the changed plan replaces the old one | Accepted 2026-12-26 (asked for by the operator; details not reviewed by the operator yet) |
 | Quick issue creation in the backlog | ADR 0206 (amends ADR 0084): a "Create issue" row at the backlog's foot; the group composer gets a type picker, stays open after Enter and makes one issue a line from a paste | Accepted 2026-12-27 (SHOT-4; details not reviewed by the operator yet) |
 | Changes to merged work, and a misplaced plan | ADR 0207 (amends ADR 0078, 0199, 0200): Request changes also works on a merged pull request and opens a new one; a self-hosted plan stage that stops without its plan is asked for it once | Accepted 2026-12-27 (asked for by the operator; details not reviewed yet) |
-| Opening a session after its stage | ADR 0208 (amends ADR 0079): a self-hosted session that had stopped opens read-only instead of failing with HTTP 410; one that was still at work is refused for 8 hours | Accepted 2026-12-27 (asked for by the operator; details not reviewed yet) |
+| Opening a session after its stage | ADR 0213 (amends ADR 0079): a self-hosted session that had stopped opens read-only instead of failing with HTTP 410; one that was still at work is refused for 8 hours | Accepted 2026-12-27 (asked for by the operator; details not reviewed yet) |
 
 ## Critical proofs of concept (do not treat as done)
 1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.

@@ -27,7 +27,7 @@ type sessionSettings struct {
 	PermissionMode string         `json:"permissionMode"`
 	AllowedTools   []string       `json:"allowedTools"`
 	MCPServers     map[string]any `json:"mcpServers,omitempty"`
-	// Ended: the session's stage is over, so its stops are not reported (ADR 0208).
+	// Ended: the session's stage is over, so its stops are not reported (ADR 0213).
 	Ended bool `json:"ended,omitempty"`
 }
 
@@ -78,7 +78,7 @@ type endedSession struct {
 func (e endedSession) readOnly() bool { return e.stopped || time.Since(e.at) > goneFor }
 
 // stoppedPrefix marks a stopped session's key in the file, whose values are only times: an
-// adapter from before ADR 0208 can still read it.
+// adapter from before ADR 0213 can still read it.
 const stoppedPrefix = "stopped:"
 
 // endedFor is how long an ended session opens read-only; after that it is an ordinary
