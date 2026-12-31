@@ -3525,3 +3525,13 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - Checks: `go vet` with and without the integration tag, and the whole adapter suite against a real server and PostgreSQL (in `golang:1.27.5`): passed.
 - Not run: a live session on the operator's environment; a real Claude Code in the read-only mode (no login for a one-off `claude -p` there).
 - Next: upgrade the operator's adapter once this is merged; the operator's review of ADR 0208.
+
+### 2026-12-30: dev deploys into Kubernetes (ADR 0087, third amendment)
+- Asked by the owner: the dev instance moved into the Kubernetes cluster, and the pipeline with it. New `.github/workflows/dev-image.yml` pushes
+  `ghcr.io/<repository>:pr-<number>` for every push to a pull request from a branch of this repository (amd64, unsigned, revision label).
+  `.woodpecker/deploy-dev.sh` no longer calls Komodo: it waits for the image of the head commit, asks the instance for a wipe, sets the image through
+  the Kubernetes API with a token limited to the dev namespace, and creates the dev administrator. `.woodpecker/seed-dev.sh` is unchanged.
+- Checks: `sh -n` and shellcheck on `deploy-dev.sh`, actionlint on `dev-image.yml`: clean. The script was run by hand against the operator's dev
+  instance, in the pipeline's own image, with this pull request's image, followed by the seed step's script (results in the pull request).
+- Not run: the pipeline through Woodpecker (it runs from `develop`, so only after the merge). No server, web, API or schema change; nothing for iOS.
+- Next: the operator's review of the amendment; removing the tags of closed pull requests.

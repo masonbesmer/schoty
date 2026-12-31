@@ -1,12 +1,14 @@
 # Deploy a pull request to the operator's dev instance (ADR 0087). Manual only:
 # in Woodpecker, Run pipeline on branch `develop` with the variable PR=<number> (or BRANCH=<name>).
-# The pipeline file and script always come from `develop`, never from the branch being deployed.
-# It resolves the PR's head commit on GitHub and asks Komodo to build that commit and redeploy
-# the dev stack; it has no Docker socket and needs no trusted-repo settings.
+# The pipeline file and scripts always come from `develop`, never from the branch being deployed.
+# It builds nothing: GitHub Actions push an image for every pull request (.github/workflows/dev-image.yml).
+# The deploy step waits for the image of the pull request's head commit, then puts it into the dev
+# instance's Kubernetes namespace with a login that can do nothing outside it, starting from an empty
+# database, and creates the dev administrator. It has no Docker socket and needs no trusted-repo settings.
 # After the deploy, the seed step fills the fresh dev database with the QA seed kit (qa/seed); run with SEED=false
-# to leave it empty (ADR 0087).
+# to leave it empty.
 # Repo secrets (Woodpecker, available to the `manual` event only):
-#   komodo_url, komodo_api_key, komodo_api_secret, dev_url, dev_admin_email, dev_admin_password
+#   kube_server, kube_ca, kube_token, kube_namespace, dev_url, dev_admin_email, dev_admin_password
 when:
   - event: manual
     branch: develop
@@ -15,15 +17,22 @@ steps:
   deploy-dev:
     image: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
     environment:
-      KOMODO_URL:
-        from_secret: komodo_url
-      KOMODO_API_KEY:
-        from_secret: komodo_api_key
-      KOMODO_API_SECRET:
-        from_secret: komodo_api_secret
-      KOMODO_ACTION: schoty-dev-deploy
+      KUBE_SERVER:
+        from_secret: kube_server
+      KUBE_CA:
+        from_secret: kube_ca
+      KUBE_TOKEN:
+        from_secret: kube_token
+      KUBE_NAMESPACE:
+        from_secret: kube_namespace
+      DEV_URL:
+        from_secret: dev_url
+      DEV_ADMIN_EMAIL:
+        from_secret: dev_admin_email
+      DEV_ADMIN_PASSWORD:
+        from_secret: dev_admin_password
     commands:
-      - apk add --no-cache curl jq >/dev/null
+      - apk add --no-cache curl jq kubectl >/dev/null
       - sh .woodpecker/deploy-dev.sh
 
   seed:
