@@ -29,7 +29,8 @@ import (
 //
 // The wrapper is the runner's --exec-path (through a small script): for a session the
 // adapter dispatched it adds the stage's model, permission mode, allowed tools and MCP
-// servers, and marks the session so the Stop hook reports it. Other sessions run unchanged.
+// servers, and marks the session so the Stop hook reports it. A session whose stage is over
+// opens read-only and unmarked (ADR 0208). Other sessions run unchanged.
 
 const sessionMark = "SCHOTY_SESSION"
 
@@ -122,10 +123,13 @@ func execWrapper(args []string, stderr io.Writer) int {
 			if len(s.AllowedTools) > 0 {
 				extra = append(append(extra, "--allowedTools"), s.AllowedTools...)
 			}
-			argv, env = append(stripRunnerPermissions(argv), extra...), append(env, sessionMark+"=1")
+			argv = append(stripRunnerPermissions(argv), extra...)
+			if !s.Ended {
+				env = append(env, sessionMark+"=1")
+			}
 		case status == http.StatusNotFound: // not a session of the adapter
-		case status == http.StatusGone: // the adapter failed its stage; running it would act on its own
-			fmt.Fprintln(stderr, "schoty-agent exec-wrapper: refusing the session:", err)
+		case status == http.StatusGone: // its stage ended while it was at work; running it would act on its own
+			fmt.Fprintln(stderr, "This session's Schoty stage was canceled, timed out or failed before the session finished, so it is not started again. Continue in Schoty: queue the run again or request changes there.")
 			return 1
 		case *strict:
 			fmt.Fprintln(stderr, "schoty-agent exec-wrapper:", err)

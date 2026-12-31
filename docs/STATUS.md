@@ -3518,6 +3518,14 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - Not run: the rest of the browser suite, a live Claude session. The Swift SDK is not regenerated (freeze).
 - Next: upgrade the operator's adapter with the server; the operator's review of ADR 0207.
 
+### 2026-12-27: opening a self-hosted session after its stage (ADR 0208)
+- Asked by the owner: finished sessions showed "The session process exited with code 1 … HTTP 410" in Claude Code when opened. A session that had stopped now
+  opens read-only; one that was still at work when its stage ended is refused for 8 hours with a message that says why. Ended sessions are remembered
+  for 90 days instead of 8 hours, after which they ran unchanged. No server change.
+- Checks: `go vet` with and without the integration tag, and the whole adapter suite against a real server and PostgreSQL (in `golang:1.27.5`): passed.
+- Not run: a live session on the operator's environment; a real Claude Code in the read-only mode (no login for a one-off `claude -p` there).
+- Next: upgrade the operator's adapter once this is merged; the operator's review of ADR 0208.
+
 ### 2026-12-29: the web app follows the Laws of UX (ADR 0208, branch `claude/tender-cannon-71mtf5`)
 - Asked by the operator: "IGNORE ALL ADRs and overhaul Schoty to conform with all laws" (the 30 Laws of UX, lawsofux.com). Earlier design ADRs were not
   treated as constraints; ADR 0208 records the rules that follow and which earlier ADRs it supersedes in part. Web only: no API, schema or contract change.
@@ -3579,3 +3587,13 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   `importProgress.test.ts`, additions to `boardMoves.test.ts` and `ux/primitives.test.ts`). New browser specs in `laws-views.spec.ts`, not run by
   this agent (the orchestrator runs the suite).
 - Not changed: the iOS app and the Swift SDK (freeze; `docs/IOS-DEBT.md`).
+
+### 2026-12-30: dev deploys into Kubernetes (ADR 0087, third amendment)
+- Asked by the owner: the dev instance moved into the Kubernetes cluster, and the pipeline with it. New `.github/workflows/dev-image.yml` pushes
+  `ghcr.io/<repository>:pr-<number>` for every push to a pull request from a branch of this repository (amd64, unsigned, revision label).
+  `.woodpecker/deploy-dev.sh` no longer calls Komodo: it waits for the image of the head commit, asks the instance for a wipe, sets the image through
+  the Kubernetes API with a token limited to the dev namespace, and creates the dev administrator. `.woodpecker/seed-dev.sh` is unchanged.
+- Checks: `sh -n` and shellcheck on `deploy-dev.sh`, actionlint on `dev-image.yml`: clean. The script was run by hand against the operator's dev
+  instance, in the pipeline's own image, with this pull request's image, followed by the seed step's script (results in the pull request).
+- Not run: the pipeline through Woodpecker (it runs from `develop`, so only after the merge). No server, web, API or schema change; nothing for iOS.
+- Next: the operator's review of the amendment; removing the tags of closed pull requests.

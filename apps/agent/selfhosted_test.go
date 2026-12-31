@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -126,7 +127,7 @@ func TestSessionTokenVerify(t *testing.T) {
 
 func TestCallbackServer(t *testing.T) {
 	is := newTestIssuer(t)
-	a := &agent{sessions: memSessions(), log: log.New(io.Discard, "", 0)}
+	a := &agent{cfg: &Config{SelfHosted: &SelfHosted{Model: "claude-opus-5-5"}}, sessions: memSessions(), log: log.New(io.Discard, "", 0)}
 	srv := httptest.NewServer(a.callbackHandler(is.verifier()))
 	defer srv.Close()
 	req := func(method, path, token, body string) *http.Response {
@@ -172,18 +173,37 @@ func TestCallbackServer(t *testing.T) {
 	if stop := <-sess.stops; stop.Branch != "claude/x" || stop.Message != "done" || len(sess.stops) != 0 {
 		t.Fatalf("stop result: %+v, %d more", stop, len(sess.stops))
 	}
-	a.sessions.forget("session_01ABC")
+	a.sessions.end("session_01ABC", false)
 	for _, path := range []string{"/v1/session/settings", "/v1/session/stop"} {
 		method := map[bool]string{true: "GET", false: "POST"}[strings.HasSuffix(path, "settings")]
 		if res := req(method, path, tok, `{}`); res.StatusCode != 410 {
-			t.Fatalf("finished session %s: %d", path, res.StatusCode)
+			t.Fatalf("abandoned session %s: %d", path, res.StatusCode)
 		}
 	}
+	// A session that had stopped, and an abandoned one after goneFor, open read-only; their
+	// stops are still refused.
+	readOnly := func(name string) {
+		t.Helper()
+		res := req("GET", "/v1/session/settings", tok, "")
+		var got sessionSettings
+		_ = json.NewDecoder(res.Body).Decode(&got)
+		if want := endedSettings("claude-opus-5-5"); res.StatusCode != 200 || !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: %d %+v", name, res.StatusCode, got)
+		}
+		if res := req("POST", "/v1/session/stop", tok, `{}`); res.StatusCode != 410 {
+			t.Fatalf("%s: stop %d", name, res.StatusCode)
+		}
+	}
+	a.sessions.ended["01ABC"] = endedSession{at: time.Now().Add(-goneFor - time.Minute)}
+	readOnly("abandoned long ago")
+	a.sessions.dispatching(sessionSettings{})("session_01ABC")
+	a.sessions.end("session_01ABC", true)
+	readOnly("stopped")
 }
 
 func TestExecWrapperAndStopHook(t *testing.T) {
 	is := newTestIssuer(t)
-	a := &agent{sessions: memSessions(), log: log.New(io.Discard, "", 0)}
+	a := &agent{cfg: &Config{SelfHosted: &SelfHosted{Model: "claude-opus-5-5"}}, sessions: memSessions(), log: log.New(io.Discard, "", 0)}
 	srv := httptest.NewServer(a.callbackHandler(is.verifier()))
 	defer srv.Close()
 	dir := t.TempDir()
@@ -213,13 +233,26 @@ func TestExecWrapperAndStopHook(t *testing.T) {
 	if _, err := os.Stat(lines[7]); !os.IsNotExist(err) {
 		t.Fatal("the MCP config holding the run token is removed after the session")
 	}
-	// A session the adapter gave up on is refused, not run unchanged.
+	// A session that had stopped when its stage ended opens read-only and is not reported.
+	a.sessions.dispatching(sessionSettings{Model: "claude-opus-5-5", PermissionMode: "auto"})("session_01DONE")
+	a.sessions.end("session_01DONE", true)
+	t.Setenv("CLAUDE_CODE_SESSION_ACCESS_TOKEN", is.token(sessionClaims("cse_01DONE")))
+	if code := execWrapper([]string{"-callback", srv.URL, "-claude", claude, "--", "-p", "hi", "--allowed-tools", "Bash,Write"}, io.Discard); code != 3 {
+		t.Fatalf("ended session: %d", code)
+	}
+	args, _ = os.ReadFile(filepath.Join(dir, "args"))
+	mark, _ = os.ReadFile(filepath.Join(dir, "mark"))
+	if got := strings.Join(strings.Fields(string(args)), " "); got != "-p hi --model claude-opus-5-5 --permission-mode dontAsk --allowedTools Read Glob Grep" || string(mark) != "\n" {
+		t.Fatalf("ended session args %q, mark %q", got, mark)
+	}
+	// One whose stage ended while it was at work is refused, not run unchanged.
 	a.sessions.dispatching(sessionSettings{Model: "claude-opus-5-5"})("session_01LATE")
-	a.sessions.forget("session_01LATE")
+	a.sessions.end("session_01LATE", false)
 	_ = os.Remove(filepath.Join(dir, "args"))
+	var refusal strings.Builder
 	t.Setenv("CLAUDE_CODE_SESSION_ACCESS_TOKEN", is.token(sessionClaims("cse_01LATE")))
-	if code := execWrapper([]string{"-callback", srv.URL, "-claude", claude, "--", "-p", "hi"}, io.Discard); code != 1 {
-		t.Fatalf("late session: %d", code)
+	if code := execWrapper([]string{"-callback", srv.URL, "-claude", claude, "--", "-p", "hi"}, &refusal); code != 1 || !strings.Contains(refusal.String(), "Continue in Schoty") {
+		t.Fatalf("late session: %d %s", code, refusal.String())
 	}
 	if _, err := os.Stat(filepath.Join(dir, "args")); !os.IsNotExist(err) {
 		t.Fatal("a late session must not run")
@@ -280,8 +313,8 @@ func memSessions() *sessions {
 	return s
 }
 
-// A restarted adapter refuses every session an earlier run dispatched: those it gave up on
-// and those whose stage it was running when it stopped (seen live on 2026-12-09: an adapter
+// A restarted adapter knows every session an earlier run dispatched: it refuses those whose
+// stage ended while they were at work or was still running, and opens the others read-only (seen live on 2026-12-09: an adapter
 // restart let a retried session run unchanged).
 func TestSessionsSurviveRestart(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "work", "self-hosted-sessions.json")
@@ -291,11 +324,13 @@ func TestSessionsSurviveRestart(t *testing.T) {
 	}
 	s1.dispatching(sessionSettings{})("session_01RUNNING")
 	s1.dispatching(sessionSettings{})("session_01ENDED")
-	s1.forget("session_01ENDED")
+	s1.end("session_01ENDED", false)
+	s1.dispatching(sessionSettings{})("session_01STOPPED")
+	s1.end("session_01STOPPED", true)
 	if st, err := os.Stat(file); err != nil || st.Mode().Perm() != 0o600 {
 		t.Fatalf("sessions file: %v %v", st, err)
 	}
-	old, _ := json.Marshal(map[string]time.Time{"01OLD": time.Now().Add(-goneFor - time.Minute)})
+	old, _ := json.Marshal(map[string]time.Time{"01OLD": time.Now().Add(-endedFor - time.Minute)})
 	var all map[string]time.Time
 	b, _ := os.ReadFile(file)
 	_ = json.Unmarshal(b, &all)
@@ -308,14 +343,14 @@ func TestSessionsSurviveRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	for _, id := range []string{"cse_01RUNNING", "cse_01ENDED"} {
-		if r, busy, gone := s2.lookup(ctx, id); r != nil || busy || !gone {
-			t.Fatalf("%s after restart: %v %v %v", id, r, busy, gone)
+	for id, readOnly := range map[string]bool{"cse_01RUNNING": false, "cse_01ENDED": false, "cse_01STOPPED": true} {
+		if r, busy, ended := s2.lookup(ctx, id); r != nil || busy || ended == nil || ended.readOnly() != readOnly {
+			t.Fatalf("%s after restart: %v %v %v", id, r, busy, ended)
 		}
 	}
 	for _, id := range []string{"cse_01OLD", "cse_01OTHER"} {
-		if _, _, gone := s2.lookup(ctx, id); gone {
-			t.Fatalf("%s is not refused", id)
+		if _, _, ended := s2.lookup(ctx, id); ended != nil {
+			t.Fatalf("%s runs unchanged", id)
 		}
 	}
 	if b, _ := os.ReadFile(file); strings.Contains(string(b), "01OLD") {

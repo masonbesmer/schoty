@@ -1,0 +1,80 @@
+name: dev-image
+# The image the operator's dev instance runs for a pull request (ADR 0087, amendment "Images from
+# GitHub Actions, deploys into Kubernetes"). Every push to a pull request from a branch of this
+# repository builds linux/amd64 and pushes ghcr.io/<repository>:pr-<number>, replacing the one
+# before. The image reports the version <SCHOTY_VERSION>-dev+<first 8 hex of the commit> and carries
+# the full commit in the label org.opencontainers.image.revision, which the deploy pipeline
+# (.woodpecker/deploy-dev.sh) checks before it deploys. Unsigned, no SBOM: never for production.
+# Pull requests from forks get no image: their token cannot push, and their code is not deployed.
+# Run it by hand (Actions › dev-image › Run workflow) with a pull request number to build one again.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of an open pull request from a branch of this repository
+        required: true
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-image-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  # Not called `image`: that name is a required check, which image.yml provides.
+  dev-image:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      PR: ${{ github.event.pull_request.number || inputs.pr }}
+    steps:
+      # The head commit comes from the API, also for the pull_request event, so both paths check the same things.
+      - name: Pull request head
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "not a pull request number: $PR"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > pr.json
+          [[ "$(jq -r .state pr.json)" == open ]] || { echo "pull request #$PR is not open"; exit 1; }
+          [[ "$(jq -r '.head.repo.full_name // ""' pr.json)" == "$GITHUB_REPOSITORY" ]] || { echo "pull request #$PR comes from a fork"; exit 1; }
+          sha=$(jq -r .head.sha pr.json)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "no head commit for #$PR"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ steps.head.outputs.sha }}", persist-credentials: false }
+      # The version the build reports: the commit's own SCHOTY_VERSION default, marked as a dev build of that commit.
+      - name: Version
+        id: version
+        env:
+          SHA: ${{ steps.head.outputs.sha }}
+        run: |
+          base=$(sed -n 's/^ *SCHOTY_VERSION: .*default "\([0-9][0-9.]*\)".*/\1/p' Taskfile.yml | head -n 1)
+          [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "could not read SCHOTY_VERSION from Taskfile.yml"; exit 1; }
+          echo "version=$base-dev+${SHA::8}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # One plain manifest (no attestations), so the deploy pipeline reads the label with two requests.
+      - name: Build and push
+        env:
+          SHA: ${{ steps.head.outputs.sha }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker buildx build -f deploy/Dockerfile --platform linux/amd64 \
+            --build-arg VERSION="$VERSION" \
+            --label "org.opencontainers.image.revision=$SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --sbom=false --provenance=false \
+            -t "$IMAGE:pr-$PR" --push .
+          echo "Pushed $IMAGE:pr-$PR ($VERSION)" >> "$GITHUB_STEP_SUMMARY"

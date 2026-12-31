@@ -37,3 +37,39 @@ The dev URL and the administrator's email and password are Woodpecker secrets (`
 `dev_admin_password`) limited to the `manual` event; the password reaches the kit through a file that is deleted after
 the run. The step prints the kit's summary and failures, not `accounts.txt` (fixture logins). A seed that cannot start
 fails the pipeline after the deploy has already happened; steps the kit skips or fails are reported and do not.
+
+## Amendment (2026-12-30): images from GitHub Actions, deploys into Kubernetes
+
+The operator moved the dev instance from a Docker host managed by Komodo into a Kubernetes cluster and asked that the
+pipeline move with it. A cluster cannot run an image that exists only on one host, so the image now comes from a
+registry, and Komodo is out of the path. This replaces the third and fourth points of the Decision and the build
+argument hand-over of the first amendment; the rest stands.
+
+- **Build.** `.github/workflows/dev-image.yml` builds `deploy/Dockerfile` for every push to a pull request from a
+  branch of this repository (and by hand, for a pull request number) and pushes `ghcr.io/<repository>:pr-<number>`,
+  one tag per pull request, replaced by each build. It is linux/amd64 only, unsigned, without SBOM or provenance, and
+  reports the version `<SCHOTY_VERSION>-dev+<first 8 hex>` as before. The label `org.opencontainers.image.revision`
+  holds the full commit. `image.yml` still pushes nothing (ADR 0062), and release and nightly images are unchanged
+  (ADRs 0070, 0132). Pull requests from forks get no image.
+- **Deploy.** `.woodpecker/deploy-dev.sh` still runs only from `develop`, for the `manual` event, with `PR` or
+  `BRANCH`. It waits (at most 30 minutes) until the tag's revision label equals the pull request's head commit, so it
+  never deploys an older build of the same pull request, and deploys the image by digest. A `BRANCH` is deployed
+  through its open pull request; without one, only a commit that has a nightly image (`nightly-<short sha>`, a merge
+  into `develop`) can be deployed.
+- **Into the cluster.** The script talks to the Kubernetes API with a service account token that is allowed to change
+  the dev instance's Deployment, watch its pods and run commands in them, in that one namespace and nowhere else. It
+  asks for a wipe (creates the database `wipe_requested`), sets the image of the `app` and `migrate` containers, and
+  waits for the new pod. A step of that Deployment, defined with the cluster and not here, empties the database and the
+  volumes before the start when the request exists; so every deploy still starts from an empty database and a plain
+  restart keeps the data. The script then creates the dev administrator through `/api/v4/setup` with a token from
+  `schoty admin setup-token`; builds older than 4.0.0 (`/api/v2`) can no longer be deployed.
+- **Secrets.** `kube_server`, `kube_ca`, `kube_token`, `kube_namespace`, and in the deploy step now also `dev_url`,
+  `dev_admin_email`, `dev_admin_password`; all limited to the `manual` event. The Komodo secrets are no longer read.
+  Still no homelab address, host name or credential in the repository.
+
+Trade-offs. Any branch of this repository that is a pull request now has a public, unsigned image of its code in the
+project's registry namespace; the repository is public, so the code already is. A workflow on a pull request from a
+branch of this repository gets a token that can push packages; whoever can push such a branch could already add a
+workflow that does. The deploy token can read the dev instance's secrets through its pods, which is why it is limited
+to that namespace and the dev instance holds no production secret. Tags of closed pull requests are not removed yet.
+The pipeline keeps no Docker socket, no privileged mode and no trusted-repo settings.
