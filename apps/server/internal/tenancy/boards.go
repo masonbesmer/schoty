@@ -23,6 +23,8 @@ const (
 	boardColumnLimit  = 50
 	boardMappingLimit = 1000
 	boardRankLimit    = 1000
+	// maxWIPLimit bounds a column's work-in-progress limit (ADR 0209).
+	maxWIPLimit = 999
 )
 
 var (
@@ -41,6 +43,10 @@ type BoardMove struct {
 	Issue        Issue
 	Column       uuid.UUID
 	BoardVersion int64
+	// WIPLimit is the target column's work-in-progress limit (ADR 0209), nil when it has none; ColumnCount is then how many of
+	// its cards the caller sees after the move.
+	WIPLimit    *int32
+	ColumnCount int64
 }
 
 // boardScope restricts an issue query to one column, or to the unmapped group
@@ -213,7 +219,7 @@ func (m issueMutation) boardColumns(ctx context.Context, row sqlcdb.SavedView, e
 		return value, err
 	}
 	for _, column := range columns {
-		item := api.BoardColumn{Id: column.ID, Name: column.Name, Mappings: []api.BoardColumnMapping{}}
+		item := api.BoardColumn{Id: column.ID, Name: column.Name, Mappings: []api.BoardColumnMapping{}, WipLimit: column.WipLimit}
 		for _, mapping := range mappings {
 			if mapping.ColumnID == column.ID && slices.Contains(readable, mapping.ProjectID) {
 				item.Mappings = append(item.Mappings, api.BoardColumnMapping{ProjectId: mapping.ProjectID, Type: mapping.TypeKey,
@@ -320,6 +326,9 @@ func (s *Service) ReplaceBoardColumns(ctx context.Context, actor, workspace, vie
 			if err := lineTexts("columns", []string{column.Name}, names); err != nil {
 				return err
 			}
+			if limit, err := column.WipLimit.Get(); err == nil && (limit < 1 || limit > maxWIPLimit) {
+				return ErrInvalidBoard
+			}
 			if column.Id == nil {
 				id, err := uuid.NewV7()
 				if err != nil {
@@ -373,8 +382,12 @@ func (s *Service) ReplaceBoardColumns(ctx context.Context, actor, workspace, vie
 			return err
 		}
 		for position, column := range input.Columns {
+			var limit *int32
+			if value, err := column.WipLimit.Get(); err == nil {
+				limit = &value
+			}
 			if err := q.SaveBoardColumn(ctx, sqlcdb.SaveBoardColumnParams{WorkspaceID: workspace, ViewID: view, ID: *column.Id,
-				Name: column.Name, Position: int32(position)}); err != nil {
+				Name: column.Name, Position: int32(position), WipLimit: limit}); err != nil {
 				return err
 			}
 			for _, mapping := range column.Mappings {
@@ -428,7 +441,10 @@ func (s *Service) MoveBoardCard(ctx context.Context, actor, workspace, view uuid
 			result.BoardVersion = board.BoardVersion
 			result.Column, err = q.GetIssueColumn(ctx, sqlcdb.GetIssueColumnParams{WorkspaceID: workspace, ViewID: view,
 				ProjectID: result.Issue.ProjectID, TypeKey: result.Issue.TypeKey, Status: result.Issue.Status})
-			return missingIssue(err)
+			if err != nil {
+				return missingIssue(err)
+			}
+			return m.columnFill(ctx, board, &result)
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -485,10 +501,29 @@ func (s *Service) MoveBoardCard(ctx context.Context, actor, workspace, view uuid
 			return err
 		}
 		result.Column = input.ColumnId
-		result.Issue, err = m.loadIssue(ctx, row, p.Key)
-		return err
+		if result.Issue, err = m.loadIssue(ctx, row, p.Key); err != nil {
+			return err
+		}
+		return m.columnFill(ctx, board, &result)
 	})
 	return result, err
+}
+
+// columnFill adds the target column's work-in-progress limit to a move's answer and, when it has one, how many of the
+// column's cards the caller sees now, as the board's column head counts them (ADR 0209). The limit is advisory: the move
+// stands either way.
+func (m issueMutation) columnFill(ctx context.Context, board sqlcdb.SavedView, result *BoardMove) error {
+	column, err := m.q.GetBoardColumn(ctx, sqlcdb.GetBoardColumnParams{WorkspaceID: m.workspace, ViewID: board.ID, ID: result.Column})
+	if err != nil || column.WipLimit == nil {
+		return missingIssue(err)
+	}
+	query, err := viewQuery(board)
+	if err != nil {
+		return err
+	}
+	page, err := m.queryIssues(ctx, query, board.ID, board.Version, newBoardScope(&result.Column, result.BoardVersion), closedHiding(board), nil, 1)
+	result.WIPLimit, result.ColumnCount = column.WipLimit, page.Total
+	return err
 }
 
 // boardTransition chooses the transition into the target column: the requested

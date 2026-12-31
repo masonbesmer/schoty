@@ -10,6 +10,10 @@ import { href, navigate } from "../route.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { PageLoading } from "../loading.tsx";
 import { useBackups } from "./Backups.tsx";
+import { Button } from "../ux/Button.tsx";
+import { ProgressBar, Steps } from "../ux/Progress.tsx";
+import { fill } from "../ux/remember.ts";
+import { importBar, uploadFetch, useImportProgress } from "../importProgress.ts";
 
 /** A link to another Settings tab of this workspace (export and import live on different tabs, A17-2). */
 function SettingsLink({ section, children }: { section: string; children: string }) {
@@ -48,7 +52,7 @@ export function Storage() {
   return <section className="panel" aria-labelledby="storage-title">
     <h2 id="storage-title">Storage</h2>
     {usage.error && <LoadFailed inline what="Storage usage" error={usage.error} busy={usage.isFetching} onRetry={() => usage.refetch()} />}
-    {!u ? !usage.error && <PageLoading>Loading usage…</PageLoading> : <>
+    {!u ? !usage.error && <PageLoading shape="text" rows={2}>Loading usage…</PageLoading> : <>
       <label className="field storage-use"><span>Attachments: {binarySize(u.attachmentBytes)} of {binarySize(u.attachmentQuotaBytes)} ({share(u.attachmentBytes, u.attachmentQuotaBytes)})</span>
         <meter min={0} max={u.attachmentQuotaBytes} high={u.attachmentQuotaBytes * 0.9} value={u.attachmentBytes} className={u.attachmentBytes >= u.attachmentQuotaBytes * 0.9 ? "high" : undefined}
           style={{ "--used": u.attachmentBytes > 0 ? `max(4px, ${String(Math.min(1, u.attachmentBytes / u.attachmentQuotaBytes) * 100)}%)` : "0px" } as CSSProperties} /></label>
@@ -100,8 +104,8 @@ export function Export() {
       {instanceAdmin && <> <SettingsLink section="backups">Go to the import on this server</SettingsLink></>}</p>
     <Alert>{action.error}</Alert>
     <div className="actions">
-      <button disabled={action.busy} onClick={() => { start("archive"); }}>{action.busy && asked === "archive" ? "Starting download…" : "Download archive"}</button>
-      <button className="secondary" disabled={action.busy} onClick={() => { start("ndjson"); }}>{action.busy && asked === "ndjson" ? "Starting download…" : "Download data only"}</button>
+      <Button busy={action.busy && asked === "archive"} busyLabel="Starting download…" disabled={action.busy && asked !== "archive"} onClick={() => { start("archive"); }}>Download archive</Button>
+      <Button variant="secondary" busy={action.busy && asked === "ndjson"} busyLabel="Starting download…" disabled={action.busy && asked !== "ndjson"} onClick={() => { start("ndjson"); }}>Download data only</Button>
     </div>
     <p role="status" className="muted">{started}</p>
   </section>;
@@ -115,8 +119,11 @@ export function Import() {
   const backups = useBackups();
   const [result, setResult] = useState<ImportResult>();
   const [name, setName] = useState("");
+  const [step, setStep] = useState(0);
   // The address follows the name until the person edits it, as in Create workspace; a name without Latin letters suggests none (P24-003).
   const slug = useSuggested(slugify(name));
+  const progress = useImportProgress();
+  const bar = importBar(progress.stage, { reading: "Checking the archive", verb: "Importing", noun: "records", files: "Storing attachment files" });
   if (backups.isPending) return null;
   return <section className="panel" aria-labelledby="import-title">
     {action.dialog}
@@ -127,30 +134,41 @@ export function Import() {
       and recurring issues arrive paused.</p>
     <p className="muted">To get an archive, a workspace owner or admin on the source server opens Settings › Data and chooses Download archive.
       {" "}<SettingsLink section="data">Go to the download for this workspace</SettingsLink></p>
+    {/* Three steps on one form (goal-gradient effect): the archive, the new workspace's name, then the import itself. */}
+    <Steps label="Importing a workspace" steps={["Choose the file", "Name the workspace", "Import"]} current={result || action.busy ? 2 : step} complete={Boolean(result)} />
     <Form action={action} refuses={{ invalid_archive: ["archive"], archive_too_large: ["archive"] }} submit={(fields, form) => {
       const file = fields.get("archive");
       // A new import replaces the last one's outcome; the form empties after success (A12-3).
       setResult(undefined);
       action.run(async () => {
         if (!(file instanceof File) || file.size === 0) throw fieldError("Choose an archive file.", "archive");
-        setResult(data(await api.POST("/workspaces/import", {
-          params: { query: { slug: val(fields, "slug"), name: name.trim() } },
+        // The upload's bytes, then the archive's records and files as the server works through them (ADR 0211).
+        setResult(data(await progress.run((key, onSent) => api.POST("/workspaces/import", {
+          params: { query: { slug: val(fields, "slug"), name: name.trim() }, header: { "Progress-Key": key } },
           body: file as unknown as string,
           bodySerializer: (body: unknown) => body as Blob,
           headers: { "Content-Type": "application/zip" },
-        })));
+          fetch: uploadFetch(onSent),
+        }), async (key, signal) => (await api.GET("/workspaces/import/progress/{key}", { params: { path: { key } }, signal })).data)));
         form.reset();
         setName("");
         slug.onChange({ target: { value: "" } });
       });
     }}>
-      <label className="field"><span>Archive</span><input name="archive" type="file" accept=".zip,application/zip" required /></label>
-      <Field label="New workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
-      <Field label="Address (slug)" name="slug" aria-describedby="import-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
-      <p id="import-slug-rule" className="hint">Use {slugRule}.</p>
+      <div onFocus={() => { setStep(0); }}><label className="field"><span>Archive</span><input name="archive" type="file" accept=".zip,application/zip" required /></label></div>
+      <div onFocus={() => { setStep(1); }}>
+        <Field label="New workspace name" name="name" {...fill.thingName()} maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
+        {/* Typed as words, it becomes an address when the field is left (Postel's law): "Acme Team" → "acme-team". */}
+        <Field label="Address (slug)" name="slug" {...fill.thingName()} aria-describedby="import-slug-rule" placeholder="e.g. acme" pattern={slugPattern} maxLength={63} {...slug}
+          onBlur={(event) => { const tidy = slugify(event.target.value); if (tidy && tidy !== event.target.value) slug.onChange({ target: { value: tidy } }); }} />
+        <p id="import-slug-rule" className="hint">Use {slugRule}.</p>
+      </div>
       <FormError />
-      <button type="submit" className="secondary">{action.busy ? "Importing…" : "Import"}</button>
+      <Button type="submit" variant="secondary" busy={action.busy} busyLabel="Importing…">Import</Button>
     </Form>
+    {/* How far it has come, measured where it can be (Doherty threshold, goal-gradient effect): the upload, then the records and
+        files; words while the server reads the archive. A large archive takes minutes, so the page says to stay. */}
+    {action.busy && <ProgressBar label="Importing the archive" value={bar.value}>{bar.text}{bar.text.endsWith("…") ? " " : ". "}Keep this page open until it ends.</ProgressBar>}
     <Alert>{action.error}</Alert>
     {result && <Imported result={result} />}
   </section>;
@@ -164,7 +182,8 @@ function Imported({ result }: { result: ImportResult }) {
     [skipped.workspace_memberships, "membership", "memberships"], [skipped.project_grants, "project role", "project roles"],
     [skipped.issue_assignees, "issue assignment", "issue assignments"], [skipped.issue_field_user_values, "person field value", "person field values"],
   ].flatMap(([count, one, many]) => typeof count === "number" && count > 0 ? [counted(count, String(one), String(many))] : []);
-  return <div role="status" className="notice import-result">
+  // The import's last screen says what came of it, with its numbers and the way to the new workspace (peak-end rule).
+  return <div role="status" className="notice success import-result">
     <p>Imported <a href={`/?workspace=${result.workspace.id}`}>{result.workspace.name}</a>: {Object.values(result.rows).reduce((a, b) => a + b, 0).toLocaleString("en-US")} records.</p>
     {accounts.length > 0 && <>
       <p>{counted(accounts.length, "person", "people")} with an account here {accounts.length === 1 ? "is" : "are"} now {accounts.length === 1 ? "a member" : "members"}:</p>

@@ -1,13 +1,19 @@
 import type { components } from "@schoty/sdk";
 import { infiniteQueryOptions, notifyManager, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
+import { NavIcon } from "@schoty/design-tokens";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { LoadMore } from "./LoadMore.tsx";
+import { QuickCreate } from "./QuickCreate.tsx";
+import { LimitMeter, Progress } from "./ux/Progress.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
+import { flashChanged } from "./ux/changed.ts";
 import { APIError, api, data, message, pages, problemCode, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { Alert, Checklist, Form, FormError, useAction } from "./forms.tsx";
 import { blockedMessage, unmetNote } from "./rules.ts";
-import { useTransitions } from "./Transitions.tsx";
+import { recommendedStep, statusSteps, useTransitions } from "./Transitions.tsx";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ViewMenu } from "./ViewList.tsx";
@@ -16,7 +22,7 @@ import { CardAssignee, CardButtons } from "./CardButtons.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { SubIssuesIcon } from "./icons/board.tsx";
 import { ExportHint, SaveAsView, copyColumns } from "./SaveView.tsx";
-import { categoryRank, isLate, projectOfView, useAssignableOf, useDirectory, useKey, useLabelsOf, useMilestonesOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, useUnnamed, statusName as nameOfStatus, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { categoryRank, isLate, projectOfView, useAssignableOf, useDirectory, useKey, useLabelsOf, useMilestonesOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, useUnnamed, statusName as nameOfStatus, workflowStatus, type Issue, type Project, type SavedView, type WorkflowStatus } from "./issues.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
@@ -30,7 +36,7 @@ import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSo
 import { cut, tip } from "./tooltip.ts";
 import { ColumnStrip, type ColumnHead } from "./ColumnStrip.tsx";
 import { doneColumn } from "./boardDone.ts";
-import { drawAnswer, withHeld, type Held } from "./boardMoves.ts";
+import { drawAnswer, limitNote, withHeld, type Held } from "./boardMoves.ts";
 import { focusAfter, focusNext, nextRow } from "./focus.ts";
 import { useMedia } from "./swipe.ts";
 import { EmptyState } from "./EmptyState.tsx";
@@ -131,6 +137,14 @@ function Card({ issue, column, columns, order, manual, fields, mark, saving, onD
     { label: "Move…", first: touch, run: () => { setChoosing(true); } },
   ] : []);
   const self = useRef<HTMLLIElement>(null);
+  // A card that changes under the reader (someone else's edit read live, or a value set from its buttons) is cued for a moment
+  // (selective attention: change blindness); the first drawing never is.
+  const seen = useRef(issue.version);
+  useLayoutEffect(() => {
+    if (seen.current === issue.version) return;
+    seen.current = issue.version;
+    flashChanged(self.current);
+  }, [issue.version]);
   const siblings = order[column] ?? [];
   const index = siblings.findIndex((item) => item.id === issue.id);
   const columnIndex = columns.findIndex((item) => item.id === column);
@@ -188,12 +202,13 @@ function Card({ issue, column, columns, order, manual, fields, mark, saving, onD
     </div>
     <span className="card-title" aria-hidden="true">{issue.title}</span>
     <CardButtons issue={issue} editable={editable} priority={show("priority")} milestone={show("milestone")} dates={show("dates")} late={isLate(issue, status)}>
-      {show("children") && children && children.total > 0 && <span className="card-button card-children read-only" {...tip("Sub-issues done")}>
-        <SubIssuesIcon />{children.done}/{children.total}<span className="visually-hidden"> sub-issues done</span></span>}
       {show("blocked") && issue.blocked && <BlockedBadge />}
     </CardButtons>
     {show("labels") && labelNames.length > 0 && <span className="card-labels"><span className="visually-hidden">Labels: </span>
       {labelNames.map((label, at) => <span key={at} className="card-label"><Dot name={label} />{label}</span>)}</span>}
+    {/* A parent's sub-issues as a bar and "3 of 8 done" (goal-gradient effect, Zeigarnik effect), last before the foot. */}
+    {show("children") && children && children.total > 0 && <div className="card-progress"><SubIssuesIcon />
+      <Progress compact done={children.done} total={children.total} label={`Sub-issues of ${issue.key}`} /></div>}
     <div className="card-foot">
       <Checklist checklist={issue.checklist} />
       <span className="card-actions">{menu.trigger}</span>
@@ -204,36 +219,34 @@ function Card({ issue, column, columns, order, manual, fields, mark, saving, onD
   </li>;
 }
 
-/** Accessible alternative to dragging: choose a column and a position. */
+/**
+ * Accessible alternative to dragging: choose a column and a position. The position is the top, the bottom or "after" one of
+ * the column's cards, each named by key and title and found by typing (choice overload, working memory: VIEWS-02).
+ */
 function MoveDialog({ issue, from, columns, order, manual, returnFocus, onClose, onMove }: {
   issue: Issue; from: string; columns: Column[]; order: Order; manual: boolean; returnFocus: () => Element | null | undefined; onClose: () => void; onMove: (move: Move) => void;
 }) {
   const [column, setColumn] = useState(from);
   const others = (order[column] ?? []).filter((item) => item.id !== issue.id);
-  // It opens on the card's own place, so confirming it unchanged moves nothing (P06-005).
+  // It opens on the card's own place, so confirming it unchanged moves nothing (P06-005): the top, the bottom, or after the card before it.
   const own = (order[from] ?? []).findIndex((item) => item.id === issue.id);
-  const at = own < 0 || own >= (order[from]?.length ?? 0) - 1 ? "end" : String(own);
+  const at = own < 0 || own >= (order[from]?.length ?? 0) - 1 ? "end" : own === 0 ? "start" : String(own - 1);
   const [position, setPosition] = useState(at);
-  return <Dialog title={`Move ${issue.key}`} returnFocus={returnFocus} onClose={onClose}>
+  const places = [{ value: "start", label: "At the top" }, { value: "end", label: "At the bottom" },
+    ...others.map((item, index) => ({ value: String(index), label: `After ${item.key} ${item.title}`, group: "After a card" }))];
+  return <Dialog title={`Move ${issue.key}`} context={issue.title} returnFocus={returnFocus} onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault();
       if (column === from && (!manual || position === at)) { announce(`${issue.key} stays where it is.`); onClose(); return; }
-      if (position === "end") { onMove({ issue, column, previousId: others.at(-1)?.id }); return; }
+      if (position === "end" || !manual) { onMove({ issue, column, previousId: others.at(-1)?.id }); return; }
+      if (position === "start") { onMove({ issue, column, nextId: others[0]?.id }); return; }
       const index = Number(position);
-      onMove({ issue, column, previousId: others[index - 1]?.id, nextId: others[index]?.id });
+      onMove({ issue, column, previousId: others[index]?.id, nextId: others[index + 1]?.id });
     }}>
       <fieldset>
-        <label className="field"><span>Column</span>
-          <select value={column} onChange={(event) => { setColumn(event.target.value); setPosition(event.target.value === from ? at : "end"); }}>
-            {columns.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
-        {manual && <label className="field"><span>Position</span>
-          <select value={position} onChange={(event) => { setPosition(event.target.value); }}>
-            {others.map((item, index) => <option key={item.id} value={String(index)}>Before {item.key}</option>)}
-            <option value="end">At the end</option>
-          </select>
-        </label>}
+        <SearchSelect label="Column" value={column} onChange={(next) => { setColumn(next); setPosition(next === from ? at : "end"); }}
+          options={columns.map((item) => ({ value: item.id, label: item.name }))} />
+        {manual && <SearchSelect label="Position" value={position} onChange={setPosition} options={places} />}
         <DialogActions><button type="submit">Move card</button></DialogActions>
       </fieldset>
     </form>
@@ -289,7 +302,10 @@ type ColumnProps = { column: string; columns: Column[]; name: string; order: Ord
   drag: Drag | undefined; onDrag: (drag: Drag | undefined) => void;
   onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void;
   /** Reports the column's count and category to the phone board's column strip (undefined once the column is gone). */
-  onHead: (column: string, head: Head | undefined) => void };
+  onHead: (column: string, head: Head | undefined) => void;
+  /** Where a new issue typed into a column goes (its project and the column's status), for those who may add one there. */
+  adderOf?: ((column: string) => Adder | undefined) | undefined };
+type Adder = { project: Project; target: WorkflowStatus };
 
 function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
   const cards = useInfiniteQuery(useCardsRead()(view, props.column));
@@ -301,9 +317,23 @@ function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
     more: cards.hasNextPage ? () => cards.fetchNextPage() : undefined }} />;
 }
 
-function BoardColumn({ column, columns, name, order, manual, fields, ready, moving, drag, onDrag, onLoaded, onMove, onHead, cards }: ColumnProps & { cards: Cards }) {
+function BoardColumn({ column, columns, name, order, manual, fields, ready, moving, drag, onDrag, onLoaded, onMove, onHead, adderOf, cards }: ColumnProps & { cards: Cards }) {
   const { items, total } = cards;
   const failed = Boolean(cards.failed);
+  // A new issue is typed where the attention is: under the column's head, or at the foot of a long column (Fitts's law). The
+  // composer is title-only and stays open for the next one (Parkinson's law); Escape gives focus back to the button that opened it.
+  const adder = adderOf?.(column);
+  const [adding, setAdding] = useState<"head" | "foot">();
+  const headAdd = useRef<HTMLButtonElement>(null);
+  const footAdd = useRef<HTMLButtonElement>(null);
+  const composer = adding && adder && <QuickCreate project={adder.project} target={adder.target} label={name} onClose={(escaped) => {
+    const from = adding === "foot" ? footAdd : headAdd;
+    flushSync(() => { setAdding(undefined); });
+    if (escaped) from.current?.focus();
+  }} />;
+  const left = total === undefined ? 0 : Math.max(0, total - items.length);
+  // The lane's "Show n more" says it is busy at once and takes no second press meanwhile (Doherty threshold, Zeigarnik effect).
+  const [loadingMore, setLoadingMore] = useState(false);
   // Before the paint, so a key pressed as soon as a moved card stands here finds it among its new neighbours.
   useLayoutEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
   // Where the dragged card would land, while it is over this column.
@@ -312,6 +342,8 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
   const droppable = column !== UNMAPPED && !(drag?.from === column && !manual);
   const status = useColumnStatus(columns.find((item) => item.id === column)?.mappings ?? []);
   const category = status?.category;
+  // The column's work-in-progress limit (ADR 0209): the head counts towards it, and says plainly when the column is over it.
+  const limit = columns.find((item) => item.id === column)?.wipLimit;
   // Before the paint, so the phone's strip is never drawn without its icons and then again with them (R04-3).
   useLayoutEffect(() => { onHead(column, { total, category, failed }); }, [column, total, category, failed, onHead]);
   useLayoutEffect(() => () => { onHead(column, undefined); }, [column, onHead]);
@@ -352,12 +384,22 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
     onDragEnter={hover} onDragOver={hover}
     // Passing onto a card inside the column is not leaving it.
     onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(undefined); }} onDrop={drop}>
-    {/* The 40px header (ADR 0091; drawn as a quiet lane header by ADR 0133): icon, name, count. */}
-    <h3 id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
-      {status && <StatusIcon category={status.category} />}<span className="column-name">{name}</span>
-      {total === undefined && failed ? <span className="visually-hidden"> not loaded</span>
-        : <span className="count"><span className="visually-hidden">{" "}</span>{total ?? "…"}{total !== undefined && <span className="visually-hidden"> {total === 1 ? "card" : "cards"}</span>}</span>}
-    </h3>
+    {/* The 40px header (ADR 0091; drawn as a quiet lane header by ADR 0133): icon, name, count, and the column's "+" beside it,
+        outside the heading so that the column keeps its name. */}
+    <div className="column-top">
+      <h3 id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
+        {status && <StatusIcon category={status.category} />}<span className="column-name">{name}</span>
+        {total === undefined && failed ? <span className="visually-hidden"> not loaded</span>
+          : <span className="count"><span className="visually-hidden">{" "}</span>{total ?? "…"}{limit !== undefined && total !== undefined && ` of ${String(limit)}`}
+            {total !== undefined && <span className="visually-hidden"> {total === 1 && limit === undefined ? "card" : "cards"}</span>}</span>}
+      </h3>
+      {adder && <button ref={headAdd} type="button" className="quiet icon-only column-add" data-opens-composer="" aria-expanded={adding === "head"} {...tip(`New issue in ${name}`)}
+        onClick={() => { setAdding(adding === "head" ? undefined : "head"); }}><NavIcon name="plus" /><span className="visually-hidden">New issue in {name}</span></button>}
+    </div>
+    {/* "3 of 5" as a bar, full at the limit, and "Over limit by 2" with an icon past it (goal-gradient, Zeigarnik): advice only,
+        cards still move in (Flow). */}
+    {limit !== undefined && total !== undefined && <LimitMeter className="column-wip" count={total} limit={limit} label={`Work in progress in ${name}`} />}
+    {adding === "head" && composer}
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
     {cards.failed && <LoadFailed inline what="These cards" error={cards.failed.error} onRetry={cards.failed.retry} busy={cards.failed.busy} />}
     <ol className="cards">{ready && items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
@@ -365,12 +407,16 @@ function BoardColumn({ column, columns, name, order, manual, fields, ready, movi
     {/* An empty lane says so, so an empty board reads as "nothing here yet", not as a page that failed to load (IA-05). */}
     {(total === undefined || (!ready && total > 0)) && !failed && <SkeletonCards count={5} />}
     {total === 0 && !failed && <p className="column-empty">No issues</p>}
-    {/* Focus goes on to the first card it loaded, since the button may be gone by then. */}
-    {cards.more && <button type="button" className="secondary" data-load-more onClick={(event) => {
+    {/* Focus goes on to the first card it loaded, since the button may be gone by then. It says how many are left (Zeigarnik). */}
+    {cards.more && <button type="button" className="secondary" data-load-more aria-busy={loadingMore || undefined} onClick={(event) => {
+      if (loadingMore) return;
       const lane = event.currentTarget.closest(".column"), loaded = items.length;
       const next = focusNext(() => lane?.querySelectorAll(".cards .card-link")[loaded]);
-      void cards.more?.().then(next);
-    }}>Load more</button>}
+      setLoadingMore(true);
+      void cards.more?.().then(next).finally(() => { setLoadingMore(false); });
+    }}>{left > 0 ? `Show ${String(Math.min(100, left))} more` : "Load more"}<span className="visually-hidden"> in {name}{left > 100 && `, ${String(left)} left`}</span></button>}
+    {adder && (adding === "foot" ? composer : <button ref={footAdd} type="button" className="quiet column-foot-add" data-opens-composer=""
+      onClick={() => { setAdding("foot"); }}><NavIcon name="plus" />Add issue<span className="visually-hidden"> to {name}</span></button>)}
   </section>;
 }
 
@@ -455,11 +501,18 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
   { pending, target = "this column", returnFocus, onChoose, onClose }: { pending: T; target?: string | undefined; returnFocus: () => Element | null; onChoose: (next: T) => void; onClose: () => void }) {
   const id = useId();
   const known = useTransitions(pending.issue).data;
+  const types = useProjectTypes(pending.issue.projectId).data;
   const note = (edge: Transition) => {
     const offered = known?.items.find((item) => item.id === edge.id), refused = known?.unavailable?.find((item) => item.id === edge.id);
     const unmet = refused ?? (offered?.unmetRules?.length ? offered : undefined);
     return unmet && unmetNote(unmet);
   };
+  // One of them is recommended and is the dialog's one filled button (Hick's law, Von Restorff): the step the issue view
+  // recommends when it is one of these, else the first that can be taken now.
+  const offered = (pending.transitions ?? []).filter((item) => !note(item));
+  const step = known && recommendedStep(statusSteps(known, pending.issue.status), workflowStatus(types, pending.issue)?.category);
+  const stepId = step?.move && "transitionId" in step.move ? step.move.transitionId : undefined;
+  const recommended = offered.find((item) => item.id === stepId) ?? offered[0];
   if (pending.warning) {
     return <Dialog title="Open blockers" returnFocus={returnFocus} onClose={onClose}>
       <p>{pending.issue.key} has open blockers. Move it anyway?</p>
@@ -471,8 +524,11 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
     <p>More than one transition leads to {target} for {pending.issue.key}.</p>
     <div className="transitions"><ul className="actions" aria-label="Transitions">{(pending.transitions ?? []).map((item) => {
       const why = note(item);
-      return <li key={item.id}><button type="button" className="secondary" disabled={Boolean(why)} aria-describedby={why && `${id}-${item.id}`}
+      const best = item === recommended;
+      return <li key={item.id}><button type="button" className={best ? "primary" : "secondary"} disabled={Boolean(why)} data-recommended={best || undefined}
+        aria-describedby={[why && `${id}-${item.id}`, best && `${id}-best`].filter(Boolean).join(" ") || undefined}
         onClick={() => { onChoose({ ...pending, transitions: undefined, transitionId: item.id, via: item.name }); }}>{item.name}</button>
+        {best && (pending.transitions?.length ?? 0) > 1 && <span id={`${id}-best`} className="hint">Recommended</span>}
         {why && <span id={`${id}-${item.id}`} className="hint">{why}</span>}</li>;
     })}</ul></div>
     <DialogActions />
@@ -575,6 +631,14 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     if (!document.activeElement || document.activeElement === document.body) (document.getElementById(`col-${last.column}`) ?? area.current).focus();
   }
 
+  /** Whether a column is a Done lane: its statuses are all of the done category. */
+  const doneCategory = (id: string) => heads[id]?.category === "done";
+  /** The toast of a move, with its Undo; the board's own status (below the header) is what screen readers hear. */
+  const toast = (text: string, undo: () => void) => { announce(text, { undo, seen: true }); };
+  /** This render's `move` and card order, for an Undo pressed later. */
+  const latest = useRef<{ move: (next: Pending) => void; order: Order }>({ move: () => undefined, order: {} });
+  useLayoutEffect(() => { latest.current = { move, order }; });
+
   function move(next: Pending) {
     const list = columns.data?.columns ?? [];
     const target = list.find((item) => item.id === next.column)?.name ?? "column";
@@ -588,7 +652,14 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     void action.run(async () => {
       waiting.current = "the last move is still being saved";
       const at = from ? (order[from] ?? []).findIndex((item) => item.id === next.issue.id) : -1;
-      if (from) setMoving({ card: next.issue, column: from, place: { previousId: order[from]?.[at - 1]?.id, nextId: order[from]?.[at + 1]?.id } });
+      // Where it was, for Undo.
+      const was = from ? { column: from, previousId: order[from]?.[at - 1]?.id, nextId: order[from]?.[at + 1]?.id } : undefined;
+      // Optimistic (Doherty threshold): the card stands in its new place at once, marked as saving, and goes back if the move is
+      // refused. A keyboard move keeps focus on it there.
+      if (from) {
+        refocus.current = next.focus ? next.issue.id : undefined;
+        setMoving({ card: next.issue, column: next.column, place: { previousId: next.previousId, nextId: next.nextId } });
+      }
       // A transition or blocker prompt changed nothing, so the board is not read again for it.
       let asked = false;
       let stale = false;
@@ -615,9 +686,24 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
         // Within its column the card's new place is what changed, so that is what is said (R04-22).
         const lane = client.getQueryData<InfiniteData<CardPage>>(key("board", view.id, "cards", answer.columnId))?.pages ?? [];
         const place = lane.flatMap((page) => page.items).findIndex((item) => item.id === card.id) + 1;
+        // A column past its work-in-progress limit still takes the card (ADR 0209); the message says how it stands now.
+        const full = from === next.column ? "" : limitNote(target, answer.wipLimit, answer.columnCount);
         setAnnouncement(from === next.column && place > 0 ? `Moved ${next.issue.key} to position ${String(place)} of ${String(lane[0]?.total ?? place)} in ${target}.`
-          : `Moved ${next.issue.key} to ${target}.`);
+          : `Moved ${next.issue.key} to ${target}.${full && ` ${full}`}`);
         if (next.focus || next.leaves) unread.current.set(card.id, { name: card.key, column: answer.columnId, target });
+        // Seen too, with Undo instead of a confirmation (Tesler's law, Flow); a move into a Done column is a completion, said
+        // as one and cued on the card (peak-end rule). The board's own status above says it to screen readers.
+        if (was && was.column !== answer.columnId) {
+          const done = doneCategory(answer.columnId);
+          // Run later, with the board as it is then: the card's place and version have changed since.
+          const undo = () => {
+            const now = latest.current.order;
+            const issue = Object.values(now).flat().find((item) => item.id === card.id) ?? card;
+            latest.current.move({ issue, column: was.column, previousId: was.previousId, nextId: was.nextId, focus: true });
+          };
+          toast(`${done ? `${card.key} is done.` : `Moved ${card.key} to ${target}.`}${full && ` ${full}`}`, undo);
+          if (done) requestAnimationFrame(() => { flashChanged(area.current?.querySelector(`[data-issue="${card.id}"]`)); });
+        }
       } catch (error) {
         setMoving(undefined);
         const code = problemCode(error);
@@ -672,6 +758,16 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   const on = useOnScreen();
   const ready = settled.names && (on || cardsHere);
   const canAdd = firstProject ? projectForAdd?.capabilities.mutateIssues : writable.length > 0;
+  // A column's "+" and "Add issue" create in the column's own status of the board's project (its Task type's, else the first
+  // its mapping names), so the new card lands where it was typed (Tesler's law). Boards of several projects keep New issue only.
+  const addTypes = useProjectTypes(canAdd ? addTo?.id : undefined).data;
+  const adderOf = (id: string): Adder | undefined => {
+    if (!canAdd || !addTo || !addTypes || id === UNMAPPED) return undefined;
+    const own = board?.columns.find((item) => item.id === id)?.mappings.filter((item) => item.projectId === addTo.id) ?? [];
+    const mapping = own.find((item) => item.type === "task" && item.default) ?? own.find((item) => item.type === "task") ?? own[0];
+    const target = mapping && workflowStatus(addTypes, mapping);
+    return target ? { project: addTo, target } : undefined;
+  };
   // Why cards cannot be reordered. A saved sort is part of the view, so it is said above the columns; what the reader
   // filters or sorts by now is said on the line under them, so that choosing a filter does not push the board down (R04b-7).
   // The view says it before the columns answer, so the line does not arrive late in front of the other note.
@@ -680,6 +776,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     ? filter && sort ? "Filtered and sorted: clear the filters and choose Board order to reorder cards." : filter ? "Filtered: clear the filters to reorder cards." : "Sorted: choose Board order to reorder cards."
     : undefined;
   const filters = <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects} epics={project}
+    sort={sortKey && view.query ? { label: sortLabel[sortKey], clear: () => { navigate({ ...route, sort: undefined }, true); } } : undefined}
     unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
     {/* The Epic chip is the `epic=` link, not part of the view's filter, so it is never saved into the view. */}
     <SaveToView view={view} chips={usable.filter((chip) => chip.field !== "epic")} />
@@ -721,7 +818,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {/* The page's primary action, on every board and at every width (ADR 0133, RSP-01). On a project's default board a new
         issue starts in the backlog, which the board leaves out; the "Created … in …" note then offers Move to board (A17-17). */}
     {/* Only where the reader may create issues: a project viewer or guest commenter gets none (A03-1). */}
-    {canAdd && <button type="button" className="head-primary" onClick={() => { setEditing("issue"); }}>New issue</button>}
+    {canAdd && <button type="button" className="primary head-primary" {...tip("Create an issue", "C")} onClick={() => { setEditing("issue"); }}>New issue</button>}
   </>;
   const projectPage = readable.find((item) => item.id === project);
   return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap" {...useStill(waits)}>
@@ -736,7 +833,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {board && settled.names && <NamesMissing missing={settled.missing} />}
     {(note ?? hidden) && <p className="muted view-note">{note && <span>{note}</span>} {hidden && <span>{hidden}</span>}</p>}
     {/* Over the columns, not above them: a refused move leaves the board where it was (P18-016). */}
-    {action.error && <div className="board-alert"><div><Alert>{action.error}</Alert><button type="button" className="quiet icon-only" aria-label="Dismiss" onClick={action.clear}>×</button></div></div>}
+    {action.error && <div className="board-alert"><div><Alert kept="The card stays where it was.">{action.error}</Alert><button type="button" className="quiet icon-only" aria-label="Dismiss the message about the move" {...tip("Dismiss")} onClick={action.clear}>×</button></div></div>}
     {columns.error && <LoadFailed what="This board" error={columns.error} onRetry={() => columns.refetch()} busy={columns.isFetching} />}
     {/* A filtered board is one request for all its columns: it fails once, not in every lane. */}
     {queried && filtered.error && <LoadFailed what="The matching issues" error={filtered.error} onRetry={() => filtered.refetch()} busy={filtered.isFetching} />}
@@ -747,15 +844,16 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     <Stays ready={!waits}>
     {/* The columns scroll in their own area; it takes focus so the keyboard can scroll it too (WCAG 2.1.1, A00-1). */}
     {board && board.columns.length > 0 && settled.types && !unanswered && narrow && <ColumnStrip board={area} heads={[...board.columns, ...heads[UNMAPPED] ? [{ id: UNMAPPED, name: "Unmapped" }] : []]
-      .map(({ id, name }) => ({ id, name, total: heads[id]?.total, category: heads[id]?.category, failed: heads[id]?.failed }))} />}
+      .map(({ id, name }) => ({ id, name, total: heads[id]?.total, category: heads[id]?.category, failed: heads[id]?.failed, limit: board.columns.find((item) => item.id === id)?.wipLimit }))} />}
     {board && board.columns.length > 0 && settled.types && !unanswered && <BoardArea area={area}
       onScroll={(event) => { if (event.currentTarget.checkVisibility()) scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
       style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(workspace, view)}")` } as CSSProperties : undefined}>
-      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} ready={ready} moving={moving} drag={drag} onDrag={setDrag} onMove={move} onLoaded={loaded} onHead={head} /> : <>
+      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} ready={ready} moving={moving} drag={drag} onDrag={setDrag} onMove={move} onLoaded={loaded} onHead={head}
+        adderOf={adderOf} /> : <>
         {board.columns.map((column) => <LiveColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
           order={order} manual={board.manualRank} fields={fields} ready={ready} moving={moving} drag={drag} onDrag={setDrag} onMove={move}
-          onLoaded={loaded} onHead={head} />)}
+          onLoaded={loaded} onHead={head} adderOf={adderOf} />)}
         {board.unmappedCount > 0 && <LiveColumn view={view.id} column={UNMAPPED} columns={board.columns} name="Unmapped" order={order}
           manual={false} fields={fields} ready={ready} moving={moving} drag={drag} onDrag={setDrag} onMove={move}
           onLoaded={loaded} onHead={head} />}
@@ -764,7 +862,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {queried && filtered.data && <p className="muted board-foot">
       <span role="status">Showing {shown} of {filtered.data.pages[0]?.total ?? shown} matching issues.</span>{" "}
       {queriedNote && <span>{queriedNote}</span>}{" "}
-      <LoadMore query={filtered} rows=".board .card-link" />
+      <LoadMore query={filtered} rows=".board .card-link" left={Math.min(100, Math.max(0, (filtered.data.pages[0]?.total ?? shown) - shown))} />
     </p>}
     </Stays>
     {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} target={board?.columns.find((item) => item.id === pending.column)?.name} onClose={() => { setPending(undefined); }}
@@ -819,13 +917,11 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
     <p className="muted">Create one column for each workflow status of a project.</p>
     {unmapped}
     <fieldset disabled={action.busy || !types.data}>
-      <label className="field"><span>Project</span>
-        <select value={project} onChange={(event) => { setProject(event.target.value); }}>
-          {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-      </label>
+      <SearchSelect label="Project" value={project} onChange={setProject} recentKey={`recent:projects:${workspace}`}
+        options={projects.map((item) => ({ value: item.id, label: item.name }))} />
       <FormError />
-      <button type="submit">Add status columns</button>
+      {/* Outlined, as an empty state's starting action is: the header's New issue stays the page's one filled button. */}
+      <button type="submit" className="secondary">Add status columns</button>
     </fieldset>
   </Form>;
 }

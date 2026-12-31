@@ -138,6 +138,12 @@ func (s *Service) ListIssueComments(ctx context.Context, actor, workspace, id uu
 			rows = rows[:limit]
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
+		// Every reader of the issue reads all of its comments, so the count needs no rule of its own (ADR 0210).
+		total, err := m.q.CountIssueComments(ctx, sqlcdb.CountIssueCommentsParams{WorkspaceID: workspace, IssueID: id, ParentID: parent})
+		if err != nil {
+			return err
+		}
+		page.Total = &total
 		for _, row := range rows {
 			value, err := m.commentValue(ctx, issue, row)
 			if err != nil {
@@ -307,6 +313,12 @@ func (s *Service) ListIssueActivity(ctx context.Context, actor, workspace, id uu
 			rows = rows[:limit]
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
+		// As for comments, every reader of the issue reads all of its activity (ADR 0210).
+		count, err := m.q.CountIssueActivity(ctx, sqlcdb.CountIssueActivityParams{WorkspaceID: workspace, IssueID: id})
+		if err != nil {
+			return err
+		}
+		page.Total, page.CommentEntries = &count.Total, &count.CommentEntries
 		for _, row := range rows {
 			item := api.IssueActivity{Id: row.ID, ActorId: row.ActorID, Kind: row.Kind, Version: row.Version, OccurredAt: row.OccurredAt,
 				FromStatus: row.FromStatus, ToStatus: row.ToStatus}

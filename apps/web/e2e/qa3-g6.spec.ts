@@ -50,16 +50,18 @@ test("A15-20, A15-21, A10-2: an open rule fits a phone; cancelling a retried run
 
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Automations", exact: true }).click();
   const panel = page.getByRole("region", { name: "Automations" });
   const runs = panel.getByRole("table");
   await expect(async () => {
     await page.reload();
+    await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Automations", exact: true }).click();
     await panel.getByRole("listitem", { name }).getByRole("button", { name: "Open" }).click();
     await expect(runs).toContainText(/Step out, attempt \d of 5: webhook failed: the destination could not be reached; retrying\./u, { timeout: 3_000 });
   }).toPass({ timeout: 60_000 });
-  // A15-20: nothing widens the page; Delete is on screen.
+  // A15-20: nothing widens the page; the rule's "…" with Delete in it is on screen.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-  const remove = panel.getByRole("button", { name: "Delete", exact: true });
+  const remove = panel.getByRole("button", { name: /^More actions for /u });
   const box = await remove.boundingBox();
   expect(box && box.x >= 0 && box.x + box.width <= 375).toBe(true);
 
@@ -67,8 +69,8 @@ test("A15-20, A15-21, A10-2: an open rule fits a phone; cancelling a retried run
   await runs.getByRole("button", { name: "Cancel" }).first().focus();
   await page.keyboard.press("Enter");
   await expect(runs.getByRole("cell", { name: /^Canceled/u }).first()).toBeFocused();
-  await expect(runs).toContainText("Send webhook (out): canceled");
-  await expect(runs).not.toContainText("(out): waiting");
+  await expect(runs).toContainText("Step 1: Send webhook: canceled");
+  await expect(runs).not.toContainText("Step 1: Send webhook: waiting");
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
@@ -125,7 +127,8 @@ test("A06-1: a card moved into a column that hides it gives focus to that column
   // Move… into Done.
   await moveCard(page, alpha.key);
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Column").selectOption({ label: "Done" });
+  await dialog.getByRole("combobox", { name: "Column" }).click();
+  await page.getByRole("listbox", { name: "Column" }).getByRole("option", { name: "Done", exact: true }).click();
   await dialog.getByRole("button", { name: "Move card" }).click();
   await expect(page.locator(`[data-issue="${alpha.id}"]`)).toHaveCount(0);
   await expect(status).toHaveText(`Moved ${alpha.key} to Done. It is no longer shown on this board. Done and Canceled issues in a released milestone are hidden.`);

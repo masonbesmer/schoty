@@ -39,9 +39,10 @@ test("A08-1, A08-4, A17-10: CSV rows link parents and milestones; the same file 
   await projectAction(page, "Import CSV");
   const section = page.getByRole("region", { name: "Import CSV" });
   await section.getByLabel("CSV file").setInputFiles({ name: "plan.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
-  await expect(section.getByLabel("Import column Parent as")).toHaveValue("parent");
-  await expect(section.getByLabel("Import column Milestone as")).toHaveValue("milestone");
-  await section.getByLabel("Import column Key as").selectOption("externalKey");
+  await expect(section.getByRole("combobox", { name: "Import column Parent as" })).toHaveAttribute("data-value", "parent");
+  await expect(section.getByRole("combobox", { name: "Import column Milestone as" })).toHaveAttribute("data-value", "milestone");
+  await section.getByRole("combobox", { name: "Import column Key as" }).click();
+  await page.getByRole("listbox", { name: "Import column Key as" }).getByRole("option", { name: "External key" }).click();
   await section.getByRole("checkbox", { name: /Don’t follow imported issues/u }).check();
   await section.getByRole("button", { name: "Preview" }).click();
   const preview = section.getByRole("table", { name: "Preview" });
@@ -58,16 +59,20 @@ test("A08-1, A08-4, A17-10: CSV rows link parents and milestones; the same file 
   // The form is disabled until the import's refresh has finished.
   await expect(section.getByLabel("CSV file")).toBeEnabled();
   await section.getByLabel("CSV file").setInputFiles({ name: "plan.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
-  await section.getByLabel("Import column Key as").selectOption("externalKey");
+  await section.getByRole("combobox", { name: "Import column Key as" }).click();
+  await page.getByRole("listbox", { name: "Import column Key as" }).getByRole("option", { name: "External key" }).click();
   await section.getByRole("button", { name: "Preview" }).click();
   await expect(section.getByRole("alert").filter({ hasText: "This file was already imported" })).toBeVisible();
 });
 
 test("A17-8: the release-notes introduction is edited on the milestone and heads the notes", async ({ page }) => {
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Milestones", exact: true }).click();
   const panel = page.getByRole("region", { name: "Milestones" });
   const item = panel.getByRole("listitem", { name: `Spring ${run}` });
-  await item.getByRole("button", { name: "Edit" }).click();
+  // Edit is in the row's "…" with Delete (Laws of UX: Hick's law).
+  await item.getByRole("button", { name: `More actions for Spring ${run}` }).click();
+  await page.getByRole("menuitem", { name: "Edit…" }).click();
   const form = page.getByRole("dialog", { name: `Edit Spring ${run}` });
   await form.getByLabel("Release notes introduction (optional, Markdown)").fill("Highlights: faster -> smoother");
   await form.getByRole("button", { name: "Save milestone" }).click();
@@ -104,6 +109,7 @@ test("A08-11: a recurring rule's History lists its occurrences", async ({ page }
   await call(page, "POST", `/workspaces/${workspace}/projects/${project}/recurrences`,
     { templateId: template.id, frequency: "daily", interval: 1, startDate: "2026-12-14", time: "09:00", timeZone: "UTC" }, 201);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Recurring issues", exact: true }).click();
   const rule = page.getByRole("region", { name: "Recurring issues" }).getByRole("listitem", { name: `Weekly ${run}` });
   await rule.getByText("History").click();
   await expect(rule.getByRole("list", { name: "Occurrences" }).or(rule.getByText("No occurrences yet."))).toBeVisible();

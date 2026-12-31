@@ -1,6 +1,18 @@
 import { InfiniteQueryObserver, QueryClient, type InfiniteData } from "@tanstack/react-query";
 import { afterEach, describe, expect, it } from "vitest";
-import { drawAnswer, withCard, withHeld, withoutCard } from "./boardMoves.ts";
+import { drawAnswer, limitNote, withCard, withHeld, withoutCard } from "./boardMoves.ts";
+
+describe("limitNote (ADR 0209)", () => {
+  it("says nothing without a limit or under it", () => {
+    expect(limitNote("Doing", undefined, 4)).toBe("");
+    expect(limitNote("Doing", 3, undefined)).toBe("");
+    expect(limitNote("Doing", 3, 2)).toBe("");
+  });
+  it("says when the column reached its limit and when it is over it", () => {
+    expect(limitNote("Doing", 3, 3)).toBe("Doing is now at its limit of 3.");
+    expect(limitNote("Doing", 3, 5)).toBe("Doing is over its limit of 3.");
+  });
+});
 
 const card = (id: string) => ({ id });
 const column = (...pages: string[][]) => ({ pages: pages.map((items) => ({ items: items.map(card), total: pages.flat().length })), pageParams: pages.map(() => undefined) });
@@ -62,9 +74,14 @@ describe("withHeld", () => {
     expect(ids(next)).toEqual(["c"]);
     expect(totals(next)).toEqual([1]);
   });
-  it("leaves the column alone while the card is still there", () => {
+  it("leaves the column alone while the card is already in its place", () => {
     const old = column(["a", "x", "b"]);
     expect(withHeld(old, "todo", held)).toBe(old);
+  });
+  it("shows a card reordered within its column in its new place at once", () => {
+    const next = withHeld(column(["x", "a", "b"]), "todo", held);
+    expect(ids(next)).toEqual(["axb"]);
+    expect(totals(next)).toEqual([3]);
   });
 });
 

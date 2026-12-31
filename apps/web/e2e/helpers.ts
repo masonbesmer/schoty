@@ -194,3 +194,29 @@ export async function allPages<T>(page: Page, path: string): Promise<T[]> {
   } while (cursor);
   return items;
 }
+
+/**
+ * Picks `option` in the searchable select named `label` inside `scope` (ux/SearchSelect: a combobox button that opens a listbox
+ * of the same name). It stands in for `selectOption` on what used to be a native select.
+ */
+export async function choose(scope: Locator | Page, label: string, option: string | RegExp) {
+  const box = scope.getByRole("combobox", { name: label, exact: true });
+  await box.click();
+  // The popup the button controls (aria-controls), wherever the list in it is drawn.
+  const popup = (("keyboard" in scope) ? scope : scope.page()).locator(`[id="${await box.getAttribute("aria-controls") ?? ""}"]`);
+  await popup.getByRole("option", { name: option, exact: typeof option === "string" }).click();
+}
+
+/** The closed searchable select named `label` inside `scope`; its `data-value` is the value a native select would have. */
+export const searchSelect = (scope: Locator | Page, label: string) => scope.getByRole("combobox", { name: label, exact: true });
+
+/**
+ * Runs `item` from a settings row's "…" menu (ux/Menu MoreMenu, named "More actions for <name>"): a row shows one action in view
+ * and keeps the rest there, the destructive ones last (Laws of UX: Hick's law, serial position).
+ */
+export async function rowAction(scope: Locator | Page, name: string, item: string | RegExp) {
+  const label = `More actions for ${name}`;
+  await scope.getByRole("button", { name: label, exact: true }).click();
+  const page = ("keyboard" in scope) ? scope : scope.page();
+  await page.getByRole("menu", { name: label, exact: true }).getByRole("menuitem", { name: item, exact: typeof item === "string" }).click();
+}

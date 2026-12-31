@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, choose, login } from "./helpers.ts";
 
 // ADR 0206 (SHOT-4): quick issue creation in the Backlog, Jira-like. A "Create issue" row at the foot of the backlog opens a
 // composer with a type picker; Enter creates and keeps it open; several pasted lines make one issue each; a refused create
@@ -26,7 +26,7 @@ let project = "";
 const backlog = (on: Page) => on.getByRole("region", { name: "Backlog", exact: true });
 const foot = (on: Page) => backlog(on).getByRole("button", { name: "Create issue in Backlog", exact: true });
 const field = (on: Page) => on.getByRole("textbox", { name: "New issue in Backlog", exact: true });
-const typePicker = (on: Page) => on.getByRole("combobox", { name: "Type of the new issue in Backlog" });
+const typePicker = (on: Page) => on.getByRole("combobox", { name: "Type of the new issue in Backlog", exact: true });
 const rowTitles = (on: Page) => backlog(on).locator(".issue-rows > .issue-row .row-title > a");
 const ranked = async () => (await call<{ items: Issue[] }>(page, "GET", `${ws}/projects/${project}/backlog`)).items;
 const open = (on: Page, id = project) => on.goto(`/?workspace=${workspace}&project=${id}&tab=issues&mode=backlog`);
@@ -56,14 +56,14 @@ test("the backlog's foot creates issues one after another with the chosen type, 
   await expect(rowTitles(page)).toHaveText([`Existing ${run}`]);
   await foot(page).click();
   await expect(field(page)).toBeFocused();
-  await typePicker(page).selectOption({ label: "Bug" });
+  await choose(page, "Type of the new issue in Backlog", "Bug");
   await field(page).fill(`First bug ${run}`);
   await field(page).press("Enter");
   await expect(page.locator("#announcer")).toHaveText(/^Created \S+ in Backlog\.$/u);
   // The composer stays open, empty and focused, with the type kept.
   await expect(field(page)).toHaveValue("");
   await expect(field(page)).toBeFocused();
-  await expect(typePicker(page)).toHaveValue("bug");
+  await expect(typePicker(page)).toHaveAttribute("data-value", "bug");
   await page.keyboard.type(`Second bug ${run}`);
   await page.keyboard.press("Enter");
   await expect(rowTitles(page)).toHaveText([`Existing ${run}`, `First bug ${run}`, `Second bug ${run}`]);
@@ -79,7 +79,7 @@ test("the backlog's foot creates issues one after another with the chosen type, 
   // The type chosen last is where the composer starts next time, also after a reload (per device).
   await page.reload();
   await foot(page).click();
-  await expect(typePicker(page)).toHaveValue("bug");
+  await expect(typePicker(page)).toHaveAttribute("data-value", "bug");
   // Leaving it empty closes it.
   await rowTitles(page).first().focus();
   await expect(field(page)).toHaveCount(0);
@@ -94,10 +94,12 @@ test("the backlog's foot creates issues one after another with the chosen type, 
 test("pasting several lines offers one issue a line", async () => {
   await open(page);
   await foot(page).click();
-  await typePicker(page).selectOption({ label: "Task" });
+  await choose(page, "Type of the new issue in Backlog", "Task");
   await paste(page, `  Paste one ${run}\n\nPaste two ${run}\r\nPaste three ${run}\n`);
   const offer = page.getByRole("group", { name: "Pasted lines" });
-  await expect(offer).toContainText("Create 3 issues, one per line?");
+  // Worded and weighted as the New issue dialog's offer (Laws of UX: similarity).
+  await expect(offer).toContainText("You pasted 3 lines");
+  await expect(offer).toContainText("Create one issue per line?");
   await expect(field(page)).toHaveValue("");
   await offer.getByRole("button", { name: "Create 3 issues" }).click();
   await expect(page.locator("#announcer")).toHaveText("Created 3 issues in Backlog.");
@@ -105,9 +107,9 @@ test("pasting several lines offers one issue a line", async () => {
   await expect(field(page)).toBeFocused();
   await expect(rowTitles(page)).toHaveText([`Existing ${run}`, `First bug ${run}`, `Second bug ${run}`, `Paste one ${run}`, `Paste two ${run}`, `Paste three ${run}`]);
 
-  // "Paste as one title" puts the lines into the title, joined by spaces.
+  // "Keep as one title" puts the lines into the title, joined by spaces.
   await paste(page, `Joined a ${run}\nJoined b ${run}`);
-  await page.getByRole("button", { name: "Paste as one title" }).click();
+  await page.getByRole("button", { name: "Keep as one title" }).click();
   await expect(field(page)).toHaveValue(`Joined a ${run} Joined b ${run}`);
   await expect(field(page)).toBeFocused();
   await page.keyboard.press("Escape");
@@ -119,7 +121,7 @@ test("a refused create keeps the title and opens the full form with it", async (
   await call(page, "PUT", `${ws}/projects/${project}/issue-types/bug`, { active: true, fields: [{ fieldId: required.id, required: true }] }, { "If-Match": etag });
   await open(page);
   await foot(page).click();
-  await typePicker(page).selectOption({ label: "Bug" });
+  await choose(page, "Type of the new issue in Backlog", "Bug");
   await field(page).fill(`Needs severity ${run}`);
   await field(page).press("Enter");
   await expect(page.locator(".quick-create [role=alert]")).toBeVisible();

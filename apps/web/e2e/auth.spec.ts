@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, ownerEmail, ownerPassword, post, requiredEnv, signOut } from "./helpers.ts";
+import { base, login, ownerEmail, ownerPassword, post, requiredEnv, rowAction, signOut } from "./helpers.ts";
 
 const secondary = "second browser fixture only";
 let workspace: string;
@@ -25,6 +25,9 @@ test("guarded setup, workspace switch, and password sign-in", async ({ page }) =
   await page.getByLabel("Email").fill(ownerEmail);
   await page.getByLabel("Password", { exact: true }).fill(ownerPassword);
   await page.getByRole("button", { name: "Create administrator" }).click();
+  // Setup ends on a designed last screen with the one next step (Laws of UX: peak-end rule).
+  await expect(page.getByRole("heading", { name: "Schoty is set up" })).toBeFocused();
+  await page.getByRole("link", { name: "Open Schoty" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
   const secondWorkspace = await (await post(page, "/workspaces", { slug: "east", name: "East" })).json() as { id: string };
@@ -65,7 +68,7 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
   // The passkey session may remove the factor (ADR 0066); the owner is left without one, so totp.spec enrolls the first.
   await page.goto("/account");
-  await page.getByRole("button", { name: "Remove passkey" }).click();
+  await rowAction(page, "Test passkey", "Remove passkey…");
   // Removing a way to sign in always asks first (P01-009).
   await page.getByRole("dialog", { name: "Remove Test passkey?" }).getByRole("button", { name: "Remove passkey" }).click();
   await expect(page.getByRole("status")).toContainText("Passkey removed");
@@ -87,8 +90,10 @@ test("redeems a workspace invitation and resets a password without URL secrets",
     await guest.getByLabel("Display name").fill("Invited Account");
     await guest.getByLabel("Password", { exact: true }).fill(secondary);
     await guest.getByRole("button", { name: "Accept invitation" }).click();
+    // The flow ends on a designed last step that says where the person now is, then goes on by itself (Laws of UX: peak-end rule).
+    await expect(guest.getByRole("heading", { name: "You joined East" })).toBeFocused();
     // Someone without projects lands on the workspace's Projects page (its heading since ADR 0171).
-    await expect(guest.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
+    await expect(guest.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible({ timeout: 10_000 });
     await expect(guest).toHaveURL(new RegExp(`workspace=${workspace}`, "u"));
     await expect(guest.getByText("Starter", { exact: true })).toHaveCount(0);
     const me = await (await guest.request.get("/api/v4/me")).json() as { id: string };

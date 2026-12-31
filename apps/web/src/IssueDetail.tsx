@@ -28,14 +28,18 @@ import { AsideIcon, CloseIcon, LinkIcon } from "./icons/issue-chrome.tsx";
 import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import "./css/issue-chrome.css";
 import "./css/issue-view.css";
-import { booting, PageLoading } from "./loading.tsx";
+import { booting, Loading, PageLoading } from "./loading.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { focusAfter, focusOn } from "./focus.ts";
 import { useRestore, useTrash } from "./trash.ts";
 import { UnsentTexts } from "./UnsentTexts.tsx";
 import { unsentTexts } from "./unsaved.ts";
 import { cut } from "./tooltip.ts";
-import { LoadMore } from "./LoadMore.tsx";
+import { LoadMore, remaining } from "./LoadMore.tsx";
+import { NextStep, useCompleted } from "./Transitions.tsx";
+import { Section } from "./ux/Layout.tsx";
+import { Notice } from "./ux/Notice.tsx";
+import { SkeletonList, SkeletonText } from "./ux/Skeleton.tsx";
 
 /** Links of installed plugins (ADR 0053), built by the server from ids only; opened in a new tab without referrer. */
 function PluginLinks({ issue }: { issue: Issue }) {
@@ -45,13 +49,13 @@ function PluginLinks({ issue }: { issue: Issue }) {
   const late = useLate("plugin links", links, safe.length === 0);
   if (late) return late;
   if (safe.length === 0) return links.error ? <LoadFailed inline what="The plugin links" error={links.error} busy={links.isFetching} onRetry={() => links.refetch()} /> : null;
-  return <section aria-labelledby="plugin-links-title">
-    <h3 aria-level={2} id="plugin-links-title">Plugin links</h3>
-    <ul className="records">{safe.map((link) => <li key={`${link.installId}:${link.url}`}>
+  // One compact list, no rule under each link: a short list of links reads as one group (Laws of UX: common region, Occam).
+  return <Section level={2} title="Plugin links" className="plugin-links">
+    <ul className="plugin-link-list">{safe.map((link) => <li key={`${link.installId}:${link.url}`}>
       <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
       <span className="muted"> · {link.pluginName}</span>
     </li>)}</ul>
-  </section>;
+  </Section>;
 }
 
 /** Readable issues whose description or comments reference this one (ADR 0060), newest first. */
@@ -62,15 +66,15 @@ function ReferencedBy({ issue }: { issue: Issue }) {
   const late = useLate("references", sources, items.length === 0);
   if (late) return late;
   if (items.length === 0) return sources.error ? <LoadFailed inline what="The references" error={sources.error} busy={sources.isFetching} onRetry={() => sources.refetch()} /> : null;
-  return <section aria-labelledby="referenced-by-title">
-    <h3 aria-level={2} id="referenced-by-title">Referenced by</h3>
+  return <Section level={2} title="Referenced by" id="referenced-by">
     <ul className="records">{items.map((item) => <li key={`${item.issueId}:${item.commentId ?? ""}`}>
       <button className="quiet link" onClick={() => { navigate({ ...route, issue: item.key }); }}><code>{item.key}</code> {item.title}</button>
       <span className="muted"> · {item.statusName ?? item.status} · {item.source === "comment" ? "in a comment" : "in the description"}</span>
     </li>)}</ul>
     {sources.error && <Alert>{message(sources.error)}</Alert>}
-    <LoadMore query={sources} rows="[aria-labelledby=referenced-by-title] .records .link" />
-  </section>;
+    {/* "Show n more" with the server's total of readable references (ADR 0210). */}
+    <LoadMore query={sources} rows="#referenced-by .records .link" left={remaining(sources.data?.pages[0]?.total, items.length, 50)} />
+  </Section>;
 }
 
 /**
@@ -185,6 +189,39 @@ function Gone({ reference, last, opened }: { reference: string; last: Pick<Issue
   </div>;
 }
 
+/**
+ * The calm end of finishing an issue here (Laws of UX: peak-end rule, flow): what happened and the one next step, the parent
+ * when there is one, else back to the page the issue was opened from. It goes when dismissed or when the issue leaves done.
+ */
+function Completed({ issue }: { issue: Issue }) {
+  const route = useRoute();
+  const { done, dismiss } = useCompleted(issue.id);
+  const parent = useParent(issue);
+  const status = workflowStatus(useProjectTypes(issue.projectId).data, issue);
+  if (!done || status?.category !== "done") return null;
+  const up = parent.data ? { ...route, issue: parent.data.key } : undefined;
+  return <Notice tone="success" className="issue-completed" title={`${issue.key} is done`} onDismiss={dismiss}
+    action={up && parent.data ? <a className="button secondary" href={href(up)} onClick={(event) => { follow(event, up); }}>Open parent {parent.data.key}</a>
+      : <button type="button" className="secondary" onClick={() => { closeIssue(route); }}>Back to the list</button>}>
+    <p>It is in {status.name} now. To take it back, use Undo in the message or pick its earlier status.</p>
+  </Notice>;
+}
+
+/**
+ * The issue's shape while it loads (Laws of UX: Doherty threshold, aesthetic-usability): a title, a few lines of text and a
+ * list where they will stand, and rows in the properties panel, so nothing jumps when the issue lands. Hidden for its first
+ * moment, so a quick answer never flashes it; one status for assistive technology.
+ */
+const IssueSkeleton = () => <div className="issue-skeleton">
+  <div className="issue-skeleton-column">
+    <span className="skeleton-line issue-skeleton-title" aria-hidden="true" />
+    {/* The status is said after the same delay as the shapes appear, so a quick answer says nothing (BUG-11). */}
+    <Loading className="visually-hidden">Loading issue…</Loading>
+    <SkeletonText lines={4} />
+    <SkeletonList rows={3} label="" />
+  </div>
+</div>;
+
 /** Whether the editor's chunk has been asked for and has answered, in this tab. */
 let editorLoaded = false;
 
@@ -267,6 +304,18 @@ export function IssueView({ reference, place, shown, first, onReady, onDrawn }: 
   const menu = useIssueMenu(current, useFollowItems(current, editable));
   const ref = useRef<HTMLElement>(null);
   const save = useSave(current, reference);
+  // Once the title has scrolled out of the column, the header bar names the issue (Laws of UX: working memory): its key and
+  // title stay in view however far down the activity is read.
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const title = ref.current?.querySelector(".title-input");
+    const column = ref.current?.querySelector(".issue-main");
+    if (!drawn || !title) return;
+    const seen = new IntersectionObserver(([entry]) => { setAway(entry ? !entry.isIntersecting && entry.boundingClientRect.top < (entry.rootBounds?.top ?? 0) : false); },
+      { root: column && getComputedStyle(column).overflowY !== "visible" ? column : null, threshold: 0 });
+    seen.observe(title);
+    return () => { seen.disconnect(); };
+  }, [drawn]);
   // Focus moves into the view once, so the next Tab starts here and screen readers announce the issue.
   const focused = useRef(false);
   useEffect(() => {
@@ -303,7 +352,7 @@ export function IssueView({ reference, place, shown, first, onReady, onDrawn }: 
   }, [route, shown]);
 
   const framed = shown && (answered || !first);
-  return <>{shown && !framed && <PageLoading>{booting}</PageLoading>}<Staged host={host} place={place} shown={framed}><PartsDrawn value={drawn}><section ref={ref} className="issue-view" tabIndex={-1} aria-labelledby="issue-heading" data-aside={aside}>
+  return <>{shown && !framed && <PageLoading>{booting}</PageLoading>}<Staged host={host} place={place} shown={framed}><PartsDrawn value={drawn}><section ref={ref} className="issue-view" tabIndex={-1} aria-labelledby="issue-heading" data-aside={aside} data-title-away={away ? "" : undefined}>
     <header className="issue-head" {...menu.contextProps}>
       <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" data-tooltip="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
       {/* The path is drawn once the issue is known: its key alone, drawn first, moved when the project and parent came (R03-1). */}
@@ -312,14 +361,19 @@ export function IssueView({ reference, place, shown, first, onReady, onDrawn }: 
           <NavIcon name="boards" /><span className="crumb-project" {...cut(project.name)}>{project.name}</span></a></li>}
         {complete && <ParentCrumb key={current.parentId} issue={current} first={firstDrawn?.parentId === current.parentId} />}
         {answered && <li aria-current="page"><span className="crumb-key">{name}</span>{complete && <CrumbType issue={current} />}</li>}
-      </ol></nav>
+      </ol>
+      {/* Shown once the title is out of view, beside the path but not a part of it; the heading already names the issue to
+          assistive technology. */}
+      {complete && <span className="crumb-title" aria-hidden="true" {...cut(current.title)}>{current.title}</span>}</nav>
       <span className="issue-tools">
         {menu.trigger}
         {!gone && <>
-          <button type="button" className="quiet icon-button" disabled={!complete} aria-label="Copy link" data-tooltip="Copy issue URL to clipboard"
+          <button type="button" className="quiet icon-button copy-link" disabled={!complete} aria-label="Copy link" data-tooltip="Copy issue URL to clipboard"
             onClick={() => { copy(link, `Copied the link to ${current?.key ?? ""}.`); }}><LinkIcon /></button>
           <button type="button" className="quiet icon-button" aria-label="Properties" data-tooltip={aside === "shown" ? "Hide properties" : "Show properties"} aria-pressed={aside === "shown"}
             aria-controls={current && aside === "shown" ? "issue-aside" : undefined} onClick={() => { setAside(aside === "shown" ? "hidden" : "shown"); }}><AsideIcon /></button>
+          {/* The view's one primary action, last in the bar (Von Restorff, serial position): the recommended next status. */}
+          {complete && editable && <NextStep issue={current} />}
         </>}
       </span>
       {menu.element}
@@ -331,7 +385,7 @@ export function IssueView({ reference, place, shown, first, onReady, onDrawn }: 
     </div> : <div className="issue-body" data-settling={complete ? undefined : ""}>
       {/* The one loader stands in the issue's own frame, the empty properties panel beside it (R03-1); what is laid out under it
           meanwhile is not visible (CSS). */}
-      {shown && !complete && <PageLoading held={held}>Loading issue…</PageLoading>}
+      {shown && !complete && (held ? <PageLoading held>Loading issue…</PageLoading> : <IssueSkeleton />)}
       <div className="issue-main">
         {current && <div className="issue-column">
           {/* The properties stand beside the title but come after the text and its comments in the Tab order (P12-017). */}
@@ -341,6 +395,7 @@ export function IssueView({ reference, place, shown, first, onReady, onDrawn }: 
           {archived && project ? <ReadOnlyNote project={project} /> : project && !editable && <p className="presence">{viewOnly}</p>}
           <ParentCard issue={current} />
           <TitleField key={`title-${current.id}`} issue={current} save={save} editable={editable} />
+          <Completed issue={current} />
           <DescriptionField key={`description-${current.id}`} issue={current} save={save} editable={editable} />
           <SubIssues issue={current} project={editable ? project : undefined} />
           <Attachments issue={current} can={{ mutate: editable, administer: !archived && (project?.capabilities.administer ?? false) }} />
@@ -355,7 +410,7 @@ export function IssueView({ reference, place, shown, first, onReady, onDrawn }: 
       </div>
       {aside === "shown" && (current
         ? <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />
-        : <div className="issue-aside" />)}
+        : <div className="issue-aside">{shown && !held && <div className="issue-skeleton-aside" aria-hidden="true"><SkeletonList rows={6} label="" /></div>}</div>)}
     </div>}
   </section></PartsDrawn></Staged></>;
 }

@@ -81,7 +81,8 @@ test("A04-1: a five-digit year typed into the due date card leaves the app worki
   await login(page);
   await page.goto(target);
   await page.getByRole("complementary", { name: "Properties" }).getByRole("button", { name: /^Due date/u }).click();
-  const input = page.locator(".popover:popover-open input[type=date]");
+  // The date is typed freely now (Postel's law): a text field that reads "fri", "+3d" or an ISO date.
+  const input = page.locator(".popover:popover-open .due-input");
   await input.focus();
   await page.keyboard.type("02032027");
   await page.keyboard.type("0");

@@ -1,21 +1,25 @@
 import { defaultStatusColor, NavIcon } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { api, data, requestKey, versionTag } from "../api.ts";
 import { focusSoon } from "../focus.ts";
-import { Alert, Form, FormError, val } from "../forms.tsx";
+import { Alert, CountInput, Form, FormError, val } from "../forms.tsx";
 import { byCategory, isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { announce } from "../announce.tsx";
 import { changedMeanwhile, useEdits } from "../edits.ts";
 import { Picker } from "../Picker.tsx";
 import { useKept } from "../keep.tsx";
-import { callOff, href, navigate, useRoute } from "../route.ts";
+import { callOff, follow, href, navigate, useRoute } from "../route.ts";
+import { EmptyState } from "../EmptyState.tsx";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
 import { ask } from "../confirm.tsx";
 import { useLeaveGuard } from "../leave.ts";
 import { draftProblems, newStatusId } from "./workflowDraft.ts";
-import { Forbidden, roleLabel, useAdminAction } from "./common.tsx";
-import { useFields, useWorkflows } from "./Config.tsx";
+import { Forbidden, roleLabel, SaveBar, useAdminAction } from "./common.tsx";
+import { Marker } from "../ux/Marker.tsx";
+import { Steps } from "../ux/Progress.tsx";
+import { useFields, useIssueTypes, useWorkflows } from "./Config.tsx";
 import { stillLoading, useFirstLoad } from "./firstLoad.ts";
 import { counted, issueCount } from "../naming.ts";
 import { Loading, PageLoading } from "../loading.tsx";
@@ -151,12 +155,11 @@ function PublishedVersion({ id, latest }: { id: string; latest: number }) {
   const fieldName = (field: string) => fields.data?.find((item) => item.id === field)?.definition.name ?? "A field";
   return <section className="panel" aria-labelledby="version-title">
     <h3 id="version-title">Version {shown}{shown === latest ? " (in use)" : ""}</h3>
-    {latest > 1 && <label className="field"><span>Show version</span><select value={shown} onChange={(event) => { setShown(Number(event.target.value)); }}>
-      {Array.from({ length: latest }, (_, index) => latest - index).map((number) =>
-        <option key={number} value={number}>Version {number}{number === latest ? " (in use)" : ""}</option>)}
-    </select></label>}
+    {/* Versions only grow: a searchable list, the one in use first and tagged (choice overload). */}
+    {latest > 1 && <label className="field"><span>Show version</span><SearchSelect value={String(shown)} onChange={(next) => { setShown(Number(next)); }} recommended={String(latest)}
+      options={Array.from({ length: latest }, (_, index) => latest - index).map((number) => ({ value: String(number), label: `Version ${String(number)}`, ...(number === latest && { hint: "in use" }) }))} /></label>}
     {version.error && <LoadFailed inline what={`Version ${String(shown)}`} error={version.error} busy={version.isFetching} onRetry={() => version.refetch()} />}
-    {!def ? !version.error && <Loading>Loading version…</Loading> : <>
+    {!def ? !version.error && <Loading shape="table" rows={5}>Loading version…</Loading> : <>
       <TableScroll label="Statuses of this version"><table className="issues">
         <thead><tr><th scope="col">Status</th><th scope="col">Category</th></tr></thead>
         <tbody>{def.statuses.map((status) => <tr key={status.id}>
@@ -172,6 +175,9 @@ function PublishedVersion({ id, latest }: { id: string; latest: number }) {
     </>}
   </section>;
 }
+
+/** Statuses as choices, under their category's name. */
+const statusOptions = (statuses: Status[]) => statuses.map((status) => ({ value: status.id, label: status.name, group: categories.find((item) => item.id === status.category)?.label }));
 
 function TransitionRow({ edge, statuses, onChange, onRemove }: {
   edge: Transition; statuses: Status[]; onChange: (edge: Transition) => void; onRemove: () => void;
@@ -197,12 +203,9 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
   return <li className="transition">
     <div className="row">
       <label className="field"><span>Transition name</span><input value={edge.name} required maxLength={100} onChange={(event) => { set({ name: event.target.value }); }} /></label>
-      <label className="field"><span>From</span><select aria-label={`From status for ${edge.name}`} value={edge.from} onChange={(event) => { set({ from: event.target.value }); }}>
-        {statuses.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
-      </select></label>
-      <label className="field"><span>To</span><select aria-label={`To status for ${edge.name}`} value={edge.to} onChange={(event) => { set({ to: event.target.value }); }}>
-        {statuses.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
-      </select></label>
+      {/* A workflow's statuses are data and can be many: searchable lists, grouped by category (choice overload, chunking). */}
+      <label className="field"><span>From</span><SearchSelect aria-label={`From status for ${edge.name}`} value={edge.from} onChange={(from) => { set({ from }); }} options={statusOptions(statuses)} /></label>
+      <label className="field"><span>To</span><SearchSelect aria-label={`To status for ${edge.name}`} value={edge.to} onChange={(to) => { set({ to }); }} options={statusOptions(statuses)} /></label>
     </div>
     <details className="folded">
       <summary><NavIcon name="expand" /><span>Rules for {edge.name || "this transition"}<span className="muted">: {ruleText(edge, fieldName) || "none"}</span></span></summary>
@@ -221,8 +224,7 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
         </select></label>
         <label className="check"><input type="checkbox" checked={checks.ci} onChange={(event) => { setChecks({ ...checks, ci: event.target.checked }); }} /> CI passes on every linked pull request</label>
         <div className="row">
-          <label className="field"><span>Approvals needed from others</span><input type="number" min={0} max={10} value={checks.approvals?.count ?? 0} onChange={(event) => {
-            const count = Math.min(10, Math.max(0, Math.trunc(Number(event.target.value))));
+          <label className="field"><span>Approvals needed from others</span><CountInput min={0} max={10} value={checks.approvals?.count ?? 0} onCount={(count) => {
             setChecks({ ...checks, approvals: count > 0 ? { count, role: checks.approvals?.role ?? "contributor" } : undefined });
           }} /></label>
           {checks.approvals && <label className="field"><span>Approvers</span><select value={checks.approvals.role} onChange={(event) => {
@@ -316,9 +318,10 @@ function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
       <h3>Statuses</h3>
       <TableScroll label="Draft statuses" actions cards><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Initial</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-        <tbody>{def.statuses.map((status) => <tr key={status.id}>
-          <td><input aria-label={`Name of status ${status.id}`} value={status.name} required maxLength={100}
-            onChange={(event) => { setStatus(status.id, { name: event.target.value }); }} /> <code className="muted">{status.id}</code></td>
+        {/* People see statuses by name and place; the ids the API and imports use are under "Technical details" (cognitive load). */}
+        <tbody>{def.statuses.map((status, index) => <tr key={status.id}>
+          <td><input aria-label={`Name of status ${String(index + 1)}`} value={status.name} required maxLength={100}
+            onChange={(event) => { setStatus(status.id, { name: event.target.value }); }} /></td>
           <td><select aria-label={`Category of ${status.name}`} value={status.category}
             onChange={(event) => {
               const category = event.target.value as Status["category"];
@@ -332,6 +335,10 @@ function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
           <td>{def.statuses.length > 1 && <button type="button" className="quiet danger" onClick={() => { removeStatus(status.id); }}>Remove<span className="visually-hidden"> {status.name}</span></button>}</td>
         </tr>)}</tbody>
       </table></TableScroll>
+      <details className="folded"><summary><NavIcon name="expand" />Technical details</summary>
+        <p className="hint">The ids the API, imports and exports use for these statuses. An id is set when the status is added and never changes.</p>
+        <dl className="facts status-ids">{def.statuses.map((status) => <Fragment key={status.id}><dt>{status.name || "Unnamed status"}</dt><dd><code>{status.id}</code></dd></Fragment>)}</dl>
+      </details>
       <div className="inline-form">
         <label className="field"><span>New status</span><input value={newStatus} maxLength={100} onChange={(event) => { setNewStatus(event.target.value); }} /></label>
         <button type="button" className="secondary" disabled={!statusId} onClick={() => {
@@ -348,8 +355,8 @@ function DraftEditor({ workflow, draft, publishing, onSaved, onDirty }: {
         setDef({ ...def, transitions: [...def.transitions, { id: crypto.randomUUID(), name: "New transition", from: first, to: def.statuses[1]?.id ?? first }] });
       }}>Add transition</button>
       <FormError />
-      {/* One filled button: publishing, once its preview is open. */}
-      <button type="submit" className={publishing ? "secondary" : undefined} disabled={!draft || edits.behind}>Save draft</button>
+      {/* One filled button: publishing, once its preview is open. While the draft holds changes the bar stays in reach and says so. */}
+      <SaveBar dirty={dirty && !edits.behind}><button type="submit" className={publishing ? "secondary" : undefined} disabled={!draft || edits.behind}>Save draft</button></SaveBar>
     </fieldset>
     {action.dialog}
   </Form>;
@@ -360,6 +367,7 @@ function Publication({ workflow, statuses, live, dirty, onPreview, onPublished }
 }) {
   const { workspace, projects } = useScope();
   const fields = useFields();
+  const types = useIssueTypes();
   const fieldNames = (ids: string[]) => ids.map((id) => fields.data?.find((item) => item.id === id)?.definition.name ?? "an unknown field").join(", ");
   // A removed status is not in the draft any more; the live version names it.
   const nameOf = (status: string) => live.find((item) => item.id === status)?.name ?? status;
@@ -388,9 +396,11 @@ function Publication({ workflow, statuses, live, dirty, onPreview, onPublished }
   return <section className="panel" aria-labelledby="publish-title">
     {action.dialog}
     <h3 id="publish-title">Preview and publish</h3>
+    {/* Draft, preview, publish: where the workflow is on the way to being in use (goal-gradient effect, uniform connectedness). */}
+    <Steps label="Publishing this workflow" steps={["Save the draft", "Preview the changes", "Publish"]} current={dirty ? 0 : preview ? 2 : 1} />
     <p className="instruction">Publishing applies the draft to every project that uses this workflow, moves issues out of removed statuses, and updates board columns, all at once.</p>
     {/* The saved draft is what gets published, and publishing ends it (as in Automations). */}
-    {dirty && <p className="muted" role="status">Unsaved changes. Save the draft first; previewing and publishing use the saved draft.</p>}
+    {dirty && <p className="muted" role="status"><Marker tone="unsaved">Not saved</Marker> Save the draft first; previewing and publishing use the saved draft.</p>}
     <button className="secondary" disabled={action.busy || dirty} onClick={run}>{preview ? "Refresh preview" : "Preview changes"}</button>
     {preview && <div className="preview" role="region" aria-label="Publication preview">
       <p>Used by {counted(preview.bindingCount, "project issue type")} and {issueCount(preview.issueCount)}.</p>
@@ -400,11 +410,10 @@ function Publication({ workflow, statuses, live, dirty, onPreview, onPublished }
           const boards = preview.boardMappings.find((item) => item.status === removed.status)?.count ?? 0;
           return <tr key={removed.status}>
             <td>{nameOf(removed.status)}</td><td>{removed.count}</td><td>{boards}</td>
-            <td><select aria-label={`Move issues from ${nameOf(removed.status)} to`} value={mappings[removed.status] ?? ""}
-              onChange={(event) => { setMappings({ ...mappings, [removed.status]: event.target.value }); setStale(true); }}>
-              <option value="">{removed.count > 0 || boards > 0 ? "Choose a status" : "No mapping needed"}</option>
-              {byCategory(statuses).map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
-            </select></td>
+            <td><SearchSelect aria-label={`Move issues from ${nameOf(removed.status)} to`} value={mappings[removed.status] ?? ""}
+              placeholder={removed.count > 0 || boards > 0 ? "Choose a status" : "No mapping needed"}
+              onChange={(to) => { setMappings({ ...mappings, [removed.status]: to }); setStale(true); }}
+              options={statusOptions(byCategory(statuses))} /></td>
             <td>{boards > 0 && <label className="check"><input type="checkbox" checked={disabled.includes(removed.status)} onChange={(event) => {
               setDisabled(event.target.checked ? [...disabled, removed.status] : disabled.filter((item) => item !== removed.status));
               setStale(true);
@@ -420,7 +429,7 @@ function Publication({ workflow, statuses, live, dirty, onPreview, onPublished }
         <p>{preview.incompatibleBindings.length === 1 ? "This project type doesn’t" : `These ${String(preview.incompatibleBindings.length)} project types don’t`} use
           every field these rules read ({fieldNames(ruleFields(workflow.draft))}):</p>
         <ul>{preview.incompatibleBindings.map((binding) => <li key={`${binding.projectId}:${binding.type}`}>
-          {projects.find((item) => item.id === binding.projectId)?.name ?? "A project you can’t see"}, type <code>{binding.type}</code></li>)}</ul>
+          {projects.find((item) => item.id === binding.projectId)?.name ?? "A project you can’t see"}, type {types.data?.find((item) => item.key === binding.type)?.settings.name ?? binding.type}</li>)}</ul>
         <p>Use the fields on these types in <ProjectsLink />, or change the rules.</p>
       </div>}
       {preview.changedRequiredFields.length > 0 && <p className="muted">Required-field rules change for {fieldNames(preview.changedRequiredFields)}.</p>}
@@ -483,30 +492,33 @@ function WorkflowDetail({ id, shown, onReady }: { id: string; shown: boolean; on
   const answered = current ? !waits : Boolean(failed);
   useLayoutEffect(() => { if (answered) ready(); }, [answered]);
   if (!shown) return null;
-  if (!current || waits) return failed ?? <PageLoading held>Loading workflow…</PageLoading>;
+  if (!current || waits) return failed ?? <PageLoading held shape="form" rows={6}>Loading workflow…</PageLoading>;
   const publishedRules = hasRules(published.data);
-  /** Says what the switch changes and where before it is thrown: it works in every project at once. */
+  /**
+   * The switch works in every project at once, and can be thrown back: it changes at once, and the toast says where it applies
+   * and offers Undo (Tesler's law, Flow) instead of a question first.
+   */
   const toggleOpen = (openTransitions: boolean) => {
-    action.run(async () => {
-      const uses = (await Promise.all(projects.map(async (project) => {
-        const types = data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", { params: { path: { workspace, project: project.id } } })).items;
-        return { project: project.name, types: types.filter((type) => type.workflow?.workflowId === current.id).map((type) => type.type.settings.name) };
-      }))).filter((use) => use.types.length > 0);
-      const apply = () => {
-        setClosedByPublication(false);
-        action.run(async () => {
-          // Taken in at once: a draft saved before the refetch is not refused for this change.
-          client.setQueryData(key("admin", "workflow", current.id), data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/settings", {
-            params: { path: { workspace, workflow: current.id }, header: { "If-Match": versionTag(current.revision) } }, body: { openTransitions },
-          })));
-          await refresh();
-          announce(`Open transitions are ${openTransitions ? "on" : "off"}.`);
-        });
-      };
-      if (uses.length === 0) { apply(); return; }
-      ask({ title: `Turn open transitions ${openTransitions ? "on" : "off"}?`,
-        detail: `${openTransitions ? "Issues can then move between any statuses." : "Issues can then move only along the workflow’s transitions."} This applies at once to ${uses.map((use) => `${use.types.join(", ")} in ${use.project}`).join("; ")}.`,
-        action: openTransitions ? "Turn on" : "Turn off", tone: "primary" }, apply);
+    const set = (on: boolean, revision: number, undo?: () => void) => {
+      setClosedByPublication(false);
+      action.run(async () => {
+        // Taken in at once: a draft saved before the refetch is not refused for this change.
+        const saved = data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/settings", {
+          params: { path: { workspace, workflow: current.id }, header: { "If-Match": versionTag(revision) } }, body: { openTransitions: on },
+        }));
+        client.setQueryData(key("admin", "workflow", current.id), saved);
+        await refresh();
+        const uses = (await Promise.all(projects.map(async (project) => {
+          const types = data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", { params: { path: { workspace, project: project.id } } })).items;
+          return { project: project.name, types: types.filter((type) => type.workflow?.workflowId === current.id).map((type) => type.type.settings.name) };
+        }))).filter((use) => use.types.length > 0);
+        const where = uses.length > 0 ? ` This applies now to ${uses.map((use) => `${use.types.join(", ")} in ${use.project}`).join("; ")}.` : "";
+        announce(`Open transitions are ${on ? "on: issues can move between any statuses" : "off: issues move only along the transitions"}.${where}`, { undo });
+      });
+    };
+    set(openTransitions, current.revision, () => {
+      void api.GET("/workspaces/{workspace}/workflows/{workflow}", { params: { path: { workspace, workflow: current.id } } })
+        .then((result) => { set(!openTransitions, data(result).revision); });
     });
   };
   return <section aria-labelledby="workflow-title">
@@ -574,11 +586,14 @@ export function Workflows() {
         Canceled), where issues can move between any statuses; it cannot be restricted. To restrict moves, create and publish a
         workflow here, choose it for each issue type in <ProjectsLink />, and turn off its open transitions.</p>
       {workflows.error && <LoadFailed what="The workflows" error={workflows.error} busy={workflows.isFetching} onRetry={() => workflows.refetch()} />}
-      {workflows.isPending && <PageLoading>Loading workflows…</PageLoading>}
-      {workflows.data?.length === 0 && <p className="muted">No workflows yet.</p>}
-      {workflows.data && workflows.data.length > 0 && <nav className="chips" aria-label="Workflows">{workflows.data.map((flow) =>
-        <button key={flow.id} className="secondary" aria-current={flow.id === route.item ? "true" : undefined}
-          onClick={() => { navigate({ workspace, settings: "workflows", item: flow.id }); }}>{flow.name}</button>)}</nav>}
+      {workflows.isPending && <PageLoading shape="list" rows={2}>Loading workflows…</PageLoading>}
+      {workflows.data?.length === 0 && <EmptyState icon="boards" title="No workflows yet.">A workflow is a set of statuses and the moves between them. Name one below; it starts with the usual five statuses.</EmptyState>}
+      {/* Things to open are links (Jakob's law): a new tab works, and the open one is marked as the current page. */}
+      {workflows.data && workflows.data.length > 0 && <nav className="chips" aria-label="Workflows">{workflows.data.map((flow) => {
+        const to = { workspace, settings: "workflows", item: flow.id };
+        return <a key={flow.id} className="button secondary" href={href(to)} aria-current={flow.id === route.item ? "page" : undefined}
+          onClick={(event) => { follow(event, to); }}>{flow.name}</a>;
+      })}</nav>}
       {/* Hidden, not gone: what was typed in it is still there afterwards (REV1-4). */}
       {workflows.data && <Form hidden={Boolean(item)} className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {

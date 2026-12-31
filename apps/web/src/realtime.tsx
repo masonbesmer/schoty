@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useEffectEvent, useState, useSync
 import { api, APIError } from "./api.ts";
 import { readTook } from "./settled.ts";
 import { InfoTip } from "./Tip.tsx";
+import "./css/feeds.css";
 
 export type StreamStatus = "connecting" | "live" | "offline" | "revoked";
 export type Viewer = { userId: string; displayName: string };
@@ -143,6 +144,9 @@ export function trackFetchStarts(client: QueryClient) {
   });
 }
 
+/** How long "Back online" shows after a lost connection returned. */
+const RECOVERED_MS = 4_000;
+
 /** How long a workspace's first reads wait for its event stream to subscribe before they go ahead anyway (ADR 0164). */
 export const SUBSCRIBE_WAIT_MS = 400;
 
@@ -270,9 +274,24 @@ export class Stream {
 
   private notify() { for (const listener of this.listeners) listener(); }
 
+  /** For a moment after a lost connection came back, so the indicator can say so (mental model: system state stays visible). */
+  recovered = false;
+  private recoveredTimer: ReturnType<typeof setTimeout> | undefined;
+
   private setStatus(status: StreamStatus) {
+    const was = this.status;
     this.status = status;
+    clearTimeout(this.recoveredTimer);
+    this.recovered = was === "offline" && status === "live";
+    if (this.recovered) this.recoveredTimer = setTimeout(() => { this.recovered = false; this.notify(); }, RECOVERED_MS);
     this.notify();
+  }
+
+  /** Tries to connect again now instead of at the end of the backoff (Flow: the person need not wait for the timer). */
+  reconnectNow() {
+    if (this.closed || this.status !== "offline" || this.socket) return;
+    clearTimeout(this.timer);
+    this.connect();
   }
 
   private connect() {
@@ -451,6 +470,7 @@ export class Stream {
     clearTimeout(this.timer);
     clearTimeout(this.watchdog);
     this.refetches.cancel();
+    clearTimeout(this.recoveredTimer);
     this.stopAccess();
     clearInterval(this.presenceTimer);
     const socket = this.socket;
@@ -487,12 +507,28 @@ export function usePresence(issue: string | undefined, self: string): Viewer[] {
   return (viewers ?? []).filter((viewer) => viewer.userId !== self);
 }
 
+/** Whether the connection just came back after it was lost. */
+function useRecovered(): boolean {
+  const stream = useContext(StreamContext);
+  return useSyncExternalStore(stream?.subscribe ?? (() => () => undefined), () => stream?.recovered ?? false);
+}
+
+/**
+ * The state of live updates, in the top bar beside the account (laws of UX: mental model, Doherty threshold, selective
+ * attention): nothing while they flow; "Reconnecting…" with its reason and Try now while the connection is lost; "Back online"
+ * for a moment when it returns; "Access changed" when they stopped. A quiet dot and words, never a banner over the work.
+ */
 export function StreamIndicator() {
   const status = useStreamStatus();
-  const label = { connecting: "Connecting…", live: "Live", offline: "Reconnecting…", revoked: "Access changed" }[status];
-  // Shown only while something is wrong (styles.css); live and connecting stay announced but draw nothing.
-  const explain = { connecting: undefined, live: undefined, offline: "Live updates paused: other people’s changes show up again once the connection is back.",
+  const stream = useContext(StreamContext);
+  const back = useRecovered() && status === "live";
+  const label = back ? "Back online" : { connecting: "Connecting…", live: "Live", offline: "Reconnecting…", revoked: "Access changed" }[status];
+  // Shown only while something is wrong or just came right (styles.css); live and connecting stay announced but draw nothing.
+  const explain = { connecting: undefined, live: undefined, offline: "Live updates paused: other people’s changes show up again once the connection is back. What you change is still saved when you press Save.",
     revoked: "Live updates stopped because your access changed. Reload the page to start them again." }[status];
   const mark = <><span aria-hidden="true" className="dot" /><span className="stream-label">{label}</span></>;
-  return <span className={`stream stream-${status}`} role="status" aria-live="polite">{explain ? <InfoTip text={explain}>{mark}</InfoTip> : mark}</span>;
+  return <span className={`stream stream-${status}${back ? " stream-back" : ""}`}>
+    <span role="status" aria-live="polite" className="stream-said">{explain ? <InfoTip text={explain}>{mark}</InfoTip> : mark}</span>
+    {status === "offline" && <button type="button" className="quiet stream-retry" onClick={() => { stream?.reconnectNow(); }}>Try now<span className="visually-hidden"> to reconnect</span></button>}
+  </span>;
 }

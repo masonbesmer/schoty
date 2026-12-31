@@ -223,12 +223,17 @@ test("board: dragging a card into a column whose transition needs approvals name
   await settled(owner);
   // A personal board's columns come from the project chosen here; the task type follows the Approval flow.
   const empty = owner.locator("form", { has: owner.getByRole("heading", { name: "This board has no columns yet" }) });
-  await empty.getByRole("combobox", { name: "Project" }).selectOption(project);
+  // A searchable list of the projects (Laws of UX: choice overload).
+  const named = (await api<{ name: string }>(owner, "GET", `/workspaces/${workspace}/projects/${project}`)).name;
+  await empty.getByRole("combobox", { name: "Project" }).click();
+  await owner.getByRole("listbox", { name: "Project" }).getByRole("option", { name: named, exact: true }).click();
   await empty.getByRole("button", { name: "Add status columns" }).click();
   const column = (name: string) => owner.getByRole("region", { name: new RegExp(`^${name} \\d+ cards?$`, "u") });
   const card = column("To do").getByRole("link", { name: new RegExp(issue.key, "u") });
   await card.dragTo(column("In progress"));
-  await expect(owner.getByRole("alert")).toHaveText(`${issue.key} can’t move to In progress: it needs 2 approvals from other people and has 0.`);
+  await expect(owner.getByRole("alert")).toContainText(`${issue.key} can’t move to In progress: it needs 2 approvals from other people and has 0.`);
+  // A failure also says what was kept (peak-end rule).
+  await expect(owner.getByRole("alert")).toContainText("The card stays where it was.");
   await expect(card).toBeVisible();
   expect((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).version).toBe(issue.version);
 });
@@ -361,7 +366,8 @@ test("grouping: a list view grouped by a select field", async () => {
   await viewAction(owner, "View settings");
   const dialog = owner.getByRole("dialog", { name: "View settings" });
   await dialog.getByRole("combobox", { name: "Group by", exact: true }).selectOption("field");
-  await dialog.getByRole("combobox", { name: "Group by field" }).selectOption({ label: `Size ${run}` });
+  await dialog.getByRole("combobox", { name: "Group by field" }).click();
+  await owner.getByRole("listbox", { name: "Group by field" }).getByRole("option", { name: `Size ${run}`, exact: true }).click();
   await noViolations(owner, "view settings with field grouping");
   await dialog.getByRole("button", { name: "Save view" }).click();
   await expect(dialog).toHaveCount(0);
@@ -395,8 +401,8 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
   await expect(preview.getByRole("row", { name: new RegExp(`Imported alpha ${run}`, "u") })).toContainText("To do");
   await expect(preview.getByRole("row", { name: new RegExp(`Imported alpha ${run}`, "u") })).toContainText(`Creates labels csv-${run}, imported-${run}`);
   // The preset became an editable mapping.
-  await expect(owner.getByLabel("Import column Summary as")).toHaveValue("title");
-  await expect(owner.getByLabel("Import column Issue key as")).toHaveValue("externalKey");
+  await expect(owner.getByRole("combobox", { name: "Import column Summary as" })).toHaveAttribute("data-value", "title");
+  await expect(owner.getByRole("combobox", { name: "Import column Issue key as" })).toHaveAttribute("data-value", "externalKey");
   await noViolations(owner, "CSV preview");
   // Nothing was written by the preview.
   const before = await api<{ total: number }>(owner, "POST", `/workspaces/${workspace}/issues/query`, { filter: { kind: "project", id: project } });
@@ -503,6 +509,8 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     await page.getByRole("button", { name: "I’ve set it up" }).click();
     await expect(page.getByRole("status").filter({ hasText: "still has no authenticator" })).toBeVisible();
     await page.getByRole("button", { name: "Revoke Laptop script" }).click();
+    // A token cannot be brought back, so the question names it (Laws of UX: cognitive bias).
+    await page.getByRole("dialog", { name: "Revoke the token Laptop script?" }).getByRole("button", { name: "Revoke" }).click();
     await expect(page.getByText("You have no active API tokens in this workspace.")).toBeVisible();
 
     // Another refused member leaves the workspace instead.

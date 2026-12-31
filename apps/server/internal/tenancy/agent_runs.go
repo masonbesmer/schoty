@@ -758,6 +758,12 @@ func (s *Service) ListAgentRunEvents(ctx context.Context, actor, workspace, id u
 		if len(out.Items) > int(limit) {
 			out.Items, out.HasMore = out.Items[:limit], true
 		}
+		// Whoever reads the run reads all of its events, so they are counted as they are (ADR 0210).
+		var total int64
+		if err := q.tx.QueryRow(ctx, `SELECT count(*) FROM agent_run_events WHERE workspace_id = $1 AND run_id = $2`, workspace, id).Scan(&total); err != nil {
+			return err
+		}
+		out.Total = &total
 		return nil
 	})
 	return out, err

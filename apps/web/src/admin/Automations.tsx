@@ -1,3 +1,4 @@
+import { NavIcon } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { labelOptions } from "../labels.tsx";
 import { useQuery } from "@tanstack/react-query";
@@ -5,11 +6,12 @@ import { Background, Controls, Handle, Position, ReactFlow, type Connection, typ
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, check, data, problemCode, versionTag } from "../api.ts";
-import { Alert, CopyButton, fieldError, Form, FormError, val } from "../forms.tsx";
+import { Alert, CopyButton, fieldError, Form, FormError, TextAreaField, TimeField, val } from "../forms.tsx";
 import { useMilestones } from "../Milestones.tsx";
 import { isWorkspaceAdmin, priorities, priorityLabel, statusesOf, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAgentProfiles, usePipelines } from "../agents.ts";
 import { useAdminAction } from "./common.tsx";
+import { Marker } from "../ux/Marker.tsx";
 import { days, describeRule, weekdayOf, ZoneInput, zoneProblem } from "./schedule.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { ask } from "../confirm.tsx";
@@ -22,13 +24,17 @@ import { sameDoc } from "../richtext.ts";
 import { useLeaveGuard } from "../leave.ts";
 import { follow, href, useRoute } from "../route.ts";
 import { categoryLabel } from "../IssueRows.tsx";
-import { formatDateTime, timeZone, today } from "../time.ts";
+import { formatDateTime, formatDay, timeZone, today } from "../time.ts";
 import { TableScroll } from "../Table.tsx";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { Loading, PageLoading } from "../loading.tsx";
 import { Picker } from "../Picker.tsx";
 import { focusSoon } from "../focus.ts";
 import { openingView, reveal, room } from "./graphView.ts";
+import { EmptyState } from "../EmptyState.tsx";
+import { parseDate, parseNumber } from "../ux/forgiving.ts";
+import { MoreMenu } from "../ux/Menu.tsx";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
 
 type Rule = components["schemas"]["AutomationRule"];
 type Definition = components["schemas"]["AutomationDefinition"];
@@ -66,13 +72,22 @@ function patch<T extends object>(base: T, changes: { [K in keyof T]?: T[K] | und
 
 const emptyDefinition = (): Definition => ({ schemaVersion: 1, trigger: { type: "issue.created" }, nodes: [], edges: [], layout: {} });
 
+/** How a step's text is kept, said under its fields of several lines (Jakob's law): the rule is saved as a whole. */
+const keptBy = "Save draft keeps it with the rest of the rule.";
+
 /** The way out of a condition. */
 const whenLabel = { true: "If true", false: "If false" };
 
-/** A step in words, with its ID, which tells two steps of a kind apart. */
-function stepName(def: Definition, id: string) {
-  const node = def.nodes.find((n) => n.id === id);
-  return id === "trigger" ? "Trigger" : node ? `${summary(node)} (${id})` : id;
+/**
+ * A step in words, by its place in the rule: "Step 2: Set priority". The number tells two steps of a kind apart; the id the
+ * server keeps is shown only under the step's "Technical details" (cognitive load). A step no longer in the rule (an old run's)
+ * is "A removed step".
+ */
+function stepName(def: Pick<Definition, "nodes">, id: string) {
+  if (id === "trigger") return "Trigger";
+  const at = def.nodes.findIndex((n) => n.id === id);
+  const node = def.nodes[at];
+  return node ? `Step ${String(at + 1)}: ${summary(node)}` : "A removed step";
 }
 
 /** A short summary of a step for the canvas and lists. */
@@ -92,10 +107,10 @@ function summary(node: AutoNode): string {
 
 function StepNode({ data: d }: NodeProps<FlowNode<{ node?: AutoNode; trigger?: Trigger; problem?: string }>>) {
   const isCondition = d.node?.type === "condition";
-  return <div className={`flow-node${d.problem ? " flow-node-problem" : ""}`} title={d.problem}>
+  // What needs fixing is said in words in the step's panel and the list above the graph, not in a hover-only title (GLOB-15).
+  return <div className={`flow-node${d.problem ? " flow-node-problem" : ""}`}>
     {d.node && <Handle type="target" position={Position.Top} />}
     <strong>{d.trigger ? `When: ${triggerLabel[d.trigger.type]}` : d.node ? summary(d.node) : ""}</strong>
-    {d.node && <span className="muted">{d.node.id}</span>}
     {d.problem && <span className="danger">Needs fixing</span>}
     {isCondition
       ? <><Handle type="source" id="true" position={Position.Bottom} style={{ left: "30%" }} /><Handle type="source" id="false" position={Position.Bottom} style={{ left: "70%" }} />
@@ -159,7 +174,7 @@ export function Automations({ project }: { project: Project }) {
     <Alert>{action.error}</Alert>
     {imported && <p className="notice" role="status">{imported}</p>}
     {rules.error && <LoadFailed what="The automation rules" error={rules.error} busy={rules.isFetching} onRetry={() => rules.refetch()} />}
-    {rules.isPending && <PageLoading>Loading automation rules…</PageLoading>}
+    {rules.isPending && <PageLoading shape="list" rows={2}>Loading automation rules…</PageLoading>}
     {rules.data && <>
     {rules.data.length > 0 && <ul className="records">{rules.data.map((r) => <li key={r.id} aria-label={r.name} className="trash-row opens">
       <span><strong>{r.name}</strong> · {r.enabled ? "Enabled" : r.disabledReason === "owner_lost_access" ? "Disabled: its owner lost access" : r.disabledReason === "run_as_lost_access" ? "Disabled: its service identity lost access"
@@ -168,7 +183,7 @@ export function Automations({ project }: { project: Project }) {
         {r.skippedRuns > 0 && <span className="danger"> · {String(r.skippedRuns)} triggers skipped ({r.lastSkipReason === "depth_limit" ? "loop limit" : "run limit"})</span>}</span>
       <button className="quiet" onClick={() => { show(open === r.id ? undefined : r.id); }} aria-expanded={open === r.id}>{open === r.id ? "Close" : "Open"}<span className="visually-hidden"> {r.name}</span></button>
     </li>)}</ul>}
-    {rules.data.length === 0 && <p className="muted">No rules yet. A rule runs steps, such as moving an issue or sending a message, when something happens in this project.</p>}
+    {rules.data.length === 0 && <EmptyState icon="agents" title="No rules yet.">A rule runs steps, such as moving an issue or sending a message, when something happens in this project. Name one below to start.</EmptyState>}
     {current && <RuleEditor key={current.id} project={project} rule={current} editable={configure} onDirty={onDirty} onClose={() => { setOpen(undefined); }} />}
     {configure && <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
       const name = val(fields, "name").trim();
@@ -183,7 +198,9 @@ export function Automations({ project }: { project: Project }) {
       <label className="field"><span>New rule name</span><input name="name" required maxLength={100} /></label>
       <FormError />
       <button type="submit" className="secondary" disabled={action.busy}>Create rule</button>
-      <label className="field file-field"><span>Import rule (JSON)</span><input type="file" accept="application/json,.json" onChange={(event) => {
+      {/* Importing is rare: behind "…" beside the everyday way to start (Hick's law, Pareto). The file field stays for the keyboard and tests. */}
+      <MoreMenu label="More ways to add a rule" items={[{ label: "Import a rule from a file…", disabled: action.busy, run: () => { document.getElementById("import-rule-file")?.click(); } }]} />
+      <input id="import-rule-file" type="file" hidden aria-label="Import rule (JSON)" accept="application/json,.json" onChange={(event) => {
         const file = event.target.files?.[0];
         if (!file) return;
         setImported("");
@@ -200,7 +217,7 @@ export function Automations({ project }: { project: Project }) {
           await refresh();
         });
         event.target.value = "";
-      }} /></label>
+      }} />
     </Form>}
     </>}
   </section>;
@@ -335,36 +352,44 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
           });
         }}>Publish</button>
         <button className="secondary" disabled={action.busy || dirty || !rule.publishedVersion} onClick={() => {
+          const enabled = !rule.enabled;
           action.run(async () => {
-            data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/state", { params: { path, header }, body: { enabled: !rule.enabled } }));
+            data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/state", { params: { path, header }, body: { enabled } }));
             await refresh();
+            // What came of it (Flow): the list row changes too, but out of sight of the button.
+            announce(enabled ? `${rule.name} is enabled: it runs when its trigger happens.` : `${rule.name} is disabled: it does not run until you enable it.`);
           });
         }}>{rule.enabled ? "Disable" : "Enable"}</button></>}
-        <button className="quiet" onClick={() => {
-          action.run(async () => {
-            const exported = data(await api.GET("/workspaces/{workspace}/projects/{project}/automations/{automation}/export", { params: { path } }));
-            const url = URL.createObjectURL(new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" }));
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `${rule.name}.automation.json`;
-            a.click();
-            URL.revokeObjectURL(url);
-          });
-        }}>Export</button>
-        {editable && <button className="quiet danger" disabled={action.busy} onClick={() => {
-          ask({ title: `Delete ${rule.name}?`, detail: "Its versions and runs are deleted too.", action: "Delete" }, () => {
+        {/* Rare and destructive actions behind "…", Delete last (Hick's law, Pareto, serial position). */}
+        <MoreMenu label={`More actions for ${rule.name}`} items={[
+          { label: "Export", disabled: action.busy, run: () => {
             action.run(async () => {
-              check(await api.DELETE("/workspaces/{workspace}/projects/{project}/automations/{automation}", { params: { path, header } }));
-              onClose();
-              await refresh();
+              const exported = data(await api.GET("/workspaces/{workspace}/projects/{project}/automations/{automation}/export", { params: { path } }));
+              const url = URL.createObjectURL(new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" }));
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `${rule.name}.automation.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+              announce(`${rule.name} exported as ${rule.name}.automation.json.`);
             });
-          });
-        }}>Delete</button>}
+          } },
+          ...(editable ? [{ label: "Delete", danger: true, disabled: action.busy, run: () => {
+            ask({ title: `Delete ${rule.name}?`, object: rule.name, detail: "Its versions and runs are deleted too. This can’t be undone.", action: "Delete" }, () => {
+              action.run(async () => {
+                check(await api.DELETE("/workspaces/{workspace}/projects/{project}/automations/{automation}", { params: { path, header } }));
+                onClose();
+                await refresh();
+                announce(`Rule ${rule.name} deleted.`);
+              });
+            });
+          } }] : []),
+        ]} />
       </div>
     </div>
     <Alert>{action.error}</Alert>
     <Behind edits={edits} what="This rule" busy={action.busy} onOverwrite={() => { save(rule.version); }} onLoad={edits.load} />
-    {dirty ? <p className="muted" role="status">Unsaved changes. Save the draft to check it; publishing uses the saved draft.</p>
+    {dirty ? <p className="muted" role="status"><Marker tone="unsaved">Not saved</Marker> Save the draft to check it; publishing uses the saved draft.</p>
       : rule.publishedVersion !== undefined && rule.publishedVersion > 0 && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(rule.publishedVersion)}, which is live.`
         : `The saved draft has changes that are not live yet; version ${String(rule.publishedVersion)} is live until you publish.`}</p>}
     {!dirty && empty && <p className="muted">This rule has no steps yet. Add a condition, an action or a delay after the trigger, then save the draft.</p>}
@@ -406,9 +431,9 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
           <button className="secondary" onClick={() => { add("action"); }}>Add action</button>
           <button className="secondary" onClick={() => { add("delay"); }}>Add delay</button>
         </div>}
-        <label className="field"><span>Selected step</span><select value={selected} onChange={(e) => { choose(e.target.value); }}>
-          <option value="trigger">Trigger</option>{def.nodes.map((n) => <option key={n.id} value={n.id}>{stepName(def, n.id)}</option>)}
-        </select></label>
+        {/* Steps are data and a long rule has many: a searchable list (choice overload). */}
+        <label className="field"><span>Selected step</span><SearchSelect value={selected} onChange={choose}
+          options={[{ value: "trigger", label: "Trigger" }, ...def.nodes.map((n) => ({ value: n.id, label: stepName(def, n.id), ...(problems.has(n.id) && { hint: "needs fixing" }) }))]} /></label>
         <fieldset className="plain-fieldset" disabled={!editable}>
         {selected === "trigger"
           ? <TriggerForm trigger={def.trigger} problem={dirty ? undefined : problems.get("trigger")} onChange={(trigger) => { update({ trigger }); }}>
@@ -416,7 +441,7 @@ function RuleEditor({ project, rule, editable, onDirty, onClose }: { project: Pr
               action.run(async () => { setSecret(data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/webhook-secret", { params: { path } })).secret); await refresh(); });
             }} />
           </TriggerForm>
-          : def.nodes.filter((n) => n.id === selected).map((n) => <StepForm key={n.id} project={project} node={n} problem={dirty ? undefined : problems.get(n.id)} onChange={setNode} onRemove={() => {
+          : def.nodes.filter((n) => n.id === selected).map((n) => <StepForm key={n.id} project={project} node={n} name={stepName(def, n.id)} problem={dirty ? undefined : problems.get(n.id)} onChange={setNode} onRemove={() => {
             update({ nodes: def.nodes.filter((x) => x.id !== n.id), edges: def.edges.filter((e) => e.from !== n.id && e.to !== n.id) });
             setSelected("trigger");
           }} />)}
@@ -439,10 +464,8 @@ function RunAs({ value, onChange }: { value: string; onChange: (id: string) => v
   if (!isWorkspaceAdmin(role)) return value ? <p className="muted">Runs as a service identity. A workspace admin can change it.</p> : null;
   // A plugin's identity cannot run rules (ADR 0053 F7), so it is not offered (A10-6).
   const options = (identities.data ?? []).filter((i) => !i.plugin && i.active || i.id === value);
-  return <label className="field"><span>Run as</span><select value={value} onChange={(e) => { onChange(e.target.value); }}>
-    <option value="">The person who publishes or enables it</option>
-    {options.map((i) => <option key={i.id} value={i.id}>{i.name}{i.active ? "" : " (disabled)"}</option>)}
-  </select></label>;
+  return <label className="field"><span>Run as</span><SearchSelect value={value} onChange={onChange} recommended=""
+    options={[{ value: "", label: "The person who publishes or enables it" }, ...options.map((i) => ({ value: i.id, label: i.name, group: "Service identities", ...(!i.active && { hint: "disabled" }) }))]} /></label>;
 }
 
 /** Outgoing connections of a step, editable without a pointer. */
@@ -456,9 +479,8 @@ function Connections({ def, from, onConnect, onRemove }: { def: Definition; from
     {out.length > 0 && <ul className="plain">{out.map((e) => <li key={e.to} className="trash-row"><span>{e.when && <strong>{whenLabel[e.when]}: </strong>}{stepName(def, e.to)}</span>
       <button className="quiet danger" onClick={() => { onRemove(e); }} aria-label={`Remove connection to ${stepName(def, e.to)}`}>Remove</button></li>)}</ul>}
     <div className="row">
-      <label className="field"><span>Connect to</span><select value={to} onChange={(e) => { setTo(e.target.value); }}>
-        <option value="">Choose…</option>{def.nodes.filter((n) => n.id !== from).map((n) => <option key={n.id} value={n.id}>{stepName(def, n.id)}</option>)}
-      </select></label>
+      <label className="field"><span>Connect to</span><SearchSelect value={to} onChange={setTo}
+        options={def.nodes.filter((n) => n.id !== from).map((n) => ({ value: n.id, label: stepName(def, n.id) }))} /></label>
       {isCondition && <label className="field"><span>When</span><select value={when} onChange={(e) => { setWhen(e.target.value as "true" | "false"); }}>
         <option value="true">{whenLabel.true}</option><option value="false">{whenLabel.false}</option></select></label>}
       <button className="secondary" disabled={!to} onClick={() => { onConnect(from, to, isCondition ? when : undefined); setTo(""); }}>Connect</button>
@@ -497,10 +519,12 @@ function TriggerForm({ trigger, problem, onChange, children }: { trigger: Trigge
   return <fieldset>
     <legend>Trigger</legend>
     <StepProblem>{problem}</StepProblem>
-    <label className="field"><span>When</span><select value={trigger.type} onChange={(e) => {
-      const type = e.target.value as Trigger["type"];
+    {/* Eight triggers in three groups, searchable (choice overload, chunking). */}
+    <label className="field"><span>When</span><SearchSelect value={trigger.type} recommended="issue.created" onChange={(next) => {
+      const type = next as Trigger["type"];
       onChange(type === "git.pull_request" ? { type, states: ["merged"] } : type === "git.ci" ? { type, statuses: ["failure"] } : type === "schedule" ? { type, schedule } : { type });
-    }}>{Object.entries(triggerLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+    }} options={(Object.entries(triggerLabel) as [Trigger["type"], string][]).map(([value, label]) => ({ value, label,
+      group: value.startsWith("issue.") ? "Issues" : value.startsWith("git.") ? "Code" : "Time and outside" }))} /></label>
     {trigger.type === "git.pull_request" && <div className="check-row">{(["open", "draft", "closed", "merged"] as const).map((s) =>
       <label key={s} className="check"><input type="checkbox" checked={trigger.states?.includes(s) ?? false} onChange={() => { onChange({ ...trigger, states: toggle(trigger.states, s) }); }} /> {s}</label>)}</div>}
     {trigger.type === "git.ci" && <div className="check-row">{(["success", "failure", "pending"] as const).map((s) =>
@@ -517,28 +541,50 @@ function TriggerForm({ trigger, problem, onChange, children }: { trigger: Trigge
           // A weekly rule needs a day: the last one stays.
           if (next.length > 0) setSchedule({ byDay: next });
         }} /> {label}</label>)}</fieldset>}
-      {schedule.frequency === "monthly" && <label className="field"><span>Day of the month</span><select value={schedule.byMonthDay?.length === 1 ? schedule.byMonthDay[0] : schedule.byMonthDay?.length ? "several" : Number(schedule.startDate.slice(8))}
-        onChange={(e) => { setSchedule({ byMonthDay: [Number(e.target.value)] }); }}>
-        {(schedule.byMonthDay?.length ?? 0) > 1 && <option value="several">{schedule.byMonthDay?.join(", ")}</option>}
-        {Array.from({ length: 31 }, (_, at) => <option key={at + 1} value={at + 1}>{at + 1}</option>)}<option value={-1}>Last day</option></select></label>}
-      <label className="field"><span>Starting</span><input type="date" value={schedule.startDate} onChange={(e) => { setSchedule({ startDate: e.target.value }); }} /></label>
-      <label className="field"><span>At</span><input type="time" value={schedule.time} onChange={(e) => { setSchedule({ time: e.target.value }); }} /></label>
-      <label className="field"><span>Time zone</span><ZoneInput value={schedule.timeZone} aria-invalid={zone ? true : undefined} onChange={(e) => { setSchedule({ timeZone: e.target.value }); }} /></label>
-      {zone ? <p className="field-error">{zone}</p> : schedule.startDate && <p className="hint">{describeRule(schedule)}.</p>}
+      {/* 32 choices: searchable, typing "15" or "last" finds it (choice overload). */}
+      {schedule.frequency === "monthly" && <label className="field"><span>Day of the month</span><SearchSelect
+        value={String(schedule.byMonthDay?.length === 1 ? schedule.byMonthDay[0] : schedule.byMonthDay?.length ? "several" : Number(schedule.startDate.slice(8)))}
+        onChange={(next) => { if (next !== "several") setSchedule({ byMonthDay: [Number(next)] }); }}
+        options={[...((schedule.byMonthDay?.length ?? 0) > 1 ? [{ value: "several", label: schedule.byMonthDay?.join(", ") ?? "" }] : []),
+          ...Array.from({ length: 31 }, (_, at) => ({ value: String(at + 1), label: String(at + 1) })), { value: "-1", label: "Last day" }]} /></label>}
+      <StartDate value={schedule.startDate} onChange={(startDate) => { setSchedule({ startDate }); }} />
+      <TimeField label="At" value={schedule.time} onTime={(time) => { setSchedule({ time }); }} />
+      <label className="field"><span>Time zone</span><ZoneInput value={schedule.timeZone} aria-invalid={zone ? true : undefined} aria-describedby={zone ? "schedule-zone-error" : undefined} onChange={(e) => { setSchedule({ timeZone: e.target.value }); }} /></label>
+      {/* An error at its field: icon, tint and words, never red ink alone (BUG-06, GLOB-12). */}
+      {zone ? <p id="schedule-zone-error" className="notice error at-field">{zone}</p> : schedule.startDate && <p className="hint">{describeRule(schedule)}.</p>}
     </>}
     {trigger.type === "webhook" && <p className="muted">POST JSON (optionally {"{\"issueKey\": \"ENG-1\"}"}) with a unique <code>X-Schoty-Delivery</code>, <code>X-Schoty-Timestamp</code> (Unix seconds), and <code>X-Schoty-Signature: sha256=</code>HMAC-SHA256 of <code>inbound.&lt;timestamp&gt;.&lt;delivery&gt;.&lt;body&gt;</code> with the rule's secret.</p>}
     {trigger.type === "webhook" && children}
   </fieldset>;
 }
 
-function StepForm({ project, node, problem, onChange, onRemove }: { project: Project; node: AutoNode; problem: string | undefined; onChange: (n: AutoNode) => void; onRemove: () => void }) {
+/**
+ * The first day of a schedule, typed as people write it: "2027-01-04", "1/4", "mon", "tomorrow" (Postel's law). The text stays
+ * as typed until it is understood; the day it means is said under it, and the rule takes it when the field is left.
+ */
+function StartDate({ value, onChange }: { value: string; onChange: (day: string) => void }) {
+  const [typed, setTyped] = useState<string>();
+  const text = typed ?? value;
+  const day = parseDate(text, today());
+  return <label className="field"><span>Starting</span>
+    <input type="text" autoComplete="off" value={text} placeholder="e.g. tomorrow, mon or 2027-01-04" aria-invalid={typed !== undefined && !day ? true : undefined}
+      onChange={(e) => { setTyped(e.target.value); const next = parseDate(e.target.value, today()); if (next) onChange(next); }}
+      onBlur={() => { if (day) setTyped(undefined); }} />
+    {typed !== undefined && (day ? <span className="hint">{formatDay(day)}</span>
+      : <span className="notice error at-field">Starting needs a date, like 2027-01-04, 1/4, mon or tomorrow.</span>)}</label>;
+}
+
+function StepForm({ project, node, name, problem, onChange, onRemove }: { project: Project; node: AutoNode; name: string; problem: string | undefined; onChange: (n: AutoNode) => void; onRemove: () => void }) {
   return <fieldset>
-    <legend>Step {node.id}</legend>
+    <legend>{name}</legend>
     <StepProblem>{problem}</StepProblem>
     <label className="field"><span>Label (optional)</span><input value={node.label ?? ""} maxLength={100} onChange={(e) => { onChange(patch(node, { label: e.target.value || undefined })); }} /></label>
     {node.type === "delay" && <DelayForm node={node} onChange={onChange} />}
     {node.type === "condition" && node.condition && <ConditionForm project={project} condition={node.condition} onChange={(condition) => { onChange({ ...node, condition }); }} />}
     {node.type === "action" && node.action && <ActionForm project={project} action={node.action} refused={Boolean(problem)} onChange={(a) => { onChange({ ...node, action: a }); }} />}
+    {/* The id exports and run records use, out of the way: people tell steps apart by number and words. */}
+    <details className="folded"><summary><NavIcon name="expand" />Technical details</summary>
+      <p className="hint">This step’s id in exported rules and run records: <code>{node.id}</code></p></details>
     <button className="quiet danger" onClick={onRemove}>Remove step</button>
   </fieldset>;
 }
@@ -548,13 +594,19 @@ function DelayForm({ node, onChange }: { node: AutoNode; onChange: (n: AutoNode)
   // The unit and the text stay as chosen and typed: 120 minutes does not turn into 2 hours while typing (P19-011).
   const [unit, setUnit] = useState(seconds % 86400 === 0 ? 86400 : seconds % 3600 === 0 ? 3600 : 60);
   const [typed, setTyped] = useState<string>();
-  const shown = typed !== undefined && (typed === "" || Math.round(Number(typed) * unit) === seconds) ? typed : String(Number((seconds / unit).toFixed(4)));
+  // "1.5", "1,5" and "90" are understood (Postel's law); what cannot be is kept as typed and said.
+  const amount = (text: string) => parseNumber(text.replace(/^(\d+),(\d{1,2})$/u, "$1.$2"));
+  const typedAmount = typed === undefined ? undefined : amount(typed);
+  const keepTyped = typed !== undefined && (typed.trim() === "" || typedAmount === undefined || Math.round(typedAmount * unit) === seconds);
+  const shown = keepTyped ? typed : String(Number((seconds / unit).toFixed(4)));
+  const unclear = typed !== undefined && typed.trim() !== "" && !((typedAmount ?? 0) > 0);
   return <div className="row">
-    <label className="field"><span>Wait</span><input type="number" min={1 / 60} step="any" value={shown} onChange={(e) => {
+    <label className="field"><span>Wait</span><input type="text" inputMode="decimal" autoComplete="off" value={shown} aria-invalid={unclear || undefined} onChange={(e) => {
       setTyped(e.target.value);
-      const next = Math.round(Number(e.target.value) * unit);
+      const next = Math.round((amount(e.target.value) ?? 0) * unit);
       if (next > 0) onChange({ ...node, delaySeconds: next });
-    }} onBlur={() => { setTyped(undefined); }} /></label>
+    }} onBlur={() => { if (!unclear) setTyped(undefined); }} />
+      {unclear && <span className="notice error at-field">Wait needs a number above 0, like 2 or 1.5.</span>}</label>
     <label className="field"><span>Unit</span><select value={unit} onChange={(e) => { setTyped(undefined); setUnit(Number(e.target.value)); }}>
       <option value={60}>minutes</option><option value={3600}>hours</option><option value={86400}>days</option></select></label>
   </div>;
@@ -568,13 +620,13 @@ function ConditionForm({ project, condition, onChange }: { project: Project; con
   const [json, setJson] = useState({ text: JSON.stringify(condition, null, 2), of: condition });
   if (!sameDoc(json.of, condition)) setJson({ text: JSON.stringify(condition, null, 2), of: condition });
   if (!simple || !tests) {
-    return <label className="field"><span>Condition (JSON)</span><textarea rows={6} value={json.text} spellCheck={false} onChange={(e) => {
+    return <TextAreaField label="Condition (JSON)" submit={undefined} otherwise={keptBy} rows={6} value={json.text} spellCheck={false} onChange={(e) => {
       const text = e.target.value;
       let next = json.of;
       try { next = JSON.parse(text) as Condition; } catch { /* keep typing */ }
       setJson({ text, of: next });
       if (next !== json.of) onChange(next);
-    }} /></label>;
+    }} />;
   }
   const mode = condition.any ? "any" : "all";
   const set = (list: Condition[], m = mode) => { onChange(list.length === 1 && !condition.all && !condition.any ? list[0] ?? condition : m === "any" ? { any: list } : { all: list }); };
@@ -597,10 +649,10 @@ function TestForm({ project, test, onChange, onRemove }: { project: Project; tes
   const ids = (text: string) => text.split(",").map((v) => v.trim()).filter(Boolean);
   const values = test.values ?? [];
   return <div className="row automation-test">
-    <label className="field"><span>Field</span><select value={field} onChange={(e) => {
-      const f = e.target.value as NonNullable<Condition["field"]>;
+    <label className="field"><span>Field</span><SearchSelect value={field} onChange={(next) => {
+      const f = next as NonNullable<Condition["field"]>;
       onChange({ field: f, op: opsFor[f][0] ?? "in", values: [] });
-    }}>{Object.entries(fieldLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+    }} options={Object.entries(fieldLabel).map(([value, label]) => ({ value, label }))} /></label>
     <label className="field"><span>Test</span><select value={op} onChange={(e) => { onChange({ ...test, op: e.target.value as NonNullable<Condition["op"]> }); }}>
       {opsFor[field].map((o) => <option key={o} value={o}>{opLabel[o]}</option>)}</select></label>
     {op !== "isEmpty" && op !== "isNotEmpty" && (choices
@@ -644,19 +696,20 @@ function ActionForm({ project, action: a, refused, onChange }: { project: Projec
     {a.type === "issue.update" && <>
       <label className="field"><span>Set priority</span><select value={a.priority ?? ""} onChange={(e) => { onChange(patch(a, { priority: (e.target.value || undefined) as Action["priority"] })); }}>
         <option value="">Keep</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}</select></label>
-      <label className="field"><span>Add label</span><select value={a.addLabelIds?.[0] ?? ""} onChange={(e) => { onChange(patch(a, { addLabelIds: e.target.value ? [e.target.value] : undefined })); }}>
-        <option value="">None</option>{options.labels?.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-      <label className="field"><span>Milestone</span><select value={a.clearMilestone ? "clear" : a.milestoneId ?? ""} onChange={(e) => {
-        const v = e.target.value;
+      {/* Labels, milestones and statuses are data: searchable lists, the last ones picked first (choice overload, working memory). */}
+      <label className="field"><span>Add label</span><SearchSelect value={a.addLabelIds?.[0] ?? ""} recentKey={`recent:labels:${project.id}`}
+        onChange={(v) => { onChange(patch(a, { addLabelIds: v ? [v] : undefined })); }}
+        options={[{ value: "", label: "None" }, ...(options.labels ?? []).map(([value, label]) => ({ value, label }))]} /></label>
+      <label className="field"><span>Milestone</span><SearchSelect value={a.clearMilestone ? "clear" : a.milestoneId ?? ""} onChange={(v) => {
         onChange(patch(a, { milestoneId: v && v !== "clear" ? v : undefined, clearMilestone: v === "clear" || undefined }));
-      }}><option value="">Keep</option><option value="clear">Clear</option>{options.milestone?.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-      <label className="field"><span>Due in days</span><input type="number" min={0} max={3650} value={a.dueInDays ?? ""}
-        onChange={(e) => { onChange(patch(a, { dueInDays: e.target.value === "" ? undefined : Number(e.target.value) })); }} /></label>
+      }} options={[{ value: "", label: "Keep" }, { value: "clear", label: "Clear" }, ...(options.milestone ?? []).map(([value, label]) => ({ value, label, group: "Milestones" }))]} /></label>
+      <label className="field"><span>Due in days</span><input type="text" inputMode="numeric" autoComplete="off" value={a.dueInDays ?? ""}
+        onChange={(e) => { const days = parseNumber(e.target.value); onChange(patch(a, { dueInDays: e.target.value.trim() === "" || days === undefined ? undefined : Math.min(3650, Math.max(0, Math.round(days))) })); }} /></label>
     </>}
-    {a.type === "issue.transition" && <label className="field"><span>Status</span><select value={a.toStatus ?? ""} onChange={(e) => { onChange({ ...a, toStatus: e.target.value }); }}>
-      {options.status?.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
-    {(a.type === "issue.comment" || a.type === "notify") && <label className="field"><span>{a.type === "notify" ? "Message" : "Comment"}</span>
-      <textarea rows={3} maxLength={a.type === "notify" ? 500 : 5000} value={a.text ?? ""} onChange={(e) => { onChange({ ...a, text: e.target.value }); }} /></label>}
+    {a.type === "issue.transition" && <label className="field"><span>Status</span><SearchSelect value={a.toStatus ?? ""} onChange={(v) => { onChange({ ...a, toStatus: v }); }}
+      options={(options.status ?? []).map(([value, label]) => ({ value, label }))} /></label>}
+    {(a.type === "issue.comment" || a.type === "notify") && <TextAreaField label={a.type === "notify" ? "Message" : "Comment"} submit={undefined} otherwise={keptBy}
+      rows={3} maxLength={a.type === "notify" ? 500 : 5000} value={a.text ?? ""} onChange={(e) => { onChange({ ...a, text: e.target.value }); }} />}
     {a.type === "notify" && <div className="check-row">{(["assignees", "creator"] as const).map((r) => <label key={r} className="check">
       <input type="checkbox" checked={a.recipients?.includes(r) ?? false} onChange={() => {
         const list = a.recipients?.includes(r) ? a.recipients.filter((x) => x !== r) : [...(a.recipients ?? []), r];
@@ -664,14 +717,15 @@ function ActionForm({ project, action: a, refused, onChange }: { project: Projec
       }} /> {r === "assignees" ? "Assignees" : "Creator"}</label>)}</div>}
     {a.type === "issue.create" && <>
       <label className="field"><span>Title</span><input value={a.text ?? ""} maxLength={500} onChange={(e) => { onChange({ ...a, text: e.target.value }); }} /></label>
-      <label className="field"><span>Template</span><select value={a.templateId ?? ""} onChange={(e) => { onChange(patch(a, { templateId: e.target.value || undefined })); }}>
-        <option value="">None</option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+      <label className="field"><span>Template</span><SearchSelect value={a.templateId ?? ""} recentKey={`recent:templates:${project.id}`}
+        onChange={(v) => { onChange(patch(a, { templateId: v || undefined })); }}
+        options={[{ value: "", label: "None" }, ...templates.map((t) => ({ value: t.id, label: t.name }))]} /></label>
     </>}
     {a.type === "agent.queue" && <>
-      <label className="field"><span>Agent</span><select value={a.agentProfileId ?? ""} onChange={(e) => { onChange(patch(a, { agentProfileId: e.target.value || undefined })); }}>
-        <option value="">Choose…</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>
-      <label className="field"><span>Pipeline</span><select value={a.pipelineId ?? ""} onChange={(e) => { onChange(patch(a, { pipelineId: e.target.value || undefined })); }}>
-        <option value="">Choose…</option>{pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      <label className="field"><span>Agent</span><SearchSelect value={a.agentProfileId ?? ""} recentKey="recent:agents" onChange={(v) => { onChange(patch(a, { agentProfileId: v || undefined })); }}
+        options={profiles.map((p) => ({ value: p.id, label: p.displayName, ...(!p.enabled && { hint: "turned off" }) }))} /></label>
+      <label className="field"><span>Pipeline</span><SearchSelect value={a.pipelineId ?? ""} recentKey={`recent:pipelines:${project.id}`} onChange={(v) => { onChange(patch(a, { pipelineId: v || undefined })); }}
+        options={pipelines.map((p) => ({ value: p.id, label: p.name }))} /></label>
     </>}
     {a.type === "webhook" && <label className="field"><span>URL (https)</span><input type="url" placeholder="https://example.com/hooks/schoty" aria-invalid={refused || undefined} value={a.url ?? ""} onChange={(e) => { onChange(patch(a, { url: e.target.value || undefined })); }} /></label>}
   </>;
@@ -740,8 +794,8 @@ function Runs({ project, rule, editable }: { project: Project; rule: Rule; edita
     <h5 id="runs-title">Runs</h5>
     <Alert>{action.error}</Alert>
     {runs.error && !runs.data && <LoadFailed inline what="The runs" error={runs.error} busy={runs.isFetching} onRetry={() => runs.refetch()} />}
-    {runs.isPending && <Loading>Loading runs…</Loading>}
-    {runs.data?.length === 0 && <p className="muted">No runs yet.</p>}
+    {runs.isPending && <Loading shape="table" rows={2}>Loading runs…</Loading>}
+    {runs.data?.length === 0 && <EmptyState className="compact" icon="clock" title="No runs yet.">Each time the published rule’s trigger happens, a run is listed here with what every step did; a dry run above tries it on one issue first.</EmptyState>}
     {(runs.data?.length ?? 0) > 0 && <TableScroll label="Runs" cards><table className="issues">
       <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Issue</th><th scope="col">Status</th><th scope="col">Steps</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{runs.data?.map((r) => <tr key={r.id}>

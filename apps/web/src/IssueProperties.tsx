@@ -1,7 +1,7 @@
 import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
 import { labelOptions } from "./labels.tsx";
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
-import { Suspense, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { RichText } from "./Activity.tsx";
 import { APIError, isRefusal, message } from "./api.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
@@ -9,9 +9,10 @@ import { FieldInputs, fieldChanges, fieldText, namedFields, refusedValues, type 
 import { Value } from "./DatePicker.tsx";
 import { announce } from "./announce.tsx";
 import { CONTROLS } from "./focus.ts";
+import { isSubmitChord } from "./keyboard.ts";
 import { LazyEditor as DescriptionEditor } from "./chunk.tsx";
 import { imageSource, NotAttached, Relations, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
-import type { Save } from "./issueSave.ts";
+import { cueChange, savedHere, type Save } from "./issueSave.ts";
 import { priorityLabel, useAssignable, useMentionable, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { useLate } from "./late.tsx";
@@ -31,6 +32,11 @@ import { holdUnsaved } from "./unsaved.ts";
 import { plainText, sameDoc, sameText } from "./richtext.ts";
 import { useRoute } from "./route.ts";
 import { Loading } from "./loading.tsx";
+import { usePreference } from "./prefs.ts";
+import { Section } from "./ux/Layout.tsx";
+import { Marker } from "./ux/Marker.tsx";
+import { Progress } from "./ux/Progress.tsx";
+import { tip } from "./tooltip.ts";
 
 /** A date as the chips show it ("Dec 12, 2026"), or nothing. */
 const shortDay = (day: string) => day ? formatDay(day) : "";
@@ -51,10 +57,12 @@ function Trouble({ problem, field, kept = `Your ${field} edit is still here.`, o
 }) {
   if ("error" in problem) return <div className="notice error" role="alert">
     <p>{problem.error} {kept}</p>
+    {/* Secondary: the issue view's one filled button is its next step (Von Restorff). Discard first, the way on last at the end
+        edge, in the order of every dialog footer (Jakob's law). */}
     <div className="actions">
-      {problem.refused && change ? <button type="button" onClick={change.open}>{change.name}</button>
-        : <button type="button" onClick={() => { onRetry(); }}>Try again</button>}
       <button type="button" className="secondary" onClick={onDiscard}>Discard my edits</button>
+      {problem.refused && change ? <button type="button" className="secondary" onClick={change.open}>{change.name}</button>
+        : <button type="button" className="secondary" onClick={() => { onRetry(); }}>Try again</button>}
     </div>
   </div>;
   return <div className="notice warning" role="alert">
@@ -62,8 +70,8 @@ function Trouble({ problem, field, kept = `Your ${field} edit is still here.`, o
     <p>This issue changed since you started editing, in another tab or by someone else. {kept} Review the latest version, then save again or discard your edit.</p>
     {children}
     <div className="actions">
-      <button type="button" className="secondary" onClick={() => { onRetry(problem.conflict); }}>Save my edits over the newer version</button>
       <button type="button" className="secondary" onClick={onDiscard}>Discard my edits</button>
+      <button type="button" className="secondary" onClick={() => { onRetry(problem.conflict); }}>Save my edits over the newer version</button>
     </div>
   </div>;
 }
@@ -170,6 +178,13 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
   useEffect(() => { if (!now.current.paused && document.activeElement !== field.current) flush.current(); }, [stale]);
   useEffect(() => () => { if (!now.current.paused) flush.current(); }, []);
   const discard = () => { titles.delete(issue.id); setProblem(undefined); setBase(issue); setDraft(issue.title); };
+  // A title someone else changed is cued where it shows (selective attention); this view's own save is not.
+  const seen = useRef(issue.title);
+  useLayoutEffect(() => {
+    if (seen.current === issue.title) return;
+    seen.current = issue.title;
+    if (now.current.sent !== issue.title && flying(line).length === 0 && !savedHere(issue.id, issue.version, "title")) cueChange(field.current, `The title of ${issue.key} changed.`);
+  }, [issue.title, issue.key, issue.id, issue.version, line]);
   return <div className="title-field">
     {/* A text area, so a long title wraps (A17-18); it stays one paragraph: Enter saves and line breaks become spaces. */}
     <textarea ref={field} className="title-input" aria-label="Title" value={draft} required maxLength={500} readOnly={!editable} aria-busy={busy > 0} rows={1}
@@ -285,11 +300,18 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
       if (now.current.draft && !now.current.problem) flush.current();
     };
   }, []);
-  return <div className="description-field">
+  // How the text stands, in the section's head beside its name (mental model: saved or not is visible; Zeigarnik: an edit not
+  // yet saved is marked). The place is there before anything is typed, so its words never move the text (R03b-13).
+  const state = editable && !problem ? saving === "saving" ? "Saving…" : saving === "saved" ? "Saved" : draft ? "not-saved" : "" : "";
+  const checklist = issue.checklist && issue.checklist.total > 0 ? issue.checklist : undefined;
+  return <Section level={2} title="Description" className="description-field" actions={<>
+    {checklist && <Progress compact done={checklist.done} total={checklist.total} label="Checklist" className="description-checklist" />}
+    <span className="save-state muted" role="status">{state === "not-saved" ? <><Marker tone="unsaved">Not saved yet</Marker><span className="visually-hidden"> Saves by itself in a moment.</span></> : state}</span>
+  </>}>
     <Suspense fallback={<Loading>Loading editor…</Loading>}>
       <DescriptionEditor revision={editorKey} doc={draft ?? base.description} editable={editable} insert people={people} onAttach={attach}
         imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
-        issueRoute={(key) => ({ ...route, issue: key })} placeholder={editable ? "Add a description…" : undefined}
+        issueRoute={(key) => ({ ...route, issue: key })} placeholder={editable ? "Add a description… Type / for blocks, @ to mention someone" : undefined}
         onBlur={() => { if (now.current.draft && !now.current.problem) commit(); }}
         onChange={(description) => {
           // The editor fills an empty document with an empty paragraph; that, or getting back to the saved text, is no edit,
@@ -312,10 +334,6 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
         }} />
     </Suspense>
     <NotAttached files={notAttached} />
-    {/* Seen, not only heard: an edit not yet sent says so and how it is saved (A17-14 d). The line is there before anything
-        is typed, so its text never moves what follows the description (R03b-13). */}
-    {editable && !problem && <p className="save-state muted" role="status">{saving === "saving" ? "Saving…" : saving === "saved" ? "Saved"
-      : draft ? "Not saved yet. Saves by itself in a moment." : ""}</p>}
     {problem && <Trouble problem={problem} field="description"
       kept={`Your description edit is still here, in this tab only: reloading or closing the page loses it.${"error" in problem ? " Editing it tries again." : ""}`}
       onRetry={(version) => { commit(version); }} onDiscard={() => {
@@ -328,7 +346,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
         <div className="conflict-text" role="region" aria-label="Latest version" tabIndex={0}><RichText doc={issue.description} issue={issue.id} /></div>
       </details>}
     </Trouble>}
-  </div>;
+  </Section>;
 }
 
 function Row({ children }: { children: ReactNode }) {
@@ -383,8 +401,8 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
   };
   if (late) return late;
   if (!config || config.fields.length === 0) return null;
-  return <>
-    {config.fields.map((binding) => {
+  // More than seven fields: the ones without a value fold under one line that counts them (Miller, Hick); a value never hides.
+  const rows = config.fields.map((binding) => {
       const field = config.definitions.find((item) => item.id === binding.fieldId);
       if (!field) return null;
       const edited = field.id in edits;
@@ -409,15 +427,24 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
           {edited && <> <span id={`${id}-${field.id}-unsaved`} className="prop-unsaved">Not saved</span></>}
         </button>
       </div>;
-    })}
+    }).filter((row) => row !== null);
+  const valued = new Set(config.fields.filter((binding) => binding.fieldId in edits || current[binding.fieldId] !== null && current[binding.fieldId] !== undefined).map((binding) => binding.fieldId));
+  const fold = rows.length > 7 ? rows.filter((row) => !valued.has(String(row.key))) : [];
+  const shown = rows.filter((row) => !fold.includes(row));
+  if (rows.length === 0) return null;
+  return <Section level={3} role="group" title="Fields" className="prop-group">
+    {shown}
+    {fold.length > 0 && <details className="prop-more"><summary>{`Show ${String(fold.length)} empty fields`}</summary><div className="prop-more-body">{fold}</div></details>}
     {editable && <Popover id={`${id}-pop`} anchor={anchor} label="Fields" className="fields-pop" placement={{ gap: 16 }}
       onClosed={() => {
         // The control that opened it may have been replaced (a web address turns from a link into a button).
         if (!document.activeElement || document.activeElement === document.body) anchor.current?.querySelector("button")?.focus();
       }}>
-      <form className="prop-fields" onSubmit={(event) => { event.preventDefault(); commit(); }}>
+      {/* Enter sends it from a one-line field, Ctrl/⌘ Enter from one of several lines, as every form does (Jakob's law). */}
+      <form className="prop-fields" onSubmit={(event) => { event.preventDefault(); commit(); }}
+        onKeyDown={(event) => { if (isSubmitChord(event) && event.target instanceof HTMLTextAreaElement) { event.preventDefault(); commit(); } }}>
         <fieldset aria-busy={busy}>
-          <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={edit} start={start} />
+          <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={edit} start={start} submit="saves the fields" />
           {/* Always at the popover's bottom edge, over the form that scrolls, so the way to save is in view from the first
               change on and appears without moving anything (R03c-21). Unavailable, not disabled, until a value changes: the
               Tab order stays the same. */}
@@ -435,7 +462,7 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
         </fieldset>
       </form>
     </Popover>}
-  </>;
+  </Section>;
 }
 
 /** The address of a web page a person may open, or nothing for any other text. */
@@ -455,7 +482,7 @@ function ApprovalsRow({ issue }: { issue: Issue }) {
   if (list.error && !list.data) return <LoadFailed inline what="The approvals" error={list.error} busy={list.isFetching} onRetry={() => list.refetch()} />;
   if (!list.data?.length) return null;
   return <Static label="Approvals"><ul className="prop-list" aria-label="Approved by">{list.data.map((item) =>
-    <li key={item.userId} title={formatDateTime(item.approvedAt)}>{item.userId === user ? "You" : item.displayName}</li>)}</ul></Static>;
+    <li key={item.userId}><span {...tip(`Approved ${formatDateTime(item.approvedAt)}`)}>{item.userId === user ? "You" : item.displayName}</span></li>)}</ul></Static>;
 }
 
 /**
@@ -482,9 +509,47 @@ function useScrollStop(panel: RefObject<HTMLElement | null>) {
 }
 
 /**
+ * A ref for a property row that flashes when the issue's `value` changes while nothing of this view's own is on its way
+ * (`own`) and the version was not saved from this tab (a popup of the issue's menu): a change by someone else, or in another
+ * tab, is cued where it shows (Laws of UX: selective attention, change blindness), and said with `text`. One's own pick is not
+ * cued: the person is looking at it, and its own message says it.
+ */
+function useChangedElsewhere<T extends Element>(value: string, own: boolean, text: string, issue: Pick<Issue, "id" | "version">, field: keyof IssuePatch) {
+  const ref = useRef<T>(null);
+  const last = useRef(value);
+  const { id, version } = issue;
+  useLayoutEffect(() => {
+    if (last.current === value) return;
+    last.current = value;
+    if (!own && !savedHere(id, version, field)) cueChange(ref.current, text);
+  }, [value, own, text, id, version, field]);
+  return ref;
+}
+
+/** A property row whose value can change under the reader: it flashes when someone else changes it. */
+function Watched({ issue, field, value, own, text, children }: {
+  issue: Pick<Issue, "id" | "version">; field: keyof IssuePatch; value: string; own: boolean; text: string; children: ReactNode;
+}) {
+  const ref = useChangedElsewhere<HTMLDivElement>(value, own, text, issue, field);
+  return <div ref={ref} className="prop-row">{children}</div>;
+}
+
+/**
+ * One labelled group of the properties column (Laws of UX: chunking, Miller, common region, proximity): a small heading over
+ * at most seven rows that belong together, space between groups instead of rules (Occam).
+ */
+function PropGroup({ title, children }: { title: string; children: ReactNode }) {
+  return <Section level={3} role="group" title={title} className="prop-group">{children}</Section>;
+}
+
+/**
  * The properties column (ADR 0086): label/value rows whose values are buttons that open the ADR 0073 pickers, no
- * inputs at rest (ADR 0084); each pick saves on change with If-Match (docs/26, V12-6). Status comes first and
- * changes through the workflow's transitions. Faint dividers split the groups.
+ * inputs at rest (ADR 0084); each pick saves on change with If-Match (docs/26, V12-6), shown at once (Doherty). Laws of UX:
+ * the rows come in labelled groups of at most seven, each a bounded card (chunking, Miller, common region): status, priority and
+ * people first (serial position: Status is the first row, the most used values next, in the order they always had), then planning, relations, custom fields, and the rarely needed facts (type,
+ * project, creator, last update) folded behind "Show 4 more" (Hick, Pareto); the status history ends the column. A value
+ * someone else changes flashes in its row (selective attention); a save that fails or meets a newer version says so in the
+ * row itself, with what was kept (conflicts at the field, peak-end).
  */
 export function PropertiesAside({ issue, save, editable, projectName }: { issue: Issue; save: Save; editable: boolean; projectName: string }) {
   const refresh = useRefresh();
@@ -519,65 +584,84 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const milestoneRows = milestoneItems(issue, milestonesRead.data);
   const panel = useRef<HTMLElement>(null);
   const stop = useScrollStop(panel);
+  const assigneeText = shownAssignees.map((id) => known.get(id) ?? unnamed("Person without access")).join(", ");
+  const labelText = names(shownLabels, labels, "Label");
+  const milestoneText = shownMilestone ? milestoneRows.find((item) => item.id === shownMilestone)?.label ?? "" : "";
+  const priorityText = shownPriority === "none" ? "" : priorityLabel[shownPriority] ?? shownPriority;
+  // Each row's value as the issue has it, for the cue when someone else changes it.
+  const sorted = (ids: string[]) => [...ids].sort().join(",");
   return <aside id="issue-aside" ref={panel} className="issue-aside" aria-label="Properties" tabIndex={stop ? 0 : undefined}>
-    <Row>
-      <StatusProperty issue={issue} editable={editable} onChanged={refresh} />
-      {issue.blocked && <BlockedBadge />}
-    </Row>
-    <Relations issue={issue} editable={editable} />
-    <ApprovalsRow issue={issue} />
-    <Row>
-      {/* "none" is the empty value (X03): the button shows "Set priority" (nothing read-only); picking "No priority" saves "none". */}
-      <Chip label="Priority" text={shownPriority === "none" ? "" : priorityLabel[shownPriority] ?? shownPriority} placeholder={editable ? "Set priority" : "None"} disabled={!editable}
-        icon={shownPriority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={shownPriority} />}
-        popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems()} selected={[shownPriority]}
-          onPick={(value) => { close(); if (value !== shownPriority) priority.send(value as Issue["priority"]); }} />} />
-      {priority.trouble("priority")}
-    </Row>
-    <CreatedBy issue={issue} />
-    <Row>
-      <Chip label="Assignees" text={shownAssignees.map((id) => known.get(id) ?? unnamed("Person without access")).join(", ")} placeholder={editable ? "Add assignee" : "None"} disabled={!editable} icon={<PersonIcon />}
-        popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={shownAssignees} empty="No people"
-          onPick={(value) => { assignees.send({ ...assignees.pending?.value, [value]: !shownAssignees.includes(value) }); }} />} />
-      {assignees.trouble("assignees")}
-    </Row>
-    <Row>
-      {/* Empty, a rounded "Add label" button. */}
-      <Chip label="Labels" pill text={names(shownLabels, labels, "Label")} placeholder={editable ? "Add label" : "None"} disabled={!editable} icon={<TagIcon />}
-        popup={() => <SelectPopup label="Labels" search="Search…" multi items={labelItems} selected={shownLabels} empty="No labels"
-          onPick={(value) => { labelIds.send({ ...labelIds.pending?.value, [value]: !shownLabels.includes(value) }); }} />} />
-      {labelIds.trouble("labels")}
-    </Row>
-    {lateMilestones ?? ((milestones.length > 0 || issue.milestoneId) && <>
-      <hr className="prop-divider" />
+    <PropGroup title="Essentials">
       <Row>
-        <Chip label="Milestone" text={shownMilestone ? milestoneRows.find((item) => item.id === shownMilestone)?.label ?? "" : ""} placeholder={editable ? "Add milestone" : "None"} disabled={!editable}
+        <StatusProperty issue={issue} editable={editable} onChanged={refresh} />
+        {issue.blocked && <BlockedBadge />}
+      </Row>
+      <ApprovalsRow issue={issue} />
+      <Watched issue={issue} field="priority" value={issue.priority} own={priority.pending !== undefined} text={`Priority of ${issue.key} changed to ${priorityLabel[issue.priority] ?? issue.priority}.`}>
+        {/* "none" is the empty value (X03): the button shows "Set priority" (nothing read-only); picking "No priority" saves "none". */}
+        <Chip label="Priority" text={priorityText} placeholder={editable ? "Set priority" : "None"} disabled={!editable}
+          icon={shownPriority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={shownPriority} />}
+          popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems()} selected={[shownPriority]}
+            onPick={(value) => { close(); if (value !== shownPriority) priority.send(value as Issue["priority"]); }} />} />
+        {priority.trouble("priority")}
+      </Watched>
+      <Watched issue={issue} field="assigneeIds" value={sorted(issue.assigneeIds)} own={assignees.pending !== undefined} text={`Assignees of ${issue.key} changed.`}>
+        <Chip label="Assignees" text={assigneeText} placeholder={editable ? "Add assignee" : "None"} disabled={!editable} icon={<PersonIcon />}
+          popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={shownAssignees} empty="No people" recentKey={`recent:people:${issue.projectId}`}
+            onPick={(value) => { assignees.send({ ...assignees.pending?.value, [value]: !shownAssignees.includes(value) }); }} />} />
+        {assignees.trouble("assignees")}
+      </Watched>
+      <Watched issue={issue} field="labelIds" value={sorted(issue.labelIds)} own={labelIds.pending !== undefined} text={`Labels of ${issue.key} changed.`}>
+        {/* Empty, a rounded "Add label" button. */}
+        <Chip label="Labels" pill text={labelText} placeholder={editable ? "Add label" : "None"} disabled={!editable} icon={<TagIcon />}
+          popup={() => <SelectPopup label="Labels" search="Search…" multi items={labelItems} selected={shownLabels} empty="No labels" recentKey={`recent:labels:${issue.projectId}`}
+            onPick={(value) => { labelIds.send({ ...labelIds.pending?.value, [value]: !shownLabels.includes(value) }); }} />} />
+        {labelIds.trouble("labels")}
+      </Watched>
+    </PropGroup>
+    <PropGroup title="Planning">
+      <Watched issue={issue} field="dueDate" value={issue.dueDate ?? ""} own={due.pending !== undefined} text={`Due date of ${issue.key} changed.`}>
+        <Chip label="Due date" over text={shortDay(shownDue)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
+          popup={(close) => <DuePopup key={shownDue} value={shownDue} min={shownStart} close={close} onPick={(value) => { if (value !== shownDue) due.send(value); }} />} />
+        {due.trouble("due date", change("Due date"))}
+      </Watched>
+      <Watched issue={issue} field="startDate" value={issue.startDate ?? ""} own={start.pending !== undefined} text={`Start date of ${issue.key} changed.`}>
+        <Chip label="Start date" over text={shortDay(shownStart)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
+          popup={(close) => <DuePopup key={shownStart} title="Start date" caption="Work starts on this date" value={shownStart} max={shownDue} close={close}
+            onPick={(value) => { if (value !== shownStart) start.send(value); }} />} />
+        {start.trouble("start date", change("Start date"))}
+      </Watched>
+      {lateMilestones ?? ((milestones.length > 0 || issue.milestoneId) && <Watched issue={issue} field="milestoneId" value={issue.milestoneId ?? ""} own={milestone.pending !== undefined} text={`Milestone of ${issue.key} changed.`}>
+        <Chip label="Milestone" text={milestoneText} placeholder={editable ? "Add milestone" : "None"} disabled={!editable}
           icon={<NavIcon name="milestones" />}
-          popup={(close) => <SelectPopup label="Milestone" search="Select milestone" items={milestoneRows} selected={[shownMilestone]}
+          popup={(close) => <SelectPopup label="Milestone" search="Select milestone" items={milestoneRows} selected={[shownMilestone]} recentKey={`recent:milestones:${issue.projectId}`}
             onPick={(value) => { close(); if (value !== shownMilestone) milestone.send(value); }} />} />
         {milestone.trouble("milestone")}
-      </Row>
-    </>)}
-    <hr className="prop-divider" />
-    <Static label="Type"><TypeLabel types={types} type={issue.type} /></Static>
-    <Row>
-      <Chip label="Start date" over text={shortDay(shownStart)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
-        popup={(close) => <DuePopup key={shownStart} title="Start date" caption="Work starts on this date" value={shownStart} max={shownDue} close={close}
-          onPick={(value) => { if (value !== shownStart) start.send(value); }} />} />
-      {start.trouble("start date", change("Start date"))}
-    </Row>
-    <Row>
-      <Chip label="Due date" over text={shortDay(shownDue)} placeholder={editable ? "Add date" : "None"} disabled={!editable} icon={<CalendarIcon />}
-        popup={(close) => <DuePopup key={shownDue} value={shownDue} min={shownStart} close={close} onPick={(value) => { if (value !== shownDue) due.send(value); }} />} />
-      {due.trouble("due date", change("Due date"))}
-    </Row>
+      </Watched>)}
+    </PropGroup>
+    <Relations issue={issue} editable={editable} />
     <Fields issue={issue} save={save} editable={editable} />
-    <hr className="prop-divider" />
-    <Static label="Project">{projectName}</Static>
-    <Static label="Updated"><time dateTime={issue.updatedAt}>{formatDateTime(issue.updatedAt)}</time></Static>
-    <hr className="prop-divider" />
+    <MoreDetails count={issue.creatorId ? 4 : 3}>
+      <Static label="Type"><TypeLabel types={types} type={issue.type} /></Static>
+      <Static label="Project">{projectName}</Static>
+      <CreatedBy issue={issue} />
+      <Static label="Updated"><time dateTime={issue.updatedAt}>{formatDateTime(issue.updatedAt)}</time></Static>
+    </MoreDetails>
     <StatusHistory issue={issue} />
   </aside>;
+}
+
+/**
+ * The facts people seldom need while working an issue, folded (Laws of UX: Hick, Pareto, Zeigarnik): the summary says how
+ * many rows it holds, so nothing is hidden without a sign of it, and they stay in the page for find-in-page. Open or closed
+ * is remembered on this device.
+ */
+function MoreDetails({ count, children }: { count: number; children: ReactNode }) {
+  const [open, setOpen] = usePreference("issue-aside-details", "closed");
+  return <details className="prop-more" open={open === "open"} onToggle={(event) => { setOpen(event.currentTarget.open ? "open" : "closed"); }}>
+    <summary>{open === "open" ? "Show fewer details" : `Show ${String(count)} more details`}</summary>
+    <div className="prop-more-body">{children}</div>
+  </details>;
 }
 
 /** Who created the issue, any type, epics included (ADR 0093): avatar and name. */

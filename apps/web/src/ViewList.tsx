@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ViewSharing } from "./BoardSettings.tsx";
 import { api, check, data, requestKey, versionTag } from "./api.ts";
 import { ask } from "./confirm.tsx";
@@ -39,6 +39,7 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
 }) {
   const { workspace } = useScope();
   const menu = useMenuButton();
+  const own = useId();
   const action = useAction();
   const refresh = useRefresh();
   const board = view.display.layout !== "list";
@@ -82,8 +83,14 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
   return <>
     <button {...menu.props} className="quiet menu-button" aria-label={name} disabled={action.busy}>…</button>
     {menu.at && <Menu label={name} at={menu.at} trigger={menu.button} onClose={menu.close}>
-      {items.map((item) => <button key={item.label} type="button" role="menuitem" tabIndex={-1} aria-disabled={item.unavailable ? true : undefined} title={item.unavailable}
-        onClick={() => { if (item.unavailable) return; menu.close(true); item.run(); }}>{item.label}</button>)}
+      {/* Why an item is unavailable stands under it as a second line, read with it (aria-describedby), not only on hover
+          (paradox of the active user); its name stays its label. */}
+      {items.map((item, at) => <button key={item.label} type="button" role="menuitem" tabIndex={-1} aria-disabled={item.unavailable ? true : undefined}
+        aria-labelledby={`${own}-item-${String(at)}`} aria-describedby={item.unavailable ? `${own}-why-${String(at)}` : undefined}
+        onClick={() => { if (item.unavailable) return; menu.close(true); item.run(); }}>
+        <span id={`${own}-item-${String(at)}`}>{item.label}</span>
+        {item.unavailable && <span id={`${own}-why-${String(at)}`} className="menu-note">{item.unavailable}</span>}
+      </button>)}
     </Menu>}
     <Alert>{action.error}</Alert>
   </>;
@@ -152,7 +159,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
       : <EmptyState icon="issues" title="No issues match this view.">Its filter finds nothing right now. Issues show here as soon as they match.</EmptyState>)}
     {drawn && items.length > 0 && <IssueRows layout="table" severalProjects={projects.length > 1} issues={items} {...listShape(view.display)}
       closed={folds ? ["backlog", "done", "canceled"] : undefined} label={view.name} blocked={blocked} partial={results.hasNextPage} />}
-    {drawn && <LoadMore query={results} rows=".issue-rows .row-title > a" />}
+    {drawn && <LoadMore query={results} rows=".issue-rows .row-title > a" left={Math.min(100, Math.max(0, total - items.length))} />}
     </Stays>
     {editing && <ViewSharing view={view} onClose={() => { setEditing(false); }} />}
   </section>;

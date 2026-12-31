@@ -1,11 +1,11 @@
 import type { IssuePatch } from "@schoty/sdk";
 import { labelOptions } from "./labels.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { announce } from "./announce.tsx";
-import { focusAfter, focusOn, pageHeading } from "./focus.ts";
-import { clearOf, fit, isShown, onResize, typeAhead, visibleArea } from "./overlay.ts";
+import { focusAfter, focusOn, nextRow, pageHeading } from "./focus.ts";
+import { useUndoTrash } from "./trash.ts";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { untouched } from "./conflict.ts";
@@ -20,11 +20,16 @@ import { PropertyPopup, type PopupPlace, type Property } from "./PropertyPopup.t
 import { href, navigate, useRoute } from "./route.ts";
 import { ruleReasons } from "./rules.ts";
 import { useTransitions } from "./Transitions.tsx";
+import { Menu } from "./ux/Menu.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
+
+/** The shared menu moved to ux/Menu.tsx; these names stay importable from here. */
+export { Menu, useMenuButton, type MenuPoint } from "./ux/Menu.tsx";
 
 type Kind = "assignees" | "labels" | "parent" | "relation" | "files" | "move" | "trash";
 /**
  * `kind` opens that action's dialog, `edit` a property's popup, the one its cell or the properties panel opens (ADR 0198).
- * `checked` makes the item a menuitemcheckbox (Watch issue); `danger` draws it in the danger colour (Move to trash…). An
+ * `checked` makes the item a menuitemcheckbox (Watch issue); `danger` draws it in the danger colour (Move to trash). An
  * `extra` item that is `first` stands right under Open, as what is done most from this place (a card on a touch screen).
  */
 export type Item = { label: string; kind?: Kind; edit?: Property; run?: () => void; href?: string; checked?: boolean; danger?: boolean; first?: boolean };
@@ -77,6 +82,7 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
   };
   const popup = useId();
   const button = useRef<HTMLButtonElement>(null);
+  const trashNow = useTrashNow((origin, at) => { setDialog({ kind: "trash", origin, issue: at }); });
   const open = (x: number, y: number, origin: Element | null, anchored = false) => {
     setOpened({ x, y, origin: origin instanceof HTMLElement ? origin : null, anchored });
   };
@@ -121,6 +127,7 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
     : <button type="button" className="quiet menu-button" aria-label="More actions" aria-haspopup="menu" disabled>…</button>;
   const element = issue && <>
     {opened && <IssueActions issue={issue} extra={extra} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }}
+      onTrash={() => { const origin = opened.origin; setOpened(undefined); trashNow(issue, origin); }}
       onEdit={(property) => { edit(property, opened.anchored && button.current ? button.current : { x: opened.x, y: opened.y }, opened.origin); }} />}
     {editing && createPortal(<PropertyPopup key={`${editing.property}:${String(editing.place instanceof HTMLElement)}`} id={popup} issue={withHeld(issue, chosen)} property={editing.property} place={editing.place}
       returnFocus={() => back(editing.origin, issue.id)} hold={hold} onClosed={() => { setEditing(undefined); }} />, document.body)}
@@ -128,6 +135,41 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
       onClose={() => { setDialog(undefined); }} />, document.body)}
   </>;
   return { trigger, element, contextProps, edit, editing: editing?.property, popup, shown: issue && withHeld(issue, chosen) };
+}
+
+/**
+ * Move to trash without a confirmation (Laws of UX: Tesler's law, Flow, cognitive bias): the trash keeps the issue restorable,
+ * so the issue goes at once and the toast offers Undo, which restores it. Focus moves on to the next row or card. Only an
+ * issue with sub-issues asks (`ask`), since detaching them is not undone by a restore.
+ */
+function useTrashNow(ask: (origin: HTMLElement | null, issue: Issue) => void) {
+  const { workspace } = useScope();
+  const route = useRoute();
+  const refresh = useRefresh();
+  const undo = useUndoTrash();
+  return (issue: Issue, origin: HTMLElement | null) => {
+    const row = origin?.closest("li, tr") ?? document.querySelector(`[data-issue="${issue.id}"]`) ?? undefined;
+    const next = nextRow(row, "li, tr", "a[href]");
+    void (async () => {
+      try {
+        const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}", {
+          params: { path: { workspace, issue: issue.id }, query: { detachChildren: false }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+        });
+        if (result.error?.code === "issue_hierarchy_conflict") { ask(origin, issue); return; }
+        if (result.response.status === 412) {
+          await refresh();
+          announce(`${issue.key} was not moved to the trash: it changed since this page showed it. The page has been refreshed; try again.`, { failure: true });
+          return;
+        }
+        if (!result.response.ok) data(result);
+        const tag = result.response.headers.get("ETag") ?? versionTag(issue.version + 1);
+        if (route.issue === issue.key || route.issue === issue.id) navigate({ ...route, issue: undefined }, true);
+        await refresh();
+        announce(`Moved ${issue.key} to the trash.`, { undo: () => { void undo([{ id: issue.id, key: issue.key, parentId: issue.parentId, tag }]); } });
+        focusAfter(next);
+      } catch (error) { announce(`${issue.key} was not moved to the trash: ${message(error)}`, { failure: true }); }
+    })();
+  };
 }
 
 /** Copies text and announces `done`; the clipboard API exists only on secure origins (https or localhost). */
@@ -184,32 +226,6 @@ export function useFollowItems(issue: Issue | undefined, canApprove: boolean): I
   ];
 }
 
-/**
- * Where a Menu opens: its top left corner, or with `end` its top right corner (the menu then extends towards the start).
- * `anchored` says the point is the lower edge of the menu's own button: a menu that does not fit below it then opens above
- * the button, or beside it, instead of sliding up over it (R02b-22). A menu opened at the pointer leaves it out.
- */
-export type MenuPoint = { x: number; y: number; end?: boolean; anchored?: boolean };
-
-/** A button that opens a Menu under itself; closing with focus returns it to the button (account, workspace, project and board menus). */
-/**
- * `beside` (or `true`) opens the menu to the right of the button, bottom-aligned (the rail's account menu, ADR 0086), instead
- * of below it. `end` opens it below the button ending at the button's end edge, for a button at the right end of a column,
- * whose menu would otherwise hang over what is beside the column. The default starts at the button's start edge.
- */
-export function useMenuButton(how: boolean | { beside?: boolean; end?: boolean } = false) {
-  const { beside = false, end = false } = typeof how === "boolean" ? { beside: how } : how;
-  const button = useRef<HTMLButtonElement>(null);
-  const [at, setAt] = useState<MenuPoint>();
-  const close = (focus: boolean) => { setAt(undefined); if (focus) button.current?.focus(); };
-  const toggle = () => {
-    const rect = button.current?.getBoundingClientRect();
-    setAt(at || !rect ? undefined : beside ? { x: rect.right + 8, y: rect.bottom } : end ? { x: rect.right, y: rect.bottom + 4, end: true, anchored: true }
-      : { x: rect.left, y: rect.bottom + 4, anchored: true });
-  };
-  return { button, at, close, toggle, props: { ref: button, type: "button", "aria-haspopup": "menu", "aria-expanded": Boolean(at), onClick: toggle } as const };
-}
-
 /** Saves the issue as Markdown (the server renders it); a failure is announced. */
 async function download(workspace: string, issue: Issue) {
   try {
@@ -223,8 +239,9 @@ async function download(workspace: string, issue: Issue) {
   } catch (error) { announce(`Could not download ${issue.key}: ${message(error)}`, { failure: true }); }
 }
 
-function IssueActions({ issue, extra, at, trigger, onClose, onChoose, onEdit }: {
+function IssueActions({ issue, extra, at, trigger, onClose, onChoose, onEdit, onTrash }: {
   issue: Issue; extra: Item[]; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void; onEdit: (property: Property) => void;
+  /** Moves the issue to the trash at once, with Undo. */ onTrash: () => void;
 }) {
   const { workspace, projects } = useScope();
   const route = useRoute();
@@ -256,7 +273,8 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose, onEdit }: 
       { label: issue.parentId ? "Change or clear parent…" : "Set parent…", kind: "parent" },
       { label: "Add relation…", kind: "relation" }, { label: "Attach files…", kind: "files" },
     ] : [],
-    editable ? [{ label: "Move to project…", kind: "move" }, { label: "Move to trash…", kind: "trash", danger: true }] : [],
+    // Last and apart (serial position, cognitive bias); no "…": it happens at once and the toast offers Undo.
+    editable ? [{ label: "Move to project…", kind: "move" }, { label: "Move to trash", danger: true, run: onTrash }] : [],
   ];
 
   return <Menu label={`Actions for ${issue.key}`} at={at} trigger={trigger} onClose={onClose}>
@@ -276,90 +294,6 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose, onEdit }: 
   </Menu>;
 }
 
-/**
- * A menu at a point (V12-5): kept on screen with its first item focused. Arrow keys, Home and End move through its
- * menuitem, menuitemradio and menuitemcheckbox children, a letter goes to the next item that starts with it, Space picks
- * one; Escape and Tab close it with `onClose(true)` (the caller gives focus back) and a press outside it with
- * `onClose(false)`. A press on `trigger` is left to the trigger. `className` is added to the menu's own `menu` class.
- */
-export function Menu({ label, at, trigger, onClose, className, children }: {
-  label: string; at: MenuPoint; trigger: RefObject<HTMLElement | null>; onClose: (focus: boolean) => void; className?: string; children: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState({ left: at.x, top: at.y });
-  // A menu opened from inside a modal dialog belongs to it: the page behind is inert and painted under the top layer, so a
-  // menu in the body could be neither seen nor used there (request F4-2). Fixed positioning still measures from the window.
-  const [host] = useState<Element>(() => trigger.current?.closest("dialog[open]") ?? document.body);
-
-  useLayoutEffect(() => {
-    const menu = ref.current;
-    if (!menu) return;
-    // Keep the menu on screen (it scrolls when taller than the window), then focus its first item. When the window changes
-    // size (a rotated or folded phone) it moves with its button, by the distance it opened at.
-    const button = trigger.current;
-    const from = button?.getBoundingClientRect();
-    const keep = () => {
-      const now = button?.getBoundingClientRect();
-      const area = visibleArea();
-      const width = menu.offsetWidth;
-      const height = menu.offsetHeight;
-      let left = at.x - (at.end ? width : 0) + (now && from ? now.left - from.left : 0);
-      let top = at.y + (now && from ? now.top - from.top : 0);
-      // A menu under its own button that would run past the bottom opens above the button, else beside it, so the button
-      // and the pointer on it stay uncovered (R02b-22).
-      const clear = at.anchored && now && top + height > area.bottom - 4 ? clearOf(now, width, height, area) : undefined;
-      if (clear) { left = clear.left ?? left; top = clear.top; }
-      setPlace({ left: fit(left, width, area.left + 4, area.right - 4), top: fit(top, height, area.top + 4, area.bottom - 4) });
-    };
-    keep();
-    menu.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
-    // A press on the "…" button is left to its own toggle.
-    const outside = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!menu.contains(target) && !trigger.current?.contains(target)) onClose(false);
-    };
-    document.addEventListener("pointerdown", outside, true);
-    const resized = onResize(() => {
-      // The layout for the new size may not draw the button at all (the phone's top bar): then there is nothing to belong to.
-      if (button?.isConnected && !isShown(button)) { onClose(true); focusAfter(); } else keep();
-    });
-    return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      resized();
-    };
-    // Placed once when it opens; onClose changes every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [at]);
-
-  function keys(event: KeyboardEvent<HTMLDivElement>) {
-    const all = [...event.currentTarget.querySelectorAll<HTMLElement>("[role^=menuitem]")];
-    const current = all.indexOf(document.activeElement as HTMLElement);
-    const go = (index: number) => { all[(index + all.length) % all.length]?.focus(); };
-    switch (event.key) {
-      case "ArrowDown": go(current + 1); break;
-      case "ArrowUp": go(current - 1); break;
-      case "Home": go(0); break;
-      case "End": go(all.length - 1); break;
-      case "Escape": onClose(true); break;
-      case " ": all[current]?.click(); break;
-      // Tab leaves the menu from where it was opened, so the next stop follows the card or row.
-      case "Tab": onClose(true); return;
-      default: {
-        // Type-ahead: one printable key, no modifier, not typed into a field inside the menu.
-        if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
-        const found = typeAhead(all.map((item) => item.textContent), current, event.key);
-        if (found < 0) return;
-        go(found);
-      }
-    }
-    event.preventDefault();
-    event.stopPropagation();
-  }
-
-  return createPortal(<div ref={ref} role="menu" aria-label={label} className={className ? `menu ${className}` : "menu"} style={place} onKeyDown={keys}
-    onContextMenu={(event) => { event.preventDefault(); }}>{children}</div>, host);
-}
-
 const titles: Record<Kind, string> = {
   assignees: "Assignees", labels: "Labels", parent: "Parent", relation: "Add relation", files: "Attach files", move: "Move to project", trash: "Move to trash",
 };
@@ -374,7 +308,7 @@ function ActionDialog({ issue, kind, returnFocus, onClose }: { issue: Issue; kin
     if (text) announce(text);
     onClose();
   };
-  return <Dialog title={`${titles[kind]}: ${issue.key}`} returnFocus={returnFocus} onClose={onClose}>
+  return <Dialog title={`${titles[kind]}: ${issue.key}`} context={issue.title} returnFocus={returnFocus} onClose={onClose}>
     {kind === "trash" && <Trash issue={issue} onDone={done} />}
     {kind === "move" && <Move issue={issue} onDone={done} />}
     {kind === "assignees" && <AssigneesForm issue={issue} onDone={done} />}
@@ -474,30 +408,34 @@ function useLeave(issue: Issue) {
   };
 }
 
+/**
+ * Asked only for an issue with sub-issues (the menu trashes any other at once, with Undo): its sub-issues move to the top level
+ * first, which a restore does not take back, so it is said before it happens.
+ */
 function Trash({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
   const { workspace } = useScope();
   const { issue, renew } = useCurrent(opened);
   const leave = useLeave(issue);
   const action = useAction();
-  const [children, setChildren] = useState(false);
-  const run = (detachChildren: boolean) => action.run(async () => {
+  const undo = useUndoTrash();
+  const run = () => action.run(async () => {
     const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}", {
-      params: { path: { workspace, issue: issue.id }, query: { detachChildren }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+      params: { path: { workspace, issue: issue.id }, query: { detachChildren: true }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
     });
-    if (result.error?.code === "issue_hierarchy_conflict" && !detachChildren) { setChildren(true); return; }
     if (result.response.status === 412) { await renew(); throw changed(issue.key); }
     if (!result.response.ok) data(result);
+    const tag = result.response.headers.get("ETag") ?? versionTag(issue.version + 1);
     leave();
-    await onDone(`Moved ${issue.key} to the trash.`);
+    await onDone("");
+    announce(`Moved ${issue.key} to the trash. Its sub-issues are now top-level issues.`, { undo: () => { void undo([{ id: issue.id, key: issue.key, parentId: issue.parentId, tag }]); } });
   });
   return <>
-    <p>{children ? `${issue.key} has sub-issues. Move them to the top level and trash ${issue.key}?`
-      : `Move ${issue.key} “${issue.title}” to the trash? You can restore it from the project’s trash.`}</p>
+    <p>{issue.key} has sub-issues. Move them to the top level and trash {issue.key}?</p>
+    <p className="confirm-detail notice warning">Undo brings {issue.key} back from the trash, but its sub-issues stay top-level issues.</p>
     <Alert>{action.error}</Alert>
     {/* The shared destructive look (white on the danger fill) and a Cancel, as every other confirmation (A15-1). */}
     <DialogActions safe>
-      <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void run(children)}>
-        {children ? "Detach children and trash" : "Move to trash"}</button>
+      <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void run()}>Detach sub-issues and trash</button>
     </DialogActions>
   </>;
 }
@@ -557,9 +495,9 @@ function Move({ issue: opened, onDone }: { issue: Issue; onDone: Done }) {
       await onDone(`Moved ${issue.key} to ${project.name} as ${moved.key}.`);
     });
   }}>
-    <label className="field"><span>Project</span><select value={target} data-autofocus onChange={(event) => { setTarget(event.target.value); }}>
-      {targets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select></label>
+    {/* Projects can be many: searchable, the ones moved to lately first (choice overload, working memory). */}
+    <SearchSelect label="Project" value={target} onChange={setTarget} recentKey={`recent:move-to:${workspace}`}
+      options={targets.map((item) => ({ value: item.id, label: item.name, hint: item.key }))} />
     {project && targetTypes.data && <div className="notice" role="status">
       {!targetType ? <p>{project.name} has no active {typeName} type, so {issue.key} can’t move there.</p> : <>
         <p>{issue.key} gets a new key in {project.name}: <strong>{project.key}-</strong> and the project’s next number. Links to {issue.key} keep working.</p>

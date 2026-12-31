@@ -29,8 +29,10 @@ describe("status category tokens", () => {
 });
 
 const modes = ["light", "dark"] as const;
+/** The notice grounds (ux/Notice.tsx): text sits on them, rows do not. */
+const tints = ["notice", "danger-subtle", "warn-subtle", "success-subtle"];
 /** Every surface text and controls sit on, in tokens.css. */
-const surfaces = ["canvas", "bg", "panel", "raised-bg", "overlay-bg", "sunken", "lane", "notice"];
+const surfaces = ["canvas", "bg", "panel", "raised-bg", "overlay-bg", "sunken", "lane", "notice", "danger-subtle", "warn-subtle", "success-subtle"];
 /** A light-dark(rgb(r g b / a), …) wash as [colour, alpha] per mode. */
 const wash = (name: string) => {
   const found = [...(new RegExp(`--${name}: light-dark\\((.*)\\);`).exec(css)?.[1] ?? "").matchAll(/rgb\((\d+) (\d+) (\d+) \/ (\.\d+)\)/gu)];
@@ -59,15 +61,15 @@ describe("text on surfaces and tints", () => {
       it(`--${text} keeps AA contrast on every surface in ${mode} mode`, () => {
         for (const surface of surfaces) expect(contrast(pair(text)[at] ?? "", on(surface)), surface).toBeGreaterThanOrEqual(4.5);
       });
-      // Nothing lists rows on the notice tint, so it takes no hover.
+      // Nothing lists rows on the notice tints, so they take no hover.
       it(`--${text} keeps AA contrast on a hovered row in ${mode} mode`, () => {
-        for (const surface of surfaces.filter((s) => s !== "notice")) expect(contrast(pair(text)[at] ?? "", on(surface, "hover")), surface).toBeGreaterThanOrEqual(4.5);
+        for (const surface of surfaces.filter((s) => !tints.includes(s))) expect(contrast(pair(text)[at] ?? "", on(surface, "hover")), surface).toBeGreaterThanOrEqual(4.5);
       });
     }
     // Tertiary text steps up to --muted on a pressed row (tokens.css).
     for (const text of ["ink", "muted", "danger", "success"]) {
       it(`--${text} keeps AA contrast on a pressed row in ${mode} mode`, () => {
-        for (const surface of surfaces.filter((s) => s !== "notice")) expect(contrast(pair(text)[at] ?? "", on(surface, "pressed")), surface).toBeGreaterThanOrEqual(4.5);
+        for (const surface of surfaces.filter((s) => !tints.includes(s))) expect(contrast(pair(text)[at] ?? "", on(surface, "pressed")), surface).toBeGreaterThanOrEqual(4.5);
       });
     }
     it(`the editor's text colours keep AA contrast on the panel, a comment's hover and the highlight in ${mode} mode`, () => {
@@ -99,9 +101,20 @@ describe("sizes other tokens are built from", () => {
   it.each(["target-lg", "row", "avatar-sm", "avatar-md", "avatar-lg", "avatar-initials", "current-ring", "current-bar"])("--%s is defined", (name) => {
     expect(css).toMatch(new RegExp(`\\n  --${name}: [^;]+;`));
   });
-  it("the larger control and the option row are 32px, and never under the touch target", () => {
-    expect(css).toContain("--target-lg: max(calc(32 * var(--px)), var(--target));");
+  it("a target is at least 32px with a mouse and 44px for touch, whatever the text size (Fitts's law)", () => {
+    expect(css).toContain("--target: max(32px, calc(32 * var(--px)));");
+    expect(css).toContain("@media (pointer: coarse) { :root { --target: max(44px, calc(44 * var(--px))); } }");
+    expect(css).toContain("--hit: var(--target);");
+  });
+  it("the larger control is 36px and the option row 32px, and never under the touch target", () => {
+    expect(css).toContain("--target-lg: max(calc(36 * var(--px)), var(--target));");
     expect(css).toContain("--row: max(calc(32 * var(--px)), var(--target));");
+  });
+  it("spacing encodes relation: a label is closer to its control than fields to each other, and fields than groups", () => {
+    for (const name of ["gap-label", "gap-field", "gap-group", "gap-section", "gap-inline"]) expect(css).toMatch(new RegExp(`\\n  --${name}: [^;]+;`));
+    expect(css).toContain("--gap-label: calc(6 * var(--px));");
+    expect(css).toContain("--gap-field: var(--space-4);");
+    expect(css).toContain("--gap-group: var(--space-8);");
   });
 });
 

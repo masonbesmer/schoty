@@ -131,9 +131,13 @@ test("a request that is not in the form of its kind is shown as it was sent, and
   const show = async (payload: object) => {
     await page.unroute(pending);
     await page.route(pending, async (route) => {
-      const response = await route.fetch();
-      const { items } = await response.json() as { items: { issueKey: string }[] };
-      await route.fulfill({ response, json: { items: items.map((item) => item.issueKey === issue.key ? { ...item, kind: "plan", payload } : item) } });
+      // A read still running when the page goes on (the approvals badge, the list of the page before) is gone with it: its
+      // answer has nowhere to go, which is no failure of this test.
+      try {
+        const response = await route.fetch();
+        const { items } = await response.json() as { items: { issueKey: string }[] };
+        await route.fulfill({ response, json: { items: items.map((item) => item.issueKey === issue.key ? { ...item, kind: "plan", payload } : item) } });
+      } catch { /* the request was cancelled or already answered */ }
     });
     await go(page, "page=approvals");
   };
@@ -270,21 +274,25 @@ test("P04-002, P04-018: Mark all read marks the kind shown, and a run of notific
   const assigned = await unread("assigned");
   expect(assigned).toBeGreaterThanOrEqual(4);
   await go(page, "page=inbox");
-  await page.getByRole("combobox", { name: "Kind" }).selectOption({ label: "Comments" });
+  // The kind is a searchable choice (choice overload): open it, pick the option.
+  await page.getByRole("combobox", { name: "Kind" }).click();
+  await page.getByRole("option", { name: "Comments" }).click();
   await expect(page.locator(".plan-summary")).toContainText("unread in Comments");
   await page.getByRole("button", { name: "Mark all read in Comments" }).click();
   await expect(page.locator(".plan-summary")).toContainText("Nothing unread in Comments");
   expect([await unread("commented"), await unread("assigned")]).toEqual([0, assigned]);
   await expect(page.getByRole("button", { name: "Mark all read in Comments" })).toBeDisabled();
 
-  await page.getByRole("combobox", { name: "Kind" }).selectOption({ label: "All" });
+  await page.getByRole("combobox", { name: "Kind" }).click();
+  await page.getByRole("option", { name: /^All/u }).click();
   const group = page.getByRole("list", { name: "For you" }).getByRole("listitem").filter({ hasText: `Writer ${run} assigned you to 4 issues` });
   const puts: string[] = [];
   page.on("request", (request) => { if (request.method() === "PUT") puts.push(request.url()); });
   await group.getByRole("button", { name: /^Mark read/u }).click();
+  // Marked at once on screen (laws of UX: Doherty threshold), in one request that the server answers a moment later.
   await expect(group).toHaveCount(0);
+  await expect.poll(() => unread("assigned")).toBe(assigned - 4);
   expect(puts).toHaveLength(1);
-  expect(await unread("assigned")).toBe(assigned - 4);
 });
 
 test("P05-001, P05-008, P05-011: the dashboard editor names views, asks for one, warns, and widgets read in layout order", async ({ page }) => {
@@ -303,12 +311,14 @@ test("P05-001, P05-008, P05-011: the dashboard editor names views, asks for one,
   await page.getByRole("button", { name: "Edit dashboard" }).click();
   const list = page.getByRole("group", { name: "Widget 3: Issue list" });
   await expect(list.getByRole("note")).toContainText("Not everyone who sees this dashboard can see this view");
-  await list.getByLabel("Saved view").selectOption({ label: `Plans ${run} · Agents ${run}` });
+  // The saved view is a searchable choice in the views' groups (choice overload): open it, pick the option.
+  await list.getByRole("combobox", { name: "Saved view" }).click();
+  await page.getByRole("option", { name: `Plans ${run} · Agents ${run}` }).click();
   await expect(list.getByRole("note")).toHaveCount(0);
   // For everyone in the workspace, no view is a fair guess: the new widget asks for one.
   await page.getByLabel("Visible to").selectOption("workspace");
   await page.getByRole("button", { name: "Add widget" }).click();
-  await expect(page.getByRole("group", { name: "Widget 4: Issue list" }).getByLabel("Saved view")).toHaveValue("");
+  await expect(page.getByRole("group", { name: "Widget 4: Issue list" }).getByRole("combobox", { name: "Saved view" })).toHaveText("Choose a view…");
   await page.getByRole("button", { name: "Save dashboard" }).click();
   await expect(page.getByRole("button", { name: "Save dashboard" })).toBeVisible();
 });
@@ -371,7 +381,7 @@ test("ADR 0199: a finished run's pull request with failed checks is handed back 
   const dialog = page.getByRole("dialog", { name: "Request changes to pull request #874" });
   await expect(dialog.getByRole("link", { name: "prettier" })).toBeVisible();
   await expect(dialog).not.toContainText("tests");
-  await expect(dialog.getByLabel("Agent")).toHaveValue(profile);
+  await expect(dialog.getByRole("combobox", { name: "Agent", exact: true })).toHaveAttribute("data-value", profile);
   await expect(dialog.getByLabel("What should change? (optional)")).toBeFocused();
   await dialog.getByLabel("What should change? (optional)").fill("Run yarn prettier and push.");
   await expect(dialog.getByLabel("Follow CI and fix failed checks")).not.toBeChecked(); // as the run before it

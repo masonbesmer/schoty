@@ -42,12 +42,20 @@ export function withCard<T extends { id: string }, P extends Page<T>>(old: Pages
 export type Held<T> = { card: T; column: string; place: Place };
 
 /**
- * A column's pages while a move is being sent: the card stands in the column it waits in and in no other. The columns are read
- * one by one, so one read before the server made the move and one read after it would show the card twice or not at all.
+ * A column's pages while a move is being sent: the card stands in the column and place it is going to (an optimistic move:
+ * Laws of UX, Doherty threshold) and in no other. The columns are read one by one, so one read before the server made the move
+ * and one read after it would show the card twice or not at all. A card already in its place leaves the pages as they are.
  */
 export function withHeld<T extends { id: string }, P extends Page<T>>(old: Pages<T, P>, column: string, held: Held<T>): Pages<T, P> {
   if (column !== held.column) return withoutCard(old, held.card.id);
-  return old.pages.some((page) => page.items.some((item) => item.id === held.card.id)) ? old : withCard(old, held.card, held.place);
+  const items = old.pages.flatMap((page) => page.items);
+  const at = items.findIndex((item) => item.id === held.card.id);
+  if (at >= 0) {
+    const { previousId, nextId } = held.place;
+    const placed = previousId !== undefined ? items[at - 1]?.id === previousId : nextId !== undefined ? items[at + 1]?.id === nextId : true;
+    if (placed) return old;
+  }
+  return withCard(old, held.card, held.place);
 }
 
 /**
@@ -72,4 +80,13 @@ export function drawAnswer(client: QueryClient, board: QueryKey, card: Versioned
   // A filtered or sorted board is one list whose cards stand by their status.
   client.setQueriesData<Cards>({ queryKey: filtered }, (old) => old && { ...old, pages: old.pages.map((page) => ({ ...page,
     items: page.items.map((item) => item.id === card.id && item.version <= card.version ? { ...item, ...card } : item) })) });
+}
+
+/**
+ * What a move's answer says about its target column's work-in-progress limit (ADR 0209), as a sentence to add to the move's
+ * message: the move was made either way, so this only says how the column now stands. Empty without a limit or under it.
+ */
+export function limitNote(column: string, limit: number | undefined, count: number | undefined): string {
+  if (limit === undefined || count === undefined || count < limit) return "";
+  return count > limit ? `${column} is over its limit of ${String(limit)}.` : `${column} is now at its limit of ${String(limit)}.`;
 }

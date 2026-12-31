@@ -3,7 +3,7 @@
 .projects-home ul { list-style: none; padding: 0; margin: 0; }
 .projects-home .count, .projects-due, .projects-count { font-variant-numeric: tabular-nums; }
 .projects-head { display: flex; align-items: start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
-.projects-title { display: flex; align-items: baseline; gap: .5rem; }
+.projects-title { display: flex; align-items: baseline; gap: var(--space-2); }
 .projects-title h1 { margin: 0; }
 .projects-count { color: var(--muted); font-size: var(--text-base); font-weight: 500; }
 .projects-head .button { display: inline-flex; align-items: center; gap: .375rem; }
@@ -13,7 +13,7 @@
   background: var(--accent-tint); color: var(--accent-text); font-size: var(--text-xs); font-weight: 600; }
 .projects-tile.large { inline-size: 36px; block-size: 36px; border-radius: var(--radius-md); font-size: var(--text-md); }
 .projects-key, .projects-issue-key { color: var(--muted); font: 600 var(--text-sm)/1 var(--mono); letter-spacing: .02em; white-space: nowrap; }
-.projects-overdue, .projects-due.late { display: inline-flex; align-items: center; gap: .25rem; color: var(--danger); font-weight: 500; }
+.projects-overdue, .projects-due.late { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--danger); font-weight: 500; }
 .projects-home .icon { flex: none; }
 .projects-overdue .icon, .projects-due .icon { inline-size: 14px; block-size: 14px; }
 
@@ -21,7 +21,7 @@
 .projects-busy { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: var(--space-4); align-items: start; }
 .projects-busy > li { max-inline-size: 48rem; }
 .projects-panel { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--raised-bg); overflow: hidden; }
-.projects-panel-head { position: relative; display: flex; align-items: center; gap: .75rem; padding: var(--space-4); }
+.projects-panel-head { position: relative; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); }
 .projects-panel-name { display: grid; gap: .125rem; flex: 1; min-inline-size: 0; }
 .projects-panel-name h3 { margin: 0; font-size: var(--text-base); font-weight: 600; }
 .projects-panel-link { color: var(--ink); }
@@ -32,14 +32,14 @@
 .projects-load > .count, .projects-overdue .count { color: inherit; font-weight: 600; }
 .projects-load > .count { color: var(--ink); }
 .projects-go { display: inline-flex; color: var(--muted); }
-.projects-issues { border-block-start: 1px solid var(--divider); padding-block: .25rem; }
-.projects-issues a { display: grid; grid-template-columns: 5rem minmax(0, 1fr) auto; align-items: center; gap: .75rem; min-block-size: 2.25rem;
+.projects-issues { border-block-start: 1px solid var(--divider); padding-block: var(--space-1); }
+.projects-issues a { display: grid; grid-template-columns: 5rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-block-size: 2.25rem;
   padding-inline: var(--space-4); color: var(--ink); font-size: var(--text-base); }
 /* Inside the row: the panel cuts off what reaches past it. */
 .projects-issues a:focus-visible { outline-offset: -2px; }
 .projects-issue-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.projects-due { display: inline-flex; align-items: center; gap: .25rem; color: var(--muted); font-size: var(--text-base); white-space: nowrap; }
-.projects-more { margin: 0; padding: 0 var(--space-4) .25rem; font-size: var(--text-base); }
+.projects-due { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted); font-size: var(--text-base); white-space: nowrap; }
+.projects-more { margin: 0; padding: 0 var(--space-4) var(--space-1); font-size: var(--text-base); }
 .projects-more a { display: inline-flex; align-items: center; min-block-size: var(--hit); }
 @media (hover: hover) {
   .projects-panel-head:hover { background: var(--hover); }
@@ -47,16 +47,24 @@
   .projects-issues a:hover { background: var(--hover); }
 }
 
+/* The line that says nothing is assigned, in place of the panels: the next step is in it. */
+.projects-idle { margin: 0; }
+/* The heading of the other projects and, beside it, the filter of a long row (choice overload): close to what it filters. */
+.projects-rest-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-label) var(--gap-field); margin-block-end: var(--space-3); }
+.projects-rest-head .projects-group { margin: 0; }
+.projects-filter { inline-size: min(100%, 16rem); }
+.projects-rest-head + p { margin-block: 0 var(--space-3); }
+
 /* Every other project: a row of compact links that wraps. */
-.projects-rest { display: flex; flex-wrap: wrap; gap: .5rem; }
-.projects-rest li { position: relative; display: inline-flex; align-items: center; gap: .5rem; min-block-size: var(--target); padding: .25rem .75rem .25rem .375rem;
+.projects-rest { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.projects-rest li { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--target); padding: var(--space-1) var(--space-3) var(--space-1) .375rem;
   border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--raised-bg); }
-.projects-rest a { display: inline-flex; align-items: center; gap: .5rem; color: var(--ink); font-weight: 600; }
+.projects-rest a { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink); font-weight: 600; }
 .projects-rest a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .projects-rest a:focus-visible { outline: none; }
 .projects-rest a:focus-visible::after { outline: 2px solid var(--focus); outline-offset: 2px; }
 .projects-rest-name { overflow-wrap: anywhere; }
-.projects-access { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: .25rem; color: var(--muted); font-size: var(--text-sm); }
+.projects-access { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted); font-size: var(--text-sm); }
 .projects-access .icon { inline-size: 14px; block-size: 14px; }
 @media (hover: hover) { .projects-rest li:hover { border-color: var(--line-hover); } }
 @media (pointer: coarse) { .projects-issues a { min-block-size: var(--target); } }
@@ -65,7 +73,7 @@
 @media (max-width: 650px) {
   .projects-go { display: none; }
   /* The key stays: it alone tells two issues of the same title apart (P04-001). */
-  .projects-issues a { grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem; padding-block: .375rem; }
+  .projects-issues a { grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-2); padding-block: .375rem; }
   /* At this width most titles are longer than their line: they take a second one before the ellipsis. */
   .projects-issue-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
   /* One project to a line, so the column has a straight end edge. */
@@ -75,4 +83,4 @@
 /* Archived projects: folded at the end, the same links once open. */
 .projects-archived > summary { inline-size: fit-content; min-block-size: var(--target); display: list-item; align-content: center; color: var(--muted); font-size: var(--text-md); font-weight: 600; cursor: pointer; }
 .projects-archived .projects-count { font-size: inherit; }
-.projects-archived > ul { margin-block-start: .5rem; }
+.projects-archived > ul { margin-block-start: var(--space-2); }

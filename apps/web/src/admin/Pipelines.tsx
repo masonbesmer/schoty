@@ -14,11 +14,15 @@ import { useEdits } from "../edits.ts";
 import { useLeaveGuard } from "../leave.ts";
 import { useRoute } from "../route.ts";
 import { useAdminAction } from "./common.tsx";
+import { Marker } from "../ux/Marker.tsx";
 import { changeStage, removeStage } from "./stages.ts";
 import { formatDateTime } from "../time.ts";
 import { LoadFailed } from "../LoadFailed.tsx";
 import { Loading, PageLoading } from "../loading.tsx";
 import { focusSoon } from "../focus.ts";
+import { EmptyState } from "../EmptyState.tsx";
+import { parseNumber } from "../ux/forgiving.ts";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
 
 type Definition = components["schemas"]["PipelineDefinition"];
 type Stage = components["schemas"]["PipelineStage"];
@@ -26,6 +30,35 @@ type OutputType = components["schemas"]["PipelineStageOutput"]["type"];
 
 const issueInputs = ["issue.title", "issue.description", "issue.key"];
 const outputTypes: OutputType[] = ["string", "url", "pull_request"];
+/** Output types and issue inputs in words, not their stored names (cognitive load, mental model). */
+const outputLabel: Record<OutputType, string> = { string: "Text", url: "Link", pull_request: "Pull request" };
+const issueInputLabel: Record<string, string> = { "issue.title": "Issue title", "issue.description": "Issue description", "issue.key": "Issue key" };
+
+/** An input's source as a choice: the issue's own text, or "‹output› of ‹stage›". */
+export function sourceOption(source: string, stages: readonly Pick<Stage, "id" | "name">[]) {
+  const own = issueInputLabel[source];
+  if (own) return { value: source, label: own, group: "This issue" };
+  const at = source.indexOf(".");
+  const stage = stages.find((item) => item.id === source.slice(0, at));
+  return { value: source, label: `${source.slice(at + 1)} of ${stage?.name || source.slice(0, at)}`, group: "Other stages", ...(!stage && { hint: "no such stage" }) };
+}
+
+/** A stage id made strict: lower case, words joined by "-", starting with a letter, at most 32 characters. */
+export const stageId = (typed: string) => typed.trim().toLowerCase().replace(/[^a-z0-9_-]+/gu, "-").replace(/^[^a-z]+/u, "").slice(0, 32).replace(/-+$/u, "");
+
+/** A whole number typed as people write it ("3,600"): kept as typed while it is not one, and held to min and max (Postel's law). */
+function Count({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (value: number) => void }) {
+  const [typed, setTyped] = useState<string>();
+  const read = (text: string) => { const number = parseNumber(text); return number === undefined ? undefined : Math.round(number); };
+  const number = typed === undefined ? value : read(typed);
+  const problem = number === undefined ? `Use a whole number from ${String(min)} to ${String(max)}.` : number < min || number > max ? `Use ${String(min)} to ${String(max)}.` : "";
+  return <>
+    <input type="text" inputMode="numeric" autoComplete="off" value={typed ?? String(value)} aria-invalid={typed !== undefined && problem ? true : undefined}
+      onChange={(e) => { setTyped(e.target.value); const next = read(e.target.value); if (next !== undefined && next >= min && next <= max) onChange(next); }}
+      onBlur={() => { if (!problem) setTyped(undefined); }} />
+    {typed !== undefined && problem && <span className="notice error at-field">{problem}</span>}
+  </>;
+}
 
 const newStage = (stages: Stage[]): Stage => {
   let n = stages.length + 1;
@@ -61,14 +94,14 @@ export function Pipelines({ project }: { project: Project }) {
     <p className="muted">A pipeline is a graph of stages an agent works through on an issue. Runs use a published version; editing the draft never changes it.</p>
     <Alert>{action.error}</Alert>
     {pipelines.error && <LoadFailed what="The pipelines" error={pipelines.error} busy={pipelines.isFetching} onRetry={() => pipelines.refetch()} />}
-    {pipelines.isPending && <PageLoading>Loading pipelines…</PageLoading>}
+    {pipelines.isPending && <PageLoading shape="list" rows={2}>Loading pipelines…</PageLoading>}
     {pipelines.data && <>
     {pipelines.data.length > 0 && <ul className="records">{pipelines.data.map((p) => <li key={p.id} className="trash-row opens">
       <span>{p.name} <span className="muted">{p.publishedVersion ? `version ${String(p.publishedVersion)}` : "not published"}</span></span>
       <button className="quiet" aria-current={p.id === selected ? "true" : undefined} onClick={() => { show(p.id); }}>
         {configure ? "Edit" : "View"}<span className="visually-hidden"> {p.name}</span></button>
     </li>)}</ul>}
-    {pipelines.data.length === 0 && <p className="muted">No pipelines yet.</p>}
+    {pipelines.data.length === 0 && <EmptyState icon="agents" title="No pipelines yet.">{configure ? "Name one below; it starts with one coding stage you can build on." : "A project manager can make one."}</EmptyState>}
     {current && <PipelineEditor key={current.id} project={project} pipeline={current} editable={configure} onDirty={onDirty} />}
     {configure && <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
       const name = fields.get("name");
@@ -130,18 +163,22 @@ function PipelineEditor({ project, pipeline, editable, onDirty }: { project: Pro
     {action.dialog}
     <h4 id="pipeline-editor-title">{editable ? "Edit" : "View"} {pipeline.name}</h4>
     <Alert>{action.error}</Alert>
-    {pipeline.draftProblems.length > 0 && <div role="status"><p>Fix these before publishing:</p>
+    {/* Looks like the problem it is, as in Automations: icon, tint and words (selective attention). */}
+    {pipeline.draftProblems.length > 0 && <div className="notice error" role="status"><p>Fix these before publishing:</p>
       <ul>{pipeline.draftProblems.map((p, i) => <li key={i}>{p.message}</li>)}</ul></div>}
     <fieldset disabled={!editable || action.busy}>
       <legend className="visually-hidden">Pipeline</legend>
       <label className="field"><span>Pipeline name</span><input value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} /></label>
       {def.stages.length > 0 && <StageGraph stages={def.stages} caption="Preview of the stages and their needs (read-only); the forms below have the same content." />}
-      <ol className="stages">{def.stages.map((stage, i) => <li key={i}>
+      {/* One line through the stages, in their order (uniform connectedness): the forms read as one sequence. */}
+      <ol className="stages ux-timeline">{def.stages.map((stage, i) => <li key={i}>
+        <span className="ux-timeline-mark" aria-hidden="true" />
         <StageForm stage={stage} index={i} stages={def.stages} onChange={(s) => { setStage(i, s); }}
           onRemove={() => { setDef({ ...def, stages: removeStage(def.stages, i) }); }} />
       </li>)}</ol>
       <Behind edits={edits} what="This pipeline" onOverwrite={() => { action.run(async () => { await save(pipeline.version); await refresh(); }); }} onLoad={edits.load} />
-      {editable && pipeline.published !== undefined && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(pipeline.publishedVersion)}, which runs use now.`
+      {editable && dirty && <p className="muted"><Marker tone="unsaved">Not saved</Marker> Save the draft, or publish it, to keep these changes.</p>}
+      {editable && !dirty && pipeline.published !== undefined && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(pipeline.publishedVersion)}, which runs use now.`
         : `This draft has changes that are not in version ${String(pipeline.publishedVersion)}, which runs use until you publish.`}</p>}
       {editable && <div className="actions">
         <button type="button" className="secondary" onClick={() => { setDef({ ...def, stages: [...def.stages, newStage(def.stages)] }); }}>Add stage</button>
@@ -159,7 +196,7 @@ function PipelineEditor({ project, pipeline, editable, onDirty }: { project: Pro
     </fieldset>
     <h5>Published versions</h5>
     {versions.error && !versions.data && <LoadFailed inline what="The published versions" error={versions.error} busy={versions.isFetching} onRetry={() => versions.refetch()} />}
-    {versions.isPending && <Loading>Loading versions…</Loading>}
+    {versions.isPending && <Loading shape="list" rows={2}>Loading versions…</Loading>}
     {versions.data?.length === 0 && <p className="muted">Not published yet.</p>}
     {(versions.data?.length ?? 0) > 0 && <ul className="records" aria-label="Published versions">{versions.data?.map((v) => <li key={v.number}>
       Version {v.number}: {v.definition.stages.map((s) => s.name).join(" → ")} <span className="muted">(<time dateTime={v.publishedAt}>{formatDateTime(v.publishedAt)}</time>)</span>
@@ -178,15 +215,17 @@ function StageForm({ stage, index, stages, onChange, onRemove }: {
   return <fieldset className="stage">
     <legend>Stage {index + 1}: {stage.name || stage.id}</legend>
     <div className="row">
-      <label className="field"><span>Stage id</span><input value={stage.id} required pattern="[a-z][a-z0-9_\-]{0,31}" onChange={(e) => { onChange({ ...stage, id: e.target.value }); }} /></label>
+      {/* Typed in any case or with spaces, the id is made strict when the field is left (Postel's law): "Review PR" → "review-pr". */}
+      <label className="field"><span>Stage id</span><input value={stage.id} required pattern="[a-z][a-z0-9_\-]{0,31}" spellCheck={false} autoComplete="off"
+        onChange={(e) => { onChange({ ...stage, id: e.target.value }); }} onBlur={(e) => { const tidy = stageId(e.target.value); if (tidy && tidy !== stage.id) onChange({ ...stage, id: tidy }); }} /></label>
       <label className="field"><span>Stage name</span><input value={stage.name} required maxLength={100} onChange={(e) => { onChange({ ...stage, name: e.target.value }); }} /></label>
       <label className="field"><span>Capability</span><input value={stage.capability} required onChange={(e) => { onChange({ ...stage, capability: e.target.value }); }} /></label>
     </div>
     <div className="row">
-      <label className="field"><span>Timeout (seconds)</span><input type="number" min={60} max={86400} value={stage.timeoutSeconds}
-        onChange={(e) => { onChange({ ...stage, timeoutSeconds: Number(e.target.value) }); }} /></label>
-      <label className="field"><span>Retries</span><input type="number" min={0} max={3} value={stage.retries}
-        onChange={(e) => { onChange({ ...stage, retries: Number(e.target.value) }); }} /></label>
+      <label className="field"><span>Timeout (seconds)</span><Count value={stage.timeoutSeconds} min={60} max={86400} onChange={(timeoutSeconds) => { onChange({ ...stage, timeoutSeconds }); }} /></label>
+      {/* Four fixed choices: a plain select, none the default (Hick's law). */}
+      <label className="field"><span>Retries</span><select value={stage.retries} onChange={(e) => { onChange({ ...stage, retries: Number(e.target.value) }); }}>
+        {[0, 1, 2, 3].map((count) => <option key={count} value={count}>{count === 0 ? "None" : count}</option>)}</select></label>
       <label className="field"><span>Workspace</span><select value={stage.workspace ?? "repository"}
         onChange={(e) => { onChange({ ...stage, workspace: e.target.value as NonNullable<Stage["workspace"]> }); }}>
         <option value="repository">Repository: branch and pull request</option>
@@ -208,9 +247,10 @@ function StageForm({ stage, index, stages, onChange, onRemove }: {
         <label className="field"><span>Input name</span><input value={input.name} onChange={(e) => {
           onChange({ ...stage, inputs: stage.inputs.map((x, j) => j === i ? { ...x, name: e.target.value } : x) });
         }} /></label>
-        <label className="field"><span>From</span><select value={input.from} onChange={(e) => {
-          onChange({ ...stage, inputs: stage.inputs.map((x, j) => j === i ? { ...x, from: e.target.value } : x) });
-        }}>{[...new Set([input.from, ...sources])].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
+        {/* Where an input comes from, in words, grouped (cognitive load, choice overload): the issue's own text, or another stage's output. */}
+        <label className="field"><span>From</span><SearchSelect value={input.from} onChange={(from) => {
+          onChange({ ...stage, inputs: stage.inputs.map((x, j) => j === i ? { ...x, from } : x) });
+        }} options={[...new Set([input.from, ...sources])].map((source) => sourceOption(source, stages))} /></label>
         <button type="button" className="quiet danger" onClick={() => { onChange({ ...stage, inputs: stage.inputs.filter((_, j) => j !== i) }); }}>
           Remove input<span className="visually-hidden"> {input.name} of {label}</span></button>
       </div>)}
@@ -225,7 +265,7 @@ function StageForm({ stage, index, stages, onChange, onRemove }: {
         }} /></label>
         <label className="field"><span>Type</span><select value={output.type} onChange={(e) => {
           onChange({ ...stage, outputs: stage.outputs.map((x, j) => j === i ? { ...x, type: e.target.value as OutputType } : x) });
-        }}>{outputTypes.map((t) => <option key={t} value={t}>{t}</option>)}</select></label>
+        }}>{outputTypes.map((t) => <option key={t} value={t}>{outputLabel[t]}</option>)}</select></label>
         <button type="button" className="quiet danger" onClick={() => { onChange({ ...stage, outputs: stage.outputs.filter((_, j) => j !== i) }); }}>
           Remove output<span className="visually-hidden"> {output.name} of {label}</span></button>
       </div>)}

@@ -136,7 +136,7 @@ test("A02-9, A02-11: sessions name how they signed in, half-finished sign-ins ar
   }
 });
 
-test("A03-17: the demotion dialog says \"an Admin\"", async ({ page, browser }) => {
+test("A03-17: a demotion says \"an Admin\", and Undo sets the role back", async ({ page, browser }) => {
   await signInOwner(page);
   const workspaces = (await call<{ items: { id: string; slug: string }[] }>(page, "GET", "/workspaces")).items;
   const workspace = workspaces.find((item) => item.slug === "workspace")?.id ?? workspaces[0]?.id ?? "";
@@ -146,10 +146,14 @@ test("A03-17: the demotion dialog says \"an Admin\"", async ({ page, browser }) 
   try {
     await call(person, "POST", `/workspaces/${workspace}/invites/redeem`, { token: invited.token, displayName: `Article ${run}`, password: memberPassword }, 201);
     await page.goto(`/?workspace=${workspace}&settings=members`);
-    await page.getByLabel(`Role for Article ${run}`).selectOption("member");
-    const dialog = page.getByRole("dialog", { name: `Make Article ${run} Member?` });
-    await expect(dialog).toContainText("They lose what an Admin can do in this workspace.");
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("combobox", { name: `Role for Article ${run}` }).click();
+    await page.getByRole("listbox").getByRole("option", { name: "Member", exact: true }).click();
+    // Nothing is lost that cannot be given back (no grants dropped, no invitations revoked): it happens at once, with Undo.
+    const toast = page.locator("#toast");
+    await expect(toast).toContainText(`Article ${run} is now a Member. They can no longer do what an Admin can.`);
+    await toast.getByRole("button", { name: "Undo" }).click();
+    await expect(toast).toContainText(`Article ${run} is an Admin again.`);
+    await expect(page.getByRole("combobox", { name: `Role for Article ${run}` })).toHaveText(/Admin/u);
   } finally {
     await person.close().catch(() => undefined);
   }

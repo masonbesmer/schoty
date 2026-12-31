@@ -15,6 +15,11 @@ test("pasted text gives one title a line, trimmed, without empty lines", () => {
   expect(pastedTitles("\n \n")).toEqual({ titles: [], left: 0 });
 });
 
+test("a pasted list loses its markers: bullets, numbers and check boxes", () => {
+  expect(pastedTitles("- One\n* Two\n• Three\n1. Four\n2) Five\n[ ] Six\n[x] Seven\n-not a marker").titles)
+    .toEqual(["One", "Two", "Three", "Four", "Five", "Six", "Seven", "-not a marker"]);
+});
+
 test("a paste makes at most 50 issues and counts the lines left out; a title is cut at 500 characters", () => {
   const many = pastedTitles(Array.from({ length: 53 }, (_, at) => `Line ${String(at)}`).join("\n"));
   expect(many.titles).toHaveLength(50);

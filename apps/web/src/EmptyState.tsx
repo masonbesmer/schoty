@@ -4,6 +4,10 @@ import { focusAfter, pageHeading } from "./focus.ts";
 import "./css/lists.css";
 
 /**
+ * Empty states (Laws of UX: paradox of the active user, Zeigarnik effect, peak-end rule, Flow): say what the thing is and
+ * what belongs here in one sentence, and offer the one action that starts it, so nobody needs a manual or a tour. A filtered
+ * list that is empty says so and offers "Clear filters" (no dead end).
+ *
  * A page or list with nothing in it (ADR 0166's `.plan-empty` block, one recipe for every page): an icon tile, one bold
  * line that says what is empty, one muted sentence on why or what belongs here, and at most one way out. It sits at the
  * top left of the content, in the page's column.

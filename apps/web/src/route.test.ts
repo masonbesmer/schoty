@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { guardLeave, held, plainClick } from "./route.ts";
+import { guardLeave, held, plainClick, startsDay } from "./route.ts";
+
+describe("the pages a visit starts on (SHELL-03)", () => {
+  it("are My work and the workspace's landing page, whatever issue is open over them", () => {
+    expect(startsDay({ workspace: "w", page: "home" })).toBe(true);
+    expect(startsDay({ workspace: "w" })).toBe(true);
+    expect(startsDay({ workspace: "w", issue: "ATL-1" })).toBe(true);
+  });
+  it("are no other page", () => {
+    for (const route of [{ page: "inbox" }, { project: "p" }, { view: "v" }, { settings: "projects" }, { q: "x" }] as const) {
+      expect(startsDay({ workspace: "w", ...route })).toBe(false);
+    }
+  });
+});
 
 const click = (over: Partial<Parameters<typeof plainClick>[0]> = {}) =>
   ({ button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, defaultPrevented: false, ...over });

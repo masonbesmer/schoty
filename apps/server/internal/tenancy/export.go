@@ -104,6 +104,7 @@ var ExportExcluded = []struct {
 	{"issue_references", "Derived from descriptions and comments; rebuilt on import (ADR 0060)."},
 	{"issue_mutation_receipts, workflow_mutation_receipts, collaboration_receipts, view_creation_receipts", "Request idempotency records."},
 	{"csv_imports", "CSV import idempotency records: file SHA-256 and created issue keys, no file contents (ADR 0058)."},
+	{"import_progress", "How far a running import has come, kept for a day for the person who started it (ADR 0211)."},
 }
 
 // BeginExport authorizes a workspace owner or admin and records the export in the

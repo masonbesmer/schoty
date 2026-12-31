@@ -15,7 +15,8 @@ import { Dialog, DialogActions } from "./Dialog.tsx";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import { AttachIcon, EmojiIcon, FormatLinkIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
-import { shortcutKey } from "./keyboard.ts";
+import { chord, enterKeys, shortcutKey } from "./keyboard.ts";
+import { TextAreaField } from "./forms.tsx";
 import { besideLine } from "./mentionPlace.ts";
 import { onResize, pageWidth, visibleArea } from "./overlay.ts";
 import { Picker, type Option } from "./Picker.tsx";
@@ -61,7 +62,12 @@ export default function DescriptionEditor(props: ComponentProps<typeof TextEdito
 }
 
 function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy = false, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
-  imageSource, ownsAttachment, resolveIssueKey, issueRoute }: {
+  imageSource, ownsAttachment, resolveIssueKey, issueRoute, submit }: {
+  /**
+   * What Ctrl/⌘ Enter does where the editor stands ("creates the issue"), said under the text with what Enter does (Jakob's
+   * law); without it the text saves by itself. A comment box, where Enter sends (Activity.tsx), is known by its place.
+   */
+  submit?: string | undefined;
   doc: RichTextDoc; revision?: number; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; busy?: boolean; label?: string; autoFocus?: boolean;
   placeholder?: string | undefined; insert?: boolean; people?: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined;
   imageSource?: ImageSource | undefined; ownsAttachment?: OwnsAttachment | undefined; resolveIssueKey?: ResolveIssueKey | undefined;
@@ -69,6 +75,15 @@ function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy
   issueRoute?: ((key: string) => Route) | undefined;
 }) {
   const element = useRef<HTMLDivElement>(null);
+  const keysId = useId();
+  // Where it stands decides what Enter does: in the comment box and a reply Enter sends, in Edit comment Enter saves (both
+  // Activity.tsx's `enterSends`, Shift Enter breaks the line); elsewhere Enter breaks the line.
+  const [box, setBox] = useState<"comment" | "edit">();
+  useLayoutEffect(() => {
+    const at = element.current;
+    setBox(at?.closest("form.composer") ? "comment" : at?.closest(".edit-comment") ? "edit" : undefined);
+  }, []);
+  const keys = box ? enterKeys({ submit: box === "comment" ? "sends" : "saves", enterSends: true }) : enterKeys({ submit });
   // Tiptap places the menu next to the text while a selection is shown and detaches it otherwise.
   const [menuElement] = useState(() => Object.assign(document.createElement("div"), { className: "format-menu" }));
   const change = useRef(onChange);
@@ -88,6 +103,10 @@ function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy
   const [active, setActive] = useState(0);
   const suggestKey = useRef<(event: KeyboardEvent) => boolean>(() => false);
   const suggestOpen = useRef(false);
+  // The "/" menu (Laws of UX: Hick, choice overload, paradox of the active user): its keys, its open state, and the place it
+  // was closed at by Escape, so it stays closed there until the line changes.
+  const slashKey = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  const slashOpen = useRef(false);
   // A layout effect: the text and, through `setEditor`, its insert row are in the page before its first paint, so what
   // stands under the editor does not move down a frame later (R03-1).
   useLayoutEffect(() => {
@@ -117,7 +136,7 @@ function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy
         HeadingOutline,
         // Escape closes the "@" list or the format menu first; with neither open it is the dialog's or the view's (A04-3, A05-2).
         escapeLeaves(() => {
-          if (suggestOpen.current) return true;
+          if (suggestOpen.current || slashOpen.current) return true;
           if (!menuElement.isConnected) return false;
           e.view.dispatch(e.state.tr.setMeta("bubbleMenu", "hide"));
           return true;
@@ -205,6 +224,9 @@ function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy
       requestAnimationFrame(() => { menuElement.querySelector<HTMLElement>('button[tabindex="0"], input')?.focus({ preventScroll: true }); });
     };
     e.view.dom.addEventListener("keydown", menuKey);
+    // Before the editor's own keys (capture, on its element): while the "/" menu is open, arrows, Enter, Tab and Escape are its.
+    const slashKeys = (event: KeyboardEvent) => { if (slashKey.current(event)) { event.preventDefault(); event.stopImmediatePropagation(); } };
+    e.view.dom.addEventListener("keydown", slashKeys, true);
     menuElement.addEventListener("keydown", toolbarKeys);
     e.view.dom.addEventListener("keydown", linkKey);
     e.view.dom.addEventListener("click", edit);
@@ -216,6 +238,7 @@ function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy
       resized();
       e.view.dom.removeEventListener("keydown", linkKey);
       e.view.dom.removeEventListener("keydown", menuKey);
+      e.view.dom.removeEventListener("keydown", slashKeys, true);
       menuElement.removeEventListener("keydown", toolbarKeys);
       e.view.dom.removeEventListener("click", edit);
       e.view.dom.removeEventListener("auxclick", edit);
@@ -233,6 +256,11 @@ function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy
   useEffect(() => { if (autoFocus && editor && !editor.isDestroyed) editor.commands.focus("end"); }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
   // The project can be archived, or access change, while the text is open; and a busy form takes no typing. Focus and caret stay.
   const writable = editable && !busy;
+  // The keys said under an editable text describe it (Jakob's law).
+  useEffect(() => {
+    if (!editor) return;
+    if (editable) editor.view.dom.setAttribute("aria-describedby", keysId); else editor.view.dom.removeAttribute("aria-describedby");
+  }, [editor, editable, keysId]);
   const held = useRef(false);
   useEffect(() => {
     if (!editor) return;
@@ -256,6 +284,35 @@ function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy
     editor.commands.setTextSelection({ from: Math.min(from, end), to: Math.min(to, end) });
   }, [editor, revision, doc]);
   const listId = useId();
+  const slashId = useId();
+  // Where Escape closed the menu ("from:query"): it stays closed there until what follows the "/" changes.
+  const [slashClosed, setSlashClosed] = useState<string>();
+  // The row the arrows are on, for the query it was moved on; a new query starts at the first match.
+  const [slashPick, setSlashPick] = useState({ query: "", index: 0 });
+  const typed = editor && !suggesting ? slashAt(editor) : undefined;
+  const slash = typed && `${String(typed.from)}:${typed.query}` !== slashClosed ? typed : undefined;
+  const slashItems = slash ? blocksFor(slash.query) : [];
+  const slashActive = slash && slashPick.query === slash.query ? slashPick.index : 0;
+  const slashCurrent = slashItems[Math.min(slashActive, slashItems.length - 1)];
+  const slashActiveId = slashCurrent ? `${slashId}-${String(slashItems.indexOf(slashCurrent))}` : undefined;
+  useEffect(() => { slashOpen.current = slash !== undefined; });
+  const runBlock = (block: Block) => {
+    if (!editor || !slash) return;
+    block.run(editor.chain().focus().deleteRange({ from: slash.from, to: slash.to })).run();
+  };
+  useEffect(() => {
+    slashKey.current = (event) => {
+      if (!slash || event.isComposing) return false;
+      const count = slashItems.length;
+      if (event.key === "Escape") { setSlashClosed(`${String(slash.from)}:${slash.query}`); return true; }
+      if (count === 0) return false;
+      if (event.key === "ArrowDown") setSlashPick({ query: slash.query, index: (slashActive + 1) % count });
+      else if (event.key === "ArrowUp") setSlashPick({ query: slash.query, index: (slashActive - 1 + count) % count });
+      else if ((event.key === "Enter" || event.key === "Tab") && slashCurrent && !event.shiftKey) runBlock(slashCurrent);
+      else return false;
+      return true;
+    };
+  });
   const current = suggesting?.items[Math.min(active, suggesting.items.length - 1)];
   useEffect(() => {
     suggestKey.current = (event) => {
@@ -276,13 +333,20 @@ function TextEditor({ doc, revision = 0, onChange, onBlur, editable = true, busy
       dom.setAttribute("aria-controls", listId);
       dom.setAttribute("aria-activedescendant", `${listId}-${current.id}`);
       dom.setAttribute("data-suggesting", "");
+    } else if (slashActiveId) {
+      // The comment box's Enter picks the block instead of sending (data-suggesting).
+      dom.setAttribute("aria-controls", slashId);
+      dom.setAttribute("aria-activedescendant", slashActiveId);
+      dom.setAttribute("data-suggesting", "");
     } else for (const name of ["aria-controls", "aria-activedescendant", "data-suggesting"]) dom.removeAttribute(name);
-  }, [editor, suggesting, current, listId]);
+  }, [editor, suggesting, current, listId, slashActiveId, slashId]);
   return <div className="rich-editor" {...ownCancel}>
     <div ref={element} className="editor" />
     {editor && createPortal(<FormatMenu editor={editor} menu={menuElement} linking={linking} />, menuElement)}
     {suggesting && <MentionSuggestions id={listId} suggesting={suggesting} current={current} />}
+    {slash && editor && <SlashMenu id={slashId} rect={editor.view.coordsAtPos(slash.to)} items={slashItems} current={slashCurrent} onPick={runBlock} />}
     {insert && editable && editor && <InsertRow editor={editor} people={people} onAttach={onAttach} onFormula={setFormula} />}
+    {editable && <p id={keysId} className="hint keys-hint editor-keys">{keys}</p>}
     {/* On the page's body: its form may not stand inside the comment box's or the New issue form. */}
     {formula && editor && createPortal(<FormulaDialog formula={formula} returnFocus={() => editor.view.dom} onClose={() => { setFormula(undefined); }} />, document.body)}
   </div>;
@@ -321,6 +385,73 @@ function MentionSuggestions({ id, suggesting, current }: { id: string; suggestin
   </div>;
 }
 
+/** A block the "/" menu inserts: its name, its group, and the change it makes to the line the "/" was typed on. */
+type Block = { label: string; group: "Text" | "Lists" | "Insert"; words?: string; run: (chain: Chain) => Chain };
+const BLOCKS: Block[] = [
+  { label: "Heading 1", group: "Text", words: "title h1", run: (c) => c.setHeading({ level: 1 }) },
+  { label: "Heading 2", group: "Text", words: "subtitle h2", run: (c) => c.setHeading({ level: 2 }) },
+  { label: "Heading 3", group: "Text", words: "h3", run: (c) => c.setHeading({ level: 3 }) },
+  { label: "Quote", group: "Text", words: "blockquote citation", run: (c) => c.setBlockquote() },
+  { label: "Bulleted list", group: "Lists", words: "bullet unordered ul", run: (c) => c.toggleBulletList() },
+  { label: "Numbered list", group: "Lists", words: "ordered ol", run: (c) => c.toggleOrderedList() },
+  { label: "Checklist", group: "Lists", words: "todo task checkbox", run: (c) => c.toggleTaskList() },
+  { label: "Code block", group: "Insert", words: "pre snippet", run: (c) => c.setCodeBlock() },
+  { label: "Table", group: "Insert", words: "grid", run: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
+  { label: "Divider", group: "Insert", words: "rule line hr separator", run: (c) => c.setHorizontalRule() },
+];
+
+/** The blocks whose name or other words contain what follows the "/" (Postel: any case, any of its words). */
+const blocksFor = (query: string): Block[] => {
+  const wanted = query.trim().toLowerCase();
+  return wanted ? BLOCKS.filter((block) => `${block.label} ${block.words ?? ""}`.toLowerCase().split(/\s+/u).some((word) => word.startsWith(wanted)) || block.label.toLowerCase().includes(wanted)) : BLOCKS;
+};
+
+/**
+ * A "/" typed at the start of an empty line (or one holding only "/word"): where it stands and what follows it. Not in a code
+ * block, and not with text selected; `to` is the caret.
+ */
+function slashAt(editor: Tiptap): { from: number; to: number; query: string } | undefined {
+  const { selection } = editor.state;
+  if (!editor.isEditable || !selection.empty || editor.isActive("codeBlock")) return undefined;
+  const { $from } = selection;
+  if (!$from.parent.isTextblock) return undefined;
+  const before = $from.parent.textBetween(0, $from.parentOffset, "\n", "\ufffc");
+  const match = /^\/([a-z0-9 ]{0,24})$/iu.exec(before);
+  if (!match || $from.parentOffset !== $from.parent.content.size) return undefined;
+  return { from: $from.pos - before.length, to: $from.pos, query: match[1] ?? "" };
+}
+
+/**
+ * The blocks "/" offers, under the caret in the top layer, in three labelled groups (chunking); typing filters them, arrows
+ * move, Enter or Tab inserts, Escape closes; the text keeps focus throughout (as the "@" list).
+ */
+function SlashMenu({ id, rect, items, current, onPick }: { id: string; rect: { left: number; top: number; bottom: number }; items: Block[]; current: Block | undefined; onPick: (block: Block) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const popover = ref.current;
+    if (!popover) return;
+    if (!popover.matches(":popover-open")) popover.showPopover();
+    popover.style.inset = "auto";
+    popover.style.left = `${String(Math.max(8, Math.min(rect.left, pageWidth() - popover.offsetWidth - 8)))}px`;
+    const { under } = besideLine(rect, popover.offsetHeight, visibleArea());
+    popover.style.top = `${String(under ? rect.bottom + 4 : rect.top - 4 - popover.offsetHeight)}px`;
+  });
+  useEffect(() => { if (current) document.getElementById(`${id}-${String(items.indexOf(current))}`)?.scrollIntoView({ block: "nearest" }); }, [id, current, items]);
+  const groups = (["Text", "Lists", "Insert"] as const).map((group) => ({ group, blocks: items.filter((block) => block.group === group) })).filter((entry) => entry.blocks.length > 0);
+  return <div ref={ref} popover="manual" className="popover mention-suggest slash-menu">
+    {items.length === 0 ? <p className="muted">No block matches. Keep typing, or press Escape.</p>
+      : <div id={id} role="listbox" aria-label="Insert a block" className="picker-options">
+        {groups.map(({ group, blocks }) => <div key={group} role="group" aria-label={group}>
+          <div className="slash-group" aria-hidden="true">{group}</div>
+          {blocks.map((block) => <div key={block.label} id={`${id}-${String(items.indexOf(block))}`} role="option" aria-selected={block === current}
+            className={block === current ? "slash-option active" : "slash-option"} onMouseDown={(event) => { event.preventDefault(); }}
+            onClick={() => { onPick(block); }}>{block.label}</div>)}
+        </div>)}
+      </div>}
+    <p className="slash-hint muted" aria-hidden="true">Type to filter · Enter to insert · Esc to close</p>
+  </div>;
+}
+
 /** The formula's LaTeX in the app's own dialog (A05-6), in place of the browser's prompt. */
 function FormulaDialog({ formula, returnFocus, onClose }: { formula: Formula; returnFocus: () => Element; onClose: () => void }) {
   const [latex, setLatex] = useState(formula.latex);
@@ -332,8 +463,7 @@ function FormulaDialog({ formula, returnFocus, onClose }: { formula: Formula; re
       onClose();
       if (value) formula.apply(value);
     }}>
-      <label className="field"><span>LaTeX</span>
-        <textarea rows={3} value={latex} data-autofocus spellCheck={false} onChange={(event) => { setLatex(event.target.value); }} /></label>
+      <TextAreaField label="LaTeX" submit="applies the formula" rows={3} value={latex} data-autofocus spellCheck={false} onChange={(event) => { setLatex(event.target.value); }} />
       <DialogActions><button type="submit" disabled={!latex.trim()}>Apply</button></DialogActions>
     </form>
   </Dialog>;
@@ -360,20 +490,27 @@ function toolbarKeys(event: { key: string; target: EventTarget | null; currentTa
   oneStop(bar);
 }
 
-type Mode = "format" | "link" | "color";
+type Mode = "format" | "link" | "color" | "more";
 
-/** A format button; mousedown is cancelled so the text selection survives the click. */
-function Button({ name, active, onPress, children }: { name: string; active?: boolean; onPress: () => void; children: ReactNode }) {
+/**
+ * A format button; mousedown is cancelled so the text selection survives the click. `keys` is its keyboard shortcut, shown in
+ * its tooltip as this device writes it (Laws of UX: paradox of the active user, guidance where it is used).
+ */
+function Button({ name, active, onPress, keys, children }: { name: string; active?: boolean; onPress: () => void; keys?: string; children: ReactNode }) {
   // A glyph that is not part of its name ("H1" for Heading 1) is drawn by CSS, so it is not read as the label.
   if (typeof children === "string") children = <span className="glyph" data-glyph={children} />;
-  return <button type="button" className="format-button" aria-label={name} data-tooltip={name} {...(active !== undefined && { "aria-pressed": active })}
-    onMouseDown={(event) => { event.preventDefault(); }} onClick={onPress}>{children}</button>;
+  return <button type="button" className="format-button" aria-label={name} data-tooltip={name} {...(keys && { "data-tooltip-keys": chord(keys), "aria-keyshortcuts": keys.replaceAll("Ctrl", "Control").replaceAll(" ", "+") })}
+    {...(active !== undefined && { "aria-pressed": active })} onMouseDown={(event) => { event.preventDefault(); }} onClick={onPress}>{children}</button>;
 }
 
 /** A text colour by the name people know it by ("Red"), not its stored hex (R03b-4); a colour without a name keeps the hex. */
 const colorLabel = (color: string) => { const name = textColorName(color); return name ? name.charAt(0).toUpperCase() + name.slice(1) : color; };
 
-/** The toolbar's order (ADR 0085): headings, marks, link, lists, alignment, quote, code and math. */
+/**
+ * The toolbar (Laws of UX: Hick, Pareto, serial position, chunking): the formats used most come first, in small groups (marks
+ * and link; lists; headings; quote and code block), and the rare ones (underline, highlight, colour, sub- and superscript,
+ * alignment, a third heading level, math) wait behind "More formats" at the end, which swaps the row for them and back.
+ */
 function FormatMenu({ editor, menu, linking }: { editor: Tiptap; menu: HTMLElement; linking: number }) {
   const [mode, setMode] = useState<Mode>("format");
   const [href, setHref] = useState("");
@@ -439,34 +576,50 @@ function FormatMenu({ editor, menu, linking }: { editor: Tiptap; menu: HTMLEleme
     <Button name="Default color" onPress={() => { run((c) => c.unsetColor()); setMode("format"); }}><span className="swatch swatch-default" /></Button>
   </>;
   const sep = <span className="format-divider" aria-hidden="true" />;
-  return <>
-    {([1, 2, 3] as const).map((level) => <Button key={level} name={`Heading ${String(level)}`} active={editor.isActive("heading", { level })}
-      onPress={() => { run((c) => c.toggleHeading({ level })); }}>{`H${"₁₂₃"[level - 1] ?? ""}`}</Button>)}
+  // Swapping the row from the keyboard keeps focus in it: the button pressed is gone, so its first button takes the focus.
+  const swap = (next: Mode) => {
+    const inside = menu.contains(document.activeElement);
+    setMode(next);
+    if (inside) requestAnimationFrame(() => { menu.querySelector<HTMLElement>("button")?.focus(); });
+  };
+  const heading = (level: 1 | 2 | 3) => <Button key={level} name={`Heading ${String(level)}`} active={editor.isActive("heading", { level })} keys={`Ctrl Alt ${String(level)}`}
+    onPress={() => { run((c) => c.toggleHeading({ level })); }}>{`H${"₁₂₃"[level - 1] ?? ""}`}</Button>;
+  if (mode === "more") return <>
+    <Button name="Back to the main formats" onPress={() => { swap("format"); }}><span aria-hidden="true">‹</span></Button>
     {sep}
-    <Button name="Bold" active={editor.isActive("bold")} onPress={() => { run((c) => c.toggleBold()); }}><b>B</b></Button>
-    <Button name="Italic" active={editor.isActive("italic")} onPress={() => { run((c) => c.toggleItalic()); }}><i>I</i></Button>
-    <Button name="Strikethrough" active={editor.isActive("strike")} onPress={() => { run((c) => c.toggleStrike()); }}><s>S</s></Button>
-    <Button name="Underline" active={editor.isActive("underline")} onPress={() => { run((c) => c.toggleUnderline()); }}><u>U</u></Button>
-    <Button name="Highlight" active={editor.isActive("highlight")} onPress={() => { run((c) => c.toggleHighlight()); }}><mark>H</mark></Button>
-    <Button name="Text color" active={editor.isActive("textStyle")} onPress={() => { setMode("color"); }}><span className="text-color">A</span></Button>
-    <Button name="Subscript" active={editor.isActive("subscript")} onPress={() => { run((c) => c.toggleSubscript()); }}>x₂</Button>
-    <Button name="Superscript" active={editor.isActive("superscript")} onPress={() => { run((c) => c.toggleSuperscript()); }}>x²</Button>
+    <Button name="Underline" active={editor.isActive("underline")} keys="Ctrl U" onPress={() => { run((c) => c.toggleUnderline()); }}><u>U</u></Button>
+    <Button name="Highlight" active={editor.isActive("highlight")} keys="Ctrl Shift H" onPress={() => { run((c) => c.toggleHighlight()); }}><mark>H</mark></Button>
+    <Button name="Text color" active={editor.isActive("textStyle")} onPress={() => { swap("color"); }}><span className="text-color">A</span></Button>
+    <Button name="Subscript" active={editor.isActive("subscript")} keys="Ctrl ," onPress={() => { run((c) => c.toggleSubscript()); }}>x₂</Button>
+    <Button name="Superscript" active={editor.isActive("superscript")} keys="Ctrl ." onPress={() => { run((c) => c.toggleSuperscript()); }}>x²</Button>
     {sep}
-    <Button name="Link" active={editor.isActive("link")} onPress={editLink}><FormatLinkIcon /></Button>
-    {sep}
-    <Button name="Numbered list" active={editor.isActive("orderedList")} onPress={() => { run((c) => c.toggleOrderedList()); }}>1.</Button>
-    <Button name="Bulleted list" active={editor.isActive("bulletList")} onPress={() => { run((c) => c.toggleBulletList()); }}>•</Button>
-    <Button name="Checklist" active={editor.isActive("taskList")} onPress={() => { run((c) => c.toggleTaskList()); }}>☑</Button>
-    {sep}
+    {heading(3)}
     {(["left", "center", "right"] as const).map((side) => <Button key={side} name={`Align ${side}`} active={editor.isActive({ textAlign: side })}
       onPress={() => { run((c) => c.setTextAlign(side)); }}><span className={`align-glyph align-${side}`} /></Button>)}
     {sep}
-    <Button name="Quote" active={editor.isActive("blockquote")} onPress={() => { run((c) => c.toggleBlockquote()); }}>❝</Button>
-    {sep}
-    <Button name="Code" active={editor.isActive("code")} onPress={() => { run((c) => c.toggleCode()); }}><code>{"<>"}</code></Button>
-    <Button name="Code block" active={editor.isActive("codeBlock")} onPress={() => { run((c) => c.toggleCodeBlock()); }}><code>{"{}"}</code></Button>
     <Button name="Math" onPress={() => { math(false); }}>∑</Button>
     <Button name="Math block" onPress={() => { math(true); }}>∑∑</Button>
+  </>;
+  return <>
+    <Button name="Bold" active={editor.isActive("bold")} keys="Ctrl B" onPress={() => { run((c) => c.toggleBold()); }}><b>B</b></Button>
+    <Button name="Italic" active={editor.isActive("italic")} keys="Ctrl I" onPress={() => { run((c) => c.toggleItalic()); }}><i>I</i></Button>
+    <Button name="Strikethrough" active={editor.isActive("strike")} keys="Ctrl Shift S" onPress={() => { run((c) => c.toggleStrike()); }}><s>S</s></Button>
+    <Button name="Code" active={editor.isActive("code")} keys="Ctrl E" onPress={() => { run((c) => c.toggleCode()); }}><code>{"<>"}</code></Button>
+    <Button name="Link" active={editor.isActive("link")} keys="Ctrl K" onPress={editLink}><FormatLinkIcon /></Button>
+    {sep}
+    <Button name="Bulleted list" active={editor.isActive("bulletList")} keys="Ctrl Shift 8" onPress={() => { run((c) => c.toggleBulletList()); }}>•</Button>
+    <Button name="Numbered list" active={editor.isActive("orderedList")} keys="Ctrl Shift 7" onPress={() => { run((c) => c.toggleOrderedList()); }}>1.</Button>
+    <Button name="Checklist" active={editor.isActive("taskList")} keys="Ctrl Shift 9" onPress={() => { run((c) => c.toggleTaskList()); }}>☑</Button>
+    {sep}
+    {heading(1)}
+    {heading(2)}
+    {sep}
+    <Button name="Quote" active={editor.isActive("blockquote")} keys="Ctrl Shift B" onPress={() => { run((c) => c.toggleBlockquote()); }}>❝</Button>
+    <Button name="Code block" active={editor.isActive("codeBlock")} keys="Ctrl Alt C" onPress={() => { run((c) => c.toggleCodeBlock()); }}><code>{"{}"}</code></Button>
+    {sep}
+    {/* Active when one of the formats behind it is on, so a format in use is never hidden without a sign (Zeigarnik). */}
+    <Button name="More formats" active={["underline", "highlight", "textStyle", "subscript", "superscript", "inlineMath"].some((name) => editor.isActive(name)) || editor.isActive("heading", { level: 3 })}
+      onPress={() => { swap("more"); }}><span aria-hidden="true">⋯</span></Button>
   </>;
 }
 
@@ -549,9 +702,9 @@ function InsertRow({ editor, people, onAttach, onFormula }: {
             onClick={() => { table.close(false); item.run(editor.chain().focus()).run(); }}>{item.label}</button>
         </Fragment>)}
       </Menu>}
-    </> : <button {...insertButton("Table")} onClick={() => { editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}><TableIcon /></button>}
+    </> : <button {...insertButton("Table", "Table (or type / on a new line)")} onClick={() => { editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}><TableIcon /></button>}
     {sep}
-    <button ref={mention} {...insertButton("Mention")} popoverTarget={`${id}-mention`} disabled={!people.length}><MentionIcon /></button>
+    <button ref={mention} {...insertButton("Mention", "Mention someone (or type @)")} popoverTarget={`${id}-mention`} disabled={!people.length}><MentionIcon /></button>
     <Popover id={`${id}-mention`} anchor={mention} label="Mention">
       <Picker label="Mention" single inline options={people} selected={[]} onChange={([person]) => {
         const label = people.find((option) => option.id === person)?.label;

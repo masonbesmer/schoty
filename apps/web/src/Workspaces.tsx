@@ -4,19 +4,28 @@ import { api, check, data, pages, versionTag } from "./api.ts";
 import { Alert, Field, Form, FormError, useSuggested, val } from "./forms.tsx";
 import { ask } from "./confirm.tsx";
 import { roleLabel, useAdminAction } from "./admin/common.tsx";
-import { focusAfter } from "./focus.ts";
+import { focusAfter, focusSoon } from "./focus.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { PageLoading } from "./loading.tsx";
 import { TableScroll } from "./Table.tsx";
 import { slugify, slugPattern, slugRule } from "./naming.ts";
 import { formatDateTime } from "./time.ts";
+import { announce } from "./announce.tsx";
+import { FormActions } from "./Dialog.tsx";
+import { Button } from "./ux/Button.tsx";
+import { carryTo } from "./carried.ts";
+import { MoreMenu } from "./ux/Menu.tsx";
+import { SuccessState } from "./ux/Result.tsx";
 
 type Row = components["schemas"]["AdminWorkspacePage"]["items"][number];
 
-/** Account › New workspace: a workspace the caller owns (ADR 0081). */
-export function CreateWorkspace() {
+/**
+ * Account › New workspace: a workspace the caller owns (ADR 0081). `suggested` fills the name in for a first workspace, so one
+ * press creates it (Tesler's law, Parkinson's law); its address follows the name.
+ */
+export function CreateWorkspace({ suggested = "" }: { suggested?: string } = {}) {
   const action = useAdminAction();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(suggested);
   // The address follows the name until the person edits it (A17-14).
   const slug = useSuggested(slugify(name));
   // The workspace menu's "Create workspace…" lands here (A03-6).
@@ -36,22 +45,31 @@ export function CreateWorkspace() {
     acts.forEach((act) => { addEventListener(act, stop, { passive: true }); });
     return stop;
   }, []);
+  // The designed end of the flow (peak-end rule): what was made, and the one way on, instead of a jump to another page.
+  const [created, setCreated] = useState<{ id: string; name: string }>();
   return <section className="panel" aria-labelledby="create-workspace-title">
     {action.dialog}
     <h2 id="create-workspace-title">New workspace</h2>
+    {created ? <SuccessState level={3} title={`${created.name} is ready`}
+      next={<><a className="button" href={`/?workspace=${created.id}`}>Open {created.name}</a>
+        <button type="button" className="quiet" onClick={() => { setCreated(undefined); setName(""); focusSoon("new-workspace"); }}>Create another</button></>}>
+      <p>You are its owner. Start a project in it, then invite the people who work with you.</p>
+    </SuccessState> : <>
     <p>Create a workspace to hold your projects. You become its owner.</p>
     <Form action={action} submit={(fields) => {
       action.run(async () => {
-        const created = data(await api.POST("/workspaces", { body: { name: val(fields, "name").trim(), slug: val(fields, "slug") } }));
-        location.assign(`/?workspace=${created.id}`);
+        const made = data(await api.POST("/workspaces", { body: { name: val(fields, "name").trim(), slug: val(fields, "slug") } }));
+        setCreated({ id: made.id, name: made.name });
       });
     }}>
-      <Field id="new-workspace" label="Workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
-      <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="e.g. acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
-      <p id="workspace-slug-rule" className="hint">Use {slugRule}.</p>
+      <Field id="new-workspace" label="Workspace name" name="name" maxLength={200} value={name} autoComplete="off" onChange={(event) => { setName(event.target.value); }} />
+      {/* Typed as words, it becomes an address when the field is left (Postel's law): "My Team" → "my-team". */}
+      <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="e.g. acme" pattern={slugPattern} maxLength={63} autoComplete="off" spellCheck={false}
+        {...slug} onBlur={(event) => { const tidy = slugify(event.target.value); if (tidy && tidy !== event.target.value) slug.onChange({ target: { value: tidy } }); }} />
+      <p id="workspace-slug-rule" className="hint">Filled in from the name. Use {slugRule}.</p>
       <FormError />
-      <button type="submit">{action.busy ? "Working…" : "Create workspace"}</button>
-    </Form>
+      <FormActions><Button type="submit" variant="secondary" className="edit-primary" busy={action.busy} busyLabel="Creating workspace…">Create workspace</Button></FormActions>
+    </Form></>}
   </section>;
 }
 
@@ -96,7 +114,7 @@ export function YourWorkspaces({ user, initial }: { user: string; /** Already re
     <h2 id="your-workspaces-title" tabIndex={-1}>Your workspaces</h2>
     {notice && <p role="status" className="notice">{notice}</p>}
     <Alert>{action.error}</Alert>
-    {!mine ? error === undefined ? <PageLoading>Loading workspaces…</PageLoading>
+    {!mine ? error === undefined ? <PageLoading shape="list" rows={3}>Loading workspaces…</PageLoading>
       : <LoadFailed inline what="Your workspaces" error={error} busy={busy} onRetry={() => { setBusy(true); setAttempt((n) => n + 1); }} /> : <ul className="records">{mine.map((item) => <li key={item.id} className="trash-row">
       <span><a href={`/?workspace=${item.id}`}>{item.name}</a> <span className="muted">({roleLabel[item.role]})</span></span>
       <button type="button" className="quiet danger" disabled={action.busy} onClick={() => {
@@ -142,7 +160,7 @@ export function AllWorkspaces({ onReady }: {
     {notice && <p role="status" className="notice">{notice}</p>}
     <Alert>{action.error}</Alert>
     {error !== undefined ? <LoadFailed inline what="The workspaces" error={error} busy={busy} onRetry={() => { setBusy(true); void load(); }} />
-    : !all ? <PageLoading>Loading workspaces…</PageLoading> : all.length === 0 ? <p className="muted">There are no workspaces on this instance.</p>
+    : !all ? <PageLoading shape="table" rows={4}>Loading workspaces…</PageLoading> : all.length === 0 ? <p className="muted">There are no workspaces on this instance. <a href="/account?next=%2Fadmin#new-workspace">Create one</a> on your account page.</p>
     : <TableScroll label="All workspaces" actions cards><table className="issues">
       <thead><tr><th scope="col">Workspace</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{all.map((row) => <tr key={row.id} className={row.deletedAt ? "off" : undefined}>
@@ -150,27 +168,46 @@ export function AllWorkspaces({ onReady }: {
         <td><code>{row.slug}</code></td>
         <td><span>{row.deletedAt ? <><span className="chip-off">Deleted</span> <span className="muted">{formatDateTime(row.deletedAt)}
           {row.deletedByName ? ` by ${row.deletedByName}` : ""}</span></> : row.isMember ? "Active, you are a member" : "Active"}</span></td>
-        <td><div className="row-actions">{row.deletedAt ? <>
-          <button type="button" className="secondary" disabled={action.busy} onClick={() => {
-            act(async () => { check(await api.POST("/admin/workspaces/{workspace}/restore", path(row.id))); }, `${row.name} is restored. Its members have access again.`);
-          }}>Restore<span className="visually-hidden"> {row.name}</span></button>
-          <button type="button" className="quiet danger" disabled={action.busy} onClick={() => {
-            // Typing the name guards the one step that cannot be undone (A03-13, ADR 0104).
-            ask({ title: "Permanently delete this workspace?", detail: "All of its data, files and audit log are erased and cannot be restored.", action: "Delete permanently", typed: row.name }, () => {
-              act(async () => { check(await api.POST("/admin/workspaces/{workspace}/purge", path(row.id))); }, `${row.name} is permanently deleted.`);
+        {/* One action in view; the rest behind "…", the destructive one last (Hick's law, serial position). */}
+        <td><div className="row-actions">{(() => {
+          // Restorable here, so it happens at once with an Undo instead of a question (Tesler's law, Flow).
+          const remove = () => {
+            setNotice("");
+            action.run(async () => {
+              check(await api.DELETE("/workspaces/{workspace}", path(row.id)));
+              await load();
+              const said = `${row.name} is deleted. Restore it here if that was a mistake.`;
+              setNotice(said);
+              focusAfter("workspaces-title");
+              // The notice in the section says it; the toast adds the Undo (said once, not twice).
+              announce(said, { seen: true, undo: () => {
+                act(async () => { check(await api.POST("/admin/workspaces/{workspace}/restore", path(row.id))); }, `${row.name} is restored. Its members have access again.`);
+              } });
             });
-          }}>Delete permanently<span className="visually-hidden"> {row.name}</span></button></> : <>
-          {!row.isMember && <button type="button" className="secondary" disabled={action.busy} onClick={() => {
-            ask({ title: `Join ${row.name} as an owner?`, detail: "You can read and change everything in it. Its members see you in the member list, and its audit log records that you joined.", action: "Join as owner", tone: "primary" }, () => {
-              action.run(async () => { check(await api.POST("/admin/workspaces/{workspace}/join", path(row.id))); location.assign(`/?workspace=${row.id}`); });
-            });
-          }}>Join as owner<span className="visually-hidden"> of {row.name}</span></button>}
-          <button type="button" className="quiet danger" disabled={action.busy} onClick={() => {
-            ask({ title: `Delete ${row.name}?`, detail: "It disappears for every member at once. You can restore it here.", action: "Delete workspace" }, () => {
-              act(async () => { check(await api.DELETE("/workspaces/{workspace}", path(row.id))); }, `${row.name} is deleted. Restore it here if that was a mistake.`);
-            });
-          }}>Delete<span className="visually-hidden"> {row.name}</span></button>
-        </>}</div></td>
+          };
+          if (row.deletedAt) return <>
+            <button type="button" className="secondary" disabled={action.busy} onClick={() => {
+              act(async () => { check(await api.POST("/admin/workspaces/{workspace}/restore", path(row.id))); }, `${row.name} is restored. Its members have access again.`);
+            }}>Restore<span className="visually-hidden"> {row.name}</span></button>
+            <MoreMenu label={`More actions for ${row.name}`} items={[{ label: "Delete permanently…", danger: true, disabled: action.busy, run: () => {
+              // Typing the name guards the one step that cannot be undone (A03-13, ADR 0104).
+              ask({ title: "Permanently delete this workspace?", detail: "All of its data, files and audit log are erased and cannot be restored.", action: "Delete permanently", typed: row.name }, () => {
+                act(async () => { check(await api.POST("/admin/workspaces/{workspace}/purge", path(row.id))); }, `${row.name} is permanently deleted.`);
+              });
+            } }]} />
+          </>;
+          // A member's row has only Delete: that one action is in view.
+          if (row.isMember) return <button type="button" className="quiet danger" disabled={action.busy} onClick={remove}>Delete<span className="visually-hidden"> {row.name}</span></button>;
+          return <>
+            <button type="button" className="secondary" disabled={action.busy} onClick={() => {
+              ask({ title: `Join ${row.name} as an owner?`, detail: "You can read and change everything in it. Its members see you in the member list, and its audit log records that you joined.", action: "Join as owner", tone: "primary" }, () => {
+                // The page that opens says what came of it (peak-end rule): a toast there, not a bare page load.
+                action.run(async () => { check(await api.POST("/admin/workspaces/{workspace}/join", path(row.id))); location.assign(carryTo(`/?workspace=${row.id}`, "workspace-joined", row.name)); });
+              });
+            }}>Join as owner<span className="visually-hidden"> of {row.name}</span></button>
+            <MoreMenu label={`More actions for ${row.name}`} items={[{ label: "Delete", danger: true, disabled: action.busy, run: remove }]} />
+          </>;
+        })()}</div></td>
       </tr>)}</tbody>
     </table></TableScroll>}
   </section>;
@@ -184,8 +221,9 @@ export function DeleteWorkspace({ workspace, name }: { workspace: string; name: 
     <h2 id="delete-workspace-title">Delete workspace</h2>
     <p>Deleting {name} removes it and its projects for every member at once. An instance administrator can restore it.</p>
     <button className="secondary danger" disabled={action.busy} onClick={() => {
-      ask({ title: `Delete ${name}?`, detail: "Everyone loses access at once. An instance administrator can restore it.", action: "Delete workspace" }, () => {
-        action.run(async () => { check(await api.DELETE("/workspaces/{workspace}", { params: { path: { workspace } } })); location.assign("/"); });
+      // Not undone from here: only an instance administrator can restore it, so this one asks first, naming it (cognitive bias).
+      ask({ title: `Delete ${name}?`, object: name, detail: "Everyone loses access at once, you included. Only an instance administrator can restore it.", action: "Delete workspace" }, () => {
+        action.run(async () => { check(await api.DELETE("/workspaces/{workspace}", { params: { path: { workspace } } })); location.assign(carryTo("/", "workspace-deleted", name)); });
       });
     }}>Delete workspace</button>
     <Alert>{action.error}</Alert>

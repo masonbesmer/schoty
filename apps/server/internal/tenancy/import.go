@@ -276,7 +276,19 @@ func (s *Service) IsInstanceAdmin(ctx context.Context, user uuid.UUID) (bool, er
 	return ok, err
 }
 
-func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta AuditMeta, r *zip.Reader, slug, name string, maxBytes int64) (ImportResult, error) {
+// With progressKey, how far it has come is recorded for WorkspaceImportProgress while it runs (ADR 0211): the archive's
+// records, then its files. The caller has already checked that the actor is an instance administrator.
+func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta AuditMeta, r *zip.Reader, slug, name string, maxBytes int64, progressKey *string) (ImportResult, error) {
+	progress, err := s.startProgress(ctx, actor, nil, progressKey, progressWorkspaceImport)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	result, err := s.importWorkspace(ctx, actor, meta, r, slug, name, maxBytes, progress)
+	progress.finish(ctx, err == nil)
+	return result, err
+}
+
+func (s *Service) importWorkspace(ctx context.Context, actor uuid.UUID, meta AuditMeta, r *zip.Reader, slug, name string, maxBytes int64, progress *importProgress) (ImportResult, error) {
 	result := ImportResult{Rows: map[string]int{}, Skipped: map[string]int{}}
 	if !slugPattern.MatchString(slug) {
 		return result, ErrInvalidSlug
@@ -308,7 +320,9 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 		ExpiresAt *string    `json:"expires_at"`
 	}
 	var files []attachmentRow
+	lines := 0
 	err = a.lines(func(line exportLine) error {
+		lines++
 		if !importable(line.Table) {
 			return archiveError("It holds entries of an unknown kind: %q.", line.Table)
 		}
@@ -368,6 +382,9 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 		return result, archiveError("It holds files that its export.ndjson does not list.")
 	}
 	workspace := uuid.MustParse(ids[oldWorkspace.String()])
+	// Every record of the archive, then every file, counts one step (ADR 0211).
+	total := lines + len(files)
+	progress.step(ctx, phaseRows, 0, total)
 	rewrite := func(raw []byte) []byte {
 		return uuidText.ReplaceAllFunc(raw, func(m []byte) []byte {
 			if v, ok := ids[string(m)]; ok {
@@ -621,7 +638,10 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 		inserted := map[string]map[string]bool{}
 		waiting := map[string]map[string][]exportLine{}
 		previous := ""
+		read := 0
 		err = a.lines(func(line exportLine) error {
+			read++
+			progress.step(ctx, phaseRows, read, total)
 			// A table's rows still waiting when the next table starts never find their parent:
 			// refuse here, before a later table's row trips over the missing one (A12-3).
 			if line.Table != previous && len(waiting[previous]) > 0 {
@@ -683,10 +703,10 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 			if s.attachments == nil {
 				return ErrStorageUnavailable
 			}
-			var total int64
-			for _, f := range files {
-				total += f.ByteSize
-				if f.ByteSize > s.attachments.MaxBytes || total > s.attachments.QuotaBytes {
+			var size int64
+			for i, f := range files {
+				size += f.ByteSize
+				if f.ByteSize > s.attachments.MaxBytes || size > s.attachments.QuotaBytes {
 					return ErrAttachmentQuota
 				}
 				id := uuid.MustParse(ids[f.ID.String()])
@@ -716,6 +736,7 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 					return err
 				}
 				staged = append(staged, id)
+				progress.step(ctx, phaseFiles, lines+i+1, total)
 				// The media type comes from the bytes, never from the archive.
 				if tag, err := tx.Exec(ctx, `UPDATE issue_attachments SET media_type = $3 WHERE workspace_id = $1 AND id = $2`, workspace, id, file.MediaType); err != nil {
 					return err
@@ -724,6 +745,7 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 				}
 			}
 		}
+		progress.step(ctx, phaseFinishing, total, total)
 		current, err := getWorkspace(ctx, q, actor, workspace)
 		if err != nil {
 			return err

@@ -32,8 +32,13 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await page.getByRole("button", { name: "Add status" }).click();
   await page.getByRole("button", { name: "Add transition" }).click();
   await page.getByLabel("Transition name").last().fill("Send to review");
-  await page.getByLabel("From status for Send to review").selectOption({ label: "To do" });
-  await page.getByLabel("To status for Send to review").selectOption({ label: "Review" });
+  // Statuses are data and can be many: searchable lists (Laws of UX: choice overload).
+  const choose = async (name: string, option: string) => {
+    await page.getByRole("combobox", { name }).click();
+    await page.getByRole("listbox").getByRole("option", { name: option, exact: true }).click();
+  };
+  await choose("From status for Send to review", "To do");
+  await choose("To status for Send to review", "Review");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("draft revision 2")).toBeVisible();
   await page.getByRole("button", { name: "Preview changes" }).click();
@@ -44,11 +49,14 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await page.getByRole("link", { name: "Types and fields" }).click();
   await page.getByRole("button", { name: "New field" }).click();
   await page.getByLabel("Field name").fill("Estimate");
-  await page.getByLabel("Kind").selectOption({ label: "Whole number" });
+  await choose("Kind", "Whole number");
   await page.getByRole("button", { name: "Create field" }).click();
   await expect(page.getByRole("cell", { name: "Estimate", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Projects", exact: true }).click();
-  await page.getByRole("button", { name: "START Starter" }).click();
+  // Settings' own section link: the navigator has a "Projects" link too (the landing page).
+  await page.getByRole("main").getByRole("link", { name: "Projects", exact: true }).click();
+  await page.getByRole("navigation", { name: "Managed projects" }).getByRole("link", { name: "START Starter" }).click();
+  // One group of the project's settings at a time: the part's link opens it (Laws of UX: Hick's law, chunking).
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Issue types", exact: true }).click();
   await page.getByRole("button", { name: "Edit Task", exact: true }).click();
   await page.getByLabel("Use Estimate on Task").check();
   await page.getByRole("button", { name: "Save Task", exact: true }).click();
@@ -58,13 +66,16 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await page.getByRole("button", { name: "Edit Task", exact: true }).click();
   await expect(page.getByLabel("Use Estimate on Task")).toBeChecked();
   await page.getByRole("button", { name: "Cancel Task", exact: true }).click();
-  await page.getByLabel("Workflow for Task").selectOption({ label: "Review flow (version 1)" });
-  await expect(page.getByLabel("Workflow for Task")).toHaveValue(/:1$/u);
+  // Leaving the built-in default cannot be undone, so it is asked about first (Laws of UX: Tesler's law, cognitive bias).
+  await choose("Workflow for Task", "Review flow (version 1)");
+  await page.getByRole("dialog", { name: "Use Review flow for Task?" }).getByRole("button", { name: "Use Review flow" }).click();
+  await expect(page.getByRole("combobox", { name: "Workflow for Task" })).toHaveText("Review flow (version 1)");
 
   // The board maps the new status into an existing column.
   await sidebarView(page, "Starter", "Journey board");
   await viewAction(page, "Edit columns");
-  await page.getByLabel("Column for Starter Task Review").selectOption({ label: "In progress" });
+  await page.getByRole("combobox", { name: "Column for Starter Task Review" }).click();
+  await page.getByRole("listbox", { name: "Column for Starter Task Review" }).getByRole("option", { name: "In progress", exact: true }).click();
   await page.getByRole("button", { name: "Save columns" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -73,7 +84,8 @@ test("admin configuration changes the board and is denied to members", async ({ 
   const key = (await rowKey(page.getByRole("listitem", { name: /Config card/u })).innerText()).trim();
   await sidebarView(page, "Starter", "Journey board");
   await moveCard(page, key);
-  await page.getByRole("dialog").getByLabel("Column").selectOption({ label: "To do" });
+  await page.getByRole("dialog").getByRole("combobox", { name: "Column" }).click();
+  await page.getByRole("listbox", { name: "Column" }).getByRole("option", { name: "To do", exact: true }).click();
   await page.getByRole("button", { name: "Move card" }).click();
   await expect(column(page, "To do").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
   // Columns load separately; wait until Backlog has refetched too.
@@ -81,7 +93,8 @@ test("admin configuration changes the board and is denied to members", async ({ 
 
   // Two transitions now lead into In progress, so the board asks which one.
   await moveCard(page, key);
-  await page.getByRole("dialog").getByLabel("Column").selectOption({ label: "In progress" });
+  await page.getByRole("dialog").getByRole("combobox", { name: "Column" }).click();
+  await page.getByRole("listbox", { name: "Column" }).getByRole("option", { name: "In progress", exact: true }).click();
   await page.getByRole("button", { name: "Move card" }).click();
   await expect(page.getByRole("heading", { name: "Choose a transition" })).toBeVisible();
   const prompt = page.getByRole("dialog", { name: "Choose a transition" });
@@ -124,7 +137,8 @@ test("admin configuration changes the board and is denied to members", async ({ 
     await member.getByLabel("Display name").fill("Plain Member");
     await member.getByLabel("Password", { exact: true }).fill("member fixture password only");
     await member.getByRole("button", { name: "Accept invitation" }).click();
-    await expect(member.getByRole("button", { name: "Account: Plain Member" })).toBeVisible();
+    // After the flow's designed last step ("You joined …"), which goes on by itself.
+    await expect(member.getByRole("button", { name: "Account: Plain Member" })).toBeVisible({ timeout: 10_000 });
     await member.goto(`/?workspace=${workspace}&settings=projects`);
     await expect(member.getByText("You don’t manage any projects.")).toBeVisible();
     await expect(member.getByRole("link", { name: "Workflows" })).toHaveCount(0);

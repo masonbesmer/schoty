@@ -33,6 +33,9 @@ func (h *handlers) ImportWorkspace(ctx context.Context, req api.ImportWorkspaceR
 		code, pb := h.tenancyProblem(ctx, err)
 		return fail(code, pb)
 	}
+	if req.Params.ProgressKey != nil && !tenancy.ValidProgressKey(*req.Params.ProgressKey) {
+		return fail(400, progressKeyProblem(h.prob(ctx, 400, "bad_request", "Malformed request.")))
+	}
 	limit := h.ImportMaxBytes
 	if limit <= 0 {
 		limit = DefaultImportMaxBytes
@@ -53,7 +56,7 @@ func (h *handlers) ImportWorkspace(ctx context.Context, req api.ImportWorkspaceR
 	if err != nil {
 		return fail(422, h.prob(ctx, 422, "invalid_archive", "The file is not a Schoty workspace archive. Use the ZIP file from Settings › Data › Download archive."))
 	}
-	result, err := h.tenancy.ImportWorkspace(ctx, p.UserID, tenancyMeta(ctx), archive, req.Params.Slug, req.Params.Name, limit)
+	result, err := h.tenancy.ImportWorkspace(ctx, p.UserID, tenancyMeta(ctx), archive, req.Params.Slug, req.Params.Name, limit, req.Params.ProgressKey)
 	var refused tenancy.ImportArchiveError
 	switch {
 	case errors.As(err, &refused):
@@ -90,6 +93,20 @@ func (h *handlers) ImportWorkspace(ctx context.Context, req api.ImportWorkspaceR
 		}{a.DisplayName, a.Email})
 	}
 	return api.ImportWorkspace201JSONResponse(out), nil
+}
+
+func (h *handlers) GetWorkspaceImportProgress(ctx context.Context, req api.GetWorkspaceImportProgressRequestObject) (api.GetWorkspaceImportProgressResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.GetWorkspaceImportProgressdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	row, err := h.tenancy.WorkspaceImportProgress(ctx, p.UserID, req.Key)
+	if code, pb := h.tenancyProblem(ctx, err); code != 0 {
+		return api.GetWorkspaceImportProgressdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.GetWorkspaceImportProgress200JSONResponse(row), nil
 }
 
 func (h *handlers) ExportIssueMarkdown(ctx context.Context, req api.ExportIssueMarkdownRequestObject) (api.ExportIssueMarkdownResponseObject, error) {

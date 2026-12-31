@@ -67,7 +67,8 @@ async function openMove(page: Page, workspace: string, from: string, issue: Issu
   await page.locator(".issue-head").getByRole("button", { name: `Actions for ${issue.key}` }).click();
   await page.getByRole("menuitem", { name: "Move to project…" }).click();
   const move = page.getByRole("dialog", { name: `Move to project: ${issue.key}` });
-  await move.getByRole("combobox", { name: "Project" }).selectOption({ label: to });
+  await move.getByRole("combobox", { name: "Project" }).click();
+  await page.getByRole("listbox", { name: "Project" }).getByRole("option", { name: to }).click();
   return move;
 }
 
@@ -102,7 +103,9 @@ test("A07b-4, A07b-3: a published workflow shows its versions; the publication p
   await page.goto(`/?workspace=${workspace}&settings=workflows&item=${flow}`);
   const version = page.getByRole("region", { name: "Version 2 (in use)" });
   await expect(version.getByRole("listitem").filter({ hasText: "Start: To do → In progress" })).toContainText("1 approval from contributors or managers");
-  await version.getByRole("combobox", { name: "Show version" }).selectOption({ label: "Version 1" });
+  // Versions only grow: a searchable list (Laws of UX: choice overload).
+  await version.getByRole("combobox", { name: "Show version" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Version 1", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Version 1", exact: true })).toBeVisible();
 
   // A draft whose rule reads a field the bound type does not use.
@@ -115,7 +118,7 @@ test("A07b-4, A07b-3: a published workflow shows its versions; the publication p
   await page.getByRole("button", { name: "Preview changes" }).click();
   const preview = page.getByRole("region", { name: "Publication preview" });
   await expect(preview).toContainText(`This project type doesn’t use every field these rules read (Sign-off ${run}):`);
-  await expect(preview.getByRole("listitem")).toHaveText(`G1 pubcheck ${run}, type task`);
+  await expect(preview.getByRole("listitem")).toHaveText(`G1 pubcheck ${run}, type Task`);
   await expect(preview).toContainText(`Required-field rules change for Sign-off ${run}.`);
 });
 

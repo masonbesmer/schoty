@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { namedIssue, rank, type Command } from "./commands.ts";
+import { namedIssue, nearly, rank, type Command } from "./commands.ts";
 import { emojiFor } from "./EmojiPicker.tsx";
 import { chord, shortcutKey } from "./keyboard.ts";
-import { marked, resultRoute, searchable, type SearchResult } from "./search.ts";
+import { marked, resultRoute, searchable, searchEscape, type SearchResult } from "./search.ts";
 
 describe("search text", () => {
   it("is trimmed, and says why it cannot be sent", () => {
@@ -11,6 +11,21 @@ describe("search text", () => {
     expect(searchable("a".repeat(201)).problem).toBe("long");
     // Characters, as the server counts them, not UTF-16 units.
     expect(searchable("😀".repeat(200)).problem).toBeUndefined();
+  });
+  it("closes the suggestions on the first Escape and clears the field on the next", () => {
+    // Just typed: the suggestions are not asked for yet (no rows), and still the first Escape only closes the list.
+    expect(searchEscape({ open: true, rows: 0, text: "again" })).toBe("close");
+    expect(searchEscape({ open: true, rows: 3, text: "again" })).toBe("close");
+    // The list closed: the next Escape clears; so does the only one when the list was closed already.
+    expect(searchEscape({ open: false, rows: 0, text: "again" })).toBe("clear");
+    expect(searchEscape({ open: false, rows: 3, text: "again" })).toBe("clear");
+    // Text that cannot be searched shows no list, so one Escape clears it.
+    expect(searchEscape({ open: true, rows: 0, text: "a".repeat(201) })).toBe("clear");
+    expect(searchEscape({ open: true, rows: 0, text: "   " })).toBe("clear");
+    // An empty field: the recent searches close; with nothing open the key is not the field's.
+    expect(searchEscape({ open: true, rows: 2, text: "" })).toBe("close");
+    expect(searchEscape({ open: true, rows: 0, text: "" })).toBeUndefined();
+    expect(searchEscape({ open: false, rows: 0, text: "" })).toBeUndefined();
   });
   it("marks the searched words, short ones only as whole words", () => {
     const matches = (text: string, q: string) => marked(text, q).filter((part) => part.match).map((part) => part.text);
@@ -49,6 +64,17 @@ describe("palette ranking (P03-012)", () => {
     expect(labels("Theme: Dark")).toEqual(["Theme: Dark"]);
     expect(labels("?")).toEqual([]);
     expect(labels("nothing")).toEqual([]);
+  });
+  it("forgives one slip in a longer word (Postel's law), after every real match", () => {
+    expect(labels("dahsboards")).toEqual(["Dashboards"]);
+    expect(labels("setings")).toEqual(["Settings: Projects", "Go to Settings"]);
+    expect(labels("sign out")).toEqual(["Sign out"]);
+    expect(labels("sgin")).toEqual(["Sign out"]);
+    // Short words must match: "wrk" is not "work".
+    expect(labels("wrk")).toEqual([]);
+    expect(nearly("Inbox", "inbx")).toBe(true);
+    expect(nearly("Inbox", "inbxx")).toBe(true);
+    expect(nearly("Inbox", "outbox")).toBe(false);
   });
   it("lists the first commands without a text, one group's together", () => {
     expect(labels("", 3)).toEqual(["My work", "Dashboards", "Open by assignee"]);
@@ -94,9 +120,15 @@ describe("an issue named in the palette (ADR 0196)", () => {
     expect(namedIssue("  mkt2-7 ", projects, "a")).toEqual({ key: "MKT2-7", exact: true });
     expect(namedIssue("43", projects, "a")).toEqual({ key: "ATL-43", exact: false });
   });
+  it("is understood however it is typed or pasted (Postel's law)", () => {
+    for (const text of ["atl 43", "#ATL-43", "atl_043", "ATL-043", " Atl43 ", "https://schoty.test/?workspace=w&issue=atl-43"]) {
+      expect(namedIssue(text, projects), text).toEqual({ key: "ATL-43", exact: true });
+    }
+    for (const text of ["#43", "043"]) expect(namedIssue(text, projects, "a"), text).toEqual({ key: "ATL-43", exact: false });
+  });
   it("is nothing else", () => {
-    for (const text of ["", "ATL", "ATL-", "ATL-0", "ATL-043", "ATL 43", "ATL-43 coupon", "XYZ-1", `ATL-${"9".repeat(19)}`]) expect(namedIssue(text, projects, "a"), text).toBeUndefined();
-    for (const text of ["0", "043", "4.3", "-4"]) expect(namedIssue(text, projects, "a"), text).toBeUndefined();
+    for (const text of ["", "ATL", "ATL-", "ATL-0", "ATL-43 coupon", "XYZ-1", "a12", `ATL-${"9".repeat(19)}`]) expect(namedIssue(text, projects, "a"), text).toBeUndefined();
+    for (const text of ["0", "#0", "4.3", "-4"]) expect(namedIssue(text, projects, "a"), text).toBeUndefined();
     // No project open, or one the reader cannot see.
     expect(namedIssue("43", projects)).toBeUndefined();
     expect(namedIssue("43", projects, "gone")).toBeUndefined();

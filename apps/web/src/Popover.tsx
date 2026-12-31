@@ -74,9 +74,11 @@ export class Contained extends Component<{ children: ReactNode }, { failed: bool
  * or before its first control: it covers what follows its anchor, so that would otherwise be focused unseen (P16-001).
  * Escape, a press outside and picking a value close it too; focus then goes back to the anchor.
  * `align="end"` opens it from the anchor's end edge (the same as `placement.align`).
+ * With a `label` it is a dialog of that name; without one (the list of a `SearchSelect`, whose button says `aria-haspopup="listbox"`
+ * and whose listbox carries the name) it is a plain container, so the closed popup never answers to its control's label.
  */
 export function Popover({ id, anchor, label, open, onClosed, children, className, placement, align }: {
-  id: string; anchor: RefObject<HTMLElement | null>; label: string; open?: boolean | undefined; onClosed?: (() => void) | undefined; children: ReactNode;
+  id: string; anchor: RefObject<HTMLElement | null>; label?: string | undefined; open?: boolean | undefined; onClosed?: (() => void) | undefined; children: ReactNode;
   className?: string | undefined; placement?: Placement | undefined; align?: "end" | undefined;
 }) {
   const where = useRef<Placement | undefined>(undefined);
@@ -142,5 +144,5 @@ export function Popover({ id, anchor, label, open, onClosed, children, className
     return () => { popover.removeEventListener("beforetoggle", before); popover.removeEventListener("toggle", toggle); sized.disconnect(); stop?.(); release?.(); };
   }, [anchor]);
   useEffect(() => { if (open && !ref.current?.matches(":popover-open")) ref.current?.showPopover(); }, [open]);
-  return <div ref={ref} id={id} popover="auto" className={className ? `popover ${className}` : "popover"} role="dialog" aria-label={label}><Contained ref={contained}>{children}</Contained></div>;
+  return <div ref={ref} id={id} popover="auto" className={className ? `popover ${className}` : "popover"} role={label === undefined ? undefined : "dialog"} aria-label={label}><Contained ref={contained}>{children}</Contained></div>;
 }

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { StatusIcon } from "@schoty/design-tokens";
 import { nearestColumn } from "./swipe.ts";
+import { WarningIcon } from "./icons/approvals.tsx";
 
 /** What the strip shows of a column: its name, its card count (once loaded) and its status category's colour. */
 export type ColumnHead = { id: string; name: string; total: number | undefined; category: ComponentProps<typeof StatusIcon>["category"] | undefined;
   /** Its cards could not be loaded, so it has no count. */
-  failed?: boolean | undefined };
+  failed?: boolean | undefined;
+  /** Its work-in-progress limit (ADR 0209): the count reads "3 of 5", and past it the button says it is over. */
+  limit?: number | undefined };
 
 /** The board's columns, in order; each is a `section.column` labelled by its `#col-<id>` heading. */
 const columnsOf = (area: HTMLElement) => [...area.querySelectorAll<HTMLElement>(":scope > section.column")];
@@ -123,7 +126,10 @@ export function ColumnStrip({ board, heads }: { board: RefObject<HTMLDivElement 
       onClick={() => { go(head.id); }}>
       {head.category && <StatusIcon category={head.category} />}<span className="column-strip-name">{head.name}</span>{" "}
       {head.total === undefined && head.failed ? <span className="visually-hidden">not loaded</span>
-        : <span className="count">{head.total ?? "…"}{head.total !== undefined && <span className="visually-hidden"> {head.total === 1 ? "card" : "cards"}</span>}</span>}
+        : <span className="count">{head.total ?? "…"}{head.limit !== undefined && head.total !== undefined && ` of ${String(head.limit)}`}
+          {head.total !== undefined && <span className="visually-hidden"> {head.total === 1 && head.limit === undefined ? "card" : "cards"}</span>}</span>}
+      {head.limit !== undefined && head.total !== undefined && head.total > head.limit && <span className="column-strip-over"><span className="visually-hidden">, </span>
+        <WarningIcon />Over by {head.total - head.limit}</span>}
     </button>)}
   </nav>;
 }

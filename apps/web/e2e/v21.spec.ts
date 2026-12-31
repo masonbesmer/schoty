@@ -174,7 +174,8 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   await page.goto(list);
   await expect(headings).toHaveText(["Backlog 2", "To do 0", "In progress 0", "Done 1", "Canceled 0"]);
   await expect(page.getByRole("columnheader")).toHaveCount(0);
-  await expect(page.locator("#main-content input:not([type=checkbox], [type=radio])")).toHaveCount(0);
+  // A closed popover (the filter field of "Add a filter") holds its input out of sight.
+  await expect(page.locator("#main-content input:not([type=checkbox], [type=radio])").filter({ visible: true })).toHaveCount(0);
   const doneGroup = page.getByRole("button", { name: "Done 1" });
   await expect(doneGroup).toHaveAttribute("aria-expanded", "false");
   await expect(row(done)).toHaveCount(0);
@@ -523,7 +524,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   // (ADR 0085), which shows its placeholder; empty properties show faint placeholders; empty child, relation and
   // attachment sections draw nothing.
   const editor = view.getByRole("textbox", { name: "Description" });
-  await expect(editor.locator("p[data-placeholder='Add a description…']")).toBeVisible();
+  await expect(editor.locator("p[data-placeholder^='Add a description…']")).toBeVisible();
   await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input, .ProseMirror)")).toHaveCount(0);
   for (const name of ["Assignees Add assignee", "Labels Add label", "Start date Add date", "Due date Add date"]) await expect(button(name)).toBeVisible();
   for (const region of ["Sub-issues", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);

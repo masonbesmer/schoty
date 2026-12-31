@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, post } from "./helpers.ts";
+import { base, login, post, rowAction } from "./helpers.ts";
 
 // v0.4 journeys (docs/16-v0.4.md). Runs after the v0.3 journeys.
 test.describe.configure({ mode: "serial" });
@@ -20,8 +20,9 @@ async function signIn(page: Page) {
 async function createToken(page: Page, scope: string) {
   const form = page.getByRole("group", { name: "New token" });
   await form.getByLabel("Token name").fill(`${scope} token`);
-  const write = form.getByRole("checkbox", { name: /issues:write/u });
-  if (scope === "issues:write") await write.check();
+  // The purpose sets the scopes (Laws of UX: Hick's law); the ticks one by one are folded away under "Choose scopes one by one".
+  if (scope === "issues:write") await form.locator("input[name=purpose][value=write]").check();
+  await expect(form.locator("input[name=scope][value='issues:write']")).toBeChecked({ checked: scope === "issues:write" });
   await form.getByRole("button", { name: "Create token" }).click();
   const shown = page.getByRole("status").filter({ hasText: "won’t be shown again" });
   // It takes focus in the middle of the window, wherever the form's button was (R08-1).
@@ -44,7 +45,7 @@ test("create a service identity and a token shown once (V4-1, C01)", async ({ pa
   const tokens = page.getByRole("region", { name: "Tokens of Build bot" });
   await expect(tokens).toBeVisible();
   // Settings are for people's own tokens (ADR 0201).
-  await expect(tokens.getByRole("checkbox", { name: /\(settings\)/u })).toHaveCount(0);
+  await expect(tokens.locator("input[name=scope][value=settings]")).toHaveCount(0);
   const { shown, secret } = await createToken(page, "issues:read");
   const result = await new AxeBuilder({ page }).include(".settings").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
@@ -59,7 +60,7 @@ test("create a service identity and a token shown once (V4-1, C01)", async ({ pa
   await expect(tokens.getByRole("table", { name: "Tokens of Build bot" })).toContainText("issues:read token");
 
   // Disabling the identity revokes the token.
-  await settings.getByRole("button", { name: "Disable Build bot" }).click();
+  await rowAction(settings, "Build bot", "Disable…");
   await page.getByRole("dialog").getByRole("button", { name: "Disable", exact: true }).click();
   await expect(settings.getByRole("row", { name: /Build bot/u })).toContainText("Disabled");
   expect((await page.request.get(`/api/v4/workspaces/${workspace}`, auth)).status()).toBe(401);
@@ -75,7 +76,7 @@ test("create and revoke a personal API token (V4-1)", async ({ page }) => {
   await expect(section).toContainText(JSON.stringify({ mcpServers: { schoty: { type: "http", url: mcpURL, headers: { Authorization: "Bearer ${SCHOTY_MCP_TOKEN}" } } } }));
   const { shown, secret } = await createToken(page, "issues:write");
   // This one has no settings scope, which the form offers and explains (ADR 0201).
-  await expect(section.getByRole("checkbox", { name: /\(settings\)/u })).not.toBeChecked();
+  await expect(section.locator("input[name=scope][value=settings]")).not.toBeChecked();
   await expect(section).toContainText("Tokens, passwords, secrets, stored credentials and deleting the workspace stay out of its reach.");
   const auth = { headers: { Authorization: `Bearer ${secret}` } };
   expect((await page.request.get(`/api/v4/workspaces/${workspace}`, auth)).status()).toBe(200);
@@ -191,7 +192,9 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   const profiles = page.getByRole("region", { name: "Agent profiles" });
   await profiles.getByRole("button", { name: "Create agent profile" }).click();
   const form = profiles.getByRole("group", { name: "New agent profile" });
-  await form.getByLabel("Service identity").selectOption({ label: "Coding agent" });
+  // Identities are data: a searchable list (Laws of UX: choice overload).
+  await form.getByRole("combobox", { name: "Service identity" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Coding agent", exact: true }).click();
   await form.getByLabel("Agent name").fill("Coder");
   await form.getByLabel("Capabilities (comma-separated)").fill("coding");
   await form.getByLabel("Harness").fill("claude-code");
@@ -202,6 +205,7 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
 
   // Project settings › Pipelines, edited and published with the keyboard.
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project.id}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Pipelines", exact: true }).click();
   const pipelines = page.getByRole("region", { name: "Pipelines" });
   await pipelines.getByLabel("New pipeline name").fill("Fix the issue");
   await pipelines.getByLabel("New pipeline name").press("Enter");
@@ -214,6 +218,9 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   await editor.getByRole("button", { name: "Publish" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("list", { name: "Published versions" }).first()).toContainText("Version 1: Implement");
+  // Checked from the top of the page: scrolled, the stage fields pass under the project's sticky section links, and axe counts
+  // a field half under them as a small target.
+  await page.evaluate(() => { document.scrollingElement?.scrollTo(0, 0); });
   result = await new AxeBuilder({ page }).include(".settings").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
@@ -224,8 +231,12 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   const runs = page.getByRole("region", { name: "Agent runs" });
   await runs.getByRole("button", { name: "Run agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Run agent" });
-  await dialog.getByLabel("Agent").selectOption({ label: "Coder (needs start approval)" });
-  await dialog.getByLabel("Pipeline").selectOption({ label: "Fix the issue (version 1)" });
+  // Searchable choices (choice overload): open one, pick the option.
+  await dialog.getByRole("combobox", { name: "Agent" }).click();
+  await dialog.getByRole("option", { name: "Coder (needs start approval)" }).click();
+  await dialog.getByRole("combobox", { name: "Pipeline" }).click();
+  await dialog.getByRole("option", { name: "Fix the issue (version 1)" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Pipeline" })).toHaveText("Fix the issue (version 1)");
   result = await new AxeBuilder({ page }).include("dialog").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   await dialog.getByRole("button", { name: "Queue run" }).click();
@@ -289,8 +300,10 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await expect(page.getByRole("region", { name: "Tokens of Release agent" })).toBeVisible();
   const tokenForm = page.getByRole("group", { name: "New token" });
   await tokenForm.getByLabel("Token name").fill("adapter");
-  await tokenForm.getByRole("checkbox", { name: /issues:read/u }).uncheck();
-  await tokenForm.getByRole("checkbox", { name: /Agent protocol/u }).check();
+  // The purpose "Agent adapter" sets exactly the agent scope.
+  await tokenForm.locator("input[name=purpose][value=agent]").check();
+  await expect(tokenForm.locator("input[name=scope][value='issues:read']")).not.toBeChecked();
+  await expect(tokenForm.locator("input[name=scope][value=agent]")).toBeChecked();
   await tokenForm.getByRole("button", { name: "Create token" }).click();
   const shown = page.getByRole("status").filter({ hasText: "won’t be shown again" });
   const secret = (await shown.locator("code").textContent()) ?? "";
@@ -307,6 +320,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
 
   // A two-stage pipeline with a stage approval, edited and published with the keyboard only.
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Pipelines", exact: true }).click();
   const pipelines = page.getByRole("region", { name: "Pipelines" });
   await pipelines.getByLabel("New pipeline name").focus();
   await page.keyboard.type("Review and ship");
@@ -332,6 +346,8 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await editor.getByRole("button", { name: "Publish" }).focus();
   await page.keyboard.press("Enter");
   await expect(editor.getByRole("list", { name: "Published versions" })).toContainText("Version 1: Implement → Ship");
+  // From the top of the page, clear of the sticky section links (as in the test before).
+  await page.evaluate(() => { document.scrollingElement?.scrollTo(0, 0); });
   await axe(".settings");
   const pipelineList = await json<{ items: { id: string; name: string }[] }>(await page.request.get(`/api/v4/workspaces/${workspace}/projects/${project}/pipelines`));
   const pipeline = pipelineList.items.find((p) => p.name === "Review and ship")?.id ?? "";
@@ -344,8 +360,11 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issue.id}`);
   await page.getByRole("region", { name: "Agent runs" }).getByRole("button", { name: "Run agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Run agent" });
-  await dialog.getByLabel("Agent").selectOption({ label: "Releaser (needs start approval)" });
-  await dialog.getByLabel("Pipeline").selectOption({ label: "Review and ship (version 1)" });
+  await dialog.getByRole("combobox", { name: "Agent" }).click();
+  await dialog.getByRole("option", { name: "Releaser (needs start approval)" }).click();
+  await dialog.getByRole("combobox", { name: "Pipeline" }).click();
+  await dialog.getByRole("option", { name: "Review and ship (version 1)" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Agent" })).toHaveText("Releaser (needs start approval)");
   await dialog.getByRole("button", { name: "Queue run" }).click();
   await expect(dialog).toHaveCount(0);
   await post(page, `/workspaces/${workspace}/issues/${other.id}/agent-runs`, { agentProfileId: profile.id, pipelineId: pipeline });
@@ -353,7 +372,8 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   // The dashboard lists both, filtered by agent; the approvals badge counts pending approvals.
   await page.getByRole("link", { name: "Agents", exact: true }).click();
   await expect(page.getByRole("link", { name: /Approvals \d+ pending/u })).toBeVisible();
-  await page.getByRole("combobox", { name: "Agent", exact: true }).selectOption({ label: "Releaser" });
+  await page.getByRole("combobox", { name: "Agent", exact: true }).click();
+  await page.getByRole("option", { name: "Releaser", exact: true }).click();
   const dashboard = page.getByRole("region", { name: "Agent runs" });
   const runLink = (title: string) => page.getByRole("link", { name: new RegExp(`^${title}\\s*—\\s*Releaser`, "u") });
   await expect(dashboard.getByRole("listitem")).toHaveCount(2);
@@ -422,7 +442,9 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await expect(detail.locator("p .run-state")).toHaveText("Succeeded");
   await expect(detail.getByRole("figure").locator(".react-flow__edge")).toHaveCount(1);
   const events = detail.getByRole("table");
-  await expect(events.getByRole("row")).toHaveCount(5);
+  // The header, a heading row for each stage's updates (Implement, Ship: chunked by stage) and the four updates.
+  await expect(events.getByRole("row")).toHaveCount(7);
+  await expect(events).toContainText("Implement · 2 updates");
   await expect(events).toContainText("Implementing <b>not markup</b>");
   await expect(events.getByRole("link", { name: "Build log" })).toHaveAttribute("href", "https://ci.example.com/build/7");
   await expect(detail.getByRole("link", { name: "Pull request #77" }).first()).toHaveAttribute("href", "https://github.com/acme/app/pull/77");
@@ -484,7 +506,8 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await page.reload();
   const permission = page.getByRole("article", { name: `Tool outside the plan approval for ${third.key}` });
   await expect(permission).toBeVisible({ timeout: 15_000 });
-  await expect(permission).toContainText("Rejecting denies only this call");
+  // What each answer does stands beside the other, in the same words (cognitive bias).
+  await expect(permission.locator(".approval-effect")).toContainText("only this call is refused; the stage goes on.");
   await permission.getByRole("button", { name: /^Deny/u }).click();
   await expect(permission).toHaveCount(0);
   const denied = await act("heartbeat", proof2) as { state: string; approval?: { kind: string; state: string } };

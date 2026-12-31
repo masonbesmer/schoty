@@ -26,6 +26,7 @@ import { focusAfter } from "./focus.ts";
 import { LoadMore } from "./LoadMore.tsx";
 import { labelTone } from "./Badges.tsx";
 import { Dot } from "./PropertyChip.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
 
 type IssuePage = { items: Issue[]; nextCursor?: string | undefined; total?: number | undefined };
 
@@ -76,7 +77,8 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
           </select>
         </label>
       </ViewOptions>}>
-      {!none && <><FilterBar chips={chips} onChange={setChips} base={base} projects={projects.map((item) => item.id)} />
+      {!none && <><FilterBar chips={chips} onChange={setChips} base={base} projects={projects.map((item) => item.id)}
+        sort={route.sort && parseSort(route.sort) ? { label: sortLabel[sortKey], clear: () => { navigate({ ...route, sort: undefined }, true); } } : undefined} />
       <Stays ready={!waiting || !stands}>{drawn && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}</Stays>
       <ModeSwitch mode={mode} /></>}
     </ViewHead>
@@ -94,7 +96,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
       : mine ? <EmptyState icon="my-issues" title="Nothing is assigned to you.">Issues assigned to you in any project show here.</EmptyState>
       : <EmptyState icon="all-issues" title="No issues yet.">The issues of every project you can open show here.</EmptyState>)}
     {drawn && items.length > 0 && <IssueRows layout="table" severalProjects={projects.length > 1} issues={items} grouping="status" categories label={title} partial={issues.hasNextPage} />}
-    {drawn && <LoadMore query={issues} rows=".issue-rows .row-title > a" />}
+    {drawn && <LoadMore query={issues} rows=".issue-rows .row-title > a" left={Math.min(50, Math.max(0, total - items.length))} />}
     </Stays>
   </section>;
 }
@@ -139,7 +141,7 @@ export function Labels() {
   const action = useAction();
   return <section aria-labelledby="labels-title">
     <ViewHead top title={<h1 id="labels-title" className="view-project">Labels</h1>} />
-    {!settled ? <PageLoading>Loading labels…</PageLoading> : <>
+    {!settled ? <PageLoading shape="list" rows={6}>Loading labels…</PageLoading> : <>
     {failed.length > 0 && <LoadFailed what="The labels" error={failed[0]?.error} onRetry={() => Promise.all(failed.map((list) => list.refetch()))} busy={failed.some((list) => list.isFetching)} />}
     {missing ? null : scopes.length === 0 ? <p className="notice">Managers add labels to their projects, and workspace owners and admins add labels for every project. You don’t manage a project here.</p> : <>
     <Form className="labels-new" action={action} fieldset={false} submit={() => {
@@ -155,11 +157,12 @@ export function Labels() {
       });
     }}>
       <label className="field"><span>New label</span><input id="new-label" name="name" value={name} required maxLength={100} onChange={(event) => { setName(event.target.value); }} /></label>
-      <label className="field"><span>In</span><select value={scope} onChange={(event) => { setScope(event.target.value); }}>
-        {scopes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>
+      {/* The workspace and every project the reader manages: searchable, the last ones used first (choice overload). */}
+      <SearchSelect label="In" value={scope} onChange={setScope} recentKey={`recent:label-scope:${workspace}`}
+        options={scopes.map((item) => ({ value: item.id, label: item.name, ...item.id === "" ? {} : { group: "Projects" } }))} />
       <FormError />
-      <button type="submit" className="secondary" disabled={action.busy}>Create label</button>
+      {/* The page's one filled button: creating a label is what this page is for (Von Restorff). */}
+      <button type="submit" className="primary" disabled={action.busy}>Create label</button>
     </Form>
     <p className="muted">{scope ? "A project’s label is offered only in that project." : "A workspace label is offered in every project, also to CSV imports."}</p>
     </>}

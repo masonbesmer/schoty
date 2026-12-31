@@ -2,9 +2,12 @@ package httpserver
 
 import (
 	"context"
+	"time"
 
 	"schoty/internal/api"
 	"schoty/internal/tenancy"
+
+	"github.com/oapi-codegen/nullable"
 )
 
 // notificationProblem maps an error of the notification operations.
@@ -15,11 +18,27 @@ func (h *handlers) notificationProblem(ctx context.Context, err error) (int, api
 func notificationValue(n tenancy.Notification) api.Notification {
 	v := api.Notification{Id: n.ID, Kind: api.NotificationKind(n.Kind), IssueId: n.IssueID, IssueKey: n.IssueKey, IssueTitle: n.IssueTitle,
 		ActorId: n.ActorID, ActorName: n.ActorName, CommentId: n.CommentID, Message: n.Message, CreatedAt: n.CreatedAt.UTC()}
-	if n.ReadAt != nil {
-		at := n.ReadAt.UTC()
-		v.ReadAt = &at
+	utc := func(t *time.Time) *time.Time {
+		if t == nil {
+			return nil
+		}
+		at := t.UTC()
+		return &at
 	}
+	v.ReadAt, v.SnoozedUntil, v.ArchivedAt = utc(n.ReadAt), utc(n.SnoozedUntil), utc(n.ArchivedAt)
 	return v
+}
+
+// notificationChange reads what a request changes about notifications (ADR 0212): an omitted field stays, a null
+// snoozedUntil ends the snooze.
+func notificationChange(read *bool, until nullable.Nullable[time.Time], archived *bool) tenancy.NotificationChange {
+	change := tenancy.NotificationChange{Read: read, Archived: archived}
+	if until.IsNull() {
+		change.Snooze = true
+	} else if at, err := until.Get(); err == nil {
+		change.Snooze, change.Until = true, &at
+	}
+	return change
 }
 
 func (h *handlers) ListNotifications(ctx context.Context, req api.ListNotificationsRequestObject) (api.ListNotificationsResponseObject, error) {
@@ -27,14 +46,19 @@ func (h *handlers) ListNotifications(ctx context.Context, req api.ListNotificati
 	if problem != nil {
 		return api.ListNotificationsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	filter := tenancy.NotificationFilter{UnreadOnly: req.Params.Unread != nil && *req.Params.Unread, Kind: (*string)(req.Params.Kind)}
+	filter := tenancy.NotificationFilter{UnreadOnly: req.Params.Unread != nil && *req.Params.Unread, Kind: (*string)(req.Params.Kind), State: (*string)(req.Params.State)}
 	page, err := h.tenancy.ListNotifications(ctx, p.UserID, req.Workspace, filter, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.ListNotificationsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
 	}
-	out := api.NotificationPage{Items: make([]api.Notification, len(page.Items)), NextCursor: page.NextCursor, UnreadCount: page.Unread, KindUnreadCount: page.KindUnread}
+	out := api.NotificationPage{Items: make([]api.Notification, len(page.Items)), NextCursor: page.NextCursor, UnreadCount: page.Unread, KindUnreadCount: page.KindUnread,
+		Total: &page.Total}
+	if page.NextReturn != nil {
+		at := page.NextReturn.UTC()
+		out.NextReturnAt = &at
+	}
 	for i, n := range page.Items {
 		out.Items[i] = notificationValue(n)
 	}
@@ -46,7 +70,7 @@ func (h *handlers) MarkNotification(ctx context.Context, req api.MarkNotificatio
 	if problem != nil {
 		return api.MarkNotificationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	n, err := h.tenancy.MarkNotification(ctx, p.UserID, req.Workspace, req.Notification, req.Body.Read)
+	n, err := h.tenancy.ChangeNotification(ctx, p.UserID, req.Workspace, req.Notification, notificationChange(req.Body.Read, req.Body.SnoozedUntil, req.Body.Archived))
 	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.MarkNotificationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -60,7 +84,7 @@ func (h *handlers) MarkNotifications(ctx context.Context, req api.MarkNotificati
 	if problem != nil {
 		return api.MarkNotificationsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	n, err := h.tenancy.MarkNotifications(ctx, p.UserID, req.Workspace, req.Body.Ids, req.Body.Read)
+	n, err := h.tenancy.ChangeNotifications(ctx, p.UserID, req.Workspace, req.Body.Ids, notificationChange(req.Body.Read, req.Body.SnoozedUntil, req.Body.Archived))
 	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.MarkNotificationsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -74,7 +98,7 @@ func (h *handlers) MarkAllNotificationsRead(ctx context.Context, req api.MarkAll
 	if problem != nil {
 		return api.MarkAllNotificationsReaddefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	n, err := h.tenancy.MarkAllNotificationsRead(ctx, p.UserID, req.Workspace, (*string)(req.Params.Kind))
+	n, err := h.tenancy.MarkAllNotificationsRead(ctx, p.UserID, req.Workspace, (*string)(req.Params.Kind), (*string)(req.Params.State))
 	if code, problem := h.notificationProblem(ctx, err); code != 0 {
 		return api.MarkAllNotificationsReaddefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {

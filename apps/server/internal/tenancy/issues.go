@@ -32,6 +32,7 @@ type Issue struct {
 type IssuePage struct {
 	Items      []Issue
 	NextCursor *string
+	Total      *int64 // in all pages; only for the trash (ADR 0210)
 }
 
 var issueKeyPattern = regexp.MustCompile(`^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,18})$`)
@@ -95,6 +96,15 @@ func (s *Service) ListIssues(ctx context.Context, actor, workspace uuid.UUID, pr
 		if len(rows) > int(limit) {
 			rows = rows[:limit]
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
+		}
+		// The trash says how many it holds, by the same filters and access (ADR 0210); a project's trash is small.
+		if trashed {
+			total, err := q.CountTrashedIssues(ctx, sqlcdb.CountTrashedIssuesParams{WorkspaceID: workspace, ProjectIds: ids,
+				FilterField: params.FilterField, FilterOperator: params.FilterOperator, FilterValue: params.FilterValue})
+			if err != nil {
+				return err
+			}
+			page.Total = &total
 		}
 		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		page.Items, err = m.loadIssues(ctx, rows, prefixes)

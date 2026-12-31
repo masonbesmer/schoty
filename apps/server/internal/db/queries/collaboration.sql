@@ -12,6 +12,10 @@ AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid ORDER BY id LIMIT 
 SELECT * FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND (sqlc.narg(before_id)::uuid IS NULL OR id < sqlc.narg(before_id)::uuid)
 AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid ORDER BY id DESC LIMIT sqlc.arg(page_size);
 
+-- name: CountIssueComments :one
+-- What ListIssueComments pages through, in all pages (ADR 0210).
+SELECT count(*) FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid;
+
 -- name: ListRecentIssueComments :many
 SELECT * FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND parent_id IS NULL AND deleted_at IS NULL
 ORDER BY id DESC LIMIT sqlc.arg(page_size);
@@ -55,6 +59,10 @@ FROM issue_activity a
 LEFT JOIN issue_status_changes s ON (s.workspace_id, s.issue_id, s.version) = (a.workspace_id, a.issue_id, a.version)
 WHERE a.workspace_id=$1 AND a.issue_id=$2 AND (sqlc.narg(before_id)::uuid IS NULL OR a.id < sqlc.narg(before_id)::uuid)
 ORDER BY a.id DESC, s.id DESC LIMIT sqlc.arg(page_size);
+
+-- name: CountIssueActivity :one
+-- What ListIssueActivity pages through, in all pages, and how many of those entries are about comments (ADR 0210).
+SELECT count(*) AS total, count(*) FILTER (WHERE kind LIKE 'comment.%') AS comment_entries FROM issue_activity WHERE workspace_id=$1 AND issue_id=$2;
 
 -- name: AttachmentQuotaBytes :one
 SELECT COALESCE(sum(byte_size),0)::bigint FROM issue_attachments WHERE workspace_id=$1 AND state <> 'deleted';
@@ -115,6 +123,11 @@ FROM issue_references r JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_i
 WHERE r.workspace_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.project_id = ANY(sqlc.arg(readable_project_ids)::uuid[])
 AND (sqlc.arg(before_id)::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.id < sqlc.arg(before_id)::uuid)
 ORDER BY r.id DESC LIMIT sqlc.arg(page_size);
+
+-- name: CountIssueBacklinks :one
+-- What ListIssueBacklinks pages through, in all pages: only references from readable issues (ADR 0210).
+SELECT count(*) FROM issue_references r JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_id, r.source_issue_id)
+WHERE r.workspace_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.project_id = ANY(sqlc.arg(readable_project_ids)::uuid[]);
 
 -- name: InitiateViewBackground :one
 INSERT INTO issue_attachments (workspace_id,view_id,uploader_id,name,byte_size,sha256,media_type) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *;

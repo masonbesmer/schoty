@@ -1,5 +1,8 @@
 import { useMilestones } from "./Milestones.tsx";
-import { LabelOptions, labelOptions } from "./labels.tsx";
+import { labelOptions } from "./labels.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
+import { TypedDate } from "./DatePicker.tsx";
+import { MAX_DAY } from "./fieldErrors.ts";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
 import { ProjectHeader, ReadOnlyNote, ViewOptions } from "./ProjectHeader.tsx";
 import { ExportHint, SaveAsView } from "./SaveView.tsx";
@@ -7,11 +10,10 @@ import { MAX_VALUES, combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQueries, useQuery, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ask } from "./confirm.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { CreateIssue, setCreated, useCreated } from "./CreateIssue.tsx";
 import { focusAfter, focusSoon, nextRow } from "./focus.ts";
-import { LoadMore } from "./LoadMore.tsx";
+import { LoadMore, remaining } from "./LoadMore.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedMessage, blockedText } from "./rules.ts";
 import { APIError, api, data, problemCode, problemText, requestKey, versionTag } from "./api.ts";
@@ -19,12 +21,13 @@ import { announce } from "./announce.tsx";
 import { TransitionChoice } from "./Board.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, statusesOf, statusName, useAssignable, useKey, useMilestonesOf, useProjectLabels, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
-import { isDay, shortDate } from "./dates.ts";
+import { shortDate } from "./dates.ts";
 import { follow, href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
 import { useOnce, useStands } from "./settled.ts";
 import { Stays, useOnScreen, useStill } from "./keep.tsx";
 import { useLeaveGuard } from "./leave.ts";
-import { useRestore } from "./trash.ts";
+import { useRestore, useUndoTrash } from "./trash.ts";
+import { tip } from "./tooltip.ts";
 import { useMedia } from "./swipe.ts";
 import { DateText } from "./Badges.tsx";
 import { dayIn } from "./time.ts";
@@ -36,7 +39,8 @@ import { FieldInput, fieldText } from "./CustomFields.tsx";
 import { columnsParam, groupParam, parseColumns, parseFieldColumns, parseFieldSort, parseGroup, parseSort, rowColumns, sortLabel, sortableKinds, sorts } from "./display.ts";
 import { issueCount } from "./naming.ts";
 import { childrenFirst, readPages } from "./lists.ts";
-import { Loading, PageLoading, SkeletonRows } from "./loading.tsx";
+import { Loading, SkeletonRows } from "./loading.tsx";
+import { SkeletonList } from "./ux/Skeleton.tsx";
 import { LoadFailed, NamesMissing } from "./LoadFailed.tsx";
 import { EmptyState, focusFilter } from "./EmptyState.tsx";
 
@@ -65,10 +69,10 @@ function BulkField({ fields, people, onSet }: { fields: FieldDefinition[]; peopl
   const [value, setValue] = useState<FieldValue | null>(null);
   const field = fields.find((item) => item.id === id);
   return <>
-    <label className="field"><span>Custom field</span><select value={id} onChange={(event) => { setId(event.target.value); setValue(null); }}>
-      <option value="">Choose…</option>{fields.map((item) => <option key={item.id} value={item.id}>{item.definition.name}</option>)}
-    </select></label>
-    {field && <FieldInput field={field} value={value ?? undefined} required={false} people={people} named={new Map(people.map((person) => [person.id, person.label]))} onChange={setValue} />}
+    <SearchSelect label="Custom field" value={id} onChange={(next) => { setId(next); setValue(null); }}
+      options={fields.map((item) => ({ value: item.id, label: item.definition.name }))} />
+    {field && <FieldInput field={field} value={value ?? undefined} required={false} people={people} named={new Map(people.map((person) => [person.id, person.label]))} onChange={setValue}
+      keys={{ otherwise: "Set applies it to the selected issues." }} />}
     {field && <button type="button" className="secondary" disabled={!value} onClick={() => { if (value) onSet({ fieldId: field.id, value }); setValue(null); }}>
       Set {field.definition.name}</button>}
     {field && <button type="button" className="secondary" onClick={() => { onSet({ fieldId: field.id }); setValue(null); }}>Clear {field.definition.name}</button>}
@@ -77,18 +81,11 @@ function BulkField({ fields, people, onSet }: { fields: FieldDefinition[]; peopl
 type BulkResult = components["schemas"]["IssueBulkResult"];
 
 /**
- * A bulk date, applied when the field is left or Enter is pressed, not on each change: typing a year passes through
- * 0002, 0020 and 0202, and each would have been sent to every selected issue. A value that is not a date is ignored.
+ * A bulk date, typed in any common way ("fri", "+3d", "12/31": Postel's law) and taken with Enter once the line under it has
+ * said which day that is, never on each keystroke: every selected issue would get each half-typed value.
  */
 function BulkDate({ label, onSet }: { label: string; onSet: (day: string) => void }) {
-  const commit = (input: HTMLInputElement) => {
-    const day = input.value;
-    if (!isDay(day)) return;
-    input.value = "";
-    onSet(day);
-  };
-  return <label className="field"><span>{label}</span><input type="date" max="9999-12-31" onBlur={(event) => { commit(event.currentTarget); }}
-    onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commit(event.currentTarget); } }} /></label>;
+  return <div className="field bulk-typed-date"><span aria-hidden="true">{label}</span><TypedDate label={label} max={MAX_DAY} onPick={onSet} /></div>;
 }
 
 /**
@@ -211,33 +208,34 @@ function BulkBar({ project, issues, hidden, onAll, outcome, onDone }: {
   const priority = <label className="field"><span>Set priority</span><select value={shown(pending.priority)} onChange={(e) => { pick({ priority: e.target.value as Issue["priority"] }); }}>
     <option value="" disabled>Choose…</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}
   </select></label>;
-  const statusOptions = statuses.map(([id, name]) => <option key={id} value={id}>{name}</option>);
-  const status = <label className="field"><span>Move to status</span><select value={shown(pending.status)} onChange={(e) => { pick({ status: e.target.value }); }}>
-    <option value="" disabled>Choose…</option>{statusOptions}
-  </select></label>;
-  const personOptions = people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>);
+  // Statuses, people, labels and milestones come from the project and can be many: searchable, with the recent picks first
+  // (choice overload, working memory). A pick applies only when it is made, never while arrowing through a closed list (BUG-10).
+  const statusOptions = statuses.map(([id, name]) => ({ value: id, label: name }));
+  const status = <SearchSelect label="Move to status" value={shown(pending.status)} onChange={(value) => { pick({ status: value }); }} options={statusOptions} />;
+  const personOptions = people.map((p) => ({ value: p.id, label: p.displayName }));
+  const recentPeople = `recent:people:${project.id}`;
+  const labelChoices = labelOptions(labels).map(({ id, label }) => ({ value: id, label }));
+  // Grouped by how often they are used (Hick's law, Pareto): status, who does it and priority in view; the rarer changes in
+  // "More changes", which opens by itself while one of them waits to be applied; Move to trash last, apart (serial position).
+  const rareStaged = Boolean(pending.addLabelIds ?? pending.removeLabelIds ?? pending.milestoneId ?? pending.removeAssigneeIds ?? pending.customFields ?? pending.startDate ?? pending.dueDate);
+  const addAssignee = people.length > 0 && <SearchSelect label="Add assignee" value={shown(pending.addAssigneeIds?.[0])} recentKey={recentPeople}
+    onChange={(value) => { pick({ addAssigneeIds: [value] }); }} options={personOptions} />;
   const controls = <>
+    <div className="bulk-main">
     {status}
+    {addAssignee}
     {priority}
-    <label className="field"><span>Add label</span><select value={shown(pending.addLabelIds?.[0])} onChange={(e) => { pick({ addLabelIds: [e.target.value] }); }}>
-      <option value="" disabled>Choose…</option><LabelOptions labels={labels} />
-    </select></label>
-    <label className="field"><span>Remove label</span><select value={shown(pending.removeLabelIds?.[0])} onChange={(e) => { pick({ removeLabelIds: [e.target.value] }); }}>
-      <option value="" disabled>Choose…</option><LabelOptions labels={labels} />
-    </select></label>
-    {milestones.length > 0 && <label className="field"><span>Set milestone</span><select value={shown(pending.milestoneId && (pending.milestoneId.value ?? "none"))} onChange={(e) => {
-      pick({ milestoneId: { value: e.target.value === "none" ? null : e.target.value } });
-    }}>
-      <option value="" disabled>Choose…</option><option value="none">No milestone</option>
-      {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-    </select></label>}
+    </div>
+    <details className="folded bulk-more" open={rareStaged || undefined}><summary>More changes</summary><div className="bulk-more-fields">
+    <SearchSelect label="Add label" value={shown(pending.addLabelIds?.[0])} recentKey={`recent:labels:${project.id}`}
+      onChange={(value) => { pick({ addLabelIds: [value] }); }} options={labelChoices} />
+    <SearchSelect label="Remove label" value={shown(pending.removeLabelIds?.[0])} onChange={(value) => { pick({ removeLabelIds: [value] }); }} options={labelChoices} />
+    {milestones.length > 0 && <SearchSelect label="Set milestone" value={shown(pending.milestoneId && (pending.milestoneId.value ?? "none"))}
+      onChange={(value) => { pick({ milestoneId: { value: value === "none" ? null : value } }); }}
+      options={[{ value: "none", label: "No milestone" }, ...milestones.map((m) => ({ value: m.id, label: m.name }))]} />}
     {/* Assignees and start date, as bulk edit defines them (docs/14 V2-3, ADR 0036; A07-5). */}
-    {people.length > 0 && <label className="field"><span>Add assignee</span><select value={shown(pending.addAssigneeIds?.[0])} onChange={(e) => { pick({ addAssigneeIds: [e.target.value] }); }}>
-      <option value="" disabled>Choose…</option>{personOptions}
-    </select></label>}
-    {people.length > 0 && <label className="field"><span>Remove assignee</span><select value={shown(pending.removeAssigneeIds?.[0])} onChange={(e) => { pick({ removeAssigneeIds: [e.target.value] }); }}>
-      <option value="" disabled>Choose…</option>{personOptions}
-    </select></label>}
+    {people.length > 0 && <SearchSelect label="Remove assignee" value={shown(pending.removeAssigneeIds?.[0])} onChange={(value) => { pick({ removeAssigneeIds: [value] }); }}
+      options={personOptions} />}
     {customFields.length > 0 && <BulkField fields={customFields} people={personNames} onSet={(change) => {
       pick({ customFields: [...(pending.customFields ?? []).filter((item) => item.fieldId !== change.fieldId), change] });
     }} />}
@@ -246,20 +244,22 @@ function BulkBar({ project, issues, hidden, onAll, outcome, onDone }: {
       <button type="button" className="secondary" onClick={() => { pick({ startDate: { value: null } }); }}>Clear<span className="visually-hidden"> start date</span></button></div>
     <div className="bulk-date"><BulkDate label="Set due date" onSet={(day) => { pick({ dueDate: { value: day } }); }} />
       <button type="button" className="secondary" onClick={() => { pick({ dueDate: { value: null } }); }}>Clear<span className="visually-hidden"> due date</span></button></div>
-    <button type="button" className="secondary danger bulk-trash" onClick={() => {
-      ask({ title: `Move ${issueCount(issues.length)} to the trash?`, action: "Move to trash" }, () => { apply({ trash: true }, describe({ trash: true })); });
-    }}>Move to trash</button>
+    </div></details>
+    {/* No confirmation: the trash keeps them, and the toast that follows offers Undo (Tesler's law). The count is in its name. */}
+    <button type="button" className="secondary danger bulk-trash" onClick={() => { apply({ trash: true }, describe({ trash: true })); }}>
+      Move to trash</button>
   </>;
   const clear = () => { setPending({}); onDone(); };
   const pendingBlock = (id: string, inSheet = false) => {
     if (summary.length === 0) return false;
-    const send = <button type="button" disabled={action.busy || issues.length === 0} aria-describedby={id} onClick={() => { apply(pending, summary); }}>
-      Apply to {issueCount(issues.length)}</button>;
+    // In the sheet (a dialog) Apply is the one filled button; in the bar it is outlined, as the page's New issue is its fill (Von Restorff).
+    const send = <button type="button" className={inSheet ? "primary" : "secondary"} disabled={action.busy || issues.length === 0} aria-describedby={id} aria-busy={action.busy || undefined}
+      onClick={() => { apply(pending, summary); }}>Apply to {issueCount(issues.length)}</button>;
     const discard = <button type="button" className="secondary" disabled={action.busy} onClick={() => { setPending({}); }}>Discard changes</button>;
+    // One order everywhere, the bar and the sheet alike: Discard, then Apply at the end edge (Jakob's law, BUG-07).
     return <div className="bulk-pending">
       <p id={id}>Not applied yet: {summary.join("; ")}.</p>
-      {/* The sheet is a dialog, with a dialog's footer (ADR 0196); the bar is part of the page. */}
-      {inSheet ? <div className="actions dialog-actions">{discard}{send}</div> : <>{send}{discard}</>}
+      <div className={inSheet ? "actions dialog-actions" : "actions bulk-pending-actions"}>{discard}{send}</div>
     </div>;
   };
   const selectAll = onAll && <button type="button" className="link" onClick={onAll}>Select all shown issues</button>;
@@ -281,12 +281,9 @@ function BulkBar({ project, issues, hidden, onAll, outcome, onDone }: {
   // the list can be acted on where they are. It keeps the two picks used most when triaging (status, then who takes the
   // work) and puts every control in a sheet behind "More…". Staged changes and their Apply show above the row.
   const quick = <>
-    <select aria-label="Move to status" value={shown(pending.status)} onChange={(e) => { pick({ status: e.target.value }); }}>
-      <option value="" disabled>Status</option>{statusOptions}
-    </select>
-    {people.length > 0 ? <select aria-label="Add assignee" value={shown(pending.addAssigneeIds?.[0])} onChange={(e) => { pick({ addAssigneeIds: [e.target.value] }); }}>
-      <option value="" disabled>Assign</option>{personOptions}
-    </select> : <select aria-label="Set priority" value={shown(pending.priority)} onChange={(e) => { pick({ priority: e.target.value as Issue["priority"] }); }}>
+    <SearchSelect aria-label="Move to status" placeholder="Status" value={shown(pending.status)} onChange={(value) => { pick({ status: value }); }} options={statusOptions} />
+    {people.length > 0 ? <SearchSelect aria-label="Add assignee" placeholder="Assign" value={shown(pending.addAssigneeIds?.[0])} recentKey={recentPeople}
+      onChange={(value) => { pick({ addAssigneeIds: [value] }); }} options={personOptions} /> : <select aria-label="Set priority" value={shown(pending.priority)} onChange={(e) => { pick({ priority: e.target.value as Issue["priority"] }); }}>
       <option value="" disabled>Priority</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}
     </select>}
   </>;
@@ -362,7 +359,7 @@ function Trash({ project }: { project: Project }) {
     })),
   });
   if (list.error && !list.data) return <LoadFailed what="The trash" error={list.error} onRetry={() => list.refetch()} busy={list.isFetching} />;
-  if (!list.data) return <PageLoading>Loading trash…</PageLoading>;
+  if (!list.data) return <SkeletonList label="Loading trash…" rows={5} tall />;
   const trashed = list.data.pages.flatMap((page) => page.items);
   if (trashed.length === 0) return <EmptyState id="trash-empty" icon="issues" title="Trash is empty.">Issues moved to the trash wait here and can be restored.</EmptyState>;
   return <>
@@ -380,7 +377,8 @@ function Trash({ project }: { project: Project }) {
         }); }}>Restore {issue.key}</button>
       </li>;
     })}</ul>
-    <LoadMore query={list} rows=".trash-row a" />
+    {/* "Show n more" with the server's count of the trash (ADR 0210). */}
+    <LoadMore query={list} rows=".trash-row a" left={remaining(list.data.pages[0]?.total, trashed.length, 50)} />
   </>;
 }
 
@@ -534,7 +532,7 @@ export function CreatedNotice({ project }: { project: Project }) {
     <p role="status">Created <a href={href({ workspace, project: project.id, issue: shown.key })}
       onClick={(event) => { follow(event, { workspace, project: project.id, issue: shown.key }); }}>{shown.key}</a> in {statusName(types, shown)}.</p>
     {project.capabilities.mutateIssues && <button type="button" className="secondary" disabled={actions.busy} onClick={() => { actions.move(shown); }}>Move to board</button>}
-    <button type="button" className="quiet" aria-label={`Dismiss the note about ${shown.key}`} onClick={() => { setCreated(undefined); }}>×</button>
+    <button type="button" className="quiet icon-only" aria-label={`Dismiss the note about ${shown.key}`} {...tip("Dismiss")} onClick={() => { setCreated(undefined); }}>×</button>
     {actions.choice}
     <Alert>{actions.error}</Alert>
   </div>;
@@ -733,6 +731,10 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const customFields = projectFields([types]);
   const sortFields = customFields.filter((field) => sortableKinds.has(field.definition.kind));
   const fieldSorts = sortFields.flatMap((field) => [[`field:${field.id}`, `${field.definition.name} (ascending)`], [`field:${field.id}:desc`, `${field.definition.name} (descending)`]]);
+  const sortOptions = [...backlogMode ? [{ value: "", label: "Backlog order" }] : [], ...Object.entries(sortLabel).map(([value, label]) => ({ value, label })),
+    ...fieldSorts.map(([value = "", label = ""]) => ({ value, label, group: "Custom fields" }))];
+  const sortValue = backlogMode ? sorted ? route.sort ?? "" : "" : fieldSort ? route.sort ?? "" : sort;
+  const pickSort = (value: string) => { show({ sort: backlogMode ? value || undefined : value === "created" ? undefined : value }); };
   const editable = may(project).edit;
   const groupGone = !backlogMode && grouping === "field" ? fieldGone([types], fieldId) : undefined;
   const taskStatuses = types?.find((type) => type.active && type.type.key === "task")?.statuses;
@@ -746,6 +748,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     ...(other && !other.next ? [...new Set(retired)].map((group) => [group, retired.filter((item) => item === group).length] as const) : []),
   ]);
   const actions = useBacklogActions(project, items, undefined, list.more);
+  const undoTrash = useUndoTrash();
   const backlog: BacklogRows = {
     status: taskStatuses?.find((status) => status.category === "backlog"),
     reorder: editable && ranked && !route.epic ? actions.reorder : undefined,
@@ -761,15 +764,14 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     {trash || csv ? <ProjectTabs project={project} current={trash ? "trash" : "csv"} /> : <ProjectHeader project={project} current="issues"
       tools={<>
         <ViewOptions>
+          {/* A plain list of the fixed orders; with the project's custom fields added it grows past seven and becomes searchable,
+              the fields apart (choice overload, chunking). */}
           <label className="field"><span>Sort</span>
-            {backlogMode ? <select value={sorted ? route.sort : ""} onChange={(event) => { show({ sort: event.target.value || undefined }); }}>
-              <option value="">Backlog order</option>
-              {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-              {fieldSorts.map(([value = "", name]) => <option key={value} value={value}>{name}</option>)}
-            </select> : <select value={fieldSort ? route.sort : sort} onChange={(event) => { show({ sort: event.target.value === "created" ? undefined : event.target.value }); }}>
-              {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-              {fieldSorts.map(([value = "", name]) => <option key={value} value={value}>{name}</option>)}
-            </select>}
+            {sortOptions.length > 7
+              ? <SearchSelect value={sortValue} onChange={pickSort} options={sortOptions} />
+              : <select value={sortValue} onChange={(event) => { pickSort(event.target.value); }}>
+                {sortOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>}
           </label>
           {!backlogMode && <GroupBy grouping={grouping} fieldId={fieldId} fields={fields}
             hiddenName={fieldGone([types], fieldId)} hiddenField={types && grouping === "field" && fieldId && !fields.some((field) => field.id === fieldId) ? fieldId : undefined}
@@ -789,8 +791,9 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           }))} /></div>
         </ViewOptions>
       </>}
-      actions={editable && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New issue</button>}>
-      <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id} />
+      actions={editable && <button type="button" className="primary head-primary" {...tip("Create an issue", "C")} onClick={() => { setCreating(true); }}>New issue</button>}>
+      <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id}
+        sort={route.sort ? { label: (sortKey ? sortLabel[sortKey] : fieldSorts.find(([value]) => value === route.sort)?.[1]) ?? "Custom field", clear: () => { show({ sort: undefined }); } } : undefined} />
       <Stays ready={!waiting || !stands}>{drawn && <span className="muted view-count">{/* Grouped by status, each group counts and loads its own; the page says how many there are (P07-013). */}
         {!perStatus && items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}</Stays>
       <ModeSwitch mode={mode} />
@@ -827,8 +830,16 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           // The bar keeps the outcome while something failed; else it is gone, so the result shows as a toast and focus goes to
           // a changed row, one in view if there is any (P07-004).
           if (failed.length > 0) { focusSoon("bulk-result"); return; }
-          announce(results.every((r) => r.outcome === "updated") && outcome.changes.join() === "Move to trash" ? `Moved ${issueCount(results.length)} to the trash.`
-            : `Updated ${String(results.length)} of ${String(results.length)}. Applied: ${outcome.changes.join("; ")}.`);
+          // A move to the trash takes no confirmation: Undo restores them, parents first (Tesler's law).
+          const trashed = outcome.changes.join() === "Move to trash";
+          const versions = new Map(chosen.map((issue) => [issue.id, issue]));
+          announce(trashed ? `Moved ${issueCount(results.length)} to the trash.` : `Updated ${String(results.length)} of ${String(results.length)}. Applied: ${outcome.changes.join("; ")}.`,
+            trashed ? { undo: () => {
+              void undoTrash(results.map((r) => {
+                const was = versions.get(r.id);
+                return { id: r.id, key: r.issue?.key ?? keys.get(r.id) ?? "", parentId: r.issue?.parentId ?? was?.parentId, tag: versionTag(r.issue?.version ?? (was?.version ?? 0) + 1) };
+              }));
+            } } : undefined);
           focusAfter(() => rowLink(results.map((r) => r.id)));
         }} />}
       {/* One empty state for every mode and grouping (R02b-5); the empty groups of a status grouping stay under it, with their "+". */}
@@ -843,7 +854,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
         grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={editable ? { selected, onSelect: select } : undefined} onShown={setShownIds} blocked={route.blocked !== "hide"}
         project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts}
         more={perStatus ? groupMore : undefined} notes={retiredNotes} partial={list.more} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
-      {!perStatus && drawn && <LoadMore query={issues} rows=".issue-rows .row-title > a" />}
+      {!perStatus && drawn && <LoadMore query={issues} rows=".issue-rows .row-title > a" left={Math.min(ranked ? 100 : 50, Math.max(0, total - items.length))} />}
       </Stays>
       {creating && <CreateIssue project={project} onClose={() => { setCreating(false); }} />}
       {actions.choice}

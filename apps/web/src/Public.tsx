@@ -5,8 +5,11 @@ import { priorityLabel } from "./issues.ts";
 import { StatusLozenge } from "./Badges.tsx";
 import { issueCount } from "./naming.ts";
 import { focusAfter, pageHeading } from "./focus.ts";
-import { Loading } from "./loading.tsx";
+import { ErrorState } from "./ux/Result.tsx";
+import { SkeletonBoard } from "./loading.tsx";
+import { tip } from "./tooltip.ts";
 import { TableScroll } from "./Table.tsx";
+import "./css/feeds.css";
 
 type Board = components["schemas"]["PublicBoard"];
 type PublicIssue = components["schemas"]["PublicIssue"];
@@ -27,6 +30,11 @@ export const publicTitle = (state: { kind: "ok"; board: Pick<Board, "name"> } | 
 /**
  * Anonymous public board (ADR 0052). No app shell, session, realtime or cookies:
  * the only request is the public projection, sent without credentials.
+ *
+ * Laws of UX: a visitor arrives without context (paradox of the active user, Jakob's law), so the page says at once what it
+ * is and who published it, and that it can only be read (mental model): the brand stands top left as on any site, the board's
+ * name leads, a "Read only" tag and "Published by" sit under it. Loading draws the shape of the list; a failure says what
+ * happened and offers Try again (peak-end rule).
  */
 export function PublicBoardPage({ source }: { source: string | undefined }) {
   const [state, setState] = useState<State>(source ? { kind: "loading" } : { kind: "not-found" });
@@ -55,22 +63,28 @@ export function PublicBoardPage({ source }: { source: string | undefined }) {
   };
   let content;
   switch (state.kind) {
-    case "loading": content = <><h1>Public board</h1><Loading>Loading…</Loading></>; break;
-    case "not-found": content = <><h1>Board not found</h1><p>This public board does not exist or is no longer shared. Ask whoever sent you the link for a new one.</p></>; break;
-    case "rate-limited": content = <><h1>Slow down</h1><p role="alert">Too many requests from your network. Wait a minute, then try again.</p>
-      <button onClick={again}>Try again</button></>; break;
-    case "error": content = <><h1>Public board</h1><p role="alert">The board could not be loaded. Check your connection and try again.</p>
-      <button onClick={again}>Try again</button></>; break;
+    // Most shared pages are boards: their columns are drawn while it loads, so a board lands without a jump (Doherty threshold).
+    case "loading": content = <><h1>Public board</h1><div className="public-skeleton"><SkeletonBoard label="Loading the board…" /></div></>; break;
+    case "not-found": content = <><h1>Board not found</h1><p>This public board does not exist or is no longer shared. Ask whoever sent you the link for a new one.</p>
+      <p className="muted">Public boards are read-only pages that a team shares from Schoty, its issue tracker.</p></>; break;
+    // A failure says what happened, that nothing is lost, and the one way on, as everywhere in the app (similarity, peak-end rule).
+    case "rate-limited": content = <><h1>Slow down</h1><ErrorState level={2} focus={false} title="Too many requests from your network" onRetry={again}>
+      <p>Wait a minute, then try again. The board itself is fine.</p></ErrorState></>; break;
+    case "error": content = <><h1>Public board</h1><ErrorState level={2} focus={false} title="The board could not be loaded" onRetry={again}>
+      <p>Check your connection and try again.</p></ErrorState></>; break;
     case "ok": content = <>
-      <h1>{state.board.name}</h1>
-      <p className="muted">Published by {state.board.workspaceName}</p>
+      <div className="public-title">
+        <h1>{state.board.name}</h1>
+        <p className="public-meta"><span className="chip-off public-readonly">Read only</span><span className="muted">Published by {state.board.workspaceName}</span>
+          <span className="muted">{issueCount(state.board.issues.length)}</span></p>
+      </div>
       {state.board.issues.length === 0 ? <p>No issues are shared on this board.</p> :
         state.board.layout === "board" ? <Columns board={state.board} /> : <List board={state.board} />}
     </>;
   }
-  return <main className="public-page" id="main-content">{content}{state.kind === "ok" && <p className="muted public-foot">Shared read-only with Schoty.</p>}
-    {/* Whose page this is, for a reader without the board: at the foot, where the board says it, so the heading stays in place. */}
-    {state.kind !== "ok" && state.kind !== "loading" && <p className="public-foot"><span className="brand"><span className="mark" aria-hidden="true">S</span>Schoty</span></p>}</main>;
+  // The brand top left, as on any site (Jakob's law); it is not a link, since a visitor has nowhere in the app to go.
+  return <><header className="public-head"><span className="brand"><span className="mark" aria-hidden="true">S</span>Schoty</span></header>
+    <main className="public-page" id="main-content">{content}{state.kind === "ok" && <p className="muted public-foot">Shared read-only with Schoty.</p>}</main></>;
 }
 
 const label: Record<string, string> = { key: "Key", status: "Status", priority: "Priority", labels: "Labels", startDate: "Start", dueDate: "Due", assignees: "Assignees" };
@@ -79,7 +93,7 @@ const label: Record<string, string> = { key: "Key", status: "Status", priority: 
 function day(value: string | undefined) {
   if (!value) return "";
   const { short, full } = shortDate(value);
-  return <time dateTime={value} title={full}>{short}</time>;
+  return <time dateTime={value} {...tip(full)}>{short}</time>;
 }
 
 /** What an issue shows for a field; nothing for one that is not set. */

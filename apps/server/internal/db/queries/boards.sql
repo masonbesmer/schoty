@@ -14,8 +14,8 @@ SELECT * FROM board_columns WHERE workspace_id=$1 AND view_id=$2 ORDER BY positi
 SELECT * FROM board_columns WHERE workspace_id=$1 AND view_id=$2 AND id=$3;
 
 -- name: SaveBoardColumn :exec
-INSERT INTO board_columns (workspace_id,view_id,id,name,position) VALUES ($1,$2,$3,$4,$5)
-ON CONFLICT (workspace_id,id) DO UPDATE SET name=excluded.name, position=excluded.position;
+INSERT INTO board_columns (workspace_id,view_id,id,name,position,wip_limit) VALUES ($1,$2,$3,$4,$5,sqlc.narg(wip_limit)::integer)
+ON CONFLICT (workspace_id,id) DO UPDATE SET name=excluded.name, position=excluded.position, wip_limit=excluded.wip_limit;
 
 -- name: DeleteBoardColumns :exec
 DELETE FROM board_columns WHERE workspace_id=$1 AND view_id=$2 AND NOT (id=ANY(sqlc.arg(keep)::uuid[]));

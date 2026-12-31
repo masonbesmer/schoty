@@ -6,8 +6,9 @@ import { Dialog, DialogActions } from "./Dialog.tsx";
 import { cardFieldsOf, rowColumns, type Column } from "./display.ts";
 import { CardFieldChoices, ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { api, data, message, versionTag } from "./api.ts";
+import { announce } from "./announce.tsx";
 import { focusAfter, nextRow } from "./focus.ts";
-import { Alert, Form, FormError, useAction, val } from "./forms.tsx";
+import { Alert, CountInput, Form, FormError, useAction, val } from "./forms.tsx";
 import { may } from "./may.ts";
 import { isWorkspaceAdmin, projectOfView, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { fieldGone, groupableFields, projectFields } from "./grouping.ts";
@@ -15,11 +16,13 @@ import { FilterBar, useViewProjects } from "./FilterBar.tsx";
 import { joinFilter, savedFilter, splitFilter, withFilter } from "./filters.ts";
 import { tip } from "./tooltip.ts";
 import { TableScroll } from "./Table.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Mapping = components["schemas"]["BoardColumnMapping"];
 type Background = components["schemas"]["ViewBackground"];
-type Draft = { id?: string | undefined; key: string; name: string };
+/** A column as edited: `limit` is its work-in-progress limit (ADR 0209), none when undefined. */
+type Draft = { id?: string | undefined; key: string; name: string; limit?: number | undefined };
 const slot = (m: Pick<Mapping, "projectId" | "type" | "status">) => `${m.projectId}|${m.type}|${m.status}`;
 
 /** Edits a board's columns and the column of every readable project status. */
@@ -34,7 +37,9 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
   const key = useKey();
   const refresh = useRefresh();
   const action = useAction();
-  const [columns, setColumns] = useState<Draft[]>(board.columns.map((column) => ({ id: column.id, key: column.id, name: column.name })));
+  const [columns, setColumns] = useState<Draft[]>(board.columns.map((column) => ({ id: column.id, key: column.id, name: column.name, limit: column.wipLimit })));
+  const limitHint = useId();
+  const edit = (key: string, change: Partial<Draft>) => { setColumns((now) => now.map((item) => item.key === key ? { ...item, ...change } : item)); };
   const [placement, setPlacement] = useState(() => {
     const result = new Map<string, { column: string; isDefault: boolean }>();
     for (const column of board.columns) for (const m of column.mappings) result.set(slot(m), { column: column.id, isDefault: m.default });
@@ -70,6 +75,7 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
     void action.run(async () => {
         const body = columns.map((column) => ({
           ...(column.id && (!over || over.columns.some((item) => item.id === column.id)) && { id: column.id }), name: column.name.trim(),
+          ...(column.limit !== undefined && { wipLimit: column.limit }),
           mappings: [...placement].filter(([, value]) => value.column === column.key).map(([target, value]) => {
             const [projectId = "", type = "", status = ""] = target.split("|");
             return { projectId, type, status, default: value.isDefault };
@@ -92,15 +98,26 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
       <legend className="visually-hidden">Columns</legend>
       <ol className="records column-rows">{columns.map((column, at) => <li key={column.key} className="inline-form">
         <label className="field"><span>Column {at + 1}</span><input id={`column-${column.key}`} name={`column-${column.key}`} value={column.name} required maxLength={100}
-          onChange={(event) => { setColumns(columns.map((item) => item.key === column.key ? { ...item, name: event.target.value } : item)); }} /></label>
+          onChange={(event) => { edit(column.key, { name: event.target.value }); }} /></label>
+        {/* How many cards the column should hold at most; typed as people write numbers, empty for none (Postel's law). */}
+        <label className="field column-limit"><span>Limit<span className="visually-hidden"> for {column.name || "the column without a name"}</span></span>
+          <CountInput name={`limit-${column.key}`} value={column.limit} min={1} max={999} placeholder="None" aria-describedby={limitHint}
+            onCount={(limit) => { edit(column.key, { limit }); }} onClear={() => { edit(column.key, { limit: undefined }); }} /></label>
         <button type="button" className="quiet" disabled={at === 0} aria-label={`Move ${column.name} up`} {...tip("Earlier on the board (further left)")} onClick={() => { move(at, -1); }}>↑</button>
         <button type="button" className="quiet" disabled={at === columns.length - 1} aria-label={`Move ${column.name} down`} {...tip("Later on the board (further right)")} onClick={() => { move(at, 1); }}>↓</button>
         <button type="button" className="quiet danger" onClick={(event) => {
           const next = nextRow(event.currentTarget, "li", "input");
           setColumns(columns.filter((item) => item.key !== column.key));
           focusAfter(next, "add-column");
+          // Nothing is saved yet, and a slip is put right with Undo, which puts the column back where it was (Tesler's law, Flow).
+          announce(`Removed the column ${column.name || "without a name"}. Save columns to keep it so.`, { undo: () => {
+            setColumns((now) => now.some((item) => item.key === column.key) ? now : [...now.slice(0, at), column, ...now.slice(at)]);
+            requestAnimationFrame(() => { document.getElementById(`column-${column.key}`)?.focus(); });
+          } });
         }}>Remove<span className="visually-hidden"> {column.name}</span></button>
       </li>)}</ol>
+      <p id={limitHint} className="hint">A limit is how many cards a column should hold at most, from 1 to 999; leave it empty for none.
+        A column at its limit still takes cards, and its head says when it is over.</p>
       <button type="button" className="secondary" id="add-column" onClick={() => {
         const id = crypto.randomUUID();
         setColumns([...columns, { key: id, name: "New column" }]);
@@ -108,12 +125,9 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
         requestAnimationFrame(() => { const field = document.getElementById(`column-${id}`); if (field instanceof HTMLInputElement) { field.focus(); field.select(); } });
       }}>Add column</button>
       <h3>Statuses</h3>
-      <label className="field"><span>Show statuses from</span>
-        <select value="" onChange={(event) => { if (event.target.value) setIncluded([...included, event.target.value]); }}>
-          <option value="">Add a project…</option>
-          {projects.filter((p) => !included.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </label>
+      {/* Projects can be many: searchable (choice overload). */}
+      <SearchSelect label="Show statuses from" value="" placeholder="Add a project…" onChange={(value) => { if (value) setIncluded([...included, value]); }}
+        options={projects.filter((p) => !included.includes(p.id)).map((p) => ({ value: p.id, label: p.name }))} />
       {included.map((project, at) => {
         const name = projects.find((p) => p.id === project)?.name ?? "Project";
         return <TableScroll key={project} label={`Statuses of ${name}`}><table className="issues">
@@ -124,11 +138,9 @@ function ColumnsForm({ view, board, onLoad, onClose }: { view: SavedView; board:
             const current = placement.get(target);
             return <tr key={target}>
               <td>{t.type.settings.name} · {status.name}</td>
-              <td><select aria-label={`Column for ${name} ${t.type.settings.name} ${status.name}`} value={current?.column ?? ""}
-                onChange={(event) => { place(target, event.target.value); }}>
-                <option value="">Not on this board</option>
-                {columns.map((column) => <option key={column.key} value={column.key}>{column.name}</option>)}
-              </select></td>
+              <td><SearchSelect aria-label={`Column for ${name} ${t.type.settings.name} ${status.name}`} value={current?.column ?? ""}
+                onChange={(value) => { place(target, value); }}
+                options={[{ value: "", label: "Not on this board" }, ...columns.map((column) => ({ value: column.key, label: column.name || "Column without a name" }))]} /></td>
               <td><label className="check-target"><input type="checkbox" aria-label={`Default for ${name} ${t.type.settings.name} in its column`} disabled={!current}
                 checked={current?.isDefault ?? false} onChange={(event) => {
                   const next = new Map(placement);
@@ -223,6 +235,7 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
   if (grouping === "field" && !groupField && fields[0]) setGroupField(fields[0].id);
   const hiddenField = view.display.groupFieldId !== undefined && !fields.some((field) => field.id === view.display.groupFieldId) ? view.display.groupFieldId : undefined;
   const [scope, setScope] = useState(view.scope);
+  const [scopeProject, setScopeProject] = useState(projectOfView(view) ?? "");
   // Only the scopes this person may share with, as in Save as view (P09-007), and the one the view already has.
   const shareable = projects.filter((project) => may(project).configure || (view.scope === "project" && project.id === view.scopeId));
   const everyone = isWorkspaceAdmin(role) || view.scope === "workspace";
@@ -284,9 +297,8 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
       </select></label>
       {(shareable.length === 0 || !everyone) && <p className="hint">{shareable.length === 0 ? "Only managers of a project can share a view with everyone in it" : "You can share it with the projects you manage"}; workspace owners and admins can share one with the whole workspace.</p>}
       {/* A personal or workspace view whose filter names one project starts on that project (A06-4). */}
-      {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={projectOfView(view)}>
-        {shareable.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-      </select></label>}
+      {scope === "project" && <SearchSelect label="Project" name="scopeId" value={scopeProject || shareable[0]?.id || ""} onChange={setScopeProject}
+        options={shareable.map((project) => ({ value: project.id, label: project.name }))} />}
       {view.query && <fieldset className="filter-editor"><legend>Issues shown</legend>
         <FilterBar chips={chips} onChange={setChips} base={joinFilter(rest, [])} saved={joinFilter(rest, [])} projects={filterProjects} />
         {savedFilter(joinFilter(rest, [])).other.length > 0 && <p className="hint">A rule without a × can’t be changed here. Saving keeps it.</p>}
@@ -294,12 +306,9 @@ function ViewForm({ view, onImage, onLoad, onClose }: { view: SavedView; onImage
       <label className="field"><span>Show as</span><select value={layout} onChange={(event) => { setLayout(event.target.value as SavedView["display"]["layout"]); }}>
         <option value="board">Board</option><option value="list">List</option>
       </select></label>
-      {layout === "board" && <label className="field"><span>Board background</span>
-        <select value={background ?? ""} onChange={(event) => { setBackground(backgrounds.find((item) => item === event.target.value)); }}>
-          <option value="">Default</option>
-          {backgrounds.map((item) => <option key={item} value={item}>{item.charAt(0).toUpperCase() + item.slice(1)}</option>)}
-        </select>
-      </label>}
+      {/* Eleven choices: a searchable list, plain colours and gradients apart (choice overload, chunking). */}
+      {layout === "board" && <SearchSelect label="Board background" value={background ?? ""} onChange={(value) => { setBackground(backgrounds.find((item) => item === value)); }}
+        options={[{ value: "", label: "Default" }, ...backgrounds.map((item, at) => ({ value: item, label: item.charAt(0).toUpperCase() + item.slice(1), group: at < 6 ? "Colours" : "Gradients" }))]} />}
       {layout === "board" && <BackgroundImage view={view} onChanged={(next) => { onImage(next); if (next.display.backgroundImage) setBackground(undefined); }} />}
       {layout === "board" && <CardFieldChoices fields={cardFields} onChange={setCardFields} />}
       {layout === "list" && <>

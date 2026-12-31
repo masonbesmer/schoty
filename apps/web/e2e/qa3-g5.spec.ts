@@ -37,7 +37,7 @@ test("A15-19, A08-3: focus stays on the file field and Preview; the same file pr
   const file = region.getByLabel("CSV file");
   await file.focus();
   await file.setInputFiles({ name: "same.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
-  await expect(region.getByLabel("Import column Title as")).toHaveValue("title");
+  await expect(region.getByRole("combobox", { name: "Import column Title as" })).toHaveAttribute("data-value", "title");
   await expect(file).toBeFocused();
   const preview = region.getByRole("button", { name: "Preview" });
   await preview.focus();
@@ -62,6 +62,7 @@ test("A08-4: one open issue reads singular in the Release dialog", async ({ page
   const milestone = await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects/${project}/milestones`, { name: `Autumn ${run}` }, 201);
   await call(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Open ${run}`, milestoneId: milestone.id }, 201);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Milestones", exact: true }).click();
   const item = page.getByRole("region", { name: "Milestones" }).getByRole("listitem", { name: `Autumn ${run}` });
   await item.getByRole("button", { name: "Release…" }).click();
   const dialog = page.getByRole("dialog", { name: `Release Autumn ${run}` });
@@ -71,8 +72,8 @@ test("A08-4: one open issue reads singular in the Release dialog", async ({ page
 test("A17-3: an administrator's new label goes to the workspace by default", async ({ page }) => {
   await page.goto(`/?workspace=${workspace}&page=labels`);
   const scope = page.getByRole("region", { name: "Labels" }).getByRole("combobox", { name: "In", exact: true });
-  await expect(scope).toHaveValue("");
-  await expect(scope.locator("option:checked")).toHaveText("Workspace (every project)");
+  await expect(scope).toHaveAttribute("data-value", "");
+  await expect(scope).toHaveText("Workspace (every project)");
   await expect(page.getByText("A workspace label is offered in every project")).toBeVisible();
 });
 

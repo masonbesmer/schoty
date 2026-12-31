@@ -9,6 +9,10 @@ import { useRefresh, useScope, type Issue } from "./issues.ts";
 import { assistProvidersRead } from "./issueReads.ts";
 import { useLate } from "./late.tsx";
 import { useMay } from "./may.ts";
+import { Button } from "./ux/Button.tsx";
+import { Section } from "./ux/Layout.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
+import { recentIds } from "./ux/remember.ts";
 
 type Field = components["schemas"]["AssistField"];
 type Usage = components["schemas"]["AssistUsage"];
@@ -26,14 +30,14 @@ export function Assist({ issue }: { issue: Issue }) {
   const late = useLate("AI assist", providers, usable.length === 0);
   if (late) return late;
   if (usable.length === 0) return null;
-  return <section aria-labelledby="assist-title">
-    <h3 aria-level={2} id="assist-title">AI assist</h3>
-    <div className="actions">
+  // A titled section like the others in the column, its two actions at the end of its head (Laws of UX: similarity, proximity).
+  return <Section level={2} title="AI assist" className="assist" description="A summary or sub-issues suggested from the fields you choose to send."
+    actions={<>
       <button type="button" className="secondary" onClick={() => { setMode("summary"); }}>Summarize</button>
       {edit && <button type="button" className="secondary" onClick={() => { setMode("subtasks"); }}>Suggest sub-issues</button>}
-    </div>
+    </>}>
     {mode && <AssistDialog issue={issue} mode={mode} providers={usable} onClose={() => { setMode(undefined); }} />}
-  </section>;
+  </Section>;
 }
 
 /** The fields ticked at first: the title, else all that the provider may receive. */
@@ -47,12 +51,11 @@ function AssistDialog({ issue, mode, providers, onClose }: {
   const refresh = useRefresh();
   const action = useAction();
   const create = useAction();
-  const [providerId, setProviderId] = useState(providers[0]?.id ?? "");
-  const [fields, setFields] = useState<Field[]>(() => startWith(providers[0]));
+  // The provider used last on this device, else the first (Parkinson's law: prefilled).
+  const [providerId, setProviderId] = useState(() => recentIds(`recent:assist-provider:${workspace}`).find((id) => providers.some((p) => p.id === id)) ?? providers[0]?.id ?? "");
+  const [fields, setFields] = useState<Field[]>(() => startWith(providers.find((p) => p.id === providerId) ?? providers[0]));
   const [result, setResult] = useState<{ summary?: string; subtasks?: string[]; usage: Usage }>();
   const [created, setCreated] = useState<Record<string, string>>({});
-  // The button keeps the width of its own words while it says "Asking…", so Cancel stays where it is.
-  const [submitWidth, setSubmitWidth] = useState<number>();
   // A small window shows only part of the dialog: the answer comes into view above the buttons, which stay at its foot.
   const answer = useRef<HTMLDivElement>(null);
   useEffect(() => { if (result) answer.current?.scrollIntoView({ block: "nearest" }); }, [result]);
@@ -61,9 +64,8 @@ function AssistDialog({ issue, mode, providers, onClose }: {
   const chosen = fields.filter((f) => provider?.allowedFields.includes(f));
   const path = { workspace, issue: issue.id };
 
-  return <Dialog title={mode === "summary" ? "Summarize issue" : "Suggest sub-issues"} onClose={onClose}>
-    <Form action={action} submit={(_, form) => {
-      setSubmitWidth(form.querySelector("button[type=submit]")?.getBoundingClientRect().width);
+  return <Dialog title={mode === "summary" ? "Summarize issue" : "Suggest sub-issues"} context={`${issue.key} ${issue.title}`} onClose={onClose}>
+    <Form action={action} submit={() => {
       // An earlier answer stays until the new one replaces it, so the dialog does not shrink and grow under the pointer.
       void action.run(async () => {
         const body = { providerId, fields: chosen };
@@ -72,15 +74,15 @@ function AssistDialog({ issue, mode, providers, onClose }: {
           : data(await api.POST("/workspaces/{workspace}/issues/{issue}/ai/subtasks", { params: { path }, body })));
       });
     }}>
+      {/* The providers are the workspace's, as many as it set up: searchable, the last one used first (choice overload). */}
       <label className="field"><span>Provider</span>
-        <select value={providerId} data-autofocus onChange={(event) => {
-          const next = providers.find((p) => p.id === event.target.value);
-          setProviderId(event.target.value);
-          // What was ticked stays, unless this provider may receive none of it (P23-012).
-          if (!fields.some((field) => next?.allowedFields.includes(field))) setFields(startWith(next));
-        }}>
-          {providers.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.model})</option>)}
-        </select>
+        <SearchSelect value={providerId} recentKey={`recent:assist-provider:${workspace}`} options={providers.map((p) => ({ value: p.id, label: p.name, hint: p.model }))}
+          onChange={(value) => {
+            const next = providers.find((p) => p.id === value);
+            setProviderId(value);
+            // What was ticked stays, unless this provider may receive none of it (P23-012).
+            if (!fields.some((field) => next?.allowedFields.includes(field))) setFields(startWith(next));
+          }} />
       </label>
       <fieldset className="checks" aria-describedby="assist-fields-note">
         <legend>Fields to send</legend>
@@ -109,8 +111,9 @@ function AssistDialog({ issue, mode, providers, onClose }: {
         <Alert>{create.error}</Alert>
         <p className="muted">Generated by a model; check it before relying on it. {usageText(result.usage)}</p>
       </div>}
-      <DialogActions cancel={result ? "Done" : "Cancel"}><button type="submit" aria-busy={action.busy || undefined} style={action.busy ? { minInlineSize: submitWidth } : undefined} disabled={chosen.length === 0} aria-describedby={chosen.length === 0 ? "assist-none" : undefined}>
-        {action.busy ? "Asking…" : mode === "summary" ? "Summarize" : "Suggest sub-issues"}</button></DialogActions>
+      {/* Busy, it says "Asking…" at once in the width of its own words, so Cancel stays where it is (Doherty). */}
+      <DialogActions cancel={result ? "Done" : "Cancel"}><Button type="submit" busy={action.busy} busyLabel="Asking…" disabled={chosen.length === 0} aria-describedby={chosen.length === 0 ? "assist-none" : undefined}>
+        {mode === "summary" ? "Summarize" : "Suggest sub-issues"}</Button></DialogActions>
     </Form>
   </Dialog>;
 }

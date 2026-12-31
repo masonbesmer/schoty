@@ -117,6 +117,35 @@ func (q *Queries) CountApplicableLabels(ctx context.Context, arg CountApplicable
 	return count, err
 }
 
+const countTrashedIssues = `-- name: CountTrashedIssues :one
+SELECT count(*) FROM issues i
+WHERE i.workspace_id = $1 AND i.project_id = ANY($2::uuid[]) AND i.deleted_at IS NOT NULL
+  AND ($3::uuid IS NULL OR schoty_issue_matches_custom(i.workspace_id,i.id,i.project_id,i.type_key,
+    $3::uuid,$4::text,$5::jsonb))
+`
+
+type CountTrashedIssuesParams struct {
+	WorkspaceID    uuid.UUID
+	ProjectIds     []uuid.UUID
+	FilterField    *uuid.UUID
+	FilterOperator string
+	FilterValue    []byte
+}
+
+// What ListIssues pages through in the trash, in all pages (ADR 0210).
+func (q *Queries) CountTrashedIssues(ctx context.Context, arg CountTrashedIssuesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countTrashedIssues,
+		arg.WorkspaceID,
+		arg.ProjectIds,
+		arg.FilterField,
+		arg.FilterOperator,
+		arg.FilterValue,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createIssue = `-- name: CreateIssue :one
 INSERT INTO issues (workspace_id, project_id, number, title, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, milestone_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING workspace_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done

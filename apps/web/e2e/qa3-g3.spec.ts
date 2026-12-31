@@ -62,8 +62,9 @@ test("A05-20: a 40-line description scrolls inside New issue and a real click on
       const x = box.x + box.width / 2;
       const y = box.y + box.height / 2;
       // Nothing lies over the button: the element under its centre is the button.
-      const hit = await page.evaluate(([left, top]) => document.elementFromPoint(left ?? 0, top ?? 0)?.closest("button")?.textContent, [x, y]);
-      expect(hit, `${String(size.width)}×${String(size.height)}`).toBe("Create issue");
+      // (Compared as elements: the button also holds its busy label, "Creating…", laid in the same cell.)
+      const hit = await create.evaluate((button, [left, top]) => document.elementFromPoint(left ?? 0, top ?? 0)?.closest("button") === button, [x, y]);
+      expect(hit, `${String(size.width)}×${String(size.height)}`).toBe(true);
       const created = page.waitForResponse((response) => response.request().method() === "POST" && /\/issues$/u.test(response.url()));
       await page.mouse.click(x, y);
       expect((await created).status()).toBe(201);

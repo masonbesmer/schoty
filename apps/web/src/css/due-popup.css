@@ -1,0 +1,9 @@
+/* The date card's quick picks (Laws of UX: Hick, Parkinson, Fitts): the days most often wanted, one press each, under the
+   typed date. Separate targets --gap-inline apart, each a full --target. */
+.due-quick { display: flex; flex-wrap: wrap; gap: var(--gap-inline); margin-block-start: var(--space-3); }
+.due-popup .due-quick button { min-block-size: var(--target); padding-inline: var(--space-3); font-size: var(--text-sm); font-weight: 400; }
+.due-popup .due-quick button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent); }
+.due-popup .due-quick button[aria-disabled="true"] { color: var(--faint); text-decoration: line-through; }
+.due-popup .due-label .due-input::placeholder { color: var(--faint); }
+/* Fitts: the month arrows are separate targets, --gap-inline apart (they were 4px). */
+.due-popup .due-arrows { gap: var(--gap-inline); }

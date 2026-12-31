@@ -11,9 +11,10 @@ import { Alert } from "./forms.tsx";
 export function Conflict({ what, busy = false, onOverwrite, onLoad }: { what: string; busy?: boolean; onOverwrite: () => void; onLoad: () => void }) {
   return <div className="notice warning" role="alert">
     <p>{what} changed since you started editing, in another tab or by someone else. Your edits are still here and not saved.</p>
+    {/* Discard first, saving over last at the end edge: the order of every dialog footer and of the issue view's notice (Jakob). */}
     <div className="actions">
-      <button type="button" className="secondary" disabled={busy} onClick={onOverwrite}>Save my edits over the newer version</button>
       <button type="button" className="secondary" disabled={busy} onClick={onLoad}>Discard my edits and load it</button>
+      <button type="button" className="secondary" disabled={busy} onClick={onOverwrite}>Save my edits over the newer version</button>
     </div>
   </div>;
 }

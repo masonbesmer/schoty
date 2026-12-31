@@ -193,6 +193,70 @@ export function repeatsCall(a: Approval): boolean {
   return a.kind === "permission" && (a.summary === start || a.summary.startsWith(`${start}: {`));
 }
 
+/**
+ * Whether a run waits for a person (Zeigarnik): a start approval, or a decision or answer during a stage. Its row says
+ * "Waiting for you" and comes first in its group.
+ */
+export const waitsForPerson = (run: Pick<AgentRun, "state">): boolean => run.state === "queued" || run.state === "waiting_approval";
+
+/** The choice a picker starts on (Parkinson's law): the newest one used here that is still offered, else the first offered, else none. */
+export const prefilled = (recent: readonly string[], offered: readonly { id: string }[]): string =>
+  recent.find((id) => offered.some((item) => item.id === id)) ?? offered[0]?.id ?? "";
+
+/** Runs that wait for a person first, the rest in the order given (newest first, as listed). */
+export const waitingFirst = <T extends Pick<AgentRun, "state">>(runs: readonly T[]): T[] =>
+  [...runs.filter(waitsForPerson), ...runs.filter((run) => !waitsForPerson(run))];
+
+/** Whether a run is at work, so its time goes on and its state should show a heartbeat (Doherty threshold). */
+export const isWorking = (state: AgentRun["state"]): boolean => state === "leased" || state === "running" || state === "cancel_requested";
+
+/** The run states by what they ask of the reader, for the State filter's groups (chunking): the same three groups as the list. */
+export const stateGroups: { label: string; states: AgentRun["state"][] }[] = [
+  { label: "Needs you", states: ["queued", "waiting_approval", "failed", "unknown"] },
+  { label: "In progress", states: ["ready", "leased", "running", "cancel_requested"] },
+  { label: "Finished", states: ["succeeded", "canceled"] },
+];
+
+/** Stages done of all, and the one at work (or the first not started): the run's progress (goal-gradient effect). */
+export function stageProgress(stages: readonly Pick<NonNullable<AgentRun["stages"]>[number], "id" | "state">[]): { done: number; total: number; current: string | undefined } {
+  const done = stages.filter((stage) => stage.state === "succeeded").length;
+  const current = stages.find((stage) => stage.state === "running") ?? stages.find((stage) => stage.state === "failed") ?? stages.find((stage) => stage.state === "pending");
+  return { done, total: stages.length, current: current?.id };
+}
+
+/** What a pending request asks of the reader, as the verb phrase that heads its row on My work (working memory: why it is there). */
+export const askLabel: Record<Approval["kind"], string> = {
+  start: "Approve the start of a run", stage: "Approve the next stage", merge: "Approve a merge", custom: "Decide on an agent’s request",
+  question: "Answer an agent’s question", plan: "Approve an agent’s plan", permission: "Allow a tool call outside the plan",
+};
+
+/** A run's updates in runs from one stage each, in their order (chunking): a stage that reports again later starts a new run. */
+export function eventGroups<T extends { stageId?: string | undefined }>(events: readonly T[]): { stage: string | undefined; items: T[] }[] {
+  const groups: { stage: string | undefined; items: T[] }[] = [];
+  for (const event of events) {
+    const last = groups.at(-1);
+    if (last && last.stage === event.stageId) last.items.push(event);
+    else groups.push({ stage: event.stageId, items: [event] });
+  }
+  return groups;
+}
+
+/**
+ * What deciding a request does, in plain words, for both answers (cognitive bias: the consequence of each is stated, and
+ * saying no is as plain as saying yes). `yes` and `no` complete "Approve: …" and "Reject: …" with the button's own verb.
+ */
+export function decisionEffect(a: Pick<Approval, "kind">): { yes: string; no: string } {
+  switch (a.kind) {
+    case "start": return { yes: "the run starts and its usage counts against the agent’s budget.", no: "the run ends before it starts; nothing is spent." };
+    case "stage": return { yes: "the stage starts.", no: "the run stops here; the work of earlier stages stays." };
+    case "merge": return { yes: "the agent merges its work.", no: "nothing is merged; the run stops." };
+    case "custom": return { yes: "the agent goes on as it asked.", no: "the run stops." };
+    case "plan": return { yes: "the next stages carry out this plan and use the tools below without asking.", no: "the run stops; nothing of the plan is done." };
+    case "permission": return { yes: "this one call runs, once.", no: "only this call is refused; the stage goes on." };
+    case "question": return { yes: "the agent gets your answer and goes on.", no: "the run stops." };
+  }
+}
+
 /** Agents report links; only https ones become links (ADR 0046). */
 export function isHttps(url: string | undefined): url is string {
   try { return url !== undefined && new URL(url).protocol === "https:"; } catch { return false; }

@@ -16,16 +16,22 @@ import { href, useRoute, follow } from "./route.ts";
 import { PageLoading, SkeletonBoard, SkeletonRows } from "./loading.tsx";
 import { useNamesSettled } from "./IssueTable.tsx";
 import { useTitle } from "./title.ts";
-import { cut } from "./tooltip.ts";
+import { cut, tip } from "./tooltip.ts";
+import { SkeletonList } from "./ux/Skeleton.tsx";
+import { Bar } from "./ux/Progress.tsx";
 
 /** An epic's progress at the right of its row and of its own page: a percentage, a bar and done/total sub-issues. */
 function EpicMeasure({ issue }: { issue: Issue }) {
   const { done = 0, total = 0 } = issue.childCounts ?? {};
   if (total === 0) return <span className="epic-progress-none">No sub-issues</span>;
   const percent = Math.round(done / total * 100);
-  return <div className="epic-measure" title={`${String(done)} of ${String(total)} sub-issues done`}>
-    <span className="epic-percent">{percent}%</span>
-    <span className="epic-progress"><span className="epic-bar" aria-hidden="true"><span style={{ inlineSize: `${String(percent)}%` }} /></span>{`${String(done)}/${String(total)}`}</span>
+  // A bar with its values for assistive tech, and the count in words beside it (goal-gradient effect); all done reads as done.
+  const words = done === total ? `All ${String(total)} sub-issues done` : `${String(done)} of ${String(total)} sub-issues done`;
+  return <div className={done === total ? "epic-measure complete" : "epic-measure"} {...tip(words)}>
+    <span className="epic-percent" aria-hidden="true">{percent}%</span>
+    {/* The shared bar drawing (ux/Progress.tsx `Bar`, law of similarity), with the epic's own count beside it. */}
+    <span className="epic-progress"><Bar label={`Sub-issues of ${issue.key}`} max={total} now={done} valueText={words} complete={done === total}
+      parts={[{ share: done / total * 100 }]} />{`${String(done)}/${String(total)}`}</span>
   </div>;
 }
 
@@ -96,11 +102,11 @@ export function Epics({ project }: { project: Project }) {
   return <>
     <section aria-labelledby="tab-epics" className="plan-page epics-page" data-list="table">
       <ProjectHeader project={project} current="epics"
-        actions={canCreate && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New epic</button>} />
+        actions={canCreate && <button type="button" className="primary head-primary" onClick={() => { setCreating(true); }}>New epic</button>} />
       {project.archivedAt && <ReadOnlyNote project={project} />}
       <h2 className="visually-hidden">Epics</h2>
       {failed[0] ? <LoadFailed what="The epics" error={failed[0].error} busy={failed.some((query) => query.isFetching)} onRetry={() => Promise.all(failed.map((query) => query.refetch()))} />
-        : (!epics.data || !types) && <PageLoading>Loading epics…</PageLoading>}
+        : (!epics.data || !types) && <SkeletonList label="Loading epics…" rows={5} tall />}
       {epics.data && types && epics.data.length === 0 && <EmptyState icon="epics" title="No epics yet."
         action={canCreate && <button type="button" className="secondary" onClick={() => { setCreating(true); }}>Create the first epic</button>}>
         An epic gathers the issues behind one larger piece of work and shows how far along it is.
@@ -171,7 +177,7 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
   // The rows are the header's siblings, as on the Issues page, so they share its column and bordered groups (lists.css).
   return <section aria-labelledby={item ? "epic-key epic-title" : "tab-epics"} className="plan-page epics-page" data-list="table">
     <ProjectHeader project={project} current="epics"
-      actions={canCreate && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New sub-issue</button>} />
+      actions={canCreate && <button type="button" className="primary head-primary" onClick={() => { setCreating(true); }}>New sub-issue</button>} />
     {project.archivedAt && <ReadOnlyNote project={project} />}
     <p className="epic-back"><a href={href(list)} onClick={(event) => { follow(event, list); }}><NavIcon name="expand" />All epics</a></p>
     {epic.error && !epic.data && <LoadFailed what="This epic" error={epic.error} busy={epic.isFetching} onRetry={() => epic.refetch()} />}

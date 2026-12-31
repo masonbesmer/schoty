@@ -2,8 +2,8 @@ import { CreateWorkspace } from "./Workspaces.tsx";
 import { ProjectsHome } from "./ProjectsHome.tsx";
 import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, queryOptions, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { memo, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { flushSync } from "react-dom";
+import { memo, Suspense, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { AuthFrame, type Me } from "./Auth.tsx";
 import { leaveSession } from "./session.ts";
 import { hasUnsaved, unsentTexts } from "./unsaved.ts";
@@ -12,7 +12,6 @@ import { ask } from "./confirm.tsx";
 import { Board } from "./Board.tsx";
 import { EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
-import { Announcer } from "./announce.tsx";
 import { ProjectIssues } from "./IssueList.tsx";
 import { ProjectMenu, ViewHead } from "./ProjectHeader.tsx";
 import { Labels, WorkspaceIssues } from "./WorkspaceIssues.tsx";
@@ -23,12 +22,22 @@ import { Approvals } from "./AgentRuns.tsx";
 import { useApprovalCount } from "./agents.ts";
 import { Home, Inbox, useUnread } from "./Personal.tsx";
 import { ViewList } from "./ViewList.tsx";
-import { commandsKey, SearchBox, SearchResults } from "./Search.tsx";
+import { commandsKey, focusSearchField, SearchBox, SearchResults } from "./Search.tsx";
 import { ExportCsv } from "./CsvImport.tsx";
 import { RealtimeProvider, StreamIndicator, trackFetchStarts, useStreamStatus } from "./realtime.tsx";
 import { CommandPalette, usePaletteShortcut } from "./CommandPalette.tsx";
+import { Announcer } from "./announce.tsx";
 import { CreateIssue, useNewIssueAhead } from "./CreateIssue.tsx";
-import { ariaKeys, ShortcutList, useShortcuts, type ShortcutAction } from "./shortcuts.tsx";
+import { ariaKeys, ShortcutList, showShortcutList, tipKeys, useShortcutListRequest, useShortcuts, type ShortcutAction } from "./shortcuts.tsx";
+import { Breadcrumbs } from "./ux/Breadcrumbs.tsx";
+import { Marker } from "./ux/Marker.tsx";
+import { Notice as InlineNotice } from "./ux/Notice.tsx";
+import { Steps } from "./ux/Progress.tsx";
+import { ErrorState } from "./ux/Result.tsx";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
+import { InfoTip } from "./Tip.tsx";
+import { fill, recentIds, withRecent } from "./ux/remember.ts";
+import { FirstRun, firstRunSteps } from "./NoProjects.tsx";
 import { Resizer } from "./Resizer.tsx";
 import { DRAWER_QUERY } from "./drawer.ts";
 import { applyTheme, readPreference, usePreference, writePreference, type Theme } from "./prefs.ts";
@@ -36,7 +45,7 @@ import { APIError, api, check, data, pages, safeNext } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useProject, useScope, useViews, viewsQuery, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
-import { entry, href, isAhead, navigate, PageRoute, pageOf, uncovered, useAhead, useRoute, type Route, follow } from "./route.ts";
+import { entry, href, isAhead, navigate, PageRoute, pageOf, startsDay, uncovered, useAhead, useRoute, type Route, follow } from "./route.ts";
 import { useHeldRoute, useWarmIssues } from "./opening.ts";
 import { ISSUE_FRESH_MS } from "./issueReads.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
@@ -82,25 +91,74 @@ type Notice = components["schemas"]["UpgradeNotice"];
 
 type NavIconName = Parameters<typeof NavIcon>[0]["name"];
 
-/** A navigator row (ADR 0086): a 16px icon and a 14px label. A count is read as part of the link's name (NavCount). */
-function Link({ to, current, icon, label, children }: {
-  to: Route; current: boolean; icon: NavIconName; label: string; children?: ReactNode;
+/**
+ * A navigator row (ADR 0086): a 16px icon and a 14px label. A count is read as part of the link's name (NavCount). A row with a
+ * keyboard shortcut shows it in its tooltip (paradox of the active user). The code of a page that loads on first use is fetched
+ * when the pointer or focus comes to its row, so the click waits only for its data (Doherty threshold).
+ */
+function Link({ to, current, icon, label, keys, children }: {
+  to: Route; current: boolean; icon: NavIconName; label: string; keys?: string | undefined; children?: ReactNode;
 }) {
-  return <a className="nav-row" href={href(to)} aria-current={current ? "page" : undefined}
-    onClick={(event) => { follow(event, to); }}><NavIcon name={icon} /><span className="nav-label" data-cut={label}>{label}</span>{children}</a>;
+  const warm = () => { void codeOf(to)?.preload(); };
+  return <a className="nav-row" href={href(to)} aria-current={current ? "page" : undefined} {...(keys ? tip(label, keys) : {})}
+    onPointerEnter={warm} onFocus={warm} onClick={(event) => { follow(event, to); }}><NavIcon name={icon} /><span className="nav-label" data-cut={keys ? undefined : label}>{label}</span>{children}</a>;
+}
+
+/** A labelled group of navigator rows (Miller's law, chunking): a small caption, then at most seven rows. */
+function NavGroup({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  return <div role="group" aria-labelledby={id} className="nav-group"><div id={id} className="nav-group-label">{label}</div>{children}</div>;
+}
+
+/** Pages under More are rarely used: they are folded (Hick's law, Pareto principle), except while one of them is on screen. */
+const morePages = new Set<Route["page"]>(["dashboards", "labels"]);
+
+/**
+ * The fold for the rarely used pages (Hick's law): closed until opened, then as the person left it on this device. It opens by
+ * itself when one of its pages is on screen, so the current page is always marked in the navigator (working memory).
+ */
+function NavMore({ here, children }: { here: boolean; children: ReactNode }) {
+  const [stored, setStored] = usePreference("nav-more", "closed");
+  const [was, setWas] = useState(false);
+  if (here !== was) {
+    setWas(here);
+    if (here && stored !== "open") setStored("open");
+  }
+  const open = stored === "open";
+  return <>
+    <button type="button" className="nav-row nav-more" aria-expanded={open} aria-controls="nav-more-rows" onClick={() => { setStored(open ? "closed" : "open"); }}>
+      <NavIcon name="expand" /><span className="nav-label">More<span className="visually-hidden"> pages</span></span></button>
+    {open && <div id="nav-more-rows" className="nav-more-rows">{children}</div>}
+  </>;
+}
+
+/**
+ * New issue, the shell's create button (Von Restorff effect): tinted, not filled, so the one filled button on screen stays the
+ * view's own primary; in the navigator's top corner, and at the top bar's end
+ * when the navigator is hidden (Fitts's law). An unsent draft is marked on it, and the button opens with it (Zeigarnik effect).
+ * Its name stays "New issue"; the mark is a picture of what the description says.
+ */
+function NewIssueButton({ className, draft, ahead, onClick }: { className: string; draft: boolean; ahead: () => void; onClick: () => void }) {
+  const described = useId();
+  return <button type="button" className={className} aria-keyshortcuts={ariaKeys("new-issue")} aria-describedby={draft ? described : undefined}
+    data-draft={draft || undefined} {...tip(draft ? "New issue: your draft is kept" : "New issue", tipKeys("new-issue"))} onPointerEnter={ahead} onFocus={ahead} onClick={onClick}>
+    <NavIcon name="plus" /><span className="new-issue-label">New issue</span>
+    {draft && <span className="new-issue-draft" aria-hidden="true"><Marker>Draft</Marker></span>}
+    {draft && <span id={described} hidden>Your unsent draft is kept and opens with it.</span>}
+  </button>;
 }
 
 /** A row's count pill (ADR 0168): seen as the number, read as "3 unread" after the label. An aria-label on the link would not match its text. */
 const NavCount = ({ count, more = false, what }: { count: number; more?: boolean; what: string }) => count > 0 && <>
   <span className="visually-hidden"> {count}{more && "+"} {what}</span><span className="nav-count" aria-hidden="true">{count}{more && "+"}</span></>;
 
-/** The workspace select in the top bar, shown when no navigator is (no workspace open, or two-step verification refused). */
+/**
+ * The workspace choice in the top bar, shown when no navigator is (no workspace open, or two-step verification refused): a
+ * searchable select, filtered past seven workspaces, the ones chosen lately first (choice overload, working memory).
+ */
 function WorkspaceSwitcher({ workspaces, current }: { workspaces: Workspace[]; current: Workspace | undefined }) {
   return <label className="switcher"><span>Workspace</span>
-    <select value={current?.id ?? ""} onChange={(event) => { navigate({ workspace: event.target.value }); }}>
-      {!current && <option value="" disabled>Choose a workspace</option>}
-      {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select>
+    <SearchSelect aria-label="Workspace" value={current?.id ?? ""} placeholder="Choose a workspace" recentKey="recent:workspace"
+      options={workspaces.map((item) => ({ value: item.id, label: item.name }))} onChange={(id) => { navigate({ workspace: id }); }} />
   </label>;
 }
 
@@ -123,7 +181,7 @@ function WorkspaceNotAvailable({ workspaces }: { workspaces: Workspace[] }) {
 function WorkspaceBadge({ workspaces, current }: { workspaces: Workspace[]; current: Workspace }) {
   const menu = useMenuButton();
   return <>
-    <button {...menu.props} className="workspace-badge" title={current.name}>
+    <button {...menu.props} className="workspace-badge" {...cut(current.name)}>
       <span className="workspace-tile" aria-hidden="true">{initials(current.name)}</span>
       <span className="workspace-name"><span className="visually-hidden">Workspace: </span>{current.name}</span><NavIcon name="expand" /></button>
     {menu.at && <Menu label="Workspaces" at={menu.at} trigger={menu.button} onClose={menu.close} className="workspace-menu">
@@ -160,6 +218,9 @@ function AccountMenu({ user, theme, setTheme, openPalette, signOut, busy, beside
       </div>
       {openPalette && <button type="button" role="menuitem" tabIndex={-1} aria-keyshortcuts="Control+K Meta+K" onClick={() => { menu.close(true); openPalette(); }}>
         Commands <kbd>{commandsKey}</kbd></button>}
+      {/* Where people look for help (Jakob's law, paradox of the active user): the full list of keys, also on "?". */}
+      {openPalette && <button type="button" role="menuitem" tabIndex={-1} aria-keyshortcuts="?" onClick={() => { menu.close(true); showShortcutList(); }}>
+        Keyboard shortcuts <kbd>?</kbd></button>}
       {user.isInstanceAdmin && <a role="menuitem" tabIndex={-1} href="/admin">Instance administration</a>}
       <button type="button" role="menuitem" tabIndex={-1} disabled={busy} onClick={() => { menu.close(false); signOut(); }}>Sign out</button>
     </Menu>}
@@ -216,17 +277,6 @@ function ProjectLink({ project, views }: { project: Project; views: SavedView[] 
   </div>;
 }
 
-/** The caret of the split New issue button: the other things a workspace admin can create here (New project). */
-function CreateMenu({ to }: { to: Route }) {
-  const menu = useMenuButton();
-  return <>
-    <button {...menu.props} className="new-issue-more" aria-label="More create actions" title="More create actions"><NavIcon name="expand" /></button>
-    {menu.at && <Menu label="More create actions" at={menu.at} trigger={menu.button} onClose={menu.close}>
-      <a role="menuitem" tabIndex={-1} href={href(to)} onClick={(event) => { event.preventDefault(); menu.close(true); navigate(to); }}>New project</a>
-    </Menu>}
-  </>;
-}
-
 /** The order projects are listed in, here and as the landing page's other projects: by name, not by age. */
 const byName = (projects: Project[]) => [...projects].sort((a, b) => a.name.localeCompare(b.name));
 
@@ -239,13 +289,37 @@ const shortVersion = (version: string) => { const [release, build] = version.spl
  */
 const projectsStartOpen = (route: Route) => !matchMedia("(max-width: 650px)").matches || Boolean(route.project);
 
+/** How many projects the navigator lists before the recently opened ones go first (Hick's law): fewer are found at a glance. */
+const RECENT_AFTER = 7;
+/** The projects opened last on this device in a workspace, newest first. */
+const recentProjectsKey = (workspace: string) => `recent:project:${workspace}`;
+
 /**
- * The navigator (ADR 0168), one column: the workspace (opens the workspaces), the split New issue button, the areas with
- * the unread count on Inbox and the pending count on Approvals, the issue pages, then the projects with their pages and
- * saved views, and the other views. At the bottom: Settings, the account menu and the server's version.
+ * The projects of the navigator in their groups: by name, and with more than RECENT_AFTER of them the three opened last on this
+ * device first, under Recent (Hick's law). The order is taken when the navigator is drawn, so a project does not jump to the
+ * top under the pointer that opened it.
  */
-function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismiss }: {
+function useProjectOrder(projects: Project[], workspace: string, filter: string): { recent: Project[]; rest: Project[] } {
+  const [opened] = useState(() => recentIds(recentProjectsKey(workspace)));
+  // A filter typed in any case and spacing finds a project by its name or its key (choice overload, Postel's law).
+  const typed = filter.trim().toLowerCase().replace(/\s+/gu, " ");
+  if (typed) return { recent: [], rest: byName(projects).filter((item) => item.name.toLowerCase().includes(typed) || item.key.toLowerCase().startsWith(typed.replace(/[\s-]/gu, ""))) };
+  if (projects.length <= RECENT_AFTER) return { recent: [], rest: byName(projects) };
+  const recent = opened.flatMap((id) => projects.filter((item) => item.id === id)).slice(0, 3);
+  return { recent, rest: byName(projects).filter((item) => !recent.includes(item)) };
+}
+
+/**
+ * The navigator (ADR 0168), one column, in labelled groups of at most seven rows (Miller's law, chunking), the most used first
+ * and last (serial position effect): the workspace (opens the workspaces), New issue (the shell's tinted create button; New
+ * project is the "+" beside Your projects: one control each, Occam's razor), Personal (My work, Inbox and Approvals with what waits for the person, My issues), Workspace (Projects, All issues,
+ * Agents, and the rarely used pages under More), then the projects with their pages and saved views, and the other views. At
+ * the bottom: Settings, the account menu and the server's version.
+ */
+function Sidebar({ open, collapsed, badge, account, version, draft, onNewIssue, onDismiss }: {
   open: boolean; collapsed: boolean; badge: ReactNode; account: ReactNode; version: string; onNewIssue: () => void;
+  /** An unsent New issue draft is kept on this device. */
+  draft: boolean;
   /** Mid-width screens with the drawer open: a click beside it closes it. */
   onDismiss: (() => void) | undefined;
 }) {
@@ -254,6 +328,8 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
   const ahead = useNewIssueAhead();
   const views = useViews();
   const [projectsOpen, setProjectsOpen] = useState(() => projectsStartOpen(route));
+  const [filter, setFilter] = useState("");
+  const order = useProjectOrder(projects, workspace, filter);
   // A project's default board is its Board page; other views tied to one project are listed under it, the rest under Views.
   const saved = views.data?.filter((item) => !item.projectDefault) ?? [];
   const readable = new Set(projects.map((item) => item.id));
@@ -266,7 +342,8 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
   const newProject = admin ? { workspace, settings: "projects" } : undefined;
   const creates = projects.some((item) => item.capabilities.mutateIssues);
   // What the next first load's outline draws at the top (navigatorShape).
-  useEffect(() => { writePreference("nav-shape", `${creates ? "issue" : ""} ${admin ? "project" : ""}`.trim() || "none"); }, [creates, admin]);
+  const long = projects.length > RECENT_AFTER;
+  useEffect(() => { writePreference("nav-shape", `${creates ? "issue" : ""} ${admin ? "project" : ""} ${long ? "filter" : ""}`.trim() || "none"); }, [creates, admin, long]);
   // The row of the page on screen is in view, also when it is far down a long list of views (P09-018).
   const rows = useRef<HTMLDivElement>(null);
   const here = href(route);
@@ -282,37 +359,52 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
     <div className="nav-panel" id="nav-panel">
       <div className="nav-head">{badge}</div>
       {creates && <div className="new-issue-split">
-        <button type="button" className="new-issue" aria-keyshortcuts={ariaKeys("new-issue")} title="New issue (C)" onPointerEnter={ahead} onFocus={ahead} onClick={onNewIssue}>
-          <NavIcon name="plus" />New issue</button>
-        {newProject && <CreateMenu to={newProject} />}
+        <NewIssueButton className="tinted new-issue" draft={draft} ahead={ahead} onClick={onNewIssue} />
       </div>}
       <div className="nav-scroll" ref={rows}>
         <nav aria-label="Areas">
-          <Link to={{ workspace, page: "home" }} current={route.page === "home"} icon="my-work" label="My work" />
-          <Link to={{ workspace, page: "inbox" }} current={route.page === "inbox"} icon="inbox" label="Inbox"><NavCount count={unread} what="unread" /></Link>
-          <Link to={{ workspace, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals"><NavCount count={pending.count} more={pending.more} what="pending" /></Link>
-          <Link to={{ workspace, page: "agents" }} current={route.page === "agents"} icon="agents" label="Agents" />
-          <Link to={{ workspace, page: "dashboards" }} current={route.page === "dashboards"} icon="dashboards" label="Dashboards" />
+          {/* The person's own loop first (Pareto principle): what to do, what came in, what agents wait for, what is theirs. */}
+          <NavGroup id="nav-personal" label="Personal">
+            <Link to={{ workspace, page: "home" }} current={route.page === "home"} icon="my-work" label="My work" keys={tipKeys("home")} />
+            <Link to={{ workspace, page: "inbox" }} current={route.page === "inbox"} icon="inbox" label="Inbox" keys={tipKeys("inbox")}><NavCount count={unread} what="unread" /></Link>
+            <Link to={{ workspace, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals"><NavCount count={pending.count} more={pending.more} what="pending" /></Link>
+            <Link to={{ workspace, page: "my-issues" }} current={route.page === "my-issues"} icon="my-issues" label="My issues" />
+          </NavGroup>
+          {/* "Projects" is what the page is called (mental model). Dashboards and Labels are used least: under More (Hick's law). */}
+          <NavGroup id="nav-workspace" label="Workspace">
+            <Link to={{ workspace }} current={!route.project && !route.page && !route.view && !route.settings && !route.q} icon="projects" label="Projects" />
+            <Link to={{ workspace, page: "issues" }} current={route.page === "issues"} icon="all-issues" label="All issues" />
+            <Link to={{ workspace, page: "agents" }} current={route.page === "agents"} icon="agents" label="Agents" />
+            <NavMore here={morePages.has(route.page)}>
+              <Link to={{ workspace, page: "dashboards" }} current={route.page === "dashboards"} icon="dashboards" label="Dashboards" />
+              <Link to={{ workspace, page: "labels" }} current={route.page === "labels"} icon="labels" label="Labels" />
+            </NavMore>
+          </NavGroup>
         </nav>
-        <hr className="nav-divider" />
-        {/* The top rows (ADR 0091): My issues · All issues, then All projects · Labels. */}
-        <Link to={{ workspace, page: "my-issues" }} current={route.page === "my-issues"} icon="my-issues" label="My issues" />
-        <Link to={{ workspace, page: "issues" }} current={route.page === "issues"} icon="all-issues" label="All issues" />
-        <hr className="nav-divider" />
-        <Link to={{ workspace }} current={!route.project && !route.page && !route.view && !route.settings && !route.q} icon="projects" label="All projects" />
-        <Link to={{ workspace, page: "labels" }} current={route.page === "labels"} icon="labels" label="Labels" />
-        <hr className="nav-divider" />
         <nav aria-labelledby="nav-projects">
           <div className="nav-group-head">
             <button type="button" id="nav-projects" className="nav-group-toggle" aria-expanded={projectsOpen} aria-controls="nav-projects-list"
               onClick={() => { setProjectsOpen(!projectsOpen); }}><NavIcon name="expand" /><span className="nav-pill">Your projects</span></button>
-            {newProject && <a className="nav-tool" href={href(newProject)} aria-label="New project" title="New project"
+            {newProject && <a className="nav-tool" href={href(newProject)} aria-label="New project" {...tip("New project")}
               onClick={(event) => { follow(event, newProject); }}><NavIcon name="plus" /></a>}
           </div>
           {projectsOpen && <div id="nav-projects-list">
             {projects.length === 0 && <p className="muted nav-empty">{newProject
-              ? <a href={href(newProject)} onClick={(event) => { follow(event, newProject); }}>Create a project</a> : "No projects yet."}</p>}
-            {byName(projects).map((item) => <ProjectLink key={item.id} project={item} views={saved.filter((view) => owner(view) === item.id)} />)}
+              ? <a href={href(newProject)} onClick={(event) => { follow(event, newProject); }}>Create a project</a> : "No projects yet. A workspace admin creates them."}</p>}
+            {/* A long list has a filter at its top (choice overload); Escape empties it. */}
+            {projects.length > RECENT_AFTER && <div className="nav-filter">
+              <input aria-label="Filter your projects" placeholder="Filter projects" value={filter} {...fill.search()}
+                onChange={(event) => { setFilter(event.target.value); }} onKeyDown={(event) => { if (event.key === "Escape" && filter) { event.preventDefault(); setFilter(""); } }} />
+            </div>}
+            {filter.trim() && order.rest.length === 0 && <p className="muted nav-empty" role="status">No project matches.</p>}
+            {order.recent.length > 0 && <div role="group" aria-labelledby="nav-projects-recent">
+              <div id="nav-projects-recent" className="nav-sub-label">Recent</div>
+              {order.recent.map((item) => <ProjectLink key={item.id} project={item} views={saved.filter((view) => owner(view) === item.id)} />)}
+            </div>}
+            {order.recent.length > 0 ? <div role="group" aria-labelledby="nav-projects-all">
+              <div id="nav-projects-all" className="nav-sub-label">All, by name</div>
+              {order.rest.map((item) => <ProjectLink key={item.id} project={item} views={saved.filter((view) => owner(view) === item.id)} />)}
+            </div> : order.rest.map((item) => <ProjectLink key={item.id} project={item} views={saved.filter((view) => owner(view) === item.id)} />)}
           </div>}
         </nav>
         {views.error && <LoadFailed inline what="Saved views" error={views.error} onRetry={() => views.refetch()} busy={views.isFetching} />}
@@ -324,7 +416,7 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
       </div>
       {/* The footer: Settings, the account menu and (ADR 0091) the server's version, with the build's commit shortened to 7 characters. */}
       <div className="nav-foot">
-        <Link to={{ workspace, settings: "projects" }} current={Boolean(route.settings)} icon="settings" label="Settings" />
+        <Link to={{ workspace, settings: "projects" }} current={Boolean(route.settings)} icon="settings" label="Settings" keys={tipKeys("settings")} />
         <div className="nav-foot-row">{account}<Version version={version} /></div>
       </div>
     </div>
@@ -333,7 +425,9 @@ function Sidebar({ open, collapsed, badge, account, version, onNewIssue, onDismi
   </aside>;
 }
 
-const Version = ({ version }: { version: string | undefined }) => version && <span className="nav-version" {...tip(version)}>{shortVersion(version)}</span>;
+/** The server's version, short; the whole of it on hover, keyboard focus or a tap, not in a hover-only tooltip (paradox of the active user). */
+const Version = ({ version }: { version: string | undefined }) => version && <InfoTip className="nav-version" text={`Schoty ${version}`}>
+  <span className="visually-hidden">Version </span>{shortVersion(version)}</InfoTip>;
 
 /**
  * Whether the navigator had New issue and the New project buttons when this device last drew it, for the outline: those
@@ -341,7 +435,7 @@ const Version = ({ version }: { version: string | undefined }) => version && <sp
  */
 function navigatorShape() {
   const shape = readPreference("nav-shape") ?? "issue";
-  return { issue: shape.includes("issue"), project: shape.includes("project") };
+  return { issue: shape.includes("issue"), project: shape.includes("project"), filter: shape.includes("filter") };
 }
 
 /** A navigator row's box before its link exists. */
@@ -362,21 +456,22 @@ function NavigatorOutline({ open, collapsed, badge, account, version, failed = f
   const route = useRoute();
   // As Sidebar will start, so no placeholder rows show that then vanish. The failure is said in the unfolded group.
   const projectsOpen = failed || projectsStartOpen(route);
+  const moreOpen = readPreference("nav-more") === "open" || morePages.has(route.page);
   return <aside className="navigator" id="workspace-nav" aria-label="Workspace navigation" data-open={open} data-collapsed={collapsed}>
     <div className="nav-panel" id="nav-panel">
       <div className="nav-head" inert={!failed}>{badge ?? <button type="button" className="workspace-badge" inert><span className="workspace-tile" /><span className="skeleton-line" /></button>}</div>
-      {shape.issue && <div className="new-issue-split" inert><button type="button" className="new-issue"><NavIcon name="plus" />New issue</button>
-        {shape.project && <button type="button" className="new-issue-more"><NavIcon name="expand" /></button>}</div>}
+      {shape.issue && <div className="new-issue-split" inert><button type="button" className="tinted new-issue"><NavIcon name="plus" /><span className="new-issue-label">New issue</span></button></div>}
       <div className="nav-scroll" inert>
-        <RowOutline icon="my-work" label="My work" /><RowOutline icon="inbox" label="Inbox" /><RowOutline icon="approvals" label="Approvals" />
-        <RowOutline icon="agents" label="Agents" /><RowOutline icon="dashboards" label="Dashboards" />
-        <hr className="nav-divider" />
-        <RowOutline icon="my-issues" label="My issues" /><RowOutline icon="all-issues" label="All issues" />
-        <hr className="nav-divider" />
-        <RowOutline icon="projects" label="All projects" /><RowOutline icon="labels" label="Labels" />
-        <hr className="nav-divider" />
+        <div className="nav-group"><div className="nav-group-label">Personal</div>
+          <RowOutline icon="my-work" label="My work" /><RowOutline icon="inbox" label="Inbox" /><RowOutline icon="approvals" label="Approvals" />
+          <RowOutline icon="my-issues" label="My issues" /></div>
+        <div className="nav-group"><div className="nav-group-label">Workspace</div>
+          <RowOutline icon="projects" label="Projects" /><RowOutline icon="all-issues" label="All issues" /><RowOutline icon="agents" label="Agents" />
+          <span className="nav-row nav-more" data-open={moreOpen}><NavIcon name="expand" /><span className="nav-label">More</span></span>
+          {moreOpen && <><RowOutline icon="dashboards" label="Dashboards" /><RowOutline icon="labels" label="Labels" /></>}</div>
         <div className="nav-group-head"><button type="button" className="nav-group-toggle" aria-expanded={projectsOpen}><NavIcon name="expand" /><span className="nav-pill">Your projects</span></button>
           {shape.project && <span className="nav-tool"><NavIcon name="plus" /></span>}</div>
+        {!failed && projectsOpen && shape.filter && <div className="nav-filter"><span className="nav-filter-outline" /></div>}
         {failed ? <p className="muted nav-empty">Projects could not be loaded.</p> : projectsOpen && [70, 55, 62].map((width) => <div key={width} className="nav-project-row"><span className="project-tile" /><span className="skeleton-line" style={{ inlineSize: `${String(width)}%` }} /></div>)}
       </div>
       <div className="nav-foot">
@@ -614,23 +709,14 @@ const Page = memo(function Page({ workspace }: { workspace: Workspace }) {
   </NotAvailable>;
   // The workspace's landing page names itself (ADR 0163).
   else if (projects.length > 0) { content = <ProjectsHome />; landing = true; }
-  else { landing = true; content = <>
-    <h1>Projects</h1>
-    {/* First run: say how to get a project (A01-7). */}
-    {isWorkspaceAdmin(workspace.role)
-      ? <div className="panel"><p>This workspace has no projects yet. Create one to start tracking issues.</p>
-        <a className="button" href={href({ workspace: workspace.id, settings: "projects" })}
-          onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id, settings: "projects" }); }}>Create a project</a></div>
-      : <p>No projects are available to this account. Ask a workspace owner or admin to give you access.</p>}
-  </>; }
+  // First run: where the workspace stands on the way to its first issue, and the one step that comes next (A01-7, goal-gradient effect).
+  else { landing = true; content = <><h1>Projects</h1><FirstRun /></>; }
   const heading = route.settings ? "Settings" : route.q ? "Search" : route.page ? pageTitles[route.page] : titled?.name ?? workspace.name;
   return <>
-      {/* A project page names the project in its own header (ADR 0091); a search covers the workspace, whatever project its address names (P02-018). */}
-      {titled && !projectPage && !route.q && <nav className="crumbs" aria-label="Breadcrumb"><ol>
-        <li><a href={href({ workspace: workspace.id })} onClick={(event) => { follow(event, { workspace: workspace.id }); }}>Projects</a></li>
-        <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ workspace: workspace.id, project: titled.id })}
-          onClick={(event) => { follow(event, { workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
-      </ol></nav>}
+      {/* A project page names the project in its own header (ADR 0091); a search covers the workspace, whatever project its address names (P02-018).
+          Elsewhere the trail says where the page stands, each level a link (working memory). */}
+      {titled && !projectPage && !route.q && <Breadcrumbs items={[{ label: "Projects", to: { workspace: workspace.id } },
+        { label: titled.name, to: { workspace: workspace.id, project: titled.id } }, { label: heading }]} />}
       {/* A dashboard and an agent run are headed by their own name (R09b-6). */}
       {!projectPage && !landing && route.page !== "dashboards" && !(route.page === "agents" && route.item)
         && <div className={route.page && feedPages.has(route.page) ? "page-title feed" : "page-title"}><h1>{heading}</h1></div>}
@@ -670,7 +756,7 @@ function PageName({ route }: { route: Route }) {
 }
 
 /** `onWhole`: the first page, or the issue the address names, is drawn. */
-function Main({ workspace, onWhole }: { workspace: Workspace; onWhole: () => void }) {
+function Main({ workspace, notice, onWhole }: { workspace: Workspace; notice: ReactNode; onWhole: () => void }) {
   // While a view is being opened, everything here is still the one before it (ADR 0188 §3 and §6).
   const { route, opening, show } = useHeldRoute();
   const live = useRoute();
@@ -687,6 +773,9 @@ function Main({ workspace, onWhole }: { workspace: Workspace; onWhole: () => voi
     <main className="workspace-main" id="main-content">
       <PageName key={pageOf(route)} route={route} />
       <div {...box}>
+        {/* A notice about the workspace stands in the page, above what it is about, not as a banner over the shell (selective attention):
+            on the pages a visit starts on, My work and Projects, not over every page as a strip that is learnt to skip. */}
+        {startsDay(route) && notice}
         <div ref={pagePlace} className="view-slot" />
         {pages.map((item) => <PageOf key={pageOf(item)} workspace={workspace} route={item} first={!whole} shown={item === route} place={pagePlace} onReady={show}
           onDrawn={() => { arrive(); if (!route.issue) drawn(); }} />)}
@@ -709,6 +798,12 @@ type Layout = {
   dismiss: (() => void) | undefined;
   /** Mid-width screens (DRAWER_QUERY): the panel opens over the content, so it has no splitter. */
   overlay: boolean;
+  /** The navigator is on screen: beside the content, as the open drawer, or as the open phone menu. */
+  navShown: boolean;
+  /** The place at the end of the top bar where New issue stands while the navigator is hidden. */
+  createSlot: HTMLElement | null;
+  /** A notice about the workspace, drawn at the top of the page. */
+  notice: ReactNode;
 };
 
 function ShellContents({ user, workspace, layout }: { user: Me; workspace: Workspace; layout: Layout }) {
@@ -750,11 +845,15 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
 
   const stream = useStreamStatus();
   if (stream === "revoked") {
+    // A humane end (peak-end rule): what happened in plain words, what is kept, and the one way on.
+    const texts = unsentTexts();
     return <main className="workspace-main" id="main-content">
       <h1>{workspace.name}</h1>
-      <p className="notice error" role="alert">Your access to this workspace changed, the workspace was deleted, or your session ended. Cached data was cleared.</p>
-      <button onClick={() => { location.reload(); }}>Reload</button>
-      <UnsentTexts texts={unsentTexts()} />
+      <ErrorState title="This workspace can no longer be opened here" onRetry={() => { location.reload(); }} retryLabel="Reload"
+        kept={texts.length > 0 ? "The text you typed and did not save is below, to copy." : undefined}>
+        <p>Your access to this workspace changed, the workspace was deleted, or your session ended. Cached data was cleared.</p>
+      </ErrorState>
+      <UnsentTexts texts={texts} />
     </main>;
   }
   if (waiting) {
@@ -769,7 +868,7 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
   return <ScopeContext value={scope}>
     {filled ? <Shortcuts workspace={workspace.id} layout={layout} /> : <><NavigatorOutline open={layout.navOpen} collapsed={layout.collapsed} /><CountsAhead /></>}
     {!layout.collapsed && !layout.overlay && <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />}
-    <Main workspace={workspace} onWhole={fill} />
+    <Main workspace={workspace} notice={layout.notice} onWhole={fill} />
   </ScopeContext>;
 }
 
@@ -789,9 +888,10 @@ function CountsAhead() {
  * which lists the same actions with their keys. Closing a dialog returns focus to what opened it.
  */
 function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout }) {
-  const { projects } = useScope();
+  const { user, projects } = useScope();
   const [open, setOpen] = useState<"new-issue" | "help">();
-  const ahead = useEffectEvent(useNewIssueAhead());
+  const readAhead = useNewIssueAhead();
+  const ahead = useEffectEvent(readAhead);
   const creatable = projects.some((item) => item.capabilities.mutateIssues);
   const here = useRoute().project;
   // What New issue shows in this project is read a moment after its page, for the C key and a finger, which do not point first (Y2-16).
@@ -802,6 +902,7 @@ function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout })
   }, [here, creatable]);
   const run = useCallback((action: ShortcutAction) => {
     if (action === "new-issue" ? creatable : action === "help") setOpen(action as "new-issue" | "help");
+    else if (action === "search") focusSearchField();
     else if (action === "home" || action === "inbox") navigate({ workspace, page: action });
     else if (action === "settings") navigate({ workspace, settings: "projects" });
     // The board of the project on screen, else of the one last opened on this device, else of the navigator's first; focus goes to that project's Board link in the
@@ -815,11 +916,25 @@ function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout })
     }
   }, [workspace, creatable, projects, here]);
   useShortcuts(run);
-  useEffect(() => { if (here && projects.some((item) => item.id === here)) writePreference(`last-project:${workspace}`, here); }, [here, projects, workspace]);
+  // The account menu's Keyboard shortcuts opens the same list as "?".
+  const showList = useCallback(() => { setOpen("help"); }, []);
+  useShortcutListRequest(showList);
+  useEffect(() => {
+    if (!here || !projects.some((item) => item.id === here)) return;
+    writePreference(`last-project:${workspace}`, here);
+    // The projects opened last come first in a long navigator and on the landing page (Hick's law).
+    writePreference(recentProjectsKey(workspace), JSON.stringify(withRecent(recentIds(recentProjectsKey(workspace)), here, 5)));
+  }, [here, projects, workspace]);
   const close = () => { setOpen(undefined); };
+  // An unsent New issue draft (CreateIssue's key) is marked on the buttons that resume it; read again whenever the dialog closes.
+  const draft = open === undefined && readPreference(`draft:new-issue:${user}:${workspace}`) !== undefined;
+  const newIssue = () => { run("new-issue"); };
   return <>
     <Sidebar open={layout.navOpen} collapsed={layout.collapsed} badge={layout.badge} account={layout.account} version={layout.version} onDismiss={layout.dismiss}
-      onNewIssue={() => { run("new-issue"); }} />
+      draft={draft} onNewIssue={newIssue} />
+    {/* With the navigator hidden, New issue is at the top bar's end, so capturing an issue is one press from every page (Pareto, Fitts). */}
+    {creatable && !layout.navShown && layout.createSlot && createPortal(
+      <NewIssueButton className="tinted button-lg toolbar-new-issue" draft={draft} ahead={readAhead} onClick={newIssue} />, layout.createSlot)}
     {open === "new-issue" && <CreateIssue onClose={close} />}
     {open === "help" && <ShortcutList onClose={close} />}
     {layout.palette && <CommandPalette onClose={layout.closePalette} theme={layout.theme} setTheme={layout.setTheme} signOut={layout.signOut} run={run} />}
@@ -827,46 +942,34 @@ function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout })
 }
 
 /**
- * The 2.0 upgrade notice (ADR 0083), above the content until the person dismisses it or the server stops
- * listing it after 30 days.
+ * The 2.0 upgrade notice (ADR 0083), until the person dismisses it or the server stops listing it after 30 days. It is an
+ * in-flow notice at the top of the page, with an icon and words, not a promo-style banner across the shell that people learn
+ * to skip (selective attention: banner blindness).
  */
 function UpgradeNotice({ notices, workspace }: { notices: UseQueryResult<Notice[]>; workspace: string | undefined }) {
   const action = useAction();
   const notice = notices.data?.find((item) => item.key === "workspaces-2.0");
-  // The room the notice takes above the layout, for the panels that fill the window under the top bar (the navigator, the
-  // board, an open issue): they subtract it with the bar's height (--toolbar-size, styles.css), so the page is no taller
-  // than the window and the navigator's foot stays in view (R01-25).
-  const box = useRef<HTMLElement>(null);
-  const shown = Boolean(notice);
-  useLayoutEffect(() => {
-    const section = box.current, shell = section?.parentElement;
-    if (!section || !shell) return;
-    const measure = () => {
-      const { marginBlockStart, marginBlockEnd } = getComputedStyle(section);
-      shell.style.setProperty("--notice-size", `${String(section.getBoundingClientRect().height + parseFloat(marginBlockStart) + parseFloat(marginBlockEnd))}px`);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(section);
-    return () => { observer.disconnect(); shell.style.removeProperty("--notice-size"); };
-  }, [shown]);
   if (!notice) return null;
   const settings = workspace && { workspace, settings: "projects" } as const;
-  return <section ref={box} className="notice upgrade-notice" aria-labelledby="upgrade-notice-title">
-    {/* Not a heading: it stands above the page's own (P02-020). */}
-    <p id="upgrade-notice-title" className="upgrade-title">Schoty 2.0</p>
-    <details open={!matchMedia("(max-width: 650px)").matches}><summary>What changed</summary><ul>
-      <li>Organizations are now workspaces.</li>
-      <li>Teams are gone. Team access became direct project grants{settings ? <>, shown in <a href={href(settings)}
-        onClick={(event) => { follow(event, settings); }}>Settings → Projects</a></> : ""}.</li>
-      <li>API clients, plugins and agent adapters must move to the workspace paths of the API (<code>/api/v4</code> since Schoty 4.0). Plugins must be enabled again after review.</li>
-    </ul></details>
-    <p><a href="https://github.com/masonbesmer/schoty/releases/tag/v2.0.0">Schoty 2.0 release notes</a></p>
-    <Alert>{action.error}</Alert>
-    <div><button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+  const dismiss = () => {
+    if (action.busy) return;
+    void action.run(async () => {
       check(await api.POST("/me/notices/{notice}/dismiss", { params: { path: { notice: notice.id } } }));
       await notices.refetch();
-    })}>Dismiss</button></div>
+    });
+  };
+  return <section className="upgrade-notice" aria-labelledby="upgrade-notice-title">
+    {/* Not a heading: it stands above the page's own (P02-020). */}
+    <InlineNotice tone="info" live={false} title={<span id="upgrade-notice-title">Schoty 2.0</span>} onDismiss={dismiss}>
+      <details open={!matchMedia("(max-width: 650px)").matches}><summary>What changed</summary><ul>
+        <li>Organizations are now workspaces.</li>
+        <li>Teams are gone. Team access became direct project grants{settings ? <>, shown in <a href={href(settings)}
+          onClick={(event) => { follow(event, settings); }}>Settings → Projects</a></> : ""}.</li>
+        <li>API clients, plugins and agent adapters must move to the workspace paths of the API (<code>/api/v4</code> since Schoty 4.0). Plugins must be enabled again after review.</li>
+      </ul></details>
+      <p><a href="https://github.com/masonbesmer/schoty/releases/tag/v2.0.0">Schoty 2.0 release notes</a></p>
+    </InlineNotice>
+    <Alert>{action.error}</Alert>
   </section>;
 }
 
@@ -889,7 +992,7 @@ export function Shell({ user, version }: { user: Me; version: string }) {
     refetchInterval: (query) => query.state.data?.some((item) => item.requireTwoFactor === true && item.callerCompliant === false) ? 15_000 : false,
   }, client);
   const workspaces = workspaceList.data;
-  // The upgrade notice sits above the content, so the shell waits for it rather than push the page down when it lands.
+  // The upgrade notice stands at the top of the page, so the shell waits for it rather than push the page down when it lands.
   const notices = useQuery({
     queryKey: ["schoty", user.id, "notices"],
     queryFn: async ({ signal }) => data(await api.GET("/me/notices", { signal })).items,
@@ -1026,7 +1129,9 @@ export function Shell({ user, version }: { user: Me; version: string }) {
   const accountInNav = (Boolean(workspace) || pending) && !bare && !narrow && !overlay && !collapsed;
   const account = <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !bare ? openPalette : undefined} signOut={signOut} busy={action.busy} beside={accountInNav} />;
   useTitle(workspace && !bare ? undefined : workspace?.name ?? (!workspaces ? "" : workspaces.length === 0 ? "Get started" : "Workspace not available"));
+  const [createSlot, setCreateSlot] = useState<HTMLDivElement | null>(null);
   if (pending) return <ShellOutline />;
+  const notice = <UpgradeNotice notices={notices} workspace={workspace?.id} />;
 
   const shell = <div className="shell">
     <header className="toolbar" ref={toolbar}>
@@ -1039,21 +1144,32 @@ export function Shell({ user, version }: { user: Me; version: string }) {
       {/* Without a navigator (no workspace open, or access refused or ended) the switcher stays in the top bar. */}
       {(!workspace || bare) && workspaces && workspaces.length > 0 && <WorkspaceSwitcher workspaces={workspaces} current={workspace} />}
       {workspace && !bare && <ScopeContext value={{ user: user.id, workspace: workspace.id, role: workspace.role, projects: [] }}><SearchBox key={workspace.id} onCommands={openPalette} /></ScopeContext>}
+      {/* New issue comes here while the navigator is hidden (Shortcuts), at the bar's end beside the account (Fitts's law). */}
+      {workspace && !bare && <div ref={setCreateSlot} className="toolbar-create" />}
       <nav aria-label="Account" className="toolbar-actions">
         {workspace && !refused && <StreamIndicator />}
         {!accountInNav && <div className="toolbar-account">{!workspace || bare || arrived ? account : <AccountOutline />}</div>}
       </nav>
     </header>
     <Alert>{action.error}</Alert>
-    <UpgradeNotice notices={notices} workspace={workspace?.id} />
     <div className="workspace-layout" style={{ "--navigator-width": collapsed ? "0px" : `${sidebar}px` } as CSSProperties}>
       {workspace && refused ? <TwoFactorRequired user={user.id} workspace={workspace} recheck={() => workspaceList.refetch()} /> : workspace ? <ShellContents key={`${user.id}:${workspace.id}`} user={user} workspace={workspace}
         layout={{ onFilled, navOpen, collapsed, overlay, palette, closePalette, theme, setTheme, version, dismiss: drawerOpen ? () => { setDrawerAt(undefined); } : undefined, sidebar: Number(sidebar),
-          setSidebar: (next) => { setSidebar(String(next)); }, badge: <WorkspaceBadge workspaces={workspaces ?? []} current={workspace} />, account: accountInNav && account, signOut }} /> :
+          setSidebar: (next) => { setSidebar(String(next)); }, badge: <WorkspaceBadge workspaces={workspaces ?? []} current={workspace} />, account: accountInNav && account, signOut,
+          navShown: narrow ? navOpen : !collapsed, createSlot, notice }} /> :
         <main className="workspace-main" id="main-content">
+          {notice}
           {!workspaces ? <><h1>Workspaces</h1><LoadFailed what="Your workspaces" error={workspaceList.error} onRetry={() => workspaceList.refetch()} busy={workspaceList.isFetching} /></> :
-            workspaces.length === 0 ? <><h1>Get started</h1><p>You haven’t joined a workspace. Create one below, or <a href="/invite">accept an invitation</a>.</p><CreateWorkspace /></> :
+            workspaces.length === 0 ? <>
+              <h1>Get started</h1>
+              {/* The way to a first issue in three steps, the first under way (goal-gradient effect), with a name filled in (Tesler's law). */}
+              <Steps steps={firstRunSteps} current={0} label="Getting started" />
+              <p>You haven’t joined a workspace. Create one below, or <a href="/invite">accept an invitation</a>.</p>
+              <CreateWorkspace suggested={`${user.displayName.trim().split(/\s+/u)[0] ?? "My"}’s workspace`} />
+            </> :
               <WorkspaceNotAvailable workspaces={workspaces} />}
+          {/* Toasts here too: leaving or deleting the last workspace lands on this page, and says so (peak-end rule). */}
+          <Announcer quiet />
         </main>}
     </div>
   </div>;

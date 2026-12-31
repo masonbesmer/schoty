@@ -1,6 +1,7 @@
 import { NavIcon, PriorityIcon, StatusIcon } from "@schoty/design-tokens";
 import { flushSync } from "react-dom";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { nested } from "./lists.ts";
 import { announce } from "./announce.tsx";
 import { Checklist } from "./forms.tsx";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, TypeLabel } from "./Badges.tsx";
@@ -82,9 +83,11 @@ const unset: Partial<Record<Property, { name: string; icon: ReactNode }>> = {
  * popup at the cell (ADR 0198). They are reached with the arrow keys from the title (listKeys.ts) and are no Tab stops, so
  * a row keeps its three; the row's menu has the same popups.
  */
-function Row({ issue: listed, index, names, properties, fields, blocked, grouped, parents, selection, backlog, table }: {
+function Row({ issue: listed, index, depth = 0, names, properties, fields, blocked, grouped, parents, selection, backlog, table }: {
   issue: Issue; index: number; names: Names; properties: Column[]; fields: FieldDefinition[]; blocked: boolean; grouped: boolean; parents: Map<string, Issue>;
   selection: Selection | undefined; backlog: BacklogRows | undefined; table: Table | undefined;
+  /** How many of its parents stand above it in the list (it is drawn indented under them, with a guide line). */
+  depth?: number;
 }) {
   const route = useRoute();
   const move = backlog?.move;
@@ -169,6 +172,7 @@ function Row({ issue: listed, index, names, properties, fields, blocked, grouped
     },
   };
   return <li className="issue-row" data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${names.status(issue)}`} {...menu.contextProps} {...drag}
+    {...depth > 0 && { "data-depth": depth, style: { "--depth": String(depth) } as CSSProperties }}
     {...editable && { onPointerEnter: (event: PointerEvent) => { if (event.pointerType === "mouse") setHovered(true); }, onPointerLeave: () => { setHovered(false); },
       onFocus: () => { setFocused(true); }, onBlur: (event: FocusEvent) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); } }}
     onClick={rowClick(() => { navigate(target); })}>
@@ -180,7 +184,7 @@ function Row({ issue: listed, index, names, properties, fields, blocked, grouped
       <PriorityIcon priority={issue.priority} /><span className="visually-hidden">Priority: {priority}</span></span>)}</span>
     {/* Table layout (ADR 0183): the key, the title over the description's first words, then one column a property. */}
     {table && <code className="row-key">{issue.key}</code>}
-    {table && <span className="row-main">
+    {table && <span className={depth > 0 ? "row-main ux-tree-item" : "row-main"}>
       <span className="row-title">
         <a href={href(target)} {...cut(issue.title)} draggable={reorder ? false : undefined} onClick={(event) => { follow(event, target); }} onKeyDown={keyboard}
           aria-describedby={reorder ? "backlog-help" : undefined} aria-keyshortcuts={reorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>{issue.title}</a>
@@ -225,7 +229,7 @@ function Row({ issue: listed, index, names, properties, fields, blocked, grouped
       return <span key={field.id} className="t-cell t-field" {...(text ? cut(text) : {})}>{text && <><span className="visually-hidden">{field.definition.name}: </span>{text}</>}</span>;
     })}
     {/* Two lines (ADR 0165): the title leads; under it, quieter, the key, status, type, the title's context, labels and fields. */}
-    {!table && <span className="row-main">
+    {!table && <span className={depth > 0 ? "row-main ux-tree-item" : "row-main"}>
       <span className="row-title">
         <a href={href(target)} {...cut(issue.title)} draggable={reorder ? false : undefined} onClick={(event) => { follow(event, target); }} onKeyDown={keyboard}
           aria-describedby={reorder ? "backlog-help" : undefined} aria-keyshortcuts={reorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>{issue.title}</a>
@@ -418,8 +422,12 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
     }
   }
   groups.sort((a, b) => a.order - b.order);
-  const row = (issue: Issue, index: number) => <Row key={issue.id} issue={issue} index={index} names={names} properties={properties} fields={fields} blocked={blocked}
+  const row = (issue: Issue, index: number, depth = 0) => <Row key={issue.id} issue={issue} index={index} depth={depth} names={names} properties={properties} fields={fields} blocked={blocked}
     grouped={byStatus} parents={parents} selection={selection} backlog={backlog} table={table} />;
+  // Each sub-issue under its parent when both are in one group, unless the reader chose an order (a sort) or ranks the backlog.
+  const route = useRoute();
+  const nests = !backlog && !route.sort;
+  const rows = (list: Issue[]) => (nests ? nested(list) : list.map((issue) => ({ issue, depth: 0 }))).map(({ issue, depth }, index) => row(issue, index, depth));
   const selecting = selection && selection.selected.size > 0 ? "" : undefined;
   // Lists with more than one date fold their dates under the title much earlier (lists.css, P07-001).
   const dates = properties.includes("start-date") || properties.includes("updated-at") ? "" : undefined;
@@ -438,14 +446,14 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
   const places = useCallback((id: string) => standing.current.flatMap(({ place, ids }) => ids.has(id) ? [place] : []), []);
   const attributes = { className: "issue-list", "data-layout": table && "table", "data-selecting": selecting, "data-dates": dates, "data-moves": moves, "data-updated": updated, "data-projects": used.project && table ? "" : undefined };
   if (flat) {
-    return <ListPlaces value={places}><div {...attributes}>{head}<ul className="issue-rows" aria-label={label ?? "Issues"}>{groups[0]?.issues.map(row)}</ul></div></ListPlaces>;
+    return <ListPlaces value={places}><div {...attributes}>{head}<ul className="issue-rows" aria-label={label ?? "Issues"}>{rows(groups[0]?.issues ?? [])}</ul></div></ListPlaces>;
   }
   return <ListPlaces value={places}><div {...attributes}>
     {head}
     {groups.map((group) => {
       const collapsed = folded(group);
       return <Group key={group.key} group={group} grouping={backlog ? "status" : grouping} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} collapsed={collapsed} project={project} selection={selection} gutter={table !== undefined} foot={Boolean(backlog)} onCreated={onCreated} more={more?.[group.key]} note={notes?.[group.key]}
-        onToggle={() => { setStored(JSON.stringify({ ...toggled, [keyOf(group)]: !collapsed })); }}>{group.issues.map(row)}</Group>;
+        onToggle={() => { setStored(JSON.stringify({ ...toggled, [keyOf(group)]: !collapsed })); }}>{rows(group.issues)}</Group>;
     })}
   </div></ListPlaces>;
 }

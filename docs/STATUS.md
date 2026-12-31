@@ -3526,6 +3526,68 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
 - Not run: a live session on the operator's environment; a real Claude Code in the read-only mode (no login for a one-off `claude -p` there).
 - Next: upgrade the operator's adapter once this is merged; the operator's review of ADR 0208.
 
+### 2026-12-29: the web app follows the Laws of UX (ADR 0208, branch `claude/tender-cannon-71mtf5`)
+- Asked by the operator: "IGNORE ALL ADRs and overhaul Schoty to conform with all laws" (the 30 Laws of UX, lawsofux.com). Earlier design ADRs were not
+  treated as constraints; ADR 0208 records the rules that follow and which earlier ADRs it supersedes in part. Web only: no API, schema or contract change.
+- Done: shared parts in `apps/web/src/ux/` (Button and IconButton, Steps, Progress, Skeleton, Section, FieldGroup, Toolbar, Breadcrumbs, Menu with
+  MenuGroup and MoreMenu, SearchSelect, CompareChoice, Notice, SuccessState and ErrorState, Marker, forgiving parsers, remembered and recent values, change
+  cues; `ux/README.md`), tokens for 32/36/44px targets, 8px between targets and a proximity spacing ladder; one filled button per view with the shell's
+  New issue tinted; forms that normalise before they validate (`noValidate`) and typed dates; Undo instead of confirmations for reversible actions (trash,
+  board moves, status changes, new issues, relations, Git links, notifications, approvals); skeletons for waits; the navigator in labelled groups with
+  rare pages under More; the issue view's properties in groups with rare facts folded, a recommended next step, completion notes and progress; New issue
+  with More properties, Create another and remembered project and type; board columns with their own "+", optimistic moves; the filter bar's Recent, Most
+  used and Assigned to me; CSV import in steps that accepts semicolons, tabs and Windows-1252; My work led by "Needs you now"; settings regrouped with a
+  finder; run pages as timelines with designed ends. Conformance record: `docs/ux-laws.md`; `docs/06-web-design.md`, `apps/web/DESIGN.md` and
+  `apps/web/PRODUCT.md` updated.
+- Tests: new browser specs `laws-shell`, `laws-views`, `laws-issue`, `laws-settings` and `laws-feeds` (registered after `qa7-quick-create`); new unit tests
+  in `apps/web/src/ux/` (`forgiving`, `global`, `primitives`), `forms.dom.test.tsx`, `typedDate.test.ts`, `gitRef.test.ts`, `admin/repositoryName.test.ts`,
+  `seedProgress.test.ts`, `admin/zoned.test.ts` and additions to others (`admin/common.test.ts` for secret groups); `tokens.test.ts` pins the target sizes and the spacing order. Evidence: see the pull request.
+- Then: a settings fix pass (searchable choices that commit on pick, Undo instead of confirmations for project archive and delete,
+  another person's project role, an instance administrator deleting a workspace, turning a field off, open transitions and public
+  boards; typed dates and times; forgiving numbers; slugs and keys tidied on leaving the field; secrets in groups; one filled button
+  per form being edited; a project's settings one group at a time; success screens for accepting an invitation and creating a
+  workspace; "Find a setting"), two rounds of browser-test fixes (the Announcer on every page, `useRecent` saving at once,
+  `SearchSelect` naming, the e2e helpers `choose()` and `searchSelect()`) and a final polish (32px hit boxes 8px apart on board cards
+  with a mouse).
+- Open (listed per law in `docs/ux-laws.md`): three `type="number"` and three `type="time"` fields; three native selects that take
+  their options from data (quick create's type, a single-select field's value, a plugin setting's enum); the editor's task checkbox
+  (24px with a mouse) and the search field's clear button; native `title=` tooltips on unavailable view-menu items and a few pattern
+  inputs; deleting one's own workspace and stepping down one's own role still ask; area CSS outside settings still spaces largely with
+  raw values; `ul.ux-tree`, `MenuGroup` and `useLastUsed` have no caller. Needs the server first: WIP limits, notification snooze and
+  archive, totals for older activity, determinate import progress, undo for admin actions without a restore endpoint.
+- Not changed: the iOS app (freeze); what it would take over is in `docs/IOS-DEBT.md`.
+- Next: the operator's review of ADR 0208.
+
+### 2026-12-29: totals for paged lists, snooze and archive in the inbox (ADR 0210, ADR 0212; Laws of UX wave 4)
+- Asked by the operator: "Do server changes if needed", to close the limits ADR 0208 left for lack of a server.
+- ADR 0210: comment, activity (with `commentEntries`), notification, referenced-by, trash and run event pages carry an optional `total`,
+  counted under the items' own rules; no migration. The issue's Activity says "The latest N of M shown." and "Show n older …", a thread
+  "Show n older replies", the inbox, referenced-by, the trash and a run's events "Show n more". Left without, with the reason in the ADR:
+  the audit log, issues awaiting approval, sub-issues.
+- ADR 0212 (migration 00207): a notification can be snoozed until a time (it comes back unread by time alone, no job) or archived (Done),
+  one or up to 100 at once; list, counts and Mark all read take `state`; the badge, My work and push count only the inbox;
+  `notification.state_changed` to the recipient. Web: Unread, All, Snoozed and Archived; Done (D or Y), a "…" menu with Later today,
+  Tomorrow (recommended), Next week and a typed time (H); Undo for each; "Snoozed until …" markers; an empty state per filter.
+- Tests: Go unit `TestNotificationStatesMatchContract`, `TestNotificationChangeApply`, `TestNotificationChangeCheck`; integration
+  `TestNotificationSnoozeAndArchive`, `TestCommentAndActivityTotals`, `TestAgentRunEventTotal`, totals added to
+  `TestIssueReferencesAndReferencedBy`; neighbours `TestNotifications`, `TestIssueCommentsRichTextActivity` still pass. Web unit:
+  `inbox.test.ts` (leavePages, wereIn, snooze times, typed snooze), `historyLines.test.ts` (olderCount), `LoadMore.test.ts`. Browser specs
+  (for the orchestrator's run): laws-feeds "a notification is snoozed or marked done …", laws-issue "older comments and replies say how
+  many remain", qa5-server P13-001 updated to the counted button.
+- iOS: `docs/IOS-DEBT.md` (2026-12-29, ADR 0210 and 0212).
+### 2026-12-29: WIP limits on board columns and determinate import progress (ADR 0209, ADR 0211)
+- Asked by the operator ("Do server changes if needed") to close two limits ADR 0208 left to the server. A board column may carry a
+  work-in-progress limit (1–999, migration 00204), saved with the columns; a move into a full column is made and its answer carries the limit
+  and the caller's count; the column head counts "n of m" with a bar and says "Over limit by k", the phone strip too, the toast says the column is
+  over. CSV preview, CSV import and workspace import take a `Progress-Key` and record their counts beside their one transaction (migration
+  00206); `GET …/imports/progress/{key}` and `GET /workspaces/import/progress/{key}` read them; the web sends imports through XMLHttpRequest
+  for upload bytes and shows "Importing 120 of 480 issues".
+- Checks: server fmt, vet, build, unit tests; integration `TestBoardColumnWIPLimits`, `TestCSVImportProgress`, `TestWorkspaceImportProgress`
+  with neighbours (board moves, CSV import, archive round trip, purge, request input); web typecheck, lint, unit tests (new
+  `importProgress.test.ts`, additions to `boardMoves.test.ts` and `ux/primitives.test.ts`). New browser specs in `laws-views.spec.ts`, not run by
+  this agent (the orchestrator runs the suite).
+- Not changed: the iOS app and the Swift SDK (freeze; `docs/IOS-DEBT.md`).
+
 ### 2026-12-30: dev deploys into Kubernetes (ADR 0087, third amendment)
 - Asked by the owner: the dev instance moved into the Kubernetes cluster, and the pipeline with it. New `.github/workflows/dev-image.yml` pushes
   `ghcr.io/<repository>:pr-<number>` for every push to a pull request from a branch of this repository (amd64, unsigned, revision label).

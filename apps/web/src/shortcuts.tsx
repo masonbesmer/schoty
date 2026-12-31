@@ -3,11 +3,16 @@ import { Dialog, DialogActions } from "./Dialog.tsx";
 import { chord, shortcutKey } from "./keyboard.ts";
 import { followKey, inItems, wayOf } from "./listKeys.ts";
 
-export type ShortcutAction = "new-issue" | "home" | "inbox" | "boards" | "settings" | "help";
+export type ShortcutAction = "new-issue" | "search" | "home" | "inbox" | "boards" | "settings" | "help";
 
-/** The single-key shortcuts (V12-9), as shown in the shortcut list and beside palette commands; `aliases` find them in the palette. */
+/**
+ * The single-key shortcuts (V12-9), as shown in the shortcut list and beside palette commands; `aliases` find them in the palette.
+ * The two most used come first and the list of all of them last (serial position effect). "/" goes to the search field, as on
+ * most sites with a search (Jakob's law).
+ */
 export const shortcuts: { action: ShortcutAction; keys: string[]; label: string; aliases?: string }[] = [
   { action: "new-issue", keys: ["C"], label: "New issue", aliases: "create add" },
+  { action: "search", keys: ["/"], label: "Search", aliases: "find look up" },
   { action: "home", keys: ["G", "M"], label: "Go to My work" },
   { action: "inbox", keys: ["G", "I"], label: "Go to Inbox" },
   { action: "boards", keys: ["G", "B"], label: "Go to Board" },
@@ -15,6 +20,18 @@ export const shortcuts: { action: ShortcutAction; keys: string[]; label: string;
   { action: "help", keys: ["?"], label: "Show keyboard shortcuts", aliases: "help hotkeys" },
 ];
 export const shortcutOf = (action: ShortcutAction) => shortcuts.find((item) => item.action === action)?.keys;
+/** The keys of a shortcut as a tooltip shows them ("C", "G then I"). */
+export const tipKeys = (action: ShortcutAction) => shortcutOf(action)?.join(" then ");
+
+/** Opens the list of keyboard shortcuts from anywhere (the account menu), where the shell listens (`useShortcutListRequest`). */
+const listAsked = "schoty:shortcut-list";
+export const showShortcutList = () => { dispatchEvent(new Event(listAsked)); };
+export function useShortcutListRequest(open: () => void) {
+  useEffect(() => {
+    addEventListener(listAsked, open);
+    return () => { removeEventListener(listAsked, open); };
+  }, [open]);
+}
 /** For `aria-keyshortcuts`, which has no key sequences: single keys only. */
 export const ariaKeys = (action: ShortcutAction) => { const keys = shortcutOf(action); return keys?.length === 1 ? keys[0] : undefined; };
 
@@ -62,7 +79,7 @@ export function useShortcuts(run: (action: ShortcutAction) => void) {
       const key = shortcutKey(event);
       const second = leader && Date.now() - leader < 1500 ? ({ m: "home", i: "inbox", b: "boards", s: "settings" } as const)[key as "m"] : undefined;
       leader = 0;
-      const chosen: ShortcutAction | undefined = second ?? (key === "c" ? "new-issue" : key === "?" ? "help" : undefined);
+      const chosen: ShortcutAction | undefined = second ?? (key === "c" ? "new-issue" : key === "?" ? "help" : key === "/" ? "search" : undefined);
       if (key === "g" && !second) { leader = Date.now(); event.preventDefault(); return; }
       if (!chosen) { if (printable) typed = Date.now(); return; }
       event.preventDefault();
@@ -81,6 +98,8 @@ const elsewhere: { place: string; keys: [string, string][] }[] = [
   { place: "On a board or list", keys: [
     ["Go to the next or previous issue", "J, K, ↓ or ↑"], ["Go to the lane beside, or through the values of a row that you can change", "H, L, ← or →"], ["Open the focused issue, or change the focused value", "Enter"],
     ["Move the focused card, or an issue in the backlog", chord("Alt ← ↑ ↓ →")], ["Open the actions menu of the focused issue", chord("Shift F10")]] },
+  { place: "In the inbox", keys: [["Go to the next or previous notification", "J, K, ↓ or ↑"], ["Mark the focused notification read or unread", "E"],
+    ["Mark it done (archive it), or move it back from Archived", "D or Y"], ["Snooze it: open its snooze choices", "H"], ["Open its issue", "Enter"]] },
   { place: "In an issue", keys: [
     ["Close the issue", "Esc"], ["Save the title", "Enter"], ["Send a comment", "Enter"], ["Start a new line in a comment", chord("Shift Enter")], ["Create the issue being written", chord("Ctrl Enter")]] },
   { place: "In the text editor", keys: [
@@ -88,6 +107,10 @@ const elsewhere: { place: string; keys: [string, string][] }[] = [
     ["Heading 1, 2 or 3", `${chord("Ctrl Alt 1")}, 2, 3`], ["Numbered, bulleted or check list", `${chord("Ctrl Shift 7")}, 8, 9`], ["Quote", chord("Ctrl Shift B")],
     ["Mention a person", "@"], ["Start a code block", "```"], ["Paste as plain text", chord("Ctrl Shift V")]] },
   { place: "In a calendar", keys: [["Move by day or week", "← ↑ ↓ →"], ["Move by month", "Page Up, Page Down"]] },
+  // The conventions every dialog, menu and form keeps (Jakob's law); Undo follows an action that can be taken back.
+  { place: "In dialogs, menus and forms", keys: [
+    ["Close the dialog, menu or popup", "Esc"], ["Send a one-line form", "Enter"], ["Send a form from a field of several lines", chord("Ctrl Enter")],
+    ["Filter a long menu", "Type"], ["Undo the last action, while its message shows", chord("Ctrl Z")]] },
 ];
 
 export function ShortcutList({ onClose }: { onClose: () => void }) {

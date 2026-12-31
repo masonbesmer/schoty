@@ -92,7 +92,7 @@ test("P14-002: View settings and Edit columns do not undo someone else's change"
   expect((await views()).find((item) => item.id === view.id)?.name).toBe(`Theirs ${run}`);
   await dialog.getByRole("button", { name: "Discard my edits and load it" }).click();
   await expect(dialog.getByLabel("View name")).toHaveValue(`Theirs ${run}`);
-  await expect(dialog.getByLabel("Board background")).toHaveValue("sage");
+  await expect(dialog.getByRole("combobox", { name: "Board background" })).toHaveAttribute("data-value", "sage");
   await dialog.getByLabel("View name").fill(`Mine ${run}`);
   await call(mate, "PUT", `${ws}/views/${view.id}`, { name: "Theirs again", scope: view.scope, scopeId: id, query: view.query, display: view.display }, at(renamed.version));
   await dialog.getByRole("button", { name: "Save view" }).click();
@@ -227,9 +227,13 @@ test("P19-001, P18-005: project settings keep what is typed while the project ch
   const rule = await call<{ id: string }>(page, "POST", `${ws}/projects/${id}/automations`, { name: `Rule ${run}`, draft: { schemaVersion: 1, trigger: { type: "issue.created" }, nodes: [], edges: [] } });
   await call(page, "POST", `${ws}/fields`, { name: `Extra ${run}`, kind: "short-text", active: true });
   await go(page, `settings=projects&item=${id}`);
+  // A project's settings show one group at a time; a part's link opens its group, and the others keep what is typed in them.
+  const part = (label: string) => page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: label, exact: true }).click();
+  await part("Automations");
   await page.getByRole("button", { name: `Open Rule ${run}` }).click();
   const name = page.getByLabel("Rule name", { exact: true });
   await name.fill(`Unsaved ${run}`);
+  await part("Issue types");
   await page.getByRole("button", { name: "Edit Bug", exact: true }).click();
   await page.getByLabel(`Required: Extra ${run} on Bug`).check();
   // A required field is a used one.
@@ -240,7 +244,9 @@ test("P19-001, P18-005: project settings keep what is typed while the project ch
   await said(page, "Task saved.");
   const now = await call<{ version: number }>(mate, "GET", `${ws}/projects/${id}`);
   await call(mate, "PATCH", `${ws}/projects/${id}`, { name: `${project} renamed` }, at(now.version));
+  await part("General");
   await expect(page.getByLabel("Project name", { exact: true })).toHaveValue(`${project} renamed`);
+  await part("Issue types");
   await expect(name).toHaveValue(`Unsaved ${run}`);
   await expect(page.getByLabel(`Required: Extra ${run} on Bug`)).toBeChecked();
   await page.getByRole("button", { name: "Edit Task", exact: true }).click();
@@ -252,6 +258,7 @@ test("P19-001, P18-005: project settings keep what is typed while the project ch
   const rules = (await call<{ items: { id: string; version: number; draft: object }[] }>(mate, "GET", `${ws}/projects/${id}/automations`)).items;
   const theirs = rules.find((item) => item.id === rule.id);
   await call(mate, "PUT", `${ws}/projects/${id}/automations/${rule.id}`, { name: `Theirs ${run}`, draft: theirs?.draft }, at(theirs?.version ?? 0));
+  await part("Automations");
   // The change may show before the press, which then finds Save turned off.
   await page.getByRole("button", { name: "Save draft" }).first().click({ timeout: 3000 }).catch(() => undefined);
   await expect(page.locator(".automation-editor")).toContainText("This rule changed since you started editing");
@@ -280,7 +287,9 @@ test("P05-010, P10-008: a dashboard asks before its edits are left, and a milest
   const milestones = `${ws}/projects/${id}/milestones`;
   const made = await call<{ id: string; version: number }>(page, "POST", milestones, { name: `Stone ${run}`, description: "", releaseNotes: "" });
   await go(page, `project=${id}&tab=milestones`);
-  await page.getByRole("button", { name: `Edit Stone ${run}` }).click();
+  // Edit is in the row's "…" (Laws of UX: Hick's law).
+  await page.getByRole("button", { name: `More actions for Stone ${run}` }).click();
+  await page.getByRole("menuitem", { name: "Edit…" }).click();
   await ask.getByLabel("Description").fill("Mine");
   await call(mate, "PUT", `${milestones}/${made.id}`, { name: `Stone moved ${run}`, description: "", releaseNotes: "", state: "open" }, at(made.version));
   await ask.getByRole("button", { name: "Save milestone" }).click();
@@ -321,9 +330,10 @@ test("P13-002, P13-004, P16-017: an attached image stays while typing goes on, a
   await editor.getByText("Look:").dblclick();
   await page.keyboard.press("Alt+F10");
   const format = page.getByRole("toolbar", { name: "Formatting" });
-  await expect(format.getByRole("button", { name: "Heading 1" })).toBeFocused();
+  // The most used formats come first (Laws of UX: serial position); the rare ones wait behind "More formats".
+  await expect(format.getByRole("button", { name: "Bold" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await expect(format.getByRole("button", { name: "Heading 2" })).toBeFocused();
+  await expect(format.getByRole("button", { name: "Italic" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(editor).toBeFocused();
   const insert = field.getByRole("toolbar", { name: "Insert" });

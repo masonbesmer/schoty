@@ -1,4 +1,5 @@
 import type { components } from "@schoty/sdk";
+import { parseDate } from "./ux/forgiving.ts";
 
 export type IssueFilter = components["schemas"]["IssueFilter"];
 export type Operator = NonNullable<IssueFilter["operator"]>;
@@ -221,4 +222,28 @@ export function invalidValue(input: string, raw: string): string | undefined {
   if (input === "number" && !/^-?\d+(\.\d+)?$/u.test(raw)) return "Enter a number, such as 3 or 2.5.";
   if (input === "url" && !/^https?:\/\/[^\s/]+\S*$/iu.test(raw)) return "Enter the whole address, starting with https://. This field matches the exact address.";
   return undefined;
+}
+
+/**
+ * A date and time as people type them (Postel's law): a date that `parseDate` reads ("tomorrow", "fri", "12/31", "2026-12-31"),
+ * then, if given, a time ("14:30", "9.15", "2pm", "9:30 am"), with "at", a comma or a "T" between. No time is midnight; a time
+ * alone is today. Returns "YYYY-MM-DDTHH:MM" (the zoned input form), or undefined when it cannot be read.
+ */
+export function parseDateTime(text: string, today: string): string | undefined {
+  const typed = text.trim().replace(/\s+/gu, " ");
+  if (!typed) return undefined;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const time = /^(.*?)(?:^|[ ,T]|\bat )(\d{1,2})(?:[:.](\d{2}))?(?::\d{2})? ?([ap])?\.?(?:m\.?)?$/iu.exec(typed);
+  if (time) {
+    const [, rest = "", hours = "", minutes, half] = time;
+    // A bare number is a time only with am or pm ("2pm"); "12/31 9" or "31.12" stay dates.
+    const timed = minutes !== undefined || half !== undefined;
+    const hour = half ? (Number(hours) % 12) + (half.toLowerCase() === "p" ? 12 : 0) : Number(hours);
+    const minute = minutes === undefined ? 0 : Number(minutes);
+    const day = rest.replace(/(?:,| at)$/u, "").trim();
+    const date = day ? parseDate(day, today) : today;
+    if (timed && date && hour < 24 && minute < 60 && !(half && Number(hours) > 12)) return `${date}T${pad(hour)}:${pad(minute)}`;
+  }
+  const date = parseDate(typed, today);
+  return date ? `${date}T00:00` : undefined;
 }

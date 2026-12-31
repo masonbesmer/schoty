@@ -1,22 +1,35 @@
 /* The editor's own blocks (descriptions, comment boxes, New issue), loaded with the lazy editor chunk.
    A05-5: a checklist item is its checkbox and text on one line with no bullet; a quote looks like a quote, as read-only
    comments show them (.rich-text). */
-.ProseMirror ul[data-type="taskList"] { list-style: none; padding-inline-start: .25rem; }
-.ProseMirror ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: .5rem; }
+.ProseMirror ul[data-type="taskList"] { list-style: none; padding-inline-start: var(--space-1); }
+.ProseMirror ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: var(--space-2); }
 .ProseMirror ul[data-type="taskList"] li > label { flex: none; user-select: none; }
 .ProseMirror ul[data-type="taskList"] li > label input { margin: .25em 0 0; }
-/* Each checkbox's label is its hit area: 24px (WCAG 2.5.8, A15-5), 44px for touch, where a line that can be ticked is that tall. */
-.ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > label { display: grid; justify-items: center; align-content: start; min-inline-size: 24px; min-block-size: 24px; margin-inline-start: -5px; }
-@media (pointer: coarse) {
-  .ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > label { align-content: center; min-inline-size: var(--target); block-size: var(--target); margin-inline-start: -10px; }
-  .ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > label input { inline-size: 24px; block-size: 24px; margin: 0; }
-  .ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > div { padding-block: calc((var(--target) - 1lh) / 2) 0; }
-}
+/* Each checkbox's label is its hit area, a whole target (Fitts's law, WCAG 2.5.8, A15-5): 32px with a mouse, 44px for touch.
+   A line that can be ticked is that tall, so the hit areas of two items one under the other never overlap; the box is drawn
+   16px (24px for touch) in the middle, pulled out to the list's edge, and the item's first line is centred on it. */
+.ProseMirror[contenteditable="true"] ul[data-type="taskList"] { --check: 16px; }
+.ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > label { display: grid; place-items: center; inline-size: var(--target); block-size: var(--target);
+  margin-inline-start: calc((var(--check) - var(--target)) / 2); cursor: pointer; }
+.ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > label input { inline-size: var(--check); block-size: var(--check); margin: 0; }
+.ProseMirror[contenteditable="true"] ul[data-type="taskList"] li { gap: 0; }
+.ProseMirror[contenteditable="true"] ul[data-type="taskList"] li > div { padding-block: calc((var(--target) - 1lh) / 2) 0; }
+@media (pointer: coarse) { .ProseMirror[contenteditable="true"] ul[data-type="taskList"] { --check: 24px; } }
 /* Ticks only a reader who can edit may change are drawn as unavailable (schema.ts disables them). */
 .ProseMirror ul[data-type="taskList"] input:disabled { cursor: default; }
 .ProseMirror ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
 .ProseMirror ul[data-type="taskList"] li > div > :is(p, ul, ol) { margin-block: 0; }
-.ProseMirror blockquote { margin-inline: 0; padding-inline-start: .75rem; border-inline-start: 3px solid var(--line); color: var(--muted); }
+.ProseMirror blockquote { margin-inline: 0; padding-inline-start: var(--space-3); border-inline-start: 3px solid var(--line); color: var(--muted); }
+
+/* What Enter and Ctrl/⌘ Enter do, under the text (Jakob's law). In the comment box it stands on the box's last line, clear of
+   Send (and Cancel in a reply), which sit at the box's end. */
+.rich-editor > .editor-keys { margin: var(--gap-label) 0 0; }
+.composer-box .rich-editor > .editor-keys { margin: 0; padding: 0 calc(var(--target-lg) + 16px) 12px 16px; }
+.composer[data-reply] .composer-box .rich-editor > .editor-keys { padding-inline-end: calc(var(--target-lg) + 5.5rem + var(--gap-inline)); }
+@media (max-width: 30em) {
+  .composer[data-reply] .composer-box .rich-editor > .insert-row { padding-block-end: 4px; }
+  .composer[data-reply] .composer-box .rich-editor > .editor-keys { padding-inline-end: 16px; padding-block-end: calc(var(--target-lg) + 8px); }
+}
 
 /* A15-7: the borderless description shows a focus ring when it was reached with the keyboard (Editor.tsx marks it). */
 .description-field .editor .ProseMirror[data-keyboard-focus]:focus { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
@@ -26,11 +39,19 @@
 
 /* ADR 0108: images in the text. An attachment image fits the text's width; an image that is not loaded (an https
    address, A05-11, or one the view cannot serve) is a muted placeholder, the https one with a link to its address. */
-.schoty-image-block { margin-block: .5rem; }
+.schoty-image-block { margin-block: var(--space-2); }
 .ProseMirror-selectednode > .schoty-image { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* ADR 0109: the people suggested after "@", at the caret. */
-.popover.mention-suggest { width: auto; min-width: 12rem; max-width: min(20rem, calc(100vw - 16px)); padding: .25rem; position: fixed; }
-.popover.mention-suggest p { margin: .25rem .5rem; }
+.popover.mention-suggest { width: auto; min-width: 12rem; max-width: min(20rem, calc(100vw - 16px)); padding: var(--space-1); position: fixed; }
+.popover.mention-suggest p { margin: var(--space-1) var(--space-2); }
 .popover.mention-suggest .picker-options { margin: 0; padding: 0; border: 0; box-shadow: none; }
 .popover.mention-suggest .picker-options li::before { content: none; }
+
+/* The "/" menu (Laws of UX: Hick, chunking, choice overload): the blocks in three labelled groups, filtered by what follows
+   the "/", each row a full --row target; the keys it takes are said at its foot (paradox of the active user). */
+.popover.slash-menu .picker-options { position: static; max-height: 18rem; }
+.slash-menu .slash-group { padding: var(--space-2) .6rem var(--space-1); color: var(--muted); font-size: var(--text-xs); font-weight: 600; }
+.slash-menu .slash-option { display: flex; align-items: center; min-block-size: var(--row); padding: 0 .6rem; border-radius: var(--radius-sm); cursor: pointer; }
+.slash-menu .slash-option:hover, .slash-menu .slash-option.active { background: var(--hover); color: var(--ink); box-shadow: var(--current-bar); }
+.popover.slash-menu .slash-hint { margin: var(--space-1) .6rem; font-size: var(--text-xs); }

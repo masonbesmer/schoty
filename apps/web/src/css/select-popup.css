@@ -10,16 +10,16 @@
 /* Inside a dialog (Set parent…) the list takes the dialog's width, so nothing is clipped or scrolled sideways (A04-2). */
 .dialog fieldset > .select-popup.wide { width: auto; max-width: 100%; min-width: 0; /* a grid item: one long title must not widen the fieldset (R03c-6) */ }
 /* Search: 8px around a 36px field (the touch target on a phone) with a 16px icon, a line under it, 8px before the rows. */
-.select-head { padding: calc(8 * var(--px)); margin-block-end: calc(8 * var(--px)); border-block-end: 1px solid var(--line); }
-.select-search { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: max(calc(36 * var(--px)), var(--target)); padding: 0 calc(4 * var(--px)) 0 calc(8 * var(--px));
+.select-head { padding: calc(8 * var(--px)); margin-block-end: var(--space-2); border-block-end: 1px solid var(--line); }
+.select-search { display: flex; align-items: center; gap: var(--gap-inline); min-height: max(calc(36 * var(--px)), var(--target)); padding: 0 var(--space-1) 0 var(--space-2);
   color: var(--faint); background: transparent; border-radius: var(--radius-sm); }
 .select-popup .select-search input { flex: 1; min-width: 0; min-height: 0; padding: 1px 2px; font-size: var(--text-base); color: var(--ink); background: transparent; border: 0; }
 .select-popup .select-search input:focus { border: 0; outline: 0; box-shadow: none; }
 /* Rows: --row (32px, 44px for touch) like every list of choices, 8px in from the sides, 4px radius, 8px inside; 16px
    icon, 8px, the name, the check on the right. A row with a note under its name is taller and keeps 4px above and below. */
 .select-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: 0 0 calc(8 * var(--px)); list-style: none; outline: 0; }
-.select-popup:not(:has(.select-head)) .select-list { padding-block-start: calc(8 * var(--px)); }
-.select-list [role="option"] { display: flex; align-items: center; gap: calc(8 * var(--px)); min-block-size: var(--row); margin: 0 calc(8 * var(--px));
+.select-popup:not(:has(.select-head)) .select-list { padding-block-start: var(--space-2); }
+.select-list [role="option"] { display: flex; align-items: center; gap: var(--gap-inline); min-block-size: var(--row); margin: 0 var(--space-2);
   padding: 0 calc(8 * var(--px)); font-size: var(--text-base); color: var(--ink); border-radius: var(--radius-sm); cursor: pointer; }
 .select-list [role="option"]:has(.select-note) { padding-block: calc(4 * var(--px)); }
 .select-list [role="option"].active { background: var(--hover); }
@@ -29,10 +29,10 @@
 .select-popup[data-keys] [role="option"].active, .select-list:focus-visible [role="option"].active { outline: 2px solid var(--focus); outline-offset: -2px; }
 .select-icon { display: inline-grid; place-items: center; flex: none; color: var(--muted); }
 /* The name, then quieter what leads there; a note takes a line of its own under them (P18-002). */
-.select-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(8 * var(--px)); }
+.select-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--gap-inline); }
 .select-label { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-via { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--text-sm); }
-.select-detail { flex: none; margin-inline-end: calc(4 * var(--px)); color: var(--ink); }
+.select-detail { flex: none; margin-inline-end: var(--space-1); color: var(--ink); }
 .select-detail + .select-text .select-label { color: var(--muted); }
 /* A row that cannot be picked now (an unmet transition, A07-10): muted, with its reason after the name. */
 .select-list [role="option"][aria-disabled="true"] { cursor: default; }
@@ -41,15 +41,15 @@
 .select-check { flex: none; color: var(--muted); }
 /* People: the 28px avatar (.select-avatar, styles.css) in the same row; groups under 11px headings, split by a line. */
 .select-group { padding: calc(4 * var(--px)) calc(16 * var(--px)); font-size: var(--text-xs); font-weight: 600; letter-spacing: .02em; color: var(--faint); }
-.select-line { height: 1px; margin: calc(8 * var(--px)) 0; background: var(--line); }
+.select-line { height: 1px; margin: var(--space-2) 0; background: var(--line); }
 /* Label dots draw from their own categorical hues (--label-0 to -3, styles.css), not the status colours (ADR 0133,
    VIS-07); the tone is derived from the label's name (labelTone), so nothing is stored. Avatars are neutral. */
 .select-dot { display: block; width: calc(8 * var(--px)); height: calc(8 * var(--px)); border-radius: 50%; background: var(--label-0); }
 .select-dot[data-tone="1"] { background: var(--label-1); }
 .select-dot[data-tone="2"] { background: var(--label-2); }
 .select-dot[data-tone="3"] { background: var(--label-3); }
-.select-empty { margin: 0; padding: 0 calc(16 * var(--px)) calc(12 * var(--px)); color: var(--muted); }
-.select-fields { display: grid; gap: calc(8 * var(--px)); width: calc(320 * var(--px)); max-width: 100%; max-height: inherit; padding: calc(16 * var(--px)); overflow-y: auto; }
+.select-empty { margin: 0; padding: 0 var(--space-5) var(--space-3); color: var(--muted); }
+.select-fields { display: grid; gap: var(--gap-inline); width: calc(320 * var(--px)); max-width: 100%; max-height: inherit; padding: var(--space-5); overflow-y: auto; }
 /* What Create found missing stays in sight while the popover is scrolled to the field. */
 .select-fields .fields-missing { position: sticky; inset-block-start: calc(-16 * var(--px)); z-index: 1; margin: 0; }
 
@@ -60,9 +60,9 @@
 /* The title and × stay in sight while the card scrolls (a phone held sideways), like Save at its foot. */
 .due-head { position: sticky; inset-block-start: 0; z-index: 1; background: var(--overlay-bg); display: flex; align-items: center; justify-content: space-between; padding: calc(24 * var(--px)); }
 .due-head strong { font-size: var(--text-lg); font-weight: 500; }
-.due-popup .due-close { display: inline-grid; place-items: center; width: calc(24 * var(--px)); min-height: calc(24 * var(--px)); padding: 0; color: var(--muted); background: transparent; }
+.due-popup .due-close { display: inline-grid; place-items: center; width: var(--target); min-height: var(--target); margin: calc((24 * var(--px) - var(--target)) / 2); padding: 0; color: var(--muted); background: transparent; }
 .due-body { padding: 0 calc(24 * var(--px)) calc(24 * var(--px)); }
-.due-label { display: grid; gap: calc(4 * var(--px)); color: var(--muted); font-size: var(--text-base); }
+.due-label { display: grid; gap: var(--space-1); color: var(--muted); font-size: var(--text-base); }
 .due-popup .due-label .due-input { width: auto; justify-self: start; min-height: calc(48 * var(--px)); padding: calc(8 * var(--px)) 0; font-size: var(--text-xl); color: var(--ink);
   background: transparent; border: 0; }
 .due-popup .due-label .due-input:focus { border: 0; outline: 0; box-shadow: none; }
@@ -77,15 +77,15 @@
 .due-popup .due-grid td button[aria-disabled="true"] { opacity: 1; color: var(--faint); background: transparent; text-decoration: line-through; cursor: default; }
 .due-months { display: flex; flex-wrap: wrap; justify-content: space-between; gap: calc(24 * var(--px)); margin-block-start: calc(24 * var(--px)); }
 .due-month { width: calc(252 * var(--px)); }
-.due-month-head { display: flex; align-items: center; justify-content: space-between; min-height: calc(36 * var(--px)); margin-block-end: calc(4 * var(--px)); }
+.due-month-head { display: flex; align-items: center; justify-content: space-between; min-height: calc(36 * var(--px)); margin-block-end: var(--space-1); }
 .due-month-head strong { font-size: var(--text-lg); font-weight: 500; }
-.due-arrows { display: flex; gap: calc(4 * var(--px)); }
-.due-popup .due-arrows button { width: calc(32 * var(--px)); min-height: calc(32 * var(--px)); padding: 0; font-size: var(--text-lg); color: var(--ink); background: transparent; border-radius: var(--radius-sm); }
+.due-arrows { display: flex; gap: var(--space-1); }
+.due-popup .due-arrows button { width: var(--target); min-height: var(--target); padding: 0; font-size: var(--text-lg); color: var(--ink); background: transparent; border-radius: var(--radius-sm); }
 /* The grid shares the month's edges: the first and last day columns end where the month name and the arrows do (R03c-11). */
 .due-grid { width: calc(100% + 4 * var(--px)); margin-inline: calc(-2 * var(--px)); border-collapse: collapse; table-layout: fixed; }
 /* The line under the weekdays is drawn on the row, as wide as the month (the grid is 2px wider on each side). */
 .due-grid thead tr { background: linear-gradient(var(--line), var(--line)) center bottom / calc(100% - 4 * var(--px)) 1px no-repeat; }
-.due-grid th { height: calc(36 * var(--px)); padding: 0 0 calc(8 * var(--px)); font-size: var(--text-lg); font-weight: 400; color: var(--muted); }
+.due-grid th { height: calc(36 * var(--px)); padding: 0 0 var(--space-2); font-size: var(--text-lg); font-weight: 400; color: var(--muted); }
 @media (forced-colors: active) { .due-grid th { border-block-end: 1px solid CanvasText; } }
 .due-grid td { padding: calc(2 * var(--px)); text-align: center; }
 .due-popup .due-grid button { width: 100%; min-height: calc(32 * var(--px)); padding: 0; font-size: var(--text-lg); font-weight: 400; color: var(--ink);
@@ -95,18 +95,18 @@
 .due-popup .due-grid button[aria-current="date"] { border-color: var(--control-line); background: var(--hover); font-weight: 600; }
 .due-popup .due-grid button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
 /* Save stays in sight while the card scrolls. */
-.due-foot { position: sticky; inset-block-end: 0; z-index: 1; background: var(--overlay-bg); display: flex; justify-content: flex-end; gap: calc(8 * var(--px)); padding: calc(16 * var(--px)) calc(24 * var(--px)); border-block-start: 1px solid var(--line); }
+.due-foot { position: sticky; inset-block-end: 0; z-index: 1; background: var(--overlay-bg); display: flex; justify-content: flex-end; gap: var(--gap-inline); padding: var(--space-5) calc(24 * var(--px)); border-block-start: 1px solid var(--line); }
 .due-foot button { min-height: var(--target-lg); }
 /* A phone or a short window shows one month (NewIssuePopups.tsx), in a card of its size; short, the typed date stands beside it (P11-007). */
 .due-popup[data-single] { width: calc(334 * var(--px)); }
-.due-popup[data-single] .due-head { padding-block: calc(12 * var(--px)); }
-.due-popup[data-single] .due-body { padding-block-end: calc(12 * var(--px)); }
-.due-popup[data-single] .due-months { justify-content: center; margin-block-start: calc(8 * var(--px)); }
+.due-popup[data-single] .due-head { padding-block: var(--space-3); }
+.due-popup[data-single] .due-body { padding-block-end: var(--space-3); }
+.due-popup[data-single] .due-months { justify-content: center; margin-block-start: var(--space-2); }
 .due-popup[data-single] .due-month { width: 100%; }
-.due-popup[data-single] .due-foot { padding-block: calc(8 * var(--px)); }
+.due-popup[data-single] .due-foot { padding-block: var(--space-2); }
 @media (max-height: 34rem) and (min-width: 36rem) {
   .due-popup[data-single] { width: calc(540 * var(--px)); }
-  .due-popup[data-single] .due-body { display: grid; grid-template-columns: minmax(0, 1fr) calc(290 * var(--px)); gap: calc(16 * var(--px)); }
+  .due-popup[data-single] .due-body { display: grid; grid-template-columns: minmax(0, 1fr) calc(290 * var(--px)); gap: var(--space-5); }
   .due-popup[data-single] .due-entry { align-self: start; }
   .due-popup[data-single] .due-months { margin-block-start: 0; }
 }
@@ -119,5 +119,5 @@
 }
 
 /* The same issue search inside a dialog (Set parent…, Add relation…; A17-6): a bordered list of bounded height. */
-.dialog .select-popup:not(.popover *) { --px: calc(1rem / 14); max-height: min(50svh, calc(360 * var(--px))); margin-block: calc(8 * var(--px)); border: 1px solid var(--line);
+.dialog .select-popup:not(.popover *) { --px: calc(1rem / 14); max-height: min(50svh, calc(360 * var(--px))); margin-block: var(--space-2); border: 1px solid var(--line);
   border-radius: var(--radius-md); }

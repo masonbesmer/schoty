@@ -3,6 +3,7 @@ import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me
 import { SessionEnded, Shell, ShellOutline } from "./Shell.tsx";
 import { useSessionEnded } from "./session.ts";
 import { Confirmer } from "./confirm.tsx";
+import { Announcer } from "./announce.tsx";
 import { api, check, data, message, safeNext } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { applyAccent, cachedAccent, showAccent } from "./accent.ts";
@@ -24,9 +25,9 @@ const columnPages: Partial<Record<string, { title: string; preload: () => Promis
 /** What an address other than the workspace shows until its page is here: that page's own frame, or the signed-out card. */
 function Waiting({ path }: { path: string }) {
   const page = columnPages[path];
-  const wait = <PageLoading>{booting}</PageLoading>;
-  return page ? <main className={page.className} id="main-content"><a href={safeNext(new URLSearchParams(location.search).get("next"))} className="back">← Workspace</a><h1>{page.title}</h1>{wait}</main>
-    : <AuthFrame title="Schoty">{wait}</AuthFrame>;
+  return page ? <main className={page.className} id="main-content"><a href={safeNext(new URLSearchParams(location.search).get("next"))} className="back">← Workspace</a><h1>{page.title}</h1>
+    <PageLoading shape="form">{booting}</PageLoading></main>
+    : <AuthFrame title="Schoty"><PageLoading shape="form" rows={2}>{booting}</PageLoading></AuthFrame>;
 }
 
 type Context = { instance: Instance; user?: Me | undefined; mfaPending: boolean };
@@ -89,14 +90,21 @@ export function App() {
       case "/account": view = user && <Account instance={instance} user={user} />; break;
       case "/admin": view = user && <InstanceAdmin user={user} />; break;
       // Demo data (ADR 0090): only while the instance serves it (the server answers 404 for /seed otherwise).
-      case "/seed": view = instance.seedUiEnabled ? user && <Seed /> : <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>; break;
+      case "/seed": view = instance.seedUiEnabled ? user && <Seed /> : <NotFound />; break;
       case "/": view = user && <Shell user={user} version={instance.version} />; break;
-      default: view = <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>;
+      default: view = <NotFound />;
     }
   }
   return <><a className="skip" href="#main-content">Skip to content</a>
-    <Suspense fallback={<Waiting path={path} />}>{view}</Suspense><Confirmer /></>;
+    {/* The workspace shell has its own; the other pages announce too (/account and /admin have Undo toasts: Tesler's law, Flow). */}
+    <Suspense fallback={<Waiting path={path} />}>{view}</Suspense><Confirmer />{path !== "/" && <Announcer quiet />}</>;
 }
+
+/** An address that is no page (P02-017): what happened in plain words and the way on, not a dead end (Flow, peak-end rule). */
+const NotFound = () => <AuthFrame title="Page not found">
+  <p>There is no page at this address. The link may be old or mistyped.</p>
+  <p><a className="button" href="/">Back to Schoty</a></p>
+</AuthFrame>;
 
 const signedInPaths = new Set(["/", "/account", "/admin", "/authorize", "/seed"]);
 const paths = new Set([...signedInPaths, "/setup", "/login", "/invite", "/reset"]);

@@ -5,9 +5,75 @@ import { useAssignable, usePeople, useUnnamed, type ProjectIssueType } from "./i
 import { Picker } from "./Picker.tsx";
 import { decimalProblem } from "./fieldErrors.ts";
 import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.ts";
+import { useId, useState, type ReactNode } from "react";
+import { dateAfter } from "./dates.ts";
+import { parseDate, parseNumber } from "./ux/forgiving.ts";
+import { parseDateTime } from "./typedDate.ts";
+import { SearchSelect } from "./ux/SearchSelect.tsx";
+import { TextAreaField } from "./forms.tsx";
+
+/**
+ * A date (or, with `time`, a date and time) typed in words or numbers (Laws of UX: Postel's law) instead of the browser's date
+ * control: "2027-03-01", "12/31", "tomorrow", "fri", "+3d", and for a time "tomorrow 9:00" or "fri 3pm". The line under it
+ * says which day it reads before anything is taken; leaving the field or Enter takes it, and what cannot be read stays as typed,
+ * said at the field, with the value before it kept. `value` is "YYYY-MM-DD" (or "YYYY-MM-DDTHH:MM" in the display time zone).
+ */
+function TypedDay({ label, value, time = false, required, min, max, invalid, onChange }: {
+  label: ReactNode; value: string; time?: boolean; required: boolean; min?: string | undefined; max?: string | undefined; invalid: boolean;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const shown = time ? value.replace("T", " ") : value;
+  const [typed, setTyped] = useState(shown);
+  // A value set from elsewhere (a template, Discard) replaces what is shown.
+  const [from, setFrom] = useState(shown);
+  if (shown !== from) { setFrom(shown); setTyped(shown); }
+  const today = dateAfter(0);
+  const read = typed.trim() ? time ? parseDateTime(typed, today) : parseDate(typed, today) : "";
+  const outside = read && ((min && read < min) || (max && read > max));
+  const name = (day: string) => time ? `${formatDay(day.slice(0, 10))}, ${day.slice(11)}` : formatDay(day);
+  const bounds = [min && `no earlier than ${name(min)}`, max && `no later than ${name(max)}`].filter(Boolean).join(", ");
+  const line = read === undefined ? `Could not read that. Try ${time ? "2027-03-01 14:30, tomorrow 9:00 or fri 3pm" : "2027-03-01, 12/31, tomorrow, fri or +3d"}; nothing was changed.`
+    : outside ? `${name(read)} is outside what this field takes: ${bounds}.` : read && read !== value ? `Reads as ${name(read)}.` : bounds ? `A date ${bounds}.` : "";
+  const take = () => {
+    if (read === undefined || outside) return;
+    onChange(read);
+    setTyped(read ? time ? read.replace("T", " ") : read : "");
+  };
+  return <label className="field typed-date">{label}
+    <input type="text" inputMode="text" autoComplete="off" spellCheck={false} required={required} value={typed} aria-describedby={line ? `${id}-hint` : undefined}
+      aria-invalid={invalid || read === undefined || Boolean(outside) || undefined} placeholder={time ? "Type a date and time…" : "Type a date…"}
+      onChange={(event) => { setTyped(event.target.value); }} onBlur={take}
+      onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); take(); } }} />
+    {line && <span id={`${id}-hint`} className={read === undefined || outside ? "hint refused" : "hint"} role="status">{line}</span>}
+  </label>;
+}
+
+/**
+ * A whole number typed as people write it (Postel's law): "1,000", "1 000", " 12 " are read as the number; the browser's
+ * number control is not used, so nothing typed is refused before it is read. What is no whole number is kept as typed and
+ * refused, with what the field takes, when the values are saved (`refusedValues`).
+ */
+function TypedInteger({ label, value, required, invalid, onChange }: {
+  label: ReactNode; value: number | undefined; required: boolean; invalid: boolean; onChange: (value: FieldValue | null) => void;
+}) {
+  const shown = value === undefined || Number.isNaN(value) ? "" : String(value);
+  const [typed, setTyped] = useState(shown);
+  // A value set from elsewhere (a template, Discard) replaces what is shown; this field's own reading of the text does not.
+  const [seen, setSeen] = useState(value);
+  const [mine, setMine] = useState(value);
+  if (!Object.is(value, seen)) { setSeen(value); if (!Object.is(value, mine)) setTyped(shown); }
+  return <label className="field">{label}<input type="text" inputMode="numeric" autoComplete="off" required={required} aria-invalid={invalid || undefined} value={typed}
+    onChange={(event) => {
+      const raw = event.target.value;
+      setTyped(raw);
+      const next = raw.trim() ? parseNumber(raw) ?? Number.NaN : undefined;
+      setMine(next);
+      onChange(next === undefined ? null : { integer: next });
+    }} /></label>;
+}
 
 type FieldValue = components["schemas"]["FieldValue"];
-const maxSafe = Number.MAX_SAFE_INTEGER;
 type Definition = components["schemas"]["FieldDefinition"];
 export type FieldValues = Record<string, FieldValue | null>;
 
@@ -19,7 +85,7 @@ export const fieldChanges = (values: FieldValues) =>
 export function fieldText(field: Definition, value: FieldValue | null | undefined, people: { id: string; label: string }[], nameless = "Unknown") {
   if (!value) return "";
   if (value.text !== undefined) return value.text;
-  if (value.integer !== undefined) return String(value.integer);
+  if (value.integer !== undefined) return Number.isNaN(value.integer) ? "Not a whole number" : String(value.integer);
   if (value.decimal !== undefined) return value.decimal;
   if (value.date !== undefined) return formatDay(value.date);
   if (value.dateTime !== undefined) return formatDateTime(value.dateTime);
@@ -76,9 +142,11 @@ export function namedFields(error: unknown, definitions: Definition[] | undefine
 }
 
 /** One field's input; also bulk edit's value input (QA A17-4). */
-export function FieldInput({ field, value, required, onChange, people, named, nameless = "Person without access", invalid = false }: {
+export function FieldInput({ field, value, required, onChange, people, named, nameless = "Person without access", invalid = false, keys = {} }: {
   field: Definition; value: FieldValue | undefined; required: boolean; onChange: (value: FieldValue | null) => void; people: { id: string; label: string }[];
   named: Map<string, string>; nameless?: string; invalid?: boolean;
+  /** What Ctrl/⌘ Enter does where the fields stand (`submit`), or how a text of several lines is kept (`otherwise`): said under it. */
+  keys?: { submit?: string | undefined; otherwise?: string | undefined } | undefined;
 }) {
   const { name, kind, options, maxLength, minimum, maximum } = field.definition;
   const label = <span>{name}{required && <span aria-hidden="true"> *</span>}</span>;
@@ -89,42 +157,48 @@ export function FieldInput({ field, value, required, onChange, people, named, na
       return <label className="field">{label}<input {...bad} type={kind === "url" ? "url" : "text"} required={required} maxLength={maxLength}
         value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} /></label>;
     case "long-text":
-      return <label className="field">{label}<textarea {...bad} rows={3} required={required} maxLength={maxLength}
-        value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} /></label>;
+      // What Enter and Ctrl/⌘ Enter do here is said under it (Jakob's law).
+      return <TextAreaField {...bad} label={label} submit={keys.submit} otherwise={keys.otherwise} rows={3} required={required} maxLength={maxLength}
+        value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} />;
     case "integer":
-      // Without bounds of its own the field still takes only safe integers, which the server can read (A07-8).
-      return <label className="field">{label}<input {...bad} type="number" step={1} required={required} min={minimum ?? -maxSafe} max={maximum ?? maxSafe}
-        value={value?.integer ?? ""} onChange={(event) => { onChange(event.target.value ? { integer: Number(event.target.value) } : null); }} /></label>;
+      // Without bounds of its own the field still takes only safe integers, which the server can read (A07-8): `refusedValues`.
+      return <TypedInteger label={label} value={value?.integer} required={required} invalid={invalid} onChange={onChange} />;
     case "decimal":
       return <label className="field">{label}<input {...bad} inputMode="decimal" required={required}
         value={value?.decimal ?? ""} onChange={(event) => {
           event.target.setCustomValidity(decimalProblem(name, event.target.value, minimum, maximum));
           text("decimal")(event.target.value);
+        }} onBlur={(event) => {
+          // Postel's law: "1,234.50" or " 12 " is read as the number it is, and sent strictly ("1234.50").
+          const tidy = groupedDecimal(event.target.value);
+          if (tidy !== event.target.value) { event.target.setCustomValidity(decimalProblem(name, tidy, minimum, maximum)); text("decimal")(tidy); }
         }} /></label>;
     case "date":
-      return <label className="field">{label}<input {...bad} type="date" required={required} min={minimum} max={maximum}
-        value={value?.date ?? ""} onChange={(event) => { text("date")(event.target.value); }} /></label>;
+      return <TypedDay label={label} value={value?.date ?? ""} required={required} min={minimum} max={maximum} invalid={invalid} onChange={text("date")} />;
     case "datetime": {
       // Entered and shown in the display time zone (ADR 0095).
       const local = value?.dateTime ? toZonedInput(value.dateTime) : "";
-      return <label className="field">{label}<input {...bad} type="datetime-local" required={required} value={local}
-        min={minimum && toZonedInput(minimum)} max={maximum && toZonedInput(maximum)}
-        onChange={(event) => { const at = fromZonedInput(event.target.value); onChange(at ? { dateTime: at } : null); }} /></label>;
+      return <TypedDay time label={label} value={local} required={required} min={minimum && toZonedInput(minimum)} max={maximum && toZonedInput(maximum)} invalid={invalid}
+        onChange={(typed) => { const at = typed ? fromZonedInput(typed) : undefined; onChange(at ? { dateTime: at } : null); }} />;
     }
     case "boolean":
       return <label className="field">{label}<select {...bad} required={required} value={value?.boolean === undefined ? "" : String(value.boolean)}
         onChange={(event) => { onChange(event.target.value ? { boolean: event.target.value === "true" } : null); }}>
         <option value="">Not set</option><option value="true">Yes</option><option value="false">No</option>
       </select></label>;
-    case "single-select":
-      return <label className="field">{label}<select {...bad} required={required} value={value?.ids?.[0] ?? ""}
-        onChange={(event) => { onChange(event.target.value ? { ids: [event.target.value] } : null); }}>
-        <option value="">Not set</option>
-        {(options ?? []).filter((option) => option.active || value?.ids?.includes(option.id)).map((option) =>
-          <option key={option.id} value={option.id}>{option.name}</option>)}
-      </select></label>;
+    case "single-select": {
+      const shown = (options ?? []).filter((option) => option.active || value?.ids?.includes(option.id));
+      // The field's options come from data, so they can be more than seven: one searchable select at every length (Laws of UX:
+      // choice overload, similarity), with "Not set" first to clear it. A required field's empty value is refused at the button.
+      return <label className="field">{label}<SearchSelect name="" aria-invalid={invalid} required={required} value={value?.ids?.[0] ?? ""} placeholder="Not set"
+        options={[{ value: "", label: "Not set" }, ...shown.map((option) => ({ value: option.id, label: option.name, ...(!option.active && { hint: "Inactive" }) }))]}
+        onChange={(picked) => { onChange(picked ? { ids: [picked] } : null); }} /></label>;
+    }
     case "multi-select": {
       const ids = value?.ids ?? [];
+      const shown = (options ?? []).filter((option) => option.active || ids.includes(option.id));
+      if (shown.length > 7) return <Picker invalid={invalid} label={required ? `${name} (required)` : name} options={shown.map((option) => ({ id: option.id, label: option.name }))}
+        selected={ids} onChange={(next) => { onChange(next.length ? { ids: next } : null); }} />;
       return <fieldset {...bad} className="checks"><legend>{label}</legend>
         {(options ?? []).filter((option) => option.active || ids.includes(option.id)).map((option) =>
           <label key={option.id} className="check"><input type="checkbox" checked={ids.includes(option.id)} onChange={(event) => {
@@ -139,12 +213,20 @@ export function FieldInput({ field, value, required, onChange, people, named, na
   }
 }
 
+/** A decimal typed with group separators or spaces ("1,234.50", " 12 "), as the plain number the server reads; anything else as typed. */
+export const groupedDecimal = (raw: string) => {
+  const trimmed = raw.trim().replace(/^\+/u, "");
+  return /^-?\d{1,3}(?:[,\s]\d{3})+(?:\.\d+)?$/u.test(trimmed) ? trimmed.replace(/[,\s]/gu, "") : trimmed;
+};
+
 /**
  * Inputs for the active field bindings of one project issue type; `optional` drops the required marks (templates, A04-1).
  * A popover holding them opens on the field `start` names (P13-006); `invalid` marks fields a check found wanting.
  */
-export function FieldInputs({ project, config, current, edits, onChange, optional = false, start, invalid = [] }: {
+export function FieldInputs({ project, config, current, edits, onChange, optional = false, start, invalid = [], submit }: {
   project: string; config: ProjectIssueType | undefined; current: FieldValues; edits: FieldValues; onChange: (edits: FieldValues) => void; optional?: boolean; start?: string | undefined; invalid?: string[] | undefined;
+  /** What Ctrl/⌘ Enter does where the fields stand ("creates the issue"), said under a text field of several lines. */
+  submit?: string | undefined;
 }) {
   // Person fields offer the people who may be assigned in the project.
   const people = (useAssignable(project).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
@@ -166,7 +248,7 @@ export function FieldInputs({ project, config, current, edits, onChange, optiona
         </div>;
       }
       return <div key={field.id} className="custom-field" data-field={`customFields.${field.id}`} data-autofocus={start === field.id || undefined}>
-        <FieldInput field={field} value={value ?? undefined} required={!optional && binding.required} people={people} named={named} nameless={nameless} invalid={invalid.includes(field.id)}
+        <FieldInput field={field} value={value ?? undefined} required={!optional && binding.required} people={people} named={named} nameless={nameless} invalid={invalid.includes(field.id)} keys={{ submit }}
           onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />
       </div>;
     })}

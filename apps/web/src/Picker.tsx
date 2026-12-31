@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useRecent } from "./ux/remember.ts";
 
 /** `keywords` are matched by the search too, unseen (a time zone's old name, A02-3); options with a `group` are listed under it. */
 export type Option = { id: string; label: string; keywords?: string; group?: string };
@@ -15,7 +16,21 @@ export function searchOptions(options: Option[], query: string): Option[] {
   return [...found.filter((item) => whole(item.text)), ...found.filter((item) => !whole(item.text))].map((item) => item.option);
 }
 
+/** With nothing typed, the `recent` options first under "Recent" (newest first), then the rest as given. */
+export function recentFirst(options: Option[], recent: readonly string[] | undefined): Option[] {
+  if (!recent?.length) return options;
+  const first = recent.flatMap((id) => options.find((option) => option.id === id) ?? []).map((option) => ({ ...option, group: "Recent" }));
+  if (first.length === 0 || first.length === options.length) return options;
+  const taken = new Set(first.map((option) => option.id));
+  return [...first, ...options.filter((option) => !taken.has(option.id))];
+}
+
 /**
+ * Picking people, labels and other long lists (Laws of UX: choice overload, Hick's law, working memory, Postel's law). The
+ * search field is always there and matches case-insensitively, whole words first; `recent` ids are listed first under
+ * "Recent" while nothing is typed; options with a `group` are listed under its heading; what is chosen stays in view as
+ * chips with a remove button each and is checked in the list; `recommended` marks one option "Recommended" in words.
+ *
  * Keyboard-accessible combobox (ARIA 1.2, list autocomplete) for picking people or labels.
  * Arrow keys move through the matches, Enter toggles one, Escape closes the list; chosen
  * items are listed with a remove button each. With `single`, picking replaces the choice.
@@ -24,11 +39,15 @@ export function searchOptions(options: Option[], query: string): Option[] {
  * content is this choice (R02b-2, R12-1): nothing has to be focused or tapped to see the options, the surface has its
  * final height from the start, and Escape is left to the popover or dialog.
  */
-export function Picker({ label, options, selected, onChange, single = false, nameOf, invalid = false, inline = false }: {
+export function Picker({ label, options, selected, onChange, single = false, nameOf, invalid = false, inline = false, recent: given, recentKey, recommended }: {
   label: string; options: Option[]; selected: string[]; onChange: (ids: string[]) => void; single?: boolean; nameOf?: (id: string) => string; invalid?: boolean;
-  inline?: boolean;
+  inline?: boolean; recent?: readonly string[] | undefined;
+  /** Remembers what is chosen under this key (`recent:<what>[:<scope>]`, this device) and lists it first: `recent` without the bookkeeping. */
+  recentKey?: string | undefined; recommended?: string | undefined;
 }) {
   const id = useId();
+  const [remembered, remember] = useRecent(recentKey ?? "recent:unused");
+  const recent = given ?? (recentKey ? remembered : undefined);
   const [query, setQuery] = useState("");
   const [opened, setOpen] = useState(false);
   const open = opened || inline;
@@ -36,7 +55,7 @@ export function Picker({ label, options, selected, onChange, single = false, nam
   const picked = useRef(false);
   // An opened list is scrolled into view, so one under the last control of a page is not cut off (A02-4).
   useEffect(() => { if (opened && !inline) document.getElementById(`${id}-list`)?.scrollIntoView({ block: "nearest" }); }, [opened, inline, id]);
-  const matches = searchOptions(options, query);
+  const matches = query.trim() ? searchOptions(options, query) : recentFirst(options, recent);
   const current = matches[Math.min(active, matches.length - 1)];
   // The option the arrow keys are on stays in view in a list that scrolls.
   const byKey = useRef(false);
@@ -48,6 +67,7 @@ export function Picker({ label, options, selected, onChange, single = false, nam
   }, [currentId, id]);
   const name = (value: string) => options.find((option) => option.id === value)?.label ?? nameOf?.(value) ?? "Unknown";
   const toggle = (value: string) => {
+    if (recentKey && !selected.includes(value)) remember(value);
     if (single) onChange(selected.includes(value) ? [] : [value]);
     else onChange(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value]);
     setQuery("");
@@ -83,12 +103,14 @@ export function Picker({ label, options, selected, onChange, single = false, nam
       tabIndex={-1}>
       {matches.map((option, at) => <Fragment key={option.id}>
         {option.group !== undefined && option.group !== matches[at - 1]?.group && <li role="presentation" className="picker-group">{option.group}</li>}
-        <li id={`${id}-${option.id}`} role="option" aria-selected={selected.includes(option.id)}
+        <li id={`${id}-${option.id}`} role="option" aria-selected={selected.includes(option.id)} aria-describedby={option.id === recommended ? `${id}-recommended` : undefined}
           className={option === current ? "active" : undefined} onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { toggle(option.id); }}>
           {option.label}
+          {option.id === recommended && <span className="select-tag" data-tag="Recommended" aria-hidden="true" />}
         </li>
       </Fragment>)}
       {matches.length === 0 && <li className="muted" role="presentation">No matches</li>}
     </ul>
+    {recommended !== undefined && <span id={`${id}-recommended`} hidden>Recommended</span>}
   </div>;
 }

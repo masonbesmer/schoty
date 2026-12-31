@@ -21,6 +21,9 @@ function usePassFocus(button: RefObject<HTMLButtonElement | null>) {
 }
 
 /**
+ * A failed read in plain words (Laws of UX: peak-end rule, Flow, cognitive bias): what is missing, why, what was kept (`kept`,
+ * e.g. "Your filter is kept."), and a way to ask again; never an empty list that pretends nothing is there.
+ *
  * Data that did not arrive (P04-013): what is missing, why, and a way to ask again. Nothing else in its place may claim an
  * empty list. `what` is a noun phrase with its article ("The issues", "This board", "These cards", "Activity"). The one
  * recipe for every failed read: no bare `Alert`. `inline` is for a part of a page (a lane, a panel section, a dialog):
@@ -30,7 +33,7 @@ function usePassFocus(button: RefObject<HTMLButtonElement | null>) {
  * comes back is read out again. When the data arrives the block goes away; focus that was on its button goes to the heading of
  * the part it stood in, and focus that is anywhere else is left alone.
  */
-export function LoadFailed({ what, error, onRetry, busy = false, inline = false }: { what: string; error: unknown; onRetry: () => unknown; busy?: boolean; inline?: boolean }) {
+export function LoadFailed({ what, error, onRetry, busy = false, inline = false, kept }: { what: string; error: unknown; onRetry: () => unknown; busy?: boolean; inline?: boolean; kept?: string | undefined }) {
   const client = useContext(QueryClientContext);
   const button = useRef<HTMLButtonElement>(null);
   // An alert is read when it is put in the page, not when it says the same again: each attempt that ends puts in a new one.
@@ -38,7 +41,7 @@ export function LoadFailed({ what, error, onRetry, busy = false, inline = false 
   if (attempt.busy !== busy) setAttempt({ busy, ended: attempt.ended + (busy ? 0 : 1) });
   usePassFocus(button);
   return <div className={inline ? "load-failed inline" : "load-failed"}>
-    <Alert key={attempt.ended}>{`${what} could not be loaded. ${message(error)}`}</Alert>
+    <Alert key={attempt.ended}>{`${what} could not be loaded. ${message(error)}${kept ? ` ${kept}` : ""}`}</Alert>
     <div className="load-failed-again">
       <button ref={button} type="button" className="secondary" aria-disabled={busy || undefined} onClick={() => { if (!busy) retryInPlace(client, onRetry); }}>Try again</button>
       {busy && <Loading inline>Trying again…</Loading>}

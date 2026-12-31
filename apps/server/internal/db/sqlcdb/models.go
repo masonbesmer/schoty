@@ -322,6 +322,7 @@ type BoardColumn struct {
 	ID          uuid.UUID
 	Name        string
 	Position    int32
+	WipLimit    *int32
 }
 
 type BoardRank struct {
@@ -509,6 +510,18 @@ type GitRepository struct {
 	LastPolledAt     *time.Time
 	LastError        *string
 	CreatedAt        time.Time
+}
+
+type ImportProgress struct {
+	UserID      uuid.UUID
+	ProgressKey string
+	WorkspaceID *uuid.UUID
+	Kind        string
+	Phase       string
+	Done        int32
+	Total       int32
+	State       string
+	UpdatedAt   time.Time
 }
 
 type InstanceSetting struct {
@@ -814,6 +827,8 @@ type Notification struct {
 	CreatedAt     time.Time
 	ReadAt        *time.Time
 	Message       *string
+	SnoozedUntil  *time.Time
+	ArchivedAt    *time.Time
 }
 
 type NotificationPreference struct {

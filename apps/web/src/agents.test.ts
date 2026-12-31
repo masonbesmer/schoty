@@ -1,10 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { approvalExpiry, byExpiry, canDelete, canFollowUp, cancelEffect, decisionLabel, newestRunOn, repeatsCall, runDuration, runOutcome, runStart, runTone, visibleText, type AgentRun, type Approval } from "./agents.ts";
+import { prefilled, approvalExpiry, byExpiry, canDelete, canFollowUp, cancelEffect, decisionEffect, decisionLabel, eventGroups, isWorking, newestRunOn, repeatsCall, runDuration, runOutcome, runStart, runStateLabel, runTone, stageProgress, stateGroups, visibleText, waitingFirst, waitsForPerson, type AgentRun, type Approval } from "./agents.ts";
 
 const run = (over: Partial<AgentRun>): AgentRun => ({
   id: "r", projectId: "p", issueId: "i", issueKey: "ATL-120", issueTitle: "Search", agentProfileId: "a", agentName: "Coder", avatarColor: "#000",
   pipelineId: "pl", pipelineName: "Fix the issue", pipelineVersion: 1, state: "queued", stale: false, requestedBy: "u", followCi: false, budgetBreached: false,
   costUnknown: false, createdAt: "2026-12-18T17:40:00Z", updatedAt: "2026-12-18T17:40:00Z", version: 1, ...over,
+});
+
+describe("prefilled (Run agent starts on what was used last)", () => {
+  const offered = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  it("takes the newest used choice that is still offered", () => {
+    expect(prefilled(["gone", "b", "a"], offered)).toBe("b");
+  });
+  it("falls back to the first offered, or to none", () => {
+    expect(prefilled(["gone"], offered)).toBe("a");
+    expect(prefilled([], offered)).toBe("a");
+    expect(prefilled(["a"], [])).toBe("");
+  });
 });
 
 describe("runDuration", () => {
@@ -136,5 +148,54 @@ describe("canFollowUp", () => {
     expect(canFollowUp(done, [done], [{ url: pullRequestUrl, state: "open" }])).toBe(true);
     expect(canFollowUp(done, [done], [{ url: pullRequestUrl, state: "merged" }])).toBe(true);
     expect(canFollowUp(done, [done], [{ url: pullRequestUrl, state: "closed" }])).toBe(false);
+  });
+});
+
+describe("runs that wait for a person (Laws of UX: Zeigarnik effect)", () => {
+  it("are the start approval and the paused run, listed first in their order", () => {
+    expect(waitsForPerson(run({ state: "queued" }))).toBe(true);
+    expect(waitsForPerson(run({ state: "waiting_approval" }))).toBe(true);
+    expect(waitsForPerson(run({ state: "running" }))).toBe(false);
+    const runs = [run({ id: "a", state: "failed" }), run({ id: "b", state: "waiting_approval" }), run({ id: "c", state: "unknown" }), run({ id: "d", state: "queued" })];
+    expect(waitingFirst(runs).map((item) => item.id)).toEqual(["b", "d", "a", "c"]);
+  });
+  it("only an active run is at work", () => {
+    expect(["leased", "running", "cancel_requested"].every((state) => isWorking(state as AgentRun["state"]))).toBe(true);
+    expect(isWorking("waiting_approval")).toBe(false);
+  });
+});
+
+describe("stateGroups", () => {
+  it("puts every state in exactly one group", () => {
+    const listed = stateGroups.flatMap((group) => group.states);
+    expect(listed.toSorted()).toEqual(Object.keys(runStateLabel).toSorted());
+  });
+});
+
+describe("eventGroups", () => {
+  it("chunks consecutive updates of one stage, in order", () => {
+    const events = [{ seq: 1, stageId: "a" }, { seq: 2, stageId: "a" }, { seq: 3 }, { seq: 4, stageId: "b" }, { seq: 5, stageId: "a" }];
+    expect(eventGroups(events).map((group) => [group.stage, group.items.map((item) => item.seq)])).toEqual([["a", [1, 2]], [undefined, [3]], ["b", [4]], ["a", [5]]]);
+    expect(eventGroups([])).toEqual([]);
+  });
+});
+
+describe("stageProgress", () => {
+  it("counts succeeded stages and points at the one at work, else the failed or next one", () => {
+    expect(stageProgress([{ id: "a", state: "succeeded" }, { id: "b", state: "running" }, { id: "c", state: "pending" }])).toEqual({ done: 1, total: 3, current: "b" });
+    expect(stageProgress([{ id: "a", state: "succeeded" }, { id: "b", state: "failed" }])).toEqual({ done: 1, total: 2, current: "b" });
+    expect(stageProgress([{ id: "a", state: "succeeded" }])).toEqual({ done: 1, total: 1, current: undefined });
+    expect(stageProgress([])).toEqual({ done: 0, total: 0, current: undefined });
+  });
+});
+
+describe("decisionEffect", () => {
+  it("states what both answers do for every kind", () => {
+    for (const kind of ["start", "stage", "merge", "custom", "plan", "permission", "question"] as const) {
+      const effect = decisionEffect({ kind });
+      expect(effect.yes.length).toBeGreaterThan(5);
+      expect(effect.no.length).toBeGreaterThan(5);
+    }
+    expect(decisionEffect({ kind: "permission" }).no).toContain("stage goes on");
   });
 });

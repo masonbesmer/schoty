@@ -3357,9 +3357,9 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The caller's in-app notifications, newest first. Notifications about issues the caller can no longer read are left out of the list and the unread count. */
+        /** @description The caller's in-app notifications, newest first. Notifications about issues the caller can no longer read are left out of the list and the counts. `state` picks the inbox (the default: neither archived nor snoozed now), the snoozed or the archived ones (ADR 0212). */
         get: operations["listNotifications"];
-        /** @description Marks several of the caller's notifications read or unread at once. Ids that are not in the caller's inbox are left out; `updated` counts what changed. */
+        /** @description Changes several of the caller's notifications at once: read or unread, snoozed or not, archived or not (ADR 0212), as markNotification does for one. Ids that are not the caller's visible notifications are left out; `updated` counts the notifications that changed. */
         put: operations["markNotifications"];
         post?: never;
         delete?: never;
@@ -3379,7 +3379,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Marks the caller's unread in-app notifications read: all of them, or only those of one `kind`, as listNotifications filters them. `updated` counts what changed. */
+        /** @description Marks the caller's unread in-app notifications read: all of them in the `state` the list shows (the inbox unless said), or only those of one `kind`, as listNotifications filters them. `updated` counts what changed. */
         post: operations["markAllNotificationsRead"];
         delete?: never;
         options?: never;
@@ -3398,7 +3398,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Marks one notification read or unread. */
+        /** @description Changes one of the caller's notifications: marks it read or unread, snoozes it until a time or ends the snooze, archives it or moves it back to the inbox (ADR 0212). Snoozing ends an archive and archiving ends a snooze. A request that changes nothing answers the notification as it is. */
         put: operations["markNotification"];
         post?: never;
         delete?: never;
@@ -3616,8 +3616,47 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Creates a new workspace from an archive made by `exportWorkspace` with `format=archive` on a server with the same schema version. Every ID is replaced; members are matched to accounts by email, others become disabled accounts. Instance administrators only, with recent authentication. Nothing is created if any check fails. */
+        /** @description Creates a new workspace from an archive made by `exportWorkspace` with `format=archive` on a server with the same schema version. Every ID is replaced; members are matched to accounts by email, others become disabled accounts. Instance administrators only, with recent authentication. Nothing is created if any check fails. With `Progress-Key`, `getWorkspaceImportProgress` reports how many of the archive's records and files it has worked through while it runs (ADR 0211). */
         post: operations["importWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/import/progress/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        /** @description How far the caller's workspace import sent with this `Progress-Key` has come (ADR 0211): the archive's records, then its files. Only the instance administrator who started it reads it; anyone else, and a key nothing was started with, get 404. Kept for a day. */
+        get: operations["getWorkspaceImportProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/imports/progress/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        /** @description How far the caller's CSV preview or import sent with this `Progress-Key` into this workspace has come (ADR 0211): rows checked or created of the file's rows. Only the member who started it reads it; anyone else, another workspace, and a key nothing was started with get 404. Kept for a day. */
+        get: operations["getCsvImportProgress"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4385,7 +4424,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per workspace at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per workspace (429 `rate_limited` with `Retry-After`). */
+        /** @description Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per workspace at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per workspace (429 `rate_limited` with `Retry-After`). With `Progress-Key`, `getCsvImportProgress` reports how many rows it has checked while it runs (ADR 0211). */
         post: operations["previewCsvImport"];
         delete?: never;
         options?: never;
@@ -4405,7 +4444,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per workspace at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per workspace (429 `rate_limited` with `Retry-After`). */
+        /** @description Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per workspace at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per workspace (429 `rate_limited` with `Retry-After`). With `Progress-Key`, `getCsvImportProgress` reports how many rows it has worked through while it runs (ADR 0211); the import stays one transaction. */
         post: operations["importCsv"];
         delete?: never;
         options?: never;
@@ -6143,6 +6182,11 @@ export interface components {
             id?: string;
             name: string;
             mappings: components["schemas"]["BoardColumnMapping"][];
+            /**
+             * Format: int32
+             * @description How many cards the column should hold at most, 1 to 999 (ADR 0209); omitted or null means no limit. Advisory: a move into a column at or over its limit is still made, and its answer says so.
+             */
+            wipLimit?: number | null;
         };
         BoardColumnsInput: {
             columns: components["schemas"]["BoardColumnInput"][];
@@ -6152,6 +6196,11 @@ export interface components {
             id: string;
             name: string;
             mappings: components["schemas"]["BoardColumnMapping"][];
+            /**
+             * Format: int32
+             * @description The column's work-in-progress limit (ADR 0209); absent when it has none.
+             */
+            wipLimit?: number;
         };
         BoardColumns: {
             /** Format: int64 */
@@ -6208,6 +6257,16 @@ export interface components {
             columnId: string;
             /** Format: int64 */
             boardVersion: number;
+            /**
+             * Format: int32
+             * @description The target column's work-in-progress limit (ADR 0209); absent when it has none.
+             */
+            wipLimit?: number;
+            /**
+             * Format: int64
+             * @description With `wipLimit`: how many cards of the target column the caller sees after the move, counted as the board counts them (the view's filter and closed-card rules). Above `wipLimit` the column is over its limit; the move was made anyway.
+             */
+            columnCount?: number;
         };
         SavedViewPage: {
             items: components["schemas"]["SavedView"][];
@@ -6243,6 +6302,11 @@ export interface components {
         CommentPage: {
             items: components["schemas"]["IssueComment"][];
             nextCursor?: string;
+            /**
+             * Format: int64
+             * @description How many comments the list holds in all pages: the issue's root comments, or the replies to `parentId`, deleted ones included as the items include them. Every reader of the issue reads the same comments, so the same total (ADR 0210).
+             */
+            total?: number;
         };
         IssueActivity: {
             /** Format: uuid */
@@ -6287,6 +6351,16 @@ export interface components {
         IssueActivityPage: {
             items: components["schemas"]["IssueActivity"][];
             nextCursor?: string;
+            /**
+             * Format: int64
+             * @description How many entries the issue's activity holds in all pages (ADR 0210).
+             */
+            total?: number;
+            /**
+             * Format: int64
+             * @description Of `total`, the entries about comments (kinds starting `comment.`), for a client that shows the comments themselves instead of those entries and counts what is left (ADR 0210).
+             */
+            commentEntries?: number;
         };
         AttachmentInitiate: {
             name: string;
@@ -6523,6 +6597,11 @@ export interface components {
         IssueBacklinkPage: {
             items: components["schemas"]["IssueBacklink"][];
             nextCursor?: string;
+            /**
+             * Format: int64
+             * @description How many references the list holds in all pages: only those from issues the caller can read, as the items (ADR 0210).
+             */
+            total?: number;
         };
         IssueReferenceIDs: string[];
         /** @description Quick create defaults to type Task, the type's initial status and no priority. A sub-issue (`parentId`) without a `type` takes its parent's type, epics included (ADR 0016); send `type` to choose another. The description accepts paragraphs, text, and hard breaks. */
@@ -7148,6 +7227,24 @@ export interface components {
             /** @description Preview only: the current key of an issue in this project that an earlier CSV import created from a row with the same external key, so importing again would duplicate it. */
             importedAs?: string;
         };
+        /** @description How far a running import has come (ADR 0211). `done` never goes down and reaches `total` when the import ends; `total` is 0 until it is known (while the file or archive is read). A failed import ends `failed`, with nothing of it kept; its final answer, or its error, is still the import request's own response. */
+        ImportProgress: {
+            /** @enum {string} */
+            kind: "csv_preview" | "csv_import" | "workspace_import";
+            /**
+             * @description `reading` the file or archive, `rows` (CSV rows or archive records), `files` (an archive's attachments), `finishing`.
+             * @enum {string}
+             */
+            phase: "reading" | "rows" | "files" | "finishing";
+            /** Format: int32 */
+            done: number;
+            /** Format: int32 */
+            total: number;
+            /** @enum {string} */
+            state: "running" | "succeeded" | "failed";
+            /** Format: date-time */
+            updatedAt: string;
+        };
         CsvImportResult: {
             /** @description True when the issues were created; always false for a preview. */
             committed: boolean;
@@ -7181,22 +7278,50 @@ export interface components {
             message?: string;
             /** Format: date-time */
             createdAt: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When it was read; absent while unread. A snoozed notification comes back unread when its snooze ends, even if it was read before (ADR 0212).
+             */
             readAt?: string;
+            /**
+             * Format: date-time
+             * @description While snoozed: when it comes back to the inbox (ADR 0212).
+             */
+            snoozedUntil?: string;
+            /**
+             * Format: date-time
+             * @description While archived (Done): when it was archived (ADR 0212).
+             */
+            archivedAt?: string;
         };
+        /**
+         * @description Where a notification is (ADR 0212): `inbox` (neither archived nor snoozed now, including one whose snooze has ended), `snoozed` (until a time still to come) or `archived` (Done).
+         * @enum {string}
+         */
+        NotificationState: "inbox" | "snoozed" | "archived";
         NotificationPage: {
             items: components["schemas"]["Notification"][];
             nextCursor?: string;
             /**
              * Format: int64
-             * @description Unread notifications of every kind
+             * @description Unread notifications of every kind in the inbox (not archived, not snoozed now), whatever the filters.
              */
             unreadCount: number;
             /**
              * Format: int64
-             * @description With `kind`: the unread notifications of that kind.
+             * @description With `kind`: the unread notifications of that kind in the inbox.
              */
             kindUnreadCount?: number;
+            /**
+             * Format: int64
+             * @description How many notifications match the filters (`state`, `unread`, `kind`) in all pages, by the same rules as the items (ADR 0210).
+             */
+            total?: number;
+            /**
+             * Format: date-time
+             * @description When the next snoozed notification comes back to the inbox; absent when none is snoozed. A client can read the inbox again then (ADR 0212).
+             */
+            nextReturnAt?: string;
         };
         NotificationPreference: {
             kind: components["schemas"]["NotificationKind"];
@@ -7535,6 +7660,11 @@ export interface components {
         IssuePage: {
             items: components["schemas"]["Issue"][];
             nextCursor: string | null;
+            /**
+             * Format: int64
+             * @description Sent by listIssues with `trashed=true` only: how many trashed issues the list holds in all pages, by the same filters and access rules as the items (ADR 0210).
+             */
+            total?: number;
         };
         /** @description Absent properties are unchanged. Nullable fields use a wrapper so that "set to null" is distinguishable from "absent" in every generated client. Status and type are controlled by the project binding. */
         IssuePatch: {
@@ -7940,6 +8070,11 @@ export interface components {
         AgentRunEventList: {
             items: components["schemas"]["AgentRunEvent"][];
             hasMore: boolean;
+            /**
+             * Format: int64
+             * @description How many events the run has in all, from the first (ADR 0210).
+             */
+            total?: number;
         };
         AgentRunPipeline: {
             /** @description Stay with the pull request until its checks pass. */
@@ -8198,6 +8333,8 @@ export interface components {
         IssueProjectFilter: string;
         /** @description Lists only trashed issues in projects where the caller can mutate issues. */
         TrashedIssues: boolean;
+        /** @description Caller-generated key that names this import's progress (ADR 0211), scoped to the caller. While the request runs, its progress endpoint answers how far it has come. Without it no progress is recorded. */
+        ProgressKey: string;
         /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
         IssueIdempotencyKey: string;
         FieldID: string;
@@ -14495,6 +14632,7 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 unread?: boolean;
                 kind?: components["schemas"]["NotificationKind"];
+                state?: components["schemas"]["NotificationState"];
             };
             header?: never;
             path: {
@@ -14529,7 +14667,14 @@ export interface operations {
             content: {
                 "application/json": {
                     ids: string[];
-                    read: boolean;
+                    read?: boolean;
+                    /**
+                     * Format: date-time
+                     * @description A time to come, at most 366 days ahead: the notification leaves the inbox until then and comes back unread. Null ends a snooze at once.
+                     */
+                    snoozedUntil?: string | null;
+                    /** @description True archives (Done), false moves back to the inbox. */
+                    archived?: boolean;
                 };
             };
         };
@@ -14554,6 +14699,8 @@ export interface operations {
             query?: {
                 /** @description Mark only notifications of this kind. Without it every kind is marked. */
                 kind?: components["schemas"]["NotificationKind"];
+                /** @description Mark only notifications in this state (ADR 0212). Without it, those in the inbox. */
+                state?: components["schemas"]["NotificationState"];
             };
             header?: never;
             path: {
@@ -14591,7 +14738,14 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    read: boolean;
+                    read?: boolean;
+                    /**
+                     * Format: date-time
+                     * @description A time to come, at most 366 days ahead: the notification leaves the inbox until then and comes back unread. Null ends a snooze at once.
+                     */
+                    snoozedUntil?: string | null;
+                    /** @description True archives (Done), false moves back to the inbox. */
+                    archived?: boolean;
                 };
             };
         };
@@ -15038,7 +15192,10 @@ export interface operations {
                 slug: string;
                 name: string;
             };
-            header?: never;
+            header?: {
+                /** @description Caller-generated key that names this import's progress (ADR 0211), scoped to the caller. While the request runs, its progress endpoint answers how far it has come. Without it no progress is recorded. */
+                "Progress-Key"?: components["parameters"]["ProgressKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -15055,6 +15212,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceImport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceImportProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProgress"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCsvImportProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProgress"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -16669,7 +16873,10 @@ export interface operations {
     previewCsvImport: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Caller-generated key that names this import's progress (ADR 0211), scoped to the caller. While the request runs, its progress endpoint answers how far it has come. Without it no progress is recorded. */
+                "Progress-Key"?: components["parameters"]["ProgressKey"];
+            };
             path: {
                 workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
@@ -16701,6 +16908,8 @@ export interface operations {
             header: {
                 /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+                /** @description Caller-generated key that names this import's progress (ADR 0211), scoped to the caller. While the request runs, its progress endpoint answers how far it has come. Without it no progress is recorded. */
+                "Progress-Key"?: components["parameters"]["ProgressKey"];
             };
             path: {
                 workspace: components["parameters"]["WorkspaceID"];

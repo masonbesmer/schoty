@@ -29,6 +29,13 @@ WHERE i.workspace_id = sqlc.arg(workspace_id) AND i.project_id = ANY(sqlc.arg(pr
     sqlc.narg(filter_field)::uuid,sqlc.arg(filter_operator)::text,sqlc.arg(filter_value)::jsonb))
 ORDER BY i.id LIMIT sqlc.arg(page_size);
 
+-- name: CountTrashedIssues :one
+-- What ListIssues pages through in the trash, in all pages (ADR 0210).
+SELECT count(*) FROM issues i
+WHERE i.workspace_id = sqlc.arg(workspace_id) AND i.project_id = ANY(sqlc.arg(project_ids)::uuid[]) AND i.deleted_at IS NOT NULL
+  AND (sqlc.narg(filter_field)::uuid IS NULL OR schoty_issue_matches_custom(i.workspace_id,i.id,i.project_id,i.type_key,
+    sqlc.narg(filter_field)::uuid,sqlc.arg(filter_operator)::text,sqlc.arg(filter_value)::jsonb));
+
 -- name: UpdateIssue :one
 UPDATE issues SET title = $3, priority = $4, description = $5, start_date = sqlc.narg(start_date),
   due_date = sqlc.narg(due_date), parent_id = sqlc.narg(parent_id), milestone_id = sqlc.narg(milestone_id),

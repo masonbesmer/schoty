@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, choose, login, rowAction, searchSelect } from "./helpers.ts";
 
 // Setup, account and administration proposals from the 2026-12-14 QA run (batch P2): reset links and invitations on
 // /admin, the authenticator QR code, signing out other sessions, grant roles in place, who deleted a workspace and typing
@@ -40,8 +40,8 @@ test("A01-9, A03-7: /admin issues a reset link and an instance invitation, each 
   await page.goto("/admin");
   await page.getByRole("row", { name: new RegExp(person.name, "u") }).getByRole("button", { name: "Manage" }).click();
   const manage = page.getByLabel(`Manage ${person.name}`);
+  // Issuing a link changes nothing until it is used, so it is not asked about (Laws of UX: Flow).
   await manage.getByRole("button", { name: "Issue reset link" }).click();
-  await page.getByRole("dialog", { name: `Issue a reset link for ${person.name}?` }).getByRole("button", { name: "Issue reset link" }).click();
   const link = (await manage.locator("code.command").innerText()).trim();
   const token = (await manage.locator("code.one-time").innerText()).trim();
   expect(link).toBe(`${base}/reset`);
@@ -103,17 +103,25 @@ test("A03-10: a grant's role changes in place from the project's access grants",
     { slug: `grants-${run}`, key: `G${run.toUpperCase()}`, name: `Grants ${run}`, visibility: "private" }, {}, 201);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project.id}`);
   const grants = page.locator("section[aria-labelledby=grants-title]");
-  await grants.getByLabel("Grant access to").selectOption({ label: person.name });
-  await grants.locator("select[name=role]").selectOption("viewer");
+  await choose(grants, "Grant access to", person.name);
+  // The project roles stand side by side (Laws of UX: choice overload); each card is a radio.
+  await grants.locator("input[type=radio][name=role][value=viewer]").check();
   await grants.getByRole("button", { name: "Grant" }).click();
-  const role = grants.getByLabel(`Project role for ${person.name}`);
-  await expect(role).toHaveValue("viewer");
-  await role.selectOption("contributor");
-  await expect(role).toHaveValue("contributor");
-  // A lower role asks first.
-  await role.selectOption("viewer");
-  await page.getByRole("dialog", { name: `Change ${person.name}’s role on Grants ${run} to Viewer?` }).getByRole("button", { name: "Change to Viewer" }).click();
-  await expect(role).toHaveValue("viewer");
+  const role = searchSelect(grants, `Project role for ${person.name}`);
+  await expect(role).toHaveAttribute("data-value", "viewer");
+  await choose(grants, `Project role for ${person.name}`, "Contributor");
+  await expect(role).toHaveAttribute("data-value", "contributor");
+  // Another person's lower role can be set back, so it changes at once and the toast offers Undo (Laws of UX: Tesler's law).
+  const toast = page.locator("#toast");
+  await choose(grants, `Project role for ${person.name}`, "Viewer");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(toast).toContainText(`${person.name} is now a Viewer on Grants ${run}.`);
+  await expect(role).toHaveAttribute("data-value", "viewer");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(role).toHaveAttribute("data-value", "contributor");
+  await expect(toast).toContainText(`${person.name} is now a Contributor on Grants ${run}.`);
+  await choose(grants, `Project role for ${person.name}`, "Viewer");
+  await expect(role).toHaveAttribute("data-value", "viewer");
   const listed = await call<{ items: { userId: string; role: string }[] }>(page, "GET", `/workspaces/${workspace}/projects/${project.id}/grants`);
   expect(listed.items.filter((item) => item.userId === person.id).map((item) => item.role)).toEqual(["viewer"]);
 });
@@ -127,7 +135,7 @@ test("A03-13: /admin says who deleted a workspace and asks for its name before p
   const row = page.getByRole("row").filter({ hasText: `purge-${run}` });
   await expect(row).toContainText("Deleted");
   await expect(row).toContainText("by Workspace Owner");
-  await row.getByRole("button", { name: "Delete permanently" }).click();
+  await rowAction(row, name, "Delete permanently…");
   const dialog = page.getByRole("dialog", { name: "Permanently delete this workspace?" });
   const confirm = dialog.getByRole("button", { name: "Delete permanently" });
   await expect(confirm).toBeDisabled();

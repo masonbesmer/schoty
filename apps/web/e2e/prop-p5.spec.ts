@@ -82,8 +82,14 @@ test("A17-16 and A15-10: the activity names the changed field; deleting a commen
 test("A07-7: the Approvals page lists issues waiting for the person's workflow approval", async ({ page }) => {
   await signIn(page);
   await page.goto(`/?workspace=${workspace}&page=approvals`);
-  await expect(page.getByRole("heading", { name: "Issues waiting for your approval" })).toBeVisible();
   const response = await call<{ items: unknown[] }>(page, "GET", `/workspaces/${workspace}/approvals/issues`);
-  if (response.items.length === 0) await expect(page.getByText(/^(?:No issue|Nothing) waits for your approval\.$/u)).toBeVisible();
+  const requests = await call<{ items: unknown[] }>(page, "GET", `/workspaces/${workspace}/approvals?state=pending`);
+  // With nothing at all waiting, the page says so once instead of an empty group per kind (Occam's razor, P04-014).
+  if (response.items.length === 0 && requests.items.length === 0) {
+    await expect(page.getByText("Nothing waits for your approval.", { exact: true })).toBeVisible();
+    return;
+  }
+  await expect(page.getByRole("heading", { name: "Issues waiting for your approval" })).toBeVisible();
+  if (response.items.length === 0) await expect(page.getByText("No issue waits for your approval.", { exact: true })).toBeVisible();
   else await expect(page.getByRole("list", { name: "Issues waiting for your approval" }).getByRole("listitem")).toHaveCount(Math.min(response.items.length, 50));
 });

@@ -24,6 +24,7 @@ import { PropertiesIcon, ViewOptionsIcon } from "./icons/board.tsx";
 import { GroupChevron, OpenListIcon, PersonIcon } from "./icons/subissues.tsx";
 import "./css/board.css";
 import "./css/subissues.css";
+import { Progress } from "./ux/Progress.tsx";
 
 /** A 32px tertiary icon button of the Sub-issues header that opens a popover. */
 function ToolPopover({ label, tooltip, icon, wide = false, children }: { label: string; tooltip: string; icon: ReactNode; wide?: boolean; children: ReactNode }) {
@@ -44,7 +45,7 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
   const target = { ...route, issue: child.key };
   const assignees = child.assigneeIds.map(names.fullName);
   const extraLabels = child.labelIds.slice(2).map(names.label).join(", ");
-  return <li className="subissue-row" data-issue={child.id}>
+  return <li className="subissue-row ux-tree-item" data-issue={child.id}>
     {props.has("priority") && <span className={`subissue-priority priority-${child.priority}`} {...tip(child.priority === "none" ? undefined : `Priority: ${priority}`)}>
       {child.priority !== "none" && <><PriorityIcon priority={child.priority} /><span className="visually-hidden">Priority: {priority}</span></>}</span>}
     {props.has("key") && <code className="subissue-key">{child.key}</code>}
@@ -82,7 +83,7 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
 function GroupHead({ group, open, colors, controls, onToggle }: { group: SubGroup; open: boolean; colors: boolean; controls: string; onToggle: () => void }) {
   const icon = group.status ? <StatusIcon category={group.status.category} />
     : group.priority && group.priority !== "none" ? <PriorityIcon priority={group.priority} /> : null;
-  return <div className="subissue-group-head" data-category={colors ? group.status?.category : undefined}>
+  return <div className="subissue-group-head ux-tree-item" data-category={colors ? group.status?.category : undefined}>
     <button type="button" className="subissue-group-toggle" aria-expanded={open} aria-controls={controls} onClick={onToggle}>
       <GroupChevron />{icon && <span className={`subissue-group-icon${group.status ? ` status-${group.status.category}` : ""}`}>{icon}</span>}
       <span className="subissue-group-name">{group.label}</span><span className="subissue-group-count">{group.issues.length}</span>
@@ -139,6 +140,9 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   const finished = own !== undefined && own.category !== "done" && own.category !== "canceled"
     && items.every((child) => { const category = info.status(child)?.category; return category === "done" || category === "canceled"; });
   const canceled = finished && items.some((child) => info.status(child)?.category === "canceled");
+  // How far the children are (Laws of UX: goal-gradient, Zeigarnik): closed ones (done or canceled) of all, counted neutrally.
+  const closed = items.filter((child) => { const category = info.status(child)?.category; return category === "done" || category === "canceled"; }).length;
+  const anyCanceled = items.some((child) => info.status(child)?.category === "canceled");
   const shown = new Set(props);
   // Schoty's Issues page filters to an epic's issues (ADR 0084), not to any parent's.
   const list: Route | undefined = issue.type === "epic" ? { workspace, project: issue.projectId, tab: "issues", epic: issue.id } : undefined;
@@ -149,6 +153,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
     <div className="subissues-head">
       <h3 aria-level={2}><button type="button" className="quiet subissues-toggle" aria-expanded={open} aria-controls={id}
         onClick={() => { setCollapsed(open ? "true" : "false"); }}><NavIcon name="expand" />Sub-issues ({items.length})</button></h3>
+      <Progress compact done={closed} total={items.length} label={`Sub-issues of ${issue.key} closed`} unit={anyCanceled ? "done or canceled" : "done"} className="subissues-progress" />
       <div className="subissues-tools">
         <ToolPopover label="View options" tooltip="Customize view" icon={<ViewOptionsIcon />} wide>
           <div className="view-options">

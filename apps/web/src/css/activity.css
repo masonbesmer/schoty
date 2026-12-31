@@ -1,9 +1,9 @@
 /* ADR 0086: the issue's Activity: header with the filter, the comment box on top, then entries newest first, each a
    round avatar, a name line and its content indented under the name. */
-.activity-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 40px; margin-block-end: 12px;
+.activity-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 40px; margin-block-end: 12px;
   border-block-end: 1px solid var(--divider); }
-.activity-head h3 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: var(--text-base); font-weight: 600; }
-.activity-head h3 .icon { color: var(--muted); }
+.activity-head h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: var(--text-base); font-weight: 600; color: var(--ink); }
+.activity-head h2 .icon { color: var(--muted); }
 /* The filter is a ghost button (BRD-12): muted text and a small chevron, shaded on hover; it keeps its name. */
 .activity-filter { display: inline-flex; align-items: center; gap: 6px; min-height: var(--target); min-inline-size: var(--hit); padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius);
   font-size: var(--text-md); font-weight: 500; color: var(--muted); }
@@ -11,7 +11,7 @@
 .activity-filter[aria-expanded="true"] { background: var(--pressed); color: var(--ink); }
 
 .composer { margin-block-end: 24px; }
-.composer fieldset { display: grid; gap: .5rem; }
+.composer fieldset { display: grid; gap: var(--space-2); }
 .composer-box { position: relative; min-height: 88px; border: 1px solid var(--control-line); border-radius: var(--radius-md); background: var(--panel); transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
 /* Typing in it lights the box as it does a text field. */
 .composer-box:has(.ProseMirror:focus) { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent); }
@@ -26,11 +26,11 @@
    the issue's column beside an open sidebar) the icons wrap onto a second line rather than push the box wider than
    its column, and Send stays pinned to the box's last corner. */
 .composer-box .insert-row { flex-wrap: wrap; margin: 0; padding: 4px calc(var(--target-lg) + 16px) 8px calc(16px - var(--insert-inset)); }
-.composer-end { position: absolute; inset-block-end: 8px; inset-inline-end: 8px; display: flex; align-items: center; gap: 4px; }
+.composer-end { position: absolute; inset-block-end: 8px; inset-inline-end: 8px; display: flex; align-items: center; gap: var(--gap-inline); }
 .composer-end > .quiet { min-height: var(--target-lg); }
 /* A reply's Cancel stands beside its Send (R03b-17): the icons leave room for both, or, where the box is a phone's
    width, for a row of their own under them. */
-.composer[data-reply] .composer-box .insert-row { padding-inline-end: calc(var(--target-lg) + 5.5rem); }
+.composer[data-reply] .composer-box .insert-row { padding-inline-end: calc(var(--target-lg) + 5.5rem + var(--gap-inline)); }
 @media (max-width: 30em) { .composer[data-reply] .composer-box .insert-row { padding-inline-end: 8px; padding-block-end: calc(var(--target-lg) + 8px); } }
 
 .icon-button { display: inline-grid; place-items: center; min-width: var(--target-lg); min-height: var(--target-lg); padding: 0; }
@@ -57,7 +57,7 @@
 
 /* The comment's hover toolbar (ADR 0092): 12px above the entry's top edge, 12px from its right; a 2px-padded raised box
    (--shadow-1, whose ring is its border); 32px icon buttons. Shown on hover or focus; without hover it stays in place. */
-.entry-tools { position: absolute; inset-block-start: calc(-12 * var(--px, 1px)); inset-inline-end: calc(12 * var(--px, 1px)); z-index: 1; display: flex; gap: 0;
+.entry-tools { position: absolute; inset-block-start: calc(-12 * var(--px, 1px)); inset-inline-end: calc(12 * var(--px, 1px)); z-index: 1; display: flex; gap: var(--gap-inline);
   padding: calc(2 * var(--px, 1px)); border-radius: var(--radius); background: var(--raised-bg); box-shadow: var(--shadow-1); opacity: 0; }
 .entry:focus-within > .entry-tools, .entry:hover:not(:has(.entry:hover)) > .entry-tools, .entry-tools:has([aria-expanded="true"]) { opacity: 1; }
 .entry-tool { display: inline-grid; place-items: center; inline-size: var(--target-lg); min-width: 0; min-height: var(--target-lg);
@@ -73,7 +73,7 @@
   .entry-tools { inset-block-start: calc(4 * var(--px, 1px)); inset-inline-end: calc(4 * var(--px, 1px)); opacity: 1; box-shadow: none; background: none; }
   .entry:has(> .entry-tools) > .entry-main > .entry-head { min-height: calc(var(--target-lg) - 4px);
     padding-inline-end: var(--target-lg); }
-  .entry:has(> .entry-tools > .entry-tool + .entry-tool) > .entry-main > .entry-head { padding-inline-end: calc(2 * var(--target-lg)); }
+  .entry:has(> .entry-tools > .entry-tool + .entry-tool) > .entry-main > .entry-head { padding-inline-end: calc(2 * var(--target-lg) + var(--gap-inline)); }
 }
 
 /* Edit comment (R03b-16): as wide as a comment is read, so a table in it can be worked on. */
@@ -86,5 +86,21 @@
   background: var(--panel); color: var(--ink); font-size: var(--text-md); font-weight: 500; }
 .clamp:not([data-faded]) .clamp-toggle { margin-block-start: 4px; }
 /* The comment's More actions menu: a 16px icon, 8px, the label. */
-.menu > [role="menuitem"]:has(> .icon) { display: flex; align-items: center; gap: 8px; }
-.menu > [role="menuitem"] > .icon { flex: none; }
+.menu-list > [role="menuitem"]:has(> .icon) { display: flex; align-items: center; gap: 8px; }
+.menu-list > [role="menuitem"] > .icon { flex: none; }
+
+/* ---------- Laws of UX (activity) ---------- */
+/* Uniform connectedness: one line runs down through the entries' avatars, so the activity reads as one connected timeline;
+   chunking: a separator names each day. */
+.activity-list { position: relative; }
+.activity-list::before { content: ""; position: absolute; inset-block: calc(16 * var(--px, 1px)) calc(16 * var(--px, 1px)); inset-inline-start: calc(12px + var(--avatar-lg) / 2 - 1px);
+  border-inline-start: 2px solid var(--line); pointer-events: none; }
+.activity-list > .entry > :is(.entry-avatar, .avatar) { position: relative; z-index: 0; outline: 3px solid var(--panel); }
+.activity-list > .activity-day { position: relative; display: flex; align-items: center; min-block-size: var(--target); padding-inline-start: calc(12px + var(--avatar-lg) + 12px);
+  color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+.activity-list > .activity-day > span { padding-inline: calc(4 * var(--px, 1px)); background: var(--panel); }
+/* Zeigarnik: the list says it goes on, and offers the rest. */
+.activity-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-block-start: var(--space-3); font-size: var(--text-sm); }
+
+/* Similarity, Fitts: "Show older" is the shared busy button; the empty line of a section says what belongs there. */
+.activity-more .ux-button { min-block-size: var(--target); }

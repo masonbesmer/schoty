@@ -1,4 +1,5 @@
 import type { components } from "@schoty/sdk";
+import { parseDate } from "./ux/forgiving.ts";
 
 export type CsvField = components["schemas"]["CsvImportField"];
 export type CsvMapping = components["schemas"]["CsvImportMapping"];
@@ -22,7 +23,7 @@ const fieldAliases: Record<string, CsvField> = {
  * The first `limit` records of CSV text (RFC 4180: quotes, doubled quotes, CRLF or LF, leading BOM). A
  * record cut off at the end of the text comes back as far as it goes.
  */
-export function csvRecords(text: string, limit: number): string[][] {
+export function csvRecords(text: string, limit: number, delimiter: Delimiter = ","): string[][] {
   const records: string[][] = [];
   let record: string[] = [];
   let cell = "";
@@ -34,7 +35,7 @@ export function csvRecords(text: string, limit: number): string[][] {
       else if (char === '"') quoted = false;
       else cell += char;
     } else if (char === '"') quoted = true;
-    else if (char === ",") { record.push(cell); cell = ""; }
+    else if (char === delimiter) { record.push(cell); cell = ""; }
     else if (char === "\n" || char === "\r") {
       if (char === "\r" && text.charAt(at + 1) === "\n") at++;
       record.push(cell);
@@ -50,25 +51,83 @@ export function csvRecords(text: string, limit: number): string[][] {
 /** Header names of a CSV file's first record. */
 export const csvHeaders = (text: string): string[] => csvRecords(text, 1)[0] ?? [""];
 
+/** The separators a "CSV" file is written with: commas, or semicolons and tabs as Excel writes it in many locales (QA A08-5). */
+export type Delimiter = "," | ";" | "\t";
+
 /**
- * Says the file must be comma-separated when its header row is one column holding semicolons or tabs, as Excel writes
- * "CSV" in many locales (QA A08-5).
+ * The separator of a CSV text (Postel's law): of comma, semicolon and tab, the one that splits its header row, outside quotes,
+ * into the most columns; a comma when none does better.
  */
-export function separatorHint(headers: string[]): string | undefined {
-  const [only, ...rest] = headers;
-  if (rest.length > 0 || only === undefined) return undefined;
-  const separator = only.includes(";") ? "semicolons" : only.includes("\t") ? "tabs" : undefined;
-  return separator && `This file’s columns seem to be separated by ${separator}. Schoty reads comma-separated files: save it as “CSV (comma delimited)” and choose it again.`;
+export function delimiterOf(text: string): Delimiter {
+  const counts: Record<Delimiter, number> = { ",": 0, ";": 0, "\t": 0 };
+  let quoted = false;
+  for (const char of text.startsWith("﻿") ? text.slice(1) : text) {
+    if (char === '"') quoted = !quoted;
+    else if (!quoted && (char === "\n" || char === "\r")) break;
+    else if (!quoted && (char === "," || char === ";" || char === "\t")) counts[char] += 1;
+  }
+  return counts[";"] > counts[","] && counts[";"] >= counts["\t"] ? ";" : counts["\t"] > counts[","] ? "\t" : ",";
+}
+
+/** How a file that is not comma-separated was read, said beside the mapping; undefined for a comma-separated one. */
+export const delimiterNote = (delimiter: Delimiter) => delimiter === "," ? undefined
+  : `Read as ${delimiter === ";" ? "semicolon" : "tab"}-separated: its columns are imported as they are.`;
+
+/** Control characters no text file holds (tab, line feed, form feed and carriage return aside): a picture, a workbook, UTF-16. */
+// eslint-disable-next-line no-control-regex
+const controls = /[\0-\x08\x0E-\x1F]/u;
+/** The first bytes of files people pick by mistake: PNG, JPEG, GIF, PDF, ZIP (an .xlsx workbook). */
+const signatures = [[0x89, 0x50, 0x4e, 0x47], [0xff, 0xd8, 0xff], [0x47, 0x49, 0x46, 0x38], [0x25, 0x50, 0x44, 0x46], [0x50, 0x4b, 0x03, 0x04]];
+
+/**
+ * A file's text (Postel's law): UTF-8 when it is, else Windows-1252, the encoding a spreadsheet's plain "CSV" has in much of the
+ * world, so its accents arrive intact. Undefined when the bytes are not text at all. `stream` reads a first part of a file, where
+ * a character may be cut in half at its end.
+ */
+export function decodeText(bytes: Uint8Array<ArrayBuffer>, stream = false): { text: string; encoding: "utf-8" | "windows-1252" } | undefined {
+  if (signatures.some((signature) => signature.every((byte, at) => bytes[at] === byte))) return undefined;
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream });
+    return controls.test(text) ? undefined : { text, encoding: "utf-8" };
+  } catch { /* Not UTF-8: read as Windows-1252 below. */ }
+  const text = new TextDecoder("windows-1252").decode(bytes);
+  return controls.test(text) ? undefined : { text, encoding: "windows-1252" };
 }
 
 /** Why a file cannot be read as CSV text, from its first bytes; undefined when it can (QA P08-009). */
 export function unreadable(bytes: Uint8Array<ArrayBuffer>): string | undefined {
   if (bytes.length === 0) return "This file is empty. Choose another file.";
-  try {
-    // `stream` leaves a character that the end of the bytes cuts in half for the rest of the file.
-    if (!new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: true }).includes("\0")) return undefined;
-  } catch { /* Not UTF-8. */ }
-  return "This file is not UTF-8 text. In your spreadsheet, save it as “CSV UTF-8 (comma delimited)” and choose it again.";
+  if (decodeText(bytes, true)) return undefined;
+  return "This file is not CSV text: it looks like a picture, a PDF or a workbook. In your spreadsheet, save it as “CSV UTF-8 (comma delimited)” and choose it again.";
+}
+
+/** Records as RFC 4180 text, comma-separated, with CRLF line ends: a cell with a comma, a quote or a line break is quoted. */
+export function toCsv(records: readonly (readonly string[])[]): string {
+  const cell = (value: string) => /[",\r\n]/u.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+  return records.map((record) => record.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+
+/**
+ * The records with the start and due dates the mapping reads written as YYYY-MM-DD where a cell says the date another way
+ * ("12/31/2026", "31.12.2026", "Dec 31 2026"), and how many cells changed (Postel's law). A cell that reads as no date stays,
+ * so the preview names it.
+ */
+export function withDates(records: readonly string[][], mapping: CsvMapping, today: string): { records: string[][]; changed: number } {
+  const [headers = [], ...rows] = records;
+  const columns = headers.flatMap((header, at) => {
+    const field = mapping[header.trim()];
+    return field === "startDate" || field === "dueDate" ? [at] : [];
+  });
+  let changed = 0;
+  const next = rows.map((row) => row.map((value, at) => {
+    const text = value.trim();
+    if (!columns.includes(at) || !text || /^\d{4}-\d{2}-\d{2}$/u.test(text)) return value;
+    const day = parseDate(text, today);
+    if (!day) return value;
+    changed += 1;
+    return day;
+  }));
+  return { records: [[...headers], ...next], changed };
 }
 
 /**

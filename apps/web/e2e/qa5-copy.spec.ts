@@ -79,7 +79,8 @@ test("P12-004: moving says what the other project calls the status it keeps", as
   await page.getByRole("button", { name: `Actions for ${issue.key}` }).last().click();
   await page.getByRole("menuitem", { name: /^Move to project/u }).click();
   const move = page.getByRole("dialog", { name: `Move to project: ${issue.key}` });
-  await move.getByLabel("Project").selectOption(target.id);
+  await move.getByRole("combobox", { name: "Project" }).click();
+  await page.getByRole("listbox", { name: "Project" }).getByRole("option", { name: `Ideas ${run}` }).click();
   await expect(move.getByRole("status")).toContainText("keeps the status Backlog, called Ideas there");
   await page.keyboard.press("Escape");
 });
@@ -93,11 +94,12 @@ test("P19-013: a rule's runs name the trigger and the steps, and link the issue"
   await call("POST", `${rules}/${rule.id}/state`, { enabled: true }, live.version);
   const urgent = await call<Row>("POST", `${ws}/issues`, { projectId: id, title: `Urgent ${run}`, priority: "urgent" });
   await go(`settings=projects&item=${id}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Automations", exact: true }).click();
   await page.getByRole("region", { name: "Automations" }).getByRole("listitem", { name: `Greet ${run}` }).getByRole("button", { name: "Open" }).click();
   const row = page.getByRole("region", { name: "Runs" }).getByRole("row").filter({ hasText: urgent.key });
   await expect(row).toContainText("Issue created", { timeout: 30_000 });
-  await expect(row).toContainText("If Priority is one of (if1): true", { timeout: 30_000 });
-  await expect(row).toContainText("Add comment (do1): succeeded", { timeout: 30_000 });
+  await expect(row).toContainText("Step 1: If Priority is one of: true", { timeout: 30_000 });
+  await expect(row).toContainText("Step 2: Add comment: succeeded", { timeout: 30_000 });
   await expect(row.getByRole("link", { name: urgent.key })).toBeVisible();
 });
 

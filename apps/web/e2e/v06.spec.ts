@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { base, login, ownerPassword } from "./helpers.ts";
+import { base, choose, login, ownerPassword } from "./helpers.ts";
 
 // v0.6 journeys (docs/18-v0.6.md, V6-5): public boards, plugins, audit log, accessibility.
 // Runs after the v0.5 journeys; the stack enables SCHOTY_PUBLIC_BOARDS for the browser run.
@@ -153,7 +153,9 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   // Settings › Projects › Public demo › Public boards.
   await page.goto(`/?workspace=${workspace}&settings=projects`);
   await settled(page);
-  await pressOn(page, page.getByRole("button", { name: "PUB Public demo" }));
+  // Projects to open are links; a project's settings show one group at a time (Laws of UX: Jakob's law, Hick's law).
+  await pressOn(page, page.getByRole("navigation", { name: "Managed projects" }).getByRole("link", { name: "PUB Public demo" }));
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Public boards", exact: true }).click();
   const section = page.getByRole("region", { name: "Public boards" });
   await expect(section.getByText("No public boards yet.")).toBeVisible();
   const form = section.getByRole("group", { name: "New public board" });
@@ -218,8 +220,10 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   await expectAnonymous(ownRecording, true);
   await own.close();
 
-  // Revoke with the keyboard → the URL answers not found on the next request.
-  await pressOn(page, section.getByRole("button", { name: "Revoke Roadmap" }));
+  // Revoke with the keyboard (it waits in the row's "…" menu) → the URL answers not found on the next request.
+  await pressOn(page, section.getByRole("button", { name: "More actions for Roadmap" }));
+  await page.getByRole("menu", { name: "More actions for Roadmap" }).getByRole("menuitem", { name: "Revoke" }).focus();
+  await page.keyboard.press("Enter");
   await expect(section.getByRole("row", { name: /Roadmap/u })).toContainText("Revoked");
   const revoked = await openPublic(browser, publicURL);
   await expect(revoked.visitor.getByRole("heading", { level: 1 })).toHaveText("Board not found");
@@ -230,11 +234,15 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
 
 test("public boards: reactivate, rotate shows a new URL once, slug, slow down, delete (V6-5, E01)", async ({ browser }) => {
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Public boards", exact: true }).click();
   const section = page.getByRole("region", { name: "Public boards" });
-  await section.getByRole("button", { name: "Reactivate Roadmap" }).click();
-  await reauthIfAsked(page, section.getByRole("button", { name: "Rotate link of Roadmap" }));
-  await expect(section.getByRole("row", { name: /Roadmap/u })).toContainText("Shared");
-  await section.getByRole("button", { name: "Rotate link of Roadmap" }).click();
+  const more = section.getByRole("button", { name: "More actions for Roadmap" });
+  const menu = page.getByRole("menu", { name: "More actions for Roadmap" });
+  await more.click();
+  await menu.getByRole("menuitem", { name: "Reactivate" }).click();
+  await reauthIfAsked(page, section.getByRole("row", { name: /Roadmap/u }).getByRole("cell", { name: "Shared", exact: true }));
+  await more.click();
+  await menu.getByRole("menuitem", { name: "Rotate link" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Rotate link", exact: true }).click();
   const once = section.getByRole("status").filter({ hasText: "won’t be shown again" });
   await reauthIfAsked(page, once);
@@ -277,7 +285,8 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
   await form.getByRole("button", { name: "Publish" }).click();
   await expect(form.getByRole("alert").filter({ hasText: "That slug is already in use." })).toBeVisible();
 
-  await section.getByRole("button", { name: "Delete Status board" }).click();
+  await section.getByRole("button", { name: "More actions for Status board" }).click();
+  await page.getByRole("menu", { name: "More actions for Status board" }).getByRole("menuitem", { name: "Delete…" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(section.getByRole("row", { name: /Status board/u })).toHaveCount(0);
   const gone = await openPublic(browser, `${base}/p/s/pub-status`);
@@ -295,11 +304,15 @@ test("public boards hidden while the instance turns them off (V6-5, ADR 0052)", 
   await expect(other.getByText("Public boards are turned off on this server")).toBeVisible();
   await expect(other.getByLabel("Who may publish public boards")).toHaveCount(0);
   await other.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await other.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Public boards", exact: true }).click();
   const section = other.getByRole("region", { name: "Public boards" });
   await expect(section.getByText("You can still revoke and delete existing public boards.")).toBeVisible();
   await expect(section.getByRole("group", { name: "New public board" })).toHaveCount(0);
-  await expect(section.getByRole("button", { name: "Delete Roadmap" })).toBeVisible();
-  await expect(section.getByRole("button", { name: /Rotate link/u })).toHaveCount(0);
+  await section.getByRole("button", { name: "More actions for Roadmap" }).click();
+  const menu = other.getByRole("menu", { name: "More actions for Roadmap" });
+  await expect(menu.getByRole("menuitem", { name: "Delete…" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /Rotate link/u })).toHaveCount(0);
+  await other.keyboard.press("Escape");
   await other.close();
 });
 
@@ -396,7 +409,7 @@ test("plugin detail: settings with server errors inline, grants, ping, deliverie
   await reauthIfAsked(page, detail.getByText("Not a valid value for this field."));
   await expect(detail.getByLabel("Retries (optional)")).toHaveAttribute("aria-invalid", "true");
   await detail.getByLabel("Retries (optional)").fill("3");
-  await detail.getByLabel("Tone (optional)").selectOption("long");
+  await choose(detail, "Tone (optional)", "long");
   await detail.getByRole("button", { name: "Save settings" }).click();
   await expect(detail.getByRole("status").filter({ hasText: "Settings saved." })).toBeVisible();
   const saved = await api<{ config: object; version: number }>(page, "GET", `/workspaces/${workspace}/plugins/${installId}`);

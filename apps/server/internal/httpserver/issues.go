@@ -152,7 +152,7 @@ func issuePageValue(page tenancy.IssuePage) (api.IssuePage, error) {
 	if page.NextCursor != nil {
 		cursor.Set(*page.NextCursor)
 	}
-	return api.IssuePage{Items: items, NextCursor: cursor}, nil
+	return api.IssuePage{Items: items, NextCursor: cursor, Total: page.Total}, nil
 }
 
 func (h *handlers) CreateIssue(ctx context.Context, req api.CreateIssueRequestObject) (api.CreateIssueResponseObject, error) {

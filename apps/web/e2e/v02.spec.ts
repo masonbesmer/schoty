@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, post, viewAction, quickAdd, rowKey, openBacklogGroups } from "./helpers.ts";
+import { base, login, post, viewAction, quickAdd, rowAction, rowKey, openBacklogGroups } from "./helpers.ts";
 
 // v0.2 journeys (docs/14-v0.2.md). Runs after the visual baselines so its data does not change them.
 test.describe.configure({ mode: "serial" });
@@ -21,11 +21,14 @@ test("create an issue from a template (A01)", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Templates", exact: true }).click();
   const panel = page.getByRole("region", { name: "Issue templates" });
   await panel.getByRole("button", { name: "New template" }).click();
   const dialog = page.getByRole("dialog", { name: "New template" });
   await dialog.getByLabel("Template name").fill("Bug report");
-  await dialog.getByLabel("Type").selectOption({ label: "Bug" });
+  // Types are data: a searchable list (Laws of UX: choice overload).
+  await dialog.getByRole("combobox", { name: "Type" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Bug", exact: true }).click();
   await dialog.getByLabel("Priority").selectOption("high");
   await dialog.getByLabel("Issue title").fill("Bug: ");
   await dialog.getByLabel("Due date (days after creation)").fill("2");
@@ -53,10 +56,12 @@ test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
+  await page.getByRole("navigation", { name: "Project settings" }).getByRole("link", { name: "Recurring issues", exact: true }).click();
   const panel = page.getByRole("region", { name: "Recurring issues" });
   await panel.getByRole("button", { name: "New recurring issue" }).click();
   const dialog = page.getByRole("dialog", { name: "New recurring issue" });
-  await dialog.getByLabel("Template").selectOption({ label: "Bug report" });
+  await dialog.getByRole("combobox", { name: "Template" }).click();
+  await page.getByRole("listbox").getByRole("option", { name: "Bug report", exact: true }).click();
   await dialog.getByLabel("Every").fill("2");
   await dialog.getByRole("checkbox", { name: "Mon" }).check();
   await dialog.getByRole("checkbox", { name: "Thu" }).check();
@@ -66,9 +71,9 @@ test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
   const rule = panel.getByRole("listitem", { name: "Bug report" });
   await expect(rule).toContainText(/Every 2 weeks on Mon, Thu at 8:30\sAM \(Europe\/Berlin\)/u);
   await expect(rule).toContainText("Next:");
-  await rule.getByRole("button", { name: "Pause" }).click();
+  await rowAction(rule, "Bug report", "Pause");
   await expect(rule).toContainText("Paused");
-  await rule.getByRole("button", { name: "Resume" }).click();
+  await rowAction(rule, "Bug report", "Resume");
   await expect(rule).toContainText("Next:");
 });
 

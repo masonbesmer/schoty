@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { Conflict } from "./Conflict.tsx";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { api, check, data, versionTag } from "./api.ts";
-import { Alert, CopyButton, Form, FormError, val } from "./forms.tsx";
+import { Alert, CopyButton, Form, FormError, TextAreaField, val } from "./forms.tsx";
 import { useKey, useMilestones, useProjectTypes, useRefresh, useScope, workflowStatus, type Project } from "./issues.ts";
 import { MarkDone } from "./Transitions.tsx";
 import { useAdminAction } from "./admin/common.tsx";
@@ -19,7 +19,11 @@ import { ProjectHeader, ReadOnlyNote } from "./ProjectHeader.tsx";
 import { tip } from "./tooltip.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 import { href, navigate, type Route } from "./route.ts";
-import { Loading, PageLoading } from "./loading.tsx";
+import { Loading } from "./loading.tsx";
+import { SkeletonList } from "./ux/Skeleton.tsx";
+import { Marker } from "./ux/Marker.tsx";
+import { Bar } from "./ux/Progress.tsx";
+import { MoreMenu } from "./ux/Menu.tsx";
 import { LoadFailed } from "./LoadFailed.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import "./css/lists.css";
@@ -36,7 +40,9 @@ const fieldCodes: Record<string, string> = {
 
 export { useMilestones };
 
-function MilestoneForm({ project, milestone: opened, onClose }: { project: Project; milestone?: Milestone | undefined; onClose: () => void }) {
+function MilestoneForm({ project, milestone: opened, onClose, onSaved }: { project: Project; milestone?: Milestone | undefined; onClose: () => void;
+  /** Said once it is saved, with the way to its issues (flow, peak-end rule): the milestone and whether it was new. */
+  onSaved: (milestone: Milestone, created: boolean) => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
@@ -52,6 +58,7 @@ function MilestoneForm({ project, milestone: opened, onClose }: { project: Proje
     };
     action.run(async () => {
       const path = { workspace, project: project.id };
+      let saved: Milestone;
       try {
         if (milestone) {
           const result = await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
@@ -62,15 +69,16 @@ function MilestoneForm({ project, milestone: opened, onClose }: { project: Proje
             setTheirs(latest);
             return;
           }
-          data(result);
+          saved = data(result);
         } else {
-          data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", { params: { path }, body }));
+          saved = data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", { params: { path }, body }));
         }
       } catch (error) {
         throw withFieldErrors(error, fieldLabels, fieldCodes);
       }
       await refresh();
       onClose();
+      onSaved(saved, !milestone);
     });
   };
   return <Dialog title={milestone ? `Edit ${milestone.name}` : "New milestone"} onClose={onClose}>
@@ -78,11 +86,13 @@ function MilestoneForm({ project, milestone: opened, onClose }: { project: Proje
     <Form key={milestone?.version} id={id} action={action} submit={(f) => { save(f); }}>
       <label className="field"><span>Milestone name</span><input name="name" required maxLength={100} defaultValue={milestone?.name} data-autofocus /></label>
       <div className="row">
-        <label className="field"><span>Start date</span><input name="startDate" type="date" max={MAX_DAY} defaultValue={milestone?.startDate} /></label>
-        <label className="field"><span>Target date</span><input name="targetDate" type="date" max={MAX_DAY} defaultValue={milestone?.targetDate} /></label>
+        {/* Typed in any common way ("next fri", "12/31", "+2w") and sent as YYYY-MM-DD (Postel's law). */}
+        <label className="field"><span>Start date</span><input name="startDate" type="text" data-normalise="date" autoComplete="off" spellCheck={false} placeholder="e.g. next mon" defaultValue={milestone?.startDate} /></label>
+        <label className="field"><span>Target date</span><input name="targetDate" type="text" data-normalise="date" autoComplete="off" spellCheck={false} placeholder="e.g. 12/31 or +6w" defaultValue={milestone?.targetDate} /></label>
       </div>
-      <label className="field"><span>Description</span><textarea name="description" rows={3} maxLength={5000} defaultValue={milestone?.description} /></label>
-      <ReleaseNotesField value={milestone?.releaseNotes} />
+      <p className="hint">Dates as 2026-12-31, 12/31, next fri or +6w; up to {formatDay(MAX_DAY)}.</p>
+      <TextAreaField label="Description" submit={milestone ? "saves the milestone" : "creates the milestone"} name="description" rows={3} maxLength={5000} defaultValue={milestone?.description} />
+      <ReleaseNotesField value={milestone?.releaseNotes} submit={milestone ? "saves the milestone" : "creates the milestone"} />
       <FormError />
       {theirs && <Conflict what="This milestone" onLoad={() => { setMilestone(theirs); setTheirs(undefined); void refresh(); }}
         onOverwrite={() => { const form = document.getElementById(id); setTheirs(undefined); if (form instanceof HTMLFormElement) save(new FormData(form), theirs.version); }} />}
@@ -92,11 +102,8 @@ function MilestoneForm({ project, milestone: opened, onClose }: { project: Proje
 }
 
 /** The release-notes introduction (ADR 0106): Markdown placed as written at the top of the generated notes. */
-const ReleaseNotesField = ({ value }: { value: string | undefined }) => <label className="field">
-  <span>Release notes introduction (optional, Markdown)</span>
-  <textarea name="releaseNotes" rows={4} maxLength={10000} defaultValue={value} aria-describedby="release-notes-hint" />
-  <span id="release-notes-hint" className="hint">Shown at the top of the release notes, above the issues.</span>
-</label>;
+const ReleaseNotesField = ({ value, submit }: { value: string | undefined; submit: string }) => <TextAreaField label="Release notes introduction (optional, Markdown)"
+  submit={submit} hint="Shown at the top of the release notes, above the issues." name="releaseNotes" rows={4} maxLength={10000} defaultValue={value} />;
 
 /**
  * Issues of the milestone whose sub-issues are all done while they are still open (QA A17-7), such as an epic nobody
@@ -156,7 +163,7 @@ function ReleaseForm({ project, milestone, onClose }: { project: Project; milest
       {open > 0 && <p className="notice">{open === 1 ? "1 issue is not done. It stays in the milestone and is listed" : `${String(open)} issues are not done. They stay in the milestone and are listed`} as not included.</p>}
       <FinishedParents project={project} milestone={milestone} />
       <label className="field"><span>Release name (optional, for example a version)</span><input name="releaseName" maxLength={100} data-autofocus /></label>
-      <ReleaseNotesField value={milestone.releaseNotes} />
+      <ReleaseNotesField value={milestone.releaseNotes} submit="releases the milestone" />
       <FormError />
       <p className="hint">Releasing closes the milestone. You can reopen it from Released and closed.</p>
       <DialogActions><button type="submit">Release</button></DialogActions>
@@ -239,33 +246,34 @@ export function Milestones({ project, page = false }: { project: Project; page?:
     const { done, canceled, total } = m.progress;
     const live = m.state === "open" && !m.releasedAt;
     const when = live ? schedule(m, now) : undefined;
-    const share = (count: number) => total > 0 ? `${String(count / total * 100)}%` : "0%";
+    const shareOf = (count: number) => total > 0 ? count / total * 100 : 0;
     return <li key={m.id} data-milestone={m.id} className={live ? "milestone-row" : "milestone-row finished"}
       aria-label={fullName(m)}>
       <div className="milestone-head">
         <p className="milestone-name"><a href={href(issuesOf(m))} {...tip(`Show issues in ${m.releaseName ?? m.name}`)}
           onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}><span className="visually-hidden">Issues in </span>{m.releaseName ?? m.name}</a>
-          {m.releaseName && m.releaseName !== m.name && <span className="muted"> ({m.name})</span>}</p>
+          {m.releaseName && m.releaseName !== m.name && <span className="muted"> ({m.name})</span>}
+          {/* Finished work not yet released stays in view until it is (Zeigarnik effect); its row offers Release…. */}
+          {live && total > 0 && done + canceled === total && <> <Marker tone="attention">Ready to release</Marker></>}</p>
         <p className="milestone-when">{m.releasedAt ? `Released ${formatDay(dayIn(m.releasedAt))}`
           : m.state === "closed" ? "Closed"
           : m.startDate && m.targetDate ? formatDayRange(m.startDate, m.targetDate, { month: "short", day: "numeric", year: "numeric" })
           : m.targetDate ? `Due ${formatDay(m.targetDate)}` : m.startDate ? `Starts ${formatDay(m.startDate)}` : "No dates"}</p>
       </div>
       <div className="milestone-progress">
-        <div className="milestone-track" aria-hidden="true">
-          <span className="milestone-parts">
-            <span className="milestone-done" style={{ inlineSize: share(done) }} />
-            <span className="milestone-canceled" style={{ inlineSize: share(canceled) }} />
-          </span>
-          {when?.at !== undefined && <span className="milestone-today" style={{ insetInlineStart: `${String(Math.min(100, Math.max(0, when.at)))}%` }} />}
-        </div>
+        {/* How far it is (goal-gradient effect): done and canceled issues out of all, as a bar with its values, and in words beside it. */}
+        {/* An empty milestone has no range to report (0 of 0): its bar is drawn only, and the words beside it say "No issues" (BUG-08). */}
+        {/* The shared bar drawing (ux/Progress.tsx `Bar`, law of similarity): done, then canceled faded, and today's marker on it. */}
+        <Bar className="milestone-track" label={total > 0 ? `Progress of ${m.releaseName ?? m.name}` : undefined} max={total} now={done + canceled}
+          valueText={`${String(done)} of ${String(total)} done${canceled > 0 ? `, ${String(canceled)} canceled` : ""}${when ? `; ${when.text}` : ""}`}
+          complete={total > 0 && done + canceled === total} parts={[{ share: shareOf(done) }, { share: shareOf(canceled), faded: true }]} marker={when?.at} />
         <p><span>{total === 0 ? "No issues" : `${String(done)} of ${String(total)} done`}{canceled > 0 && `, ${String(canceled)} canceled`}</span>
           {when && <span className={when.late ? "milestone-left late" : "milestone-left"}>{when.late && <NavIcon name="clock" />}{when.text}</span>}</p>
       </div>
       <div className="actions milestone-actions">
         {/* Release… and Reopen share the first place, so the actions line up down both groups (P28-021). */}
-        {manage && live && <button className={total > 0 && done + canceled === total ? "quiet milestone-release ready" : "quiet milestone-release"} onClick={() => { setReleasing(m); }}>Release…<span className="visually-hidden"> {m.name}</span></button>}
-        {manage && m.state === "closed" && <button className="quiet milestone-reopen" disabled={action.busy} onClick={() => {
+        {manage && live && <button type="button" className={total > 0 && done + canceled === total ? "quiet milestone-release ready" : "quiet milestone-release"} onClick={() => { setReleasing(m); }}>Release…<span className="visually-hidden"> {m.name}</span></button>}
+        {manage && m.state === "closed" && <button type="button" className="quiet milestone-reopen" disabled={action.busy} onClick={() => {
             action.run(async () => {
               data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
                 params: { path: { workspace, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } },
@@ -275,12 +283,15 @@ export function Milestones({ project, page = false }: { project: Project; page?:
               focusAfter(() => document.querySelector(`[data-milestone="${m.id}"]:not(:has(.milestone-reopen)) .milestone-name a`));
             });
           }}>Reopen<span className="visually-hidden"> {m.name}</span></button>}
-        <button className="quiet" onClick={() => { setNotes(m); }}>Release notes<span className="visually-hidden"> of {m.name}</span></button>
-        {manage && <>
-          <button className="quiet milestone-more" onClick={() => { setEditing(m); }}>Edit<span className="visually-hidden"> {m.name}</span></button>
-          <button className="quiet danger milestone-more" disabled={action.busy} onClick={(event) => {
-            const next = nextRow(event.currentTarget, "li", ".milestone-name a");
-            ask({ title: `Delete ${m.name}?`, detail: "Its issues stay and lose the milestone.", action: "Delete" }, () => {
+        <button type="button" className="quiet" onClick={() => { setNotes(m); }}>Release notes<span className="visually-hidden"> of {m.name}</span></button>
+        {/* The rare ones behind "…", Delete last and apart (Hick's law, Fitts's law: it no longer stands next to Edit). */}
+        {manage && <MoreMenu label={`More actions for ${m.name}`} className="quiet menu-button milestone-more" items={[
+          { label: "Edit…", run: () => { setEditing(m); } },
+          { label: "Delete…", danger: true, disabled: action.busy, run: () => {
+            const next = nextRow(document.querySelector(`[data-milestone="${m.id}"] .milestone-more`) ?? undefined, "li", ".milestone-name a");
+            // Not undoable (a deleted milestone cannot be restored), so it asks, naming what goes and for how many issues (cognitive bias).
+            ask({ title: `Delete ${m.name}?`, object: fullName(m),
+              detail: `${total === 0 ? "It has no issues." : `Its ${total === 1 ? "issue stays" : `${String(total)} issues stay`} and ${total === 1 ? "loses" : "lose"} the milestone.`} A deleted milestone can’t be restored.`, action: "Delete" }, () => {
               action.run(async () => {
                 check(await api.DELETE("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
                   params: { path: { workspace, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } } }));
@@ -289,21 +300,22 @@ export function Milestones({ project, page = false }: { project: Project; page?:
                 focusAfter(next, "milestones-title");
               });
             });
-          }}>Delete<span className="visually-hidden"> {m.name}</span></button>
-        </>}
+          } },
+        ]} />}
       </div>
     </li>;
   };
   // On the project page the header sits inside the section, as on the Issues page, so both share one column, and `data-list` makes it
   // the Issues page's own, so the header stays in place from tab to tab (R05-11, lists.css).
   return <section className={page ? "milestones-page plan-page" : "panel"} data-list={page ? "table" : undefined} aria-labelledby="milestones-title">
-    {page && <ProjectHeader project={project} current="milestones" actions={manage && <button type="button" className="head-primary" onClick={create}>New milestone</button>} />}
+    {page && <ProjectHeader project={project} current="milestones" actions={manage && <button type="button" className="primary head-primary" onClick={create}>New milestone</button>} />}
     {page && project.archivedAt && <ReadOnlyNote project={project} />}
     {action.dialog}
     {/* On the project's Milestones page the header names it: the heading stays for screen readers, one level under the project. */}
     {page ? <h2 id="milestones-title" className="visually-hidden">Milestones</h2> : <h3 id="milestones-title">Milestones</h3>}
     <Alert>{action.error}</Alert>
-    {milestones.isPending && (page ? <PageLoading>Loading milestones…</PageLoading> : <Loading>Loading milestones…</Loading>)}
+    {/* Shaped like the rows that come (Doherty threshold): no jump when they land. */}
+    {milestones.isPending && <SkeletonList label="Loading milestones…" rows={page ? 4 : 2} tall />}
     {milestones.error && !milestones.data && <LoadFailed inline={!page} what="The milestones" error={milestones.error} busy={milestones.isFetching} onRetry={() => milestones.refetch()} />}
     {/* In Settings the panel has its own New milestone button, right under this. */}
     {milestones.data?.length === 0 && <EmptyState icon="milestones" title="No milestones yet."
@@ -324,7 +336,12 @@ export function Milestones({ project, page = false }: { project: Project; page?:
       <ul className="records milestone-list" aria-label="Released and closed milestones">{finished.map(row)}</ul>
     </div>}
     {manage && !page && milestones.data && <button type="button" className="secondary" onClick={create}>New milestone</button>}
-    {editing !== undefined && <MilestoneForm project={project} milestone={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
+    {editing !== undefined && <MilestoneForm project={project} milestone={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }}
+      onSaved={(saved, created) => {
+        // A designed end (peak-end rule): what was saved, with its issues one press away; focus goes to its row's name.
+        announce(created ? `Created ${saved.name}.` : `Saved ${saved.name}.`, { action: { label: "Show issues", run: () => { navigate(issuesOf(saved)); } } });
+        focusAfter(() => document.querySelector(`[data-milestone="${saved.id}"] .milestone-name a`));
+      }} />}
     {releasingNow && <ReleaseForm project={project} milestone={releasingNow} onClose={() => { setReleasing(undefined); }} />}
     {notes && <Notes project={project} milestone={notes} onClose={() => { setNotes(undefined); }} />}
   </section>;

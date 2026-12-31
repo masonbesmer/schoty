@@ -81,9 +81,13 @@ test("Import CSV: a file that cannot work is refused before the preview, in word
     await expect(preview).toBeDisabled();
   };
   await refused("", /This file is empty/u);
-  await refused(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d]), /not UTF-8 text/u);
-  await refused("Title;Priority\nOne;high\n", /separated by semicolons/u);
+  await refused(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d]), /not CSV text/u);
   await expect(page.getByRole("region", { name: "Column mapping" })).toHaveCount(0);
+  // Postel's law: a semicolon-separated file (Excel's "CSV" in many locales) is read, and says how.
+  await input.setInputFiles(file("x.csv", "Title;Priority\nOne;high\n"));
+  await expect(page.getByText(/Read as semicolon-separated/u)).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Import column Priority as" })).toHaveAttribute("data-value", "priority");
+  await expect(preview).toBeEnabled();
   await refused("Title,Title\nOne,Two\n", /2 columns named “Title”/u);
   // What only the server sees is in words too.
   await input.setInputFiles(file("x.csv", "Title,Priority\nOne\n"));
@@ -98,8 +102,12 @@ test("Import CSV: an exported label with a comma stays one label, and a repeated
     // The form is disabled until an import's refresh has finished; a file set before that is not read.
     await expect(page.getByLabel("CSV file")).toBeEnabled();
     await page.getByLabel("CSV file").setInputFiles(file("export.csv", exported));
-    await page.getByRole("button", { name: "Preview" }).click();
-    await expect(page.getByRole("table", { name: "Preview" }).getByRole("row")).toHaveCount(3);
+    // The workspace has a budget of 6 CSV previews and imports a minute, shared with the other spec files' imports into it: a
+    // refused preview ("Too many CSV previews…") is tried again once the minute has moved on.
+    await expect(async () => {
+      await page.getByRole("button", { name: "Preview" }).click();
+      await expect(page.getByRole("table", { name: "Preview" }).getByRole("row")).toHaveCount(3, { timeout: 5_000 });
+    }).toPass({ intervals: [15_000], timeout: 80_000 });
   };
   await choose();
   await expect(page.getByRole("table", { name: "Preview" })).toContainText(`Creates labels ${label}`);
@@ -242,11 +250,13 @@ test("Demo data: signing in leads back to /seed, and the workspace is the person
 
 test("Demo data: refused and lost steps are told, and the project is always linked", async () => {
   await openSeed(page);
-  const mine = (await call<{ items: { role: string }[] }>("GET", "/workspaces")).items.filter((item) => item.role === "owner" || item.role === "admin");
+  const mine = (await call<{ items: { id: string; name: string; role: string }[] }>("GET", "/workspaces")).items.filter((item) => item.role === "owner" || item.role === "admin");
   await page.goto("/seed");
-  const picker = page.getByLabel("Workspace");
-  if (mine.length > 1) await expect(picker).toHaveValue("");
-  await picker.selectOption(workspace);
+  // A searchable choice (choice overload) that starts on nothing when there is a choice.
+  const picker = page.getByRole("combobox", { name: "Workspace" });
+  if (mine.length > 1) await expect(picker).toHaveText("Choose a workspace…");
+  await picker.click();
+  await page.getByRole("option", { name: mine.find((item) => item.id === workspace)?.name ?? "", exact: true }).click();
   const key = `S${run}`.toUpperCase();
   await page.getByLabel("Project key").fill(key);
   // The name follows the key, so that demo projects can be told apart.

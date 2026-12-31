@@ -4,6 +4,48 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-29 — Board column WIP limits (ADR 0209) and import progress (ADR 0211)
+
+- **Server/web now:** `BoardColumn.wipLimit` and `BoardColumnInput.wipLimit` (1–999, absent or null for none); `BoardMoveResult.wipLimit` and
+  `columnCount` when the target column has a limit. An optional `Progress-Key` header on CSV preview, CSV import and workspace import, and
+  `GET /workspaces/{workspace}/imports/progress/{key}`, `GET /workspaces/import/progress/{key}` (`ImportProgress`). The web shows "n of m" and
+  "Over limit by k" on column heads, sets the limit in Edit columns, and fills a determinate bar during imports.
+- **iOS today:** the app knows none of the new optional fields (not checked against the app, per the freeze rules).
+- **iOS needs:** regenerate the Swift SDK; wherever it saves board columns, send each column's `wipLimit` back (a column save replaces every
+  column setting, so leaving it out clears the limit); optionally show "n of m" and the over-limit state on its board columns and the move's
+  "is over its limit" message; if it ever imports, send a `Progress-Key` and show the count.
+
+## 2026-12-29 — Totals for paged lists; snooze and archive notifications (ADR 0210, ADR 0212)
+
+- **Server now:** comment, activity (`total`, `commentEntries`), notification, referenced-by, trash (`listIssues` with `trashed=true`) and
+  run event pages carry an optional `total`. Notifications have `snoozedUntil` and `archivedAt`; `PUT …/notifications/{id}` and
+  `PUT …/notifications` take any of `read` (now optional), `snoozedUntil` (a time, or null to end it) and `archived`; the list, its counts
+  and `read-all` take `state=inbox|snoozed|archived` (inbox when absent); `NotificationPage` has `nextReturnAt`. `unreadCount`, My work's
+  `unreadNotifications` and the push badge count only the inbox, and a snoozed notification counts again, unread, once its time passes.
+  A snooze or archive of one notification sends `notification.state_changed`.
+- **iOS today:** shows "load more" without a count; the inbox marks read or unread only and lists the inbox (the server's default), so
+  nothing it shows breaks; a notification snoozed or archived on the web leaves its list and its badge, as intended.
+- **iOS needs**, optional: counts on "load more" from `total`; swipe actions to snooze (with the three quick times and a picker) and to
+  archive, with Snoozed and Archived lists (`state`), a "Snoozed until …" line, and a refresh at `nextReturnAt`; refresh the inbox on
+  `notification.state_changed`.
+
+## 2026-12-29 — The Laws of UX govern the web app (ADR 0208)
+
+- **Web now:** no API, schema or contract change; the web app was reworked to follow the 30 Laws of UX (docs/ux-laws.md). Nothing breaks on iOS without the items below.
+- **iOS today:** the app keeps its own controls and the system's conventions, so none of this is there unless its own design already has it.
+- **iOS needs**, all optional (design only):
+  - *Targets:* the web's floor is 32px with a mouse and 44px for touch, with 8px between separate targets; iOS already asks 44pt, so check the small controls (card properties, sibling arrows, remove buttons) against it.
+  - *Navigation grouping:* the web's areas are in two labelled groups, Personal (My work, Inbox, Approvals, My issues) and Workspace (Projects, All issues, Agents, with Dashboards and Labels under More); "All projects" is called "Projects"; with more than 7 projects a filter and the 3 most recent first.
+  - *Undo instead of confirm:* moving issues to the trash (one or many), a board move between columns, a status change, creating an issue, removing a relation, unlinking a Git link, marking notifications read or unread and approving an issue happen at once and offer Undo for 10 seconds, and so do these settings actions: archiving or deleting a project, changing another person's project role, turning a custom field off, turning open transitions on or off and revoking a public board; only an issue with sub-issues still asks before the trash, and settings still ask for what the person could not take back (deleting one's own workspace, stepping down one's own role). iOS could use a toast with Undo (or shake to undo) for the same actions; restoring from the trash uses the existing restore endpoint.
+  - *Typed dates:* dates are typed in words or loose forms ("tomorrow", "fri", "+3d", "12/31", "Dec 31") and the field says the day it read; issue keys are accepted as "atl 12", "#ATL12" or a pasted link. iOS keeps its date pickers; the parser rules are in `apps/web/src/ux/forgiving.ts` if it wants the same text entry.
+  - *Forgiving forms:* values are normalised before they are checked (emails with display names, codes with spaces or dashes, numbers with commas) and a refusal says at the field how to fix it.
+  - *One emphasised action:* one filled button per screen (the issue view's is the recommended next status, "Move to …"; the persistent New issue is drawn tinted, not filled); approval answers are equal in weight, Reject no longer red.
+  - *Steps, progress and ends:* setup, invitation, password reset, authenticator and passkey enrolment, CSV import and demo data show "Step n of m"; sub-issues, checklists, a run's stages and today's work on My work show done of total with a bar; finishing an issue shows a calm note with the next step; a succeeded or failed run, an import, setup, accepting an invitation and creating a workspace end on a designed result.
+  - *Choices:* long lists (people, projects, statuses, labels, agents) are searchable, list recent picks first and mark a recommended option; roles and token purposes are compared side by side.
+  - *Issue view:* properties in labelled groups (Essentials, Planning, Relations, Fields), with Type, Project, Created by and Updated folded under "Show n more details"; New issue keeps Milestone, Start date, Parent and Fields behind "More properties (n)", offers "Create another", prefills the last-used project and type, and turns pasted lines into one issue each.
+  - *My work and Inbox:* My work leads with "Needs you now" (decisions, overdue, in progress) and then "Coming up", 7 rows a group with "Show n more"; the upgrade notice is an in-page notice on My work and Projects only, not a banner.
+  - *Skeletons:* waits draw the shape of what comes instead of a spinner.
+
 ## 2026-12-27 — Quick issue creation in the backlog (ADR 0206, SHOT-4)
 
 - **Web now:** the Issues page's Backlog mode ends with a "Create issue" row; its composer has a type picker, stays open after Enter for the next issue, makes one issue a line from a pasted list, and offers the full form when a create is refused. No contract change; `IssueCreate.type` was already there.

@@ -5,16 +5,27 @@ import { api, check, data, pages, versionTag } from "../api.ts";
 import { focusAfter, focusSoon } from "../focus.ts";
 import { Alert, Form, FormError, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
-import { Forbidden, invitedRoles, workspaceRoles, roleLabel, TokenNotice, useAdminAction, withArticle } from "./common.tsx";
+import { Forbidden, invitedRoles, workspaceRoles, roleLabel, TokenNotice, useAdminAction, withArticle, workspaceRoleFacts, workspaceRoleOptions } from "./common.tsx";
+import { Button } from "../ux/Button.tsx";
+import { CompareChoice } from "../ux/Compare.tsx";
+import { MoreMenu } from "../ux/Menu.tsx";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
+import { SkeletonTable } from "../ux/Skeleton.tsx";
+import { fill } from "../ux/remember.ts";
+
+/** Rows over which a table gets a filter field (choice overload, Miller's law). */
+const FILTER_FROM = 7;
 import { ask } from "../confirm.tsx";
+import { announce } from "../announce.tsx";
 import { counted } from "../naming.ts";
 import { formatDateTime } from "../time.ts";
 import { inviteLink } from "../Auth.tsx";
 import { LoadFailed } from "../LoadFailed.tsx";
-import { PageLoading } from "../loading.tsx";
 import { TableScroll } from "../Table.tsx";
 import { useFirstLoad } from "./firstLoad.ts";
 import { askToLeave } from "../Workspaces.tsx";
+import { carryTo } from "../carried.ts";
+import { FormActions } from "../Dialog.tsx";
 
 const rank: Record<string, number> = { owner: 3, admin: 2, member: 1, guest: 0 };
 
@@ -58,6 +69,9 @@ export function Members() {
   const refresh = useAdminRefresh();
   const action = useAdminAction();
   const [token, setToken] = useState<{ email: string; token: string }>();
+  const [filter, setFilter] = useState("");
+  // The everyday role is the default and the recommended one (cognitive bias: default bias).
+  const [inviteRole, setInviteRole] = useState<string>("member");
   const invites = useQuery({
     queryKey: useKey()("admin", "invites"),
     enabled: isWorkspaceAdmin(role),
@@ -82,20 +96,34 @@ export function Members() {
 
   function changeRole(member: Member, next: string) {
     const own = member.userId === user;
-    const apply = () => {
+    const set = (role: string, version: string | undefined, after?: () => void) => {
       action.run(async () => {
-        if (!tag) return;
+        if (!version) return;
         const result = await api.PATCH("/workspaces/{workspace}/members/{user}", {
-          params: { path: { workspace, user: member.userId }, header: { "If-Match": tag } }, body: { role: next as Member["role"] },
+          params: { path: { workspace, user: member.userId }, header: { "If-Match": version } }, body: { role: role as Member["role"] },
         });
         if (own && result.error?.code === "last_owner") throw new Error("You are the only active owner. Make somebody else an owner first.");
         data(result);
         // The caller's own role decides what the whole workspace offers.
-        if (own) location.reload(); else await refresh();
+        if (own) location.reload(); else { await refresh(); after?.(); }
       });
     };
-    // A demotion takes access away, and a move to guest drops manager and contributor grants (ADR 0010): ask first (A03-10).
+    const apply = () => { set(next, tag); };
     if ((rank[next] ?? 0) >= (rank[member.role] ?? 0)) { apply(); return; }
+    // Demoting somebody else loses nothing that cannot be given back when it keeps their project grants and the invitations
+    // they sent: it happens at once and the toast offers Undo, which sets the role back (Tesler's law). The workspace's
+    // version moves with the change, so the undo reads it again rather than send a stale one.
+    if (!own && next !== "guest" && revoked(member, next) === "") {
+      const readVersion = async () => versionTag(data(await api.GET("/workspaces/{workspace}", { params: { path: { workspace } } })).version);
+      set(next, tag, () => {
+        announce(`${member.displayName} is now ${withArticle(next)}. They can no longer do what ${withArticle(member.role)} can.`, {
+          undo: () => { void readVersion().then((version) => { set(member.role, version, () => { announce(`${member.displayName} is ${withArticle(member.role)} again.`); }); }); },
+        });
+      });
+      return;
+    }
+    // A move to guest drops manager and contributor grants, and a demotion revokes invitations beyond the new role (ADR 0010,
+    // ADR 0180): neither comes back with the role, so that asks first (A03-10).
     if (own) {
       ask({ title: `Step down to ${roleLabel[next] ?? next}?`, action: "Step down",
         detail: `You lose what ${withArticle(member.role)} can do in this workspace, and only another owner can give it back.${revoked(member, next).replace("they sent", "you sent")}` }, apply);
@@ -125,6 +153,8 @@ export function Members() {
     ask({ title: `Make a new token for ${invite.email}?`, detail: "The token you sent before stops working at once. The new one works for seven days.", action: "Make new token" }, run);
   };
 
+  const wanted = filter.trim().toLowerCase();
+  const shownMembers = (members.data ?? []).filter((member) => !wanted || `${member.displayName} ${member.kind === "service" ? "" : member.email} ${roleLabel[member.role] ?? ""}`.toLowerCase().includes(wanted));
   return <>
     {action.dialog}
     <section className="panel" aria-labelledby="members-title">
@@ -137,11 +167,17 @@ export function Members() {
           field?.scrollIntoView({ block: "center" });
         }}>Invite people</a>}</div>
       <Alert>{action.error}</Alert>
-      {(waits || members.isPending) && <PageLoading>Loading members…</PageLoading>}
+      {(waits || members.isPending) && <SkeletonTable label="Loading members…" columns={4} rows={4} />}
       {!waits && members.error && <LoadFailed what="The members" error={members.error} busy={members.isFetching} onRetry={() => members.refetch()} />}
-      {!waits && members.data && <><TableScroll label="People and roles" actions cards><table className="issues members">
+      {/* Choice overload: a long list can be narrowed by typing a name, an address or a role. */}
+      {!waits && members.data && members.data.length > FILTER_FROM && <div className="table-filter" role="search" aria-label="Members">
+        <label className="field"><span>Filter members</span><input {...fill.search()} placeholder="Name, address or role" value={filter} onChange={(event) => { setFilter(event.target.value); }} /></label>
+        <p className="muted" aria-live="polite">{wanted ? `${String(shownMembers.length)} of ${String(members.data.length)}` : counted(members.data.length, "member")}</p>
+      </div>}
+      {!waits && members.data && wanted && shownMembers.length === 0 && <p className="muted">Nobody matches “{filter.trim()}”. <button type="button" className="link" onClick={() => { setFilter(""); }}>Show everyone</button></p>}
+      {!waits && members.data && shownMembers.length > 0 && <><TableScroll label="People and roles" actions cards><table className="issues members">
         <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-        <tbody>{members.data.map((member) => {
+        <tbody>{shownMembers.map((member) => {
           const own = member.userId === user;
           const fixed = member.kind === "service" || !manageable(member);
           return <tr key={member.userId}>
@@ -149,12 +185,12 @@ export function Members() {
             {/* A service identity has no address: the stored one is made up (R08-10). */}
             <td>{member.kind !== "service" && member.email}</td>
             {/* A role that cannot be changed here is text, not a select that looks as if it could (P20-021). */}
-            <td>{fixed ? roleLabel[member.role] : <select aria-label={`Role for ${member.displayName}`} value={member.role} disabled={action.busy}
-              onChange={(event) => { changeRole(member, event.target.value); }}>
-              {offered.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
-            </select>}</td>
+            {/* Picked with Enter or a click, never on each arrow key: a native select there changed the role once per key (BUG-10). */}
+            <td>{fixed ? roleLabel[member.role] : <SearchSelect aria-label={`Role for ${member.displayName}`} value={member.role} disabled={action.busy}
+              onChange={(next) => { if (next !== member.role) changeRole(member, next); }}
+              options={offered.map((item) => ({ value: item, label: roleLabel[item] ?? item }))} />}</td>
             <td>{own ? <button className="quiet danger" disabled={action.busy} onClick={() => {
-              askToLeave({ id: workspace, name: workspaceQuery.data?.name ?? "this workspace" }, user, action.run, () => { location.assign("/"); });
+              askToLeave({ id: workspace, name: workspaceQuery.data?.name ?? "this workspace" }, user, action.run, () => { location.assign(carryTo("/", "workspace-left", workspaceQuery.data?.name ?? "")); });
             }}>Leave workspace</button> : !fixed && <button className="quiet danger" disabled={action.busy} onClick={() => {
               if (!tag) return;
               ask({ title: `Remove ${member.displayName} from the workspace?`, detail: `They lose access at once, and their project grants are removed.${revoked(member)}`, action: "Remove" }, () => {
@@ -172,22 +208,24 @@ export function Members() {
     {!waits && <section className="panel" aria-labelledby="invites-title">
       <h2 id="invites-title">Invitations</h2>
       {/* Inviting needs nothing of the list under it, so a list that fails to load does not take it away. */}
-      <Form className="inline-form" action={action} fieldset={false} submit={(fields, form) => {
+      {/* Who, then which role, with the roles side by side so their differences are seen, not remembered (choice overload). */}
+      <Form className="invite-form" action={action} fieldset={false} submit={(fields, form) => {
         action.run(async () => {
           const created = data(await api.POST("/workspaces/{workspace}/invites", {
-            params: { path: { workspace } }, body: { email: val(fields, "email").trim(), role: val(fields, "role") as (typeof invitedRoles)[number] },
+            params: { path: { workspace } }, body: { email: val(fields, "email").trim(), role: (val(fields, "role") || "member") as (typeof invitedRoles)[number] },
           }));
           if (created.token) setToken({ email: created.invite.email, token: created.token });
           form.reset();
+          setInviteRole("member");
           await refresh();
         });
       }}>
-        <label className="field"><span>Email</span><input id="invite-email" name="email" type="email" required maxLength={320} /></label>
-        <label className="field"><span>Role</span><select name="role" defaultValue="member">
-          {invitedRoles.filter((item) => owner || item !== "admin").map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
-        </select></label>
+        <label className="field"><span>Email</span><input id="invite-email" name="email" {...fill.email()} required maxLength={320} /></label>
+        <CompareChoice legend="Role" name="role" value={inviteRole} onChange={setInviteRole} recommended="member" facts={workspaceRoleFacts}
+          options={workspaceRoleOptions(invitedRoles.filter((item) => owner || item !== "admin"))}
+          hint={owner ? undefined : "Only owners invite admins."} />
         <FormError />
-        <button type="submit" disabled={action.busy}>Invite</button>
+        <FormActions><Button type="submit" busy={action.busy} busyLabel="Inviting…">Invite</Button></FormActions>
       </Form>
       {/* The link names the workspace; the token goes separately, never in a URL (A03-2). */}
       {token && <TokenNotice key={token.token} link={inviteLink(workspace)} token={token.token}
@@ -195,9 +233,9 @@ export function Members() {
         Send {token.email} this link and the one-time invitation token below, privately. The token won’t be shown again.</TokenNotice>}
       <h3 id="open-invites-title" tabIndex={-1}>Open invitations</h3>
       {invites.error && <LoadFailed inline what="The open invitations" error={invites.error} busy={invites.isFetching} onRetry={() => invites.refetch()} />}
-      {invites.isPending && <PageLoading>Loading invitations…</PageLoading>}
+      {invites.isPending && <SkeletonTable label="Loading invitations…" columns={5} rows={2} />}
       {invites.data && <>
-      {invites.data.length === 0 && <p className="muted">No open invitations.</p>}
+      {invites.data.length === 0 && <p className="muted">No open invitations. Invite someone with the form above; their invitation waits here until it is accepted.</p>}
       {invites.data.length > 0 && <TableScroll label="Invitations nobody accepted yet" actions cards><table className="issues">
         <thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Sent</th><th scope="col">Expires</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{invites.data.map((invite) => {
@@ -210,7 +248,8 @@ export function Members() {
             <td><span>{expired && <><span className="chip-off">Expired</span> </>}<time dateTime={invite.expiresAt}>{formatDateTime(invite.expiresAt)}</time></span></td>
             <td>{may && <div className="row-actions">
               <button className="secondary" disabled={action.busy} onClick={() => { renew(invite); }}>New token<span className="visually-hidden"> for {invite.email}</span></button>
-              <button className="quiet danger" disabled={action.busy} onClick={() => {
+              {/* One action in view, Revoke behind "…" (Hick's law, serial position). */}
+              <MoreMenu label={`More actions for the invitation for ${invite.email}`} items={[{ label: "Revoke…", danger: true, disabled: action.busy, run: () => {
                 // The token is shown only once, so a revoke cannot be undone; ask as instance invitations do (A03-5).
                 ask({ title: `Revoke the invitation for ${invite.email}?`, detail: "Its token stops working at once.", action: "Revoke" }, () => {
                   action.run(async () => {
@@ -219,7 +258,7 @@ export function Members() {
                     focusAfter("open-invites-title");
                   });
                 });
-              }}>Revoke<span className="visually-hidden"> the invitation for {invite.email}</span></button>
+              } }]} />
             </div>}</td>
           </tr>;
         })}</tbody>

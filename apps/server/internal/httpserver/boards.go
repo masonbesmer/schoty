@@ -75,7 +75,11 @@ func (h *handlers) ListBoardCards(ctx context.Context, req api.ListBoardCardsReq
 
 func boardMoveValue(row tenancy.BoardMove) (api.BoardMoveResult, error) {
 	issue, err := issueValue(row.Issue)
-	return api.BoardMoveResult{Issue: issue, ColumnId: row.Column, BoardVersion: row.BoardVersion}, err
+	value := api.BoardMoveResult{Issue: issue, ColumnId: row.Column, BoardVersion: row.BoardVersion}
+	if row.WIPLimit != nil {
+		value.WipLimit, value.ColumnCount = row.WIPLimit, &row.ColumnCount
+	}
+	return value, err
 }
 
 func (h *handlers) MoveBoardCard(ctx context.Context, req api.MoveBoardCardRequestObject) (api.MoveBoardCardResponseObject, error) {

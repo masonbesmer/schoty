@@ -8,7 +8,13 @@ import { isWorkspaceAdmin, useAssignable, useKey, usePeople, useScope, type Proj
 import { callOff, follow, href, navigate, useRoute } from "../route.ts";
 import { useMembers } from "./Access.tsx";
 import { useServiceIdentities } from "./ServiceIdentities.tsx";
-import { grantRoles, roleLabel, useAdminAction, withArticle } from "./common.tsx";
+import { grantRoleFacts, grantRoleOptions, grantRoles, roleLabel, SaveBar, useAdminAction, withArticle } from "./common.tsx";
+import { Button } from "../ux/Button.tsx";
+import { CompareChoice } from "../ux/Compare.tsx";
+import { Section } from "../ux/Layout.tsx";
+import { Notice } from "../ux/Notice.tsx";
+import { SearchSelect } from "../ux/SearchSelect.tsx";
+import { fill } from "../ux/remember.ts";
 import { slugify, slugPattern, slugRule, suggestKey } from "../naming.ts";
 import { useFields, useIssueTypes, useWorkflows } from "./Config.tsx";
 import { ProjectTypes, useConfiguredTypes } from "./ProjectTypes.tsx";
@@ -52,10 +58,9 @@ function useEverythingRefresh() {
 }
 
 function ProjectSettings({ project }: { project: Project }) {
-  const { workspace, role, instanceAdmin } = useScope();
+  const { workspace } = useScope();
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
-  const tag = versionTag(project.version);
   const settingsOf = (item: Project) => ({ name: item.name, visibility: item.visibility, defaultAssigneeId: item.defaultAssigneeId ?? "" });
   const edits = useEdits(project.version, settingsOf(project));
   const route = useRoute();
@@ -80,51 +85,86 @@ function ProjectSettings({ project }: { project: Project }) {
     <Form action={action} fieldset={false} submit={() => { save(edits.version); }}>
       <fieldset disabled={action.busy || Boolean(project.archivedAt)}>
         <div className="row">
-          <label className="field"><span>Project name</span><input name="name" value={edits.value.name} onChange={(event) => { edits.set({ ...edits.value, name: event.target.value }); }} required maxLength={200} /></label>
+          <label className="field"><span>Project name</span><input name="name" {...fill.thingName()} value={edits.value.name} onChange={(event) => { edits.set({ ...edits.value, name: event.target.value }); }} required maxLength={200} /></label>
           <VisibilityField value={edits.value.visibility} onChange={(visibility) => { edits.set({ ...edits.value, visibility }); }} />
           <DefaultAssigneeField project={project} value={edits.value.defaultAssigneeId} onChange={(defaultAssigneeId) => { edits.set({ ...edits.value, defaultAssigneeId }); }} />
         </div>
         <p id="default-assignee-hint" className="hint">New issues go to the default assignee unless someone else, or nobody, is chosen. Imported issues keep the assignees of the file.</p>
         <FormError />
         <Behind edits={edits} what="This project" busy={action.busy} onOverwrite={() => { save(project.version); }} onLoad={edits.load} />
-        <button type="submit" disabled={edits.behind}>Save project</button>
+        <SaveBar dirty={edits.dirty && !edits.behind}><button type="submit" disabled={edits.behind}>Save project</button></SaveBar>
       </fieldset>
     </Form>
     <Alert>{action.error}</Alert>
-    <div className="settings-danger">
-    <h4>Danger zone</h4>
-    <p>{project.archivedAt ? "Archived: its issues are read-only until it is restored." : "Archiving makes its issues read-only."}
-      {(isWorkspaceAdmin(role) || instanceAdmin) && " Deleting hides it from everyone; owners and admins can restore it under Deleted projects."}</p>
+  </section>;
+}
+
+/**
+ * Archiving and deleting a project: last in its Project group, in a danger region of their own, away from Save project (Von
+ * Restorff effect, serial position, Fitts's law). Both can be restored, so each happens at once and the toast offers Undo
+ * instead of a question (Tesler's law, Flow); the toast names the project and what happened.
+ */
+function ProjectLifecycle({ project }: { project: Project }) {
+  const { workspace, role, instanceAdmin } = useScope();
+  const refresh = useEverythingRefresh();
+  const action = useAdminAction();
+  const tag = versionTag(project.version);
+  const admin = isWorkspaceAdmin(role) || instanceAdmin === true;
+  const path = { workspace, project: project.id };
+  return <Section tone="danger" level={3} title="Danger zone" headingId="project-danger-title"
+    description={<>{project.archivedAt ? "Archived: its issues are read-only until it is restored." : "Archiving makes its issues read-only; it can be restored at any time."}
+      {admin && " Deleting hides it from everyone; owners and admins can restore it under Deleted projects."}</>}>
+    {action.dialog}
     <div className="actions">
-      {project.archivedAt
-        ? <button className="secondary" disabled={action.busy} onClick={() => {
-          action.run(async () => {
-            data(await api.POST("/workspaces/{workspace}/projects/{project}/restore", { params: { path: { workspace, project: project.id }, header: { "If-Match": tag } } }));
-            await refresh();
-          });
-        }}>Restore project</button>
-        : <button className="secondary danger" disabled={action.busy} onClick={() => {
-          ask({ title: `Archive ${project.name}?`, detail: "Its issues become read-only.", action: "Archive" }, () => {
+      {!project.archivedAt && <button className="secondary danger" disabled={action.busy} onClick={() => {
+        action.run(async () => {
+          const archived = data(await api.POST("/workspaces/{workspace}/projects/{project}/archive", { params: { path, header: { "If-Match": tag } } }));
+          await refresh();
+          announce(`${project.key} ${project.name} archived: its issues are read-only.`, { undo: () => {
             action.run(async () => {
-              data(await api.POST("/workspaces/{workspace}/projects/{project}/archive", { params: { path: { workspace, project: project.id }, header: { "If-Match": tag } } }));
+              data(await api.POST("/workspaces/{workspace}/projects/{project}/restore", { params: { path, header: { "If-Match": versionTag(archived.version) } } }));
               await refresh();
+              announce(`${project.name} restored.`);
             });
-          });
-        }}>Archive project</button>}
-      {(isWorkspaceAdmin(role) || instanceAdmin) && <button className="secondary danger" disabled={action.busy} onClick={() => {
-        ask({ title: `Delete ${project.name}?`, detail: "It disappears for everyone at once. Owners and admins can restore it under Deleted projects.", action: "Delete" }, () => {
-          action.run(async () => {
-            check(await api.DELETE("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: project.id } } }));
-            // Nothing is left to save, so leaving the page asks nothing.
-            edits.load();
-            await refresh();
-            navigate({ workspace, settings: "projects" });
-          });
+          } });
+        });
+      }}>Archive project</button>}
+      {admin && <button className="secondary danger" disabled={action.busy} onClick={() => {
+        action.run(async () => {
+          check(await api.DELETE("/workspaces/{workspace}/projects/{project}", { params: { path } }));
+          await refresh();
+          navigate({ workspace, settings: "projects" });
+          announce(`${project.key} ${project.name} deleted for everyone. It is listed under Deleted projects.`, { undo: () => {
+            action.run(async () => {
+              check(await api.POST("/workspaces/{workspace}/projects/{project}/undelete", { params: { path } }));
+              await refresh();
+              navigate({ workspace, settings: "projects", item: project.id });
+              announce(`${project.name} restored.`);
+            });
+          } });
         });
       }}>Delete project</button>}
     </div>
-    </div>
-  </section>;
+    <Alert>{action.error}</Alert>
+  </Section>;
+}
+
+/** An archived project says so where its settings start, with the way back beside it (selective attention, Tesler's law). */
+function ArchivedNotice({ project }: { project: Project }) {
+  const { workspace } = useScope();
+  const refresh = useEverythingRefresh();
+  const action = useAdminAction();
+  return <Notice tone="warn" live={false} action={<Button variant="secondary" busy={action.busy} busyLabel="Restoring…" onClick={() => {
+    action.run(async () => {
+      data(await api.POST("/workspaces/{workspace}/projects/{project}/restore", { params: { path: { workspace, project: project.id }, header: { "If-Match": versionTag(project.version) } } }));
+      await refresh();
+      announce(`${project.name} restored.`);
+    });
+  }}>Restore project</Button>}>
+    {action.dialog}
+    {project.name} is archived. Restore it to change its types, templates, rules, milestones or pipelines; access can still be changed.
+    <Alert>{action.error}</Alert>
+  </Notice>;
 }
 
 function VisibilityField({ value, onChange }: { value?: Project["visibility"]; onChange?: (value: Project["visibility"]) => void }) {
@@ -141,11 +181,13 @@ function DefaultAssigneeField({ project, value, onChange }: { project: Project; 
   const people = assignable.data ?? [];
   // The one who is set stays in the list while the others load, and when they can no longer be assigned: they then get nothing.
   const missing = value !== "" && !people.some((person) => person.id === value);
-  return <label className="field"><span>Default assignee</span><select name="defaultAssignee" aria-describedby="default-assignee-hint" value={value} onChange={(event) => { onChange(event.target.value); }}>
-    <option value="">No one</option>
-    {missing && <option value={value}>{names.get(value) ?? "Unknown person"}{assignable.data && " (can’t be assigned any more)"}</option>}
-    {people.map((person) => <option key={person.id} value={person.id}>{person.displayName}</option>)}
-  </select></label>;
+  // People are data and can be many: searchable, the ones picked lately first (choice overload, working memory). "No one" is
+  // the safe default and stays first.
+  return <label className="field"><span>Default assignee</span>
+    <SearchSelect name="defaultAssignee" value={value} onChange={onChange} recentKey={`recent:people:${project.id}`} placeholder="No one"
+      options={[{ value: "", label: "No one" },
+        ...(missing ? [{ value, label: names.get(value) ?? "Unknown person", ...(assignable.data && { hint: "can’t be assigned any more" }) }] : []),
+        ...people.map((person) => ({ value: person.id, label: person.displayName }))]} /></label>;
 }
 
 /** The people a project manager may grant, by name and workspace role (A03-1, ADR 0103). */
@@ -200,31 +242,42 @@ function Grants({ project }: { project: Project }) {
   const chosen = choices.find((person) => person.id === target) ?? choices[0];
   // A guest can be only a viewer or guest commenter (ADR 0010), so the add form offers only those (A03-4).
   const roles = chosen?.role === "guest" ? grantRoles.filter((item) => item === "viewer" || item === "guest-commenter") : [...grantRoles];
+  // The role picked for the next grant; one the chosen person may not have falls back to the safe default for them.
+  const [picked, setPicked] = useState<string>("contributor");
+  const grantRole = (roles as string[]).includes(picked) ? picked : chosen?.role === "guest" ? "viewer" : "contributor";
 
-  /** Changes a grant's role in one request (A03-10, ADR 0103); taking rights away asks first. */
+  /**
+   * Changes a grant's role in one request (A03-10, ADR 0103). Another person's role can be set back, so it changes at once and
+   * the toast offers Undo (Tesler's law); giving up one's own management cannot be undone from here, so that asks first.
+   */
   function changeRole(grant: Grant, name: string, next: Grant["role"]) {
-    const apply = () => {
+    const set = (role: Grant["role"], version: string, undo?: () => void) => {
       action.run(async () => {
         data(await api.PATCH("/workspaces/{workspace}/projects/{project}/grants/{grant}", {
-          params: { path: { workspace, project: project.id, grant: grant.id }, header: { "If-Match": tag } }, body: { role: next },
+          params: { path: { workspace, project: project.id, grant: grant.id }, header: { "If-Match": version } }, body: { role },
         }));
         await refresh();
-        announce(`Access of ${name} changed.`);
+        announce(`${name} is now ${withArticle(role)} on ${project.name}.`, { undo });
       });
     };
-    if ((grantRank[next] ?? 0) >= (grantRank[grant.role] ?? 0)) { apply(); return; }
     const own = grant.userId === user && !admin;
-    ask({ title: own ? `Change your own role on ${project.name} to ${roleLabel[next] ?? next}?` : `Change ${name}’s role on ${project.name} to ${roleLabel[next] ?? next}?`,
-      detail: own ? "You stop managing this project and lose these settings at once. Only another manager or a workspace admin can give them back."
-        : `They lose what ${withArticle(grant.role)} can do in this project.`, action: `Change to ${roleLabel[next] ?? next}` }, apply);
+    if (own && (grantRank[next] ?? 0) < (grantRank[grant.role] ?? 0)) {
+      ask({ title: `Change your own role on ${project.name} to ${roleLabel[next] ?? next}?`, object: project.name,
+        detail: "You stop managing this project and lose these settings at once. Only another manager or a workspace admin can give them back.", action: `Change to ${roleLabel[next] ?? next}` },
+      () => { set(next, tag); });
+      return;
+    }
+    // The project's version moves with the change: the undo reads it again rather than send a stale one.
+    set(next, tag, () => { void readVersion().then((version) => { set(grant.role, version); }); });
   }
+  const readVersion = async () => versionTag(data(await api.GET("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: project.id } } })).version);
 
   return <section className="panel" aria-labelledby="grants-title">
     {action.dialog}
     <h3 id="grants-title">Access grants</h3>
     {error && <LoadFailed what="The access grants" error={error} busy={grants.isFetching || directory.isFetching}
       onRetry={() => Promise.all([grants, directory].filter((query) => query.error).map((query) => query.refetch()))} />}
-    {!error && !(grants.data && directory.data) && <PageLoading>Loading access grants…</PageLoading>}
+    {!error && !(grants.data && directory.data) && <PageLoading shape="list" rows={3}>Loading access grants…</PageLoading>}
     {grants.data && directory.data && <>
     <ul className="records">{grants.data.map((grant) => {
       if (grant.pluginName) return <li key={grant.id} className="trash-row">
@@ -241,10 +294,10 @@ function Grants({ project }: { project: Project }) {
       const offered: Grant["role"][] = person?.role === "guest" ? grantRoles.filter((item) => item === "viewer" || item === "guest-commenter") : [...grantRoles];
       return <li key={grant.id} className="trash-row">
         <span>{name ?? <span className="muted">Someone no longer active in the workspace</span>}{person?.service && <> <span className="badge kind">Service identity</span></>}{own && <span className="muted"> (you)</span>}</span>
-        <select className="grant-role" aria-label={`Project role for ${name ?? "this person"}`} value={grant.role} disabled={action.busy}
-          onChange={(event) => { changeRole(grant, name ?? "this person", event.target.value as Grant["role"]); }}>
-          {(offered.includes(grant.role) ? offered : [...offered, grant.role]).map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
-        </select>
+        {/* Picked with Enter or a click, never on each arrow key (BUG-10). */}
+        <SearchSelect className="grant-role" aria-label={`Project role for ${name ?? "this person"}`} value={grant.role} disabled={action.busy}
+          onChange={(next) => { if (next !== grant.role) changeRole(grant, name ?? "this person", next as Grant["role"]); }}
+          options={(offered.includes(grant.role) ? offered : [...offered, grant.role]).map((item) => ({ value: item, label: roleLabel[item] ?? item }))} />
         <button className="quiet danger" disabled={action.busy} onClick={() => {
           ask({ title: own ? `Give up your own access to ${project.name}?` : `Revoke ${name ?? "this"} ${roleLabel[grant.role]?.toLowerCase() ?? ""} access?`,
             detail: own ? "You stop managing this project and lose these settings at once. Only another manager or a workspace admin can give your access back."
@@ -261,24 +314,25 @@ function Grants({ project }: { project: Project }) {
       </li>;
     })}</ul>
     {grants.data.length === 0 && <p className="muted">Only workspace owners and admins have access{project.visibility === "workspace" && ", and everyone in the workspace can view it"}.</p>}
-    {choices.length > 0 ? <Form className="inline-form" action={action} fieldset={false} submit={(fields) => {
+    {/* Who, then which role: the project roles side by side with what each may do (choice overload, cognitive bias). */}
+    {choices.length > 0 ? <Form className="grant-form" action={action} fieldset={false} submit={(fields) => {
       action.run(async () => {
         data(await api.POST("/workspaces/{workspace}/projects/{project}/grants", {
           params: { path: { workspace, project: project.id }, header: { "If-Match": tag } },
-          body: { userId: val(fields, "target"), role: val(fields, "role") as (typeof grantRoles)[number] },
+          body: { userId: val(fields, "target"), role: (val(fields, "role") || grantRole) as (typeof grantRoles)[number] },
         }));
         await refresh();
         announce(`${chosen?.name ?? "This person"} has access.`);
       });
     }}>
-      <label className="field"><span>Grant access to</span><select name="target" required value={chosen?.id ?? ""} onChange={(event) => { setTarget(event.target.value); }}>
-        {choices.map((person) => <option key={person.id} value={person.id}>{person.name}{person.service && " (service identity)"}{person.role === "guest" && " (guest: viewer or guest commenter only)"}</option>)}
-      </select></label>
-      <label className="field"><span>Project role</span><select key={chosen?.role === "guest" ? "guest" : "member"} name="role" defaultValue={chosen?.role === "guest" ? "viewer" : "contributor"}>
-        {roles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
-      </select></label>
+      <label className="field"><span>Grant access to</span>
+        <SearchSelect name="target" required value={chosen?.id ?? ""} onChange={setTarget} recentKey={`recent:people:${workspace}`}
+          options={[...choices].sort((a, b) => Number(a.service) - Number(b.service)).map((person) => ({ value: person.id, label: person.name, group: person.service ? "Service identities" : "People",
+            ...(person.role === "guest" && { hint: "guest: viewer or guest commenter only" }) }))} /></label>
+      <CompareChoice legend="Project role" name="role" value={grantRole} onChange={setPicked} recommended={chosen?.role === "guest" ? "viewer" : "contributor"}
+        facts={grantRoleFacts} options={grantRoleOptions(roles, "Not for guests")} />
       <FormError />
-      <button type="submit" className="secondary" disabled={action.busy}>Grant</button>
+      <div className="actions"><Button type="submit" variant="secondary" busy={action.busy} busyLabel="Granting…">Grant</Button></div>
     </Form> : <p className="muted">Everyone in the workspace who could get a grant already has one.</p>}
     </>}
     <Alert>{action.error}</Alert>
@@ -308,22 +362,25 @@ export function Projects() {
   const { shown: item, show } = useKept(route.item, route.item ?? "none", { hold: () => selected !== undefined && drawn, callOff: (id) => callOff({ ...route, item: id }) });
   const open = [item, route.item].flatMap((id, at, ids) => id !== undefined && ids.indexOf(id) === at ? manageable.find((project) => project.id === id) ?? (id === selected?.id ? selected : []) : []);
   return <>
-    {first ? <PageLoading>Loading project…</PageLoading> : <><section className="panel" aria-labelledby="projects-title">
+    {first ? <PageLoading shape="form" rows={6}>Loading project…</PageLoading> : <><section className="panel" aria-labelledby="projects-title">
       {/* While a project is open, the way to a new one stands at the heading's end, not among the projects (REV2-13). */}
       <div className="section-head"><h2 id="projects-title">Projects you manage</h2>
         {/* One thing to finish at a time (R07b-9): while a project is open, its own settings are the page's form. */}
         {projects.data && isWorkspaceAdmin(role) && item && <button type="button" className="secondary with-icon"
           onClick={() => { navigate({ workspace, settings: "projects" }); focusSoon("new-project-name"); }}><NavIcon name="plus" />New project</button>}</div>
       {projects.error && <LoadFailed what="The projects" error={projects.error} busy={projects.isFetching} onRetry={() => projects.refetch()} />}
-      {projects.isPending && <PageLoading>Loading projects…</PageLoading>}
+      {projects.isPending && <PageLoading shape="list" rows={3}>Loading projects…</PageLoading>}
       {projects.data && <>
-        {manageable.length === 0 && <p className="muted">You don’t manage any projects.</p>}
+        {manageable.length === 0 && <p className="muted">You don’t manage any projects.{isWorkspaceAdmin(role) ? " Create one below." : " A project’s manager or a workspace admin can make you one."}</p>}
         {route.item && !selected && <p className="notice" role="status">You don’t manage this project, so its settings are not shown. One of its managers or a workspace admin can change them.</p>}
-        {manageable.length > 0 && <nav className="chips" aria-label="Managed projects">{manageable.map((project) =>
-          <button key={project.id} className="secondary" aria-current={project.id === route.item ? "true" : undefined}
-            onClick={() => { navigate({ workspace, settings: "projects", item: project.id }); focusSoon("project-title"); }}>
+        {/* Things to open are links (Jakob's law, mental model): they open in a new tab too, and say which one is open. */}
+        {manageable.length > 0 && <nav className="chips" aria-label="Managed projects">{manageable.map((project) => {
+          const to = { workspace, settings: "projects", item: project.id };
+          return <a key={project.id} className="button secondary" href={href(to)} aria-current={project.id === route.item ? "page" : undefined}
+            onClick={(event) => { if (follow(event, to)) focusSoon("project-title"); }}>
             <code>{project.key}</code> {project.name}{project.archivedAt && " (archived)"}
-          </button>)}</nav>}
+          </a>;
+        })}</nav>}
         {/* Hidden, not gone: what was typed in it is still there afterwards (REV1-4). */}
         {isWorkspaceAdmin(role) && <NewProject key={created} hidden={Boolean(item)} action={action} onCreated={() => { setCreated(created + 1); }} />}
       </>}
@@ -355,47 +412,70 @@ function OpenProject({ project, shown, onReady }: { project: Project; shown: boo
     <h2 id="project-title"><code>{project.key}</code> {project.name}</h2>
     {/* From the project's settings to the project itself, e.g. right after creating it (A17-14 b). */}
     <p className="link-line"><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>Open the project</a></p>
-    {project.archivedAt && <p className="notice">{project.name} is archived. Restore it under General to change its types, templates, rules, milestones or pipelines; access can still be changed.</p>}
-    {waits && <PageLoading held>Loading project…</PageLoading>}
-    <div className="admin-parts" data-waits={waits || undefined}><Sections>
-      <ProjectSettings project={project} />
-      <Grants project={project} />
-      <ProjectTypes project={project} />
-      <Templates project={project} />
-      <Recurrences project={project} />
-      <Milestones project={project} />
-      <Automations project={project} />
-      <Pipelines project={project} />
-      <Publications project={project} />
-    </Sections></div>
+    {project.archivedAt && <ArchivedNotice project={project} />}
+    {waits && <PageLoading held shape="form" rows={6}>Loading project…</PageLoading>}
+    <div className="admin-parts" data-waits={waits || undefined}><Sections parts={{
+      project: <><ProjectSettings project={project} /><Grants project={project} /><ProjectLifecycle project={project} /></>,
+      issues: <><ProjectTypes project={project} /><Templates project={project} /><Recurrences project={project} /><Milestones project={project} /></>,
+      automation: <><Automations project={project} /><Pipelines project={project} /></>,
+      sharing: <Publications project={project} />,
+    }} /></div>
   </div>;
 }
 
-/** The parts of a project's settings, by the id of their heading. */
-const sections = [["project-settings", "General"], ["grants-title", "Access"], ["types-title", "Issue types"], ["project-fields-title", "Fields"], ["templates-title", "Templates"], ["recurrences-title", "Recurring issues"],
-  ["milestones-title", "Milestones"], ["automations-title", "Automations"], ["pipelines-title", "Pipelines"], ["publications-title", "Public boards"]] as const;
+/**
+ * The parts of a project's settings, by the id of their heading, in four labelled groups of at most five (chunking, Miller's
+ * law): the project itself first, with its danger zone last inside it, apart from Save project (serial position, Von Restorff).
+ */
+const sections = [
+  ["project", "Project", [["project-settings", "General"], ["grants-title", "Access"], ["project-danger-title", "Danger zone"]]],
+  ["issues", "Issues", [["types-title", "Issue types"], ["project-fields-title", "Fields"], ["templates-title", "Templates"], ["recurrences-title", "Recurring issues"], ["milestones-title", "Milestones"]]],
+  ["automation", "Automation", [["automations-title", "Automations"], ["pipelines-title", "Pipelines"]]],
+  ["sharing", "Sharing", [["publications-title", "Public boards"]]],
+] as const;
+type Group = (typeof sections)[number][0];
+const sectionIds = sections.flatMap(([, , items]) => items.map(([id]) => id));
+const groupOf = (id: string): Group => sections.find(([, , items]) => items.some(([part]) => part === id))?.[0] ?? "project";
 
-/** A project's settings under links to their parts, since the page is several screens long (P19-018). A part the reader does not get has no link. */
-function Sections({ children }: { children: ReactNode }) {
+/**
+ * A project's settings one group at a time (Hick's law, chunking, Von Restorff: each group is one screen with one primary), under
+ * links to every part. A link opens its group and goes to the part; the group in view is marked. The other groups stay mounted
+ * but hidden, so nothing typed in them is lost and each reads its data once. A part the reader does not get has no link.
+ */
+function Sections({ parts }: { parts: Record<Group, ReactNode> }) {
   const box = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<string[]>([]);
+  const [group, setGroup] = useState<Group>("project");
+  // Where to go once the group is drawn: the part's heading (a new object for every press, so pressing the same link again goes there again).
+  const [target, setTarget] = useState<{ id: string }>();
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return undefined;
     const look = () => {
-      const found = sections.map(([id]) => id).filter((id) => element.querySelector(`#${id}`));
+      const found = sectionIds.filter((id) => element.querySelector(`#${id}`));
       setShown((now) => now.join() === found.join() ? now : found);
     };
-    // Parts come and go with their data; each is a child of the box.
+    // Parts come and go with their data, anywhere in the groups.
     const watch = new MutationObserver(look);
-    watch.observe(element, { childList: true });
+    watch.observe(element, { childList: true, subtree: true });
     look();
     return () => { watch.disconnect(); };
   }, []);
+  useLayoutEffect(() => {
+    if (!target) return;
+    focusOn(target.id);
+    document.getElementById(target.id)?.scrollIntoView({ block: "start" });
+  }, [target]);
   return <>
-    <nav className="section-nav" aria-label="Project settings">{sections.filter(([id]) => shown.includes(id)).map(([id, label]) =>
-      <a key={id} href={`#${id}`} onClick={(event) => { event.preventDefault(); focusOn(id); document.getElementById(id)?.scrollIntoView({ block: "start" }); }}>{label}</a>)}</nav>
-    <div ref={box}>{children}</div>
+    <nav className="section-nav project-parts" aria-label="Project settings">{sections.map(([id, label, items]) => {
+      const here = items.filter(([part]) => shown.includes(part));
+      return here.length > 0 && <span key={id} className="section-nav-group" role="group" aria-label={label} data-current={id === group || undefined}>
+        <span className="section-nav-label" aria-hidden="true">{label}</span>
+        {here.map(([part, name]) => <a key={part} href={`#${part}`} aria-current={id === group ? "true" : undefined}
+          onClick={(event) => { event.preventDefault(); setGroup(groupOf(part)); setTarget({ id: part }); }}>{name}</a>)}
+      </span>;
+    })}</nav>
+    <div ref={box}>{sections.map(([id, label]) => <div key={id} className="project-part" role="group" aria-label={label} hidden={id !== group}>{parts[id]}</div>)}</div>
   </>;
 }
 
@@ -428,13 +508,16 @@ function NewProject({ action, hidden, onCreated }: { action: ReturnType<typeof u
     <h3 id="new-project-title">New project</h3>
     <div className="row">
     <label className="field"><span>New project name</span><input id="new-project-name" name="name" required maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} /></label>
-    <label className="field"><span>Key</span><input name="key" required pattern="[A-Za-z][A-Za-z0-9]{1,9}" maxLength={10} title="2 to 10 letters or digits, starting with a letter" {...key} /></label>
+    {/* Typed in any case or with spaces, a key and a slug are made strict when the field is left (Postel's law): "atl 2" → "ATL2", "My Team" → "my-team". */}
+    <label className="field"><span>Key</span><input name="key" required pattern="[A-Za-z][A-Za-z0-9]{1,9}" maxLength={12} aria-describedby="project-slug-rule" autoCapitalize="characters" spellCheck={false} {...key}
+      onBlur={(event) => { const tidy = event.target.value.replace(/[^A-Za-z0-9]/gu, "").toUpperCase(); if (tidy !== event.target.value) key.onChange({ target: { value: tidy } }); }} /></label>
     </div>
     <div className="row">
-    <label className="field"><span>Slug</span><input name="slug" required pattern={slugPattern} maxLength={63} title={`Use ${slugRule}.`} aria-describedby="project-slug-rule" {...slug} /></label>
+    <label className="field"><span>Slug</span><input name="slug" required pattern={slugPattern} maxLength={63} aria-describedby="project-slug-rule" spellCheck={false} {...slug}
+      onBlur={(event) => { const tidy = slugify(event.target.value); if (tidy && tidy !== event.target.value) slug.onChange({ target: { value: tidy } }); }} /></label>
     <VisibilityField />
     </div>
-    <p id="project-slug-rule" className="hint">Key and slug must be unique in the workspace. The slug uses {slugRule}.</p>
+    <p id="project-slug-rule" className="hint">The key takes 2 to 10 letters or digits, starting with a letter; the slug uses {slugRule}. Both must be unique in the workspace.</p>
     <FormError />
     <button type="submit" disabled={action.busy}>Create project</button>
   </Form>;
