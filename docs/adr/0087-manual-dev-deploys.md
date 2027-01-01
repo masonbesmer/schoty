@@ -73,3 +73,26 @@ branch of this repository gets a token that can push packages; whoever can push 
 workflow that does. The deploy token can read the dev instance's secrets through its pods, which is why it is limited
 to that namespace and the dev instance holds no production secret. Tags of closed pull requests are not removed yet.
 The pipeline keeps no Docker socket, no privileged mode and no trusted-repo settings.
+
+## Amendment (2027-01-01): the scripts without Woodpecker
+
+The operator retired Woodpecker and runs the deploy from the CI system that builds for the cluster (Jenkins today).
+This replaces the first point of the Decision and the "Secrets" point of the amendment before this one; the rest
+stands.
+
+- **No pipeline file here.** `.woodpecker/deploy-dev.yaml` is removed. The two scripts moved to `deploy/dev/`
+  (`deploy-dev.sh`, `seed-dev.sh`) and know nothing about the system that runs them: they read their input from
+  environment variables, listed at the top of each. The job that calls them is part of the operator's cluster
+  configuration, outside this repository, like the wipe step of the dev Deployment.
+- **Still from `develop` only.** That job checks out `develop` and runs `sh deploy/dev/deploy-dev.sh` in an image
+  with curl, jq and kubectl, then `sh deploy/dev/seed-dev.sh` in a Node 22 image, in the same directory. It never
+  checks out the branch being deployed, so what runs with the deploy token changes only through reviewed pull
+  requests, as before.
+- **Input.** `PR` or `BRANCH`, and `SEED`, are the job's parameters. `CI_REPO` (owner/name on GitHub), `KUBE_SERVER`,
+  `KUBE_NAMESPACE`, `DEV_URL` and `DEV_ADMIN_EMAIL` are set by the job; `KUBE_CA`, `KUBE_TOKEN` and
+  `DEV_ADMIN_PASSWORD` are its credentials. Still no homelab address, host name or credential in the repository.
+
+Trade-offs. The repository no longer shows how the scripts are called; the top of each script says what it needs, and
+someone with another CI system writes those two calls themselves. A change to the scripts cannot be tried through the
+job before it is merged into `develop`, as before.
+
