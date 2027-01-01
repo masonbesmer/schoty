@@ -4,7 +4,7 @@ name: dev-image
 # repository builds linux/amd64 and pushes ghcr.io/<repository>:pr-<number>, replacing the one
 # before. The image reports the version <SCHOTY_VERSION>-dev+<first 8 hex of the commit> and carries
 # the full commit in the label org.opencontainers.image.revision, which the deploy pipeline
-# (.woodpecker/deploy-dev.sh) checks before it deploys. Unsigned, no SBOM: never for production.
+# (deploy/dev/deploy-dev.sh) checks before it deploys. Unsigned, no SBOM: never for production.
 # Pull requests from forks get no image: their token cannot push, and their code is not deployed.
 # Run it by hand (Actions › dev-image › Run workflow) with a pull request number to build one again.
 on:

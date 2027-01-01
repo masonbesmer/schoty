@@ -1,16 +1,17 @@
 #!/bin/sh
-# Run by .woodpecker/deploy-dev.yaml after a successful deploy (ADR 0087, amendment "Seeded by default"). Fills the fresh dev
-# database with the QA seed kit (qa/seed, from `develop` like this script) through the HTTP API, as the dev
-# administrator. The variable SEED=false skips it. Secrets: dev_url, dev_admin_email, dev_admin_password.
+# Run by the operator's CI after deploy-dev.sh, in the same checkout, in a Node 22 image (ADR 0087, amendment "Seeded by
+# default"). Fills the fresh dev database with the QA seed kit (qa/seed, from `develop` like this script) through
+# the HTTP API, as the dev
+# administrator. The variable SEED=false skips it. Variables: DEV_URL, DEV_ADMIN_EMAIL, DEV_ADMIN_PASSWORD.
 set -eu
 
 case "${SEED:-true}" in
   false | 0 | no | off) echo "SEED=$SEED: not seeding."; exit 0 ;;
 esac
-url="${DEV_URL:?dev_url secret missing}"
+url="${DEV_URL:?DEV_URL missing}"
 url="${url%/}"
-: "${DEV_ADMIN_EMAIL:?dev_admin_email secret missing}"
-: "${DEV_ADMIN_PASSWORD:?dev_admin_password secret missing}"
+: "${DEV_ADMIN_EMAIL:?DEV_ADMIN_EMAIL missing}"
+: "${DEV_ADMIN_PASSWORD:?DEV_ADMIN_PASSWORD missing}"
 
 # The deploy step writes the version it deployed; wait until the new build answers with it (the container may still
 # be starting, or the old one still serving), at most 5 minutes.

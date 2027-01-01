@@ -3535,3 +3535,12 @@ Next: the operator's review of the decisions; refresh the visual baselines with 
   instance, in the pipeline's own image, with this pull request's image, followed by the seed step's script (results in the pull request).
 - Not run: the pipeline through Woodpecker (it runs from `develop`, so only after the merge). No server, web, API or schema change; nothing for iOS.
 - Next: the operator's review of the amendment; removing the tags of closed pull requests.
+
+### 2027-01-01: dev deploy scripts without Woodpecker (ADR 0087, fourth amendment)
+- Asked by the owner: Woodpecker is retired ("Retire completely"), and the dev deploy runs from Jenkins in the cluster. `.woodpecker/deploy-dev.yaml` is
+  removed; `deploy-dev.sh` and `seed-dev.sh` moved to `deploy/dev/` with their logic unchanged (comments and the messages for a missing variable only).
+  The job that calls them is in the operator's cluster configuration, not here.
+- Checks: `sh -n` on both scripts: clean. No server, web, API or schema change; nothing for iOS.
+- Not run: the scripts through the new job (it checks out `develop`, so only after the merge), shellcheck (not installed on this machine).
+- Next: the operator runs the job once for an open pull request; the operator's review of the amendment.
+

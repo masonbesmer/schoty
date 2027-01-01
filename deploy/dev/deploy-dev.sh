@@ -1,5 +1,8 @@
 #!/bin/sh
-# Run by .woodpecker/deploy-dev.yaml (ADR 0087). Resolves PR (or BRANCH) to a commit of this repository, waits for
+# Run by the operator's CI from a checkout of `develop` (ADR 0087), in an image with curl, jq and kubectl, and never
+# from the branch being deployed. Variables: CI_REPO (owner/name of this repository on GitHub), PR or BRANCH,
+# KUBE_SERVER, KUBE_CA (base64), KUBE_TOKEN, KUBE_NAMESPACE, DEV_URL, DEV_ADMIN_EMAIL, DEV_ADMIN_PASSWORD.
+# Resolves PR (or BRANCH) to a commit of this repository, waits for
 # the image GitHub Actions built from that commit, and deploys it to the dev instance in Kubernetes: asks for a
 # wipe, sets the image, waits for the new pod, creates the dev administrator. Only branches of this repository
 # are deployed; pull requests from forks are refused.
@@ -14,14 +17,14 @@ gh="https://api.github.com/repos/$repo"
 pr="${PR:-}"
 pr="${pr#\#}"
 branch="${BRANCH:-}"
-: "${KUBE_SERVER:?kube_server secret missing}" "${KUBE_CA:?kube_ca secret missing}" "${KUBE_TOKEN:?kube_token secret missing}"
-name="${KUBE_NAMESPACE:?kube_namespace secret missing}"
-url="${DEV_URL:?dev_url secret missing}"
+: "${KUBE_SERVER:?KUBE_SERVER missing}" "${KUBE_CA:?KUBE_CA missing}" "${KUBE_TOKEN:?KUBE_TOKEN missing}"
+name="${KUBE_NAMESPACE:?KUBE_NAMESPACE missing}"
+url="${DEV_URL:?DEV_URL missing}"
 url="${url%/}"
-: "${DEV_ADMIN_EMAIL:?dev_admin_email secret missing}" "${DEV_ADMIN_PASSWORD:?dev_admin_password secret missing}"
+: "${DEV_ADMIN_EMAIL:?DEV_ADMIN_EMAIL missing}" "${DEV_ADMIN_PASSWORD:?DEV_ADMIN_PASSWORD missing}"
 
 if [ -z "$pr" ] && [ -z "$branch" ]; then
-  echo "Set the variable PR=<number> (or BRANCH=<name>) when running this pipeline." >&2
+  echo "Set PR=<number> (or BRANCH=<name>) when running this job." >&2
   exit 1
 fi
 if [ -z "$pr" ]; then
@@ -169,6 +172,6 @@ case "$code" in
 esac
 rm -rf "$kube" setup.out
 
-# The seed step waits for this version before it seeds (.woodpecker/seed-dev.sh).
+# The seed step waits for this version before it seeds (deploy/dev/seed-dev.sh).
 printf '%s' "$version" > .deployed-version
 echo "Deployed $label ($branch @ $(printf '%.8s' "$commit")) as $version."
